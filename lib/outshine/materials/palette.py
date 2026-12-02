@@ -62,6 +62,12 @@ from outshine.terrain.mineral_roads import (
     SALT_ROAD,
     SAND_ACCESS,
 )
+from outshine.terrain.moraine import (
+    MORAINE_BLENDS,
+    MORAINE_CLAST,
+    MORAINE_GRAVEL,
+    MORAINE_SURFACES,
+)
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -357,6 +363,9 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in GLADE_SURFACES.items()
 SURFACES.update({mixed: SURFACES[base] for base, mixed in CYPRESS_FLOOR_SURFACES.items()})
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SCREE_SURFACES.items()})
 SURFACES[SCREE_CLAST] = SURFACES["scree"]
+SURFACES[MORAINE_GRAVEL] = ((0.126, 0.131, 0.136), 0.94)
+SURFACES[MORAINE_CLAST] = ((0.173, 0.176, 0.181), 0.93)
+SURFACES.update({mixed: SURFACES[base] for base, mixed in MORAINE_SURFACES.items()})
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
@@ -416,6 +425,7 @@ GROUND_BLENDS = {
     **GLADE_BLENDS,
     **CYPRESS_FLOOR_BLENDS,
     **SCREE_BLENDS,
+    **MORAINE_BLENDS,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(SLAB_LAVA_BASES, BASALT_BANK),
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),

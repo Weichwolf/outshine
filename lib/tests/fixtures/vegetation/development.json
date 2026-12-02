@@ -5791,13 +5791,27 @@
             "longitude": 170.1707,
             "heading_deg": 67.5
           }
+        },
+        {
+          "date": "2008-11-12",
+          "url": "https://commons.wikimedia.org/wiki/File:The_track_from_the_Car_Park_to_the_Tasman_Glacier_Lake_viewpont._-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/44/The_track_from_the_Car_Park_to_the_Tasman_Glacier_Lake_viewpont._-_panoramio.jpg",
+          "sha256": "287d842c370aa29966735c9689881e5405d57dbcbccfee6caf03af2538f269d9",
+          "author": "grumpylumixuser",
+          "license": "CC BY 3.0",
+          "use": "Compare the path, partly buried blocks and dense low scrub on the lower moraine slope. This is a regional contrast for the exposed lake-facing stations.",
+          "camera": {
+            "latitude": -43.696486,
+            "longitude": 170.167172
+          }
         }
       ],
       "habitat_references": [
         "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/aoraki-mount-cook-national-park/things-to-do/tracks/tasman-glacier-view-track/",
         "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/aoraki-mount-cook-national-park/things-to-do/tracks/tasman-lake-and-river-track/",
         "https://doi.org/10.1080/00288306.1995.9514635",
-        "https://doi.org/10.1657/1938-4246-43.1.1"
+        "https://doi.org/10.1657/1938-4246-43.1.1",
+        "https://doi.org/10.21420/5XTJ-5718"
       ],
       "checks": [
         "Compare exposed moraine, the distribution of low cover and the margin of the sediment-rich lake.",
@@ -5805,15 +5819,16 @@
         "Walk 7.2 m on the mapped outlet approach and check the contact between the fitted path material and the coarse moraine."
       ],
       "evidence_gaps": [
-        "Both ground stations follow the photo geotags and bearings. The older panorama and the lake photograph show different dates and surface conditions.",
+        "The lake and outlet stations follow their photo geotags and bearings. The older panorama, lake photograph and lower track photograph show different stations or surface conditions.",
         "The studies establish variable glacial sediment and a changing lake basin. The input map is newer than both photographs. Historical level, local optical coefficients, icebergs and lake-bed vegetation are unresolved.",
+        "The QMAP geology constrains regional till extent. Individual clast positions and sizes at the stations are inferred.",
         "The approach and the paired bed views are diagnostic stations derived from the fitted path and shoreline. The bed depth is inferred and has no equivalent dated underwater photograph."
       ],
       "partition": "development",
       "walk": "TasmanLake-OutletWalk",
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show the lake and broad valley. The moraine has little coarse gravel. Regional scrub edges have graded colour, and the interiors still read as broad homogeneous patches. The paired views isolate the surface reflection from the blue-green veil below. Only faint bed texture is visible at this diagnostic depth."
+        "finding": "Grey gravel and embedded clasts are visible on the mapped dry till in both renderers. The outlet track has an overly distinct brown tread and distant scrub interiors still read as broad homogeneous patches. The paired water views show a blue-green veil and faint bed texture at the diagnostic depth."
       }
     }
   ]

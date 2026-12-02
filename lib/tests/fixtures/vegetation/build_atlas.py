@@ -27,6 +27,7 @@ import shapely
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
+from outshine.terrain.moraine import MORAINE_PROFILE
 from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
@@ -2054,6 +2055,38 @@ def letterfrack_outcrops(cache, output, keys, fetch):
     }
 
 
+NZ_TASMAN_TILL_EXTENT = box(170.11, -43.735, 170.25, -43.63)
+NZ_TASMAN_TILL = {
+    "url": (
+        "https://gis.gns.cri.nz/server/rest/services/NZL_GNS_250K_Geology_2023/"
+        "NZL_GNS_250K_geology_FeatureService_NZ/FeatureServer/55/query?"
+        "where=mapsymbol%3D%27Q1.tilgvl%27&geometry=170.11%2C-43.735%2C170.25%2C-43.63"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326"
+        "&outFields=objectid%2Cmapsymbol%2Cmapname%2Cdescr%2Cposacc_m&orderByFields=objectid&f=geojson"
+    ),
+    "sha256": "8c1c17121128276625c24b4ac00878648a5a36a447c3c9e781c5e7d7397eb1ac",
+    "citation": "Heron (custodian), Geological Map of New Zealand 1:250 000, 4th ed.",
+    "reference": "https://doi.org/10.21420/5XTJ-5718",
+    "license": "CC BY 4.0, © GNS Science 2023",
+}
+
+
+def nz_tasman_till(cache, output, keys, fetch):
+    if not any(NZ_TASMAN_TILL_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return []
+    source = pinned_source(cache, "nz-tasman-qmap-till.geojson", NZ_TASMAN_TILL, fetch)
+    mapped = shapely.union_all([
+        shapely.make_valid(shape(row["geometry"])).intersection(NZ_TASMAN_TILL_EXTENT)
+        for row in json.loads(source.read_text())["features"]
+        if row["properties"]["mapsymbol"] == "Q1.tilgvl" and row["geometry"]
+    ])
+    footprint = shapely.normalize(shapely.union_all(polygon_components(mapped)))
+    payload = shapely.to_wkb(footprint, byte_order=1)
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"{MORAINE_PROFILE}-{digest}.wkb", payload)
+    return [{"profile": MORAINE_PROFILE, "bounds": footprint.bounds, "sha256": digest}]
+
+
 def coastal_boulder_observations(keys):
     path = Path(__file__).with_name("coastal-boulders.json")
     surveys = json.loads(path.read_text())
@@ -2640,6 +2673,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     }
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    if moraines := nz_tasman_till(cache, output, keys, fetch):
+        manifest["moraine_deposits"] = moraines
+        manifest["sources"]["nz_tasman_qmap_till"] = NZ_TASMAN_TILL
     if sand_vegetation:
         manifest["sand_vegetation"] = sand_vegetation
     if observed_sand:

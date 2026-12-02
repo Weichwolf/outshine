@@ -432,6 +432,9 @@ glacial moraine, sparse colonisation and lake colour. The historic lake stage,
 local bed depth and sediment concentration remain unresolved.
 The Tasman outlet diagnostics include a 7.2 m walk on the fitted path and
 paired cameras at +0.62 and −0.24 m relative to the fitted lake level.
+The Tasman build includes the QMAP 2023 polygons for Holocene glacial
+till. They supply the mapped extent for the regional gravel and fitted
+dry clasts. Dated photographs constrain their appearance.
 The lower camera has a direct sightline to the modeled bed at about 2.09 m
 depth. The upper camera's central ray reaches the same target after
 refraction at a flat surface.

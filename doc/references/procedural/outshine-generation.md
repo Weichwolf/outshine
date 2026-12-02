@@ -622,6 +622,12 @@ habitat-specific reflectance layers. Surface meshes and planting footprints
 keep their mapped ownership. Use `regional_ground_transitions=false` for a
 matched material comparison.
 
+Use graded material transitions as the default at natural surface contacts.
+Choose the width and variation from the scale of the materials and the
+process that formed the contact. Preserve sharp edges where a fitted
+waterline, construction joint, exposed break or other local evidence calls
+for one. Surface silhouettes and material transitions are separate checks.
+
 For a pinned Python walk, keep the local relief window and subdivision
 parameters at the origin camera. The eye follows the solved path over that
 support while both renderers and the attachment queries use the same relief.

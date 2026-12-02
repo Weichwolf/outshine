@@ -7,6 +7,7 @@ import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
+from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_PROFILE, mapped_moraine
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.volcanic import BASALT_BANK_FORM, BLOCK_LAVA_FORM
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
@@ -20,6 +21,41 @@ def plane(west, south, east, north):
 
 class MappedScreeTests(unittest.TestCase):
     source = SimpleNamespace(lon=11.387, lat=47.307, metres=np.array([75700, 111132]))
+
+    def test_mapped_till_continues_beyond_local_support_and_keeps_clearances(self):
+        domain = shapely.box(-20, -20, 20, 20)
+        mapped = shapely.box(-100, -40, 100, 40)
+        water = shapely.box(-100, -40, 100, -4)
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.ones(2), features=[],
+            metric=lambda lon, lat: np.column_stack((lon, lat)),
+        )
+        atlas = SimpleNamespace(moraine_deposits=lambda _: [(MORAINE_PROFILE, mapped)])
+        deposit = mapped_moraine(
+            atlas, source, domain, 19, water_plan=[SimpleNamespace(footprint=water)],
+        )
+        self.assertTrue(deposit.footprint.covers(shapely.Point(75, 10)))
+        self.assertEqual(deposit.sample(np.array([[0, -5], [0, 10]])).tolist(), [0.0, 1.0])
+        self.assertIsNone(mapped_moraine(None, source, domain, 19, water_plan=[]))
+        surfaces = {
+            "ground": plane(-20, -20, 20, 20),
+            "unpaved path": plane(-1, -20, 1, 20),
+        }
+        sites = [(np.array(xy), np.array([u, 0.5, 0.0]))
+                 for xy, u in (((-6, 6), 0.21), ((0, 8), 0.35), ((6, -6), 0.62))]
+        with patch("outshine.terrain.mapped_scree.scree_sites", return_value=sites):
+            field = scree_field(
+                deposit, source, surfaces, np.zeros(2), 19, material=MORAINE_CLAST,
+                weathered=True,
+            )
+        self.assertEqual(field.material, MORAINE_CLAST)
+        self.assertEqual([block.centre[:2] for block in field.blocks], [(-6, 6)])
+        self.assertTrue(field.field.footprints.disjoint(water))
+        self.assertTrue(field.field.footprints.disjoint(shapely.box(-1.28, -20, 1.28, 20)))
+        vertices, _ = field.field.mesh
+        residual = vertices[:, 2] - vertices[:, :2] @ (0.08, -0.04)
+        self.assertLess(residual.min(), 0.0)
+        self.assertGreater(residual.max(), 0.0)
 
     def test_lava_clasts_keep_paving_sand_and_continuous_lava_clear(self):
         atlas = SimpleNamespace(

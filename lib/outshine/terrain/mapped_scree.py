@@ -103,8 +103,12 @@ def mapped_scree(features, sand=None, *, source, seed, crust=None):
         excluded.append(sand)
     if crust is not None:
         excluded.append(crust)
-    excluded = shapely.union_all(excluded)
-    footprint = shapely.union_all(deposits).difference(excluded)
+    return mineral_deposit(shapely.union_all(deposits), excluded, grass, source, seed)
+
+
+def mineral_deposit(footprint, exclusions, grass, source, seed):
+    excluded = shapely.union_all(exclusions)
+    footprint = footprint.difference(excluded)
     polygons = shapely.get_parts(footprint)
     footprint = shapely.union_all(polygons[shapely.get_dimensions(polygons) == 2])
     if footprint.is_empty:
@@ -141,7 +145,10 @@ def scree_sites(deposit, source, eye, seed, *, fine):
         yield from zip(xy[keep], marks[keep], strict=True)
 
 
-def scree_field(deposit, source, surfaces, eye, seed, *, exclusion=None):
+def scree_field(
+    deposit, source, surfaces, eye, seed, *, exclusion=None, material=SCREE_CLAST,
+    weathered=False,
+):
     if deposit is None or not shapely.dwithin(
         deposit.footprint, shapely.Point(eye), STONE_REACH_M
     ):
@@ -188,6 +195,7 @@ def scree_field(deposit, source, surfaces, eye, seed, *, exclusion=None):
                 clearance,
                 fragment=fine or length < 0.43,
                 irregular=irregular,
+                weathered=weathered,
             )
             if rock is None:
                 continue
@@ -207,4 +215,4 @@ def scree_field(deposit, source, surfaces, eye, seed, *, exclusion=None):
         [meshes[i] for i in selected],
         shapely.union_all([outlines[i] for i in selected]),
     )
-    return TalusField(field, tuple(blocks[i] for i in selected), SCREE_CLAST)
+    return TalusField(field, tuple(blocks[i] for i in selected), material)
