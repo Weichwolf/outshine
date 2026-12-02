@@ -7,6 +7,30 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Mono Lake pairs the South Tufa landscape with a fitted shore path and a
+shallow-bed comparison. Bourke's Luck covers the quartzite potholes and a
+short path above the Blyde–Treur confluence. Kawah Ijen shows a sparse
+volcanic crater and an acidic lake at dawn. Kanuméra and Kuto compare
+carbonate sand, a coastal rock ledge and a clear-water bed. The Kanuméra
+2007 survey supplies an independent seagrass benchmark for the scene.
+The camera pairs at Mono Lake and Kanuméra share a position and aim at the
+same modeled bed across the interface. The fixture records the limits of
+the historical water levels, tide and optical evidence.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site us-mono-lake-south-tufa --site za-blyde-bourkes-luck-potholes \
+  --site id-kawah-ijen-acid-lake --site nc-isle-pines-kanumera-kuto \
+  --check-pins lib/tests/fixtures/vegetation/atlas-mono-blyde-ijen-kuto-pins.json \
+  --output build/vegetation-atlas/mono-blyde-ijen-kuto
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site us-mono-lake-south-tufa --vegetation-site za-blyde-bourkes-luck-potholes \
+  --vegetation-site id-kawah-ijen-acid-lake --vegetation-site nc-isle-pines-kanumera-kuto \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/mono-blyde-ijen-kuto \
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2226-mono-blyde-ijen-kuto
+```
+
 Lake Bohinj and Ria Formosa include paired views above and below the
 fitted water surface at one position. Each pair aims at the same inferred
 bed. Bohinj has a separate lake and mountain view for the dated

@@ -89,6 +89,42 @@ Code, surface assets and training datasets follow separate decisions.
 
 ## High relevance
 
+- **Karbonattürme am Mono Lake**. Die geologische Geländeaufnahme des USGS
+  und die Beschreibung des Schutzgebiets erklären den Übergang von
+  trockenem, hellem Tufa zu flach überdecktem Sediment am alkalischen See.
+  Die Pegelreihe ergänzt die historischen Uferbilder. Ein Vergleich mit
+  Geländehöhen braucht den vertikalen Bezugsrahmen beider Quellen.
+  [USGS, Geländeaufnahme](https://www.usgs.gov/volcanoes/long-valley-caldera/science/long-valley-caldera-field-guide-mono-lake) ·
+  [California State Parks](https://www.parks.ca.gov/?page_id=514) ·
+  [Monatliche Pegelreihe](https://www.monobasinresearch.org/data/levelmonthly.php)
+
+- **Strudeltöpfe am Blyde–Treur-Zusammenfluss**. Der Bericht des südafrikanischen
+  Department of Water and Sanitation ordnet die Kolke der Black Reef
+  Quartzite Formation zu. Die datierten Nahbilder unterscheiden nassen,
+  gewachsenen Fels von gerundeten, losen Blöcken. Die Aufnahmen stützen
+  die Formen und den Kontakt an der Wasserlinie.
+  [Hydrogeologischer Bericht](https://www.dws.gov.za/ghreport/reports/GH4169.pdf#page=44)
+
+- **Vulkanischer Kratersee Kawah Ijen**. Die Lotungen beschreiben die
+  Morphologie des stark sauren Sees. Die Sentinel-2-Aufnahme zeigt die
+  türkisblaue Wasserfläche als großräumigen Farbvergleich. Kraterfotos
+  ergänzen Maßstab, Felsoberfläche und lückigen Bewuchs. Farb- und
+  Tiefenbelege stammen aus unterschiedlichen Jahren.
+  [Akustische Bathymetrie](https://www.sciencedirect.com/science/article/pii/S037702730400068X) ·
+  [Caudron et al., Vulkanübersicht, Auszug](terrain/2015-caudron-kawah-ijen-volcanic-activity-excerpt.pdf) ([Volltext](https://doi.org/10.1007/s00445-014-0885-8), CC BY 4.0) ·
+  [ESA, Sentinel-2](https://www.esa.int/media/spooky-sights-from-space-world-s-largest-acidic-lake)
+
+- **Seegras und Araukarien auf der Île des Pins**. Die Kartierung von
+  Kanuméra erfasst die Seegrasfläche im Jahr des Uferfotos. Die Feldberichte
+  beschreiben einen gemischten Bestand auf Korallensand südlich des Felsens.
+  Die Untersuchung der neukaledonischen Araukarien verbindet *Araucaria
+  columnaris* mit angehobenen Kalkplattformen. Die Belege trennen
+  Unterwasserpflanzen, hellen Karbonatsand und schmale Kronen an Land.
+  [Seegraskarte von 2007](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase2_Final_dynamique%20et%20substitution%20herbiers%20GD%20et%20Kanum%C3%A9ra%20DENV.pdf#page=64) ·
+  [Feldberichte und Unterwasserbilder](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase1_Final_Poe_Kanumera_Synthese_Biblio_CAPSE_CORTEX_Hily.pdf#page=49) ·
+  [Araukarien und Substrate](https://doi.org/10.3732/ajb.1100321) ·
+  [SHOM-Lotungen und Lagunenisobathen](https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/layers)
+
 - **Vegetationsatlas und natürliche Böden**. RESOLVE-Ökoregionen geben den
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
   verbindet einen Ort mit regionalen Vorkommenskandidaten aus dem WCVP.

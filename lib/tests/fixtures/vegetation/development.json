@@ -4463,6 +4463,242 @@
         "The 2023 panorama has a different viewing position and light and is used for material detail."
       ],
       "walk": "Jalapao-DuneWalk"
+    },
+    {
+      "id": "us-mono-lake-south-tufa",
+      "name": "South Tufa, Mono Lake",
+      "continent": "North America",
+      "stratum": "Alkaline inland lake with emergent carbonate tufa, saline soils and sparse dry-shore cover",
+      "latitude": 37.942739,
+      "longitude": -119.028806,
+      "partition": "development",
+      "capture": "development/mono-south-tufa.json",
+      "views": [
+        "MonoLake-TufaShore",
+        "MonoLake-TufaTrail",
+        "MonoLake-ShallowAbove",
+        "MonoLake-ShallowBelow"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:17-27-160-mono-lake.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/60/17-27-160-mono-lake.jpg",
+          "sha256": "91c5dfcd033f8a765711322860b70680340207882ee2e6156269312d6c9a4503",
+          "date": "2017-10-05",
+          "author": "Dsdugan",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": 37.942739,
+            "longitude": -119.028806
+          },
+          "use": "Compare the cream-coloured tufa silhouettes reflected in the lake, the shallow visible bed and the sparse shore cover."
+        }
+      ],
+      "habitat_references": [
+        "https://www.parks.ca.gov/?page_id=514",
+        "https://www.usgs.gov/volcanoes/long-valley-caldera/science/long-valley-caldera-field-guide-mono-lake",
+        "https://www.monobasinresearch.org/data/levelmonthly.php"
+      ],
+      "checks": [
+        "Compare the shoreline-facing silhouettes, light carbonate outcrops and wet mineral sediment against the dated south-shore view.",
+        "Examine 7.2 m of the fitted path for exposed sediment, low salt-tolerant cover and continuous support.",
+        "Use the common shallow-bed station to compare optical transmission separately from the dry tufa shapes."
+      ],
+      "evidence_gaps": [
+        "The camera bearing and eye height are inferred. In the contemporary map domain the photo geotag lies over water. The separate fitted path starts 35 m away.",
+        "The October 2017 lake record is about 6381.5 ft in the source gauge datum. The fixture uses the shared fitted surface and comparable levels require a datum conversion.",
+        "The shore camera uses a 0.2 m/s wave input as a calm proxy for the photographed reflection. There is no wind observation at the camera.",
+        "The shallow comparison uses inferred depth. The dated photo shows the bed from above, and underwater photographs and optical measurements at the station are missing."
+      ],
+      "walk": "MonoLake-TufaWalk"
+    },
+    {
+      "id": "za-blyde-bourkes-luck-potholes",
+      "name": "Bourke's Luck Potholes, Blyde–Treur confluence",
+      "continent": "Africa",
+      "stratum": "Quartzite plunge pools and detached river blocks with riparian growth, a dry rim and a visitor path",
+      "latitude": -24.674646,
+      "longitude": 30.81099,
+      "partition": "development",
+      "capture": "development/blyde-potholes.json",
+      "views": [
+        "Blyde-TreurCascade",
+        "Blyde-QuartzitePotholes",
+        "Blyde-RimPath"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Bourkes_luck_potholes.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7d/Bourkes_luck_potholes.JPG",
+          "sha256": "db472e05ecf70b036ff6f53f795f1227a9b921c3bcc4a4df9f071afbe3976077",
+          "date": "2012-10-15",
+          "author": "Wayne77",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -24.674646,
+            "longitude": 30.81099,
+            "heading_deg": 182.25
+          },
+          "use": "Compare cascades among rounded boulders, mineral strata and small bank plants."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Bourkes-Luck-Potholes-2010.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/59/Bourkes-Luck-Potholes-2010.jpg",
+          "sha256": "5398d454414a11eb066df3d294cb2f42209541367c6649a44b862f572d9deda3",
+          "date": "2009-12-03",
+          "author": "Bjørn Christian Tørrissen",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -24.674167,
+            "longitude": 30.811389
+          },
+          "use": "Compare water-filled cylindrical potholes, bedrock bands and wet rock along the confluence."
+        }
+      ],
+      "habitat_references": [
+        "https://www.dws.gov.za/ghreport/reports/GH4169.pdf#page=44"
+      ],
+      "checks": [
+        "Distinguish attached quartzite ledges and water-eroded potholes from detached rounded boulders.",
+        "Examine the flow and pooling at the photographed reaches. Check that isolated contact shadows cannot be confused with pools.",
+        "Walk a supported section of the rim path and check low plants and rock contacts beside the tread."
+      ],
+      "evidence_gaps": [
+        "The older photo heading, local time and eye elevation are inferred from the gorge geometry and daylight.",
+        "Mapped centre lines precede a continuous fitted wetted surface at the confluence. The 2009 and 2012 flows and precise pothole dimensions are unresolved."
+      ],
+      "walk": "Blyde-RimWalk"
+    },
+    {
+      "id": "id-kawah-ijen-acid-lake",
+      "name": "Kawah Ijen crater rim and acid lake",
+      "continent": "Asia",
+      "stratum": "Acidic volcanic crater lake with sparsely colonized inner slopes, coarse mineral rubble and exposed altered rock",
+      "latitude": -8.062253,
+      "longitude": 114.246119,
+      "partition": "development",
+      "capture": "development/kawah-ijen.json",
+      "views": [
+        "Ijen-CraterLake",
+        "Ijen-FumaroleSlope"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Kawah_Ijen_Acid_Lake.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f7/Kawah_Ijen_Acid_Lake.jpg",
+          "sha256": "83e351a2c8b2be55ba239c49e3a800e52d02bbd7cf5bb4cdf8af8d0667d5fbd4",
+          "date": "2015-10-17",
+          "author": "Aditya Suseno",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": -8.062253,
+            "longitude": 114.246119
+          },
+          "use": "Compare the crater wall relief, muted blue-green lake, volcanic rubble and sparse vascular growth."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Kawah_Ijen%2C_Java%2C_Indonesia%2C_20220821_0608_9712.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Kawah_Ijen%2C_Java%2C_Indonesia%2C_20220821_0608_9712.jpg",
+          "sha256": "8017137f1b5aec2e94a0d1c8fe2ef78e04409da0498aa7d1ff1ea7f22a8dd3ee",
+          "date": "2022-08-21",
+          "author": "Jakub Hałun",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -8.054829,
+            "longitude": 114.24626
+          },
+          "use": "Compare exposed rubble size, pale weathering and sulfur-bearing rock exposures on the fumarole side."
+        }
+      ],
+      "habitat_references": [
+        "https://pubs.usgs.gov/publication/70189737",
+        "https://www.sciencedirect.com/science/article/pii/S037702730400068X",
+        "https://www.esa.int/media/spooky-sights-from-space-world-s-largest-acidic-lake"
+      ],
+      "checks": [
+        "Check the sparsely colonized inner slopes, exposed substrate and the rock-to-water join toward the crater lake.",
+        "Distinguish the mineral water colour, surface reflection and atmospheric veil from the pale rocks above the fumaroles."
+      ],
+      "evidence_gaps": [
+        "Photo bearings are inferred. Both frames use dawn local time with clear-sky lighting. Dense, transient fumarole plumes have no pinned volume.",
+        "The acoustic bed survey and water chemistry were acquired in other years. There are no matched underwater photographs for this control."
+      ]
+    },
+    {
+      "id": "nc-isle-pines-kanumera-kuto",
+      "name": "Kanuméra and Kuto, Isle of Pines",
+      "continent": "Oceania",
+      "stratum": "Tropical coral-sand isthmus, calcareous rock with coastal scrub and slender araucarias, and a surveyed seagrass bay",
+      "latitude": -22.661778,
+      "longitude": 167.444861,
+      "partition": "development",
+      "capture": "development/isle-pines-kanumera.json",
+      "views": [
+        "Kanumera-RockAndShore",
+        "Kuto-CarbonateShore",
+        "Kanumera-SeagrassAbove",
+        "Kanumera-SeagrassBelow"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Kanumera_Bay%2C_Isle_of_Pines%2C_New_Caledonia%2C_2007_%282%29.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/01/Kanumera_Bay%2C_Isle_of_Pines%2C_New_Caledonia%2C_2007_%282%29.JPG",
+          "sha256": "69220af1fa6329ede4e487fec131ecb6b39e34844494c477f9cb82c66ff08454",
+          "date": "2007-11-12",
+          "author": "Bahnfrend",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -22.661778,
+            "longitude": 167.444861,
+            "heading_deg": 180
+          },
+          "use": "Compare the rock ledge and woody fringe, the pale carbonate sand and the bay transparency."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Kuto_Beach_on_the_Isle_of_Pines%2C_New_Caledonia_%2831047204557%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Kuto_Beach_on_the_Isle_of_Pines%2C_New_Caledonia_%2831047204557%29.jpg",
+          "sha256": "b72426e61337f5ed46824eb947b119f40b85efccc252111547171c610c7e29bb",
+          "date": "2018-06-13",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": -22.660486,
+            "longitude": 167.442691
+          },
+          "use": "Compare fine pale carbonate sand and the lower swash transition at the separate west beach."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Araucaria_columnaris_%2845974644961%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/54/Araucaria_columnaris_%2845974644961%29.jpg",
+          "sha256": "39c4886fb758c38739494e9e66348dbbf9b3dfd863afdcab44841a4c739b9e9c",
+          "date": "2018-06-13",
+          "author": "David Stanley",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": -22.66284,
+            "longitude": 167.422628
+          },
+          "use": "Use the nearby Ile Bayonnaise photo to compare the crown habit of Araucaria columnaris on calcareous coastal platforms."
+        }
+      ],
+      "habitat_references": [
+        "https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase2_Final_dynamique%20et%20substitution%20herbiers%20GD%20et%20Kanum%C3%A9ra%20DENV.pdf#page=64",
+        "https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase1_Final_Poe_Kanumera_Synthese_Biblio_CAPSE_CORTEX_Hily.pdf#page=49",
+        "https://doi.org/10.3732/ajb.1100321",
+        "https://services.data.shom.fr/geonetwork/Service/api/records/CARTO_GEOTIFF_7763_pal300.xml",
+        "https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/0",
+        "https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A77183513-1"
+      ],
+      "checks": [
+        "Check the low vegetation at the rock edge and slender emergent araucaria silhouettes on the coast.",
+        "Compare pale dry sand through the swash and clear submerged carbonate sediment using separate shores.",
+        "Use the common water-relative cameras toward the seagrass habitat in the bay. Compare exposed sand and the fine-leaved meadow against the 2007 survey."
+      ],
+      "evidence_gaps": [
+        "The exact tide at either photograph is unresolved. The paired station uses the fitted sea surface and inferred bed. The publicly served SHOM soundings require a chart-datum conversion for comparison.",
+        "The 2007 map indicates 7.1 ha of seagrass in the bay. Field reports describe Oceana serrulata (reported as Cymodocea serrulata) and Syringodium isoetifolium at 2–7 m south of the rock. The modeled sample is a diagnostic within the bay and the survey has not been registered to the bed mesh.",
+        "The 6.5 m Secchi value is the shared clear-coast proxy. The photo and the survey do not give optical coefficients at the camera."
+      ]
     }
   ]
 }

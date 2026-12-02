@@ -1,0 +1,68 @@
+{
+  "seed": 2226,
+  "utc": "2017-10-05T23:26:14Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "mono-south-tufa-sources.json",
+  "places": [
+    {
+      "id": "MonoLake-TufaShore",
+      "latitude": 37.942739,
+      "longitude": -119.028806,
+      "heading_deg": 17,
+      "pitch_deg": -5,
+      "water_eye_offset_m": 0.9,
+      "water_wind": {
+        "speed_m_s": 0.2
+      }
+    },
+    {
+      "id": "MonoLake-TufaTrail",
+      "latitude": 37.942739,
+      "longitude": -119.028806,
+      "heading_deg": 49,
+      "pitch_deg": -9,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        23.312061,
+        -26.63807
+      ]
+    },
+    {
+      "id": "MonoLake-ShallowAbove",
+      "latitude": 37.942739,
+      "longitude": -119.028806,
+      "heading_deg": 325,
+      "pitch_deg": -16,
+      "offset_east_north_m": [
+        15,
+        -2.5
+      ],
+      "water_eye_offset_m": 0.9
+    },
+    {
+      "id": "MonoLake-ShallowBelow",
+      "latitude": 37.942739,
+      "longitude": -119.028806,
+      "heading_deg": 325,
+      "pitch_deg": -29.449,
+      "offset_east_north_m": [
+        15,
+        -2.5
+      ],
+      "water_eye_offset_m": -0.32
+    }
+  ],
+  "walks": {
+    "MonoLake-TufaWalk": {
+      "origin": "MonoLake-TufaTrail",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

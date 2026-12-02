@@ -1,0 +1,59 @@
+{
+  "seed": 2226,
+  "utc": "2007-11-12T02:08:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "isle-pines-kanumera-sources.json",
+  "water_optics": [
+    {
+      "water_class": "ocean",
+      "source_id": "15100868251124940566",
+      "secchi_depth_m": 6.5
+    }
+  ],
+  "places": [
+    {
+      "id": "Kanumera-RockAndShore",
+      "latitude": -22.661778,
+      "longitude": 167.444861,
+      "heading_deg": 180,
+      "pitch_deg": -9,
+      "support": "ground"
+    },
+    {
+      "id": "Kuto-CarbonateShore",
+      "latitude": -22.660486,
+      "longitude": 167.442691,
+      "heading_deg": 282,
+      "pitch_deg": -16,
+      "support": "ground",
+      "utc": "2018-06-12T23:03:00Z"
+    },
+    {
+      "id": "Kanumera-SeagrassAbove",
+      "latitude": -22.661778,
+      "longitude": 167.444861,
+      "heading_deg": 180,
+      "pitch_deg": -22,
+      "offset_east_north_m": [
+        -15,
+        -40
+      ],
+      "water_eye_offset_m": 0.9
+    },
+    {
+      "id": "Kanumera-SeagrassBelow",
+      "latitude": -22.661778,
+      "longitude": 167.444861,
+      "heading_deg": 180,
+      "pitch_deg": -24.0994,
+      "offset_east_north_m": [
+        -15,
+        -40
+      ],
+      "water_eye_offset_m": -0.32
+    }
+  ]
+}

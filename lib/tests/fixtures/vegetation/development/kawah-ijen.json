@@ -1,0 +1,29 @@
+{
+  "seed": 2226,
+  "utc": "2015-10-16T22:20:54Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kawah-ijen-sources.json",
+  "places": [
+    {
+      "id": "Ijen-CraterLake",
+      "latitude": -8.062253,
+      "longitude": 114.246119,
+      "heading_deg": 319,
+      "pitch_deg": -19,
+      "support": "ground",
+      "vertical_fov_deg": 46
+    },
+    {
+      "id": "Ijen-FumaroleSlope",
+      "latitude": -8.054829,
+      "longitude": 114.24626,
+      "heading_deg": 249,
+      "pitch_deg": -15,
+      "support": "ground",
+      "utc": "2022-08-20T23:08:06Z"
+    }
+  ]
+}
