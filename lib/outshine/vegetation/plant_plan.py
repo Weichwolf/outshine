@@ -103,6 +103,8 @@ class PlantPlan:
             raise ValueError("exactly one root axis required")
         if self.levels[0].radius_parent_ratio is not None:
             raise ValueError("root axis cannot inherit a parent radius")
+        if self.levels[0].branch_arrangement != "spiral":
+            raise ValueError("lateral arrangement applies to child axes")
         if not isinstance(self.blades, tuple) or not 0 <= len(self.blades) <= 64:
             raise ValueError("zero to 64 immutable blade variants required")
         if any(
@@ -144,7 +146,8 @@ class PlantPlan:
         ).hexdigest()
 
     def recipe(self):
-        curved = any(level.tip_bend is not None for level in self.levels)
+        arranged = any(level.branch_arrangement != "spiral" for level in self.levels)
+        curved = arranged or any(level.tip_bend is not None for level in self.levels)
         scaled = curved or any(level.length_scales for level in self.levels)
         adaptive = any(level.radius_parent_ratio is not None for level in self.levels)
         extended = not self.blades or any(
@@ -153,6 +156,8 @@ class PlantPlan:
         )
         levels = [asdict(level) for level in self.levels]
         for level in levels:
+            if not arranged:
+                level.pop("branch_arrangement")
             if not curved:
                 level.pop("tip_bend")
             if not scaled:
@@ -164,7 +169,9 @@ class PlantPlan:
                 level.pop("angle_tip")
         return {
             "version": (
-                "branching-plant-6"
+                "branching-plant-7"
+                if arranged
+                else "branching-plant-6"
                 if curved
                 else "branching-plant-5"
                 if scaled
@@ -191,14 +198,18 @@ class PlantPlan:
                 "branching-plant-4",
                 "branching-plant-5",
                 "branching-plant-6",
+                "branching-plant-7",
             )
         ):
             raise ValueError("complete supported plant recipe required")
-        curved = recipe["version"] == "branching-plant-6"
+        arranged = recipe["version"] == "branching-plant-7"
+        curved = arranged or recipe["version"] == "branching-plant-6"
         scaled = curved or recipe["version"] == "branching-plant-5"
         adaptive = recipe["version"] == "branching-plant-4"
         extended = scaled or adaptive or recipe["version"] == "branching-plant-3"
         for level in recipe["levels"]:
+            if ("branch_arrangement" in level) != arranged:
+                raise ValueError("declared plant version must match branch arrangement")
             if ("tip_bend" in level) != curved:
                 raise ValueError("declared plant version must match terminal bend semantics")
             if ("radius_parent_ratio" in level) != (adaptive or scaled):
@@ -218,7 +229,13 @@ class PlantPlan:
             level["radius_parent_ratio"] is not None for level in recipe["levels"]
         ):
             raise ValueError("plant v4 requires explicit parent-relative radii")
-        if curved and not any(level["tip_bend"] is not None for level in recipe["levels"]):
+        if arranged and not any(
+            level["branch_arrangement"] != "spiral" for level in recipe["levels"]
+        ):
+            raise ValueError("plant v7 requires explicit lateral arrangement")
+        if curved and not arranged and not any(
+            level["tip_bend"] is not None for level in recipe["levels"]
+        ):
             raise ValueError("plant v6 requires explicit terminal bend")
         if scaled and not curved and not any(
             level["length_scales"] for level in recipe["levels"]
@@ -343,8 +360,7 @@ class PlantPlan:
             parameter = level.attachment(path[-1], jitter)
             centre, tangent, lateral, normal = parent.sample(parameter)
             angle = (
-                parent.phase
-                + level.azimuth_at(path[-1])
+                level.azimuth_at(path[-1], parent.phase)
                 + rng.uniform(-level.azimuth_variation, level.azimuth_variation)
             )
             radial = np.cos(angle) * lateral + np.sin(angle) * normal

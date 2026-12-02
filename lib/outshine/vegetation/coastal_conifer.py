@@ -20,6 +20,8 @@ def conifer_plan(
     twig_shape="taper",
     twig_angle=1.02,
     twig_bend=0.17,
+    twig_arrangement="spiral",
+    twig_length_scales=(),
     shoot_bend=0.12,
 ):
     twigs = AxisLevel(
@@ -34,6 +36,8 @@ def conifer_plan(
         radius_parent_ratio=0.48,
         attachment_jitter=0.34,
         azimuth_variation=0.75,
+        branch_arrangement=twig_arrangement,
+        length_scales=twig_length_scales,
         upward_bias=twig_upward_bias,
         angle=twig_angle,
         angle_tip=0.56,

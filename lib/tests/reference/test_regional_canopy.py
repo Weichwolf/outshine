@@ -119,6 +119,19 @@ class RegionalCanopyTest(unittest.TestCase):
         ]
         self.assertLess(np.percentile(shoot_pitch, 90), -10)
 
+    def test_young_hemlock_laterals_alternate_and_vary_in_length(self):
+        plant = heterophylla.plan(0)
+        restored = NeedledPlant.from_recipe(json.loads(json.dumps(plant.recipe())))
+        self.assertEqual(plant.identity, restored.identity)
+        wood = restored.wood
+        for limb_path in wood.children(()):
+            limb = wood.axis(limb_path)
+            laterals = [wood.axis(path) for path in wood.children(limb_path)]
+            across = np.array([axis.frame[:, 1] @ limb.frame[:, 0] for axis in laterals])
+            np.testing.assert_array_less(0, across * (-1) ** np.arange(len(laterals)))
+            self.assertLess(laterals[6].length, 0.8 * laterals[7].length)
+            self.assertLess(laterals[-1].length, 0.6 * laterals[5].length)
+
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
         plant = heterophylla.plan(0)
         for distance, step in ((2, 1), (8, 4), (20, 16), (65, 32)):
