@@ -182,7 +182,10 @@ def refine_surface_reliefs(
     coarse_levels=1,
     lod_residual_m=None,
 ):
-    """Share the relief domain and lattice across material meshes on one support."""
+    """Share the relief domain and lattice across materials on one support.
+
+    Set step_m to None to use the retained coarse pass alone.
+    """
     lo, hi = centre - reach_m, centre + reach_m
     limit = shapely.box(*lo, *hi)
     if habitat is not None:
@@ -224,6 +227,8 @@ def refine_surface_reliefs(
             if lod_residual_m * focal <= tolerance * max(0.7, 0.5 * altitude):
                 return refined
 
+    if step_m is None:
+        return refined
     local = {name: target for name, target in targets.items() if target[2].any()}
     if not local:
         return refined

@@ -102,6 +102,7 @@ class RenderMetadataTest(TestCase):
                 decoded = json.loads(image.text[PNG_KEYWORD])
             self.assertEqual(decoded["place"], place)
             self.assertEqual(decoded["config"], {"source_snapshot": "latest"})
+            self.assertIs(decoded["resolved"]["natural_terrain_relief"], True)
             self.assertEqual(decoded["resolved"]["camera"]["absolute_eye_m"], 105)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["latitude"], 19.9999)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["longitude"], 30.0002)

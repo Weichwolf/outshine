@@ -11,7 +11,7 @@ import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.geometry.mesh_buffers import index_triangles
-from outshine.geometry.normals import vertex_normals
+from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
     COASTAL_IRONSAND,
@@ -73,6 +73,7 @@ from outshine.terrain.ground_surface import (
     dirt_road_weights,
     indexed_surface_elevations,
     margin_weights,
+    terrain_triangles,
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
@@ -113,11 +114,13 @@ from outshine.terrain.native_tracks import (
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
     DRY_RELIEF,
+    FITTED_GROUND_SURFACES,
     FOREST_RELIEF,
     dry_relief_field,
     dry_relief_prior,
     natural_surface_reliefs,
     relief_contacts,
+    resample_fitted_ground,
 )
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
@@ -429,6 +432,40 @@ class SurfaceDraw(NamedTuple):
     faces: np.ndarray
     blend: np.ndarray | None
     pavement: tuple[float, float]
+    normals: np.ndarray | None = None
+
+
+def shade_continuous_ground(draws, materials):
+    smooth = {}
+    for i, draw in enumerate(draws):
+        if draw.material not in materials or not len(draw.faces):
+            continue
+        vertices = np.asarray(draw.vertices, dtype=float)
+        faces = np.asarray(draw.faces, dtype=int)
+        if faces.shape[1] == 4:
+            faces = terrain_triangles(faces)
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        area = np.cross(b - a, c - a)
+        # Reserve steep faces and walls for geometric shading.
+        gentle = area[:, 2] > 0.5 * np.linalg.norm(area, axis=1)
+        if gentle.any():
+            smooth[i] = vertices, faces, gentle
+    if not smooth:
+        yield from draws
+        return
+    normals = iter(welded_vertex_normals(
+        [(vertices, faces[gentle]) for vertices, faces, gentle in smooth.values()],
+        tolerance=1e-5,
+    ))
+    for i, draw in enumerate(draws):
+        if i not in smooth:
+            yield draw
+            continue
+        _, faces, gentle = smooth[i]
+        shading = next(normals)
+        yield draw._replace(faces=faces if gentle.all() else faces[gentle], normals=shading)
+        if not gentle.all():
+            yield draw._replace(faces=faces[~gentle])
 
 
 def prepare_view(place, config):
@@ -744,6 +781,11 @@ class SceneView:
             woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings,
         )
+        self.natural_terrain_relief = config.get("natural_terrain_relief", True)
+        if self.natural_terrain_relief:
+            self.local.geometry.update(
+                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M)
+            )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
         relief_anchor = anchor
@@ -760,7 +802,7 @@ class SceneView:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
         altitude_m = None
-        if config.get("natural_terrain_relief", True):
+        if self.natural_terrain_relief:
             support_z = (
                 relief_anchor.water[0]
                 if relief_anchor.water is not None
@@ -1327,6 +1369,7 @@ class SceneView:
 
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
+        draws = []
         for name, verts, faces, response in rain_surfaces(
             self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
         ):
@@ -1345,7 +1388,16 @@ class SceneView:
                 name = self.soil_surfaces.get("ground", "ground")
             elif floodplain_floor and name == "regional wood":
                 name = "forest floor"
-            yield SurfaceDraw(name, verts, faces, blend, response)
+            draws.append(SurfaceDraw(name, verts, faces, blend, response))
+        if getattr(self, "natural_terrain_relief", True):
+            materials = {
+                *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
+                *FITTED_GROUND_SURFACES,
+                "regional wood", "distant terrain",
+            }
+            yield from shade_continuous_ground(draws, materials)
+        else:
+            yield from draws
 
     def understory_draws(self):
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):

@@ -624,6 +624,7 @@ def upload(
     *,
     ground_blend=None,
     pavement_response=PAVEMENT_DRY,
+    shading_normals=None,
 ):
     faces = np.asarray(faces, dtype="i4")
     if not faces.size:
@@ -650,7 +651,7 @@ def upload(
         fall = ctx.buffer(wall_runoff_drop(vertices, faces).tobytes())
         content.append((fall, "1f", "runoffDrop"))
         buffers.append(fall)
-    if (
+    if shading_normals is None and (
         name in (
             BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
             BARK_MOSS, nitida.ROOT, *REEF_BED_MATERIALS,
@@ -663,10 +664,11 @@ def upload(
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):
-        normals = vertex_normals(
+        shading_normals = vertex_normals(
             vertices, faces, area_floor=np.finfo(vertices.dtype).tiny
         )
-        shaded = ctx.buffer(normals.tobytes())
+    if shading_normals is not None:
+        shaded = ctx.buffer(np.asarray(shading_normals, dtype="f4").tobytes())
         content.append((shaded, "3f", "vertexNormal"))
         buffers.append(shaded)
     vao = ctx.vertex_array(program, content, idx)
@@ -1562,8 +1564,9 @@ def render(
             [(0, 0, 0, 0, 1)],
             ground_blend=blend,
             pavement_response=rain,
+            shading_normals=normals,
         )
-        for n, v, f, blend, rain in chain(
+        for n, v, f, blend, rain, normals in chain(
             world.surface_draws(crown_sites=crown_sites), world.understory_draws()
         )
     ]

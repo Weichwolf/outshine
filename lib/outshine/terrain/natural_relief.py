@@ -9,6 +9,7 @@ from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
+from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
@@ -22,6 +23,12 @@ OPEN_GRASSLAND_BIOMES = (7, 8)
 GRADE_REACH_M = 0.8
 GRADE_BLEND_M = 0.35
 GRADE_OFFSETS = GRADE_REACH_M * np.array([[[-1, 0], [1, 0]], [[0, -1], [0, 1]]])
+FITTED_GROUND_SURFACES = (
+    "ground", "grass", "meadow", "forest floor", "scrub", "sand", "scree", "bare rock", "wetland",
+)
+SOURCE_RELIEF_LIMIT_M = 0.35
+SOURCE_RELIEF_ERROR_M = 0.04
+SOURCE_RELIEF_CONTACT_M = 2.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +57,41 @@ DRY_RELIEF = TerrainRelief(
     44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4,
     retain_coarse=True, coarse_error_m=0.022, coarse_levels=2, lod_residual_m=0.016,
 )
+
+
+def resample_fitted_ground(local, source, radius):
+    """Recover DEM relief between fitted vertices while retaining the contact fit."""
+    meshes = {name: local[name] for name in FITTED_GROUND_SURFACES if name in local}
+    if not meshes:
+        return meshes
+    centre = np.zeros(2)
+    reserve, exclusion = relief_contacts(
+        local, centre, radius, meshes, SOURCE_RELIEF_LIMIT_M,
+        exclusion=local.support.shore.protection.footprint,
+    )
+    lattice = local.support.terrain_lattice
+    if lattice is None:
+        lattice = terrain_grid(source, radius)[0]
+    else:
+        lattice = np.column_stack((lattice[:, :2], source.covered_height(lattice[:, :2])))
+
+    def displacement(points, contact_distance, _sample):
+        xy = points[:, :2]
+        height = source.covered_height(xy) - terrain_height(lattice, xy)
+        height = np.where(np.isfinite(height), height, 0.0)
+        clearance = contact_distance(xy, SOURCE_RELIEF_CONTACT_M)
+        contact = smoothstep(np.clip(clearance / SOURCE_RELIEF_CONTACT_M, 0, 1))
+        return contact * np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
+
+    refined = refine_surface_reliefs(
+        meshes, centre, displacement, reach_m=radius, step_m=None, clearance_m=0,
+        reserve=reserve, exclusion=exclusion, retain_coarse=True,
+        coarse_error_m=SOURCE_RELIEF_ERROR_M, coarse_levels=2,
+    )
+    return {
+        name: mesh if mesh is meshes[name] else index_triangles(*mesh)
+        for name, mesh in refined.items()
+    }
 
 
 def relief_contacts(local, centre, reach, materials, maximum_rise, *, exclusion=None, ground=None):
