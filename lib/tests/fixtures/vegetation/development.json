@@ -6198,7 +6198,8 @@
       "views": [
         "Jozani-MangroveCreek",
         "Jozani-RootMargin",
-        "Jozani-MappedMangroveEdge"
+        "Jozani-MappedMangroveEdge",
+        "Jozani-PropRootStand"
       ],
       "reference_photos": [
         {
@@ -6213,6 +6214,16 @@
             "longitude": 39.42084444
           },
           "use": "Compare the narrow creek, continuous prop-root margins and the low canopy above the water."
+        },
+        {
+          "date": "2023-12-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Mangroves,_Jozani_Chwaka_Bay_National_Park,_Kusini_DC,_South_Zanzibar,_Tanzania.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/06/Mangroves%2C_Jozani_Chwaka_Bay_National_Park%2C_Kusini_DC%2C_South_Zanzibar%2C_Tanzania.jpg",
+          "sha256": "b762d645df7b69a34f85d781c8b19fca7985b3a99388f10b45814f156dcdda65",
+          "author": "Mnazini",
+          "license": "CC BY 4.0",
+          "camera": {"latitude": -6.27891667, "longitude": 39.42776944},
+          "use": "Compare the interlocking stilt roots and stem spacing from a second GPS camera inside mapped mangrove cover."
         }
       ],
       "habitat_references": [
@@ -6228,7 +6239,8 @@
       "evidence_gaps": [
         "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated. The GPS point lies outside the mapped 2020 Global Mangrove Watch extent, which has nearby patches. The camera-to-channel fit requires independent evidence.",
         "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed.",
-        "The east-facing view at the 2023 field survey station is a vegetation extent diagnostic. Its orientation is inferred from the nearest mangrove patch. The station describes a separate location from the photo GPS."
+        "The east-facing view at the 2023 field survey station is a vegetation extent diagnostic. Its orientation is inferred from the nearest mangrove patch. The station describes a separate location from the photo GPS.",
+        "The second photograph supplies another position, UTC time and true bearing. The standing eye height follows fitted terrain. Pitch and vertical field of view are estimated."
       ],
       "visual_review": {
         "verdict": "open",
