@@ -98,6 +98,20 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual(roughness, profile.wet_roughness)
         self.assertGreater(roughness, SAND_PROFILES["restinga-dune"].wet_roughness)
 
+    def test_broad_sandy_apron_wets_the_native_tread(self):
+        water = WaterBody(box(-90, -50, 90, 0), 0, water_class="ocean")
+        grade = shore_grade((water,), box(-90, -90, 90, 90), box(-5, 28, 5, 33))
+        profile = SAND_PROFILES["koekohe-beach"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=box(-85, 0, 85, 70))
+        source = SimpleNamespace(lon=170.82, lat=-45.34, metres=np.array([78200, 111132]))
+        product = shore.appearance(source, np.array([0, 25, 1.7]), 2226)
+        self.assertEqual(product.materials, {profile.sand, profile.tread})
+        self.assertEqual(tuple(surface_properties(profile.tread)[1]), profile.dry)
+        near, tread, dry = (weights_at(product, (0, d))[0] for d in (10, 30, 58))
+        self.assertGreater(near, tread)
+        self.assertGreater(tread, 150)
+        self.assertEqual(dry, 0)
+
     def test_mapped_lake_supplies_material_weights_and_a_local_bare_margin(self):
         minerals = WaterBody(box(-35, -30, 15, 0), 0, water_class="lake", source_id="a")
         fresh = WaterBody(box(30, -20, 45, -5), 0, water_class="lake", source_id="b")

@@ -1,0 +1,51 @@
+{
+  "format": "outshine-sand-deposit-1",
+  "features": [
+    {
+      "profile": "koekohe-beach",
+      "source": "waitaki-koekohe-2021",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [170.82581896, -45.34405538],
+            [170.82584058, -45.34419082],
+            [170.82584307, -45.34432589],
+            [170.82584938, -45.34446103],
+            [170.8259284, -45.34459755],
+            [170.82599211, -45.34473379],
+            [170.82604434, -45.34486981],
+            [170.82608892, -45.34500568],
+            [170.82611437, -45.34514118],
+            [170.8261666, -45.3452772],
+            [170.82622267, -45.34541329],
+            [170.82625959, -45.34554901],
+            [170.82632713, -45.34568532],
+            [170.82636023, -45.34582097],
+            [170.8264163, -45.34595706],
+            [170.82648766, -45.34609344],
+            [170.82655521, -45.34622975],
+            [170.82662275, -45.34636606],
+            [170.82665968, -45.34650178],
+            [170.82808323, -45.34652887],
+            [170.82817615, -45.34410025],
+            [170.82581896, -45.34405538]
+          ]
+        ]
+      }
+    }
+  ],
+  "sources": {
+    "waitaki-koekohe-2021": {
+      "author": "Environment Canterbury and LINZ Data Service",
+      "license": "CC BY 4.0",
+      "capture_interval_utc": [
+        "2021-02-04T11:00:00Z",
+        "2021-03-12T11:00:00Z"
+      ],
+      "url": "https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json",
+      "sha256": "e21d1d54fe1e878a6ede9197bc30b5f361319cbc29d739a6ff5bd05415be9c8f",
+      "interpretation": "Landward beach-sand limit traced at the toe of the mudstone cliff. The offshore edge bounds the material and does not define the water level."
+    }
+  }
+}

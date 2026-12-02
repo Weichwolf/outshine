@@ -22,7 +22,10 @@ Historical tides and deeper bathymetry are open. The ground and nadir
 views use a traced 2021 Waitaki swash edge with an approximate −0.45 m
 NZVD2016 level read from the LiDAR surface. The atlas carries boulder
 centres from the orthophoto and estimated exposed heights. The close and
-nadir cameras check shape and the spacing of individual groups.
+nadir cameras check shape and the spacing of individual groups. The atlas
+also traces the sand limit at the bluff foot. The wetness mask follows the
+fitted coast through the sand and tread, and the intertidal bed uses the
+same sand recipe on a bounded strip.
 Elevation data are from the LINZ Data Service, licensed by the Otago
 Regional Council under CC BY 4.0.
 [Otago Coastal Catchments LiDAR](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)

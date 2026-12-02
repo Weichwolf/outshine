@@ -77,6 +77,8 @@ class MineralShore:
     protection: ShoreProtection
     wet_sand: tuple[tuple[float, float, float], float] | None = None
     sand_material: str | None = None
+    wet_span_m: tuple[float, float] | None = None
+    sand_treads: frozenset[str] = frozenset()
 
     @cached_property
     def bare(self):
@@ -105,10 +107,11 @@ class MineralShore:
     def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M):
         texel_m = min(0.40, SHORE_TEXEL_M * view_reach_m / SHORE_VIEW_M)
         view = shapely.box(*(eye[:2] - view_reach_m), *(eye[:2] + view_reach_m))
-        contact = self.contact.intersection(view.buffer(MARGIN_REACH_M, quad_segs=2))
+        reach = self.wet_span_m[1] if self.wet_span_m else MARGIN_REACH_M
+        contact = self.contact.intersection(view.buffer(reach, quad_segs=2))
         if contact.is_empty:
             return None
-        strip = contact.buffer(MARGIN_REACH_M, quad_segs=4).intersection(view)
+        strip = contact.buffer(reach, quad_segs=4).intersection(view)
         if strip.is_empty:
             return None
         first, stop = np.asarray(strip.bounds).reshape(2, 2) / texel_m
@@ -125,17 +128,19 @@ class MineralShore:
         if not len(index):
             return None
         rows, distance = index.query_nearest(
-            points, max_distance=MARGIN_REACH_M, all_matches=False, return_distance=True
+            points, max_distance=reach, all_matches=False, return_distance=True
         )
         if not len(distance):
             return None
         chosen = rows[0]
         xy = shapely.get_coordinates(points[chosen])
-        natural = self.protection.weight(points[chosen], xy, distance)
         edge = view_reach_m - np.abs(xy - eye[:2]).max(axis=1)
-        fade = smoothstep(np.clip(edge / 8, 0, 1)) * natural
+        fade = smoothstep(np.clip(edge / 8, 0, 1))
+        # Saturated sand extends through an unpaved tread while civil materials keep their own response.
+        if self.wet_span_m is None:
+            fade *= self.protection.weight(points[chosen], xy, distance)
         weights = (
-            sand_shore_weights(source, xy, distance, seed)
+            sand_shore_weights(source, xy, distance, seed, span_m=self.wet_span_m)
             if self.wet_sand is not None
             else substrate_weights(source, xy, distance, seed)
         )
@@ -147,7 +152,7 @@ class MineralShore:
         transform = (*(first * texel_m), *(1 / span))
         if self.wet_sand is not None:
             return ShoreAppearance(
-                pixels, transform, self.wet_sand, frozenset((self.sand_material,))
+                pixels, transform, self.wet_sand, self.sand_treads | {self.sand_material}
             )
         return ShoreAppearance(pixels, transform)
 
@@ -164,10 +169,14 @@ def substrate_weights(source, xy, distance, seed):
     return wet, inner * outer * (0.08 + 0.85 * crust), gravel
 
 
-def sand_shore_weights(source, xy, distance, seed):
+def sand_shore_weights(source, xy, distance, seed, *, span_m=None):
     soak = patch_density(source, xy, seed ^ 0x73B2, scale=0.23)
-    reach = 1.8 + 1.05 * soak
-    wet = 1 - smoothstep(np.clip((distance - 0.12) / reach, 0, 1))
+    if span_m is None:
+        progress = (distance - 0.12) / (1.8 + 1.05 * soak)
+    else:
+        start, stop = span_m
+        progress = (distance - start) / (stop - start) + 0.13 * (1 - soak)
+    wet = 1 - smoothstep(np.clip(progress, 0, 1))
     dry = np.zeros_like(wet)
     return wet, dry, dry
 
@@ -186,4 +195,8 @@ def mineral_shore(grade, substrates, *, sand=None, sand_area=None):
     contact = shapely.union_all(grade.contacts).intersection(sand_area.buffer(0.28))
     if contact.length == 0:
         return None
-    return MineralShore(contact, grade.protection, (sand.wet, sand.wet_roughness), sand.sand)
+    treads = frozenset((sand.tread,)) if sand.wet_span_m else frozenset()
+    return MineralShore(
+        contact, grade.protection, (sand.wet, sand.wet_roughness), sand.sand,
+        wet_span_m=sand.wet_span_m, sand_treads=treads,
+    )

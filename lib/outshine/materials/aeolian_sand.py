@@ -43,6 +43,8 @@ class SandProfile:
     detail: str = SAND_DETAIL
     tread_detail: str = TREAD_DETAIL
     transition_variation_m: float = 0.0
+    wet_span_m: tuple[float, float] | None = None
+    tread_reflectance_scale: float = 0.93
 
     @property
     def parent_surfaces(self):
@@ -74,7 +76,7 @@ class SandProfile:
     def surfaces(self):
         surfaces = {
             self.sand: (self.dry, 0.91),
-            self.tread: (tuple(channel * 0.93 for channel in self.dry), 0.88),
+            self.tread: (tuple(channel * self.tread_reflectance_scale for channel in self.dry), 0.88),
         }
         if self.tread_transition_width:
             surfaces[self.tread_margin] = surfaces[self.tread]
@@ -131,6 +133,19 @@ SAND_PROFILES = {
         detail=BEACH_DETAIL,
         tread_detail=BEACH_TREAD_DETAIL,
         transition_variation_m=1.85,
+    ),
+    "koekohe-beach": SandProfile(
+        "Koekohe beach sand",
+        "Koekohe beach tread",
+        (0.48, 0.46, 0.38),
+        (0.215, 0.222, 0.187),
+        transition_m=3.6,
+        wet_roughness=0.71,
+        detail=BEACH_DETAIL,
+        tread_detail=BEACH_TREAD_DETAIL,
+        transition_variation_m=1.2,
+        wet_span_m=(24.0, 58.0),
+        tread_reflectance_scale=1.0,
     ),
     "wadi-valley": SandProfile(
         WADI_VALLEY_SAND,

@@ -705,6 +705,15 @@ Code, surface assets and training datasets follow separate decisions.
   Burial, vertical form and the exact tide level remain inferred.
   [LINZ imagery tile, Environment Canterbury, CC BY 4.0](https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json)
 
+- **Moist beach sand**. Nolet et al. measure how spectral reflectance
+  changes with the moisture content of one beach sand. Outshine uses the
+  darkening response for sand on a graded foreshore and calibrates the
+  width and colour of the transition against the Waitaki orthophoto.
+  Mineralogy and light vary across beaches. The laboratory measurements
+  supply a response shape and the local imagery supplies the site bounds.
+  [Paper](terrain/2014-nolet-beach-sand-moisture.pdf) ·
+  [Publication](https://doi.org/10.1371/journal.pone.0112151)
+
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
   in the sea-level proxy survey and the dated shore photographs constrain
   the placement and shape of granite at the sand and vegetation edge.
