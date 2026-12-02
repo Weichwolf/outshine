@@ -67,9 +67,9 @@ def grid_cuts(area, bounds, step, phase):
 
 def lattice_coordinates(step_m, frame):
     if frame is None:
-        return np.full(2, step_m), np.zeros(2)
+        return np.full(2, step_m, dtype=float), np.zeros(2)
     scale = frame.scale[:2]
-    return step_m / scale, -frame.offset(step_m)[:2] / scale
+    return step_m / scale, -np.remainder(frame.origin[:2], step_m) / scale
 
 
 def relief_cuts(area, centre, bounds, step_m, frame, refinement_reaches_m):
@@ -173,6 +173,7 @@ def refine_surface_reliefs(
     refinement_reaches_m=(),
     reference_ground=None,
     adaptive_projection=None,
+    projection_origin=None,
     height_error_m=None,
     taper=None,
     retain_coarse=False,
@@ -262,7 +263,8 @@ def refine_surface_reliefs(
             return relief
 
         cuts = adaptive_relief_cuts(
-            area, centre, bounds, step_m, frame, measure, adaptive_projection,
+            area, centre if projection_origin is None else projection_origin,
+            bounds, step_m, frame, measure, adaptive_projection,
             height_error_m=height_error_m,
         )
 

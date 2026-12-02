@@ -770,7 +770,10 @@ class SceneView:
             self.refine_beach_terrain(relief_centre, altitude_m, beach)
             if self.clay_badland is not None:
                 self.local.geometry.update(
-                    self.clay_badland.refine(self.source, self.local, LOCAL_RADIUS_M),
+                    self.clay_badland.refine(
+                        self.source, self.local, LOCAL_RADIUS_M,
+                        projection_origin=relief_centre, focal=self.focal, altitude_m=altitude_m,
+                    ),
                 )
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails

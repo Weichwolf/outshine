@@ -4,6 +4,7 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.terrain.clay_badland import (
+    CELLS_PER_DEGREE,
     ClayBadland,
     channel_incisions,
     contributing_area,
@@ -71,7 +72,9 @@ class ClayBadlandTest(TestCase):
         local.geometry.update({"ground": mesh(-20, 20), "unpaved path": mesh(-1, 1)})
         prior = TerrainExposure(np.full((65, 65), -4.0), np.array((-32.0, -32.0)), np.ones(2))
         plan = ClayBadland(shapely.box(-18, -18, 18, 18), prior, None)
-        refined = plan.refine(source, local, 24)
+        refined = plan.refine(
+            source, local, 24, projection_origin=np.zeros(2), focal=870, altitude_m=1.65,
+        )
         sample = indexed_surface_elevations(refined["ground"])
         stations = np.array(((-19.5, 0), (-0.98, 0), (0.98, 0), (1.18, 0), (2, 0), (10, 0)))
         result = sample(stations)
@@ -80,3 +83,27 @@ class ClayBadlandTest(TestCase):
         self.assertLess(result[4], 2.0)
         self.assertAlmostEqual(result[5], -2.0)
         self.assertNotIn("unpaved path", refined)
+
+    def test_coarse_mesh_resolves_a_slope_break_on_the_world_raster(self):
+        source = SimpleNamespace(
+            lon=-75.170009, lat=3.23, datum=450.0, metres=np.array([111_000., 110_500.]),
+        )
+        pitch = source.metres / CELLS_PER_DEGREE
+        crease = (-75.17 - source.lon) * source.metres[0]
+        offsets = np.arange(-24, 25) * pitch[0]
+        row = -4 + 0.06 * abs(offsets)
+        prior = TerrainExposure(
+            np.broadcast_to(row, (49, 49)), np.array([crease, 0]) - 24 * pitch, pitch,
+        )
+        local = LocalGeometry()
+        local.geometry["ground"] = (
+            np.array(((-20., -20., 2.), (20., -20., 2.), (20., 20., 2.), (-20., 20., 2.))),
+            np.array(((0, 1, 2), (0, 2, 3))),
+        )
+        plan = ClayBadland(shapely.box(-18, -18, 18, 18), prior, None)
+        refined = plan.refine(
+            source, local, 24, projection_origin=np.zeros(2), focal=870, altitude_m=1000,
+        )
+        stations = np.column_stack((crease + np.linspace(-1, 1, 11), np.ones(11)))
+        sample = indexed_surface_elevations(refined["ground"])
+        np.testing.assert_allclose(sample(stations), 2 + prior.sample(stations), atol=1e-8)

@@ -608,9 +608,11 @@ configuration for a matched comparison with the earlier surface path.
 For documented clay badlands, route contributing area on the coarse
 elevation plus bounded geographic variation. Infer channel depth and width
 from contributing area inside the mapped exposed substrate. Apply the
-incision to the fitted ground with a smooth contact setback. Derive
-reflectance from the same field. Retain the contact geometry for both
-rendering and attachment. The inferred channels express a landform prior.
+incision to the fitted ground with a smooth contact setback. Align the
+tessellation grid to the sampled field and refine it using the estimated
+projected interpolation error. Derive reflectance from the same
+field. Retain the contact geometry for both rendering and attachment. The
+inferred channels express a landform prior.
 Use local surveys to constrain individual cuts where available.
 
 Give natural surfaces structure at every scale visible in reference views.
