@@ -8,15 +8,23 @@ import numpy as np
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.waterline_plants import LEAF_DRAFT_M, LEAF_HEIGHT_M, tube
 
+from . import _holdfast
 from ._detail import detail_column_ribbons, detail_floats, detail_ribbons, detail_stipe
 
 TAXON_ID = "outshine:taxon:worms:232231"
+draw_holdfast = _holdfast.draw_holdfast
 CANOPY = "giant kelp canopy"
 CANOPY_UNDERSIDE = "giant kelp canopy underside"
 BLADE = "giant kelp blade"
 CANOPY_BLADE_REACH_M = 0.80
 WATER_COLUMN_STATIONS = 13
 BLADE_BATCH_SIZE = 4096
+BASAL_STATIONS = np.array([0.26, 0.58])
+BASAL_APPROACH = (
+    (3 - 2 * BASAL_STATIONS) * BASAL_STATIONS**2
+    + 0.12 * BASAL_STATIONS * (1 - BASAL_STATIONS) ** 2
+)
+BASAL_EXIT = BASAL_STATIONS**2 * (BASAL_STATIONS - 1)
 FLOAT_RINGS = np.array(
     [(0, 1, 0), (0, 0, 1), (0, -1, 0), (0, 0, -1), (-1, 0, 0), (1, 0, 0)]
 )
@@ -50,7 +58,7 @@ def _bake_blade(noise, fine, grain, patches):
 
 
 MATERIALS = {
-    "giant kelp holdfast": PlantMaterial((0.096, 0.061, 0.026), 0.82),
+    _holdfast.HOLDFAST: PlantMaterial((0.165, 0.108, 0.046), 0.82),
     "giant kelp stipe": PlantMaterial((0.197, 0.112, 0.036), 0.72),
     "giant kelp float": PlantMaterial((0.244, 0.158, 0.042), 0.54),
     BLADE: PlantMaterial(
@@ -126,44 +134,6 @@ class WaterColumn:
                     mesh.add(BLADE, patch.reshape(-1, 3), blade_faces(patch))
 
 
-def draw_holdfast(mesh, xy, floor, rng, bottom):
-    crown = np.array([*xy, floor + rng.uniform(0.075, 0.15)])
-    count = rng.integers(15, 25)
-    phase = rng.uniform(0, 2 * np.pi) + np.arange(count) * 2.39996
-    phase += rng.uniform(-0.52, 0.52, count)
-    t = np.linspace(0, 1, 6)[None, :]
-    outer = rng.uniform(0.11, 0.35, (count, 1))
-    inner = rng.uniform(0.017, 0.055, (count, 1))
-    radius = inner + (outer - inner) * (1 - t) ** 1.22
-    twist = rng.uniform(-1.56, 1.56, (count, 1))
-    angle = phase[:, None] + twist * t + 0.29 * np.sin(np.pi * t + phase[:, None])
-    lateral = xy + radius[..., None] * np.stack((np.cos(angle), np.sin(angle)), axis=-1)
-    terrain = bottom(lateral.reshape(-1, 2)).reshape(count, -1)
-    for path, elevations in zip(lateral, terrain, strict=True):
-        if np.isfinite(elevations).all():
-            lift = rng.uniform(0.012, 0.040) * np.sin(np.pi * t[0]) - 0.006
-            height = elevations + lift
-            height += (crown[2] + rng.uniform(-0.022, 0.015) - height[-1]) * t[0] ** 3
-            tube(
-                mesh,
-                "giant kelp holdfast",
-                np.column_stack((path, height)),
-                rng.uniform(0.7, 1.3)
-                * np.array([0.003, 0.006, 0.008, 0.010, 0.011, 0.012]),
-                sides=5,
-            )
-    collar = np.broadcast_to(crown, (6, 3)).copy()
-    collar[:, 2] = np.linspace(floor - 0.006, crown[2] + 0.005, len(collar))
-    tube(
-        mesh,
-        "giant kelp holdfast",
-        collar,
-        np.array([0.045, 0.062, 0.064, 0.056, 0.051, 0.044]),
-        sides=5,
-    )
-    return crown
-
-
 @cache
 def unit_stations(count):
     return np.linspace(0, 1, count)
@@ -192,15 +162,29 @@ def draw_frond(below, base, level, heading, rng, *, mature, water_column):
     float_centres = nodes.copy()
     float_centres[:, :2] += 0.029 * directions
     phase = rng.uniform(0, 2 * np.pi, len(nodes))
+    # Insert two basal rings before the first blade node. The stipe rises
+    # from the common crown before it bends into the existing frond path.
+    first = centres[1] - centres[0]
+    basal = centres[0] + BASAL_STATIONS[:, None] * first
+    end_tangent = (centres[2, :2] - centres[1, :2]) * min(t[1] / (t[2] - t[1]), 1.6)
+    basal[:, :2] = (
+        centres[0, :2]
+        + BASAL_APPROACH[:, None] * first[:2]
+        + BASAL_EXIT[:, None] * end_tangent
+    )
+    centres = np.concatenate((centres[:1], basal, centres[1:]))
+    basal_radii = radius[0] + BASAL_STATIONS * (radius[1] - radius[0])
+    radii = np.concatenate((radius[:1], basal_radii, radius[1:]))
+    t = np.concatenate((t[:1], BASAL_STATIONS * t[1], t[1:]))
     if water_column is None:
-        tube(below, "giant kelp stipe", centres, radius, sides=5)
+        tube(below, "giant kelp stipe", centres, radii, sides=5)
         draw_floats(below, float_centres, directions, size)
         roots = float_centres.copy()
         roots[:, :2] += 0.028 * directions
         vertices = submerged_ribbons(roots, directions, size, phase)
         below.add(BLADE, vertices.reshape(-1, 3), blade_faces(vertices))
     else:
-        water_column.stipes[len(centres)].append((centres, radius, t))
+        water_column.stipes[len(centres)].append((centres, radii, t))
         water_column.leaves.append((float_centres, directions, size, phase))
     return centres[-1]
 

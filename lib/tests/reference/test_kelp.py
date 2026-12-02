@@ -15,6 +15,7 @@ from outshine.vegetation.plants.macrocystis._detail import (
     detail_column_ribbons,
     detail_stipe,
 )
+from outshine.vegetation.plants.macrocystis._holdfast import HOLDFAST, draw_holdfast
 from outshine.vegetation.plants.macrocystis.pyrifera import (
     CANOPY,
     CANOPY_UNDERSIDE,
@@ -27,6 +28,34 @@ from outshine.water.water_surface import WaterBody
 
 
 class KelpTest(TestCase):
+    def test_forked_holdfast_joins_primary_arms_and_ends_in_rock(self):
+        def bottom(xy):
+            return -2.0 + 0.16 * xy[:, 0] + 0.3 * xy[:, 1] ** 2
+
+        mesh = KelpMeshes()
+        root = np.zeros(2)
+        crown = draw_holdfast(
+            mesh, root, bottom(root[None])[0], np.random.default_rng(13), bottom,
+            diameter_m=(0.20, 0.20),
+        )
+        primary, forks, collar = mesh.parts[HOLDFAST]
+        arms = primary[0].reshape(-1, 6, 5, 3).mean(axis=2)
+        branches = forks[0].reshape(-1, 4, 5, 3).mean(axis=2)
+        distance = np.linalg.norm(branches[:, None, 0] - arms[None, :, 2], axis=2)
+        np.testing.assert_allclose(distance.min(axis=1), 0, atol=1e-10)
+        np.testing.assert_allclose(
+            arms[:, 0, 2], bottom(arms[:, 0, :2]) - 0.006, atol=1e-10
+        )
+        np.testing.assert_allclose(
+            branches[:, -1, 2], bottom(branches[:, -1, :2]) - 0.004, atol=1e-10
+        )
+        self.assertGreater(crown[2], bottom(root[None])[0])
+        np.testing.assert_array_equal(crown[:2], root)
+        for vertices, faces in (primary, forks, collar):
+            triangles = vertices[faces]
+            normal = np.cross(triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0])
+            self.assertTrue((np.linalg.norm(normal, axis=1) > 1e-10).all())
+
     def test_submerged_ribbon_morphs_at_both_detail_boundaries(self):
         vertices = np.zeros((1, 13, 3, 3))
         vertices[:, :, :, 0] = np.linspace(0, 1, 13)[:, None]
