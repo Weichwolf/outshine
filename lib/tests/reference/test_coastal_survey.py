@@ -198,6 +198,24 @@ class CoastalSurveyTest(TestCase):
         with self.assertRaisesRegex(ValueError, "same datum"):
             CoastalSurvey(self.source, recipe | {"vertical_datum": "local_msl"}, None)
 
+    def test_bed_extension_preserves_samples_and_feathers_past_raster(self):
+        from rasterio.transform import from_origin
+
+        metre = np.deg2rad(1) * 6378137
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, metre))
+        bed = SurveyedDepth(
+            np.array([[-0.5, -0.6, np.nan, np.nan]]),
+            from_origin(-0.5, 0.5, 1, 1),
+            3857,
+            0,
+            edge_extension_m=4,
+        )
+        xy = np.column_stack((np.arange(6), np.zeros(6)))
+        sample, influence = bed.sample(source, xy)
+        np.testing.assert_allclose(sample, [0.5, 0.6, 0.6, 0.6, 0.6, 0.6])
+        np.testing.assert_allclose(influence, [1, 1, 0.84375, 0.5, 0.15625, 0])
+        np.testing.assert_array_equal(bed.contains(source, xy), [1, 1, 0, 0, 0, 0])
+
     def test_raster_classes_match_explicit_codes_before_filtering(self):
         from affine import Affine
 
@@ -337,7 +355,8 @@ class CoastalSurveyTest(TestCase):
         }
         survey = CoastalSurvey(source, recipe, None)
         survey.__dict__["bottom"] = SimpleNamespace(
-            sample=lambda source, xy: (np.array([3, 0, 4]), np.array([1.0, 1.0, 0.6]))
+            sample=lambda source, xy: (np.array([3, 0, 4]), np.ones(3)),
+            contains=lambda source, xy: np.array([True, True, False]),
         )
         points = np.array([[0.0, 0], [5.8, 0], [6.2, 0]])
         with patch(

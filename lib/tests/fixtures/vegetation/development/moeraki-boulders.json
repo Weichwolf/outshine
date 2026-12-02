@@ -59,7 +59,7 @@
     },
     {
       "id": "Moeraki-IntertidalBelow",
-      "pitch_deg": -28.96152626,
+      "pitch_deg": -27.7776,
       "water_eye_offset_m": -0.18,
       "latitude": -45.345517,
       "longitude": 170.826558,
@@ -132,6 +132,7 @@
           4976489.0
         ],
         "vertical_datum": "NZVD2016",
+        "edge_extension_m": 32,
         "reference": "Otago Regional Council Coastal Catchments LiDAR (2021), tile CC18_10000_0503. LINZ Data Service, CC BY 4.0."
       },
       "secchi_depth_m": 2.5,

@@ -439,8 +439,9 @@ void main(){
   vec3 geometricNormal=n;
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
-    // Keep blended ground normals in the geometric hemisphere at grazing angles.
-    if(dot(n,hasGroundBlend ? geometricNormal : view)<0.) n=-n;
+    // Use the geometric hemisphere on blended ground and submerged surfaces.
+    // At a glancing view, a smooth normal can point away from the eye on a front face.
+    if(dot(n,hasGroundBlend || submergedView ? geometricNormal : view)<0.) n=-n;
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   float unresolvedWater = 0.;
