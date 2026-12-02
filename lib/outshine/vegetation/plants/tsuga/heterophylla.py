@@ -141,8 +141,10 @@ def plan(form):
     )
     needle = Needle(length=0.018, radius=0.00056, aspect=0.58)
     return conifer_plan(
-        seed, stem, limbs, needle, spacing=0.0034, spread=0.48,
+        seed, stem, limbs, needle, spacing=0.0034, spread=(0.38, 0.48)[form],
         twig_start=(0.09, 0.25)[form],
         twig_shape=("rounded", "taper")[form],
-        twig_bend=-0.43,
+        # Shorter, descending laterals follow the scaffold in young trees.
+        twig_angle=(0.66, 1.02)[form],
+        twig_bend=(-1.05, -0.43)[form],
     )
