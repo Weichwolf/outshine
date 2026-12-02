@@ -1260,8 +1260,13 @@ Code, surface assets and training datasets follow separate decisions.
 
 - **Western hemlock branch form**. The species descriptions guide the spreading
   attachment of main limbs and the downward sweep of their outer axes and sprays.
-  Curve radii and limb lengths are procedural estimates for the young and mature
-  forms. [Natural Resources Canada](https://tidcf.nrcan.gc.ca/en/trees/factsheet/119) ·
+  Cameron et al. relate branch reach above crown contact to height in
+  Vancouver Island stands. Outshine uses the distinction between the crown's
+  widest region and its lower limbs to shape young trees. Individual limb
+  lengths and angles are procedural estimates.
+  [Cameron et al. (2020), CC BY 4.0](vegetation/botany/2020-cameron-western-hemlock-crown-profile.pdf) ·
+  [Publication](https://doi.org/10.3390/f11030281) ·
+  [Natural Resources Canada](https://tidcf.nrcan.gc.ca/en/trees/factsheet/119) ·
   [Burke Herbarium](https://burkeherbarium.org/imagecollection/taxon.php?Taxon=Tsuga+heterophylla)
 
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden

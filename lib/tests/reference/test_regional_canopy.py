@@ -80,6 +80,24 @@ class RegionalCanopyTest(unittest.TestCase):
                 ]
                 self.assertLess(np.median(spray_tips), -25)
 
+    def test_young_hemlock_live_crown_narrows_toward_its_base(self):
+        wood = heterophylla.plan(0).wood
+        limbs = [wood.axis(path) for path in wood.children(())]
+        lower, middle, _ = np.array_split(limbs, 3)
+        self.assertLess(
+            np.median([axis.length for axis in lower]),
+            0.75 * np.median([axis.length for axis in middle]),
+        )
+        inner_pitches = [
+            np.rad2deg(np.arcsin(axis.sample(0.25)[1] @ axis.frame[2]))
+            for axis in lower
+        ]
+        self.assertLess(np.median(inner_pitches), -23)
+        for limb in middle:
+            sprays = [wood.axis(path) for path in wood.children(limb.path)]
+            self.assertLess(sprays[0].parent_parameter, 0.20)
+            self.assertGreater(sprays[len(sprays) // 2].length, sprays[0].length)
+
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
         plant = heterophylla.plan(0)
         for distance, step in ((2, 1), (8, 4), (20, 16), (65, 32)):

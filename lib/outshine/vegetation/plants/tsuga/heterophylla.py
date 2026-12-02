@@ -107,6 +107,9 @@ def plan(form):
     seed = 56584 + 953 * form
     limb_count = (34, 48)[form]
     lengths = np.random.default_rng(seed).uniform(0.58, 1.0, limb_count)
+    if form == 0:
+        # Keep the shaded lower limbs shorter than the crown above them.
+        lengths *= np.interp(np.linspace(0, 1, limb_count), (0, 0.38), (0.55, 1.0))
     stem = AxisLevel(
         1,
         HEIGHTS_M[form],
@@ -123,20 +126,23 @@ def plan(form):
         first=(0.20, 0.47)[form],
         last=0.99,
         tip_scale=0.24,
+        length_shape=("rounded", "taper")[form],
         length_scales=tuple(lengths.tolist()),
         radius_parent_ratio=0.44,
         attachment_jitter=0.45,
         azimuth_variation=0.69,
-        angle=(1.75, 1.83)[form],
+        angle=(2.03, 1.83)[form],
         angle_tip=1.05,
         angle_variation=0.33,
         # The lower limbs sweep down, with a gentler bend continuing into the tip.
-        bend=(-0.82, -0.93)[form],
+        bend=(-1.02, -0.93)[form],
         bend_variation=0.25,
         tip_bend=(-0.19, -0.22)[form],
     )
     needle = Needle(length=0.018, radius=0.00056, aspect=0.58)
     return conifer_plan(
         seed, stem, limbs, needle, spacing=0.0034, spread=0.48,
+        twig_start=(0.16, 0.25)[form],
+        twig_shape=("rounded", "taper")[form],
         twig_bend=-0.43,
     )
