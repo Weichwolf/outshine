@@ -4686,7 +4686,8 @@
         "https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase1_Final_Poe_Kanumera_Synthese_Biblio_CAPSE_CORTEX_Hily.pdf#page=49",
         "https://doi.org/10.3732/ajb.1100321",
         "https://services.data.shom.fr/geonetwork/Service/api/records/CARTO_GEOTIFF_7763_pal300.xml",
-        "https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/0"
+        "https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/0",
+        "https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A77183513-1"
       ],
       "checks": [
         "Check the low vegetation at the rock edge and slender emergent araucaria silhouettes on the coast.",
@@ -4695,7 +4696,7 @@
       ],
       "evidence_gaps": [
         "The exact tide at either photograph is unresolved. The paired station uses the fitted sea surface and inferred bed. The publicly served SHOM soundings require a chart-datum conversion for comparison.",
-        "The 2007 map indicates 7.1 ha of seagrass in the bay. Field reports describe Cymodocea serrulata and Syringodium isoetifolium at 2–7 m south of the rock. The modeled sample is a diagnostic within the bay and the survey has not been registered to the bed mesh.",
+        "The 2007 map indicates 7.1 ha of seagrass in the bay. Field reports describe Oceana serrulata (reported as Cymodocea serrulata) and Syringodium isoetifolium at 2–7 m south of the rock. The modeled sample is a diagnostic within the bay and the survey has not been registered to the bed mesh.",
         "The 6.5 m Secchi value is the shared clear-coast proxy. The photo and the survey do not give optical coefficients at the camera."
       ]
     }
