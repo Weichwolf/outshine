@@ -32,6 +32,15 @@
       "pitch_deg": -11
     },
     {
+      "id": "SqueakyBeach-WoodlandRoadEdge",
+      "latitude": -39.01742442821181,
+      "longitude": 146.30456314057815,
+      "heading_deg": 120.63714226402682,
+      "pitch_deg": -8,
+      "vertical_fov_deg": 48,
+      "support": "road"
+    },
+    {
       "id": "SqueakyBeach-HeadlandOverlook",
       "latitude": -39.026628,
       "longitude": 146.313277,

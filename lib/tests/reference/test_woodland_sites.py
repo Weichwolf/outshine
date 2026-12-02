@@ -175,6 +175,26 @@ class WoodlandSitesTest(unittest.TestCase):
         isolated = ("landcover", shapely.box(95, 0, 105, 10), {"class": "wood"})
         self.assertTrue(unmapped_woodland(candidates, (isolated,)).is_empty)
 
+    def test_mapped_woodland_keeps_the_full_road_and_path_clear_of_stems(self):
+        features = (
+            ("landcover", shapely.box(-15, -20, 15, 20), {"class": "wood"}),
+            ("transportation", shapely.LineString([(-15, -10), (15, -10)]),
+             {"class": "primary", "width": "8 m"}),
+            ("transportation", shapely.LineString([(-15, 0), (15, 0)]),
+             {"class": "path", "subclass": "footway", "width": "3 m"}),
+            ("transportation", shapely.LineString([(-15, 10), (15, 10)]),
+             {"class": "primary", "brunnel": "tunnel"}),
+        )
+        source = SimpleNamespace(features=features)
+        stems = habitat(source)
+        floor = habitat(source, stems=False)
+        for edge, beyond in ((-5.6, -5.3), (1.9, 2.4)):
+            with self.subTest(edge=edge):
+                self.assertFalse(stems.covers(shapely.Point(0, edge)))
+                self.assertTrue(floor.covers(shapely.Point(0, edge)))
+                self.assertTrue(stems.covers(shapely.Point(0, beyond)))
+        self.assertTrue(stems.covers(shapely.Point(0, 10)))
+
     def test_boreal_canopy_stands_require_native_conifers_and_keep_mapped_gaps(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 120_000.0))
 

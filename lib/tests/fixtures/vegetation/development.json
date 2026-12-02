@@ -220,6 +220,7 @@
         "SqueakyBeach-Near",
         "SqueakyBeach-Stand",
         "SqueakyBeach-SandMargin",
+        "SqueakyBeach-WoodlandRoadEdge",
         "SqueakyBeach-BeachPhoto",
         "SqueakyBeach-GraniteBoulders",
         "SqueakyBeach-HeadlandOverlook",
@@ -270,6 +271,7 @@
         "https://crcleme.org.au/Educ/rgg/6-squeaky_beach/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/",
+        "https://www.parks.vic.gov.au/-/media/project/pv/main/parks/documents/visitor-guides-and-publications/wilsons-promontory-national-park/wilsons-promontory-national-park-visitor-guide.pdf?rev=68fd611f1c0e42599c21dd200584df87#page=2",
         "https://biod-gis.mapshare.vic.gov.au/arcgis/rest/services/CoastKit/Bathymetry/MapServer/15"
       ],
       "checks": [
@@ -278,6 +280,7 @@
         "Keep the photographed southeast headland covered in low, terrain-following vegetation. Check the slope and skyline for individually visible tree crowns at the reference scale.",
         "Use quality-screened fractional cover for patch density and check that exposed ground continues between grounded shrubs",
         "Check vegetation density and footing along the sheltered sand path",
+        "Keep woodland stems beyond the full tread and root-collar margin at the road and on the walking approach",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Check that short wind ripples fade into the shallow reflective margin in both renderers",
         "Inspect the reflected bed and the edge of Snell's window from the grazing station",
@@ -288,6 +291,7 @@
         "Tide stage and the vegetation line around the creek at the scene time",
         "The beach photograph constrains the visible growth form on the exposed headland. Species, exact heights and tree occurrence outside the frame require other evidence.",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
+        "The road-edge camera is a geometric replay on the mapped road, aligned toward a former stem location. The local road width comes from its class default.",
         "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
         "The granite morphology camera is 24 m from the 2019 geotag over fitted ground. It compares the nearby block field, with orientation estimated from the recorded magnetic bearing.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. CoastKit soundings constrain the submerged bar. The surf-zone join, local datum offset, photo tide and optical clarity remain uncertain."
@@ -295,7 +299,7 @@
       "walk": "SqueakyBeach-Footpath",
       "visual_review": {
         "verdict": "open",
-        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The surveyed shallow bar reveals sand under a broad headland reflection. From below, the bed recedes into the water column beneath the rim of Snell's window. The photograph shows a different wet-sand line and more distinct headland rock faces."
+        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The road-edge replay has clear pavement with rooted woodland along the shoulder in GLSL and EEVEE. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The surveyed shallow bar reveals sand under a broad headland reflection. From below, the bed recedes into the water column beneath the rim of Snell's window. The photograph shows a different wet-sand line and more distinct headland rock faces."
       }
     },
     {
