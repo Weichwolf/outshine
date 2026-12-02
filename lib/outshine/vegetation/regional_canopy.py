@@ -15,6 +15,7 @@ from outshine.vegetation.borneo_trees import (
     BORNEO_TREE,
     borneo_forms,
 )
+from outshine.vegetation.coastal_scrub import SCRUB_BATCH, scrub_geometry
 from outshine.vegetation.eucalypt import (
     EUCALYPT_HEIGHT_M,
     EUCALYPT_PROFILE,
@@ -482,6 +483,11 @@ def crown_batches(sites):
         key = species, form
         groups.setdefault(key, []).append(placements)
     for (species, form), placements in groups.items():
+        if species == SCRUB_BATCH:
+            yield (
+                f"{species} {form}", scrub_geometry(form), np.concatenate(placements)
+            )
+            continue
         if species == CAMELTHORN_TAXON:
             yield (
                 f"Regional camelthorn {form}",

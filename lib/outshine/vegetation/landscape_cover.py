@@ -30,6 +30,7 @@ from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIP
 from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
+from outshine.vegetation.coastal_scrub import scrub_patch
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
@@ -362,6 +363,30 @@ def claypan_landscape(cover, seed):
     )
     materials = frozenset(("ground", "regional soil", "grass", "scrub", PALE_GRAVEL))
     return LandscapeCover(pixels, transform, materials)
+
+
+def coastal_scrub_landscape(cover, footprint, seed):
+    """Filter the same planted community into soil reflectance between crowns."""
+    window = raster_window(cover, reach_m=2210, cells_per_degree=44_000)
+    if window is None:
+        return None
+    points, pitch, transform = window
+    xy = points.reshape(-1, 2)
+    mapped = shapely.intersects_xy(footprint, *xy.T).reshape(points.shape[:2])
+    if not mapped.any():
+        return None
+    inner = distance_transform_edt(np.pad(mapped, 1), sampling=pitch[::-1])[1:-1, 1:-1]
+    border = smooth_ramp(inner[mapped], min(pitch), 8.4)
+    patches = scrub_patch(cover.source, xy[mapped.ravel()], seed)
+    albedo = np.array((0.048, 0.075, 0.026)) + patches[:, None] * (0.019, 0.025, 0.006)
+    weight = border * (0.74 + 0.25 * patches)
+    pixels = np.zeros((*mapped.shape, 4), dtype=np.uint8)
+    pixels[mapped] = np.rint(255 * np.column_stack((albedo * weight[:, None], weight)))
+    return LandscapeCover(
+        pixels, transform, frozenset((
+            "ground", "regional soil", "grass", "meadow", "scrub", "forest floor", "regional wood",
+        )),
+    )
 
 
 def paramo_landscape(cover, eye, seed, tufts):

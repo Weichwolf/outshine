@@ -231,6 +231,11 @@ from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.coastal_floor import CoastalFloor
+from outshine.vegetation.coastal_scrub import (
+    SCRUB_PROFILES,
+    coastal_open_footprints,
+    coastal_scrub_sites,
+)
 from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
@@ -275,6 +280,7 @@ from outshine.vegetation.kinabalu import (
     summit_tufts,
 )
 from outshine.vegetation.landscape_cover import (
+    coastal_scrub_landscape,
     landscape_cover,
     raster_window,
     seasonal_grass_landscape,
@@ -681,6 +687,8 @@ class SceneView:
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
         self.stand_reach = max(250, crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
+        coast = coastal_open_footprints(atlas, self.source, self.stand_reach)
+        self.scrub_areas = {}
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
@@ -697,16 +705,22 @@ class SceneView:
             inventoried = (
                 () if self.forest_inventory is None else self.forest_inventory.footprints.geometries
             )
+            protected = shapely.union_all([observed_woodland, *inventoried])
             openings = openings.union(mapped_woodland_openings(
                 atlas, self.source, self.stand_reach, self.stand_sources.features,
                 protected=(observed_woodland, *inventoried),
             ))
             coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
+            if coast:
+                coast = {profile: area.difference(protected) for profile, area in coast.items()}
+                self.scrub_areas = {
+                    profile: area for profile, area in coast.items() if profile in SCRUB_PROFILES
+                }
+                coastal_openings = shapely.union_all([coastal_openings, *coast.values()])
             if self.sand is not None and self.sand.sand in BEACH_SAND_SURFACES:
                 coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
             if coastal_openings is not None and not coastal_openings.is_empty:
-                reserved = shapely.union_all([observed_woodland, *inventoried])
-                openings = openings.union(coastal_openings.difference(reserved))
+                openings = openings.union(coastal_openings.difference(protected))
             boreal = atlas_woodland(atlas, self.source, self.stand_reach, boreal=True)
             if not boreal.is_empty:
                 typed = shapely.union_all([
@@ -1435,6 +1449,13 @@ class SceneView:
         )
 
     def surfaces(self, *, crown_sites=None):
+        scrub = self.coastal_scrub if crown_sites is not None else None
+        if scrub is not None:
+            ground = ((name, *mesh) for name, mesh in self.local.items())
+            crown_sites.extend(scrub.rooted(
+                ground, (-LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M),
+                self.eye[:2],
+            ))
         gravel = self.mineral_roads.get(PALE_GRAVEL)
         for name, (verts, faces) in self.local.items():
             draws = self.local_material(name, verts, faces)
@@ -1511,6 +1532,8 @@ class SceneView:
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
         ):
+            if scrub is not None and not tile.is_empty:
+                crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
                     name = self.sand.sand
@@ -2262,6 +2285,10 @@ class SceneView:
         if cover is None and self.herbaceous_wetland is not None:
             woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
             cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
+        if cover is None and self.coastal_scrub is not None:
+            cover = coastal_scrub_landscape(
+                self.open_cover, self.coastal_scrub.footprint, self.canopy_seed
+            )
         if cover is None and self.seasonal_straw is not None:
             cover = seasonal_grass_landscape(self.open_cover, self.canopy_seed, self.seasonal_straw)
         return cover
@@ -2412,6 +2439,16 @@ class SceneView:
             self.open_cover.atlas if self.open_cover is not None else None,
             self.source, self.local, self.eye[:2], self.canopy_seed,
             self.water_plan, self.plant_exclusion,
+        )
+
+    @cached_property
+    def coastal_scrub(self):
+        if not self.scrub_areas:
+            return None
+        return coastal_scrub_sites(
+            self.source, self.scrub_areas, self.eye[:2], self.canopy_seed,
+            receipts=self.stand_sources.receipts, features=self.stand_sources.features,
+            exclusion=self.default_cover_exclusion,
         )
 
     def woodland_exclusion(self, xy, *, regional=False):

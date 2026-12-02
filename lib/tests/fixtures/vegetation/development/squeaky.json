@@ -30,6 +30,16 @@
       "utc": "2015-10-27T06:48:12Z",
       "heading_deg": 162,
       "pitch_deg": -11
+    },
+    {
+      "id": "SqueakyBeach-HeadlandOverlook",
+      "latitude": -39.026628,
+      "longitude": 146.313277,
+      "utc": "2019-10-17T01:06:08Z",
+      "eye_height_m": 13.9455,
+      "heading_deg": 285,
+      "pitch_deg": -0.5,
+      "vertical_fov_deg": 18
     }
   ],
   "walks": {
