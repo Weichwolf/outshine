@@ -77,9 +77,11 @@ def geojson_feature_collection(payload):
 
 
 class SurveyedDepth:
-    def __init__(self, elevation, affine, crs, level):
+    def __init__(self, elevation, affine, crs, level, *, edge_extension_m=0):
         from pyproj import CRS, Transformer
 
+        if not np.isfinite(edge_extension_m) or edge_extension_m < 0:
+            raise ValueError("survey bed edge extension must be finite and nonnegative")
         valid = np.isfinite(elevation)
         self.depth = np.where(valid, np.maximum(0, level - elevation), 0)
         self.valid = valid.astype("f4")
@@ -91,22 +93,42 @@ class SurveyedDepth:
             geod = crs.get_geod()
             dx = geod.inv(lon, lat, lon + dx, lat)[2]
             dy = geod.inv(lon, lat, lon, lat + dy)[2]
-        spacing = (dy, dx)
-        distance = distance_transform_edt(np.pad(valid, 1), sampling=spacing)[
-            1:-1, 1:-1
-        ]
-        self.weight = smoothstep(np.clip(distance / 5.0, 0, 1)).astype("f4")
+        self.spacing = np.array([dy, dx])
+        self.edge_extension_m = edge_extension_m
+        self.distance_to_survey = None
+        if edge_extension_m and valid.any():
+            # Extend the nearest surveyed depth into missing cells before blending the bed.
+            distance, nearest = distance_transform_edt(
+                ~valid, sampling=self.spacing, return_indices=True,
+            )
+            self.distance_to_survey = distance
+            self.depth = self.depth[tuple(nearest)]
+        else:
+            distance = distance_transform_edt(np.pad(valid, 1), sampling=self.spacing)[
+                1:-1, 1:-1
+            ]
+            self.weight = smoothstep(np.clip(distance / 5.0, 0, 1)).astype("f4")
         self.grid = ~affine
         self.project = Transformer.from_crs(4326, crs, always_xy=True).transform
 
     def sample(self, source, xy):
         coords = raster_coordinates(source, xy, self.grid, self.project)
+        if self.distance_to_survey is not None:
+            inside = np.clip(coords, 0, (np.array(self.depth.shape) - 1)[:, None])
+            distance = map_coordinates(self.distance_to_survey, inside, order=1)
+            distance += np.linalg.norm((coords - inside) * self.spacing[:, None], axis=0)
+            weight = smoothstep(np.clip(1 - distance / self.edge_extension_m, 0, 1))
+            return map_coordinates(self.depth, inside, order=1), weight
         valid = map_coordinates(self.valid, coords, order=1, mode="constant")
         depth = map_coordinates(self.depth, coords, order=1, mode="constant")
         influence = map_coordinates(self.weight, coords, order=1, mode="constant")
         return np.divide(
             depth, valid, out=np.zeros_like(depth), where=valid > 0
         ), influence
+
+    def contains(self, source, xy):
+        coords = raster_coordinates(source, xy, self.grid, self.project)
+        return map_coordinates(self.valid, coords, order=1, mode="constant") >= 0.999
 
     def soundings_around(self, source, xy):
         fractional = raster_coordinates(source, xy, self.grid, self.project).T
@@ -214,7 +236,9 @@ class CoastalSurvey:
     @cached_property
     def bottom(self):
         return SurveyedDepth(
-            *survey_raster(self.source, self.recipe["bed"], self.cache), self.level_m
+            *survey_raster(self.source, self.recipe["bed"], self.cache),
+            self.level_m,
+            edge_extension_m=float(self.recipe["bed"].get("edge_extension_m", 0)),
         )
 
     @cached_property
@@ -281,7 +305,9 @@ class CoastalSurvey:
     def kelp_eligible(self, xy):
         if self.recipe["kelp"].get("placement") == "habitat":
             depth, supported = self.bottom.sample(self.source, xy)
-            return (depth > 0) & (supported >= 0.999)
+            return (
+                (depth > 0) & (supported >= 0.999) & self.bottom.contains(self.source, xy)
+            )
         rows, _ = self.kelp_cover.query(shapely.points(xy), predicate="within")
         cover = np.zeros(len(xy), dtype=bool)
         cover[rows] = True

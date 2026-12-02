@@ -16,6 +16,8 @@ and shrubs. The records describe where the camera has moved from the
 geotag onto solved support. At Te Kaihinaki the 2021 Otago LiDAR pins a
 1 m window for both land and the surveyed intertidal bed. The two water
 cameras use a fixed 0 m NZVD2016 diagnostic level and aim at the same bed.
+Beyond the surveyed intertidal apron, the nearest observed depth tapers into
+the fitted ocean fallback over 32 m. The extension carries no habitat evidence.
 Historical tides, deeper bathymetry and individual rock surveys are open.
 Elevation data are from the LINZ Data Service, licensed by the Otago
 Regional Council under CC BY 4.0.
