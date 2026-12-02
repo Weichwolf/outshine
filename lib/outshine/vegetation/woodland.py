@@ -24,7 +24,11 @@ from outshine.vegetation.borneo_trees import (
     borneo_plan,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
-from outshine.vegetation.forest_inventory import CONIFER_RECIPES
+from outshine.vegetation.forest_inventory import (
+    CONIFER_RECIPES,
+    FUJI_CONIFERS,
+    inventoried_conifer_forms,
+)
 from outshine.vegetation.guinean_forest import (
     GUINEAN_TREE,
     guinean_forms,
@@ -55,7 +59,11 @@ from outshine.vegetation.woodland_leaves import (
     leaf_group_ranges,
 )
 from outshine.vegetation.woodland_prior import woodland_clearance
-from outshine.vegetation.woodland_roots import ROOTED_STEM_REACH_M, lateral_roots
+from outshine.vegetation.woodland_roots import (
+    MIN_STEM_RADIUS_M,
+    ROOTED_STEM_REACH_M,
+    lateral_roots,
+)
 from outshine.vegetation.woodland_sites import woodland_sites
 from outshine.vegetation.woodland_stem import (
     lean_tree,
@@ -525,8 +533,10 @@ def tree_batches(
         )
     stand_count = len(positions)
     surveyed = None
+    adult_forms = None
     if inventory is not None:
         surveyed, marks[:, 2] = inventory.classify(positions, marks, canopy)
+        adult_forms = inventoried_conifer_forms(surveyed, marks[:, 1])
     positions = np.concatenate((positions, avenue))
     marks = np.concatenate((marks, avenue_marks))
     if not len(positions):
@@ -637,8 +647,12 @@ def tree_batches(
         elif species == nitida.SPECIES:
             form = int(coihue_cohorts[index])
             scale = nitida.site_scale(scale)
+        elif conifer:
+            form = int(canopy[index])
+            if form and adult_forms is not None:
+                form = int(adult_forms[index])
         else:
-            form = int(canopy[index]) if conifer else int(family * 4) % 2
+            form = int(family * 4) % 2
         key = species, form
         if key not in plans:
             if managed:
@@ -744,6 +758,8 @@ def tree_batches(
                     surface_height,
                     distance,
                     stem_seed,
+                    # Even the slender adult lava conifers can expose lateral roots.
+                    minimum_radius_m=0.085 if conifer_recipe in FUJI_CONIFERS else MIN_STEM_RADIUS_M,
                 ):
                     stems.add(f"{species} bark", *root)
         key = species, form, group, near_stem

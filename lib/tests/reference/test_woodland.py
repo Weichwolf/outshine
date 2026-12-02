@@ -13,6 +13,7 @@ from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.guinean_forest import guinean_plan
 from outshine.vegetation.montane_trees import conifer_sites
+from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.regional_canopy import crown_template
@@ -366,6 +367,26 @@ class WoodlandTest(unittest.TestCase):
             )),
             [],
         )
+
+    def test_slender_adult_hinoki_retains_grounded_lateral_roots(self):
+        plan = obtusa.plan(2).wood
+        domain = shapely.box(-2, -2, 0.25, 2)
+        position = np.array([0, 0, -0.08])
+
+        def height(xy):
+            return -0.14 * xy[:, 0] + 0.18 * xy[:, 1]
+
+        stem = rooted_stem(plan, domain, height, position, 0.0, 1.0, oak=False, seed=17)
+        arguments = stem, position[:2], plan.radii(())[0], domain, height, 0, 1
+        self.assertEqual(list(lateral_roots(*arguments)), [])
+        roots = list(lateral_roots(*arguments, minimum_radius_m=0.085))
+        self.assertTrue(roots)
+        for vertices, faces in roots:
+            self.assertTrue(domain.covers(shapely.MultiPoint(vertices[:, :2])))
+            clearance = vertices[:, 2] - height(vertices[:, :2])
+            self.assertGreater(clearance.max(), 0.01)
+            tip = np.unique(faces[faces[:, 0] == len(vertices) - 1])
+            self.assertLess(clearance[tip].max(), 0.0)
 
     def test_broadleaf_forks_share_one_closed_shell_and_retain_root_shape(self):
         from manifold3d import Error, Manifold, Mesh64

@@ -16,6 +16,16 @@ the mapped lava flow. The two 250 m² transects constrain stand character.
 Individual positions and present-day proportions are unknown.
 [Stand tables 8 and 11](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=11)
 
+Tables 9 and 12 report breast-height classes of 14–34 cm for hinoki in the
+hinoki plot and 18–36 cm for hemlock in the hemlock plot. Use these as local
+diameter envelopes. The regional recipes sample slender, medium and stout
+adult boles independently of tree height and retain their girth when switching
+from woodland meshes to regional crowns. The reference comparison measures
+diameter 1.3 m above the local root support. The tables provide marginal counts
+for height and diameter, so individual height–diameter pairs remain unknown.
+[Hinoki diameter classes](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=11) ·
+[Hemlock diameter classes](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=13)
+
 Momohara et al. describe compressed hinoki branchlets with overlapping scale
 leaves. Use the morphology for the flattened foliage fans. Holman et al.
 report quantitative hemlock leaf dimensions in table 2. Use them to set the
