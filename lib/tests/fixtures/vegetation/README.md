@@ -794,7 +794,9 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --output build/vegetation-atlas/holdout-turquoise-bay
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-1369 \
-  --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay --backend glsl
+  --vegetation-atlas build/vegetation-atlas/holdout-turquoise-bay \
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2358-independent-water/turquoise-bay
 ```
 
 Calvi's Alga Bay pairs views above and below the upper Posidonia meadow at a
@@ -824,7 +826,9 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --output build/vegetation-atlas/holdout-minnewanka
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-holdout whc-304 \
-  --vegetation-atlas build/vegetation-atlas/holdout-minnewanka --backend glsl
+  --vegetation-atlas build/vegetation-atlas/holdout-minnewanka \
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2358-independent-water/minnewanka
 ```
 
 Boorangoora exercises a historical clarity prior and mapped quartz sand on a
