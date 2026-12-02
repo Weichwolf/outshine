@@ -50,6 +50,8 @@ def natural_depth(source, body, xy, distance, lagoon, sediment, seed):
         depth = lagoon.bed_depth(source, xy, distance, depth, seed)
     if sediment is not None:
         depth = sediment.depth(source, xy, distance, depth, lagoon, seed)
+    if body.bed_soundings is not None:
+        depth = body.bed_soundings.depth(source, body, xy, distance, depth)
     return depth
 
 
@@ -211,7 +213,12 @@ def inferred_beds(
             geographic_bed_grid(source, grid) if relief is not None else (grid, 0.0)
         )
         clip = extent
-        if regions is not None or reef is not None or relief is not None:
+        if (
+            regions is not None
+            or reef is not None
+            or relief is not None
+            or body.bed_soundings is not None
+        ):
             # Whole cells keep their triangulation across camera crops.
             low, high = (np.asarray(extent.bounds).reshape(2, 2) - phase) / step
             bounds = np.stack((np.floor(low), np.ceil(high))) * step + phase
@@ -275,7 +282,8 @@ def bed_surface(
     # rectangle is sensitive to small coordinate changes when recentering.
     full = (
         shapely.covered_by(cells, footprint)
-        if sediment is not None else np.zeros(len(cells), dtype=bool)
+        if sediment is not None or body.bed_soundings is not None
+        else np.zeros(len(cells), dtype=bool)
     )
     pieces = shapely.intersection(footprint, cells[~full])
     pieces = pieces[shapely.area(pieces) > 0]
@@ -368,14 +376,15 @@ def nearshore_bed(
         uses = body_ids == i
         lagoon = (lagoons or {}).get((body.water_class, body.source_id))
         strips = body_draft_strips(body, channels, extent)
-        if (
+        relief = sediment if (
             source is not None
             and sediment is not None
             and not strips
             and sediment.applies(body, lagoon)
-        ):
+        ) else None
+        if source is not None and (relief is not None or body.bed_soundings is not None):
             xy = shapely.get_coordinates(points[rows[uses]])
-            depth = natural_depth(source, body, xy, distance[uses], lagoon, sediment, seed)
+            depth = natural_depth(source, body, xy, distance[uses], lagoon, relief, seed)
         else:
             depth = inferred_depth(body, distance[uses])
         depth = channel_depth(depth, distance[uses], points[rows[uses]], strips)

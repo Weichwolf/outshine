@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -14,6 +15,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.water.bed_soundings import with_bed_soundings
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
@@ -32,6 +34,8 @@ from outshine.water.water_bed import (
     bed_contact_height,
     inferred_bed_surfaces,
     inferred_beds,
+    inferred_depth,
+    natural_depth,
     nearshore_bed,
 )
 from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
@@ -51,6 +55,60 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_sounding_bed_contacts_and_meshes_share_the_chart_datum(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=4, metres=np.array([1e5, 1e5]))
+        water = WaterBody(box(0, 0, 80, 80), -3.65, water_class="ocean", source_id="1")
+        records = ({
+            "water_class": "ocean",
+            "source_id": "1",
+            "mean_sea_above_chart_datum_m": 0.81,
+            "edge_fade_m": 12,
+            "max_triangle_edge_m": 40,
+            "soundings": [[0.00016, 0.00016, 2], [0.00032, 0.00016, 3],
+                          [0.00016, 0.00032, 4]],
+        },)
+        body, other = with_bed_soundings(
+            source, (water, replace(water, source_id="2")), records
+        )
+        self.assertIsNone(other.bed_soundings)
+        self.assertEqual(body.level, water.level)
+        xy = np.array([[16.0, 16.0], [18.5, 17.25]])
+        contact = bed_contact_height(
+            source, (body,), box(10, 10, 22, 22), lambda xy: np.full(len(xy), np.inf),
+        )
+        heights = contact(xy)
+        self.assertAlmostEqual(body.heights(source, xy)[0] - heights[0], 3.16, places=7)
+        for water_at_height in (body, replace(body, level=body.level + 0.8)):
+            for extent in (box(0, 0, 26, 32), box(9.1, 4.7, 24.8, 40.1)):
+                [(_, mesh)] = inferred_beds(source, (water_at_height,), extent)
+                # Local ENU height has slight curvature between sampled vertices.
+                np.testing.assert_allclose(
+                    indexed_surface_elevations(mesh)(xy), heights, atol=1e-6, rtol=0,
+                )
+
+    def test_sounding_bed_fades_to_the_shore_and_stays_within_wet_support(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.array([1e5, 1e5]))
+        footprint = MultiPolygon([box(0, 0, 30, 30), box(32, 0, 62, 30)])
+        water = WaterBody(footprint, 0, water_class="ocean", source_id="1")
+        [body] = with_bed_soundings(source, (water,), ({
+            "water_class": "ocean",
+            "source_id": "1",
+            "mean_sea_above_chart_datum_m": 0.81,
+            "edge_fade_m": 14,
+            "max_triangle_edge_m": 34,
+            "soundings": [[0.00007, 0.00007, 2], [0.00023, 0.00007, 2],
+                          [0.00023, 0.00024, 2], [0.0004, 0.00015, 5]],
+        },))
+        self.assertFalse(body.bed_soundings.support.intersects(box(32, 0, 62, 30)))
+        xy = np.array([[16, 7], [16, 3.5], [16, 0], [37, 14], [55, 15]])
+        distance = shapely.distance(shapely.points(xy), footprint.boundary)
+        prior = inferred_depth(body, distance)
+        depth = natural_depth(source, body, xy, distance, None, None, 0)
+        self.assertAlmostEqual(depth[0], 2.81, places=7)
+        self.assertGreater(depth[1], prior[1])
+        self.assertLess(depth[1], depth[0])
+        np.testing.assert_array_equal(depth[2:], prior[2:])
+
     def test_inventory_fills_only_unmapped_water_and_uses_the_shared_height_solver(self):
         source = SimpleNamespace(metric=lambda lon, lat: np.column_stack((lon, lat)) * 1000)
         survey = {

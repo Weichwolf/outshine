@@ -21,6 +21,7 @@ from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
 from outshine.vegetation.canopy_survey import CanopySurvey
+from outshine.water.bed_soundings import with_bed_soundings
 from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
@@ -313,6 +314,7 @@ def prepare_region(place, config, fov, focal):
             else body
             for body in water_plan
         )
+    water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
     transport.build_bridges(source, water_plan)
     return PreparedRegion(
         source=source,

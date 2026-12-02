@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 import numpy as np
 import shapely
@@ -18,6 +19,9 @@ from outshine.water.connected_water import (
 from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
 
+if TYPE_CHECKING:
+    from outshine.water.bed_soundings import BedSoundings
+
 
 @dataclass(frozen=True)
 class WaterBody:
@@ -27,6 +31,7 @@ class WaterBody:
     control: RiverControl | None = None
     water_class: str = ""
     source_id: str = ""
+    bed_soundings: "BedSoundings | None" = None
 
     def level_at(self, lonlat):
         if self.profile is None:
