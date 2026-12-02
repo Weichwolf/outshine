@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 
 from ..vienna.catalog import ROOT, available_views
+from .aerial_registration import read_open_water_observation
 
 MANIFEST = Path(__file__).with_name("pilot.json")
 DEVELOPMENT = MANIFEST.with_name("development.json")
@@ -63,5 +64,13 @@ def site_views(site, vienna):
             path.with_name(config["source_pins"]).read_text()
         )
         config["source_cache"] = str(SOURCE_CACHE)
+    if site.get("partition") == "development":
+        open_water = [
+            read_open_water_observation(record, reference)
+            for record in site.get("aerial_references", ())
+            if (reference := record.get("open_water_observation"))
+        ]
+        if open_water:
+            config = config | {"observed_open_water": open_water}
     by_id = {view["id"]: view for view in available_views(config)}
     return [(by_id[name], config) for name in site["views"]]

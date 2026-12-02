@@ -449,6 +449,15 @@ Code, surface assets and training datasets follow separate decisions.
   [Western orthomosaic metadata](https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff1b/0/5ae38a540b093000130aff1c_meta.json) ·
   [Eastern orthomosaic metadata](https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a_meta.json)
 
+- **Jozani mangrove stand and tidal context**. Said et al. report regional
+  stand density and canopy closure from the Zanzibar woody biomass inventory.
+  Use that range alongside the orthomosaic to constrain dense mangrove
+  interiors. The tide observations describe the surrounding bays and forest.
+  The exact stem density and water level at the visible fork require local
+  measurements.
+  [Said et al., Chwaka and Uzi bays](vegetation/wetlands/2016-said-jozani-tidal-trends.pdf)
+  ([publisher](https://doi.org/10.11648/j.ajaf.20160406.15), CC BY 4.0)
+
 - **Loop-root mangrove morphology**. Njana et al. excavated root systems in
   Tanzania. Their figures constrain the spread and branching of exposed stilt
   roots for the *Rhizophora mucronata* recipe. Regional flora descriptions

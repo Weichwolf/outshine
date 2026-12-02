@@ -8,6 +8,7 @@ from weakref import ref
 
 import numpy as np
 import shapely
+from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.geometry.mesh_buffers import index_triangles
@@ -541,6 +542,16 @@ class SceneView:
         self.gravel_trails = region.gravel_trails
         self.rocky_trails = region.rocky_trails
         self.water_plan = region.water_plan
+        origin = np.array([self.source.lon, self.source.lat])
+
+        def project_observed_water(xy):
+            lon, lat = (xy - origin).T
+            return np.column_stack(((lon + 180) % 360 - 180, lat)) * self.source.metres
+
+        self.observed_open_water = tuple(
+            shapely.transform(shape(feature["geometry"]), project_observed_water)
+            for feature in config.get("observed_open_water", ())
+        )
         self.coastal_survey = region.coastal_survey
         self.eye_height_m = place.get("eye_height_m", config["eye_height_m"])
         anchor = locate_camera(
@@ -2497,6 +2508,8 @@ class SceneView:
             exclude=partial(self.tree_exclusion, regional=True),
             redwood=self.redwood_evidence if self.redwood_atlas is not None else None,
             mangrove_atlas=self.mangrove_atlas,
+            fitted_water=self.water_plan,
+            observed_water=self.observed_open_water,
             birch=self.birch_evidence if self.birch_atlas is not None else None,
             dry_pan=self.dry_pan,
             eucalypt_atlas=self.eucalypt_atlas,
@@ -3362,6 +3375,7 @@ class SceneView:
                 self.eye[:2],
                 250,
                 eye_route=eye_route,
+                eye_z=self.eye[2],
             )
         if self.stands.birches is not None:
             yield from birch_batches(

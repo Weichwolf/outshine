@@ -248,6 +248,13 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertAlmostEqual(result["fitted_fraction"], 0.5)
         self.assertAlmostEqual(result["nearest_fitted_water_m"], 0)
 
+    def test_only_development_views_use_open_water_observations_to_reserve_plants(self):
+        site = load_sites()["tz-jozani-mangrove-creek"]
+        _, development = site_views(site, {})[0]
+        _, holdout = site_views(site | {"partition": "holdout"}, {})[0]
+        self.assertEqual(len(development["observed_open_water"]), 1)
+        self.assertNotIn("observed_open_water", holdout)
+
     def test_aerial_registration_recovers_a_contact_on_sloping_ground(self):
         from outshine.rendering.glsl import projection
 
