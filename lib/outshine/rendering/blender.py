@@ -103,6 +103,12 @@ from outshine.rendering.passage_light import (
     bake_reference_irradiance,
     near_lower_deck,
 )
+from outshine.rendering.render_metadata import (
+    read_linear_parameters,
+    record_render,
+    render_parameters,
+    write_png_parameters,
+)
 from outshine.rendering.sky_environment import (
     cloud_veil_radiance,
     environment_path,
@@ -1563,12 +1569,34 @@ def render(world, place, config, args):
         )
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
-    if getattr(args, "linear", False):
+    linear = getattr(args, "linear", False)
+    if linear:
         start = perf_counter()
         save_linear(scene, image, light_scale=light_scale)
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
         timing = {"seconds_to_png": render_png(scene, image)}
+    parameters = render_parameters(
+        world, place, config,
+        renderer={
+            "backend": "blender",
+            "engine": args.engine,
+            "version": bpy.app.version_string,
+            "graphics_api": device["backend"],
+            "device": device["device"],
+            "samples": scene.cycles.samples if args.engine == "cycles" else scene.eevee.taa_render_samples,
+            "street_bounce": args.street_bounce,
+            "street_sky": args.street_sky,
+            "lighting_exposure_ev": exposure_before_shading,
+        },
+        sky_path=sky_path,
+    )
+    if not linear:
+        parameters["display"] = {
+            "view_transform": scene.view_settings.view_transform,
+            "exposure_ev": scene.view_settings.exposure,
+        }
+    record_render(image, parameters, linear=linear)
     road_gaps = len(world.local.architecture.road_crossing_gaps)
     print(
         json.dumps(
@@ -1650,6 +1678,7 @@ def display_linear(paths, output):
     output.mkdir(parents=True, exist_ok=True)
     for path in paths:
         with path.open("rb") as source:
+            parameters = read_linear_parameters(path, source)
             rgb = np.load(source, allow_pickle=False)
         if (
             not isinstance(rgb, np.ndarray)
@@ -1676,6 +1705,12 @@ def display_linear(paths, output):
             image.save_render(str(destination), scene=scene)
         finally:
             bpy.data.images.remove(image)
+        if parameters is not None:
+            parameters["display"] = {
+                "view_transform": view["view_transform"],
+                "exposure_ev": view["exposure"],
+            }
+            write_png_parameters(destination, parameters)
         print(
             json.dumps({"linear": str(path), "png": str(destination), **view}),
             flush=True,

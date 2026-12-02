@@ -38,6 +38,18 @@ surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
 
+Direct and paired PNGs from the Python render client carry versioned JSON
+in the `Outshine.Render` text entry. It records the requested and solved
+camera, scenario time, weather, seed, renderer, display settings and source
+receipts. Read the entry with Pillow.
+
+```sh
+nice -n 10 python -c 'from PIL import Image; import sys; print(Image.open(sys.argv[1]).text["Outshine.Render"])' build/shots/Munich.png
+```
+
+Keep the `.npy.json` receipt next to a scene-linear `.npy` frame to retain
+its render parameters when applying the paired display transform later.
+
 The night sky includes a reference airglow layer seen through the clear-air
 and cloud columns. `--airglow-scale` (Python `airglow_scale`) scales its
 emission from the default of 1. Use 0 for a comparison without airglow.
