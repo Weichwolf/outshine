@@ -24,8 +24,8 @@ from outshine.vegetation.plants._mangrove import (
     mangrove_roots as anchored_roots,
 )
 from outshine.vegetation.plants.avicennia import alba, germinans, marina
-from outshine.vegetation.plants.rhizophora import apiculata, mangle
-from outshine.vegetation.woodland_prior import atlas_cover_regions
+from outshine.vegetation.plants.rhizophora import apiculata, mangle, mucronata
+from outshine.vegetation.woodland_prior import atlas_cover_regions, coherent_cover
 from outshine.vegetation.woodland_sites import spaced_sites
 
 BAHAMIAN_ANTILLEAN_MANGROVES = 612
@@ -34,12 +34,18 @@ MANGROVE_MARGIN = "mangrove margin"
 MANGROVE_SEDIMENT = "mangrove sediment"
 MANGROVE_GROUND = (*SOIL_MATERIALS, "wetland", "scrub", "sand")
 MANGROVE_RECIPES = (mangle, germinans, apiculata, alba, marina)
-MANGROVE_FORMS = tuple(
-    form for recipe in MANGROVE_RECIPES for form in recipe.FORMS
-) + GENERIC_FORMS
+GENERIC_START = 2 * len(MANGROVE_RECIPES)
+MUCRONATA_START = GENERIC_START + len(GENERIC_FORMS)
+MANGROVE_FORMS = (
+    tuple(form for recipe in MANGROVE_RECIPES for form in recipe.FORMS)
+    + GENERIC_FORMS
+    + mucronata.FORMS
+)
 MANGROVE_HEIGHT = tuple(form.height for form in MANGROVE_FORMS)
 MANGROVE_SPACING_M = 1.95
+FORM_SPACING_M = np.array((MANGROVE_SPACING_M,) * MUCRONATA_START + mucronata.SPACING_M)
 MANGROVE_REACH_M = 480
+STILT_RECRUITS_PER_M2 = 0.36
 BARK = (mangle.BARK, germinans.BARK)
 LEAVES = (mangle.FOLIAGE, germinans.FOLIAGE)
 
@@ -54,6 +60,21 @@ def mangrove_footprint(atlas, source):
         return atlas.mangrove_cells(latitude, longitude)[0]
 
     return atlas_cover_regions(atlas, source, MANGROVE_REACH_M, "worldcover", mangrove_cells)
+
+
+def stilt_thicket_footprint(atlas, source, reach):
+    if mucronata.TAXON_ID not in atlas.species.records:
+        return shapely.Polygon()
+
+    def thickets(latitude, longitude):
+        mapped, _ = atlas.mangrove_cells(latitude, longitude)
+        return (
+            coherent_cover(mapped)
+            & atlas.native_mask(latitude, longitude, mucronata.TAXON_ID)
+            & ~atlas.native_mask(latitude, longitude, apiculata.TAXON_ID)
+        )
+
+    return atlas_cover_regions(atlas, source, reach, "worldcover", thickets)
 
 
 def mangrove_mask(atlas, source, xy):
@@ -109,6 +130,16 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
             receipts=receipts,
         )
     )
+    thickets = stilt_thicket_footprint(atlas, source, halo)
+    if not thickets.is_empty:
+        shapely.prepare(thickets)
+        candidates.extend(
+            tile_sites(
+                source, np.zeros(2), np.sqrt(2) * halo, seed ^ 0xB6CA,
+                density=STILT_RECRUITS_PER_M2, cell_size=12, receipts=receipts,
+                footprint=thickets,
+            )
+        )
     if not candidates:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
@@ -137,7 +168,10 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     )
     xy, marks = xy[keep], marks[keep]
     form, scale = form[keep], scale[keep]
-    retained = spaced_sites(xy, marks[:, 0], MANGROVE_SPACING_M)
+    # Selection order in closed stands is independent of each species' share.
+    dense = shapely.contains_xy(thickets, *xy.T)
+    rank = np.where(dense, np.mod(marks[:, 1] * 493, 1), marks[:, 0])
+    retained = spaced_sites(xy, rank, FORM_SPACING_M[form])
     retained &= np.all(np.abs(xy) < reach, axis=1)
     placements = np.column_stack((form, np.mod(marks[:, 1] * 17, 1), scale))
     return xy[retained], placements[retained]
@@ -150,20 +184,27 @@ def mangrove_forms(atlas, source, xy, marks, ecoregions, wet):
     other = ~atlantic
     if other.any():
         lat, lon = mangrove_coordinates(source, xy[other])
-        # The Sunda Shelf recipe combines stilt-rooted trees with two Avicennia.
-        # The available native range records select the recipe at each site.
+        # Keep the established Sunda Shelf mix where both stilt-rooted species
+        # occur. Elsewhere Rhizophora mucronata supplies the stilt-rooted cohort.
+        moisture = wet[other]
+        apiculata_native = atlas.native_mask(lat, lon, apiculata.TAXON_ID)
+        loop_root_share = (0.60 + 0.25 * moisture) * np.where(apiculata_native, 0.20, 1.0)
         shares = np.column_stack(
-            (red_share[other], 1 - red_share[other], 0.55 - 0.16 * wet[other],
-             0.27 + 0.09 * wet[other], 0.18 + 0.07 * wet[other])
+            (
+                red_share[other], 1 - red_share[other], 0.55 - 0.16 * moisture,
+                0.27 + 0.09 * moisture, 0.18 + 0.07 * moisture, loop_root_share,
+            )
         )
-        for index, recipe in enumerate(MANGROVE_RECIPES):
-            shares[:, index] *= atlas.native_mask(lat, lon, recipe.TAXON_ID)
+        for index, recipe in enumerate((*MANGROVE_RECIPES, mucronata)):
+            native = apiculata_native if recipe is apiculata else atlas.native_mask(lat, lon, recipe.TAXON_ID)
+            shares[:, index] *= native
         cumulative = np.cumsum(shares, axis=1)
         rank = marks[other, 0] * cumulative[:, -1]
         species = np.sum(cumulative <= rank[:, None], axis=1)
-        anonymous = len(MANGROVE_RECIPES) + (marks[other, 0] >= 0.5)
-        species = np.where(cumulative[:, -1] > 0, species, anonymous)
-        forms[other] = 2 * species + (marks[other, 1] > 0.72)
+        anonymous = GENERIC_START + 2 * (marks[other, 0] >= 0.5)
+        start = np.where(species < len(MANGROVE_RECIPES), 2 * species, MUCRONATA_START)
+        start = np.where(cumulative[:, -1] > 0, start, anonymous)
+        forms[other] = start + (marks[other, 1] > 0.72)
     return forms
 
 

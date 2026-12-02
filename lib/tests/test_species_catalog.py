@@ -60,7 +60,7 @@ class SpeciesCatalogTests(unittest.TestCase):
         uluhe = {"outshine:taxon:wcvp:3143186"}
         indo_west_pacific = {
             "outshine:taxon:wcvp:18435", "outshine:taxon:wcvp:18454",
-            "outshine:taxon:wcvp:2522859",
+            "outshine:taxon:wcvp:2522859", "outshine:taxon:wcvp:2523209",
         }
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
@@ -87,6 +87,19 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertIn("outshine:taxon:wcvp:2372754", current.candidate_ids(("NSW",)))
         with self.assertRaisesRegex(ValueError, "matching species catalogue"):
             load_species_catalog("0" * 64)
+
+    def test_loop_root_mangrove_keeps_native_and_introduced_ranges_separate(self):
+        current = load_species_catalog()
+        previous = load_species_catalog(
+            "3bd2c417d60a2ac4a30fc6d54150b88fd9332f445e17dce52294f11d08e18f73"
+        )
+        taxon = current.aliases["Rhizophora mucronata"]
+        self.assertNotIn(taxon, previous.records)
+        self.assertEqual(current.records[taxon]["authors"], "Poir.")
+        for region in ("TAN", "BOR", "NTA"):
+            self.assertIn(taxon, current.candidate_ids((region,)))
+        self.assertNotIn(taxon, current.candidate_ids(("CGS",)))
+        self.assertIn(taxon, current.candidate_ids(("CGS",), introduced=True))
 
     def test_extant_certain_native_and_introduced_pools_remain_separate(self):
         catalog = SpeciesCatalog(document())
@@ -160,8 +173,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 105)
-        self.assertEqual(len(catalog.aliases), 118)
+        self.assertEqual(len(catalog.records), 106)
+        self.assertEqual(len(catalog.aliases), 119)
         japanese_conifers = {
             catalog.aliases["Chamaecyparis obtusa"], catalog.aliases["Tsuga sieboldii"],
         }

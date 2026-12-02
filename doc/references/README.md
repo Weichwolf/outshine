@@ -440,6 +440,18 @@ Code, surface assets and training datasets follow separate decisions.
   [Jozani biodiversity inventory](https://coastalforests.tfcg.org/pubs/Jozani%20biodiversity%20inventory%20report%202002.pdf#page=40) ·
   [Mapped stand photograph](https://commons.wikimedia.org/wiki/File:Mangroves,_Jozani_Chwaka_Bay_National_Park,_Kusini_DC,_South_Zanzibar,_Tanzania.jpg)
 
+- **Loop-root mangrove morphology**. Njana et al. excavated root systems in
+  Tanzania. Their figures constrain the spread and branching of exposed stilt
+  roots for the *Rhizophora mucronata* recipe. Regional flora descriptions
+  give the leaf proportions, petiole length and decussate pairs clustered
+  at shoot ends. WCVP v16 supplies accepted
+  identity and native ranges. Stand density and the local age mix remain
+  procedural estimates informed by the photographed habitat.
+  [Njana et al., root excavation and morphology](https://www.suaire.sua.ac.tz/handle/20.500.14820/4096) ·
+  [Flora descriptions via World Flora Online](https://www.worldfloraonline.org/taxon/wfo-0001131556) ·
+  [Kerala Agricultural University, shoot and leaf morphology](https://data.kau.in/node/773) ·
+  [World Checklist of Vascular Plants](https://doi.org/10.34885/egs6-cp24)
+
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
   northern Pantanal. Their sampling supports a mix of low sward, taller
