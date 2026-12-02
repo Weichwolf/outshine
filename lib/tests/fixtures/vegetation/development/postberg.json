@@ -29,6 +29,15 @@
         -33,
         -112
       ]
+    },
+    {
+      "id": "Postberg-UitkykFlowers",
+      "latitude": -33.1070166667,
+      "longitude": 18.0053333333,
+      "heading_deg": 345,
+      "pitch_deg": -13,
+      "support": "ground",
+      "eye_height_m": 1.35
     }
   ]
 }

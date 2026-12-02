@@ -5284,7 +5284,7 @@
     },
     {
       "id": "za-postberg-plankiesbaai-spring",
-      "name": "Postberg, Plankiesbaai spring slopes",
+      "name": "Postberg, Plankiesbaai and Uitkyk spring slopes",
       "continent": "Africa",
       "stratum": "Coastal Cape spring flower display with sandy gravel clearings and low shrub cover",
       "latitude": -33.1315,
@@ -5293,7 +5293,8 @@
       "capture": "development/postberg.json",
       "views": [
         "Postberg-PlankiesbaaiTrack",
-        "Postberg-SpringSlope"
+        "Postberg-SpringSlope",
+        "Postberg-UitkykFlowers"
       ],
       "reference_photos": [
         {
@@ -5317,14 +5318,15 @@
       ],
       "habitat_references": [
         "https://www.sanparks.org/parks/west-coast/explore/fauna-flora/vegetation",
-        "https://www.sanparks.org/wp-content/uploads/2021/03/wcnp-map.pdf"
+        "https://www.sanparks.org/wp-content/uploads/2021/03/wcnp-map.pdf",
+        "https://biodiversityadvisor.sanbi.org/search/detail/e64a8492-228a-4f0d-8711-fa4c5b323b2e"
       ],
       "checks": [
         "Check seasonal spring flowering in distinct patches with soil showing through the vegetation.",
         "Compare shrub height, visible sandy ground and the used road shoulder."
       ],
       "evidence_gaps": [
-        "The coordinates identify the mapped Plankiesbaai sector of Postberg. The original Uitkyk road camera and its bearing are unresolved.",
+        "The anchor identifies the mapped Plankiesbaai sector. The additional Uitkyk camera uses the coordinates of SANBI specimen NBG0277921-0. The original photo stations and bearings remain unresolved.",
         "The 2015 photographs show regional flowering. Local flower abundance, rainfall history and individual taxa remain uncertain."
       ]
     },
@@ -5364,7 +5366,11 @@
         "The Parks Canada trailhead and the fitted vector path locate the virtual cameras. The photograph's exact camera and hour are unreported.",
         "The valley photograph supports regional structure. Grazing intensity, plant identities, water levels and the historic river bed are unresolved."
       ],
-      "walk": "Grasslands-ButteWalk"
+      "walk": "Grasslands-ButteWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show an even green foreground and a broad bare band. The autumn reference shows straw-coloured cover and alternating bands of exposed ground and dark low growth across the coulees."
+      }
     },
     {
       "id": "no-gjende-gjendesheim-shallows",
@@ -5454,7 +5460,11 @@
       "evidence_gaps": [
         "The author identifies Bekol and Mount Baluran. The camera station is inferred from the mapped viewpoint, and the photograph bytes are the pinned Wikimedia rendition.",
         "Plot studies distinguish open grass from denser thorny acacia stands. The 2019 individual plants and recent management footprint are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Green, evenly spaced foreground tufts replace the early dry-season straw. A continuous tree line screens much of the volcano, and the access road meets the grass at a sharp edge."
+      }
     },
     {
       "id": "au-coorong-parnka-point",

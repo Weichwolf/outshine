@@ -13,6 +13,9 @@ cover, autumn prairie, sparse late-summer alpine cover, seasonal savanna,
 saline lagoon edges and exposed clay-rich gullies. The Frenchman, Besseggen
 and El Cuzco paths each have a fitted 7.2 m walk. The Frenchman route uses
 the solved sidewalk support for the mapped footway.
+The Uitkyk ground camera uses the coordinates of a late-August herbarium
+collection. The spring photographs constrain the regional flower display.
+[SANBI specimen NBG0277921-0](https://biodiversityadvisor.sanbi.org/search/detail/e64a8492-228a-4f0d-8711-fa4c5b323b2e)
 
 The Gjende and Parnka Point water pairs each share a horizontal position
 and aim at one modeled bed patch. The diagnostic targets lie about 7.0 m
