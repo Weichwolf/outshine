@@ -308,6 +308,13 @@ def prepare_region(place, config, fov, focal):
             raise ValueError(
                 f"missing mapped water body for coastal survey {survey_id}"
             )
+        if shoreline := coastal_survey.recipe.get("shoreline"):
+            water_plan, observed = refine_coastal_shorelines(
+                source, water_plan, (shoreline | {"source_id": key[1]},),
+            )
+            if not observed:
+                raise ValueError(f"cannot fit observed waterline for coastal survey {survey_id}")
+            shoreline_changes += observed
         water_plan = tuple(
             replace(body, level=coastal_survey.level_m - source.datum)
             if (body.water_class, body.source_id) == key

@@ -9,6 +9,7 @@
   "places": [
     {
       "id": "Moeraki-BoulderStrand",
+      "coastal_survey": "koekohe-observed-strand",
       "latitude": -45.345517,
       "longitude": 170.826558,
       "heading_deg": 326,
@@ -21,6 +22,7 @@
     },
     {
       "id": "Moeraki-MudstoneFoot",
+      "coastal_survey": "koekohe-observed-strand",
       "latitude": -45.345517,
       "longitude": 170.826558,
       "heading_deg": 262,
@@ -34,6 +36,7 @@
     },
     {
       "id": "Moeraki-ShorePath",
+      "coastal_survey": "koekohe-observed-strand",
       "latitude": -45.345517,
       "longitude": 170.826558,
       "heading_deg": 324,
@@ -155,6 +158,72 @@
       },
       "secchi_depth_m": 2.5,
       "clarity_reference": "Moderate-clarity test setting. No field measurement at this station."
+    },
+    "koekohe-observed-strand": {
+      "water_class": "ocean",
+      "source_id": "6852286590977581054",
+      "vertical_datum": "NZVD2016",
+      "water_level_m": -0.45,
+      "gauge": "2021 orthophoto comparison. Approximate NZVD2016 level estimated from the observed 2021 swash edge on the LiDAR surface. The flight tide and run-up were not measured.",
+      "bed": {
+        "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/otago/coastal-catchments_2021/dem_1m/2193/CC18_10000_0503.tiff",
+        "sha256": "a83b544dedefea92b929a6b7a38000bc2cb2282ba367fdf39bc76d703a122d9a",
+        "crs": 2193,
+        "window": [
+          8,
+          4711,
+          252,
+          241
+        ],
+        "transform": [
+          1.0,
+          0.0,
+          1429608.0,
+          0.0,
+          -1.0,
+          4976489.0
+        ],
+        "vertical_datum": "NZVD2016",
+        "edge_extension_m": 32,
+        "reference": "Otago Regional Council Coastal Catchments LiDAR (2021), tile CC18_10000_0503. LINZ Data Service, CC BY 4.0."
+      },
+      "secchi_depth_m": 2.5,
+      "clarity_reference": "Moderate-clarity test setting. No field measurement at this station.",
+      "shoreline": {
+        "max_offset_m": 85.0,
+        "join_m": 68.0,
+        "expose_unpaved_paths": true,
+        "evidence": {
+          "image_url": "https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.tiff",
+          "sha256": "e21d1d54fe1e878a6ede9197bc30b5f361319cbc29d739a6ff5bd05415be9c8f",
+          "capture_interval_utc": [
+            "2021-02-04T11:00:00Z",
+            "2021-03-12T11:00:00Z"
+          ],
+          "interpretation": "Landward edge of active swash digitized at 0.3 m resolution. The observed line joins the mapped coast outside the central comparison."
+        },
+        "coordinates_lon_lat": [
+          [170.82670291, -45.34407221],
+          [170.82673218, -45.34420779],
+          [170.82676911, -45.34434352],
+          [170.82679838, -45.3444791],
+          [170.82683531, -45.34461482],
+          [170.82688372, -45.34475076],
+          [170.82692065, -45.34488649],
+          [170.8269461, -45.34502199],
+          [170.82699068, -45.34515787],
+          [170.82702761, -45.34529359],
+          [170.82708367, -45.34542968],
+          [170.8271206, -45.3455654],
+          [170.82719962, -45.34570193],
+          [170.82732839, -45.3458394],
+          [170.82739211, -45.34597564],
+          [170.82750175, -45.34611274],
+          [170.82763052, -45.34625022],
+          [170.82772868, -45.34638711],
+          [170.82785363, -45.3465245]
+        ]
+      }
     }
   }
 }

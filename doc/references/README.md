@@ -699,9 +699,11 @@ Code, surface assets and training datasets follow separate decisions.
   0.3 m per pixel supports digitizing individual visible boulders and bare
   gaps between groups. Outshine fits those positions to the solved terrain
   and uses dated ground photos for exposed height, rind and septarian joints.
+  The swash trace and the LiDAR elevations constrain a separate low-water
+  comparison at the stage visible in the orthophoto.
   The orthophoto resolves horizontal position and approximate visible width.
-  Burial, vertical form and the historical water level remain inferred.
-  [LINZ imagery tile, CC BY 4.0](https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json)
+  Burial, vertical form and the exact tide level remain inferred.
+  [LINZ imagery tile, Environment Canterbury, CC BY 4.0](https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json)
 
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
   in the sea-level proxy survey and the dated shore photographs constrain
