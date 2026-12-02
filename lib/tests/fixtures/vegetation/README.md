@@ -7,6 +7,34 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Giant’s Causeway, Te Kaihinaki and Gross Spitzkoppe compare exposed
+columnar basalt, detached carbonate concretions and granite boulder aprons.
+Use the photographed close rock form, the landscape context and the fitted
+walk for each site. The geology sources constrain formation and scale.
+Use the photos for the visible distribution of bare ground, crevice growth
+and shrubs. The records describe where the camera has moved from the
+geotag onto solved support. At Te Kaihinaki the 2021 Otago LiDAR pins a
+1 m window for both land and the surveyed intertidal bed. The two water
+cameras use a fixed 0 m NZVD2016 diagnostic level and aim at the same bed.
+Historical tides, deeper bathymetry and individual rock surveys are open.
+Elevation data are from the LINZ Data Service, licensed by the Otago
+Regional Council under CC BY 4.0.
+[Otago Coastal Catchments LiDAR](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site gb-giants-causeway-grand-causeway --site nz-moeraki-koekohe-boulders \
+  --site na-spitzkoppe-granite-footslope \
+  --check-pins lib/tests/fixtures/vegetation/atlas-rock-contacts-pins.json \
+  --output build/vegetation-atlas/rock-contacts
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site gb-giants-causeway-grand-causeway --vegetation-site nz-moeraki-koekohe-boulders \
+  --vegetation-site na-spitzkoppe-granite-footslope \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/rock-contacts \
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2226-rock-contacts
+```
+
 Mono Lake pairs the South Tufa landscape with a fitted shore path and a
 shallow-bed comparison. Bourke's Luck covers the quartzite potholes and a
 short path above the Blyde–Treur confluence. Kawah Ijen shows a sparse

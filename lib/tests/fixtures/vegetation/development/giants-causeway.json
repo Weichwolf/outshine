@@ -1,0 +1,53 @@
+{
+  "seed": 2226,
+  "utc": "2013-09-24T12:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 48,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "giants-causeway-sources.json",
+  "places": [
+    {
+      "id": "GiantsCauseway-BasaltColumns",
+      "latitude": 55.240385,
+      "longitude": -6.511383,
+      "heading_deg": 45,
+      "pitch_deg": -10,
+      "support": "ground",
+      "weather": "overcast"
+    },
+    {
+      "id": "GiantsCauseway-PortNoffer",
+      "latitude": 55.239916,
+      "longitude": -6.509985,
+      "heading_deg": 292,
+      "pitch_deg": 5,
+      "support": "ground",
+      "weather": "overcast",
+      "utc": "2013-12-23T12:00:00Z"
+    },
+    {
+      "id": "GiantsCauseway-CoastPath",
+      "latitude": 55.240385,
+      "longitude": -6.511383,
+      "heading_deg": 12,
+      "pitch_deg": -12,
+      "support": "unpaved path",
+      "offset_east_north_m": [
+        9.95958,
+        -38.385671
+      ],
+      "utc": "2007-06-04T12:00:00Z"
+    }
+  ],
+  "walks": {
+    "GiantsCauseway-CoastWalk": {
+      "origin": "GiantsCauseway-CoastPath",
+      "station_offsets_m": [
+        0,
+        -7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

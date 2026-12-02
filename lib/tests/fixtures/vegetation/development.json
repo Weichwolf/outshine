@@ -4771,6 +4771,214 @@
         "The 2007 map indicates 7.1 ha of seagrass in the bay. Field reports describe Oceana serrulata (reported as Cymodocea serrulata) and Syringodium isoetifolium at 2–7 m south of the rock. Placement uses a limited sandy-shelf envelope inferred from the field description and the 2007 DITTT imagery. The complete meadow boundary, local species mix and shoot counts are unresolved.",
         "The 6.5 m Secchi value is the shared clear-coast proxy. The photo and the survey do not give optical coefficients at the camera."
       ]
+    },
+    {
+      "id": "gb-giants-causeway-grand-causeway",
+      "name": "Giant’s Causeway, Port Noffer",
+      "continent": "Europe",
+      "stratum": "Wave-exposed columnar basalt, cliff and crevice vegetation, and a coastal footpath",
+      "latitude": 55.240385,
+      "longitude": -6.511383,
+      "partition": "development",
+      "capture": "development/giants-causeway.json",
+      "views": [
+        "GiantsCauseway-BasaltColumns",
+        "GiantsCauseway-PortNoffer",
+        "GiantsCauseway-CoastPath"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:County_Antrim_-_Giant%27s_Causeway_-_Grand_Causeway_-_Uneven_Basalt_Columns_-_geograph.org.uk_-_3987835.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fb/County_Antrim_-_Giant%27s_Causeway_-_Grand_Causeway_-_Uneven_Basalt_Columns_-_geograph.org.uk_-_3987835.jpg",
+          "sha256": "5edb59d9d7992441646c0889787332788526fca05d2c049545f973836232c02b",
+          "date": "2013-09-24",
+          "author": "Suzanne Mischyshyn",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 55.240385,
+            "longitude": -6.511383,
+            "heading_deg": 45
+          },
+          "use": "Compare the height steps and diameter of the jointed basalt, with growth confined to suitable joints and sheltered surfaces."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Rock_columns%2C_Giant%27s_Causeway_-_geograph.org.uk_-_3791423.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Rock_columns%2C_Giant%27s_Causeway_-_geograph.org.uk_-_3791423.jpg",
+          "sha256": "e9ff9db9c5859717a8ba002ddf2ac50e36e3ba4b78d2ccbad53b2d7a7bd2f03b",
+          "date": "2013-12-23",
+          "author": "Kenneth Allen",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 55.239916,
+            "longitude": -6.509985,
+            "heading_deg": 292
+          },
+          "use": "Compare the jointed basalt wall, dark gravel and sparse winter growth from Port Noffer."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Giant%27s_Causeway_-_geograph.org.uk_-_475232.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/63/Giant%27s_Causeway_-_geograph.org.uk_-_475232.jpg",
+          "sha256": "b08765d4344bf8b13b2332c14b7f85916886bf49623599c1ab367824bae9150b",
+          "date": "2007-06-04",
+          "author": "Anne Burgess",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 55.2416,
+            "longitude": -6.511,
+            "heading_deg": 180
+          },
+          "use": "Compare vegetated crevices and the open walking surface. Use the photo as local habitat evidence."
+        }
+      ],
+      "habitat_references": [
+        "https://www.bgs.ac.uk/discovering-geology/maps-and-resources/office-geology/the-giants-causeway-and-causeway-coast/",
+        "https://www.daera-ni.gov.uk/protected-areas/giants-causeway-and-dunseverick-assi",
+        "https://sac.jncc.gov.uk/site/UK0030224"
+      ],
+      "checks": [
+        "Compare attached columns and stepped caps against loose blocks and the exposed intertidal shelf.",
+        "Place thin growth in wet or sheltered joints, with maritime grass and heath on suitable slopes.",
+        "Check transitions from the fitted walking surface across the trail shoulder without tall growth on the used tread."
+      ],
+      "evidence_gaps": [
+        "The June photo geotag lies offshore in the vector snapshot. Replay uses a nearby fitted visitor path and a different bearing.",
+        "Daylight time and camera pitch are estimated. The contemporary coast does not establish the photographed tide or the submerged shape of the columnar shelf.",
+        "Local crack widths, individual column heights, species cover and the soil depth of crevices remain unmeasured."
+      ],
+      "walk": "GiantsCauseway-CoastWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The current landform omits columnar relief and crevice vegetation. The walk has continuous support and an abrupt material boundary."
+      }
+    },
+    {
+      "id": "nz-moeraki-koekohe-boulders",
+      "name": "Te Kaihinaki, Koekohe Beach",
+      "continent": "Oceania",
+      "stratum": "Detached septarian carbonate concretions at a wave-washed sand and mudstone beach",
+      "latitude": -45.345517,
+      "longitude": 170.826558,
+      "partition": "development",
+      "capture": "development/moeraki-boulders.json",
+      "views": [
+        "Moeraki-BoulderStrand",
+        "Moeraki-MudstoneFoot",
+        "Moeraki-ShorePath",
+        "Moeraki-IntertidalAbove",
+        "Moeraki-IntertidalBelow"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Moeraki_Boulders_close-up.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/de/Moeraki_Boulders_close-up.jpg",
+          "sha256": "6255130d48c22b056aace95d931e52ae9d8a33e8a553852e41d52d16bda53c47",
+          "date": "2013-10-11",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "camera": {
+            "latitude": -45.345517,
+            "longitude": 170.826558
+          },
+          "use": "Compare the cluster of partially buried grey concretions on wet sand and the vegetated cut bluff behind them."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Moeraki_Boulders%2C_New_Zealand_%2831027012413%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Moeraki_Boulders%2C_New_Zealand_%2831027012413%29.jpg",
+          "sha256": "9a1d9000053e7a6bb1adec30fdd28791e6a4295d1f87d9efbf8e8757ec5090ff",
+          "date": "2016-04-10",
+          "author": "Bernard Spragg. NZ",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": -45.345328,
+            "longitude": 170.826072
+          },
+          "use": "Compare the roughly spherical emerging concretion, broken calcite-filled pieces and eroding mudstone behind them."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/otago/places/moeraki-area/things-to-do/moeraki-boulders-kaihinaki-walk/",
+        "https://doi.org/10.1306/212F86E3-2B24-11D7-8648000102C1865D",
+        "https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/"
+      ],
+      "checks": [
+        "Compare the embedding, roundness, fracture patterns and the metre scale of individual concretions.",
+        "Check continuity from the bluff foot to sand and swash. Keep broad areas between concretions bare.",
+        "Check movement on the fitted shore path and separate the sandy walking surface from the grass-covered bluff.",
+        "At matching water-relative cameras compare the same measured intertidal bed under the fixed survey-datum water level."
+      ],
+      "evidence_gaps": [
+        "The October geotag falls in the contemporary ocean footprint. The dry render stations use nearby modeled ground and the April photo is evidence for the exposed mudstone and broken fragments.",
+        "The capture clocks are interpreted as New Zealand local time. Photo pitch, heading and historical tide are unresolved, and no individual boulder survey is pinned.",
+        "The 2021 Otago LiDAR bounds surveyed terrain and intertidal relief. The paired views use 0 m NZVD2016 as a diagnostic plane. Local mean sea level, deeper bathymetry, field water clarity and a matched submerged photo are unresolved."
+      ],
+      "walk": "Moeraki-StrandWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "LiDAR improves the bluff and intertidal profile. The concretion clusters, vegetated bluff and wet sand transition remain unresolved. The submerged GLSL view shows an angular discontinuity beyond the shallow surveyed bed."
+      }
+    },
+    {
+      "id": "na-spitzkoppe-granite-footslope",
+      "name": "Gross Spitzkoppe granite footslope",
+      "continent": "Africa",
+      "stratum": "Arid granite inselberg, boulder aprons, coarse grus and discontinuous shrubland",
+      "latitude": -21.839764,
+      "longitude": 15.187313,
+      "partition": "development",
+      "capture": "development/spitzkoppe-granite.json",
+      "views": [
+        "Spitzkoppe-Inselberg",
+        "Spitzkoppe-ArchApron",
+        "Spitzkoppe-GrusPath"
+      ],
+      "reference_photos": [
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Spitzkoppe_Rock_Arch_Viewpoint.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9f/Spitzkoppe_Rock_Arch_Viewpoint.jpg",
+          "sha256": "4c20d7e38bcce60e80dabbafe2f7f176fa6e8c04cfb0aa97dc3af24b3766052e",
+          "date": "2019-05-24",
+          "author": "Daniel Kraft",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -21.839764,
+            "longitude": 15.187313
+          },
+          "use": "Compare the distant inselberg silhouette and uneven cover of scattered shrubs over weathered granite."
+        },
+        {
+          "url": "https://commons.wikimedia.org/wiki/File:Spitzkoppe_Rock_Arch_Panorama.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/31/Spitzkoppe_Rock_Arch_Panorama.jpg",
+          "sha256": "214c7debd9c4f809f2d964d66189554082bff655bcb45192761cf20314bf0c8e",
+          "date": "2019-05-24",
+          "author": "Daniel Kraft",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -21.845662,
+            "longitude": 15.183239
+          },
+          "use": "Compare jointed exposed granite, detached rounder blocks and small woody plants in depressions along the grus apron."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sciencedirect.com/science/article/abs/pii/S0169555X13003152",
+        "https://the-eis.com/elibrary/search/6695",
+        "https://the-eis.com/elibrary/search/14992"
+      ],
+      "checks": [
+        "Compare the shape of the granite apron and detached blocks with the smooth broad dome and its jointed local relief.",
+        "Check sparse grass and shrubs in depressions, with exposed rock on convex surfaces.",
+        "Check the mineral trail and its margins as the camera moves over the fitted surface."
+      ],
+      "evidence_gaps": [
+        "The photographs give horizontal coordinates and GPS timestamps. Bearings and pitch are inferred, and the arch reference is a stitched panorama.",
+        "The vegetation survey describes mapped communities at 1:100,000. Plant species and counts at an individual camera station are unresolved.",
+        "The source elevation does not resolve the opening under the arch or the shapes of the detached blocks."
+      ],
+      "walk": "Spitzkoppe-ArchWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The broad relief is present. The granite dome is too smooth, and the arch, boulder apron and sparse shrub cover are missing."
+      }
     }
   ]
 }
