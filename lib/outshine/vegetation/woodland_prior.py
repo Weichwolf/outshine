@@ -16,6 +16,7 @@ TREE_COVER = 10
 LOW_COVER_CODES = (20, 30)
 OPENING_CORNER_M = 1.5
 MAX_EDGE_EXTENSION_M = 60.0
+WOODED_WETLAND_SUBCLASSES = frozenset((None, "wetland", "swamp"))
 
 
 def coherent_cover(mask):
@@ -142,7 +143,15 @@ def unmapped_woodland(
         if material == "wood" and candidates.dwithin(geometry, MAX_EDGE_EXTENSION_M):
             woods.append(shapely.make_valid(geometry))
         elif candidates.intersects(geometry):
-            mapped.append(shapely.make_valid(geometry))
+            reserve = shapely.make_valid(geometry)
+            if (
+                floodplain is not None
+                and material == "wetland"
+                and tags.get("subclass") in WOODED_WETLAND_SUBCLASSES
+            ):
+                # Flooding and woody cover can occupy the same patch of soil.
+                reserve = reserve.difference(floodplain)
+            mapped.append(reserve)
     if not woods and independent.is_empty:
         return shapely.Polygon()
     existing = shapely.union_all(woods)

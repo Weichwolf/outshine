@@ -1,12 +1,15 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.regional_canopy import crown_template, rooted_crowns
 from outshine.vegetation.woodland_prior import unmapped_woodland
 from outshine.vegetation.woodland_sites import CANOPY_SCALE
+from outshine.world import regional
 
 
 class FloodplainForestTest(unittest.TestCase):
@@ -37,10 +40,14 @@ class FloodplainForestTest(unittest.TestCase):
         water, meadow, building = (
             shapely.box(x - 3, 14, x + 3, 23) for x in (-20, 0, 20)
         )
+        flood_zone = shapely.box(32, -85, 78, 40)
+        marsh = shapely.box(34, 16, 43, 24)
         features = [
             ("transportation", road, {"class": "tertiary"}),
             ("landcover", meadow, {"class": "grass", "subclass": "meadow"}),
             ("building", building, {}),
+            ("landcover", flood_zone, {"class": "wetland", "subclass": "wetland"}),
+            ("landcover", marsh, {"class": "wetland", "subclass": "marsh"}),
         ]
         prior = unmapped_woodland(
             forest.footprint,
@@ -49,11 +56,40 @@ class FloodplainForestTest(unittest.TestCase):
             floodplain=forest.clear_routes(features),
         )
         self.assertTrue(prior.contains(shapely.Point(15, 30)))
-        for reserved in (water, meadow, building, road.buffer(8.0)):
+        self.assertTrue(prior.contains(shapely.Point(52, 28)))
+        self.assertFalse(prior.covers(shapely.Point(74, 28)))
+        for reserved in (water, meadow, building, marsh, road.buffer(8.0)):
             self.assertEqual(prior.intersection(reserved).area, 0)
         self.assertFalse(prior.covers(shapely.Point(-85, 20)))
         self.assertFalse(forest.footprint.covers(shapely.Point(105, 5)))
         self.assertFalse(prior.covers(shapely.Point(15, 92)))
+
+    def test_regional_wetland_supplies_fitted_woodland_inside_the_resolved_prior(self):
+        corners = np.array([[0.0, 50.0], [100.0, -50.0]])
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.zeros_like(lat))
+        prior = shapely.box(30, -15, 70, 15)
+        forest = floodplain.FloodplainForest(prior, 200)
+        feature = {
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [[[0, 0], [100, 0], [100, 100], [0, 100], [0, 0]]],
+            },
+            "properties": {"class": "wetland", "subclass": "wetland"},
+        }
+        data = {"landcover": {"extent": 100, "features": [feature]}}
+        points = np.array([[50, 0], [80, 0]])
+        for profile in (None, forest):
+            with patch.object(regional, "tile_rect", return_value=corners):
+                products, _ = regional.tile_surface(
+                    source, {"tile": (14, 0, 0)}, dem, 700, 25, data, (), (),
+                    water_plan=(), woodland_prior=prior, floodplain_forest=profile,
+                )
+            heights = ground_heights(
+                [(vertices, faces) for name, vertices, faces in products if name == "regional wood"],
+                points,
+            )
+            np.testing.assert_array_equal(np.isfinite(heights), [profile is not None, False])
 
     def test_regional_crowns_use_fitted_roots_and_the_mature_floodplain_forms(self):
         source = SimpleNamespace(
