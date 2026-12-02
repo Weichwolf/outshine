@@ -19,8 +19,9 @@ class KelpDetail:
         return self.focal * np.exp(-self.extinction * distance) / distance
 
 
-def detail_weight(pixels):
-    return smoothstep(np.clip((pixels - 0.16) / 0.48, 0, 1))
+def detail_weight(pixels, pixel_range=(0.16, 0.64)):
+    start, end = pixel_range
+    return smoothstep(np.clip((pixels - start) / (end - start), 0, 1))
 
 
 def detail_stipe(centres, radii, time, detail):
@@ -44,13 +45,13 @@ def detail_stipe(centres, radii, time, detail):
     return result, keep
 
 
-def detail_ribbons(vertices, roots, detail):
+def detail_ribbons(vertices, roots, detail, *, pixel_range=(0.16, 0.64)):
     middle = vertices[:, 1::2]
     chord = (vertices[:, :-2:2] + vertices[:, 2::2]) * 0.5
     error = np.linalg.norm(middle - chord, axis=-1).max(axis=(1, 2))
     lower = roots - (0.82, 0.82, 0.25)
     upper = roots + (0.82, 0.82, 0.06)
-    weight = detail_weight(error * detail.pixel_scale(lower, upper))
+    weight = detail_weight(error * detail.pixel_scale(lower, upper), pixel_range)
     fine = weight > 0
     middle[fine] = chord[fine] + weight[fine, None, None, None] * (
         middle[fine] - chord[fine]

@@ -11,6 +11,7 @@ from outshine.vegetation.waterline_plants import LEAF_DRAFT_M, LEAF_HEIGHT_M, tu
 from ._detail import detail_floats, detail_ribbons, detail_stipe
 
 TAXON_ID = "outshine:taxon:worms:232231"
+CANOPY = "giant kelp canopy"
 CANOPY_UNDERSIDE = "giant kelp canopy underside"
 CANOPY_BLADE_REACH_M = 0.80
 WATER_COLUMN_STATIONS = 7
@@ -32,12 +33,24 @@ FLOAT_FACES = np.array(
     dtype=np.int32,
 )
 
+def _bake_canopy(noise, fine, grain, patches):
+    mottling = np.tanh(0.68 * noise(14) + 0.45 * patches)
+    tint = 0.93 + 0.17 * mottling + 0.034 * grain
+    roughness = 0.33 + 0.068 * mottling + 0.013 * grain
+    height = 0.00034 * grain + 0.00009 * fine
+    return tint, roughness, height, 0.50 + 0.13 * patches
+
+
 MATERIALS = {
     "giant kelp holdfast": PlantMaterial((0.096, 0.061, 0.026), 0.82),
     "giant kelp stipe": PlantMaterial((0.197, 0.112, 0.036), 0.72),
     "giant kelp float": PlantMaterial((0.244, 0.158, 0.042), 0.54),
     "giant kelp blade": PlantMaterial((0.224, 0.152, 0.041), 0.68, transmission=0.37),
-    "giant kelp canopy": PlantMaterial((0.169, 0.104, 0.025), 0.46),
+    CANOPY: PlantMaterial(
+        (0.125, 0.080, 0.027), 0.33,
+        detail=CANOPY, detail_scale=(1.11, 9.43, 0.003),
+        bake_detail=_bake_canopy, detail_seed=18329,
+    ),
     CANOPY_UNDERSIDE: PlantMaterial((0.217, 0.135, 0.037), 0.61, transmission=0.33),
 }
 
@@ -232,6 +245,26 @@ def blade_ribbons(roots, directions, size, phase, stations=13):
     return roots[:, None, None] + np.concatenate((xy, z[..., None]), axis=-1)
 
 
+def canopy_ribbons(roots, directions, size, phase):
+    stations = 13
+    vertices = blade_ribbons(roots, directions, size, phase, stations)
+    t, u, _, envelope = blade_profile(stations)
+    phase = phase[:, None, None]
+    stretch = size[:, None, None]
+    across = directions[:, ::-1] * [-1, 1]
+    ripple = np.sin(5 * np.pi * t + phase + 1.1 * u)
+    inset = 0.005 * stretch * envelope * ripple * u
+    vertices[..., :2] += inset[..., None] * across[:, None, None]
+    body = np.sin(np.pi * t) ** 0.85
+    camber = 0.010 * np.sin(2 * np.pi * t + phase)
+    twist = 0.026 * u * np.sin(3.8 * t + phase)
+    margin = 0.013 * u**2 * ripple
+    vertices[..., 2] = roots[:, None, None, 2] + stretch * body * (
+        camber + twist + margin
+    )
+    return vertices
+
+
 @cache
 def blade_indices(stations):
     quads = 3 * np.arange(stations - 1, dtype=np.int32)[:, None] + np.arange(
@@ -249,7 +282,7 @@ def blade_faces(vertices):
     return faces.reshape(-1, 3)
 
 
-def draw_canopy(above, below, tip, heading, level, rng):
+def draw_canopy(above, below, tip, heading, level, rng, detail):
     angles = heading + rng.uniform(-1.10, 1.10, 3)
     directions = np.column_stack((np.cos(angles), np.sin(angles)))
     roots = np.broadcast_to([*tip[:2], level], (3, 3))
@@ -261,11 +294,12 @@ def draw_canopy(above, below, tip, heading, level, rng):
         sides=5,
     )
     size = rng.uniform(0.62, 1.28, 3)
-    vertices = blade_ribbons(roots, directions, size, rng.uniform(0, 2 * np.pi, 3))
-    add_canopy_blades(above, below, vertices, level)
+    add_canopy_blades(
+        above, below, level, roots, directions, size, rng.uniform(0, 2 * np.pi, 3), detail
+    )
 
 
-def draw_surface_frond(above, below, tip, level, heading, length, rng):
+def draw_surface_frond(above, below, tip, level, heading, length, rng, detail):
     segments = max(2, int(np.ceil(length / 0.24)))
     phase = unit_stations(segments)
     turns = heading + rng.uniform(-0.68, 0.68) * phase
@@ -295,17 +329,32 @@ def draw_surface_frond(above, below, tip, level, heading, length, rng):
     roots = np.column_stack(
         (floats[:, :2] + directions * 0.028, np.full(segments, level))
     )
-    vertices = blade_ribbons(
-        roots, directions, size, rng.uniform(0, 2 * np.pi, segments), stations=7
+    add_canopy_blades(
+        above, below, level, roots, directions, size,
+        rng.uniform(0, 2 * np.pi, segments), detail,
     )
-    add_canopy_blades(above, below, vertices, level)
 
 
-def add_canopy_blades(above, below, vertices, level):
-    faces = blade_faces(vertices)
-    relief = 0.10 * (vertices[..., 2] - level)
-    top = vertices.copy()
-    top[..., 2] = level + LEAF_HEIGHT_M + np.abs(relief)
-    above.add("giant kelp canopy", top.reshape(-1, 3), faces)
-    vertices[..., 2] = level - LEAF_DRAFT_M - np.abs(relief)
-    below.add(CANOPY_UNDERSIDE, vertices.reshape(-1, 3), faces[:, ::-1])
+def add_canopy_blades(above, below, level, roots, directions, size, phase, detail):
+    vertices = canopy_ribbons(roots, directions, size, phase)
+    relief = vertices[..., 2] - level
+    extent = np.hypot(relief, 0.002)
+    # Morph the finished draws together so both converge on their own coarse edges.
+    surfaces = np.stack((
+        vertices[..., 0],
+        vertices[..., 1],
+        level + LEAF_HEIGHT_M + 0.5 * (relief + extent),
+        level - LEAF_DRAFT_M + 0.5 * (relief - extent),
+    ), axis=-1)
+    patches = (
+        (surfaces,) if detail is None
+        else detail_ribbons(surfaces, roots, detail, pixel_range=(0.55, 1.4))
+    )
+    for patch in patches:
+        if not len(patch):
+            continue
+        faces = blade_faces(patch)
+        above.add(CANOPY, patch[..., :3].reshape(-1, 3), faces)
+        below.add(
+            CANOPY_UNDERSIDE, patch[..., [0, 1, 3]].reshape(-1, 3), faces[:, ::-1]
+        )
