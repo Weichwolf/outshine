@@ -24,5 +24,31 @@
       "heading_deg": 222.28,
       "pitch_deg": 4
     }
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 44,
+    "elevation": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_EasternColorado_2018_A18/TIFF/USGS_1M_13_x51y431_CO_EasternColorado_2018_A18.tif",
+      "sha256": "e668bbad3d95ba753cccdcbd46c7af2d2da18a935ebd15a503e51dc750dca9cc",
+      "crs": 26913,
+      "window": [
+        62,
+        6565,
+        512,
+        512
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        510055.9999674846,
+        0.0,
+        -1.0,
+        4303441.00001196
+      ],
+      "vertical_datum": "NAVD88",
+      "source": "USGS 3DEP 1 m bare-earth DEM, CO Eastern Colorado 2018 A18, 13 x51y431",
+      "metadata_url": "https://www.sciencebase.gov/catalog/item/6480140ed34eac007b56ac4f"
+    }
+  }
 }
