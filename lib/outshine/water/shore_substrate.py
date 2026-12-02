@@ -14,6 +14,7 @@ MARGIN_REACH_M = 9.0
 BARE_WIDTH_M = 7.0
 SHORE_VIEW_M = 76.0
 SHORE_TEXEL_M = 0.20
+MAPPED_SAND_CONTACT_M = 0.75
 MINERAL_WET = ((0.024, 0.030, 0.029), 0.59)
 MINERAL_CRUST = ((0.48, 0.46, 0.37), 0.94)
 MINERAL_GRAVEL = ((0.049, 0.052, 0.047), 0.91)
@@ -192,7 +193,10 @@ def mineral_shore(grade, substrates, *, sand=None, sand_area=None):
         return MineralShore(shapely.union_all(chosen), grade.protection)
     if sand is None or sand.wet is None or sand_area is None or not grade.contacts:
         return None
-    contact = shapely.union_all(grade.contacts).intersection(sand_area.buffer(0.28))
+    # Account for quantization on independently mapped sand and water boundaries.
+    contact = shapely.union_all(grade.contacts).intersection(
+        sand_area.buffer(MAPPED_SAND_CONTACT_M)
+    )
     if contact.length == 0:
         return None
     treads = frozenset((sand.tread,)) if sand.wet_span_m else frozenset()

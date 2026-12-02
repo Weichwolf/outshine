@@ -123,6 +123,17 @@ SAND_PROFILES = {
         wet_roughness=0.90,
         tread_transition_m=3.8,
     ),
+    "quartz-beach": SandProfile(
+        "quartz beach sand",
+        "quartz beach tread",
+        (0.487, 0.436, 0.373),
+        (0.209, 0.187, 0.160),
+        transition_m=3.6,
+        wet_roughness=0.70,
+        detail=BEACH_DETAIL,
+        tread_detail=BEACH_TREAD_DETAIL,
+        transition_variation_m=1.2,
+    ),
     "pale-mixed-beach": SandProfile(
         "pale mixed beach sand",
         "pale mixed beach tread",

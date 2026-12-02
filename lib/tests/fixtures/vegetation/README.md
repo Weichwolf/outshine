@@ -722,8 +722,8 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-minnewanka --backend glsl
 ```
 
-Boorangoora exercises the default water and substrate recipes on a perched
-silica lake. Its wading photograph constrains the visible bed from above.
+Boorangoora exercises a historical clarity prior and mapped quartz sand on a
+perched lake. Its wading photograph constrains the visible bed from above.
 The submerged cameras use the same pinned wet footprint and test the
 inferred bed during an underwater advance.
 
