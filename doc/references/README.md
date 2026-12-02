@@ -111,7 +111,7 @@ Code, surface assets and training datasets follow separate decisions.
   ergänzen Maßstab, Felsoberfläche und lückigen Bewuchs. Farb- und
   Tiefenbelege stammen aus unterschiedlichen Jahren.
   [Akustische Bathymetrie](https://www.sciencedirect.com/science/article/pii/S037702730400068X) ·
-  [USGS, Vulkanübersicht](https://pubs.usgs.gov/publication/70189737) ·
+  [Caudron et al., Vulkanübersicht, Auszug](terrain/2015-caudron-kawah-ijen-volcanic-activity-excerpt.pdf) ([Volltext](https://doi.org/10.1007/s00445-014-0885-8), CC BY 4.0) ·
   [ESA, Sentinel-2](https://www.esa.int/media/spooky-sights-from-space-world-s-largest-acidic-lake)
 
 - **Seegras und Araukarien auf der Île des Pins**. Die Kartierung von
@@ -122,7 +122,8 @@ Code, surface assets and training datasets follow separate decisions.
   Unterwasserpflanzen, hellen Karbonatsand und schmale Kronen an Land.
   [Seegraskarte von 2007](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase2_Final_dynamique%20et%20substitution%20herbiers%20GD%20et%20Kanum%C3%A9ra%20DENV.pdf#page=64) ·
   [Feldberichte und Unterwasserbilder](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase1_Final_Poe_Kanumera_Synthese_Biblio_CAPSE_CORTEX_Hily.pdf#page=49) ·
-  [Araukarien und Substrate](https://doi.org/10.3732/ajb.1100321)
+  [Araukarien und Substrate](https://doi.org/10.3732/ajb.1100321) ·
+  [SHOM-Lotungen und Lagunenisobathen](https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/layers)
 
 - **Vegetationsatlas und natürliche Böden**. RESOLVE-Ökoregionen geben den
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
