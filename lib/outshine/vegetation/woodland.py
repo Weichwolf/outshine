@@ -1,6 +1,7 @@
 """Place authored broadleaf recipes in source woodland on a camera-independent tile grid."""
 
 import json
+import math
 from dataclasses import replace
 from functools import partial
 from importlib.resources import files
@@ -283,15 +284,27 @@ def crown_leaf_frames(rows, seed, *, oak):
     return frames
 
 
+def curved_branch_segments(length, bend, tip_radius, minimum, step, *, tip_bend=None):
+    # Keep the chord close to the growth axis where smaller branches attach.
+    tolerance = max(0.4 * tip_radius, 0.0005 if step <= 4 else 0.002)
+    curvature = max(abs(bend), abs(bend if tip_bend is None else tip_bend)) / length
+    return max(minimum, math.ceil(length * math.sqrt(curvature / (8 * tolerance))))
+
+
 def scaffold_parts(plan, step, species):
     segments, sides = (9, 10) if step <= 4 else (5, 8)
     if step >= 128 or (species in CONIFERS and step >= COARSE_LEAF_STEP):
         segments, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
+        radii = plan.radii(path)
         samples = 6 if step == COARSE_LEAF_STEP and axis.tip_bend is not None else segments
+        if species in COASTAL_CONIFERS and step <= COARSE_LEAF_STEP:
+            samples = curved_branch_segments(
+                axis.length, axis.bend, radii[1], samples, step, tip_bend=axis.tip_bend,
+            )
         part = scaffold_mesh(
-            axis.length, axis.bend, *plan.radii(path), samples, sides, tip_bend=axis.tip_bend,
+            axis.length, axis.bend, *radii, samples, sides, tip_bend=axis.tip_bend,
         )
         vertices = part["vertices"] @ axis.frame.T + axis.origin
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
@@ -338,6 +351,11 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
             rings, sides = 3, 3
         else:
             rings, sides = 4, 6
+        if species in COASTAL_CONIFERS and not shoot:
+            rings = curved_branch_segments(
+                rows["axis_lengths"][i], rows["axis_bends"][i], rows["axis_radii"][i, 1],
+                rings, step,
+            )
         part = axis_mesh(
             rows["axis_lengths"][i],
             rows["axis_bends"][i],

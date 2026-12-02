@@ -20,6 +20,7 @@ def conifer_plan(
     twig_shape="taper",
     twig_angle=1.02,
     twig_bend=0.17,
+    shoot_bend=0.12,
 ):
     twigs = AxisLevel(
         11,
@@ -51,7 +52,7 @@ def conifer_plan(
         azimuth_variation=0.68,
         angle=0.91,
         angle_tip=0.52,
-        bend=0.12,
+        bend=shoot_bend,
     )
     pattern = NeedlePattern(spacing=spacing, group_size=4 if flattened else 1)
     wood = PlantPlan(seed, (stem, branches, twigs, shoots), ())
