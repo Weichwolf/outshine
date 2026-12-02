@@ -135,14 +135,14 @@ def plan(form):
         angle_tip=1.05,
         angle_variation=0.33,
         # The lower limbs sweep down, with a gentler bend continuing into the tip.
-        bend=(-1.02, -0.93)[form],
+        bend=(-1.32, -0.93)[form],
         bend_variation=0.25,
-        tip_bend=(-0.19, -0.22)[form],
+        tip_bend=(-0.27, -0.22)[form],
     )
     needle = Needle(length=0.018, radius=0.00056, aspect=0.58)
     return conifer_plan(
         seed, stem, limbs, needle, spacing=0.0034, spread=0.48,
-        twig_start=(0.16, 0.25)[form],
+        twig_start=(0.09, 0.25)[form],
         twig_shape=("rounded", "taper")[form],
         twig_bend=-0.43,
     )
