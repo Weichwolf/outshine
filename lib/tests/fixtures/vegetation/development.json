@@ -5328,7 +5328,11 @@
       "evidence_gaps": [
         "The anchor identifies the mapped Plankiesbaai sector. The additional Uitkyk camera uses the coordinates of SANBI specimen NBG0277921-0. The original photo stations and bearings remain unresolved.",
         "The 2015 photographs show regional flowering. Local flower abundance, rainfall history and individual taxa remain uncertain."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The Plankiesbaai slope and Uitkyk views show exposed ground with scattered shoots. Both renderers omit the distinct flowering and low shrub patches visible in the dated regional photographs."
+      }
     },
     {
       "id": "ca-grasslands-frenchman-butte",
@@ -5423,7 +5427,11 @@
         "The high view uses the photographed sector and the fitted path. The shore viewing angle and time are inferred.",
         "NVE gives a nominal lake elevation of 984 m. The two diagnostic cameras use the fitted lake. Historical level, shallow-bed survey and optical measurements are unresolved."
       ],
-      "walk": "Gjende-BesseggenWalk"
+      "walk": "Gjende-BesseggenWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The overall lake profile reads in both renderers. Large smooth brown slope patches obscure the rock structure, the near shore lacks the photographed mix of stones and low cover, and the underwater views do not resolve the fallback bed."
+      }
     },
     {
       "id": "id-baluran-bekol-savanna",
@@ -5520,7 +5528,11 @@
       "evidence_gaps": [
         "The photograph date follows the EXIF timestamp. The public description labels the series October. The camera bearing is inferred.",
         "The daylight pair samples a separate modeled shallow bed near Parnka Point. Historical salinity, water level, sediment, optics and local Ruppia occupancy are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both submerged views are nearly uniform turquoise with only faint bed texture at the modeled shallow target. The sunset view retains the low horizon, with a weaker visible sun track than the photograph. The reference exposure and local underwater visibility remain unresolved."
+      }
     },
     {
       "id": "co-tatacoa-el-cuzco",
@@ -5567,7 +5579,11 @@
         "The cameras use the mapped red-sector lookout and a fitted path. The two photo stations and exact lenses are unresolved.",
         "The terrain snapshot supplies broad relief. Individual clay fins, fine erosion, soil moisture and plant identities need local evidence."
       ],
-      "walk": "Tatacoa-CuscoWalk"
+      "walk": "Tatacoa-CuscoWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show a shallow, mostly brown basin and broad pale bands. The narrow incisions, exposed red clay faces and sparse plants in drainage pockets remain unresolved."
+      }
     }
   ]
 }
