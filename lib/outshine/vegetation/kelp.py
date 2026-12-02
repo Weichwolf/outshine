@@ -70,6 +70,7 @@ def kelp_meshes(
     growth = recipe.get("growth")
     boundary = None
     surface_depth = None
+    holdfast_diameter = None
     if growth is not None:
         few, typical, many = growth["surface_fronds"]
         shortest, longest = growth["longest_surface_frond_m"]
@@ -80,6 +81,11 @@ def kelp_meshes(
             and 0 < shortest < longest <= REACH_M / 2
         ):
             raise ValueError("kelp growth requires bounded frond counts and lengths")
+        if "holdfast_diameter_m" in growth:
+            holdfast_diameter = tuple(map(float, growth["holdfast_diameter_m"]))
+            smallest, largest = holdfast_diameter
+            if not 0 < smallest <= largest < np.inf:
+                raise ValueError("kelp requires ordered positive finite holdfast diameters")
         surface_depth = growth.get("surface_depth")
         if surface_depth is not None:
             shallow, deep = map(float, recipe["depth_m"])
@@ -98,7 +104,9 @@ def kelp_meshes(
     for root, floor, level, rng, bottom in kelp_contacts(
         source, body, bed, exclusion, eye, seed, survey
     ):
-        crown = draw_holdfast(below, root, floor, rng, bottom)
+        crown = draw_holdfast(
+            below, root, floor, rng, bottom, diameter_m=holdfast_diameter
+        )
         heading = rng.uniform(0, 2 * np.pi)
         if boundary is None:
             mature = 3

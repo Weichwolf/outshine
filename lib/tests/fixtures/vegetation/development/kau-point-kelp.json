@@ -167,6 +167,11 @@
             0.65,
             2.3
           ],
+          "holdfast_diameter_m": [
+            0.13,
+            0.27
+          ],
+          "holdfast_reference": "Leal et al. (10.1111/jpy.13190), adult holdfast widths in southern New Zealand. This range provides a regional model for the Kau Point reef. Local holdfast widths are unresolved.",
           "reference": "Authored shorter floating fronds for the shallow comparison. Southern New Zealand samples (10.1111/jpy.13190) provide regional context on whole-frond length. The local frond length and count distributions are unresolved."
         }
       }
