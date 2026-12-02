@@ -421,6 +421,33 @@ leg of a planar reflection. The recipe approximates the cloud layer as
 horizontally uniform at this scale. The source evidence for rain and the
 remaining weather comparisons are tracked in [#2375](https://github.com/Weichwolf/outshine/issues/2375).
 
+Sanetti compares open afroalpine moorland and giant rosette habitat near the
+GT10 ground-temperature station. The photographs constrain the landscape and
+vegetation form at plateau scale. Mullaghmore's dated camera anchors the
+limestone pavement and the transition to Lough Gealáin. Yellow Mounds uses
+the photographers' bearings and local evening time to compare exposed
+paleosols and prairie cover. Tasman Lake uses two dated views to compare
+glacial moraine, sparse colonisation and lake colour. The historic lake stage,
+local bed depth and sediment concentration remain unresolved.
+The Tasman outlet diagnostics include a 7.2 m walk on the fitted path and
+paired cameras at +0.62 and −0.24 m relative to the fitted lake level.
+The lower camera has a direct sightline to the modeled bed at about 2.09 m
+depth. The upper camera's central ray reaches the same target after
+refraction at a flat surface.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site et-bale-sanetti-afroalpine-plateau --site ie-burren-mullaghmore-limestone-pavement \
+  --site us-badlands-yellow-mounds-paleosols --site nz-aoraki-tasman-lake-terminal-moraine \
+  --check-pins lib/tests/fixtures/vegetation/atlas-four-terrain-sites-pins.json \
+  --output build/vegetation-atlas/four-terrain-sites
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site et-bale-sanetti-afroalpine-plateau --vegetation-site ie-burren-mullaghmore-limestone-pavement \
+  --vegetation-site us-badlands-yellow-mounds-paleosols --vegetation-site nz-aoraki-tasman-lake-terminal-moraine \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/four-terrain-sites \
+  --paired --blender build/blender-5.3.1/blender --output build/vegetation-review/2226-four-terrain-sites
+```
+
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
 UNESCO. Captured entries provide solved camera poses, pinned source digests

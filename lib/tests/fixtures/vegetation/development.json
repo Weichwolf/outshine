@@ -5589,6 +5589,213 @@
         "verdict": "open",
         "finding": "At the lookout both renderers show recessed red-clay channels and smaller side cuts. The colour-matched control retains the broad basin. The modeled ribs remain rounded and less closely spaced than in the dated photo. The pale background, sharp trail finish and vegetation in drainage pockets remain unresolved."
       }
+    },
+    {
+      "id": "et-bale-sanetti-afroalpine-plateau",
+      "name": "Bale Mountains, southern Sanetti Plateau",
+      "continent": "Africa",
+      "latitude": 6.79474,
+      "longitude": 39.81469,
+      "stratum": "Afroalpine heath and low moorland on volcanic terrain with sparse giant rosettes",
+      "capture": "development/sanetti.json",
+      "views": [
+        "Sanetti-PlateauGround",
+        "Sanetti-Moorland"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Sanetti_Plateau%2C_Ethiopia_%2816812545449%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Sanetti_Plateau%2C_Ethiopia_%2816812545449%29.jpg",
+          "sha256": "9f0424b4b7439a4d047a13c060d0809adf30627b8af55470781ccc945fca9d59",
+          "author": "Rod Waddington",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the plateau relief, open moorland and exposed rock at landscape scale."
+        },
+        {
+          "date": "2013-12-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Giant_Lobelia%2C_Sanetti_Plateau_%2811402183424%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/52/Giant_Lobelia%2C_Sanetti_Plateau_%2811402183424%29.jpg",
+          "sha256": "3fb834bd8a487dae857cc3fc861a283aee76d02d71587eec0d88e0f1db82faf0",
+          "author": "Rod Waddington",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the shape and spacing of Lobelia rhynchopetalum on rocky ground."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/111/",
+        "https://doi.org/10.5194/esurf-9-145-2021"
+      ],
+      "checks": [
+        "Check the height and discontinuity of low afroalpine cover at walking height.",
+        "Compare rocky openings, scattered rosette silhouettes and the open plateau at landscape distance."
+      ],
+      "evidence_gaps": [
+        "The camera uses ground temperature station GT10 in Table D1 of Groos et al. The photographs show the wider plateau and do not supply the virtual camera pose.",
+        "Mapped volcanic relief and the regional cover atlas are the available model inputs. Exact stone-stripe placement, local wetness and geolocated individual rosettes are unresolved."
+      ],
+      "partition": "development"
+    },
+    {
+      "id": "ie-burren-mullaghmore-limestone-pavement",
+      "name": "The Burren, Mullaghmore and Lough Gealáin",
+      "continent": "Europe",
+      "latitude": 52.997068,
+      "longitude": -9.023552,
+      "stratum": "Exposed Carboniferous limestone with fissure vegetation, species-rich grassland and a karst freshwater margin",
+      "capture": "development/mullaghmore.json",
+      "views": [
+        "Mullaghmore-LimestonePavement",
+        "Mullaghmore-LoughGealain"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-10-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Limestone_pavement_in_the_East_Burren_complex_with_Lough_Gealain_below_Mullach_Mor.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Limestone_pavement_in_the_East_Burren_complex_with_Lough_Gealain_below_Mullach_Mor.jpg",
+          "sha256": "17d600009b68ce42cf5590a9f198b1cba61ef5a512fc92d96df154b1966c5a9c",
+          "author": "Limnoporus",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare limestone slabs and crevice growth in the foreground, the low lake shore and the terraced hill.",
+          "camera": {
+            "latitude": 52.997068,
+            "longitude": -9.023552
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nationalparks.ie/burren/nature-conservation/",
+        "https://www.nationalparks.ie/burren/things-to-do/"
+      ],
+      "checks": [
+        "Check visible limestone clints and grikes, their scale and low plants in protected fissures.",
+        "Compare rock and turf coverage higher on the hillside and the transition to the modeled lake."
+      ],
+      "evidence_gaps": [
+        "The station follows the photographer's published coordinates. Bearings, pitch and virtual eye height are inferred.",
+        "The photographed lake stage, local bed depths and bottom vegetation are unresolved. The lake is context for the limestone case."
+      ],
+      "partition": "development"
+    },
+    {
+      "id": "us-badlands-yellow-mounds-paleosols",
+      "name": "Badlands National Park, Yellow Mounds Overlook",
+      "continent": "North America",
+      "latitude": 43.843794,
+      "longitude": -102.194175,
+      "stratum": "Weathered paleosols and layered sediment in a mixed-grass prairie opening",
+      "capture": "development/yellow-mounds.json",
+      "views": [
+        "YellowMounds-Paleosols",
+        "YellowMounds-PrairieEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Yellow_Mounds_Overlook%2C_Badlands_National_Park%2C_Wall%2C_SD_-_53751885229.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a3/Yellow_Mounds_Overlook%2C_Badlands_National_Park%2C_Wall%2C_SD_-_53751885229.jpg",
+          "sha256": "eb4c39784f4a0815881826af9e41c8d7f4e488ce608245535ab16842be2361e4",
+          "author": "w_lemay",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare broad paleosol layers, bare rounded cuts and green prairie pockets at the mapped overlook.",
+          "camera": {
+            "latitude": 43.843794,
+            "longitude": -102.194175,
+            "heading_deg": 193.81961
+          }
+        },
+        {
+          "date": "2023-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Yellow_Mounds_Overlook%2C_Badlands_National_Park%2C_Wall%2C_SD_-_53751892179.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e3/Yellow_Mounds_Overlook%2C_Badlands_National_Park%2C_Wall%2C_SD_-_53751892179.jpg",
+          "sha256": "09cf258863fd201f8139568e55976d63841debd84d855acaa2c5ba1f92796f39",
+          "author": "w_lemay",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare exposed bed edges and lower summer cover from the other overlook station.",
+          "camera": {
+            "latitude": 43.8432,
+            "longitude": -102.194847,
+            "heading_deg": 116.3397
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/places/yellow-mounds-overlook.htm",
+        "https://www.nps.gov/articles/000/badl-geologic-formations.htm"
+      ],
+      "checks": [
+        "Compare the yellow and reddish paleosol bands, their visible slope breaks and exposed sediment.",
+        "Check the boundary between site-typical short prairie and the sparsely vegetated draws."
+      ],
+      "evidence_gaps": [
+        "The camera positions and azimuths use the photo metadata. Viewing pitch, framing, weather and exposure are modeled.",
+        "The NPS identifies the stratigraphic sequence. Local layer boundaries, incision and the 2023 plant locations are unresolved."
+      ],
+      "partition": "development"
+    },
+    {
+      "id": "nz-aoraki-tasman-lake-terminal-moraine",
+      "name": "Aoraki, Haupapa / Tasman Lake terminal moraine",
+      "continent": "Oceania",
+      "latitude": -43.695923,
+      "longitude": 170.16836,
+      "stratum": "Proglacial lake with sediment-influenced optics, coarse moraine and early shrub succession",
+      "capture": "development/tasman-lake.json",
+      "views": [
+        "TasmanLake-GlacierView",
+        "TasmanLake-MoraineOutlet",
+        "TasmanLake-OutletBedAbove",
+        "TasmanLake-OutletBedBelow",
+        "TasmanLake-OutletApproach"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-11-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Tasman_Lake_and_Tasman_Glacier.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Tasman_Lake_and_Tasman_Glacier.jpg",
+          "sha256": "423e135f68bd5c6c676c530c79e61f31e30aaf92e558704024f4fd9b820265c1",
+          "author": "Krzysztof Golik",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the broad lake colour, bare terminal moraine and the exposed valley slopes.",
+          "camera": {
+            "latitude": -43.695923,
+            "longitude": 170.16836,
+            "heading_deg": 26
+          }
+        },
+        {
+          "date": "2010-10-05",
+          "url": "https://commons.wikimedia.org/wiki/File:Tasman_Lake_-_panoramic_view_from_near_its_outlet.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c5/Tasman_Lake_-_panoramic_view_from_near_its_outlet.jpg",
+          "sha256": "505b26994f85d6c37734e410e854afc6a9bdf47da411b03ce817fc7dfa576fcb",
+          "author": "Avenue",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the terrain and sediment near the outlet. The image also records transient icebergs.",
+          "camera": {
+            "latitude": -43.7057,
+            "longitude": 170.1707,
+            "heading_deg": 67.5
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/aoraki-mount-cook-national-park/things-to-do/tracks/tasman-glacier-view-track/",
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/aoraki-mount-cook-national-park/things-to-do/tracks/tasman-lake-and-river-track/",
+        "https://doi.org/10.1080/00288306.1995.9514635",
+        "https://doi.org/10.1657/1938-4246-43.1.1"
+      ],
+      "checks": [
+        "Compare exposed moraine, the distribution of low cover and the margin of the sediment-rich lake.",
+        "Compare water veil and substrate over the same inferred bed patch about 2.09 m below the fitted lake surface. The upper camera accounts for refraction at the flat surface.",
+        "Walk 7.2 m on the mapped outlet approach and check the contact between the fitted path material and the coarse moraine."
+      ],
+      "evidence_gaps": [
+        "Both ground stations follow the photo geotags and bearings. The older panorama and the lake photograph show different dates and surface conditions.",
+        "The studies establish variable glacial sediment and a changing lake basin. The input map is newer than both photographs. Historical level, local optical coefficients, icebergs and lake-bed vegetation are unresolved.",
+        "The approach and the paired bed views are diagnostic stations derived from the fitted path and shoreline. The bed depth is inferred and has no equivalent dated underwater photograph."
+      ],
+      "partition": "development",
+      "walk": "TasmanLake-OutletWalk"
     }
   ]
 }
