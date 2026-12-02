@@ -2,6 +2,16 @@
   "seed": 2083,
   "utc": "2017-08-20T22:16:56Z",
   "weather": "overcast",
+  "surface_weather_source": {
+    "station": "KAFF",
+    "elevation_m": 2003,
+    "url": "https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?station=COS&station=AFF&station=FCS&data=metar&data=tmpf&data=dwpf&data=skyc1&data=skyl1&data=skyc2&data=skyl2&data=skyc3&data=skyl3&year1=2017&month1=8&day1=20&year2=2017&month2=8&day2=21&tz=Etc%2FUTC&format=onlycomma&latlon=yes&elev=yes&report_type=3&report_type=4",
+    "sha256": "dde100b9ba261097a7ad7e3404c01aa091e1a56e3714bc14609d752132cf0c5c",
+    "observations": [
+      {"utc": "2017-08-20T21:58:00Z", "temperature_c": 26.7, "dew_point_c": 3.7},
+      {"utc": "2017-08-20T22:58:00Z", "temperature_c": 25.6, "dew_point_c": 4.5}
+    ]
+  },
   "eye_height_m": 1.7,
   "vertical_fov_deg": 75.91,
   "source_snapshot": "20260927_080001_pt",
@@ -11,8 +21,9 @@
       "id": "GardenGods-Gateway",
       "latitude": 38.878377,
       "longitude": -104.880356,
-      "heading_deg": 192.1,
-      "pitch_deg": 17
+      "heading_deg": 181.1,
+      "pitch_deg": 23.3,
+      "surface_weather": {"elevation_m": 2003, "temperature_c": 26.4, "dew_point_c": 4.0}
     }
   ],
   "comparison_views": [
@@ -21,8 +32,9 @@
       "latitude": 38.87825,
       "longitude": -104.879978,
       "utc": "2017-08-20T22:58:08Z",
-      "heading_deg": 222.28,
-      "pitch_deg": 4
+      "heading_deg": 202.2,
+      "pitch_deg": 32.3,
+      "surface_weather": {"elevation_m": 2003, "temperature_c": 25.6, "dew_point_c": 4.5}
     }
   ],
   "terrain_detail_raster": {

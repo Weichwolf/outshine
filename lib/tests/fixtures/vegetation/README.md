@@ -465,10 +465,14 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 Vikos, Tottori, Garden of the Gods, Fish River Canyon, Campo de Piedra Pómez
 and Te Rerenga Wairua add geotagged landscape photographs and ground detail
 views. The Garden of the Gods cameras use separate photographed positions
-and their EXIF bearings. The vertical field of view uses the 10 mm EXIF
-focal length and the 15.6 mm sensor height. A native 512 m square from the
+and align heading and pitch to the surveyed bare-earth skyline. The source
+photographs retain the EXIF bearings for comparison. The vertical field
+of view uses the 10 mm EXIF focal length and the 15.6 mm sensor height.
+A native 512 m square from the
 1 m USGS 3DEP bare-earth grid supplies local heights in NAVD88. The sampler
 feathers its edge over 44 m and fits the paths against the shared terrain.
+Pin the KAFF temperature and dew point for the dated cloud altitude
+estimate. Use the photographed light to select the cloud preset.
 Use the left frame of the Vikos stereo image. The camera evidence and
 estimated pose parameters are recorded per site. [Camera specifications](https://www.ricoh-imaging.co.jp/english/products/k-3-2/spec/)
 
