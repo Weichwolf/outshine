@@ -24,6 +24,17 @@
       "water_eye_offset_m": -1.05,
       "exposure_ev": 0.45,
       "coastal_survey": "kau-point-reef"
+    },
+    {
+      "id": "Kau-Point-Reef-Detail",
+      "latitude": -41.289075659,
+      "longitude": 174.834492188,
+      "offset_east_north_m": [-2, -3],
+      "heading_deg": 213,
+      "pitch_deg": -46,
+      "water_eye_offset_m": -2.05,
+      "exposure_ev": 0.45,
+      "coastal_survey": "kau-point-reef"
     }
   ],
   "source_pins": "kau-point-kelp-sources.json",
@@ -126,7 +137,17 @@
         "registration_url": "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer"
       },
       "secchi_depth_m": 5,
-      "clarity_reference": "Authored coastal visibility for the paired experiment. The 2022 dive photographs do not provide measured optical coefficients.",
+      "clarity_reference": "Authored Secchi proxy for the April pair and the close reef comparison. Project Baseline Wellington recorded 3 m snorkel visibility on 6 June 2022. The April dive's beam attenuation and Secchi depth are unresolved.",
+      "reef": {
+        "lon_lat": [
+          [174.8340755, -41.28869499],
+          [174.83493493, -41.28868129],
+          [174.83495638, -41.28944656],
+          [174.83409694, -41.28946026]
+        ],
+        "relief_m": 0.36,
+        "reference": "Surveys at 2 m spacing constrain the bed height. The 30 cm April quadrat frames show broken rock, light crusts and voids between clasts. Use the authored residual relief and coralline stone palette inside the working rock class. Local fracture amplitudes and crust cover are unresolved."
+      },
       "kelp": {
         "taxon": "Macrocystis pyrifera",
         "placement": "habitat",
