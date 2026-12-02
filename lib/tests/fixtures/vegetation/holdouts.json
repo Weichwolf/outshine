@@ -3595,7 +3595,8 @@
       "habitat_references": [
         "https://parks.qld.gov.au/parks/kgari-fraser/attractions/lake-mckenzie-day-use-area",
         "https://parks.qld.gov.au/parks/kgari-fraser/about/culture",
-        "https://wetlandinfo.detsi.qld.gov.au/resources/static/pdf/resources/fact-sheets/profiles/new-profiles/29113-06-sand-lakes-web.pdf"
+        "https://wetlandinfo.detsi.qld.gov.au/resources/static/pdf/resources/fact-sheets/profiles/new-profiles/29113-06-sand-lakes-web.pdf",
+        "https://research-repository.griffith.edu.au/bitstreams/937d00c4-a9a9-4e83-9365-84daddd9318d/download#page=27"
       ],
       "checks": [
         "Compare white sand, water transmission to the pale submerged bed, and the transition into woodland.",
@@ -3603,6 +3604,7 @@
       ],
       "evidence_gaps": [
         "The 2020 photo position is approximately 16.4 m outside the pinned wet outline. The shallow camera pair is offset 21 m east of the geotag, along the locally mapped shore normal.",
+        "Hadwen et al. (2004), Table 5, report an 8.6 m Secchi depth for the lake in February–March 1999. The capture uses this as a historical clarity prior. The RGB coefficients are inferred from the existing Secchi conversion.",
         "The submerged views are diagnostic. There is no co-located underwater photograph, dated water level, bathymetric survey or measured spectral attenuation in this capture.",
         "The beach heading and local afternoon time are representative estimates. The 2024 photograph is aerial context."
       ]

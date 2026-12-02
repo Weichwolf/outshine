@@ -587,7 +587,7 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertRegex(survey["bed"]["sha256"], r"^[0-9a-f]{64}$")
         self.assertTrue(config["source_pins"])
 
-    def test_boorangoora_pairs_cameras_within_the_default_water_recipe(self):
+    def test_boorangoora_pairs_cameras_with_one_observed_clarity_prior(self):
         site = next(row for row in load_holdout_anchors() if row["id"] == "whc-630")
         (beach, config), (above, _), (below, _), (step, _) = site_views(site, {})
         self.assertNotIn("water_eye_offset_m", beach)
@@ -597,7 +597,12 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertLess(below["water_eye_offset_m"], 0)
         self.assertEqual(below["water_eye_offset_m"], step["water_eye_offset_m"])
         self.assertNotEqual(below["offset_east_north_m"], step["offset_east_north_m"])
-        for key in ("coastal_surveys", "water_optics", "water_vegetation"):
+        (profile,) = config["water_optics"]
+        self.assertEqual(
+            (profile["water_class"], profile["source_id"], profile["secchi_depth_m"]),
+            ("lake", "22771943", 8.6),
+        )
+        for key in ("coastal_surveys", "water_vegetation"):
             self.assertNotIn(key, config)
         self.assertTrue(config["source_pins"])
         for photo in site["reference_photos"]:
