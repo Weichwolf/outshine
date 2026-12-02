@@ -14,6 +14,7 @@ from outshine.water.navigation import navigation_axes
 from outshine.water.optics import BED_MATERIAL, body_optics
 from outshine.water.sediment_relief import geographic_bed_grid
 from outshine.water.shore_grade import coast_feet, smoothstep
+from outshine.water.swash import SwashProfile
 from outshine.water.water_surface import clipped_water
 
 BED_REACH_M = 10.0
@@ -22,6 +23,7 @@ BED_GRID_M = 4.0
 OUTCROP_GRID_M = 2.0
 BED_PROFILE_REACH_M = 24.0
 SHALLOW_STILL_WATER_DEPTH_M = (2.1, 3.0)
+SWASH_RIPPLE_DEPTH_M = (0.022, 0.342)
 REFINED_FACES = np.array(((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)))
 
 
@@ -29,11 +31,20 @@ REFINED_FACES = np.array(((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)))
 class WaterBed:
     origin: tuple[float, float]
     transmission: np.ndarray
+    ripple_loss: np.ndarray | None = None
 
     @property
     def transform(self):
         height, width = self.transmission.shape[:2]
         return (*self.origin, 1 / (width * BED_TEXEL_M), 1 / (height * BED_TEXEL_M))
+
+    @property
+    def packed(self):
+        fields = np.zeros((*self.transmission.shape[:2], 4), dtype="f4")
+        fields[..., :3] = self.transmission
+        if self.ripple_loss is not None:
+            fields[..., 3] = self.ripple_loss
+        return fields
 
 
 def inferred_depth(body, distance):
@@ -347,11 +358,23 @@ def inferred_bed_surfaces(source, bodies, extent):
 
 def nearshore_bed(
     shore, extent, *, source=None, optics=None, lagoons=None, sediment=None, seed=0,
+    coastal_survey=None, sandy_contact=None,
 ):
     if not shore.contacts:
         return None
     coast = shapely.union_all(shore.contacts)
-    strip = coast.buffer(BED_REACH_M, quad_segs=3).intersection(extent)
+    swash = coastal_survey.recipe.get("swash") if coastal_survey is not None else None
+    active = (
+        source is not None and swash is not None
+        and sandy_contact is not None and not sandy_contact.is_empty
+    )
+    smooth_reach = 2 * SwashProfile.from_recipe(swash).reach_m if active else 0
+    reach = max(BED_REACH_M, smooth_reach)
+    # Extend only the surveyed sandy bank. Other nearshore RGB coverage keeps its old reach.
+    strip = coast.buffer(BED_REACH_M, quad_segs=3)
+    if active:
+        strip = strip.union(sandy_contact.buffer(smooth_reach, quad_segs=3))
+    strip = strip.intersection(extent)
     if strip.is_empty:
         return None
     lo, hi = np.asarray(strip.bounds).reshape(2, 2)
@@ -363,7 +386,7 @@ def nearshore_bed(
     points = shapely.points(xx[mask], yy[mask])
     index, owners = shore.coast_segments
     (rows, segments), distance = index.query_nearest(
-        points, max_distance=BED_REACH_M, all_matches=False, return_distance=True
+        points, max_distance=reach, all_matches=False, return_distance=True
     )
     if not len(rows):
         return None
@@ -380,10 +403,14 @@ def nearshore_bed(
                 natural[uses] *= 1 - wall
     # Approximate the two-way path for the shallow above-water proxy.
     transmission = np.zeros((len(rows), 3))
+    ripple_loss = np.zeros(len(rows)) if active else None
     channels = tuple(draft_strips(source, extent)) if source is not None else ()
     for i, body in enumerate(shore.bodies):
         uses = body_ids == i
-        lagoon = (lagoons or {}).get((body.water_class, body.source_id))
+        if not uses.any():
+            continue
+        key = body.water_class, body.source_id
+        lagoon = (lagoons or {}).get(key)
         strips = body_draft_strips(body, channels, extent)
         relief = sediment if (
             source is not None
@@ -397,14 +424,32 @@ def nearshore_bed(
         else:
             depth = inferred_depth(body, distance[uses])
         depth = channel_depth(depth, distance[uses], points[rows[uses]], strips)
+        if active and key == coastal_survey.key:
+            xy = shapely.get_coordinates(points[rows[uses]])
+            depth, _ = blend_surveyed_depth(
+                source, coastal_survey.bottom, xy, distance[uses], depth,
+            )
+            distance_to_sand = shapely.distance(points[rows[uses]], sandy_contact)
+            wet = shapely.intersects_xy(body.footprint, *xy.T)
+            # Extend one texel across the shore for bilinear sampling on the wet side.
+            contact = distance_to_sand <= BED_TEXEL_M
+            start, stop = SWASH_RIPPLE_DEPTH_M
+            shoal = 1 - smoothstep(np.clip((np.where(wet, depth, 0) - start) / (stop - start), 0, 1))
+            margin = 1 - smoothstep(np.clip((distance_to_sand / smooth_reach - 0.70) / 0.30, 0, 1))
+            ripple_loss[uses] = shoal * margin * (wet | contact)
         extinction = np.asarray(body_optics(body, optics or {}).extinction)
         transmission[uses] = np.exp(-2.5 * depth[:, None] * extinction)
     off_bank = 1 - smoothstep(np.clip((distance - 7.0) / 3.0, 0, 1))
     # Fade the local product to deep-water shading before the regional seam.
     edge = shapely.distance(points[rows], extent.boundary)
     patch_weight = smoothstep(np.clip(edge / BED_REACH_M, 0, 1))
+    indices = np.flatnonzero(mask)[rows]
     values = np.zeros((len(y), len(x), 3), dtype="f4")
-    values.reshape(-1, 3)[np.flatnonzero(mask)[rows]] = (
+    values.reshape(-1, 3)[indices] = (
         transmission * (natural * off_bank * patch_weight)[:, None]
     )
-    return WaterBed(tuple(first * BED_TEXEL_M), values)
+    loss = None
+    if active:
+        loss = np.zeros((len(y), len(x)), dtype="f4")
+        loss.flat[indices] = ripple_loss * natural * patch_weight
+    return WaterBed(tuple(first * BED_TEXEL_M), values, loss)

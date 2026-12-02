@@ -66,7 +66,7 @@ def fade_out(tree, source, start, end):
     return node.outputs[0]
 
 
-def ripple_normal(tree, geometry, world, *, filter_sky=False):
+def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None):
     position = geometry.outputs["Position"]
     view = geometry.outputs["Incoming"]
     base = geometry.outputs["True Normal"]
@@ -128,6 +128,10 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False):
     if total_variance > 0:
         fraction = scalar(tree, "MULTIPLY", resolved_variance, 1 / total_variance)
         unresolved = scalar(tree, "SUBTRACT", 1, fraction)
+    if ripple_loss is not None:
+        amplitude = scalar(tree, "SUBTRACT", 1, ripple_loss)
+        change = vector(tree, "SCALE", change, scale=amplitude)
+        unresolved = scalar(tree, "MULTIPLY", unresolved, scalar(tree, "MULTIPLY", amplitude, amplitude))
     normal = vector(tree, "NORMALIZE", vector(tree, "SUBTRACT", base, change))
     return base, normal, unresolved
 
@@ -529,12 +533,13 @@ def apply_reflection(
     filtered_sky=None,
     transmission=None,
     moonlight=None,
+    ripple_loss=None,
 ):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
     base, ripple, unresolved = ripple_normal(
-        tree, geometry, world, filter_sky=filtered_sky is not None
+        tree, geometry, world, filter_sky=filtered_sky is not None, ripple_loss=ripple_loss,
     )
     link(ripple, nodes["Principled BSDF"].inputs["Normal"])
     if not planes and sky_image is None and transmission is None:

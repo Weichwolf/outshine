@@ -533,6 +533,38 @@ class WaterSurfaceTests(TestCase):
         np.testing.assert_allclose(bed.transmission.reshape(-1, 3)[near], expected)
         self.assertGreater(np.max(abs(bed.transmission - original.transmission)), 0.006)
 
+    def test_surveyed_sandy_shoal_damps_waves_and_fades_before_deep_water(self):
+        source = SimpleNamespace(lon=146.3, lat=-39, metres=np.array([86600, 111000]), datum=0)
+        sea = WaterBody(box(-90, -90, 90, 0), 0, water_class="ocean", source_id="s")
+        extent = box(-55, -44, 55, 25)
+        pavement = box(2, -2, 7, 4)
+        grade = shore_grade((sea,), extent, pavement)
+        sand = LineString([(-12, 0), (12, 0)])
+        survey = SimpleNamespace(
+            key=("ocean", "s"),
+            recipe={"swash": {"runup_m": 0.35, "reach_m": 11.0, "period_s": 9.0}},
+            bottom=SimpleNamespace(sample=lambda _, xy: (
+                np.where(xy[:, 1] > -12, 0.08, 0.80), np.ones(len(xy)),
+            )),
+        )
+        bed = nearshore_bed(grade, extent, source=source, coastal_survey=survey, sandy_contact=sand)
+        baseline = nearshore_bed(grade, extent, source=source)
+        self.assertIsNone(baseline.ripple_loss)
+        self.assertFalse(baseline.packed[..., 3].any())
+        packed = bed.packed
+
+        def station(x, y):
+            col, row = np.floor((np.array([x, y]) - bed.origin) / BED_TEXEL_M).astype(int)
+            return packed[row, col, 3]
+
+        self.assertGreater(station(-8, -5), 0.8)
+        self.assertGreater(station(-8, -9), 0.8)
+        self.assertEqual(station(-8, -14), 0)
+        self.assertGreater(station(-8, 0.2), 0.95)
+        self.assertEqual(station(-8, 3), 0)
+        self.assertEqual(station(5, -0.5), 0)
+        self.assertEqual(station(37, -5), 0)
+
     def test_still_water_diffuse_attenuation_limits_sediment_tessellation(self):
         source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)
         body = WaterBody(box(-100, -120, 0, 120), 1.2, water_class="lake", source_id="8")

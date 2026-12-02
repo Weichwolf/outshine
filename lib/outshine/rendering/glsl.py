@@ -1513,9 +1513,9 @@ def render(
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
     bed = world.water_bed
-    transmission = bed.transmission if bed is not None else np.zeros((1, 1, 3))
+    transmission = bed.packed if bed is not None else np.zeros((1, 1, 4))
     bed_map = ctx.texture(
-        transmission.shape[1::-1], 3, transmission.astype("f2").tobytes(), dtype="f2"
+        transmission.shape[1::-1], 4, transmission.astype("f2").tobytes(), dtype="f2"
     )
     bed_map.repeat_x = bed_map.repeat_y = False
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}

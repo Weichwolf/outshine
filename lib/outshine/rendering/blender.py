@@ -708,38 +708,34 @@ def surface_material(name):
 
 
 def apply_water_bed(bed):
-    # The raster fades to zero at the boundary of the local water mesh.
-    material = bpy.data.materials.get("water")
-    if material is None:
-        return
+    names = WATER_MATERIALS if bed.ripple_loss is not None else ("water",)
+    materials = {name: bpy.data.materials.get(name) for name in names}
+    if not any(materials.values()):
+        return {}
     height, width = bed.transmission.shape[:2]
     image = bpy.data.images.new(
-        "Water bed transmission", width, height, float_buffer=False
+        "Water bed and shallow surface", width, height, alpha=True, float_buffer=False
     )
     image.colorspace_settings.name = "Non-Color"
-    pixels = np.ones((height, width, 4), dtype="f4")
-    pixels[..., :3] = bed.transmission
-    image.pixels.foreach_set(pixels.ravel())
-    east, north, inv_width, inv_height = bed.transform
-    tree = material.node_tree
-    nodes, link = tree.nodes, tree.links.new
-    position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
-    coords = nodes.new("ShaderNodeVectorMath")
-    coords.operation = "MULTIPLY_ADD"
-    coords.inputs[1].default_value = (inv_width, inv_height, 0)
-    coords.inputs[2].default_value = (-east * inv_width, -north * inv_height, 0)
-    link(position, coords.inputs[0])
-    texture = nodes.new("ShaderNodeTexImage")
-    texture.image = image
-    texture.extension = "CLIP"
-    link(coords.outputs["Vector"], texture.inputs["Vector"])
-    colour = nodes.new("ShaderNodeVectorMath")
-    colour.operation = "MULTIPLY_ADD"
-    water = np.asarray(SURFACES["water"][0])
-    colour.inputs[1].default_value = np.asarray(BED_ALBEDO) - water
-    colour.inputs[2].default_value = water
-    link(texture.outputs["Color"], colour.inputs[0])
-    link(colour.outputs["Vector"], nodes["Principled BSDF"].inputs["Base Color"])
+    image.alpha_mode = "CHANNEL_PACKED"
+    image.pixels.foreach_set(bed.packed.ravel())
+    losses = {}
+    for name, material in materials.items():
+        if material is None:
+            continue
+        texture = cover_texture(material, bed.transform, image, extension="CLIP")
+        if bed.ripple_loss is not None:
+            losses[name] = texture["Alpha"]
+        if name == "water":
+            tree = material.node_tree
+            colour = tree.nodes.new("ShaderNodeVectorMath")
+            colour.operation = "MULTIPLY_ADD"
+            water = np.asarray(SURFACES["water"][0])
+            colour.inputs[1].default_value = np.asarray(BED_ALBEDO) - water
+            colour.inputs[2].default_value = water
+            tree.links.new(texture["Color"], colour.inputs[0])
+            tree.links.new(colour.outputs[0], tree.nodes["Principled BSDF"].inputs["Base Color"])
+    return losses
 
 
 def cover_image(name, cover):
@@ -753,7 +749,7 @@ def cover_image(name, cover):
     return image
 
 
-def cover_texture(material, transform, image):
+def cover_texture(material, transform, image, *, extension="EXTEND"):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     point = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
@@ -764,7 +760,7 @@ def cover_texture(material, transform, image):
     coords.inputs[2].default_value = (-x * sx, -y * sy, 0)
     link(point, coords.inputs[0])
     texture = nodes.new("ShaderNodeTexImage")
-    texture.extension = "EXTEND"
+    texture.extension = extension
     texture.image = image
     link(coords.outputs[0], texture.inputs["Vector"])
     return texture.outputs
@@ -1408,8 +1404,10 @@ def render(world, place, config, args):
     )
     place_plant_instances(world.aquatic.aquatic_plants(), geometry)
     place_plant_instances(world.paramo_tufts, geometry)
-    if world.water_bed is not None and world.submerged is None:
+    water_ripple_loss = (
         apply_water_bed(world.water_bed)
+        if world.water_bed is not None and world.submerged is None else {}
+    )
     scene.eevee.taa_render_samples = 6
     receiver_start = perf_counter()
     below_deck = (trace_sky or bounce) and near_lower_deck(
@@ -1518,6 +1516,7 @@ def render(world, place, config, args):
                     filtered_sky=filtered_sky,
                     transmission=refraction,
                     moonlight=moonlight,
+                    ripple_loss=water_ripple_loss.get(name),
                 )
         for material, weight in shore_film:
             apply_swash_reflection(
