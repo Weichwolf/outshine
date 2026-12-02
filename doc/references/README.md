@@ -1249,6 +1249,12 @@ Code, surface assets and training datasets follow separate decisions.
   [Kronenstruktur nach Ishii und Wilson](https://www.fsl.orst.edu/rna/Documents/publications/crown%20structure%20of%20old-growth%20douglas%20fir%20in%20pub2835.pdf) ·
   [Lynn Canyon, Panorama von frostnova](https://commons.wikimedia.org/wiki/File:Lynn_Canyon_forest.jpg)
 
+- **Western hemlock branch form**. The species descriptions guide the spreading
+  attachment of main limbs and the downward sweep of their outer axes and sprays.
+  Curve radii and limb lengths are procedural estimates for the young and mature
+  forms. [Natural Resources Canada](https://tidcf.nrcan.gc.ca/en/trees/factsheet/119) ·
+  [Burke Herbarium](https://burkeherbarium.org/imagecollection/taxon.php?Taxon=Tsuga+heterophylla)
+
 - **Kronenschichtung im Tieflandregenwald Borneos**. Milodowski et al. verbinden
   Waldinventuren mit LiDAR. Die beiden Danum-Parzellen liefern Größenordnungen
   für das obere Kronendach und die Blattdichte der unteren Schichten.
