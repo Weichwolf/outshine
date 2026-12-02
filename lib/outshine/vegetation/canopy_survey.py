@@ -22,16 +22,22 @@ LEAF_STEPS = (2, 8, 32)
 
 
 class CanopySurvey:
-    def __init__(self, ground, surface_recipe, cache, *, pins):
-        self.receipt = {
+    def __init__(self, ground, surface_recipe, cache, *, pins, refinement=None):
+        receipt = {
             "kind": "canopy raster",
             "url": surface_recipe["url"],
             "sha256": surface_recipe["sha256"],
         }
-        if pins is not None and pins.get(self.receipt["url"]) != self.receipt["sha256"]:
+        if pins is not None and pins.get(receipt["url"]) != receipt["sha256"]:
             raise ValueError("canopy raster must match the capture source pins")
         surface = RasterSamples(surface_recipe, cache)
         self.direct_height = ground is None
+        self.refinement = refinement
+        self.receipts = (receipt,)
+        if refinement is not None:
+            if not self.direct_height or refinement.habitat is None:
+                raise ValueError("a canopy refinement requires a direct grid and a footprint")
+            self.receipts += refinement.receipts
         if ground is not None and (surface.crs, surface.affine, surface.shape) != (
             ground.crs, ground.affine, ground.shape,
         ):
@@ -42,6 +48,7 @@ class CanopySurvey:
         difference = surface.values if self.direct_height else surface.values - ground.values
         self.height = np.where(self.valid, difference, 0)
         low, high = surface_recipe.get("height_band_m", LOW_CANOPY_M)
+        smoothing = surface_recipe.get("smoothing_m", 3.2)
         self.minimum_return = surface_recipe.get("minimum_return_m")
         self.maximum_return = high + 0.7
         growth_form = surface_recipe.get("growth_form", "woodland")
@@ -52,6 +59,8 @@ class CanopySurvey:
         self.habitat = shapely.Polygon(footprint) if footprint is not None else None
         if not np.isfinite((low, high)).all() or not 0 < low < high:
             raise ValueError("canopy height band requires two increasing positive bounds")
+        if not np.isfinite(smoothing) or not 0 < smoothing <= 32:
+            raise ValueError("canopy smoothing requires a positive length in metres")
         if self.minimum_return is not None and not 0 <= self.minimum_return <= low:
             raise ValueError("minimum canopy return must be within the lower height bound")
         if self.habitat is not None and (self.habitat.is_empty or not self.habitat.is_valid):
@@ -67,7 +76,7 @@ class CanopySurvey:
             pitch *= np.cos(np.deg2rad(self.corners[:, 1].mean()))
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
-        sigma = 3.2 / pitch
+        sigma = smoothing / pitch
         self.cover = gaussian_filter(supported.astype("f4"), sigma, mode="constant")
         weighted_height = gaussian_filter(self.height * supported, sigma, mode="constant")
         self.mean_height = np.divide(
@@ -88,6 +97,26 @@ class CanopySurvey:
         return shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
 
     def sample(self, source, xy):
+        confidence, height = self._sample_grid(source, xy)
+        if self.refinement is not None:
+            patch = self.refinement.planting_domain(source, None)
+            inside = shapely.contains_xy(patch, *xy.T)
+            if inside.any():
+                depth = shapely.distance(shapely.points(xy[inside]), patch.boundary)
+                support, stature = self.refinement._sample_grid(source, xy[inside])
+                feather = np.clip(depth / 4.0, 0, 1)
+                extra = np.maximum(support * feather - confidence[inside], 0)
+                combined = confidence[inside] + extra
+                height[inside] = np.divide(
+                    confidence[inside] * height[inside] + extra * stature,
+                    combined,
+                    out=height[inside],
+                    where=combined > 0,
+                )
+                confidence[inside] = combined
+        return confidence, height
+
+    def _sample_grid(self, source, xy):
         lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
         pixels = self.grid.pixels(lon, lat)
         inside = self.grid.covers(pixels)

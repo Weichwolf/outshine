@@ -6029,6 +6029,8 @@
         "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/co_m_3810401_se_13_030_20231010_20240104",
         "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
         "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231010323.geojson",
+        "https://registry.opendata.aws/usgs-lidar/",
+        "https://usgs-lidar-public.s3.amazonaws.com/CO_Eastern_ElPaso_2018/ept.json",
         "https://www.brucebyersconsulting.com/wp-content/uploads/2011/08/Garden-of-the-Gods-Restoration-Report-2000.pdf#page=43"
       ],
       "checks": [
@@ -6038,11 +6040,11 @@
       "evidence_gaps": [
         "Both stations use the photographs' EXIF coordinates, true bearings, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Camera pitch, eye height, lens distortion and cloud geometry are inferred.",
         "The pinned 1 m bare-earth survey constrains the fins inside the native window. The NAIP exposure mask interprets shaded faces from slope and nearby sunlit rock. Fine lithologic contacts and overhangs remain unresolved.",
-        "The modeled CHMv2 heights use satellite imagery from 2019-05-03. Generic woody forms follow supported returns in the native window. The 2017 photographs show denser cover at the central foot of the fins. Species, individual stems and low vegetation in weak-return areas remain unresolved."
+        "The CHMv2 baseline uses 2019 imagery. The El Paso 2018 lidar returns refine the central foot where the 2023 NAIP imagery corroborates cover. The 2017 photos and the overhead data have different acquisition dates. Exact stems, species and low vegetation in weak-return areas remain unresolved."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show woody clusters on the right-hand shoulders and keep the adjacent exposed faces and paths clear. Low cover at the central foot remains sparser than in the photographs. The sandstone faces render substantially darker than the photos. Fine ledges and DryVerge framing remain open."
+        "finding": "Both renderers show low woody groups across parts of the previously sparse central foot. Paths and the exposed faces remain clear. The photographs show fuller foreground cover and a brighter, diffuse sky. Fine ledges, photographed illumination and DryVerge framing remain open."
       }
     },
     {

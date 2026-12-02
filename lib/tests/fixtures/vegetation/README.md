@@ -478,11 +478,13 @@ The common substrate mixer fades the procedural stone into the fitted
 ground at outcrop edges. The observation file records the native image
 window and the bounds of the interpretation. [Outcrop data](rock-outcrops.json)
 
-Both Garden of the Gods stations use the same native CHMv2 height window.
-Eligible height returns guide generic woody cover rooted on the fitted
-terrain around rock outcrops and paths. The 2019 source imagery is two years
-later than the dated ground photographs. Low cover in weak-return areas
-and individual species remain unresolved. [Capture and raster window](development/garden-gods.json)
+Both Garden of the Gods stations retain the CHMv2 height window and add
+first-return heights from the USGS 3DEP El Paso point collection at the
+central rock foot. The refinement footprint follows the area corroborated
+by NAIP imagery. It fades to the regional grid. The capture pins the
+compressed point tiles and decoded ground-aligned grid. Install the
+`lidar` extra to regenerate the grid from the point tiles. Exact stems and
+species remain inferred. [Capture and source pins](development/garden-gods.json)
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
