@@ -87,6 +87,25 @@ class ShoreSubstrateTest(unittest.TestCase):
         )
         self.assertEqual(tuple(reflectance), profile.wet)
 
+    def test_independently_mapped_quartz_sand_joins_the_water_contact(self):
+        water = WaterBody(box(-35, -30, 15, 0), 0, water_class="lake")
+        grade = shore_grade((water,), box(-90, -90, 90, 90), box(50, 50, 55, 55))
+        gap = 0.43
+        beach = box(-30, gap, 14, 8)
+        profile = SAND_PROFILES["quartz-beach"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=beach)
+        source = SimpleNamespace(lon=0, lat=0, metres=np.ones(2), features=[])
+        appearance = shore.appearance(source, np.array([0, 3, 1.7]), 2083)
+        self.assertGreater(weights_at(appearance, (-15, 0.5))[0], 180)
+        self.assertEqual(weights_at(appearance, (-15, 4))[0], 0)
+        np.testing.assert_allclose(
+            shore.submerged_sand(water, np.array([[-15, -1, 0], [-15, -12, 0]])),
+            [1, 0],
+        )
+        _, submerged, _ = surface_properties(GROUND_BLENDS[SAND_BED_MATERIALS[profile.sand]])
+        self.assertEqual(tuple(submerged), appearance.wet[0])
+        self.assertIsNone(mineral_shore(grade, {}, sand=profile, sand_area=box(-30, 2, 14, 8)))
+
     def test_moist_iron_sand_retains_its_profile_roughness(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="pond")
         grade = shore_grade((water,), box(-90, -90, 90, 90), box(50, 50, 55, 55))

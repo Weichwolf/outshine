@@ -22,6 +22,14 @@
       "heading_deg": 230,
       "pitch_deg": 0,
       "support": "sidewalk"
+    },
+    {
+      "id": "SqueakyBeach-SandMargin",
+      "latitude": -39.02501991,
+      "longitude": 146.30476842,
+      "utc": "2015-10-27T06:48:12Z",
+      "heading_deg": 162,
+      "pitch_deg": -11
     }
   ],
   "walks": {

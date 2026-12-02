@@ -623,10 +623,12 @@ class SceneView:
                 atlas, self.source, self.stand_reach, self.stand_sources.features,
                 protected=(observed_woodland, *inventoried),
             )
-            cliffs = cliff_shrubland(atlas, self.source, self.stand_reach)
-            if cliffs is not None and not cliffs.is_empty:
+            coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
+            if self.sand is not None and self.sand.sand in BEACH_SAND_SURFACES:
+                coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
+            if coastal_openings is not None and not coastal_openings.is_empty:
                 reserved = shapely.union_all([observed_woodland, *inventoried])
-                openings = openings.union(cliffs.difference(reserved))
+                openings = openings.union(coastal_openings.difference(reserved))
             if not openings.is_empty:
                 shapely.prepare(openings)
                 self.woodland_openings = openings

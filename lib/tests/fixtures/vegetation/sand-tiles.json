@@ -35,6 +35,25 @@
     ]
   },
   {
+    "profile": "quartz-beach",
+    "tiles": [[14, 14850, 10123]],
+    "landcover_ids": [450411772],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/14850/10123.pbf",
+      "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach"
+    ]
+  },
+  {
+    "profile": "quartz-beach",
+    "tiles": [[14, 15157, 9390]],
+    "landcover_ids": [2985368052, 2985368072],
+    "provenance": [
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15157/9390.pbf",
+      "https://parks.qld.gov.au/parks/kgari-fraser/attractions/lake-mckenzie-day-use-area",
+      "https://commons.wikimedia.org/wiki/File:Lake_Mackenzie_water.jpg"
+    ]
+  },
+  {
     "profile": "pale-mixed-beach",
     "tiles": [[14, 10732, 8390], [14, 10732, 8391]],
     "landcover_ids": [1276522602],

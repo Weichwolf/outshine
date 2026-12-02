@@ -218,13 +218,17 @@
       "capture": "development/squeaky.json",
       "views": [
         "SqueakyBeach-Near",
-        "SqueakyBeach-Stand"
+        "SqueakyBeach-Stand",
+        "SqueakyBeach-SandMargin"
       ],
       "reference_photos": [
         {
           "date": "2015-10-27",
           "url": "https://commons.wikimedia.org/wiki/File:Wilsons_Promontory_National_Park_-_Squeaky_Beach.jpg",
-          "use": "Quartz beach, coastal scrub and rock at the nearshore path"
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Wilsons_Promontory_National_Park_-_Squeaky_Beach.jpg",
+          "sha256": "da9cb70e93603e8b8844be5662e282a16736c9c6f9ba2c074df575c26af2d747",
+          "camera": {"latitude": -39.023972, "longitude": 146.304472},
+          "use": "Observe the pale quartz beach, wet sand and shallow films along the coast"
         }
       ],
       "habitat_references": [
@@ -232,11 +236,13 @@
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
-        "Check vegetation density and footing along the sheltered sand path"
+        "Check vegetation density and footing along the sheltered sand path",
+        "Resolve the transition between dry quartz sand, the wet margin and open water"
       ],
       "evidence_gaps": [
         "Tide stage and the vegetation line around the creek at the scene time",
-        "The coastal stand cell has no ecoregion or SoilGrids prior"
+        "The coastal stand cell has no ecoregion or SoilGrids prior",
+        "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time."
       ],
       "walk": "SqueakyBeach-Footpath"
     },
