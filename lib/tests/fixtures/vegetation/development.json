@@ -276,6 +276,7 @@
         "Use quality-screened fractional cover for patch density and check that exposed ground continues between grounded shrubs",
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
+        "Check that short wind ripples fade into the shallow reflective margin in both renderers",
         "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
       ],
       "evidence_gaps": [
@@ -289,7 +290,7 @@
       "walk": "SqueakyBeach-Footpath",
       "visual_review": {
         "verdict": "open",
-        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The broad headland rock faces and swash remain smoother than in the photographs."
+        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The shallows reflect the headland more clearly as short ripples fade near the fitted sand contact. The photograph shows a broader reflective film and more distinct headland rock faces."
       }
     },
     {

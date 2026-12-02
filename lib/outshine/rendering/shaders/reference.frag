@@ -401,7 +401,7 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
-vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
+vec3 waveNormal(vec3 base, vec3 view, float amplitude, out float unresolved) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   vec3 normalOverIncidence = base / incidence;
   float pixelWidth = length(point-eye) * waterWaveFilter.w;
@@ -419,8 +419,8 @@ vec3 waveNormal(vec3 base, vec3 view, out float unresolved) {
     variance += slopeVariance;
     lostVariance += (1. - weight * weight) * slopeVariance;
   }
-  unresolved = variance > 0. ? lostVariance / variance : 0.;
-  return normalize(base - sign(base.z) * vec3(gradient, 0.));
+  unresolved = variance > 0. ? amplitude * amplitude * lostVariance / variance : 0.;
+  return normalize(base - sign(base.z) * amplitude * vec3(gradient, 0.));
 }
 
 vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
@@ -463,8 +463,12 @@ void main(){
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   float unresolvedWater = 0.;
-  if (waterSurface)
-    n = waveNormal(n, view, unresolvedWater);
+  vec4 bedSample = vec4(0.);
+  if (waterSurface) {
+    vec2 uv = (point.xy - waterBedTransform.xy) * waterBedTransform.zw;
+    bedSample = texture(detailMap, uv);
+    n = waveNormal(n, view, 1. - bedSample.a, unresolvedWater);
+  }
   vec4 material=surface;
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
@@ -720,9 +724,7 @@ void main(){
   }
   if (waterSurface) {
     vec3 ray=reflect(-view,n);
-    vec2 bedUV=(point.xy-waterBedTransform.xy)*waterBedTransform.zw;
-    vec3 transmission=texture(detailMap,bedUV).rgb;
-    vec3 bodyColour=mix(surface.rgb,bedAlbedo,transmission);
+    vec3 bodyColour=mix(surface.rgb,bedAlbedo,bedSample.rgb);
     vec3 bodyLight = bodyColour * (diffuseSky(n) +
         (directSun * nl * (shadowMoon ? 1. : visibility) + moonIrradiance) / kPi);
     if (hasTransmission)

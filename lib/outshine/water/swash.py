@@ -21,6 +21,10 @@ class SwashProfile:
     reach_m: float
     period_s: float
 
+    @classmethod
+    def from_recipe(cls, row):
+        return cls(row["runup_m"], row["reach_m"], row["period_s"])
+
     def __post_init__(self):
         if not (
             0 < self.runup_m <= 1.5

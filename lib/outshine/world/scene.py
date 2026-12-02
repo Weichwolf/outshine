@@ -921,15 +921,6 @@ class SceneView:
             if config.get("natural_bed_relief", altitude_m is not None)
             else None
         )
-        self.water_bed = nearshore_bed(
-            shore,
-            domain,
-            source=self.source,
-            optics=self.water_optics,
-            lagoons=region.mapped_lagoons,
-            sediment=self.sediment,
-            seed=self.canopy_seed,
-        )
         self.look = projection.look
         self.mineral_shore = (
             mineral_shore(
@@ -940,6 +931,21 @@ class SceneView:
             )
             if atlas
             else None
+        )
+        self.water_bed = nearshore_bed(
+            shore,
+            domain,
+            source=self.source,
+            optics=self.water_optics,
+            lagoons=region.mapped_lagoons,
+            sediment=self.sediment,
+            seed=self.canopy_seed,
+            coastal_survey=self.coastal_survey,
+            sandy_contact=(
+                self.mineral_shore.contact
+                if self.mineral_shore is not None and self.mineral_shore.wet_sand is not None
+                else None
+            ),
         )
         if (
             self.sand_edge is not None
@@ -2383,7 +2389,7 @@ class SceneView:
                 row = survey.recipe["swash"]
                 origin = datetime.fromisoformat(row["phase_utc"])
                 return ShoreSwash(
-                    SwashProfile(row["runup_m"], row["reach_m"], row["period_s"]),
+                    SwashProfile.from_recipe(row),
                     body,
                     contact.intersection(self.mineral_shore.contact),
                     self.sand_area.difference(shore.protection.footprint),
