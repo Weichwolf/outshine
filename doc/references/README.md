@@ -404,9 +404,11 @@ Code, surface assets and training datasets follow separate decisions.
 
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
-  northern Pantanal. Their sampling supports seasonal cover checks
-  alongside the roadside photo. Historical stage at the camera remains
-  unresolved. The Geological Survey of Brazil locates and describes the
+  northern Pantanal. Their sampling supports a mix of low sward, taller
+  graminoids and seasonal dead foliage on exposed floodplain ground.
+  WorldCover supplies the herbaceous wetland footprint. Historical stage
+  and the exact species mixture require separate local evidence.
+  The Geological Survey of Brazil locates and describes the
   Pedra Furada sandstone arch. ICMBio describes the Caatinga cover and
   the trail approaches. Use those sources for escarpment scale and the
   contrast between woody cover and bare rock. Local shrub density and

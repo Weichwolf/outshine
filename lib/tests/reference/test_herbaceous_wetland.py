@@ -1,0 +1,84 @@
+import unittest
+from datetime import UTC, datetime
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.vegetation import herbaceous_wetland as wetland
+from outshine.vegetation.open_cover import RegionalOpenCover
+
+
+def slope(lower, upper):
+    xy = np.array(((lower, -6), (upper, -6), (upper, 6), (lower, 6)))
+    return np.column_stack((xy, 0.12 * xy[:, 0])), np.array(((0, 1, 2), (0, 2, 3)))
+
+
+class HerbaceousWetlandTest(unittest.TestCase):
+    def test_satellite_wetland_roots_and_cover_respect_fitted_contacts(self):
+        source = SimpleNamespace(
+            lon=0.0,
+            lat=0.0,
+            metres=np.array((120_000.0, 120_000.0)),
+            features=[
+                (
+                    "landcover",
+                    shapely.box(-30, -12, 35, 12),
+                    {
+                        "class": "grass",
+                        "subclass": "meadow",
+                    },
+                ),
+                ("building", shapely.box(17, -3, 20, 3), {}),
+            ],
+        )
+        atlas = SimpleNamespace(
+            evidence_windows=lambda *_: [(-0.0004, -0.0004, 0.0004, 0.0004)],
+            land_cells=lambda lat, lon: (
+                np.select([lon < -0.00012, lon >= 0.00020], [30, 80], default=90),
+                np.full(lat.shape, wetland.PANTANAL),
+            ),
+        )
+        cover = RegionalOpenCover(atlas, source, datetime(2026, 6, 1, tzinfo=UTC))
+        water = shapely.box(8, -3, 13, 3)
+        creek = SimpleNamespace(footprint=water)
+        sample = SimpleNamespace(ecoregion_id=wetland.PANTANAL, biome_id=9)
+        habitat = wetland.HerbaceousWetland.from_scene(cover, (creek,), sample)
+        self.assertIsNotNone(habitat)
+
+        road = shapely.box(-1, -6, 1, 6)
+        surfaces = {"meadow": slope(-30, 35), "unpaved road": slope(-1, 1)}
+        points = np.column_stack(([-28, -8, 0, 7.99, 10, 15, 18, 28], np.zeros(8)))
+        marks = np.zeros((len(points), 3))
+        eye = np.array([0, 0, 1.7])
+        with patch.object(wetland, "tile_sites", return_value=[(points, marks)]):
+            xy, _, z, clearance = habitat.sites(surfaces, eye, 2083)
+            np.testing.assert_allclose(xy[:, 0], [-8, 7.99, 15])
+            np.testing.assert_allclose(z, xy[:, 0] * 0.12)
+            self.assertAlmostEqual(clearance[1], 0.01)
+            batches = list(habitat.batches(surfaces, eye, 2083))
+            self.assertTrue(batches)
+            vertices = np.concatenate([vertices for _, vertices, _ in batches])
+            self.assertFalse(
+                shapely.intersects_xy(road | water, *vertices[:, :2].T).any()
+            )
+            self.assertEqual(
+                list(habitat.batches(surfaces, eye, 2083, snow_depth_m=1)), []
+            )
+
+        landscape = habitat.landscape(2083)
+        self.assertNotIn("unpaved road", landscape.materials)
+        self.assertGreater(landscape.detail.pixels[:, :, 3].max(), 160)
+        strength = habitat.confidence(np.array([[-26, 0], [-12, 0], [-5, 0]]))
+        self.assertEqual(strength[0], 0)
+        self.assertTrue(0 < strength[1] < strength[2])
+
+    def test_cool_wetland_season_tracks_hemisphere(self):
+        profile = SimpleNamespace(ecoregion_id=123, biome_id=4)
+        north = SimpleNamespace(lat=49)
+        south = SimpleNamespace(lat=-49)
+        summer, straw = wetland.season(north, profile, 7)
+        winter, dead = wetland.season(north, profile, 1)
+        self.assertGreater(summer, winter)
+        self.assertLess(straw, dead)
+        self.assertEqual(wetland.season(south, profile, 1), (summer, straw))
