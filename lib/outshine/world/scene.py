@@ -41,6 +41,7 @@ from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.clay_badland import ClayBadland
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     observed_coastal_rocks,
@@ -75,7 +76,11 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
-from outshine.terrain.land_cover import MAQUIS_FLOORS, MAQUIS_SURFACES
+from outshine.terrain.land_cover import (
+    MAQUIS_FLOORS,
+    MAQUIS_SURFACES,
+    WEATHERED_CLAY_ROCK,
+)
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.limestone_glade import (
     GLADE_BLENDS,
@@ -435,6 +440,7 @@ class SceneView:
     gravel_trails = ()
     rocky_trails = ()
     stone_treads = None
+    clay_badland = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -748,6 +754,9 @@ class SceneView:
             if not lava.is_empty:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
+        self.clay_badland = ClayBadland.from_scene(
+            self.source, config.get("clay_badlands", ()), self.canopy_seed, LOCAL_RADIUS_M,
+        )
         altitude_m = None
         if config.get("natural_terrain_relief", True):
             support_z = (
@@ -759,6 +768,10 @@ class SceneView:
             beach = self.beach_relief_area()
             self.refine_dry_terrain(atlas, relief_centre, altitude_m, beach)
             self.refine_beach_terrain(relief_centre, altitude_m, beach)
+            if self.clay_badland is not None:
+                self.local.geometry.update(
+                    self.clay_badland.refine(self.source, self.local, LOCAL_RADIUS_M),
+                )
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -1192,6 +1205,8 @@ class SceneView:
         if ground is None:
             return
         exclusions = [self.local.support.shore.protection.footprint]
+        if self.clay_badland is not None:
+            exclusions.append(self.clay_badland.habitat)
         if beach is not None:
             # A surveyed wet apron can extend beyond the beach relief band.
             wet_span = self.sand.wet_span_m if self.sand is not None else None
@@ -1316,6 +1331,11 @@ class SceneView:
                     valid = np.all(np.diff(np.sort(faces, axis=1), axis=1) > 0, axis=1)
                     faces = faces[valid]
             blend = self.ground_blend(name, verts)
+            if (
+                self.clay_badland is not None and name == "ground"
+                and verts is self.local.get(name, (None,))[0]
+            ):
+                name = WEATHERED_CLAY_ROCK
             if name == "regional soil" or (floodplain_floor and name in FLOODPLAIN_FLOORS):
                 name = self.soil_surfaces.get("ground", "ground")
             elif floodplain_floor and name == "regional wood":
@@ -2101,6 +2121,8 @@ class SceneView:
 
     @cached_property
     def landscape_cover(self):
+        if self.clay_badland is not None:
+            return self.clay_badland.reflectance
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             glades = glades_landscape(self.open_cover, self.canopy_seed)
             if glades is not None:
