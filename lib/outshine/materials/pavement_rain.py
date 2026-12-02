@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.surface_overlay import triangle_weights
+from outshine.terrain.forest_roadside import PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
 PAVEMENT_DRY = (1.0, 0.0)
@@ -16,7 +17,7 @@ PAVEMENT_ALBEDO = "outshine pavement albedo factor"
 WET_ROUGHNESS = 0.24
 RAIN_SCALE_MM_H = 2.0
 SHELTER_SEPARATION_M = 0.04
-_PAVEMENT_DARKENING = {"road": 0.48, "pavement paint": 0.22}
+_PAVEMENT_DARKENING = {"road": 0.48, PAVEMENT_MARGIN: 0.48, "pavement paint": 0.22}
 _SHELTER_MATERIALS = frozenset({"road", "bridge deck", "roof", "roof tile"})
 
 

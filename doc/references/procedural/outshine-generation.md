@@ -720,6 +720,15 @@ process that formed the contact. Preserve sharp edges where a fitted
 waterline, construction joint, exposed break or other local evidence calls
 for one. Surface silhouettes and material transitions are separate checks.
 
+At natural contacts of fitted at-grade pavement, mix mineral aggregate
+into the asphalt over a world-anchored 0.18–0.52 m band. Decay the mixture
+to zero toward the traffic lane. On a wooded verge the same aggregate
+grades into the forest floor. Use the fitted road boundary and omit
+protected sidewalks, bridge structures, water and other occupied edges.
+The material band follows the solved elevations and carries the regular
+pavement rain response.
+[Victorian sealed-road shoulder photographs](https://www.surfcoast.vic.gov.au/files/assets/public/v/1/01-about-us/council/council-meetings-and-minutes/council-agendas-amp-minutes/2018/27-november-2018/council-meeting-agenda-27-november-2018.pdf#page=153)
+
 For a pinned Python walk, keep the local relief window and subdivision
 parameters at the origin camera. The eye follows the solved path over that
 support while both renderers and the attachment queries use the same relief.

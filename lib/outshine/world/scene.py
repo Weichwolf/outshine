@@ -64,7 +64,10 @@ from outshine.terrain.evaporite import (
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    PAVEMENT_MARGIN,
+    PAVEMENT_MARGIN_M,
     SHOULDER_WIDTH_M,
+    pavement_margin_weights,
     shoulder_weights,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
@@ -2047,17 +2050,38 @@ class SceneView:
             weights[nearby] = shoulder_weights(distance, exposure)
         return weights
 
+    @cached_property
+    def pavement_edge_distance(self):
+        return indexed_boundary_distance(self.local.support.natural_pavement_edges)
+
+    def pavement_blend(self, vertices):
+        xy = np.asarray(vertices)[:, :2]
+        distance = self.pavement_edge_distance(xy, PAVEMENT_MARGIN_M)
+        nearby = np.isfinite(distance)
+        weights = np.zeros(len(xy), dtype="f4")
+        if nearby.any():
+            exposure = patch_density(
+                self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42
+            )
+            weights[nearby] = pavement_margin_weights(distance[nearby], exposure)
+        return weights
+
+    @cached_property
+    def local_pavement_blend(self):
+        return self.pavement_blend(self.local["road"][0])
+
     def roadside_surfaces(self, name, vertices, faces):
-        if (
-            name == "forest floor"
-            and len(faces)
-            and self.local.support.forest_road_contacts is not None
-            and vertices is self.local["forest floor"][0]
-        ):
+        material = weights = None
+        if len(faces) and vertices is self.local.get(name, (None,))[0]:
+            if name == "forest floor" and self.local.support.forest_road_contacts is not None:
+                material, weights = FOREST_ROADSIDE, self.forest_roadside_blend
+            elif name == "road" and self.local.support.natural_pavement_edges is not None:
+                material, weights = PAVEMENT_MARGIN, self.local_pavement_blend
+        if weights is not None:
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
-            shoulder = (self.forest_roadside_blend[faces] > 0).any(axis=1)
+            shoulder = (weights[faces] > 0).any(axis=1)
             if shoulder.any():
-                yield FOREST_ROADSIDE, vertices, faces[shoulder]
+                yield material, vertices, faces[shoulder]
                 faces = faces[~shoulder]
         if len(faces):
             yield name, vertices, faces
@@ -3064,6 +3088,10 @@ class SceneView:
             return self.local.support.grass_bank.weights(len(vertices))
         if name == FOREST_ROADSIDE:
             return self.forest_roadside_blend
+        if name == PAVEMENT_MARGIN:
+            if vertices is self.local["road"][0]:
+                return self.local_pavement_blend
+            return self.pavement_blend(vertices)
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
             return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:

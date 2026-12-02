@@ -32,6 +32,7 @@ class SupportProducts:
     trail_shoulders: object | None = None
     paired_trails: tuple = ()
     forest_road_contacts: object | None = None
+    natural_pavement_edges: BaseGeometry | None = None
     sidewalk_terrain_edges: BaseGeometry | None = None
     mineral_trail_edges: BaseGeometry | None = None
     dirt_road_edges: BaseGeometry | None = None

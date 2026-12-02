@@ -134,7 +134,11 @@ from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import draw_bank_cover
 from outshine.terrain.contact_surface import compound_ground
 from outshine.terrain.cover_plan import plan_ground_cover
-from outshine.terrain.forest_roadside import forest_road_contacts, shoulder_breaks
+from outshine.terrain.forest_roadside import (
+    pavement_margin_breaks,
+    roadside_contacts,
+    shoulder_breaks,
+)
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     DIRT_ROAD_CENTRE_M,
@@ -1510,21 +1514,28 @@ def fit_ground_contacts(
     support.meadow_woodland_edges = ground_cover.meadow_woodland_edges
     forest = vegetation["forest floor"]
     road = roads["road"]
-    if not road.is_empty and not forest.is_empty:
+    if not road.is_empty:
         reserved = shapely.union_all(
             [
                 extent.boundary,
                 track_paving,
                 bodies,
-                vegetation["grass"],
-                vegetation["meadow"],
+                junction_area,
+                reserved_decks,
+                *structures,
                 *(area for label, area in footprints.items() if names[label] != "road"),
             ]
         )
-        contacts = forest_road_contacts(road, forest, reserved)
-        if not contacts.is_empty:
-            support.forest_road_contacts = contacts
-            breaks.extend(shoulder_breaks(contacts, forest.difference(reserved), road))
+        edges = roadside_contacts(road, extent, reserved)
+        if not edges.is_empty:
+            support.natural_pavement_edges = edges
+            breaks.extend(pavement_margin_breaks(edges, road))
+        if not forest.is_empty:
+            forest_reservations = reserved.union(vegetation["grass"]).union(vegetation["meadow"])
+            contacts = roadside_contacts(road, forest, forest_reservations)
+            if not contacts.is_empty:
+                support.forest_road_contacts = contacts
+                breaks.extend(shoulder_breaks(contacts, forest.difference(forest_reservations), road))
     if sand_area is not None:
         boundary = sand_area.boundary.intersection(extent)
         if not boundary.is_empty:
