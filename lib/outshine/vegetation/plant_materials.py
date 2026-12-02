@@ -33,6 +33,7 @@ from outshine.vegetation.plants.maireana import pyramidata
 from outshine.vegetation.plants.mauritia import flexuosa
 from outshine.vegetation.plants.metrosideros import polymorpha
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.picea import abies, mariana
@@ -51,6 +52,7 @@ from outshine.vegetation.plants.scaevola import taccada
 from outshine.vegetation.plants.sequoia import sempervirens
 from outshine.vegetation.plants.spinifex import sericeus
 from outshine.vegetation.plants.sporobolus import airoides
+from outshine.vegetation.plants.syringodium import isoetifolium
 from outshine.vegetation.plants.taxodium import distichum
 from outshine.vegetation.plants.thalassia import testudinum
 from outshine.vegetation.plants.thuja import plicata
@@ -99,6 +101,7 @@ def _collect_materials():
         flexuosa,
         polymorpha,
         nitida,
+        serrulata,
         oregana,
         microphylla,
         abies,
@@ -122,6 +125,7 @@ def _collect_materials():
         sempervirens,
         sericeus,
         airoides,
+        isoetifolium,
         distichum,
         testudinum,
         plicata,

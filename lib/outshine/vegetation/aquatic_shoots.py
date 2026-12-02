@@ -10,10 +10,16 @@ from outshine.vegetation import Blade, Shoot
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.plants.halodule import wrightii
+from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.posidonia import oceanica
+from outshine.vegetation.plants.syringodium import isoetifolium
 from outshine.vegetation.plants.thalassia import testudinum
 
-SEAGRASS = {recipe.MATERIAL: recipe.shoot for recipe in (testudinum, wrightii, oceanica)}
+SEAGRASS = {
+    recipe.MATERIAL: recipe.shoot
+    for recipe in (testudinum, wrightii, oceanica, serrulata, isoetifolium)
+}
+DISTANT_SEAGRASS = frozenset((serrulata.MATERIAL, isoetifolium.MATERIAL))
 
 
 def milfoil_leaf():
@@ -46,6 +52,8 @@ def milfoil_leaf():
 @cache
 def submerged_shoot(form, variant, *, detailed=True):
     rng = np.random.default_rng(971 + variant)
+    if form in DISTANT_SEAGRASS:
+        return SEAGRASS[form](rng, detailed=detailed)
     if form in SEAGRASS:
         return SEAGRASS[form](rng)
     variation = rng.uniform(0.81, 1.19)

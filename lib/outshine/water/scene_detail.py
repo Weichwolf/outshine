@@ -45,6 +45,7 @@ class AquaticView:
         submerged,
         canopy_seed,
         sediment=None,
+        sandy_beds=None,
     ):
         self.source = source
         self.domain = domain
@@ -63,6 +64,7 @@ class AquaticView:
         self.submerged = submerged
         self.canopy_seed = canopy_seed
         self.sediment = sediment
+        self.sandy_beds = {} if sandy_beds is None else sandy_beds
 
     @cached_property
     def water_beds(self):
@@ -84,11 +86,11 @@ class AquaticView:
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
-        waterline = {
+        rooted = {
             key
             for key, profile in self.aquatic_profiles.items()
-            if profile.waterline_stands
-        }
+            if profile.waterline_stands or profile.habitat is not None
+        } | self.sandy_beds.keys()
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
@@ -128,7 +130,7 @@ class AquaticView:
             or (
                 nearby.dwithin(body.footprint, REACH_M)
                 and (
-                    (body.water_class, body.source_id) in waterline
+                    (body.water_class, body.source_id) in rooted
                     or (
                         body.profile is None
                         and (body.water_class, body.source_id) in self.water_optics
@@ -188,6 +190,7 @@ class AquaticView:
             and matte is None
             and not self.bed_outcrops
             and not self.mapped_lagoons
+            and not self.sandy_beds
             and (survey is None or survey.substrate is None)
         ):
             return {}
@@ -222,6 +225,11 @@ class AquaticView:
                 if blend.any():
                     result[id(vertices)] = MATTE_BED, blend
                     continue
+            if sandy_bed := self.sandy_beds.get(key):
+                blend = sandy_bed.blend(self.source, vertices[:, :2])
+                if blend.any():
+                    result[id(vertices)] = sandy_bed.material, blend
+                    continue
             if sand is not None:
                 blend = shore.submerged_sand(body, vertices)
                 if blend is not None and blend.any():
@@ -252,6 +260,7 @@ class AquaticView:
             body_optics(body, self.water_optics),
             cover_zones=profile.cover_zones,
             cover=cover,
+            rooted_habitat=profile.habitat,
             reach_m=underwater_reach(self.submerged.optics)
             if self.submerged
             else REACH_M,

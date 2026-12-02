@@ -357,7 +357,7 @@ from outshine.water.rock_bed import (
 )
 from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
-from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore
+from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore, sandy_beds
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
     nearshore_bed,
@@ -739,6 +739,7 @@ class SceneView:
         )
         self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
+        self.sandy_beds = sandy_beds(config.get("sandy_beds", ()))
         shore = self.local.support.shore
         excluded_beds = set(self.rocky_habitats)
         if self.coastal_survey is not None:
@@ -1034,6 +1035,7 @@ class SceneView:
             submerged=self.submerged,
             canopy_seed=self.canopy_seed,
             sediment=self.sediment,
+            sandy_beds=self.sandy_beds,
         )
 
     def refine_sand_scarp(self, domain):
