@@ -5926,7 +5926,11 @@
       "evidence_gaps": [
         "The replay uses the rim photograph's geotag. The northwestern yaw follows the modeled gorge opening. Focal length, viewing pitch and eye height are inferred. The scenario time follows the EXIF camera clock interpreted as local daylight time.",
         "Individual joint spacing, near rock blocks and the local plant mixture are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers resolve the broad gorge opening from the rim station. The near slope hides too much of the gorge, and rounded faces and generic ground colours lose the limestone ledges and angular fragments. Tall foreground crowns replace much of the low rim scrub visible in the photograph."
+      }
     },
     {
       "id": "jp-tottori-dune-scrub",
@@ -5966,9 +5970,13 @@
         "Check the cover height and feathered patch edges at the dune margin."
       ],
       "evidence_gaps": [
-        "The photographs and written sources support an elevated view. The replay uses station 1 from the university guide, about 145 m from the photo geotag, and models a roof-level eye 14.2 m above the solved support using the nearby mapped building height. The magnetic EXIF bearing seeds the yaw. The actual terrace eye, pitch and exact framing are unresolved.",
+        "The photograph and local survey support an elevated view. The replay uses station 1 from the university guide, about 145 m from the photo geotag, and models a roof-level eye 14.2 m above the solved support using the nearby mapped building height. The magnetic EXIF bearing seeds the yaw. The actual terrace eye, pitch and exact framing are unresolved.",
         "Dune migration, fence positions and the species composition of individual patches are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Tall generated woodland obscures the dune field in both roof-level replays. The photograph shows broad pale sand ridges behind low foreground cover. The dune and plant boundary remains open, with the camera displacement limiting exact patch comparisons."
+      }
     },
     {
       "id": "us-garden-of-the-gods-sandstone",
@@ -5976,8 +5984,8 @@
       "continent": "North America",
       "partition": "development",
       "stratum": "Steep red sandstone fins, dry ground and foothill woody cover",
-      "latitude": 38.8785,
-      "longitude": -104.8698,
+      "latitude": 38.878377,
+      "longitude": -104.880356,
       "capture": "development/garden-gods.json",
       "views": [
         "GardenGods-Gateway",
@@ -5985,17 +5993,32 @@
       ],
       "reference_photos": [
         {
-          "date": "2007-07-16",
-          "url": "https://commons.wikimedia.org/wiki/File:Garden_of_the_Gods_Colorado.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/37/Garden_of_the_Gods_Colorado.jpg",
-          "sha256": "e3ef959a7ace730d9529eab0cd66fb5e37efc3773b41a6d8cb09a15f413d5b73",
-          "author": "Boyerhm74",
-          "license": "CC BY-SA 4.0",
+          "date": "2017-08-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Garden_of_the_Gods_%2823517360398%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Garden_of_the_Gods_%2823517360398%29.jpg",
+          "sha256": "3e8d2150e8f4c9fdf79189a07382cd05556399d6a2e26c782b0be521b0a274eb",
           "camera": {
-            "latitude": 38.8785,
-            "longitude": -104.8698
+            "latitude": 38.878377,
+            "longitude": -104.880356,
+            "heading_deg": 192.1
           },
-          "use": "Compare the steep, warm red sandstone fins and their separation from patches of dark woody cover."
+          "author": "Matthew Dillon",
+          "license": "CC BY 2.0",
+          "use": "Compare the steep red sandstone fins, their ledges and low woody cover from GardenGods-Gateway."
+        },
+        {
+          "date": "2017-08-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Garden_of_the_Gods_%2836686928634%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/82/Garden_of_the_Gods_%2836686928634%29.jpg",
+          "sha256": "56050ea35054f55552dc958d2964810541dfc4d74d003f3e46f5c13dbb1a57c1",
+          "camera": {
+            "latitude": 38.87825,
+            "longitude": -104.879978,
+            "heading_deg": 222.28
+          },
+          "author": "Matthew Dillon",
+          "license": "CC BY 2.0",
+          "use": "Compare dry grass, low woody cover and the rock base from GardenGods-DryVerge."
         }
       ],
       "habitat_references": [
@@ -6007,7 +6030,7 @@
         "Check the dry ground, rock margins and foothill cover at the path edge."
       ],
       "evidence_gaps": [
-        "The published camera location is approximate. Bearing, pitch, eye height, cloud profile and time of day are inferred. The exact capture position is unresolved.",
+        "Both stations use the photographs' EXIF coordinates, true bearings and UTC. Camera pitch, eye height, framing and cloud geometry are inferred.",
         "The general elevation grid can smooth slender fins. Individual outcrop geometry, geologic contact locations and species mixtures require finer evidence."
       ]
     },
@@ -6050,7 +6073,11 @@
       "evidence_gaps": [
         "The replay uses the published camera location, EXIF true heading and local clock. The pitch, framing and height above the solved surface are inferred.",
         "Layer boundaries, individual coarse fragments and the photographed river or pool stage are unresolved. The river bed in the distance provides context for canyon relief."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers preserve the sparse arid cover and broad canyon incision. The photographed terraces, pale sedimentary bands and broken rim fragments are smoothed into comparatively uniform slopes."
+      }
     },
     {
       "id": "ar-campo-piedra-pomez-volcanic-field",
@@ -6090,7 +6117,11 @@
       "evidence_gaps": [
         "The station uses the photo geotag and local clock. The magnetic EXIF bearing is an approximate starting yaw. Pitch, framing and eye height are inferred.",
         "The supplied elevation and map have coarse support for the pumice relief. Pore scale, outcrop extent and individual ledge profiles require further evidence. The foreground person is excluded from comparison."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers maintain an almost bare surface. A broad brown ground recipe and shallow relief obscure the cream and pink pumice, weathered ledges and isolated blocks that dominate the photograph."
+      }
     },
     {
       "id": "nz-te-rerenga-wairua-coastal-headland",

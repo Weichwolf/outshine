@@ -1,25 +1,28 @@
 {
   "seed": 2083,
-  "utc": "2007-07-16T18:30:00Z",
-  "weather": "broken-cloud",
+  "utc": "2017-08-20T22:16:56Z",
+  "weather": "overcast",
   "eye_height_m": 1.7,
-  "vertical_fov_deg": 54,
+  "vertical_fov_deg": 51,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "garden-gods-sources.json",
   "places": [
     {
       "id": "GardenGods-Gateway",
-      "latitude": 38.8785,
-      "longitude": -104.8698,
-      "heading_deg": 270,
-      "pitch_deg": 2
+      "latitude": 38.878377,
+      "longitude": -104.880356,
+      "heading_deg": 192.1,
+      "pitch_deg": 17
     }
   ],
   "comparison_views": [
     {
       "id": "GardenGods-DryVerge",
-      "origin": "GardenGods-Gateway",
-      "pitch_deg": -27
+      "latitude": 38.87825,
+      "longitude": -104.879978,
+      "utc": "2017-08-20T22:58:08Z",
+      "heading_deg": 222.28,
+      "pitch_deg": 4
     }
   ]
 }
