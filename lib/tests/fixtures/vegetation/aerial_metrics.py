@@ -1,18 +1,21 @@
 """Compare registered aerial frames in physical space against pinned imagery."""
 
 import argparse
-import io
 import json
 from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
-from outshine.sources.tiles import pinned_snapshot
 from PIL import Image
 from scipy.ndimage import gaussian_filter, grey_closing, label, map_coordinates
 from scipy.optimize import minimize_scalar
 
-from .catalog import ROOT, load_sites
+from .aerial_registration import (
+    reference_image,
+    resample_projection,
+    terrain_registration,
+)
+from .catalog import ROOT, load_sites, site_views
 
 SCALES_M = (8.0, 32.0, 64.0)
 WAVELENGTH_M = (2.0, 4.0, 8.0, 16.0, 32.0, 64.0)
@@ -237,15 +240,20 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
         )
     step = span / shape
     first, second = (lab_image(image, shape) for image in (reference, render))
-    wavelength_bounds = [
-        metres for metres in WAVELENGTH_M if 2 * max(step) <= metres <= min(span) / 2
-    ]
-    spectrum = overlap(
-        *(
-            wavelength_power(image[..., 0], step, wavelength_bounds)
-            for image in (first, second)
+    low = max(2 * max(step), WAVELENGTH_M[0])
+    high = min(min(span) / 2, WAVELENGTH_M[-1])
+    wavelength_bounds = []
+    if low < high:
+        internal_bounds = [metres for metres in WAVELENGTH_M if low < metres < high]
+        wavelength_bounds = [float(low), *internal_bounds, float(high)]
+    spectrum = None
+    if len(wavelength_bounds) >= 3:
+        spectrum = overlap(
+            *(
+                wavelength_power(image[..., 0], step, wavelength_bounds)
+                for image in (first, second)
+            )
         )
-    )
     report = {
         "pixel_m": step.tolist(),
         "lightness_mean": [float(image[..., 0].mean()) for image in (first, second)],
@@ -256,6 +264,7 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
                 first, second, np.maximum(1, np.rint(window / step).astype(int))
             )
             for window in SCALES_M
+            if window >= max(step)
         },
         "wavelength_bounds_m": wavelength_bounds,
         "spectrum_overlap": spectrum,
@@ -274,26 +283,41 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
     return report
 
 
-def compare_renders(references, render_root, cache):
+def compare_renders(
+    references, render_root, cache, *, registrations=None, paired_backend=None,
+):
     results = {}
+    suffix = f"-{paired_backend}.png" if paired_backend else ".png"
     for record in references:
         name = record["view"]
-        data = pinned_snapshot(
-            {"url": record["image_url"], "sha256": record["sha256"]}, cache
-        )
         with (
-            Image.open(io.BytesIO(data)) as reference,
-            Image.open(render_root / f"{name}.png") as render,
+            reference_image(record, cache) as reference,
+            Image.open(render_root / f"{name}{suffix}") as render,
         ):
             if reference.size != tuple(record["size_px"]):
                 raise ValueError(f"{name}: reference image dimensions changed")
+            registered = record.get("registration") == "solved_ground"
+            if registered:
+                if registrations is None or name not in registrations:
+                    raise ValueError(f"{name}: solved-ground registration is required")
+                matrix, terrain, flat, diagnostic = registrations[name]
+                selected = resample_projection(render, matrix, terrain, reference.size)
+                plane = resample_projection(render, matrix, flat, reference.size)
+            else:
+                selected = render
             results[name] = compare_images(
                 reference,
-                render,
+                selected,
                 record["span_m"],
                 record["source_resolution_m"],
                 corridor=record.get("corridor"),
             )
+            if registered:
+                results[name]["registration"] = diagnostic
+                results[name]["flat_ground_diagnostic"] = compare_images(
+                    reference, plane, record["span_m"], record["source_resolution_m"],
+                    corridor=record.get("corridor"),
+                )
     return results
 
 
@@ -305,7 +329,10 @@ def candidate_score(results):
             return None
         target, actual = view["lightness_stddev"]
         contrast = min(target, actual) / max(target, actual)
-        chroma = view["window_lightness_chroma_overlap"]["32.0"][1]
+        window = view["window_lightness_chroma_overlap"].get("32.0")
+        if window is None:
+            return None
+        chroma = window[1]
         agreement.append((chroma, spectral, contrast))
     return float(np.mean(agreement))
 
@@ -320,11 +347,29 @@ def main():
     parser.add_argument("--site", required=True, choices=sites)
     parser.add_argument("--renders", action="append", required=True, type=Path)
     parser.add_argument("--cache", type=Path, default=ROOT / "build/aerial-references")
+    parser.add_argument("--vegetation-atlas", type=Path)
+    parser.add_argument("--paired-backend", choices=("glsl", "eevee", "cycles"))
     args = parser.parse_args()
     references = sites[args.site]["aerial_references"]
+    registrations = {}
+    required = {row["view"]: row for row in references if row.get("registration") == "solved_ground"}
+    if required:
+        from outshine.world.scene import prepare_view
+
+        for view, config in site_views(sites[args.site], {}):
+            if view["id"] not in required:
+                continue
+            if args.vegetation_atlas is not None:
+                config = config | {"vegetation_atlas": str(args.vegetation_atlas.resolve())}
+            registrations[view["id"]] = terrain_registration(
+                prepare_view(view, config), required[view["id"]],
+            )
     candidates = []
     for directory in dict.fromkeys(args.renders):
-        results = compare_renders(references, directory, args.cache)
+        results = compare_renders(
+            references, directory, args.cache,
+            registrations=registrations, paired_backend=args.paired_backend,
+        )
         candidates.append(
             {
                 "renders": str(directory),

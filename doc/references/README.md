@@ -315,8 +315,12 @@ Code, surface assets and training datasets follow separate decisions.
 - **Feuchte Veredas im Jalapão**. Geländetransekte und der Managementplan
   belegen feuchte Grasfluren, lückige Buriti-Palmen und Gehölze an den
   Dünensäumen. Eine Sentinel-2-Aufnahme aus der Trockenzeit grenzt den
-  grünen, feuchten Saum am Córrego da Areia ein. Kew und Flora do Brasil
-  stützen Verbreitung und gefaltete Fächerblätter von *Mauritia flexuosa*.
+  grünen, feuchten Saum am Córrego da Areia ein. Die RGB-Ausschnitte
+  derselben Aufnahme stützen den Vergleich von Dünenkontur und
+  Vegetationsverteilung bei 10 m Bodenauflösung.
+  Die Darstellung des Satellitenprodukts begrenzt den direkten Farbvergleich.
+  Kew und Flora do Brasil stützen Verbreitung und gefaltete Fächerblätter
+  von *Mauritia flexuosa*.
   Das Artenrezept setzt die Palmen in den feuchteren Kern. Kronenpositionen,
   Unterwuchs und Substratreflexion werden prozedural aus den Habitatdaten
   abgeleitet.

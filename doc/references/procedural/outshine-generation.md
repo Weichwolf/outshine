@@ -442,6 +442,16 @@ footprint. Coarsen the grid or mask areas whose registration or surface
 height is uncertain. Use a grid at least as coarse as both images'
 effective ground resolution.
 
+For the Jalapão dry-season comparison, the Sentinel-2 true-colour
+windows define a native 10 m grid in EPSG:32723. For each grid cell, sample
+the fitted ground at a 4 × 4 array of subpixel positions and project into
+an overscanned render. Average the display-linear RGB samples in the cell.
+Compare the same render with flat-plane registration and report the
+horizontal displacement percentiles in metres. Window sizes smaller than
+the common pixel spacing are omitted. Terrain registration uses the local
+support and leaves canopy parallax and differences in image colour response
+as limits on the comparison.
+
 **Colour and coverage.** Convert display images to CIELAB with a D65
 white point. Compare
 lightness separately from the joint chroma histogram. For normalized
@@ -462,7 +472,9 @@ window, take the two-dimensional FFT and sum squared magnitudes by
 wavelength `lambda = 1 / sqrt(k_east^2 + k_north^2)` in metres. Normalize
 the band powers and compare them with `S`. Use the bands that both
 sources resolve between twice the common pixel size and half the shorter
-footprint dimension. Report lightness contrast separately. Match low
+footprint dimension. Clip the endpoint bands at these bounds and report a
+spectral agreement only when at least two bands are available. Report
+lightness contrast separately. Match low
 frequency power to patch spacing and high frequency power to smaller
 visible detail. Inspect directional peaks for regular stripes or tile
 repetition. Use window scores and mapped classes to check location because
