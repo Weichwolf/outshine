@@ -139,6 +139,13 @@ from outshine.terrain.sandstone_relief import (
     peninsula_sandstone_relief,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
+from outshine.terrain.slab_lava import (
+    SLAB_LAVA_BASES,
+    SLAB_LAVA_RELIEF,
+    SLAB_LAVA_SURFACES,
+    SlabLavaExposure,
+    slab_lava_field,
+)
 from outshine.terrain.stone_cover import (
     CRUST_SURFACES,
     CRUST_SUSCEPTIBILITY,
@@ -160,6 +167,7 @@ from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
     BASALT_BANK_FORM,
     BASALT_BANK_SURFACES,
+    SLAB_LAVA_FORM,
     VOLCANIC_BASE_MATERIALS,
     VOLCANIC_BASES,
     VOLCANIC_FORMS,
@@ -727,6 +735,11 @@ class SceneView:
                 self.eye_height_m, self.source, self.water_plan,
             )
         relief_centre = np.asarray(relief_anchor.xy)
+        self.slab_lava = None
+        if atlas is not None and SLAB_LAVA_FORM in atlas.geology_forms:
+            lava = coherent_lava_footprint(atlas, self.source, LOCAL_RADIUS_M, form=SLAB_LAVA_FORM)
+            if not lava.is_empty:
+                self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
         altitude_m = None
         if config.get("natural_terrain_relief", True):
@@ -742,10 +755,21 @@ class SceneView:
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
+        slab_support = (
+            self.slab_lava.footprint
+            if self.slab_lava is not None and altitude_m is not None
+            else None
+        )
         if not has_verge_rock:
-            self.refine_woodland_floor(atlas, relief_centre, altitude_m=altitude_m)
+            self.refine_woodland_floor(
+                atlas, relief_centre, altitude_m=altitude_m, exclusion=slab_support,
+            )
             if altitude_m is not None:
-                self.refine_conifer_terrain(atlas, relief_centre, altitude_m)
+                self.refine_conifer_terrain(
+                    atlas, relief_centre, altitude_m, exclusion=slab_support,
+                )
+        if slab_support is not None:
+            self.refine_slab_lava(relief_centre, altitude_m)
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1220,7 +1244,7 @@ class SceneView:
             coarse_contacts=coarse_contacts,
         )
 
-    def refine_conifer_terrain(self, atlas, centre, altitude_m):
+    def refine_conifer_terrain(self, atlas, centre, altitude_m, *, exclusion=None):
         if atlas is None or self.birch_atlas is not None or self.mangrove_atlas is not None:
             return
         support_centre = np.zeros(2)
@@ -1237,6 +1261,7 @@ class SceneView:
         exclusion = shapely.union_all([
             self.local.support.shore.protection.footprint, self.sand_area,
             self.dry_pan.footprint if self.dry_pan is not None else None, self.serra_outcrop,
+            exclusion,
         ])
         maximum_rise = FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m + MAX_ORGANIC_RISE_M
         coarse_contacts = relief_contacts(
@@ -1251,6 +1276,21 @@ class SceneView:
             substrates, self.source, centre, self.focal, altitude_m, self.canopy_seed,
             reserve=reserve, prior=prior, exclusion=exclusion, ground=ground,
             coarse_contacts=coarse_contacts,
+        ))
+
+    def refine_slab_lava(self, centre, altitude_m):
+        recipe = SLAB_LAVA_RELIEF
+        materials = tuple(SLAB_LAVA_SURFACES)
+        exclusion = self.local.support.shore.protection.footprint
+        reserve, exclusion = relief_contacts(
+            self.local, np.zeros(2), LOCAL_RADIUS_M, materials, recipe.broad_m,
+            exclusion=exclusion,
+        )
+        substrates = {name: self.local[name] for name in materials if name in self.local}
+        self.local.geometry.update(natural_surface_reliefs(
+            substrates, self.source, centre, self.focal, altitude_m,
+            self.canopy_seed, recipe, reserve=reserve, exclusion=exclusion,
+            habitat=self.slab_lava.footprint, field=slab_lava_field,
         ))
 
     @property
@@ -1463,6 +1503,9 @@ class SceneView:
         for name, vertices, faces in batches:
             if self.sand_vegetation_margin and name in self.sand.vegetation_surfaces:
                 yield from self.sand_vegetation_margin.surfaces(name, vertices, faces)
+                continue
+            if local and self.slab_lava is not None and (mixed := SLAB_LAVA_SURFACES.get(name)):
+                yield from self.blended_substrate(name, vertices, faces, {mixed: self.slab_lava})
                 continue
             if local and name in BASALT_BANK_SURFACES:
                 bank, faces = self.jointed_basalt_surface(name, vertices, faces)
@@ -2750,6 +2793,7 @@ class SceneView:
             or name in SCREE_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
+            or name in SLAB_LAVA_BASES
             or name in BASALT_BANK_BASES
             or name in STONE_BLEND_BASES
         ):

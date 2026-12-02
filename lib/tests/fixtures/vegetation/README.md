@@ -18,6 +18,13 @@ The Pedra Furada geotag camera faces the geological survey point for the
 arch. A second view approaches the sandstone relief from a mapped track
 near the survey point.
 
+The Aokigahara atlas also consumes the GSJ Fuji geologic map, vector V03.
+The build clips and rasterizes the `Sd-Aog` basalt flow to the selected atlas
+windows. Set `--fetch` on the first build to cache the pinned archive.
+The flow constrains the extent of inferred surface relief. The dated photos
+guide the exposed rims and fissures. Exact cavity positions and depths are
+unresolved. [Source and morphology](../../../../doc/references/terrain/2004-takahashi-aokigahara-lava.md)
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site jp-aokigahara-fugaku-lava-forest --site my-bako-telok-assam-mangroves \

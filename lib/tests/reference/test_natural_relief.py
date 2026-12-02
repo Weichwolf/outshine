@@ -23,6 +23,11 @@ from outshine.terrain.natural_relief import (
     relief_contacts,
     relief_reaches,
 )
+from outshine.terrain.slab_lava import (
+    SLAB_LAVA_RELIEF,
+    SlabLavaExposure,
+    slab_lava_field,
+)
 from outshine.terrain.support_products import SupportProducts, SuspendedRouteDeck
 from outshine.terrain.surface_relief import (
     adaptive_relief_cuts,
@@ -46,6 +51,23 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_slab_lava_keeps_the_tread_and_mapped_flow_boundary(self):
+        habitat = shapely.box(-10, -9, 10, 9)
+        mesh = natural_surface_relief(
+            self.ground, self.source, np.zeros(2), 770, 1.65, 2083,
+            SLAB_LAVA_RELIEF, reserve=self.path, habitat=habitat, field=slab_lava_field,
+        )
+        points = np.array([
+            (x, y) for x in np.arange(-12, 13, 0.25) for y in np.arange(-12, 13, 0.25)
+        ])
+        outside = ~shapely.contains_xy(habitat, *points.T) | (abs(points[:, 0]) <= 0.85)
+        displacement = indexed_surface_elevations(mesh)(points) - 0.14 * points[:, 0]
+        np.testing.assert_allclose(displacement[outside], 0, atol=1e-7)
+        self.assertGreater(np.ptp(displacement[~outside]), 0.5)
+        weight = SlabLavaExposure(habitat, self.source, 2083).sample(points)
+        self.assertTrue(np.all(weight[~shapely.contains_xy(habitat, *points.T)] == 0))
+        self.assertGreater(np.ptp(weight), 0.6)
 
     def test_grade_keeps_the_supported_slope_when_a_probe_crosses_a_cut(self):
         xy = np.array([[0.799, 0], [0.801, 0]])
