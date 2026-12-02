@@ -5005,6 +5005,202 @@
         "verdict": "open",
         "finding": "The broad relief is present. The granite dome is too smooth, and the arch, boulder apron and sparse shrub cover are missing."
       }
+    },
+    {
+      "id": "jp-aokigahara-fugaku-lava-forest",
+      "name": "Aokigahara, Fugaku Wind Cave forest",
+      "continent": "Asia",
+      "stratum": "Cool humid temperate woodland over Fuji basalt with moss, exposed roots and shaded lava cavities",
+      "latitude": 35.4775338955,
+      "longitude": 138.6571301314,
+      "partition": "development",
+      "capture": "development/aokigahara.json",
+      "views": [
+        "Aokigahara-WindCaveTrail",
+        "Aokigahara-LavaForest"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-05-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Aokigara_forest_near_wind_cave_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a4/Aokigara_forest_near_wind_cave_01.jpg",
+          "sha256": "818d9f593b5bbe41a4a870a3dd66c5d481be9dd6e0edcdd9f9ab86e55d4676f9",
+          "author": "Davide Mauro",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the path edge, moss patches, stem density and roots spreading across the rough forest floor."
+        },
+        {
+          "date": "2019-05-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Aokigara_forest_near_wind_cave_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/70/Aokigara_forest_near_wind_cave_02.jpg",
+          "sha256": "d1366ec9be9edc91abee1a7f21622fca453ae5913c674007cc10d2292574d088",
+          "author": "Davide Mauro",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare exposed lava cavities, moss on upper surfaces and roots descending around the rock."
+        }
+      ],
+      "habitat_references": [
+        "https://www.yamanashi-kankou.jp/english/recover/aokigahara-forest.html",
+        "https://www.mlit.go.jp/tagengo-db/en/R1-00157.html"
+      ],
+      "checks": [
+        "Compare the broken basalt surface, rooted stems and the moss-to-litter transition under the canopy.",
+        "Check that the supported 7.2 m trail walk retains natural tread edges and low cover beside them.",
+        "Read moss and roots separately from uncolonized lava in the ground-supported forest view."
+      ],
+      "evidence_gaps": [
+        "The official prefecture map locates Fugaku Wind Cave, while the photographs identify its forest sector without precise camera poses.",
+        "Virtual bearings, lighting and hour are inferred. The ground view uses the cave-area anchor and the trail view uses a separately fitted unpaved route.",
+        "The photographs show surface lava and roots. Tree identities, cavity dimensions and near-surface water content are unresolved."
+      ],
+      "walk": "Aokigahara-WindCaveWalk"
+    },
+    {
+      "id": "my-bako-telok-assam-mangroves",
+      "name": "Telok Assam, Bako National Park",
+      "continent": "Asia",
+      "stratum": "Humid tropical tidal mangrove margin beside an estuarine inlet and raised visitor access",
+      "latitude": 1.719702,
+      "longitude": 110.446157,
+      "partition": "development",
+      "capture": "development/bako.json",
+      "views": [
+        "Bako-TelokAssamApproach",
+        "Bako-TelokAssamBridge",
+        "Bako-TelokAssamFringe"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-09-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Mangrove_Boardwalk_under_the_rain_%2815214596224%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c1/Mangrove_Boardwalk_under_the_rain_(15214596224).jpg/3840px-Mangrove_Boardwalk_under_the_rain_(15214596224).jpg",
+          "sha256": "e9c4cb5eb25bb7e06330e6b0cc618bcdc52132e9f741356c32ce3bf6ffbfaa3f",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 1.719702,
+            "longitude": 110.446157
+          },
+          "use": "Compare the rain-softened opposite bank, open turbid water, and live and standing dead stems beside the wet boardwalk."
+        },
+        {
+          "date": "2010-03-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Mangrove_area_-_Bako_National_Park_-_Sarawak_-_Borneo_-_Malaysia_-_panoramio.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/Mangrove_area_-_Bako_National_Park_-_Sarawak_-_Borneo_-_Malaysia_-_panoramio.jpg/3840px-Mangrove_area_-_Bako_National_Park_-_Sarawak_-_Borneo_-_Malaysia_-_panoramio.jpg",
+          "sha256": "fad5f70160b4e7a3542df11b0c3d53c5d8d3cee20dab4b3277b7dd7c9ead3ec5",
+          "author": "diego_cue",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 1.719617,
+            "longitude": 110.445814
+          },
+          "use": "Compare the width and clearance of the raised walkway and the mixed tall and short cover in the mangrove fringe."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sarawaktourism.com/web/things-to-do/thing-view/nature/national-parks-wildlife-reserves/bako-national-park",
+        "https://sarawakforestry.com/layout2/wp-content/uploads/2024/05/Gazetted-TPAs-Summary-List-u2May2024-for-CPA.pdf#page=2",
+        "https://sarawakforestry.com/layout2/wp-content/uploads/2021/02/SOP-for-TPAs-affected-by-PKPB-Jan-13-26-2021-incl-TDNP.pdf#page=2"
+      ],
+      "checks": [
+        "Compare mangrove spacing, exposed mud or water between stems, and the contrast with the closed forest behind them.",
+        "Check the clearance of the route across the mapped approach and the join from the elevated footway to the intertidal margin.",
+        "Read plausible open-water level and continuity between the inlet and the sea from the bank view."
+      ],
+      "evidence_gaps": [
+        "Both photograph hashes identify the 3840 pixel wide Commons renditions.",
+        "The virtual bank view retains the rain photograph's geotag and samples solved ground. The two route views use mapped supports east of the reported camera. These are habitat comparisons with inferred headings.",
+        "The overcast scenario approximates the rain photograph's diffuse light. Local precipitation and surface wetness are unresolved.",
+        "The photographs lack gauge level, bathymetry and underwater cover evidence. The fitted water surface is a scenario estimate."
+      ],
+      "walk": "Bako-ApproachWalk"
+    },
+    {
+      "id": "br-pocone-transpantaneira-floodplain",
+      "name": "Transpantaneira, Poconé",
+      "continent": "South America",
+      "stratum": "Northern Pantanal seasonally flooded plain with low marsh cover, isolated woody patches and an unpaved road verge",
+      "latitude": -16.417273,
+      "longitude": -56.670656,
+      "partition": "development",
+      "capture": "development/pantanal.json",
+      "views": [
+        "Pantanal-PoconeFloodplain",
+        "Pantanal-TranspantaneiraVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-06-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Pantanal_Wetland_%2828743841172%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6d/Pantanal_Wetland_(28743841172).jpg",
+          "sha256": "075ab3cd746e626e3c504afd3a4e705ed0b5147a139d1a719dae890a5bad41a6",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -16.417273,
+            "longitude": -56.670656
+          },
+          "use": "Compare the flooded opening, low emergent cover, sparse shrubs, exposed muddy edge and flat horizon."
+        }
+      ],
+      "habitat_references": [
+        "https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en"
+      ],
+      "checks": [
+        "Retain the low wetland skyline and compare fragmented emergent vegetation at the open water margin.",
+        "Compare the transition between the fitted unpaved road and low floodplain cover from the verge camera.",
+        "Check the photographed flooded opening separately from the landscape vegetation composition."
+      ],
+      "evidence_gaps": [
+        "The floodplain camera uses the photographer's geotag with inferred heading and pitch. The road camera samples a fitted route 31 m east of the geotag.",
+        "The snapshot has no local mapped water polygon for the photographed opening and no surveyed water level, transparency, or bed reference.",
+        "The snapshot has no mapped local footpath. The road view is a fixed camera on supported tread.",
+        "The independent Pantanal Conservation Area holdout occupies a distinct reserve about 155 km away in the southwestern floodplain."
+      ]
+    },
+    {
+      "id": "br-serra-da-capivara-pedra-furada",
+      "name": "Pedra Furada, Serra da Capivara National Park",
+      "continent": "South America",
+      "stratum": "Seasonally dry Caatinga scrub below a layered sandstone escarpment with a natural aperture",
+      "latitude": -8.832763,
+      "longitude": -42.54957,
+      "partition": "development",
+      "capture": "development/pedra-furada.json",
+      "views": [
+        "PedraFurada-CaatingaTrail",
+        "PedraFurada-SandstoneRim"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-04-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Pedra_Furada_-_Serra_da_Capivara.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/56/Pedra_Furada_-_Serra_da_Capivara.jpg",
+          "sha256": "4c4aeeaf37658a2cb96695792e9dc6a4ff8adac3a7f3f7d3f7cdc6e2057f37d4",
+          "author": "Tiago Falótico",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -8.832763,
+            "longitude": -42.54957
+          },
+          "use": "Compare sandstone bands, the arch profile and the uneven woody fringe at the foot of the exposed rock."
+        }
+      ],
+      "habitat_references": [
+        "https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/caatinga/lista-de-ucs/parna-da-serra-da-capivara/informacoes-sobre-visitacao-2013-parna-da-serra-da-capivara",
+        "https://rigeo.sgb.gov.br/bitstream/doc/23924/1/relatorio_serra_da_capivara_pi.pdf#page=39"
+      ],
+      "checks": [
+        "Check the escarpment outline and the contrast between rock bands and the woody Caatinga fringe.",
+        "Inspect stone and shrub contact and breaks in the cover during a 7.2 m fitted trail walk.",
+        "Review the natural aperture as a separate relief criterion where the camera and terrain evidence permit."
+      ],
+      "evidence_gaps": [
+        "The rim camera keeps the photographer's geotag and faces the geological survey point for the arch roughly 970 m to the north-northwest. The photographed viewpoint and focal length are unresolved.",
+        "The trail camera uses a fitted station east of the geotag. Plant taxa and annual variation in vegetation cover are unresolved.",
+        "A height field models the escarpment at DEM scale. Its single-valued elevation cannot represent the interior opening of the photographed arch."
+      ],
+      "walk": "PedraFurada-CaatingaWalk"
     }
   ]
 }

@@ -7,6 +7,30 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Aokigahara, Bako, the Transpantaneira and Pedra Furada add humid lava
+woodland, an intertidal mangrove edge, a seasonally flooded plain and dry
+Caatinga on sandstone. The Aokigahara, Bako and Pedra Furada walks use
+fitted footways. The Transpantaneira uses a fixed station on the fitted
+unpaved road and a separate ground view at the photo geotag. For Bako and
+the Transpantaneira, the photos constrain visible water and cover along
+the margin. Historical water levels, optics and beds remain unresolved.
+The Pedra Furada rim camera faces the geological survey point for the
+arch. The DEM supplies the larger relief around it.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site jp-aokigahara-fugaku-lava-forest --site my-bako-telok-assam-mangroves \
+  --site br-pocone-transpantaneira-floodplain --site br-serra-da-capivara-pedra-furada \
+  --check-pins lib/tests/fixtures/vegetation/atlas-forest-wetland-pins.json \
+  --output build/vegetation-atlas/forest-wetland-replay
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site jp-aokigahara-fugaku-lava-forest --vegetation-site my-bako-telok-assam-mangroves \
+  --vegetation-site br-pocone-transpantaneira-floodplain --vegetation-site br-serra-da-capivara-pedra-furada \
+  --vegetation-walks --vegetation-atlas build/vegetation-atlas/forest-wetland-replay \
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2226-forest-wetland
+```
+
 Giant’s Causeway, Te Kaihinaki and Gross Spitzkoppe compare exposed
 columnar basalt, detached carbonate concretions and granite boulder aprons.
 Use the photographed close rock form, the landscape context and the fitted
