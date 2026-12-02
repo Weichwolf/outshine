@@ -289,13 +289,15 @@ class NaturalReliefTest(TestCase):
         axis = np.arange(-36, 37, 3.0)
         vertices, quads = lattice(axis, axis, lambda xy: xy @ [0.09, 0.05])
         mesh = vertices, terrain_triangles(quads)
-        near, aerial = (
-            natural_surface_relief(
-                mesh, self.source, centre, 844, altitude, 2699, DRY_RELIEF,
-                reserve=self.path, field=dry_relief_field,
+        with patch.object(surface_relief, "adaptive_relief_cuts", wraps=adaptive_relief_cuts) as cuts:
+            near, aerial = (
+                natural_surface_relief(
+                    mesh, self.source, centre, 844, altitude, 2699, DRY_RELIEF,
+                    reserve=self.path, field=dry_relief_field,
+                )
+                for centre, altitude in ((np.zeros(2), 1.65), (np.array([27., -30.]), 90.))
             )
-            for centre, altitude in ((np.zeros(2), 1.65), (np.array([27., -30.]), 90.))
-        )
+        cuts.assert_called_once()
         x, y = np.meshgrid(np.linspace(-16, 16, 43), np.linspace(-15, 15, 41))
         xy = np.column_stack((x.ravel(), y.ravel()))
         near_height, aerial_height = map(indexed_surface_elevations, (near, aerial))

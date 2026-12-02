@@ -48,7 +48,7 @@ FOREST_RELIEF = TerrainRelief(
 )
 DRY_RELIEF = TerrainRelief(
     44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4,
-    retain_coarse=True, coarse_error_m=0.022, coarse_levels=3, lod_residual_m=0.016,
+    retain_coarse=True, coarse_error_m=0.022, coarse_levels=2, lod_residual_m=0.016,
 )
 
 

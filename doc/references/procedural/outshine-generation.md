@@ -195,10 +195,13 @@ Keep a coarse dry relief surface across the loaded terrain support. Classify
 contact faces before assigning heights. Bisect long faces that straddle a
 reservation on their fitted plane, then displace eligible child faces.
 Test unreserved edge midpoints and face centres against the same height
-field. Use up to three passes with a 22 mm error threshold. These cuts
-and the regional atlas weights follow the world support.
+field. Use up to two passes with a 22 mm error threshold. A face with an
+edge already marked for subdivision defers its centre test. Reuse vertex
+heights and inherit contact classifications where the parent face is
+wholly covered or disjoint. The cuts and atlas weights follow the world
+support.
 
-Start the finer dry relief with a 2.44 m geographic lattice. Compare the displacement
+Start the finer dry relief with a 2.44 m geographic lattice. Compare the correction
 at the edge midpoints, cell centre and four quadrant centres with the
 linear surface from the cell corners. Evaluate both diagonal orientations
 for interior probes. The quadrant centres detect narrow hollows between
@@ -211,8 +214,10 @@ when this estimate exceeds 0.75 px. Reuse height probes on the finest
 lattice and limit subdivision to four halvings. Node the cuts against the
 fitted terrain and its material boundaries. Bound the fine correction to
 16 mm from the coarse surface and fade it toward the edge of the view-dependent
-window. The radial estimate is independent of heading. Measure the resulting
-error in the camera frustum and in moving views.
+window. Omit this stage if the radial projection estimate of its 16 mm
+bound stays below 0.75 px across the window. The estimate is independent
+of heading. Measure the resulting error in the camera frustum and in
+moving views.
 
 Build one contact footprint, fitted-height sampler and cut lattice for
 the adjoining dry-ground material meshes on the same support. Beach
