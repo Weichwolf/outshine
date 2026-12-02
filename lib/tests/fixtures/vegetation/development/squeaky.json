@@ -122,6 +122,18 @@
   },
   "comparison_views": [
     {
+      "id": "SqueakyBeach-GraniteBoulders",
+      "latitude": -39.02299167,
+      "longitude": 146.302825,
+      "utc": "2019-07-01T04:54:59Z",
+      "weather": "overcast",
+      "offset_east_north_m": [-23.0, 7.0],
+      "heading_deg": 284.3,
+      "pitch_deg": -7.0,
+      "vertical_fov_deg": 38.2,
+      "eye_height_m": 1.55
+    },
+    {
       "id": "SqueakyBeach-BeachPhoto",
       "latitude": -39.023972,
       "longitude": 146.304472,

@@ -28,7 +28,12 @@ from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE_TRAIL
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
-from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
+from outshine.terrain.coastal_granite import (
+    COASTAL_GRANITE,
+    GRANITE_LICHEN,
+    SHEETED_GRANITE,
+    TIDAL_GRANITE,
+)
 from outshine.terrain.concretions import SEPTARIAN_JOINT, SEPTARIAN_RIND
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
@@ -292,6 +297,8 @@ SURFACES = {
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
     COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
+    SHEETED_GRANITE: ((0.245, 0.211, 0.192), 0.87),
+    GRANITE_LICHEN: ((0.41, 0.135, 0.034), 0.92),
     TIDAL_GRANITE: ((0.419, 0.369, 0.307), 0.81),
     SEPTARIAN_RIND: ((0.262, 0.252, 0.222), 0.89),
     SEPTARIAN_JOINT: ((0.481, 0.400, 0.291), 0.81),
@@ -415,6 +422,7 @@ GROUND_BLENDS = {
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     CLAY_FOOTPATH: WEATHERED_CLAY_ROCK,
     COASTAL_GRANITE: TIDAL_GRANITE,
+    SHEETED_GRANITE: TIDAL_GRANITE,
     SEPTARIAN_RIND: SEPTARIAN_JOINT,
     **MINERAL_ROAD_BLENDS,
     PALE_GRAVEL: "ground",
@@ -487,6 +495,7 @@ GROUND_BLENDS = {
 SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
+    SHEETED_GRANITE: (GRANITE_LICHEN, TREAD_EDGE_BLEND),
     SLAB_LAVA_SURFACES["forest floor"]: (MOSS_MAT, SHOULDER_TARGET_BLEND),
     NEEDLE_TRAIL: (NEEDLE_LITTER, SHOULDER_TARGET_BLEND),
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
