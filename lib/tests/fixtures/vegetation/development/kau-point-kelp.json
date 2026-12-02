@@ -9,18 +9,18 @@
     {
       "latitude": -41.289075659,
       "longitude": 174.834492188,
-      "heading_deg": 345,
+      "heading_deg": 213,
       "id": "Kau-Point-Kelp-Above",
-      "pitch_deg": -18,
+      "pitch_deg": -22,
       "water_eye_offset_m": 0.85,
       "coastal_survey": "kau-point-reef"
     },
     {
       "latitude": -41.289075659,
       "longitude": 174.834492188,
-      "heading_deg": 345,
+      "heading_deg": 213,
       "id": "Kau-Point-Kelp-Below",
-      "pitch_deg": 4,
+      "pitch_deg": -11,
       "water_eye_offset_m": -1.05,
       "exposure_ev": 0.45,
       "coastal_survey": "kau-point-reef"
