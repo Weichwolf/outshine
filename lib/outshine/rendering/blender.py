@@ -82,6 +82,7 @@ from outshine.rendering.blender_light import (
 from outshine.rendering.blender_reflection import (
     apply_reflection,
     apply_submerged_interface,
+    apply_swash_reflection,
     capture_images,
 )
 from outshine.rendering.blender_render import configure_gpu, render_png
@@ -888,6 +889,7 @@ def mix_material_surface(material, weight, colour, roughness):
 
 def apply_shore_appearance(appearance):
     image = cover_image("Mineral shore weights", appearance)
+    film = []
     for name in sorted(appearance.materials):
         material = bpy.data.materials.get(name)
         if material is None:
@@ -916,6 +918,9 @@ def apply_shore_appearance(appearance):
         mix_material_surface(material, fields.outputs["Blue"], *MINERAL_GRAVEL)
         mix_material_surface(material, fields.outputs["Red"], *appearance.wet)
         mix_material_surface(material, crust, *MINERAL_CRUST)
+        if appearance.has_film:
+            film.append((material, texture["Alpha"]))
+    return film
 
 
 def apply_ground_snow(depth_m):
@@ -1330,8 +1335,8 @@ def render(world, place, config, args):
         apply_distant_cover(material, world.terrain_cover)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
-    if shore := world.shore_appearance:
-        apply_shore_appearance(shore)
+    shore = world.shore_appearance
+    shore_film = apply_shore_appearance(shore) if shore is not None else ()
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
         apply_ground_snow(world.weather_state.snow_depth_m)
     for name, verts, faces, _, _ in world.understory_draws():
@@ -1498,6 +1503,11 @@ def render(world, place, config, args):
                     transmission=refraction,
                     moonlight=moonlight,
                 )
+        for material, weight in shore_film:
+            apply_swash_reflection(
+                material, weight, world, planes, images,
+                sky_image if args.engine == "eevee" else None, moonlight,
+            )
     snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
     surface_filter = None
     ambient = None

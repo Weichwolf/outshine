@@ -222,7 +222,8 @@
         "SqueakyBeach-SandMargin",
         "SqueakyBeach-Intertidal",
         "SqueakyBeach-IntertidalAbove",
-        "SqueakyBeach-IntertidalBelow"
+        "SqueakyBeach-IntertidalBelow",
+        "SqueakyBeach-Swash"
       ],
       "reference_photos": [
         {

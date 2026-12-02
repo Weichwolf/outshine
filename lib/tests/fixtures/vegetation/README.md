@@ -86,6 +86,8 @@ the 2016 DEA Intertidal epoch constrains the shallow bed. The renderer
 uses fallback water clarity and fills gaps outside the observed bed.
 The dated site photograph guides appearance at the wet edge. Its
 instantaneous tide and swash depth are unresolved.
+The low `SqueakyBeach-Swash` camera inspects the reflective film on the
+fitted sand. Its pulse parameters define a procedural test condition.
 Geoscience Australia supplies the shoreline and elevation under CC BY 4.0.
 [DEA Coastlines](https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/) ·
 [DEA Intertidal](https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/)

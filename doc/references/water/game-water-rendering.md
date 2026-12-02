@@ -53,6 +53,28 @@ changes with depth and clarity. [Gege, 2012, §2](https://elib.dlr.de/75266/1/Ge
 
 - Makocho and Stauffer map the arrangement of hard substrate near Mitande on Thumbi West. They report a 25 × 5 m strip at 0.5–2 m depth, with boulders of several sizes, sand and isolated macrophytes. The survey constrains the bed and plant pattern at the independent Malawi comparison. Tyers's dated underwater photograph shows stone relief and contrast through the water. Dalton et al. give relative spectra for the same island at different depths, which support comparisons of color attenuation. [Mitande field survey](https://ecosystems.psu.edu/research/labs/stauffer/publications/2010-present/territoriality.pdf/%40%40download/file/territoriality.pdf) · [Tyers, Mitande Rocks, 2010](https://commons.wikimedia.org/wiki/File:Mitande_Rocks_mbuna.jpg) · [Dalton et al., spectral measurements](https://doi.org/10.1242/jeb.037671)
 
+## Thin film on sandy coasts
+
+The reference accepts an optional swash profile along a fitted ocean
+contact. It samples the solved sand elevation above still water level.
+Let (H) be the runup amplitude, (R) the reach limit, (P(s,t)) the
+varying pulse at the shoreline, (d) the distance from that shoreline,
+and (z) the sand elevation relative to still water. The coverage rises
+smoothly as (H(P-d/R)-max(z,0)) increases through the film transition.
+Retain only the sand connected to the shore through the resulting wet
+cells. Exclude protected surfaces before testing connectivity. The damp
+sand transition extends beyond the reflective edge.
+
+Use a level water normal to blend sand and reflected radiance by the film
+coverage times the Fresnel reflectance of water. Both reference backends
+reuse the sea-plane capture near its level and the sky elsewhere. The
+prescription models the visual footprint of runup on the dry terrain.
+The pulse represents an authored case and the reflection uses a level
+sheet approximation. The study provides laboratory evidence for a thin
+front followed by recession and the dependence of reach on the slope.
+[Deng et al. (2022), CC BY excerpt](2022-deng-bore-driven-swash-excerpt.pdf) ·
+[Publication](https://doi.org/10.3389/fmars.2022.956379)
+
 ## Mapped reef flats
 
 Use benthic classes to place bright sediment and darker cover on the bed.

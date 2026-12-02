@@ -5,6 +5,7 @@ from functools import cached_property
 
 import numpy as np
 import shapely
+from scipy.ndimage import gaussian_filter
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.vegetation.plant_sites import patch_density
@@ -64,12 +65,13 @@ def sandy_beds(rows):
 
 @dataclass(frozen=True)
 class ShoreAppearance:
-    """Linear wetness, crust and gravel weights in RGB order."""
+    """Linear wetness, crust, gravel and free film weights in RGBA order."""
 
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     wet: tuple[tuple[float, float, float], float] = MINERAL_WET
     materials: frozenset[str] = SHORE_MATERIALS
+    has_film: bool = False
 
 
 @dataclass(frozen=True)
@@ -105,10 +107,12 @@ class MineralShore:
         weight *= self.protection.weight(points, xy, distance)
         return weight.astype("f4")
 
-    def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M):
+    def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M, swash=None):
         texel_m = min(0.40, SHORE_TEXEL_M * view_reach_m / SHORE_VIEW_M)
         view = shapely.box(*(eye[:2] - view_reach_m), *(eye[:2] + view_reach_m))
         reach = self.wet_span_m[1] if self.wet_span_m else MARGIN_REACH_M
+        if swash is not None:
+            reach = max(reach, swash.profile.reach_m)
         contact = self.contact.intersection(view.buffer(reach, quad_segs=2))
         if contact.is_empty:
             return None
@@ -146,14 +150,28 @@ class MineralShore:
             else substrate_weights(source, xy, distance, seed)
         )
         pixels = np.zeros((len(y), len(x), 4), dtype=np.uint8)
+        indices = np.flatnonzero(mask)[chosen]
+        has_film = False
+        if swash is not None:
+            film = swash.coverage(source, xy, indices, mask.shape, texel_m, seed)
+            film_grid = np.zeros(mask.shape)
+            film_grid.flat[indices] = film
+            damp = gaussian_filter(film_grid, 0.38 / texel_m).ravel()[indices]
+            # Wet grains remain visible beyond the edge of the reflective sheet.
+            wet = np.maximum(weights[0], np.maximum(film, np.sqrt(damp)))
+            weights = wet, *weights[1:]
+            pixels.reshape(-1, 4)[indices, 3] = np.rint(255 * fade * film)
+            has_film = bool(pixels[..., 3].any())
+        else:
+            pixels[..., 3] = 255
         packed = np.rint(255 * fade[:, None] * np.column_stack(weights))
-        pixels.reshape(-1, 4)[np.flatnonzero(mask)[chosen], :3] = packed
-        pixels[..., 3] = 255
+        pixels.reshape(-1, 4)[indices, :3] = packed
         span = texel_m * (stop - first)
         transform = (*(first * texel_m), *(1 / span))
         if self.wet_sand is not None:
             return ShoreAppearance(
-                pixels, transform, self.wet_sand, self.sand_treads | {self.sand_material}
+                pixels, transform, self.wet_sand, self.sand_treads | {self.sand_material},
+                has_film,
             )
         return ShoreAppearance(pixels, transform)
 

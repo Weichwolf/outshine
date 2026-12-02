@@ -49,6 +49,8 @@ uniform vec3 overlayScale;
 uniform vec3 overlayTint;
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
+uniform bool hasSwashFilm;
+uniform float swashReflectionTolerance;
 uniform vec4 shoreTransform;
 uniform vec4 wetMineral;
 uniform vec4 crustMineral;
@@ -108,6 +110,7 @@ uniform vec4 reflectionClip;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
 uniform sampler2D surfaceAuxiliaryMap;
+uniform sampler2D reflectionMap;
 uniform int reflectionCount;
 uniform mat4 viewProjection;
 uniform float reflectionRange;
@@ -324,10 +327,13 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   vec2 signedError = vec2(dot(reflectionPlane0,worldPoint),dot(reflectionPlane1,worldPoint));
   vec2 error = abs(signedError);
   int layer = reflectionCount > 1 && error.y < error.x ? 1 : 0;
-  if (error[layer] > reflectionTolerance)
+  float tolerance = waterSurface ? reflectionTolerance : swashReflectionTolerance;
+  if (error[layer] > tolerance)
     return fallback;
   vec3 normal = layer == 0 ? reflectionPlane0.xyz : reflectionPlane1.xyz;
-  vec4 projection = viewProjection * vec4(point-2.*signedError[layer]*normal,1.);
+  // The shallow sheet uses the nearby sea-plane capture as a local image-space approximation.
+  vec3 receiver = waterSurface ? point - 2.*signedError[layer]*normal : point;
+  vec4 projection = viewProjection * vec4(receiver,1.);
   if (projection.w<=0.)
     return fallback;
   vec2 uv = .5 + .5*projection.xy/projection.w;
@@ -336,20 +342,20 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
               -maxReflectionShift, maxReflectionShift);
   if (any(lessThan(uv,vec2(0.))) || any(greaterThan(uv,vec2(1.))))
     return fallback;
-  vec2 extent = vec2(textureSize(surfaceAuxiliaryMap,0));
+  vec2 extent = vec2(textureSize(reflectionMap,0));
   float height = extent.y / float(reflectionCount);
   float first = float(layer) * height;
   vec2 centre = vec2(uv.x*extent.x, uv.y*height+first);
   vec2 lo = vec2(.5, first+.5);
   vec2 hi = vec2(extent.x-.5, first+height-.5);
-  float blur = max(1., 14.*surface.a);
-  vec4 scene = .4 * texture(surfaceAuxiliaryMap,clamp(centre,lo,hi)/extent);
-  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
-  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
-  scene += .15 * texture(surfaceAuxiliaryMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
+  float blur = waterSurface ? max(1., 14.*surface.a) : 1.;
+  vec4 scene = .4 * texture(reflectionMap,clamp(centre,lo,hi)/extent);
+  scene += .15 * texture(reflectionMap,clamp(centre+vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
+  scene += .15 * texture(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
+  scene += .15 * texture(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
   float weight = (1.-smoothstep(.8*reflectionRange,reflectionRange,distance)) *
-                 (1.-smoothstep(.75*reflectionTolerance,reflectionTolerance,error[layer]));
+                 (1.-smoothstep(.75*tolerance,tolerance,error[layer]));
   return weight*scene.rgb + fallback * (1.-weight*scene.a);
 }
 
@@ -577,11 +583,14 @@ void main(){
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
     }
   }
+  float swash = 0.;
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
-    vec3 weights=texture(shoreMap,uv).rgb;
+    vec4 weights=texture(shoreMap,uv);
     material=mix(material,gravelMineral,weights.b);
     material=mix(mix(material,wetMineral,weights.r),crustMineral,weights.g*mineralGrain);
+    if (hasSwashFilm)
+      swash = weights.a;
   }
   float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
   material.rgb *= mix(1.,surfaceMoisture.x,moisture);
@@ -698,6 +707,12 @@ void main(){
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;
 #endif
+  }
+  if (swash > 0.) {
+    // Use a level optical sheet, free of the sand grain normals beneath it.
+    vec3 ray = reflect(-view, vec3(0., 0., 1.));
+    float weight = swash * waterFresnel(view.z, waterIor);
+    light = mix(light, reflectedEnvironment(ray, ray, lunarVisibility, 0.), weight);
   }
   // The veil carries extinction. The mapping uses only the shared planet geometry.
   Medium air = referenceAir(0.);
