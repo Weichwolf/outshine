@@ -31,7 +31,8 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-site gb-giants-causeway-grand-causeway --vegetation-site nz-moeraki-koekohe-boulders \
   --vegetation-site na-spitzkoppe-granite-footslope \
   --vegetation-walks --vegetation-atlas build/vegetation-atlas/rock-contacts \
-  --paired --output build/vegetation-review/2226-rock-contacts
+  --paired --blender build/blender-5.3.1/blender \
+  --output build/vegetation-review/2226-rock-contacts
 ```
 
 Mono Lake pairs the South Tufa landscape with a fitted shore path and a

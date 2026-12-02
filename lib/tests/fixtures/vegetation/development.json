@@ -4911,7 +4911,11 @@
         "The capture clocks are interpreted as New Zealand local time. Photo pitch, heading and historical tide are unresolved, and no individual boulder survey is pinned.",
         "The 2021 Otago LiDAR bounds surveyed terrain and intertidal relief. The paired views use 0 m NZVD2016 as a diagnostic plane. Local mean sea level, deeper bathymetry, field water clarity and a matched submerged photo are unresolved."
       ],
-      "walk": "Moeraki-StrandWalk"
+      "walk": "Moeraki-StrandWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "LiDAR improves the bluff and intertidal profile. The concretion clusters, vegetated bluff and wet sand transition remain unresolved. The submerged GLSL view shows an angular discontinuity beyond the shallow surveyed bed."
+      }
     },
     {
       "id": "na-spitzkoppe-granite-footslope",
