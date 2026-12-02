@@ -247,6 +247,16 @@ window scores remain separate. The output measures agreement for the registered 
 Review actual cover classes and the eye-level view before accepting a
 recipe.
 
+The Jozani fixtures pin a western orientation window at the first photo's
+reported location and two overlapping eastern windows over a visible creek
+fork. `raster_window` and `bounds` denote the native GeoTIFF pixels and
+footprint. Where `raster_overview` is present, `size_px` and the SHA-256
+refer to the bounded RGB sample at that overview scale.
+`open_water_observation` links a georeferenced trace to the near reference
+digest. The registered report includes the area covered by fitted water and
+the distance to the nearest fitted water. The original photo positions
+remain useful as diagnostics with their published EXIF uncertainty.
+
 The Walls Road receipt also declares the corridor bearing and solved
 tread width. The script samples the median lightness across 71 parallel
 cross-sections. It reports the apparent width at half the peak lightness

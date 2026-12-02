@@ -29,6 +29,36 @@
       "heading_deg": 146.61537167844,
       "pitch_deg": -14,
       "vertical_fov_deg": 71.6
+    },
+    {
+      "id": "Jozani-CreekGpsAerial",
+      "latitude": -6.2754827822,
+      "longitude": 39.4208426759,
+      "utc": "2016-10-25T07:30:00Z",
+      "absolute_eye_m": 245,
+      "vertical_fov_deg": 54,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    },
+    {
+      "id": "Jozani-ObservedCreekAerialNear",
+      "latitude": -6.2807521282,
+      "longitude": 39.4289206839,
+      "utc": "2016-10-14T07:30:00Z",
+      "absolute_eye_m": 132,
+      "vertical_fov_deg": 54,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    },
+    {
+      "id": "Jozani-ObservedCreekAerialWide",
+      "latitude": -6.2807497195,
+      "longitude": 39.4289206819,
+      "utc": "2016-10-14T07:30:00Z",
+      "absolute_eye_m": 254,
+      "vertical_fov_deg": 54,
+      "heading_deg": 0,
+      "pitch_deg": -90
     }
   ],
   "comparison_views": [

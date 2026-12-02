@@ -440,6 +440,15 @@ Code, surface assets and training datasets follow separate decisions.
   [Jozani biodiversity inventory](https://coastalforests.tfcg.org/pubs/Jozani%20biodiversity%20inventory%20report%202002.pdf#page=40) ·
   [Mapped stand photograph](https://commons.wikimedia.org/wiki/File:Mangroves,_Jozani_Chwaka_Bay_National_Park,_Kusini_DC,_South_Zanzibar,_Tanzania.jpg)
 
+- **Zanzibar Mapping Initiative orthomosaics**. The Commission for Lands
+  and Revolutionary Government of Zanzibar provide georeferenced drone
+  coverage around Jozani. Use the western window to check the landscape
+  at the reported photo position. Use the eastern windows to locate
+  the visible creek fork and separate canopy from open water. Canopy
+  hides some reaches, and the photographs have coarse position estimates.
+  [Western orthomosaic metadata](https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff1b/0/5ae38a540b093000130aff1c_meta.json) ·
+  [Eastern orthomosaic metadata](https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a_meta.json)
+
 - **Loop-root mangrove morphology**. Njana et al. excavated root systems in
   Tanzania. Their figures constrain the spread and branching of exposed stilt
   roots for the *Rhizophora mucronata* recipe. Regional flora descriptions
