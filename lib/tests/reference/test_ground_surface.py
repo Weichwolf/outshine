@@ -37,6 +37,7 @@ from outshine.terrain.ground_surface import (
     carriageway_footprint,
     dirt_road_weights,
     forest_trail_edges,
+    ground_heights,
     indexed_surface_elevations,
     margin_weights,
     partition_ground,
@@ -77,7 +78,7 @@ from outshine.vegetation.woodland import woodland_surface
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
-from outshine.world.regional import REGIONAL_LAND, class_fields
+from outshine.world.regional import REGIONAL_LAND, class_fields, tile_surface
 from outshine.world.scene import SceneView
 from outshine.world.view import support_height
 from shapely.affinity import translate
@@ -1272,6 +1273,80 @@ class GroundSurfaceTest(unittest.TestCase):
             [REGIONAL_LAND[land[8, x]] for x in (1, 4, 8)],
             [field, "regional wood", field],
         )
+
+    def test_regional_rock_tracks_the_vector_edge_and_keeps_the_fitted_road(self):
+        outline = Polygon(
+            [(32, 12), (93, 29), (84, 86), (31, 65)],
+            holes=[[(58, 40), (72, 40), (72, 54), (58, 54)]],
+        )
+        data = {
+            "landcover": {
+                "extent": 100,
+                "features": [{
+                    "geometry": shapely.geometry.mapping(outline),
+                    "properties": {"class": "rock", "subclass": "bare_rock"},
+                }],
+            },
+            "transportation": {
+                "extent": 100,
+                "features": [{
+                    "geometry": shapely.geometry.mapping(LineString([(50, 0), (50, 100)])),
+                    "properties": {"class": "tertiary"},
+                }],
+            },
+        }
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 0.015 * lon - 0.007 * lat)
+        with patch("outshine.world.regional.tile_rect", return_value=np.array([[0., 50.], [100., -50.]])):
+            products, _ = tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 700, 25, data, (), (), water_plan=(),
+            )
+
+        rock = shapely.union_all([
+            shapely.union_all(shapely.polygons(vertices[triangles, :2]))
+            for name, vertices, triangles in products if name == "bare rock"
+        ])
+        domain = shapely.transform(outline, lambda xy: xy * [1, -1] + [0, 50])
+        half = ROAD_WIDTH["tertiary"] / 2
+        expected = domain.difference(box(50 - half, -50, 50 + half, 50))
+        self.assertLess(rock.symmetric_difference(expected).area, 0.0001)
+        self.assertFalse(rock.covers(Point(64, 3)))
+        crossing = np.array([[50., 0.]])
+        road = [
+            indexed_surface_elevations((vertices, triangles))(crossing)[0]
+            for name, vertices, triangles in products if name == "road"
+        ]
+        self.assertAlmostEqual(max(road), 0.75 - 50**2 / (2 * 6371000), delta=2e-7)
+
+    def test_regional_cover_interpolates_the_already_fitted_bank(self):
+        outline = Polygon([(26, 22), (76, 50), (23, 81)])
+        data = {
+            "landcover": {
+                "extent": 100,
+                "features": [{
+                    "geometry": shapely.geometry.mapping(outline),
+                    "properties": {"class": "grass"},
+                }],
+            },
+        }
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 8 + 0.025 * lon - 0.02 * lat)
+        water = WaterBody(box(60, -52, 130, 51), 0)
+        x, y = np.meshgrid(np.linspace(48.3, 59.8, 25), np.linspace(-18.4, 18.7, 39))
+        probes = np.column_stack((x.ravel(), y.ravel()))
+        elevations = []
+        for fields in ({}, data):
+            with patch("outshine.world.regional.tile_rect", return_value=np.array([[0., 50.], [100., -50.]])):
+                products, _ = tile_surface(
+                    source, {"tile": (14, 0, 0)}, dem, 700, 25, fields, (), (),
+                    water_plan=(water,),
+                )
+            elevations.append(ground_heights(
+                [(v, f) for name, v, f in products if name in ("regional soil", "grass")],
+                probes,
+            ))
+        self.assertTrue(np.isfinite(elevations).all())
+        np.testing.assert_allclose(elevations[0], elevations[1], atol=1e-8, rtol=0)
 
     def test_tagged_meadow_overrides_generic_grass_and_keeps_the_path(self):
         area = box(-8, -8, 8, 8)
