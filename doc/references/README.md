@@ -452,6 +452,18 @@ Code, surface assets and training datasets follow separate decisions.
   [Kerala Agricultural University, shoot and leaf morphology](https://data.kau.in/node/773) ·
   [World Checklist of Vascular Plants](https://doi.org/10.34885/egs6-cp24)
 
+- **Mangrove floor sediment and litter**. Chwaka Bay field samples support
+  spatial variation in organic sediment within mangrove creeks. Bay sediments
+  generally contain more carbonate away from the mangrove fringe. Use the
+  georeferenced stand photo to compare the dark floor and scattered debris
+  under the canopy. These sources guide the contrast between sheltered floor
+  and adjoining mineral ground. Local water levels and sediment water content
+  require fitting or measurement.
+  [Mohammed and Johnstone, Chwaka Bay sediment sampling](vegetation/wetlands/2002-mohammed-chwaka-mangrove-sediments.pdf)
+  ([publisher](https://doi.org/10.65085/2507-7961.2073), CC BY 4.0) ·
+  [Chwaka Bay physical and geological surveys](https://www.wiomsa.org/wp-content/uploads/2020/10/ChwakaBook-Chapter2.pdf#page=9) ·
+  [Mnazini, Jozani stand photo, 2023](https://commons.wikimedia.org/wiki/File:Mangroves,_Jozani_Chwaka_Bay_National_Park,_Kusini_DC,_South_Zanzibar,_Tanzania.jpg)
+
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
   northern Pantanal. Their sampling supports a mix of low sward, taller

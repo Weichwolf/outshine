@@ -36,6 +36,12 @@ from outshine.materials.leaf_litter import (
     bake_litter,
     woodland_relief_texels,
 )
+from outshine.materials.mangrove_floor import (
+    MANGROVE_DETAIL_SPAN_M,
+    MANGROVE_FLOOR_SURFACES,
+    MANGROVE_SEDIMENT,
+    bake_mangrove_sediment,
+)
 from outshine.materials.meadow_material import MEADOW_TILE_M, bake_meadow
 from outshine.materials.needle_litter import (
     NEEDLE_FLOOR,
@@ -196,6 +202,7 @@ DETAIL_SCALES = {
         (DETAIL_SPAN_M, MACRO_SPAN_M, SOIL_HEIGHT_SPAN_M),
     ),
     CYPRESS_LITTER: (CYPRESS_LITTER_SPAN_M, 8.2, 0.009),
+    MANGROVE_SEDIMENT: (MANGROVE_DETAIL_SPAN_M, 17.3, 0.010),
     NEEDLE_LITTER: (NEEDLE_LITTER_SPAN_M, 7.3, 0.014),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
@@ -274,7 +281,6 @@ SURFACE_RELIEF = {
     WADI_VALLEY_SAND: 0.47,
     NATIVE_TREAD: 0.37,
     EVAPORITE_TREAD: 0.33,
-    "mangrove sediment": 0.72,
     "mojave gravelly sand": 0.51,
     "mojave footpath": 0.64,
     "mojave unpaved road": 0.64,
@@ -286,6 +292,11 @@ SURFACE_RELIEF = {
     BASALT_TREAD: 0.43,
     LAVA_BLOCK: 0.62,
 }
+SURFACE_RELIEF.update({
+    mixed: SURFACE_RELIEF[base]
+    for base, mixed in MANGROVE_FLOOR_SURFACES.items()
+    if base in SURFACE_RELIEF
+})
 SIZE = 512
 
 
@@ -329,7 +340,7 @@ SURFACE_DETAIL = {
     EVAPORITE_ROAD: EVAPORITE_GROUND,
     EVAPORITE_PATH: EVAPORITE_GROUND,
     EVAPORITE_TREAD: EVAPORITE_GROUND,
-    "mangrove sediment": "soil",
+    MANGROVE_SEDIMENT: MANGROVE_SEDIMENT,
     "dry savanna soil": "sandy clay loam",
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
@@ -498,7 +509,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in (GLADE_SURFACES | CYPRESS_FLOOR_SURFACES).items()
+        for base, mixed in (GLADE_SURFACES | CYPRESS_FLOOR_SURFACES | MANGROVE_FLOOR_SURFACES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -1109,6 +1120,7 @@ def ground_detail(name):
         NEEDLE_LITTER,
         SEPTARIAN_RIND,
         FRONT_RANGE_SANDSTONE_DETAIL,
+        MANGROVE_SEDIMENT,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1423,6 +1435,10 @@ def ground_detail(name):
     elif name == CYPRESS_LITTER:
         tint, roughness, height, macro = bake_cypress_litter(
             rng, fine, grain, noise(rng, 28), noise(rng, 10)
+        )
+    elif name == MANGROVE_SEDIMENT:
+        tint, roughness, height, macro = bake_mangrove_sediment(
+            rng, fine, grain, noise(rng, 25), noise(rng, 10)
         )
     elif name == NEEDLE_LITTER:
         tint, roughness, height, macro = bake_needle_litter(

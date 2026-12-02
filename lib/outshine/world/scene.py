@@ -33,6 +33,11 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.mangrove_floor import (
+    MANGROVE_FLOOR_BLENDS,
+    MANGROVE_FLOOR_SURFACES,
+    MangroveFloor,
+)
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
@@ -301,10 +306,8 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.lomas import LomasCover
 from outshine.vegetation.mangroves import (
-    MANGROVE_GROUND,
     MANGROVE_MARGIN,
     MANGROVE_REACH_M,
-    MANGROVE_SEDIMENT,
     mangrove_batches,
     mangrove_footprint,
     mangrove_margin,
@@ -1493,6 +1496,7 @@ class SceneView:
                 *FITTED_GROUND_SURFACES,
                 *SANDSTONE_OUTCROP_SURFACES,
                 *MORAINE_BLENDS,
+                *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain",
             }
             yield from shade_continuous_ground(draws, materials)
@@ -1868,6 +1872,10 @@ class SceneView:
     @cached_property
     def cypress_litter_exposure(self):
         return cypress_floor_exposure(self.open_cover, self.canopy_seed)
+
+    @cached_property
+    def mangrove_floor(self):
+        return MangroveFloor(self.mangrove_domain, self.source, self.canopy_seed ^ 0xE5B1)
 
     @cached_property
     def volcanic_exposures(self):
@@ -2246,18 +2254,15 @@ class SceneView:
                 base = BIRCH_FLOOR
             elif name == "unpaved path":
                 base = BIRCH_PATH
-        if self.mangrove_atlas is not None and name in MANGROVE_GROUND and len(faces):
-            triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
-            centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
-            if name == "grass":
-                tidal = mangrove_margin(self.mangrove_atlas, self.source, centres) > 0
-                tidal_material = MANGROVE_MARGIN
-            else:
-                tidal = self.mangrove_evidence(centres)
-                tidal_material = MANGROVE_SEDIMENT
-            if tidal.any():
-                yield tidal_material, vertices, triangles[tidal]
-                faces = triangles[~tidal]
+        mixed = MANGROVE_FLOOR_SURFACES.get(base)
+        if self.mangrove_atlas is not None and mixed is not None and len(faces):
+            parts = self.blended_substrate(base, vertices, faces, {mixed: self.mangrove_floor})
+            faces = np.asarray(faces)[:0]
+            for material, points, triangles in parts:
+                if material == mixed:
+                    yield material, points, triangles
+                else:
+                    faces = triangles
         if (
             self.sand_area is not None
             and len(faces)
@@ -3115,6 +3120,7 @@ class SceneView:
             or name in SCREE_BLENDS
             or name in MORAINE_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
+            or name in MANGROVE_FLOOR_BLENDS
             or name in VOLCANIC_BASES
             or name in SLAB_LAVA_BASES
             or name in BASALT_BANK_BASES

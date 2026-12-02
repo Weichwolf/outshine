@@ -235,6 +235,14 @@ the primary stilt-root feet and the secondary forks to solved sediment.
 These defaults estimate stand structure from mapped cover and native
 ranges. Plot observations refine the mixture where available.
 
+Blend dark organic sediment and leaf fragments into fitted natural
+ground under mapped mangroves. Use a signed metric distance to the
+mapped margin and world-anchored variation inside it. Preserve the
+underlying material through the transition and keep fitted channel
+banks, beds and infrastructure in their own surface recipes. The
+mangrove footprint supplies a damp-floor prior. The shared water fit
+supplies inundation and shoreline contacts.
+
 Use WorldCover class 90 as evidence of herbaceous wetland where a local
 vegetation survey supplies no finer recipe. A mapped meadow can retain
 this evidence. Fitted water, roads, buildings and wooded cover reserve

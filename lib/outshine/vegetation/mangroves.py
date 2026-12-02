@@ -31,7 +31,6 @@ from outshine.vegetation.woodland_sites import spaced_sites
 BAHAMIAN_ANTILLEAN_MANGROVES = 612
 MANGROVE_PROFILE = "Mangrove"
 MANGROVE_MARGIN = "mangrove margin"
-MANGROVE_SEDIMENT = "mangrove sediment"
 MANGROVE_GROUND = (*SOIL_MATERIALS, "wetland", "scrub", "sand")
 MANGROVE_RECIPES = (mangle, germinans, apiculata, alba, marina)
 GENERIC_START = 2 * len(MANGROVE_RECIPES)
