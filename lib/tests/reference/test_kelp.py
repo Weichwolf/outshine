@@ -10,7 +10,11 @@ from outshine.vegetation.kelp import (
     kelp_contacts,
     kelp_meshes,
 )
-from outshine.vegetation.plants.macrocystis._detail import KelpDetail, detail_stipe
+from outshine.vegetation.plants.macrocystis._detail import (
+    KelpDetail,
+    detail_column_ribbons,
+    detail_stipe,
+)
 from outshine.vegetation.plants.macrocystis.pyrifera import (
     CANOPY,
     CANOPY_UNDERSIDE,
@@ -23,6 +27,36 @@ from outshine.water.water_surface import WaterBody
 
 
 class KelpTest(TestCase):
+    def test_submerged_ribbon_morphs_at_both_detail_boundaries(self):
+        vertices = np.zeros((1, 13, 3, 3))
+        vertices[:, :, :, 0] = np.linspace(0, 1, 13)[:, None]
+        vertices[:, :, :, 1] = np.linspace(-0.05, 0.05, 3)
+        vertices[:, 2::4, :, 2] = 0.04
+        vertices[:, 1::2, :, 2] = 0.02 + (
+            vertices[:, :-2:2, :, 2] + vertices[:, 2::2, :, 2]
+        ) * 0.5
+
+        def ribbon(scale):
+            detail = SimpleNamespace(pixel_scale=lambda *_: scale)
+            patches = detail_column_ribbons(vertices.copy(), detail)
+            patch, = (patch for patch in patches if len(patch))
+            return patch[0]
+
+        coarse = ribbon(4 - 1e-6)
+        medium = ribbon(20)
+        fine = ribbon(100)
+        np.testing.assert_array_equal(coarse, vertices[0, ::4])
+        np.testing.assert_array_equal(medium, vertices[0, ::2])
+        np.testing.assert_allclose(fine, vertices[0], rtol=0, atol=1e-14)
+        np.testing.assert_allclose(
+            ribbon(4 + 1e-6)[1::2], (coarse[:-1] + coarse[1:]) * 0.5,
+            rtol=0, atol=1e-10,
+        )
+        np.testing.assert_allclose(
+            ribbon(27.5 + 1e-6)[1::2], (medium[:-1] + medium[1:]) * 0.5,
+            rtol=0, atol=1e-10,
+        )
+
     def test_both_floating_blade_draws_morph_to_their_coarse_edges(self):
         def blade(detail):
             above, below = KelpMeshes(), KelpMeshes()

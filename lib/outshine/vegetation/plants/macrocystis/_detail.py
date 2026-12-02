@@ -45,18 +45,34 @@ def detail_stipe(centres, radii, time, detail):
     return result, keep
 
 
-def detail_ribbons(vertices, roots, detail, *, pixel_range=(0.16, 0.64)):
+def morph_ribbon_stations(vertices, pixels_per_m, pixel_range, *, limit=1):
     middle = vertices[:, 1::2]
     chord = (vertices[:, :-2:2] + vertices[:, 2::2]) * 0.5
     error = np.linalg.norm(middle - chord, axis=-1).max(axis=(1, 2))
-    lower = roots - (0.82, 0.82, 0.25)
-    upper = roots + (0.82, 0.82, 0.06)
-    weight = detail_weight(error * detail.pixel_scale(lower, upper), pixel_range)
-    fine = weight > 0
-    middle[fine] = chord[fine] + weight[fine, None, None, None] * (
-        middle[fine] - chord[fine]
+    weight = np.minimum(detail_weight(error * pixels_per_m, pixel_range), limit)
+    middle[:] = chord + weight[:, None, None, None] * (middle - chord)
+    return weight
+
+
+def detail_ribbons(vertices, roots, detail, *, pixel_range=(0.16, 0.64)):
+    scale = detail.pixel_scale(
+        roots - (0.82, 0.82, 0.25), roots + (0.82, 0.82, 0.06)
     )
+    fine = morph_ribbon_stations(vertices, scale, pixel_range) > 0
     return vertices[fine], vertices[~fine, ::2]
+
+
+def detail_column_ribbons(vertices, detail):
+    scale = detail.pixel_scale(vertices.min(axis=(1, 2)), vertices.max(axis=(1, 2)))
+    medium = vertices[:, ::2]
+    medium_weight = morph_ribbon_stations(medium, scale, (0.16, 0.64))
+    # Fine stations follow the morphed medium chords even as both levels fade.
+    fine_weight = morph_ribbon_stations(
+        vertices, scale, (0.55, 1.4), limit=medium_weight
+    )
+    fine = fine_weight > 0
+    coarse = medium_weight == 0
+    return vertices[fine], medium[~fine & ~coarse], medium[coarse, ::2]
 
 
 def detail_floats(centres, size, detail):
