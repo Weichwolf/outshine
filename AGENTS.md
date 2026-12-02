@@ -97,8 +97,9 @@ movement and distant appearance.
   through the normal entry point. I run relevant tests and lint. Python,
   Blender, builds and lint run with `nice -n 10`. I measure without competing load.
 - I keep documentation and code concise. Builds and images go under `build/`.
-  Logs and temporary experiments go in the system temporary directory. I keep
-  about 30% of the SSD free.
+  Logs and temporary experiments go in the system temporary directory. I
+  regularly remove my temporary files and logs from finished runs after
+  recording the results. I keep about 30% of the SSD free.
 - I file papers by topic under `doc/references/` and link to the primary source.
   The [reference index](doc/references/README.md) records relevance, use and
   limits. I record experiments and measurements in their GitHub issues.

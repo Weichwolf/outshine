@@ -16,6 +16,8 @@ TREE_COVER = 10
 LOW_COVER_CODES = (20, 30)
 OPENING_CORNER_M = 1.5
 MAX_EDGE_EXTENSION_M = 60.0
+STANDALONE_HALO = 3
+STANDALONE_TREE_CELLS = 34
 WOODED_WETLAND_SUBCLASSES = frozenset((None, "wetland", "swamp"))
 
 
@@ -44,7 +46,21 @@ def atlas_woodland(atlas, source, reach, *, observed=False, boreal=False):
     return atlas_cover_regions(atlas, source, reach, field, select)
 
 
-def atlas_cover_regions(atlas, source, reach, field, select):
+def standalone_woodland(atlas, source, reach):
+    """Find tree cover strong enough to support a stand without mapped woodland."""
+    def dense_tree_cells(latitude, longitude):
+        cover, _ = atlas.land_cells(latitude, longitude)
+        trees = cover == TREE_COVER
+        width = 2 * STANDALONE_HALO + 1
+        neighbours = convolve(trees.astype(np.uint8), np.ones((width, width)), mode="constant")
+        return coherent_cover(trees) & (neighbours >= STANDALONE_TREE_CELLS)
+
+    return atlas_cover_regions(
+        atlas, source, reach, "worldcover", dense_tree_cells, halo=STANDALONE_HALO,
+    )
+
+
+def atlas_cover_regions(atlas, source, reach, field, select, *, halo=1):
     origin = np.array([source.lon, source.lat])
     radius = np.minimum(reach / source.metres, [180, 180])
     west, south = origin - radius
@@ -62,19 +78,19 @@ def atlas_cover_regions(atlas, source, reach, field, select):
             lower, upper = np.maximum(first, start), np.minimum(last, stop)
             rectangles.extend(
                 cover_cell_rectangles(
-                    source, origin, lower, upper, select,
+                    source, origin, lower, upper, select, halo=halo,
                 )
             )
     return shapely.union_all(rectangles)
 
 
-def cover_cell_rectangles(source, origin, lower, upper, select):
+def cover_cell_rectangles(source, origin, lower, upper, select, *, halo=1):
     """Merge runs with a sampling halo so tile borders use the same neighbours."""
-    x = (np.arange(lower[0] - 1, upper[0] + 1) + 0.5) / CELLS_PER_DEGREE
-    y = (np.arange(lower[1] - 1, upper[1] + 1) + 0.5) / CELLS_PER_DEGREE
+    x = (np.arange(lower[0] - halo, upper[0] + halo) + 0.5) / CELLS_PER_DEGREE
+    y = (np.arange(lower[1] - halo, upper[1] + halo) + 0.5) / CELLS_PER_DEGREE
     latitude = np.clip(y, -90, 90)[:, None]
     longitude = ((x + 180) % 360 - 180)[None, :]
-    inner = select(latitude, longitude)[1:-1, 1:-1]
+    inner = select(latitude, longitude)[halo:-halo, halo:-halo]
     row, edge = np.nonzero(np.diff(inner, axis=1, prepend=False, append=False))
     x = ((lower[0] + edge) / CELLS_PER_DEGREE - origin[0]) * source.metres[0]
     y0 = ((lower[1] + row[::2]) / CELLS_PER_DEGREE - origin[1]) * source.metres[1]
@@ -123,10 +139,11 @@ def mapped_woodland_openings(atlas, source, reach, features, *, protected=()):
 
 
 def unmapped_woodland(
-    woodland, features, protected=(), *, observed=None, boreal=None, coastal=None, floodplain=None,
+    woodland, features, protected=(), *,
+    observed=None, boreal=None, coastal=None, floodplain=None, standalone=None,
 ):
     """Extend mapped stands and fill gaps supported by independent cover evidence."""
-    independent = shapely.union_all([observed, boreal, coastal, floodplain])
+    independent = shapely.union_all([observed, boreal, coastal, floodplain, standalone])
     candidates = woodland if independent.is_empty else woodland.union(independent)
     if candidates.is_empty:
         return candidates

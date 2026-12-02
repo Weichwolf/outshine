@@ -14,6 +14,7 @@ from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
     mapped_woodland_openings,
+    standalone_woodland,
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_sites import (
@@ -123,16 +124,21 @@ class WoodlandSitesTest(unittest.TestCase):
             land_cells=land_cells, evidence_windows=evidence_windows
         )
         source = SimpleNamespace(lon=0, lat=0, metres=metres)
-        first = atlas_woodland(atlas, source, 80)
-        self.assertTrue(first.contains(shapely.Point(-15, 5)))
-        self.assertFalse(first.covers(shapely.Point(15, 15)))
-        self.assertFalse(first.covers(shapely.Point(75, 5)))
         shifted = SimpleNamespace(lon=17.5 / metres[0], lat=0, metres=metres)
-        second = translate(atlas_woodland(atlas, shifted, 42), xoff=17.5)
         common = shapely.box(-20, -35, 50, 35)
-        self.assertLess(
-            first.symmetric_difference(second).intersection(common).area, 1e-8
-        )
+        for query in (atlas_woodland, standalone_woodland):
+            with self.subTest(query=query.__name__):
+                first = query(atlas, source, 80)
+                self.assertTrue(first.contains(shapely.Point(-15, 5)))
+                self.assertFalse(first.covers(shapely.Point(15, 15)))
+                self.assertFalse(first.covers(shapely.Point(75, 5)))
+                second = translate(query(atlas, shifted, 42), xoff=17.5)
+                self.assertLess(
+                    first.symmetric_difference(second).intersection(common).area, 1e-8
+                )
+        fringe = shapely.Point(-45, 5)
+        self.assertTrue(atlas_woodland(atlas, source, 80).covers(fringe))
+        self.assertFalse(standalone_woodland(atlas, source, 80).covers(fringe))
 
     def test_atlas_woodland_respects_mapped_cover_water_and_full_road_width(self):
         grass, rock, settlement, water, building = [
@@ -150,13 +156,19 @@ class WoodlandSitesTest(unittest.TestCase):
                 {"class": "trunk"},
             ),
         ]
-        prior = unmapped_woodland(shapely.box(-30, -30, 30, 30), features, (water,))
-        source = SimpleNamespace(features=features)
-        stems = habitat(source, woodland_prior=prior)
-        self.assertTrue(stems.contains(shapely.Point(0, -7)))
-        self.assertFalse(stems.covers(shapely.Point(0, -3.9)))
-        for reserved in (grass, rock, settlement, water, building):
-            self.assertEqual(stems.intersection(reserved).area, 0)
+        cover = shapely.box(-30, -30, 30, 30)
+        for has_mapped_wood in (True, False):
+            with self.subTest(has_mapped_wood=has_mapped_wood):
+                vectors = features if has_mapped_wood else features[1:]
+                prior = unmapped_woodland(
+                    cover, vectors, (water,), standalone=None if has_mapped_wood else cover,
+                )
+                source = SimpleNamespace(features=vectors)
+                stems = habitat(source, woodland_prior=prior)
+                self.assertTrue(stems.contains(shapely.Point(0, -7)))
+                self.assertFalse(stems.covers(shapely.Point(0, -3.9)))
+                for reserved in (grass, rock, settlement, water, building):
+                    self.assertEqual(stems.intersection(reserved).area, 0)
 
     def test_tree_cells_without_nearby_mapped_woodland_do_not_create_a_stand(self):
         candidates = shapely.box(-30, -30, 30, 30)

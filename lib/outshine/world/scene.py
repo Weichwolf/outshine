@@ -384,6 +384,7 @@ from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
     mapped_woodland_openings,
+    standalone_woodland,
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_roots import TRAIL_ROOT_REACH_M, exposed_trail_roots
@@ -742,6 +743,9 @@ class SceneView:
                 coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
             if coastal_openings is not None and not coastal_openings.is_empty:
                 openings = openings.union(coastal_openings.difference(protected))
+            independent_cover = standalone_woodland(
+                atlas, self.source, self.stand_reach,
+            ).difference(openings)
             boreal = atlas_woodland(atlas, self.source, self.stand_reach, boreal=True)
             if not boreal.is_empty:
                 typed = shapely.union_all([
@@ -755,7 +759,9 @@ class SceneView:
                 self.boreal_conifers = partial(
                     boreal_conifers, atlas, self.source, self.boreal_woodland,
                 )
-            if not (woodland.is_empty and observed_woodland.is_empty and boreal.is_empty):
+            if not all(area.is_empty for area in (
+                woodland, observed_woodland, independent_cover, boreal,
+            )):
                 reserves = [body.footprint for body in self.water_plan]
                 if self.sand_footprint is not None:
                     reserves.append(self.sand_footprint)
@@ -765,7 +771,7 @@ class SceneView:
                     reserves.append(self.serra_outcrop)
                 self.woodland_prior = unmapped_woodland(
                     woodland, self.stand_sources.features, reserves,
-                    observed=observed_woodland, boreal=boreal,
+                    observed=observed_woodland, boreal=boreal, standalone=independent_cover,
                     coastal=woodland.intersection(
                         self.mangrove_domain.buffer(MANGROVE_REACH_M)
                     ),

@@ -6212,6 +6212,7 @@
       ],
       "habitat_references": [
         "https://www.unesco.org/en/mab/jozani-chwaka-bay",
+        "https://doi.org/10.5281/zenodo.12756047",
         "https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32"
       ],
       "checks": [
@@ -6219,12 +6220,12 @@
         "Compare the clear central water corridor, canopy spacing and reflected cover with the dated photograph."
       ],
       "evidence_gaps": [
-        "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated.",
+        "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated. The GPS point lies outside the mapped 2020 Global Mangrove Watch extent, which has nearby patches. The camera-to-channel fit requires independent evidence.",
         "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show open ground at the GPS camera. Satellite tree cover reaches the site, and the placement pass leaves this woodland unseeded. The photographed tidal channel and its mangrove roots remain open."
+        "finding": "Both renderers now show rooted broadleaf woodland, shade and understory at the GPS camera. The generic stand follows satellite tree cover. The dated photograph shows a low intertidal canopy and prop roots along a narrow reflective channel. Those habitat and water contacts remain open."
       }
     },
     {

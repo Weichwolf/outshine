@@ -165,7 +165,9 @@ Code, surface assets and training datasets follow separate decisions.
   SoilGrids liefert grobe Hinweise auf das mineralische Substrat und organischen
   Kohlenstoff. Der ESA-Kachelindex kennzeichnet Gebiete ohne WorldCover-Evidenz,
   darunter Lord Howe Island. Zusammenhängende Baumdeckungszellen der Klasse 10
-  ergänzen lückenhaft kartierte Waldränder. Zusammenhängende Gras- und
+  ergänzen lückenhaft kartierte Waldränder und liefern einen Fallback für
+  fehlende Waldflächen, wenn auch die weitere Nachbarschaft Baumdeckung zeigt.
+  Die Klasse umfasst auch Plantagen. Zusammenhängende Gras- und
   Strauchzellen der Klassen 20 und 30 erhalten Offenflächen innerhalb
   grob kartierter, untypisierter Wälder. Artenmischung, Stammdichte und
   Bodenoberfläche brauchen zusätzliche Ortsbelege.
@@ -421,6 +423,16 @@ Code, surface assets and training datasets follow separate decisions.
   [NParks, Rhizophora apiculata](https://www.nparks.gov.sg/florafaunaweb/flora/3/2/3265) ·
   [NParks, Avicennia alba](https://www.nparks.gov.sg/florafaunaweb/flora/3/2/3263) ·
   [World Flora Online, Avicennia marina](https://www.worldfloraonline.org/taxon/wfo-0000303022)
+
+- **Western Indian Ocean mangrove extent**. Global Mangrove Watch provides a
+  10 m map for checking tidal forest footprints where WorldCover's tree class
+  is ambiguous. The Zanzibar field survey locates a separate mangrove
+  station at Jozani. Use mapped patches and dated field evidence together
+  to check the photo station and its surroundings. The extent raster leaves
+  species, individual roots, channels below its resolution and the tide
+  stage open.
+  [Global Mangrove Watch, 2020 extent](https://doi.org/10.5281/zenodo.12756047) ·
+  [Zanzibar field survey, p. 32](https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32)
 
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
