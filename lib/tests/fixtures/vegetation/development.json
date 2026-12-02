@@ -226,6 +226,8 @@
         "SqueakyBeach-Intertidal",
         "SqueakyBeach-IntertidalAbove",
         "SqueakyBeach-IntertidalBelow",
+        "SqueakyBeach-ShoalGrazingAbove",
+        "SqueakyBeach-ShoalGrazingBelow",
         "SqueakyBeach-Swash"
       ],
       "reference_photos": [
@@ -277,6 +279,7 @@
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Check that short wind ripples fade into the shallow reflective margin in both renderers",
+        "Inspect the reflected bed and the edge of Snell's window from the grazing station",
         "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
       ],
       "evidence_gaps": [

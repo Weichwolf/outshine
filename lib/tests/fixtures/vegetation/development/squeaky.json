@@ -189,6 +189,30 @@
       "water_eye_offset_m": -0.1,
       "heading_deg": 67,
       "pitch_deg": -14
+    },
+    {
+      "id": "SqueakyBeach-ShoalGrazingAbove",
+      "latitude": -39.023972,
+      "longitude": 146.304472,
+      "utc": "2015-10-27T06:48:12Z",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [-12.5, -60.5],
+      "water_eye_offset_m": 0.16,
+      "heading_deg": 151.8,
+      "pitch_deg": 12,
+      "vertical_fov_deg": 66
+    },
+    {
+      "id": "SqueakyBeach-ShoalGrazingBelow",
+      "latitude": -39.023972,
+      "longitude": 146.304472,
+      "utc": "2015-10-27T06:48:12Z",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [-12.5, -60.5],
+      "water_eye_offset_m": -0.075,
+      "heading_deg": 151.8,
+      "pitch_deg": 12,
+      "vertical_fov_deg": 66
     }
   ]
 }

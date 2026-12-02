@@ -103,6 +103,10 @@ def main():
         choices=weather_sites,
         help="render the pinned weather comparisons for a corpus site",
     )
+    parser.add_argument(
+        "--view", action="append",
+        help="render only named views from the selected sites or holdouts (repeatable)",
+    )
     rendering = parser.add_mutually_exclusive_group()
     rendering.add_argument("--backend", choices=("blender", "glsl"), default="blender")
     rendering.add_argument(
@@ -148,6 +152,8 @@ def main():
     if args.paired and (args.linear or args.export_sky or args.display_linear):
         parser.error("--paired includes scene-linear, sky and display output")
     vegetation = args.vegetation_site or args.vegetation_holdout
+    if args.view and not (vegetation or args.weather_site):
+        parser.error("--view requires a vegetation site, holdout or weather site")
     if args.vegetation_walks and not vegetation:
         parser.error(
             "--vegetation-walks requires --vegetation-site or --vegetation-holdout"
@@ -183,6 +189,12 @@ def main():
             )
     else:
         views = [(view, config) for view in selected_views(config, args.place)]
+    if args.view:
+        requested = set(args.view)
+        views = [(view, cfg) for view, cfg in views if view["id"] in requested]
+        missing = requested.difference(view["id"] for view, _ in views)
+        if missing:
+            parser.error(f"unknown view for the selected sites: {', '.join(sorted(missing))}")
     if args.weather_receipt:
         from .fixtures.weather.era5 import load_era5_series
 

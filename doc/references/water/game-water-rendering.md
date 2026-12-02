@@ -84,9 +84,15 @@ texel onto dry sand for texture filtering against the wet boundary. Both
 renderers scale the resolved slope by the retained amplitude on either
 side of the water surface. Unresolved variance scales by its square. The
 thresholds are appearance parameters. The annual shoreline and intertidal
-survey constrain the depth
-input. Wave breaking, bottom friction and offshore swell depend on local
-conditions. [SWAN shallow-water physics](https://swanmodel.sourceforge.io/settings/settings.htm)
+survey constrain the depth input. Wave breaking, bottom friction and
+offshore swell depend on local conditions. [SWAN shallow-water physics](https://swanmodel.sourceforge.io/settings/settings.htm)
+
+For acceptance, pair grazing views at one horizontal station on both sides
+of the waterline. Include the rim of Snell's window in the submerged view.
+At a water-to-air boundary the critical angle from the local normal is
+`asin(1 / 1.333)`, about 48.6°. The reflected bed and the window rim reveal
+small slope changes. A translated camera at fixed time checks that the
+wave field stays tied to the shore. [Preisendorfer, Hydrologic Optics, pp. 34–35](1976-preisendorfer-water-surface-excerpt.pdf)
 
 ## Mapped reef flats
 
