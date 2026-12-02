@@ -6032,7 +6032,7 @@
         "Check the dry ground, rock margins and foothill cover at the path edge."
       ],
       "evidence_gaps": [
-        "Both stations use the photographs' EXIF coordinates, true bearings and UTC. Camera pitch, eye height, framing and cloud geometry are inferred.",
+        "Both stations use the photographs' EXIF coordinates, true bearings, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Camera pitch, eye height, lens distortion and cloud geometry are inferred.",
         "The pinned 1 m bare-earth survey constrains the fins inside the native window. Overhangs and finer fractures require additional geometry. Visible lithologic contacts and species mixtures remain unresolved."
       ],
       "visual_review": {

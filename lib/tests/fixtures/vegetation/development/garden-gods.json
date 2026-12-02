@@ -3,7 +3,7 @@
   "utc": "2017-08-20T22:16:56Z",
   "weather": "overcast",
   "eye_height_m": 1.7,
-  "vertical_fov_deg": 51,
+  "vertical_fov_deg": 75.91,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "garden-gods-sources.json",
   "places": [
