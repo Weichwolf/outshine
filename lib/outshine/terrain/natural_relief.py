@@ -37,6 +37,8 @@ class TerrainRelief:
     height_error_m: float | None = None
     retain_coarse: bool = False
     coarse_error_m: float | None = None
+    coarse_levels: int = 1
+    lod_residual_m: float | None = None
 
 
 BEACH_RELIEF = TerrainRelief(42.0, 0.92, (0.012,), 0.15, 0.038, 1.6)
@@ -44,7 +46,10 @@ FOREST_RELIEF = TerrainRelief(
     46.0, 2.44, (), 0.19, 0.055, 1.2, adaptive_levels=4, height_error_m=0.006,
     retain_coarse=True, coarse_error_m=0.028,
 )
-DRY_RELIEF = TerrainRelief(44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4)
+DRY_RELIEF = TerrainRelief(
+    44.0, 2.44, (), 0.27, 0.105, 1.05, 0.58, adaptive_levels=4,
+    retain_coarse=True, coarse_error_m=0.022, coarse_levels=3, lod_residual_m=0.016,
+)
 
 
 def relief_contacts(local, centre, reach, materials, maximum_rise, *, exclusion=None, ground=None):
@@ -85,8 +90,8 @@ def relief_contacts(local, centre, reach, materials, maximum_rise, *, exclusion=
     return planting_surface(surfaces, centre, reserved, reach=reach), exclusion
 
 
-def dry_relief_prior(atlas, source, centre):
-    _, regions, anchor, pitch = land_cell_window(atlas, source, centre, DRY_RELIEF.reach_m)
+def dry_relief_prior(atlas, source, centre, *, reach_m=DRY_RELIEF.reach_m):
+    _, regions, anchor, pitch = land_cell_window(atlas, source, centre, reach_m)
     found = np.unique(regions)
     biomes = atlas.manifest["ecoregions"]
     desert = []
@@ -229,6 +234,8 @@ def natural_surface_reliefs(
         retain_coarse=recipe.retain_coarse,
         coarse_contacts=coarse_contacts,
         coarse_error_m=recipe.coarse_error_m,
+        coarse_levels=recipe.coarse_levels,
+        lod_residual_m=recipe.lod_residual_m,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)

@@ -190,7 +190,14 @@ boundary and normalize by the available weight. A sample entering a gap
 reaches zero smoothly while the remaining supported side supplies the
 grade. This keeps the runoff pattern continuous at the fitted shoulder.
 
-Start dry relief with a 2.44 m geographic lattice. Compare the displacement
+Keep a coarse dry relief surface across the loaded terrain support. Classify
+contact faces before assigning heights. Bisect long faces that straddle a
+reservation on their fitted plane, then displace eligible child faces.
+Test unreserved edge midpoints and face centres against the same height
+field. Use up to three passes with a 22 mm error threshold. These cuts
+and the regional atlas weights follow the world support.
+
+Start the finer dry relief with a 2.44 m geographic lattice. Compare the displacement
 at the edge midpoints, cell centre and four quadrant centres with the
 linear surface from the cell corners. Evaluate both diagonal orientations
 for interior probes. The quadrant centres detect narrow hollows between
@@ -200,10 +207,11 @@ largest residual `e` as
 pixels, `d` is the horizontal distance to the cell's enclosing disk and
 `h` is the camera height above the ground. Split the cell in both axes
 when this estimate exceeds 0.75 px. Reuse height probes on the finest
-lattice and limit subdivision to four halvings. Node the cuts against
-the fitted surfaces and their material boundaries. The radial estimate is
-independent of heading. Measure the resulting error in the camera frustum
-and in moving views.
+lattice and limit subdivision to four halvings. Node the cuts against the
+fitted terrain and its material boundaries. Bound the fine correction to
+16 mm from the coarse surface and fade it toward the edge of the view-dependent
+window. The radial estimate is independent of heading. Measure the resulting
+error in the camera frustum and in moving views.
 
 Build one contact footprint, fitted-height sampler and cut lattice for
 the adjoining dry-ground material meshes on the same support. Beach

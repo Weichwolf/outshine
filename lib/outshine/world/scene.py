@@ -1112,11 +1112,13 @@ class SceneView:
         ))
 
     def refine_dry_terrain(self, atlas, centre, altitude_m, beach):
-        if atlas is None or (prior := dry_relief_prior(atlas, self.source, centre)) is None:
+        support_centre = np.zeros(2)
+        if atlas is None or (prior := dry_relief_prior(
+            atlas, self.source, support_centre, reach_m=LOCAL_RADIUS_M,
+        )) is None:
             return
         materials = ("ground", "sand", "scrub", "grass", "meadow")
-        reach = DRY_RELIEF.reach_m + 2
-        ground = planting_surface(self.local, centre, materials, reach=reach)
+        ground = planting_surface(self.local, support_centre, materials, reach=LOCAL_RADIUS_M)
         if ground is None:
             return
         exclusions = [self.local.support.shore.protection.footprint]
@@ -1129,7 +1131,8 @@ class SceneView:
         if self.serra_outcrop is not None:
             exclusions.append(self.serra_outcrop)
         reserve, exclusion = relief_contacts(
-            self.local, centre, reach, materials, DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
+            self.local, support_centre, LOCAL_RADIUS_M, materials,
+            DRY_RELIEF.broad_m + DRY_RELIEF.narrow_m,
             exclusion=shapely.union_all(exclusions), ground=ground,
         )
         substrates = {name: self.local[name] for name in materials if name in self.local}
