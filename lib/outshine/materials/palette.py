@@ -45,6 +45,7 @@ from outshine.terrain.land_cover import (
     MAQUIS_FLOORS,
     MAQUIS_SURFACES,
     PARCEL_SURFACES,
+    WEATHERED_CLAY_ROCK,
 )
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import (
@@ -338,6 +339,7 @@ SURFACES = {
     },
 }
 SURFACES["regional soil"] = SURFACES["ground"]
+SURFACES[WEATHERED_CLAY_ROCK] = SURFACES["ground"]
 for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     SURFACES.update(
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}

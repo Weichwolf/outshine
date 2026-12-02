@@ -135,6 +135,7 @@ from outshine.rendering.woody_visibility import (
     visible_woody_placements,
 )
 from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.land_cover import WEATHERED_CLAY_ROCK
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
@@ -1023,7 +1024,7 @@ def upload(
     if smooth:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update(calc_edges=name in BEACH_SAND_SURFACES)
-    if smooth and name in SANDSTONE_BLENDS and len(faces):
+    if smooth and (name in SANDSTONE_BLENDS or name == WEATHERED_CLAY_ROCK) and len(faces):
         if not array_mesh:
             coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
         triangles = terrain_triangles(topology) if topology.shape[1] == 4 else topology

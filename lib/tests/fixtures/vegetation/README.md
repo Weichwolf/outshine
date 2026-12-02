@@ -24,6 +24,14 @@ unassigned botanical cells in the mapped Fynbos ecoregion. Keep flowering
 patches on solved open soil and preserve the clear width of used routes.
 [SANBI vegetation map](https://metadata.sanbi.org/srv/api/records/c6aa4ee1-8f13-49d1-980d-2b74cad4b77b)
 
+The El Cuzco `clay_badlands` window intersects the pinned OSM bare-rock
+footprint. The window selects the red-clay sector described in the regional
+survey. Runoff follows the coarse elevation field and supplies inferred
+local incision. The fitted trail, foundations and wet contacts retain
+their solved elevations. For a colour-matched shape control, set
+`natural_terrain_relief` to false in the copied capture configuration.
+[CAM geomorphology survey](https://www.cam.gov.co/media/filer_public/e4/1d/e41d5fd0-fb8b-4218-adbc-bf04bcc738f2/pma_drmi_la_tatacoa_final_31ene2025.pdf#page=34)
+
 The Gjende and Parnka Point water pairs each share a horizontal position
 and aim at one modeled bed patch. The diagnostic targets lie about 7.0 m
 and 0.81 m below the fitted surfaces respectively. The Norwegian Water

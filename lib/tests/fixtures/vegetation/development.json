@@ -5572,7 +5572,9 @@
       ],
       "habitat_references": [
         "https://www.cam.gov.co/media/filer_public/f8/fa/f8fa3418-e944-49c6-8101-cf277f0c543b/pma_drmi_tatacoa.pdf#page=28",
-        "https://huila.travel/public/inventario/40"
+        "https://huila.travel/public/inventario/40",
+        "https://www.cam.gov.co/media/filer_public/e4/1d/e41d5fd0-fb8b-4218-adbc-bf04bcc738f2/pma_drmi_la_tatacoa_final_31ene2025.pdf#page=34",
+        "https://doi.org/10.3389/feart.2022.808718"
       ],
       "checks": [
         "Compare narrow clay gullies, bare slopes and the shrub cover in their pockets.",
@@ -5585,7 +5587,7 @@
       "walk": "Tatacoa-CuscoWalk",
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show a shallow, mostly brown basin and broad pale bands. The narrow incisions, exposed red clay faces and sparse plants in drainage pockets remain unresolved."
+        "finding": "At the lookout both renderers show recessed red-clay channels and smaller side cuts. The colour-matched control retains the broad basin. The modeled ribs remain rounded and less closely spaced than in the dated photo. The pale background, sharp trail finish and vegetation in drainage pockets remain unresolved."
       }
     }
   ]

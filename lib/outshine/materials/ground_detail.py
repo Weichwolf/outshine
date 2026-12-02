@@ -66,6 +66,7 @@ from outshine.terrain.land_cover import (
     MAQUIS_FLOOR,
     MAQUIS_FLOORS,
     MAQUIS_SURFACES,
+    WEATHERED_CLAY_ROCK,
 )
 from outshine.terrain.lava_blocks import LAVA_BLOCK
 from outshine.terrain.limestone_glade import GLADE_SURFACES, LIMESTONE_GLADES
@@ -302,6 +303,7 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    WEATHERED_CLAY_ROCK: "soil",
     "regional soil": "soil",
     CHANNEL_BANK: "soil",
     "sand": SAND_DETAIL,

@@ -605,6 +605,14 @@ against the height function and retain the fitted route and water geometry
 as controls. Use `natural_terrain_relief=false` in the Python capture
 configuration for a matched comparison with the earlier surface path.
 
+For documented clay badlands, route contributing area on the coarse
+elevation plus bounded geographic variation. Infer channel depth and width
+from contributing area inside the mapped exposed substrate. Apply the
+incision to the fitted ground with a smooth contact setback. Derive
+reflectance from the same field. Retain the contact geometry for both
+rendering and attachment. The inferred channels express a landform prior.
+Use local surveys to constrain individual cuts where available.
+
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
 stones and other features that affect silhouette, contact or cast shadows

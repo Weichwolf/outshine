@@ -6,6 +6,12 @@
   "vertical_fov_deg": 50,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "tatacoa-sources.json",
+  "clay_badlands": [
+    {
+      "bounds_wgs84": [-75.1727, 3.2309, -75.16965, 3.23355],
+      "source": "https://www.cam.gov.co/media/filer_public/e4/1d/e41d5fd0-fb8b-4218-adbc-bf04bcc738f2/pma_drmi_la_tatacoa_final_31ene2025.pdf#page=34"
+    }
+  ],
   "places": [
     {
       "id": "Tatacoa-CuscoTrail",
