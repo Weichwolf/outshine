@@ -63,7 +63,9 @@ def kelp_contacts(source, body, bed, exclusion, eye, seed, survey):
         )
 
 
-def kelp_meshes(source, body, bed, exclusion, eye, seed, survey, *, detail=None):
+def kelp_meshes(
+    source, body, bed, exclusion, eye, seed, survey, *, detail=None, canopy_detail=None
+):
     above, below = KelpMeshes(), KelpMeshes()
     growth = survey.recipe["kelp"].get("growth")
     boundary = None
@@ -114,16 +116,18 @@ def kelp_meshes(source, body, bed, exclusion, eye, seed, survey, *, detail=None)
             if index >= mature:
                 continue
             if boundary is None:
-                draw_canopy(above, below, tip, azimuth, level, rng)
+                draw_canopy(above, below, tip, azimuth, level, rng, canopy_detail)
                 continue
             fraction = 1 if index == 0 else rng.uniform(0.10, 0.88)
             span = clearance - np.linalg.norm(tip[:2] - root) - CANOPY_BLADE_REACH_M
             length = min(longest_length * fraction, span)
             direction = heading + rng.uniform(-0.92, 0.92)
             if length >= 0.25:
-                draw_surface_frond(above, below, tip, level, direction, length, rng)
+                draw_surface_frond(
+                    above, below, tip, level, direction, length, rng, canopy_detail
+                )
             else:
-                draw_canopy(above, below, tip, direction, level, rng)
+                draw_canopy(above, below, tip, direction, level, rng, canopy_detail)
     if water_column is not None:
         water_column.emit(below, detail)
     return above.assemble(), below.assemble()

@@ -335,6 +335,10 @@ class AquaticView:
                     self.eye[:2],
                     self.canopy_seed,
                     survey,
+                    # Both sides share a distance measured from the waterline.
+                    canopy_detail=KelpDetail(
+                        np.r_[self.eye[:2], body.level], self.focal, 0.0
+                    ),
                     detail=KelpDetail(
                         self.eye,
                         self.focal,
