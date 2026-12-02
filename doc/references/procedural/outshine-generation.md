@@ -180,7 +180,8 @@ roles. Add metre-scale sediment hummocks and align shallow runoff hollows
 with the local fall line. Fade the displacement into steep faces and
 fitted route, water and foundation contacts. The shoulder fade width
 varies with a world-anchored field. Existing erosion scarps, dry pans and
-specialized coastal relief retain their own geometry. Dated views of the
+specialized coastal relief retain their own geometry. Reserve the observed
+wet sand apron where a coastal sediment profile defines it. Dated views of the
 Wadi Rum tracks and the Saikhan approach constrain the shape and scale of
 the shoulders qualitatively. [Wadi Rum field photograph](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) · [Saikhan field photograph](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
 

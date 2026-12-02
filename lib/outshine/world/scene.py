@@ -1080,7 +1080,7 @@ class SceneView:
             self.canopy_seed, reserve=reserve,
         )
 
-    def beach_relief_area(self):
+    def beach_relief_area(self, reach_m=24):
         if self.sand_area is None or (self.sand and self.sand.erosion):
             return None
         shore = self.local.support.shore
@@ -1091,7 +1091,7 @@ class SceneView:
                 if body.water_class == "ocean"
             ]
         )
-        return self.sand_area.intersection(coastal.buffer(24, quad_segs=2))
+        return self.sand_area.intersection(coastal.buffer(reach_m, quad_segs=2))
 
     def refine_beach_terrain(self, centre, altitude_m, habitat):
         reach = BEACH_RELIEF.reach_m
@@ -1123,7 +1123,9 @@ class SceneView:
             return
         exclusions = [self.local.support.shore.protection.footprint]
         if beach is not None:
-            exclusions.append(beach)
+            # A surveyed wet apron can extend beyond the beach relief band.
+            wet_span = self.sand.wet_span_m if self.sand is not None else None
+            exclusions.append(self.beach_relief_area(wet_span[1]) if wet_span else beach)
         if self.dry_pan is not None:
             exclusions.append(self.dry_pan.footprint)
         if self.sand and self.sand.erosion:
