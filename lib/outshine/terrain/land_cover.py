@@ -49,6 +49,7 @@ COVER_ORDER = (
 )
 COVER_PRIORITY = {name: i for i, name in enumerate(COVER_ORDER)}
 WEATHERED_CLAY_ROCK = "weathered clay rock"
+CLAY_FOOTPATH = "compacted clay footpath"
 MAQUIS_COVER = "maquis crown cover"
 MAQUIS_SURFACES = {
     name: f"{name} with maquis" for name in ("regional soil", "regional wood", "scrub")

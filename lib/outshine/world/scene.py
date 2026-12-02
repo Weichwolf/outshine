@@ -77,6 +77,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.land_cover import (
+    CLAY_FOOTPATH,
     MAQUIS_FLOORS,
     MAQUIS_SURFACES,
     WEATHERED_CLAY_ROCK,
@@ -693,6 +694,9 @@ class SceneView:
         if self.woodland_openings is not None:
             shapely.prepare(self.woodland_openings)
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
+        self.clay_badland = ClayBadland.from_scene(
+            self.source, config.get("clay_badlands", ()), self.canopy_seed, LOCAL_RADIUS_M,
+        )
         self.local = assemble(
             self.source,
             250,
@@ -706,7 +710,7 @@ class SceneView:
                 or self.evaporite_atlas is not None
                 or volcanic_trails
             ),
-            blend_open_trails=not any(
+            blend_open_trails=self.clay_badland is not None or not any(
                 (
                     self.soil_surfaces,
                     self.sand_footprint is not None and self.sand.transition_m,
@@ -754,9 +758,6 @@ class SceneView:
             if not lava.is_empty:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
-        self.clay_badland = ClayBadland.from_scene(
-            self.source, config.get("clay_badlands", ()), self.canopy_seed, LOCAL_RADIUS_M,
-        )
         altitude_m = None
         if config.get("natural_terrain_relief", True):
             support_z = (
@@ -1363,6 +1364,10 @@ class SceneView:
             draws = self.local_material(name, verts, faces)
             if name == "unpaved path" and self.rocky_trails:
                 draws = self.rocky_trail_surfaces(draws)
+            if name == "unpaved path" and self.clay_badland is not None:
+                shoulder = (self.local.support.trail_shoulders or {}).get(OPEN_SOIL_FOOTPATH)
+                if shoulder is not None and OPEN_SOIL_FOOTPATH in self.trail_blends:
+                    draws = self.clay_badland.trail_draws(draws, verts, shoulder.native)
             if gravel is not None and name in ("ground", "unpaved road"):
                 tyres = self.gravel_tyres if name == "unpaved road" else None
                 draws = self.gravel_road_surfaces(draws, gravel, tyres)
@@ -2851,6 +2856,8 @@ class SceneView:
             return wear
         if name in TRAIL_BLEND_TARGETS or name in DUNE_TRAIL_SURFACES:
             return self.trail_blends[name]
+        if name == CLAY_FOOTPATH:
+            return self.trail_blends[OPEN_SOIL_FOOTPATH]
         if (
             name in SAND_PARENT_BLENDS
             or name in MINERAL_ROAD_BLENDS

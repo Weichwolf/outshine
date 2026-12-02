@@ -10,8 +10,9 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.terrain.exposure import TerrainExposure
-from outshine.terrain.land_cover import WEATHERED_CLAY_ROCK
+from outshine.terrain.land_cover import CLAY_FOOTPATH, WEATHERED_CLAY_ROCK
 from outshine.terrain.natural_relief import TARGET_ERROR_PIXELS, relief_contacts
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
@@ -141,9 +142,26 @@ class ClayBadland:
         span = pitch * np.array(points.shape[1::-1])
         appearance = LandscapeCover(
             pixels.reshape(*points.shape[:2], 4), (*corners, *(1 / span)),
-            frozenset((*MATERIALS, "regional soil", WEATHERED_CLAY_ROCK)),
+            frozenset((*MATERIALS, "regional soil", WEATHERED_CLAY_ROCK, CLAY_FOOTPATH)),
         )
         return cls(habitat, incision, appearance)
+
+    def trail_draws(self, draws, path_vertices, native):
+        """Give fitted native treads the surrounding clay's reflectance."""
+        # Include the outer row that can pick up the field during texture filtering.
+        domain = native.intersection(self.habitat.buffer(self.incision.pitch.max()))
+        for name, vertices, faces in draws:
+            if not len(faces):
+                continue
+            if vertices is path_vertices and name in ("unpaved path", OPEN_SOIL_FOOTPATH):
+                faces = np.asarray(faces, dtype=int)
+                centres = np.asarray(vertices)[faces, :2].mean(axis=1)
+                clay = shapely.intersects_xy(domain, *centres.T)
+                if clay.any():
+                    yield CLAY_FOOTPATH, vertices, faces[clay]
+                    faces = faces[~clay]
+            if len(faces):
+                yield name, vertices, faces
 
     def refine(self, source, local, reach, *, projection_origin, focal, altitude_m):
         centre = np.zeros(2)

@@ -615,6 +615,11 @@ field. Retain the contact geometry for both rendering and attachment. The
 inferred channels express a landform prior.
 Use local surveys to constrain individual cuts where available.
 
+Use the same clay reflectance field on native unpaved footpaths in the exposed
+substrate. Keep compacted grain on the tread and blend to loose ground with
+the fitted shoulder weights. Retain mapped paving and observed imported
+finishes as their own surfaces.
+
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
 stones and other features that affect silhouette, contact or cast shadows
