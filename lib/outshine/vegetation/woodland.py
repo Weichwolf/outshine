@@ -213,9 +213,7 @@ def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_
     features = source.features if features is None else features
     woods, excluded = [], []
     if woodland_prior is not None and not woodland_prior.is_empty:
-        woods.append(
-            woodland_clearance(woodland_prior, features) if stems else woodland_prior
-        )
+        woods.append(woodland_prior)
     for layer, geom, props in features:
         if layer == "landcover" and props.get("class") == "wood":
             woods.append(shapely.make_valid(geom))
@@ -234,7 +232,8 @@ def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_
         return None
     if woodland_openings is not None:
         excluded.append(woodland_openings)
-    return shapely.union_all(woods).difference(shapely.union_all(excluded))
+    domain = shapely.union_all(woods).difference(shapely.union_all(excluded))
+    return woodland_clearance(domain, features) if stems else domain
 
 
 def avenue_plan(form):

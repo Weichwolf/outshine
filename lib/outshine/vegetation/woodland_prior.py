@@ -193,7 +193,7 @@ def boreal_conifers(atlas, source, footprint, xy, rank):
 
 
 def woodland_clearance(woodland, features, margin=0.6):
-    """Reserve the full carriageway and a root margin in new woodland."""
+    """Reserve the full at-grade route and a root margin in woodland."""
     shapely.prepare(woodland)
     routes = [
         route_area(geometry, width).buffer(margin, quad_segs=2)

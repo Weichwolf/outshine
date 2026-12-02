@@ -255,6 +255,11 @@ resolved openings across local and regional canopy, recruitment, exposed
 ground and low vegetation so the same place keeps its habitat as camera
 distance changes. Place fallback grasses and low shrubs on solved soil
 and keep their full footprints clear of routes, structures and water.
+For both mapped and inferred woodland, exclude stem anchors from the
+full at-grade road and path footprints plus a 0.6 m root-collar margin.
+Use the route width resolver shared with the terrain. Keep the woodland
+floor up to the tread and apply the same stem rule to local trees and
+regional crowns.
 
 For mapped native wet cliffs on Hawaiʻi, use the Carbon Assessment
 land cover unit classified as native wet shrubland. Apply the same
