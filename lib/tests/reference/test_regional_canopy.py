@@ -53,6 +53,33 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_western_hemlock_lower_limbs_and_sprays_sweep_down(self):
+        def pitch(axis, stations):
+            tangent = axis.sample(stations)[1] @ axis.frame[2]
+            return np.rad2deg(np.arcsin(tangent))
+
+        for form in (0, 1):
+            with self.subTest(form=form):
+                wood = heterophylla.plan(form).wood
+                limbs = wood.children(())
+                third = len(limbs) // 3
+                lower, upper = limbs[:third], limbs[-third:]
+
+                collar, outer = np.array([
+                    pitch(wood.axis(path), [0, 0.65]) for path in lower
+                ]).T
+                self.assertGreater(np.ptp(collar), 20)
+                self.assertTrue(np.all(outer < collar - 15))
+                self.assertLess(np.median(outer), -15)
+                self.assertGreater(
+                    np.median([pitch(wood.axis(path), 0.25) for path in upper]), 0
+                )
+                spray_tips = [
+                    pitch(wood.axis(twig), 1)
+                    for limb in lower for twig in wood.children(limb)
+                ]
+                self.assertLess(np.median(spray_tips), -25)
+
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
         plant = heterophylla.plan(0)
         for distance, step in ((2, 1), (8, 4), (20, 16), (65, 32)):

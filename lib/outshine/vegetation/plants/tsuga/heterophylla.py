@@ -104,6 +104,9 @@ def foliage_mesh(plant, step):
 
 @cache
 def plan(form):
+    seed = 56584 + 953 * form
+    limb_count = (34, 48)[form]
+    lengths = np.random.default_rng(seed).uniform(0.58, 1.0, limb_count)
     stem = AxisLevel(
         1,
         HEIGHTS_M[form],
@@ -113,23 +116,27 @@ def plan(form):
         bend_variation=0.055,
     )
     limbs = AxisLevel(
-        (34, 48)[form],
-        (1.81, 3.0)[form],
-        (0.026, 0.066)[form],
-        0.0038,
+        limb_count,
+        (2.12, 3.48)[form],
+        (0.017, 0.049)[form],
+        (0.0015, 0.0026)[form],
         first=(0.20, 0.47)[form],
         last=0.99,
-        tip_scale=0.14,
+        tip_scale=0.24,
+        length_scales=tuple(lengths.tolist()),
         radius_parent_ratio=0.44,
         attachment_jitter=0.45,
         azimuth_variation=0.69,
-        angle=(1.63, 1.75)[form],
-        angle_tip=1.19,
-        angle_variation=0.23,
-        bend=(0.42, 0.62)[form],
-        bend_variation=0.18,
+        angle=(1.75, 1.83)[form],
+        angle_tip=1.05,
+        angle_variation=0.33,
+        # The lower limbs sweep down, with a gentler bend continuing into the tip.
+        bend=(-0.82, -0.93)[form],
+        bend_variation=0.25,
+        tip_bend=(-0.19, -0.22)[form],
     )
     needle = Needle(length=0.018, radius=0.00056, aspect=0.58)
     return conifer_plan(
-        56584 + 953 * form, stem, limbs, needle, spacing=0.0034, spread=0.48
+        seed, stem, limbs, needle, spacing=0.0034, spread=0.48,
+        twig_bend=-0.43,
     )
