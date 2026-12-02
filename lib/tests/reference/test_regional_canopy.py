@@ -93,9 +93,14 @@ class RegionalCanopyTest(unittest.TestCase):
             for axis in lower
         ]
         self.assertLess(np.median(inner_pitches), -23)
+        middle_pitches = [
+            np.rad2deg(np.arcsin(axis.sample(0.65)[1] @ axis.frame[2]))
+            for axis in middle
+        ]
+        self.assertLess(np.median(middle_pitches), -28)
         for limb in middle:
             sprays = [wood.axis(path) for path in wood.children(limb.path)]
-            self.assertLess(sprays[0].parent_parameter, 0.20)
+            self.assertLess(sprays[0].parent_parameter, 0.13)
             self.assertGreater(sprays[len(sprays) // 2].length, sprays[0].length)
 
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
@@ -185,6 +190,8 @@ class RegionalCanopyTest(unittest.TestCase):
                 self.assertTrue(np.all(inner < collar - 4))
                 self.assertTrue(np.all(tip > inner + 15))
                 self.assertGreater(np.median(tip), 0)
+                if form == 1:
+                    self.assertLess(np.median(inner), -30)
 
     def test_western_redcedar_varies_limb_reach_within_a_crown(self):
         for form in (0, 1):

@@ -15,7 +15,7 @@ SPECIES = "western redcedar"
 HEIGHTS_M = (8.7, 34.0)
 DBH_M = 0.90
 SPRAY_WIDTH_M = 0.23
-CROWN_SPRAY_FILL = 0.71
+CROWN_SPRAY_FILL = 0.74
 CROWN_SPRAY_SECTORS = 3
 
 MATERIALS = {
@@ -59,12 +59,13 @@ def plan(form):
         radius_parent_ratio=0.38,
         attachment_jitter=0.46,
         azimuth_variation=0.81,
-        angle=(1.86, 2.02)[form],
+        angle=(1.86, 2.15)[form],
         angle_tip=0.94,
         angle_variation=0.37,
-        bend=(-0.93, -1.17)[form],
+        # Mature limbs dip farther before their finer ends turn back up.
+        bend=(-0.93, -1.75)[form],
         bend_variation=0.26,
-        tip_bend=(1.65, 1.80)[form],
+        tip_bend=(1.65, 2.56)[form],
     )
     leaf = Needle(length=0.003, radius=0.00031, aspect=0.37)
     return conifer_plan(
