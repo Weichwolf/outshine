@@ -6221,7 +6221,11 @@
       "evidence_gaps": [
         "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated.",
         "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show open ground at the GPS camera. Satellite tree cover reaches the site, and the placement pass leaves this woodland unseeded. The photographed tidal channel and its mangrove roots remain open."
+      }
     },
     {
       "id": "tw-gaomei-tidal-sedge-flat",
@@ -6262,7 +6266,11 @@
       "evidence_gaps": [
         "The local time uses Taiwan standard time. The low solar direction in the photo guides the inferred bearing.",
         "The image does not map individual sedge stands. Historical tide level and the exact placement of the marsh edge are unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers place sunset over the estuary and show reflective reaches. Exposed channels and dark sediment divide the foreground. The photograph shows a broader continuous shallow reflection, and the local sedge bed remains unresolved."
+      }
     },
     {
       "id": "de-bastei-sandstone-pine-ledge",
@@ -6303,7 +6311,11 @@
       "evidence_gaps": [
         "The in-camera GPS and the named rock gate constrain the viewpoint. Bearing and pitch are estimated.",
         "Sub-metre ledges, deck contacts and the species of individual crowns require separate surveys."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show continuous wooded slopes and foreground trees at the photographed position. The narrow sandstone towers and masonry arches are missing from the near silhouette. Cliff relief, masonry contact and framing remain open."
+      }
     },
     {
       "id": "ca-hopewell-fundy-tidal-stacks",
@@ -6359,7 +6371,11 @@
         "The reference geotag falls in the visitor area. The diagnostic is placed at the mapped headland near the flowerpot stacks and looks south along the same shore. The photo was taken at a lower station on exposed tidal ground.",
         "The photographic clock has no recorded offset. The dated replay interprets it as Atlantic daylight time and falls before sunrise. The companion daylight view keeps the terrain, camera and water sources for morphology inspection.",
         "The photographs show exposed intertidal ground. The Canadian Hydrographic Service prediction pins the Hopewell Cape stage in chart datum. The baseline uses the mapped water contact while local datum transfer and bed relief remain unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The dated scene is nearly black at the assumed pre-sunrise UTC in both renderers. The daylight control reveals the steep vegetated shore and wet fringe. Separate flowerpot stacks, the exposed tidal bed and the photographed tide stage remain open."
+      }
     },
     {
       "id": "nz-punakaiki-dolomite-point",
@@ -6401,7 +6417,11 @@
       "evidence_gaps": [
         "The geotag resolves over water on the coarse model. The diagnostic uses a mapped footway 40 m north of the geotag and faces south along the coast. Camera pitch and the cropped field of view are inferred.",
         "The terrain coverage gives a shoreline baseline. Sub-metre channels, swash stage and the period of blowhole activity remain unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show the elevated southward coast from the mapped footway. The rocky foreground resolves as a broad smooth headland. Limestone ledges, blowhole channels and wave-washed coastal details remain open."
+      }
     },
     {
       "id": "cl-punihuil-maritime-scrub",
@@ -6442,7 +6462,11 @@
       "evidence_gaps": [
         "EXIF supplies the camera position and offset time. The photograph is a wide crop, so composition and focal matching remain approximate.",
         "CONAF vegetation evidence applies to the headland and nearby islands. Exact rooting zones and the underwater bed remain unresolved."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show the bay and its distant land masses. The photographic foreground has dense strap-leaved plants and varied shrub cover. The replay still has bare soil at the camera and an unresolved sand-to-surf transition."
+      }
     }
   ]
 }
