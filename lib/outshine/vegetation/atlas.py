@@ -20,6 +20,8 @@ CELLS_PER_DEGREE = 12_000
 TILES_PER_DEGREE = CELLS_PER_DEGREE // TILE_CELLS
 SOIL_LAYERS = ("sand", "silt", "clay", "cfvo", "soc")
 NO_SOIL = -32768
+MANGROVE_COVER = 95
+MANGROVE_EXTENT_SOURCE = "global_mangrove_watch"
 COVER_CLASSES = {
     10: "wood",
     20: "scrub",
@@ -30,7 +32,7 @@ COVER_CLASSES = {
     70: "ice",
     80: "water",
     90: "wetland",
-    95: "mangrove",
+    MANGROVE_COVER: "mangrove",
     100: "moss and lichen",
 }
 MAPPED_CLASSES = frozenset(COVER_CLASSES.values()) | {
@@ -401,6 +403,8 @@ class VegetationAtlas:
             dtypes = dtypes | {"observation": OBSERVATION_DTYPE}
         if record.get("geology"):
             dtypes = dtypes | {"geology": GEOLOGY_DTYPE}
+        if record.get("mangrove_extent"):
+            dtypes = dtypes | {"mangrove_extent": np.dtype("u1")}
         with np.load(io.BytesIO(data), allow_pickle=False) as archive:
             layers = {layer: archive[layer] for layer in dtypes}
         if any(
@@ -418,11 +422,20 @@ class VegetationAtlas:
             raise ValueError(f"unknown observed vegetation in atlas tile {name}")
         if "geology" in layers and layers["geology"].max() >= len(self.geology):
             raise ValueError(f"unknown geology in atlas tile {name}")
+        if "mangrove_extent" in layers and layers["mangrove_extent"].max() > 1:
+            raise ValueError(f"invalid mangrove extent in vegetation atlas tile {name}")
         return layers
 
     def land_cells(self, latitude, longitude):
         """Read cover codes and ecoregion IDs for broadcast geographic positions."""
         return self._cells(latitude, longitude, {"cover": "u1", "ecoregion": "<u2"})
+
+    def mangrove_cells(self, latitude, longitude):
+        """Join positive mangrove extent evidence with the WorldCover fallback."""
+        cover, regions, extent = self._cells(
+            latitude, longitude, {"cover": "u1", "ecoregion": "<u2", "mangrove_extent": "u1"},
+        )
+        return (cover == MANGROVE_COVER) | (extent == 1), regions
 
     def native_mask(self, latitude, longitude, taxon, *, regional_fallback=None):
         """Use an explicit ecoregion crosswalk only where botanical coverage is missing."""
@@ -584,6 +597,10 @@ class VegetationAtlas:
         source = "worldcover" if cover else None
         if mapped_cover is not None:
             cover, source = mapped_cover, "mapped"
+        elif (
+            layers is not None and "mangrove_extent" in layers and layers["mangrove_extent"][cell]
+        ):
+            cover, source = "mangrove", MANGROVE_EXTENT_SOURCE
         elif (
             observation is not None
             and observation.cover == "wood"

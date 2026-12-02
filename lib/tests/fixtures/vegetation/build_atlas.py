@@ -53,6 +53,7 @@ from outshine.vegetation.atlantic_bog import (
 )
 from outshine.vegetation.atlas import (
     CELLS_PER_DEGREE,
+    MANGROVE_EXTENT_SOURCE,
     NO_SOIL,
     SOIL_LAYERS,
     TILE_CELLS,
@@ -89,6 +90,9 @@ from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
 from .catalog import load_holdout_captures, load_sites, site_views
+from .mangrove_extent import ARCHIVE_NAME as MANGROVE_ARCHIVE
+from .mangrove_extent import SOURCE as MANGROVE_SOURCE
+from .mangrove_extent import mangrove_window
 from .sentinel_vereda import jalapao_observations, jalapao_sand_cover
 
 RESOLVE = {
@@ -2409,6 +2413,7 @@ def build_tile(
     vrt_layers=SOIL_LAYERS,
     worldcover_index=None,
     botanical_boundary=(),
+    mangrove_archive=None,
 ):
     name = tile_name(key)
     bounds = tile_bounds(key)
@@ -2427,6 +2432,8 @@ def build_tile(
         "botanical": polygon_layer(botanical_polygons, bounds),
     }
     flags = {}
+    if mangrove_archive is not None and (extent_data := mangrove_window(bounds, *mangrove_archive)):
+        layers["mangrove_extent"], flags["mangrove_extent"] = extent_data
     if botanical_boundary and fill_botanical_land(
         layers["botanical"], cover, botanical_boundary, bounds
     ):
@@ -2505,7 +2512,7 @@ def development_keys():
     )
 
 
-def build_atlas(cache, output, keys, *, fetch, pinned=None):
+def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watch=False):
     cache.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     archive = pinned_source(cache, "Ecoregions2017.zip", RESOLVE, fetch)
@@ -2720,6 +2727,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
             write_bytes(output / f"{profile}-{digest}.wkb", payload)
             records.append({"profile": profile, "bounds": geometry.bounds, "sha256": digest})
     worldcover_index = worldcover_coverage(cache, keys, fetch)
+    mangrove_archive = None
+    if global_mangrove_watch:
+        archive = pinned_source(cache, MANGROVE_ARCHIVE, MANGROVE_SOURCE, fetch)
+        with ZipFile(archive) as packed:
+            mangrove_archive = archive, frozenset(packed.namelist())
     with ThreadPoolExecutor(max_workers=6) as pool:
         tiles = dict(
             pool.map(
@@ -2736,6 +2748,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
                     pinned_vrt_layers(pinned, key),
                     worldcover_index,
                     botanical_boundary=bc_boundary.get(key, ()),
+                    mangrove_archive=mangrove_archive,
                 ),
                 keys,
             )
@@ -2777,6 +2790,8 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         "ecoregions": ecoregions,
         "tiles": tiles,
     }
+    if global_mangrove_watch:
+        manifest["sources"][MANGROVE_EXTENT_SOURCE] = MANGROVE_SOURCE
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
     if moraines := nz_tasman_till(cache, output, keys, fetch):
@@ -2838,11 +2853,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
 def source_pins(manifest):
     pins = {}
     for name, tile in manifest["tiles"].items():
-        digest = hashlib.sha256(
-            json.dumps(
-                {"worldcover": tile["worldcover"], "soil": tile["soil"]}, sort_keys=True
-            ).encode()
-        ).hexdigest()
+        evidence = {"worldcover": tile["worldcover"], "soil": tile["soil"]}
+        if "mangrove_extent" in tile:
+            evidence["mangrove_extent"] = tile["mangrove_extent"]
+        digest = hashlib.sha256(json.dumps(evidence, sort_keys=True).encode()).hexdigest()
         vrt_layers = sorted(
             layer
             for layer, row in tile["soil"].items()
@@ -2869,6 +2883,10 @@ def main():
     parser.add_argument("--output", type=Path)
     parser.add_argument("--fetch", action="store_true")
     parser.add_argument("--check-pins", type=Path)
+    parser.add_argument(
+        "--global-mangrove-watch", action="store_true",
+        help="add release-pinned Global Mangrove Watch 2020 extent",
+    )
     selection = parser.add_mutually_exclusive_group()
     selection.add_argument(
         "--at", type=float, nargs=2, action="append", metavar=("LAT", "LON")
@@ -2904,7 +2922,10 @@ def main():
         keys = pilot_keys()
         default_output = "pilot"
     output = args.output or ROOT / "build/vegetation-atlas" / default_output
-    manifest = build_atlas(args.cache, output, keys, fetch=args.fetch, pinned=pinned)
+    manifest = build_atlas(
+        args.cache, output, keys, fetch=args.fetch, pinned=pinned,
+        global_mangrove_watch=args.global_mangrove_watch,
+    )
     print(f"Built {len(manifest['tiles'])} atlas tiles")
 
 

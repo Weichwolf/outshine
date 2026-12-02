@@ -428,11 +428,17 @@ Code, surface assets and training datasets follow separate decisions.
   10 m map for checking tidal forest footprints where WorldCover's tree class
   is ambiguous. The Zanzibar field survey locates a separate mangrove
   station at Jozani. Use mapped patches and dated field evidence together
-  to check the photo station and its surroundings. The extent raster leaves
-  species, individual roots, channels below its resolution and the tide
-  stage open.
+  to check the photo station and its surroundings. The atlas samples the
+  positive 2020 v4.0.19 extent into a separate layer for mangrove placement
+  and keeps the WorldCover fallback. The extent raster leaves species,
+  individual roots, channel depth and tide stage open. The biodiversity
+  inventory gives regional candidates for the stilt-rooted and aerating-root
+  forms. The dated photo in the mapped stand constrains stem spacing and
+  prop-root overlap.
   [Global Mangrove Watch, 2020 extent](https://doi.org/10.5281/zenodo.12756047) ·
-  [Zanzibar field survey, p. 32](https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32)
+  [Zanzibar field survey, p. 32](https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32) ·
+  [Jozani biodiversity inventory](https://coastalforests.tfcg.org/pubs/Jozani%20biodiversity%20inventory%20report%202002.pdf#page=40) ·
+  [Mapped stand photograph](https://commons.wikimedia.org/wiki/File:Mangroves,_Jozani_Chwaka_Bay_National_Park,_Kusini_DC,_South_Zanzibar,_Tanzania.jpg)
 
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
