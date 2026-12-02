@@ -14,6 +14,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.pseudotsuga import menziesii
+from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
@@ -112,17 +113,31 @@ class RegionalCanopyTest(unittest.TestCase):
                 pitches = []
                 for path in limbs:
                     axis = wood.axis(path)
-                    _, tangents, _, _ = axis.sample([0, 1 / 3, 1])
+                    _, tangents, _, _ = axis.sample([0, 0.15, 1 / 3, 1])
                     pitches.append(np.rad2deg(np.arcsin(tangents @ axis.frame[2])))
                 pitches = np.asarray(pitches)
                 lower, upper = pitches[: 2 * size], pitches[-2 * size :]
                 self.assertGreater(np.ptp(lower[:, 0]), 15)
-                # The slope must be visible in the thicker inner wood.
-                self.assertLess(np.median(lower[:, 1]), -8)
-                self.assertTrue(np.all(lower[:, 1] < lower[:, 0] - 8))
-                self.assertTrue(np.all(lower[:, -1] > lower[:, 1] + 20))
+                # Keep the thick inner wood sloping even on the flattest low limb.
+                self.assertLess(lower[:, 1].max(), -10)
+                self.assertTrue(np.all(lower[:, 2] < lower[:, 0] - 8))
+                self.assertTrue(np.all(lower[:, -1] > lower[:, 2] + 20))
                 self.assertGreater(np.ptp(lower[:, -1]), 20)
                 self.assertGreater(np.median(upper[:, -1]), 0)
+
+    def test_western_redcedar_lower_limbs_droop_then_turn_up(self):
+        for form in (0, 1):
+            with self.subTest(form=form):
+                wood = plicata.plan(form).wood
+                pitches = []
+                for path in wood.children(())[:8]:
+                    axis = wood.axis(path)
+                    _, tangents, _, _ = axis.sample([0, 0.4, 1])
+                    pitches.append(np.rad2deg(np.arcsin(tangents @ axis.frame[2])))
+                collar, inner, tip = np.asarray(pitches).T
+                self.assertTrue(np.all(inner < collar - 4))
+                self.assertTrue(np.all(tip > inner + 15))
+                self.assertGreater(np.median(tip), 0)
 
     def test_douglas_fir_bowed_wood_and_side_shoots_share_the_replayed_axis(self):
         plant = menziesii.plan(0)
