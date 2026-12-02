@@ -127,6 +127,26 @@
       "vertical_datum": "NZVD2016"
     }
   },
+  "canopy_surface_raster": {
+    "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/otago/coastal-catchments_2021/dsm_1m/2193/CC18_10000_0503.tiff",
+    "sha256": "76abbd1b5159f6d8f5a2677fa9147aa428aa1d63679b8f10db51f87d36cdeed4",
+    "crs": 2193,
+    "window": [8, 4711, 252, 241],
+    "transform": [1.0, 0.0, 1429608.0, 0.0, -1.0, 4976489.0],
+    "vertical_datum": "NZVD2016",
+    "height_band_m": [0.9, 13.0],
+    "minimum_return_m": 0.65,
+    "growth_form": "scrub",
+    "habitat_lon_lat": [
+      [170.82496064, -45.34435273],
+      [170.82598107, -45.34437217],
+      [170.82616793, -45.3448258],
+      [170.82638825, -45.34540609],
+      [170.82658443, -45.34594991],
+      [170.82680028, -45.34664713],
+      [170.82487414, -45.34661045]
+    ]
+  },
   "sandy_beds": [
     {
       "water_class": "ocean",

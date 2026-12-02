@@ -2046,6 +2046,16 @@ class SceneView:
         return ground
 
     @cached_property
+    def surveyed_woodland(self):
+        survey = self.canopy_survey
+        if survey is None:
+            return None
+        domain = survey.planting_domain(self.source, self.woodland_floor)
+        if survey.habitat is not None:
+            domain = domain.difference(self.default_cover_exclusion)
+        return domain
+
+    @cached_property
     def stand_sources(self):
         return stand_sources(
             self.source, self.transport, self.stand_reach, self.dry_pan
@@ -2161,10 +2171,10 @@ class SceneView:
         excluded = self.woodland_exclusion(xy, regional=regional)
         if self.shoreline_strand is not None:
             excluded |= shapely.intersects_xy(self.shoreline_strand.replaced_woodland, *xy.T)
-        if self.canopy_survey is not None and self.woodland_floor is not None:
+        if self.surveyed_woodland is not None:
             confidence, _ = self.canopy_survey.sample(self.source, xy)
             excluded |= (confidence >= 0.43) & shapely.contains_xy(
-                self.woodland_floor, *xy.T
+                self.surveyed_woodland, *xy.T
             )
         return excluded
 
@@ -2802,7 +2812,7 @@ class SceneView:
             yield from surveyed_regrowth(
                 self.canopy_survey,
                 self.source,
-                self.woodland_floor,
+                self.surveyed_woodland,
                 self.open_cover,
                 self.local,
                 self.eye[:2],

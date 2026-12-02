@@ -41,8 +41,22 @@ class CanopySurvey:
         self.valid = ground.valid & surface.valid
         self.mask = self.valid.astype("f4")
         self.height = np.where(self.valid, surface.values - ground.values, 0)
-        low, high = LOW_CANOPY_M
-        young = self.valid & (self.height >= low) & (self.height < high)
+        low, high = surface_recipe.get("height_band_m", LOW_CANOPY_M)
+        self.minimum_return = surface_recipe.get("minimum_return_m")
+        self.maximum_return = high + 0.7
+        growth_form = surface_recipe.get("growth_form", "woodland")
+        if growth_form not in ("woodland", "scrub"):
+            raise ValueError("unknown canopy survey growth form")
+        self.scrub = growth_form == "scrub"
+        footprint = surface_recipe.get("habitat_lon_lat")
+        self.habitat = shapely.Polygon(footprint) if footprint is not None else None
+        if not np.isfinite((low, high)).all() or not 0 < low < high:
+            raise ValueError("canopy height band requires two increasing positive bounds")
+        if self.minimum_return is not None and not 0 <= self.minimum_return <= low:
+            raise ValueError("minimum canopy return must be within the lower height bound")
+        if self.habitat is not None and (self.habitat.is_empty or not self.habitat.is_valid):
+            raise ValueError("canopy habitat requires a valid polygon")
+        supported = self.valid & (self.height >= low) & (self.height < high)
         affine = ground.affine
         rows, columns = ground.shape
         unproject = Transformer.from_crs(ground.crs, 4326, always_xy=True)
@@ -52,14 +66,20 @@ class CanopySurvey:
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
         sigma = 3.2 / pitch
-        self.cover = gaussian_filter(young.astype("f4"), sigma, mode="constant")
-        weighted_height = gaussian_filter(self.height * young, sigma, mode="constant")
+        self.cover = gaussian_filter(supported.astype("f4"), sigma, mode="constant")
+        weighted_height = gaussian_filter(self.height * supported, sigma, mode="constant")
         self.mean_height = np.divide(
             weighted_height,
             self.cover,
             out=np.zeros_like(self.cover),
             where=self.cover > 0,
         )
+
+    def planting_domain(self, source, woodland):
+        if self.habitat is None:
+            return woodland
+        origin = np.array((source.lon, source.lat))
+        return shapely.transform(self.habitat, lambda xy: (xy - origin) * source.metres)
 
     def sample(self, source, xy):
         lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
@@ -72,41 +92,43 @@ class CanopySurvey:
         cover = self.ground.interpolate(self.cover, pixels)
         measured = self.ground.interpolate(self.height, pixels)
         valid = self.ground.interpolate(self.mask, pixels) > 0.98
-        confidence[inside] = np.where(valid & (measured < 9.4), cover, 0)
+        if self.minimum_return is not None:
+            valid &= measured >= self.minimum_return
+        confidence[inside] = np.where(valid & (measured < self.maximum_return), cover, 0)
         height[inside] = self.ground.interpolate(self.mean_height, pixels)
         return confidence, height
 
 
 @cache
-def regrowth_prototype(form, step):
+def regrowth_prototype(form, step, *, scrub=False):
     stem = AxisLevel(
         branches=1,
-        length=3.9 + 0.32 * form,
+        length=(1.90 + 0.27 * form) if scrub else (3.9 + 0.32 * form),
         base_radius=0.063,
         tip_radius=0.006,
         bend=0.23 + 0.063 * form,
     )
     limbs = AxisLevel(
-        branches=10 + form % 2,
-        length=2.17 + 0.16 * (form % 3),
+        branches=(13 + form % 3) if scrub else (10 + form % 2),
+        length=(1.75 if scrub else 2.17) + 0.16 * (form % 3),
         base_radius=0.033,
         tip_radius=0.0037,
         radius_parent_ratio=0.72,
-        first=(0.45, 0.36, 0.51, 0.43)[form],
+        first=(0.12, 0.19, 0.23, 0.16)[form] if scrub else (0.45, 0.36, 0.51, 0.43)[form],
         last=0.98,
         tip_scale=0.61,
         length_shape="rounded",
-        angle=1.11,
-        angle_tip=0.61,
+        angle=(1.24 + 0.07 * form) if scrub else 1.11,
+        angle_tip=0.88 if scrub else 0.61,
         angle_variation=0.20,
         azimuth_variation=0.59,
         attachment_jitter=0.38,
         bend=0.32,
-        upward_bias=0.21,
+        upward_bias=0.10 if scrub else 0.21,
     )
     shoots = AxisLevel(
-        branches=8,
-        length=0.76 + 0.085 * ((form + 1) % 3),
+        branches=10 if scrub else 8,
+        length=(0.55 if scrub else 0.76) + 0.085 * ((form + 1) % 3),
         base_radius=0.007,
         tip_radius=0.0008,
         radius_parent_ratio=0.63,
@@ -121,7 +143,7 @@ def regrowth_prototype(form, step):
         attachment_jitter=0.39,
     )
     tips = AxisLevel(
-        branches=6,
+        branches=8 if scrub else 6,
         length=0.34,
         base_radius=0.0028,
         tip_radius=0.00038,
@@ -133,12 +155,18 @@ def regrowth_prototype(form, step):
         azimuth_variation=0.59,
         bend=0.17,
         upward_bias=0.21,
-        leaf_internode=0.029,
+        leaf_internode=0.0125 if scrub else 0.029,
         leaf_sky_alignment=0.64,
     )
+    leaf_sizes = (
+        ((0.054, 0.026), (0.070, 0.038), (0.048, 0.023), (0.063, 0.032))
+        if scrub
+        else ((0.109, 0.065), (0.135, 0.083), (0.102, 0.056), (0.121, 0.074))
+    )
+    length, width = leaf_sizes[form]
     blade = Blade(
-        length=(0.109, 0.135, 0.102, 0.121)[form],
-        width=(0.065, 0.083, 0.056, 0.074)[form],
+        length=length,
+        width=width,
         widest=0.43,
         fold=0.21,
         bend=0.065,
@@ -147,9 +175,10 @@ def regrowth_prototype(form, step):
     )
     plan = PlantPlan(8423 + 71 * form, (stem, limbs, shoots, tips), (blade,))
     products = geometry(plan, step, has_stem=True, species="regrowth")
+    foliage = "shrub leaves" if scrub and form % 2 else "woodland low leaves"
     meshes = {
         "shrub wood": tuple(map(np.asarray, products["regrowth bark"])),
-        "woodland low leaves": tuple(map(np.asarray, products["foliage"])),
+        foliage: tuple(map(np.asarray, products["foliage"])),
     }
     vertices = np.concatenate([product[0] for product in meshes.values()])
     radius = np.linalg.norm(vertices[:, :2], axis=1).max()
@@ -168,15 +197,17 @@ def surveyed_regrowth(
     if np.any(lower >= upper):
         return
     centre = (lower + upper) / 2
-    radius = np.linalg.norm(upper - centre) + SITE_SPACING_M
+    spacing = 1.75 if survey.scrub else SITE_SPACING_M
+    radius = np.linalg.norm(upper - centre) + spacing
     batches = list(
-        tile_sites(source, centre, radius, seed ^ 0x65B8, density=0.80, cell_size=4)
+        tile_sites(
+            source, centre, radius, seed ^ 0x65B8, density=0.80, cell_size=4,
+            footprint=domain,
+        )
     )
     if not batches:
         return
     xy, marks = (np.concatenate(rows) for rows in zip(*batches, strict=True))
-    wooded = shapely.contains_xy(domain, *xy.T)
-    xy, marks = xy[wooded], marks[wooded]
     confidence, height = survey.sample(source, xy)
     present = (confidence - 0.30) / 0.38 > marks[:, 2]
     rooted = rooted_open_sites(
@@ -202,7 +233,7 @@ def surveyed_regrowth(
     lods = np.searchsorted((13.0, 46.0), distance, side="right")
     model = np.array(
         [
-            [regrowth_prototype(form, step)[1:] for step in LEAF_STEPS]
+            [regrowth_prototype(form, step, scrub=survey.scrub)[1:] for step in LEAF_STEPS]
             for form in range(4)
         ]
     )
@@ -211,12 +242,12 @@ def surveyed_regrowth(
     preferred = target / height
     fitted = np.minimum(preferred, (clearance - 0.075) / radius)
     eligible = np.flatnonzero(fitted >= 0.72 * preferred)
-    selected = eligible[spaced_sites(xy[eligible], marks[eligible, 0], SITE_SPACING_M)]
+    selected = eligible[spaced_sites(xy[eligible], marks[eligible, 0], spacing)]
     for form in range(4):
         for lod, step in enumerate(LEAF_STEPS):
             group = selected[(forms[selected] == form) & (lods[selected] == lod)]
             if len(group):
-                meshes, _, _ = regrowth_prototype(form, step)
+                meshes, _, _ = regrowth_prototype(form, step, scrub=survey.scrub)
                 yield (
                     "surveyed woodland regrowth",
                     len(LEAF_STEPS) * form + lod,

@@ -61,6 +61,35 @@ class CanopySurveyTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "same grid"):
                 CanopySurvey(ground, self.recipe, None, pins=self.pins)
 
+    def test_low_scrub_survey_respects_bare_returns_within_a_covered_patch(self):
+        surface = self.ground + 1.45
+        surface[29:32, 29:32] = self.ground[29:32, 29:32]
+        to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        west, south = to_geographic.transform(*(self.grid @ (8, 56)))
+        east, north = to_geographic.transform(*(self.grid @ (56, 8)))
+        recipe = self.recipe | {
+            "height_band_m": [0.9, 13],
+            "minimum_return_m": 0.65,
+            "habitat_lon_lat": list(box(west, south, east, north).exterior.coords),
+            "growth_form": "scrub",
+        }
+        with patch(
+            "outshine.sources.raster_elevation.pinned_raster_window",
+            side_effect=[(grid, self.grid, self.crs) for grid in (self.ground, surface)],
+        ):
+            survey = CanopySurvey(RasterSamples({}, None), recipe, None, pins=self.pins)
+
+        columns, rows = np.array(([25.5, 30.5], [30.5, 30.5]))
+        lon, lat = to_geographic.transform(*(self.grid @ (columns, rows)))
+        source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
+        xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
+        support, height = survey.sample(source, xy)
+        self.assertGreater(support[0], 0.75)
+        self.assertEqual(support[1], 0)
+        self.assertAlmostEqual(height[0], 1.45, places=4)
+        self.assertTrue(survey.planting_domain(source, None).contains(box(-1, -1, 1, 1)))
+        self.assertTrue(survey.scrub)
+
     def test_regrowth_uses_solved_ground_and_leaves_the_route_clear(self):
         def plane(west, south, east, north):
             xy = np.array([[west, south], [east, south], [east, north], [west, north]])
@@ -75,6 +104,7 @@ class CanopySurveyTest(unittest.TestCase):
         survey = SimpleNamespace(
             corners=np.array([[-25, -24], [23, 24]]) / source.metres,
             sample=lambda source, xy: (np.ones(len(xy)), np.full(len(xy), 4.8)),
+            scrub=False,
         )
         positions = np.array([[0, 0], [4, 10], [4.8, 10]])
         marks = np.array([[0.0, 0.2, 0.1], [0.2, 0.2, 0.1], [0.7, 0.2, 0.1]])
