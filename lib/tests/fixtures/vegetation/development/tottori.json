@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2021-06-21T04:28:44Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 47,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "tottori-sources.json",
+  "places": [
+    {
+      "id": "Tottori-Dunes",
+      "latitude": 35.540502,
+      "longitude": 134.237431,
+      "heading_deg": 322.97,
+      "pitch_deg": -10
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Tottori-SandMargin",
+      "origin": "Tottori-Dunes",
+      "pitch_deg": -26
+    }
+  ]
+}

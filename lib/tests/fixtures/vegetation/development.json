@@ -5874,6 +5874,249 @@
         "verdict": "open",
         "finding": "Grey gravel and embedded clasts are visible on the mapped dry till in both renderers. The outlet track has an overly distinct brown tread and distant scrub interiors still read as broad homogeneous patches. The paired water views show a blue-green veil and faint bed texture at the diagnostic depth."
       }
+    },
+    {
+      "id": "gr-vikos-oxya-gorge",
+      "name": "Vikos Gorge, Oxya overlook",
+      "continent": "Europe",
+      "partition": "development",
+      "stratum": "Incised limestone gorge with exposed ledges, low rim scrub and wooded slopes",
+      "latitude": 39.906642,
+      "longitude": 20.751715,
+      "capture": "development/vikos.json",
+      "views": [
+        "Vikos-Oxya",
+        "Vikos-Rim"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-09-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Vikos_Gorge_from_Oxia_viewpoint_-_panoramio_%281%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5d/Vikos_Gorge_from_Oxia_viewpoint_-_panoramio_%281%29.jpg",
+          "sha256": "4e9f02ad6cab6dd96c10a39a57cc0fb2319dd70bd115ee326bac325bdbcf1ff3",
+          "author": "Numenor",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 39.906642,
+            "longitude": 20.751715
+          },
+          "use": "Use one eye of the stereo photograph to compare angular grey limestone at the rim, wooded slopes and exposed ledges across the gorge."
+        }
+      ],
+      "habitat_references": [
+        "https://vikosaoosgeopark.com/en/"
+      ],
+      "checks": [
+        "Compare breaks in the limestone ledges and the broad wooded versus exposed slope distribution.",
+        "Check rock and low woody cover at the rim in the down-tilted view."
+      ],
+      "evidence_gaps": [
+        "The station follows the photo geotag. Camera orientation, eye height and framing are inferred. The EXIF clock is interpreted as local daylight time.",
+        "Individual joint spacing, near rock blocks and the local plant mixture are unresolved."
+      ]
+    },
+    {
+      "id": "jp-tottori-dune-scrub",
+      "name": "Tottori Sand Dunes, coastal overlook",
+      "continent": "Asia",
+      "partition": "development",
+      "stratum": "Temperate coastal dunes with wind-shaped sand and low vegetation along the stabilized margins",
+      "latitude": 35.540502,
+      "longitude": 134.237431,
+      "capture": "development/tottori.json",
+      "views": [
+        "Tottori-Dunes",
+        "Tottori-SandMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-06-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Tottori_Sand_Dunes.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Tottori_Sand_Dunes.jpg",
+          "sha256": "ed71fcb933178577d61f732ed5b4f04179cf991b3648f61c487f22db58ac855d",
+          "author": "Drivephotographer",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": 35.540502,
+            "longitude": 134.237431
+          },
+          "use": "Compare the low foreground plant cover, pale dune ridges, open sand and distant sea."
+        }
+      ],
+      "habitat_references": [
+        "https://www.pref.tottori.lg.jp/153183.htm"
+      ],
+      "checks": [
+        "Compare wind-shaped ridges and the large continuous area of exposed sand.",
+        "Check the cover height and feathered patch edges at the dune margin."
+      ],
+      "evidence_gaps": [
+        "The geotag and recorded clock seed the replay. The magnetic EXIF bearing is used as an approximate starting yaw. Pitch, framing and eye height above the solved surface are inferred.",
+        "Dune migration, fence positions and the species composition of individual patches are unresolved."
+      ]
+    },
+    {
+      "id": "us-garden-of-the-gods-sandstone",
+      "name": "Garden of the Gods, Central Garden",
+      "continent": "North America",
+      "partition": "development",
+      "stratum": "Steep red sandstone fins, dry ground and foothill woody cover",
+      "latitude": 38.8785,
+      "longitude": -104.8698,
+      "capture": "development/garden-gods.json",
+      "views": [
+        "GardenGods-Gateway",
+        "GardenGods-DryVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-07-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Garden_of_the_Gods_Colorado.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/37/Garden_of_the_Gods_Colorado.jpg",
+          "sha256": "e3ef959a7ace730d9529eab0cd66fb5e37efc3773b41a6d8cb09a15f413d5b73",
+          "author": "Boyerhm74",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 38.8785,
+            "longitude": -104.8698
+          },
+          "use": "Compare the steep, warm red sandstone fins and their separation from patches of dark woody cover."
+        }
+      ],
+      "habitat_references": [
+        "https://gardenofgods.com/activities/hiking-trails/",
+        "https://pubs.usgs.gov/gf/203/text.pdf#page=7"
+      ],
+      "checks": [
+        "Compare the continuity, height and colour of exposed sandstone fins above the surrounding vegetation.",
+        "Check the dry ground, rock margins and foothill cover at the path edge."
+      ],
+      "evidence_gaps": [
+        "The published camera location is approximate. Bearing, pitch, eye height, cloud profile and time of day are inferred. The exact capture position is unresolved.",
+        "The general elevation grid can smooth slender fins. Individual outcrop geometry, geologic contact locations and species mixtures require finer evidence."
+      ]
+    },
+    {
+      "id": "na-fish-river-hobas-canyon",
+      "name": "Fish River Canyon, Hobas overlook",
+      "continent": "Africa",
+      "partition": "development",
+      "stratum": "Dry stratified canyon walls, exposed rock terraces and sparse arid rim vegetation",
+      "latitude": -27.589367,
+      "longitude": 17.614386,
+      "capture": "development/fish-canyon.json",
+      "views": [
+        "FishRiver-Hobas",
+        "FishRiver-Rim"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-02-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Fish_River_canyon.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Fish_River_canyon.jpg",
+          "sha256": "605506804eee922ddff45b9335983e3a118e06ca0442da5ad7ff71943718d690",
+          "author": "Gypsy92",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": -27.589367,
+            "longitude": 17.614386,
+            "heading_deg": 263.067
+          },
+          "use": "Compare exposed sedimentary benches, the coarse rim and the low abundance of visible plant cover."
+        }
+      ],
+      "habitat_references": [
+        "https://the-eis.com/elibrary/sites/default/files/downloads/literature/Managing%20biodiversity%20of%20the%20Greater%20Fish%20River%20Canyon.pdf#page=61"
+      ],
+      "checks": [
+        "Check the depth and continuity of the terraced canyon walls and the scale of exposed rock faces.",
+        "Inspect rocky rim cover and preserve the sparse arid reference as a control on plant density."
+      ],
+      "evidence_gaps": [
+        "The replay uses the published camera location, EXIF true heading and local clock. The pitch, framing and height above the solved surface are inferred.",
+        "Layer boundaries, individual coarse fragments and the photographed river or pool stage are unresolved. The river bed in the distance provides context for canyon relief."
+      ]
+    },
+    {
+      "id": "ar-campo-piedra-pomez-volcanic-field",
+      "name": "Campo de Piedra Pómez, Catamarca",
+      "continent": "South America",
+      "partition": "development",
+      "stratum": "High arid volcanic field with pale weathered pumice, angular relief and sparse cover",
+      "latitude": -26.608203,
+      "longitude": -67.478219,
+      "capture": "development/pumice.json",
+      "views": [
+        "PiedraPomez-Field",
+        "PiedraPomez-WeatheredBlocks"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-03-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Michaela_Pup%C3%ADkov%C3%A1_Campo_de_Piedra_P%C3%B3mez_2026.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/69/Michaela_Pup%C3%ADkov%C3%A1_Campo_de_Piedra_P%C3%B3mez_2026.jpg",
+          "sha256": "6f9ac99906122b3a2dbdf3f3baae4d2163f983049b40c85c30942347473e58b2",
+          "author": "Bailarong",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -26.608203,
+            "longitude": -67.478219
+          },
+          "use": "Compare pale pink and cream surfaces, low weathered rock ledges and the near-bare ground visible around the foreground subject."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/jefatura/turismo/viaja-por-argentina/caminar-en-el-campo-de-piedra-pomez"
+      ],
+      "checks": [
+        "Check the broad pale pumice field against the drier surrounding terrain.",
+        "Inspect relief and material texture on weathered ledges and broken blocks and check the scarcity of plant cover."
+      ],
+      "evidence_gaps": [
+        "The station uses the photo geotag and local clock. The magnetic EXIF bearing is an approximate starting yaw. Pitch, framing and eye height are inferred.",
+        "The supplied elevation and map have coarse support for the pumice relief. Pore scale, outcrop extent and individual ledge profiles require further evidence. The foreground person is excluded from comparison."
+      ]
+    },
+    {
+      "id": "nz-te-rerenga-wairua-coastal-headland",
+      "name": "Te Rerenga Wairua, Te Werahi coastal view",
+      "continent": "Oceania",
+      "partition": "development",
+      "stratum": "Exposed maritime headland with low coastal plants, rock outcrops and distant dune slopes",
+      "latitude": -34.429173,
+      "longitude": 172.680662,
+      "capture": "development/cape-reinga.json",
+      "views": [
+        "Reinga-TeWerahi",
+        "Reinga-Headland"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-01-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Cape_Reinga_%2881965265%29.jpeg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/99/Cape_Reinga_%2881965265%29.jpeg",
+          "sha256": "4d0992d6bac8ee6a45287726ee49ccad8788f1f5f95b2ed8f16b4b2e8d58f9b1",
+          "author": "Florian Bugiel",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -34.429173,
+            "longitude": 172.680662
+          },
+          "use": "Compare the low wind-exposed cover and bare outcrop in the foreground and the distribution of coastal vegetation, sand and water across Te Werahi."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/northland/places/te-paki-recreation-reserve/",
+        "https://www.doc.govt.nz/globalassets/documents/conservation/land-and-freshwater/land/te-paki-ecological-district/te-paki-ecological-district-full-report.pdf"
+      ],
+      "checks": [
+        "Check the open coastal silhouette and transitions among rock, low plants and the distant sand coast.",
+        "Inspect foreground plant stature, mixed cover and exposed rock on the coastal slope."
+      ],
+      "evidence_gaps": [
+        "The station and UTC follow the published geotag and time. Camera orientation, framing and eye height are inferred.",
+        "The ecological survey supports regional community hypotheses. Exact patch boundaries, visible taxon identities and the tide at capture are unresolved."
+      ]
     }
   ]
 }

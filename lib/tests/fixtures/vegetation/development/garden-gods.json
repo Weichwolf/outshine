@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2007-07-16T18:30:00Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "garden-gods-sources.json",
+  "places": [
+    {
+      "id": "GardenGods-Gateway",
+      "latitude": 38.8785,
+      "longitude": -104.8698,
+      "heading_deg": 270,
+      "pitch_deg": 2
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "GardenGods-DryVerge",
+      "origin": "GardenGods-Gateway",
+      "pitch_deg": -27
+    }
+  ]
+}
