@@ -215,13 +215,13 @@ def open_pine_crown(sprays):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def coastal_crown_sprays(sprays, fill):
+def coastal_crown_sprays(sprays, fill, *, sectors=6):
     # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
     # space between branch tiers, especially when seen from above.
     sprays = sprays.reshape(-1, 8, 3)
     centres = sprays.mean(axis=1)
     azimuth = np.arctan2(centres[:, 1], centres[:, 0])
-    sectors, bands = 6, 10
+    bands = 10
     column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
     height = centres[:, 2]
     row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
@@ -251,7 +251,10 @@ def crown_template(species, form):
         stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
         rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
         sprays = lean_tree(plant.wood, sprays, oak=False)
-        crown = coastal_crown_sprays(sprays, coastal.CROWN_SPRAY_FILL)
+        crown = coastal_crown_sprays(
+            sprays, coastal.CROWN_SPRAY_FILL,
+            sectors=getattr(coastal, "CROWN_SPRAY_SECTORS", 6),
+        )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
         plan = stand_plan(species, form)

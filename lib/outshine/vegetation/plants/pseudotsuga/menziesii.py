@@ -107,13 +107,13 @@ def plan(form):
         radius_parent_ratio=0.44,
         attachment_jitter=0.46,
         azimuth_variation=0.65,
-        # The lower limbs spread outward, sag and recover at the tips.
-        angle=(1.85, 1.76)[form],
+        # Lower limbs already descend at the collar, then sag and recover at the tips.
+        angle=(2.10, 1.99)[form],
         angle_tip=(1.05, 1.13)[form],
         angle_variation=(0.37, 0.30)[form],
         bend=(-1.44, -1.31)[form],
         bend_variation=(0.28, 0.25)[form],
-        tip_bend=(2.20, 1.98)[form],
+        tip_bend=(2.37, 2.15)[form],
     )
     return conifer_plan(
         seed,

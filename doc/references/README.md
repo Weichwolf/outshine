@@ -181,8 +181,10 @@ Code, surface assets and training datasets follow separate decisions.
   überwiegend zweireihig wirkenden Anordnung der Westamerikanischen Hemlocktanne.
   Die Beschreibung der Küstendouglasie stützt den Erhalt tiefer Astquirle bei
   jungen Bäumen und die Unterscheidung von älteren Kronen. Die Oregon State
-  University dokumentiert hängende untere und ansteigende obere Äste. Das
-  Artenrezept verbindet die Durchbiegung mit der Neigung nach Kronenhöhe.
+  University dokumentiert hängende untere und ansteigende obere Äste der
+  Küstendouglasie sowie hängende Äste mit aufwärts gerichteten Spitzen beim
+  Riesen-Lebensbaum. Die Beschreibungen stützen artspezifische Astansätze und
+  Krümmungsverläufe nach Kronenhöhe.
   Die USDA-Übersicht dokumentiert die unterschiedliche Zersetzung von Nadeln
   und Holzfragmenten.
   [BC Vegetation Resources Inventory](https://open.canada.ca/data/en/dataset/2ebb35d8-c82f-4a17-9c96-612ac3532d55) ·
@@ -192,6 +194,7 @@ Code, surface assets and training datasets follow separate decisions.
   [Westamerikanische Hemlocktanne](https://research.fs.usda.gov/feis/species-reviews/tsuhet) ·
   [Hemlocknadeln in Flora of North America](https://www.efloras.org/florataxon.aspx?flora_id=1&taxon_id=233501322) ·
   [Riesen-Lebensbaum](https://research.fs.usda.gov/feis/species-reviews/thupli) ·
+  [Asthaltung des Riesen-Lebensbaums](https://landscapeplants.oregonstate.edu/plants/thuja-plicata) ·
   [Nadelabmessungen in Flora of North America](https://www.efloras.org/florataxon.aspx?flora_id=1&taxon_id=200005380) ·
   [USDA zur Zersetzung von Waldstreu](https://research.fs.usda.gov/download/treesearch/3073.pdf#page=47)
 
