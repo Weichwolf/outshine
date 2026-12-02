@@ -6316,7 +6316,8 @@
       "capture": "development/hopewell.json",
       "views": [
         "Hopewell-FlowerpotShore",
-        "Hopewell-IntertidalBed"
+        "Hopewell-IntertidalBed",
+        "Hopewell-FlowerpotDaylight"
       ],
       "reference_photos": [
         {
@@ -6356,6 +6357,7 @@
       ],
       "evidence_gaps": [
         "The reference geotag falls in the visitor area. The diagnostic is placed at the mapped headland near the flowerpot stacks and looks south along the same shore. The photo was taken at a lower station on exposed tidal ground.",
+        "The photographic clock has no recorded offset. The dated replay interprets it as Atlantic daylight time and falls before sunrise. The companion daylight view keeps the terrain, camera and water sources for morphology inspection.",
         "The photographs show exposed intertidal ground. The Canadian Hydrographic Service prediction pins the Hopewell Cape stage in chart datum. The baseline uses the mapped water contact while local datum transfer and bed relief remain unresolved."
       ]
     },

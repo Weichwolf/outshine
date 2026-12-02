@@ -27,6 +27,12 @@
       "id": "Hopewell-IntertidalBed",
       "origin": "Hopewell-FlowerpotShore",
       "pitch_deg": -23
+    },
+    {
+      "id": "Hopewell-FlowerpotDaylight",
+      "origin": "Hopewell-FlowerpotShore",
+      "utc": "2021-07-05T14:00:00Z",
+      "weather": "clear"
     }
   ]
 }
