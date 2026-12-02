@@ -23,6 +23,16 @@ RING_STATIONS = np.array([0.27, 0.52, 0.73, 0.88, 1.0])
 RING_CORNERS = 18
 
 
+def stone_moss_cover(source, xy, upward, shelter, moisture, seed):
+    """Return attached mat cover on sheltered, persistent stone surfaces."""
+    broad = patch_density(source, xy, seed ^ 0xAC06, scale=0.58)
+    fringe = patch_density(source, xy, seed ^ 0x4D29, scale=0.16)
+    patch = smoothstep(np.clip((0.76 * broad + 0.24 * fringe - 0.32) / 0.35, 0, 1))
+    humid = smoothstep(np.clip((moisture - 0.49) / 0.31, 0, 1))
+    stable = smoothstep(np.clip((upward - 0.19) / 0.66, 0, 1))
+    return (humid * stable * shelter * patch).astype("f4")
+
+
 @dataclass(frozen=True)
 class MossMats:
     vertices: np.ndarray

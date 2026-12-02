@@ -11,6 +11,7 @@ import shapely
 
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
     COASTAL_IRONSAND,
@@ -162,6 +163,7 @@ from outshine.terrain.stone_treads import (
     trail_treads,
     tread_sediment_weight,
 )
+from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
@@ -205,6 +207,7 @@ from outshine.vegetation.bryophytes import (
     BOREAL_MOSS_FLOOR,
     MAT_REACH_M,
     MOSS_MAT,
+    stone_moss_cover,
     woodland_mats,
 )
 from outshine.vegetation.camelthorn import camelthorn_batches
@@ -1505,7 +1508,14 @@ class SceneView:
                 yield from self.sand_vegetation_margin.surfaces(name, vertices, faces)
                 continue
             if local and self.slab_lava is not None and (mixed := SLAB_LAVA_SURFACES.get(name)):
-                yield from self.blended_substrate(name, vertices, faces, {mixed: self.slab_lava})
+                for surface, points, triangles in self.blended_substrate(
+                    name, vertices, faces, {mixed: self.slab_lava}
+                ):
+                    if name == "forest floor" and surface == mixed:
+                        weights = self.substrate_blends[id(points)]
+                        moss = self.slab_moss_weights(points, triangles)
+                        self.substrate_blends[id(points)] = np.column_stack((weights, moss))
+                    yield surface, points, triangles
                 continue
             if local and name in BASALT_BANK_SURFACES:
                 bank, faces = self.jointed_basalt_surface(name, vertices, faces)
@@ -1601,6 +1611,24 @@ class SceneView:
             yield from self.volcanic_surfaces(name, vertices, faces)
         else:
             yield name, vertices, faces
+
+    def slab_moss_weights(self, vertices, faces):
+        woodland = self.woodland_floor
+        if woodland is None or woodland.is_empty:
+            return np.zeros(len(vertices), dtype="f4")
+        xy = vertices[:, :2]
+        forest_edge = indexed_boundary_distance(woodland.boundary)(xy, 5.0)
+        shelter = (0.40 + 0.60 * smooth_ramp(forest_edge, 0, 5.0))
+        shelter *= shapely.intersects_xy(woodland, *xy.T)
+        trail = self.local.support.trail_litter_edges
+        if trail is not None and not trail.is_empty:
+            distance = indexed_boundary_distance(trail)(xy, 0.75)
+            shelter *= smooth_ramp(distance, 0.11, 0.75)
+        upward = vertex_normals(vertices, faces)[:, 2]
+        return stone_moss_cover(
+            self.source, xy, upward, shelter,
+            self.ground_vegetation_prior.stone_moisture, self.canopy_seed,
+        )
 
     def sand_parent_surfaces(self, name, vertices, faces):
         mixed = self.sand.parent_surfaces.get(name) if self.sand else None

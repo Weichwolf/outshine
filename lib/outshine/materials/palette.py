@@ -86,7 +86,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
-from outshine.terrain.slab_lava import SLAB_LAVA_BASES
+from outshine.terrain.slab_lava import SLAB_LAVA_BASES, SLAB_LAVA_SURFACES
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
     CRUST_BASES,
@@ -470,6 +470,7 @@ GROUND_BLENDS = {
 SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
 SECONDARY_GROUND_BLENDS = {
+    SLAB_LAVA_SURFACES["forest floor"]: (MOSS_MAT, SHOULDER_TARGET_BLEND),
     NEEDLE_TRAIL: (NEEDLE_LITTER, SHOULDER_TARGET_BLEND),
     OBSERVED_GRAVEL_TRAIL: ("forest floor", TREAD_EDGE_BLEND),
     PALE_GRAVEL: (LOOSE_GRAVEL, TREAD_EDGE_BLEND),
