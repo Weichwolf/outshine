@@ -23,8 +23,8 @@ class MangroveTest(unittest.TestCase):
     def test_grass_margin_blends_across_the_atlas_edge(self):
         source = SimpleNamespace(lon=-82, lat=27, metres=np.array([99_000, 111_132]))
         atlas = SimpleNamespace(
-            land_cells=lambda latitude, longitude: (
-                np.where(longitude >= source.lon, 95, 30),
+            mangrove_cells=lambda latitude, longitude: (
+                longitude >= source.lon,
                 np.full(len(latitude), 612),
             )
         )
@@ -36,8 +36,8 @@ class MangroveTest(unittest.TestCase):
     def test_stands_follow_atlas_cover_and_reserve_routes_and_open_water(self):
         source = SimpleNamespace(lon=-82, lat=27, metres=np.array([99_000, 111_132]))
         atlas = SimpleNamespace(
-            land_cells=lambda latitude, longitude: (
-                np.where((longitude - source.lon) * source.metres[0] < 25, 95, 10),
+            mangrove_cells=lambda latitude, longitude: (
+                (longitude - source.lon) * source.metres[0] < 25,
                 np.full(len(latitude), 612),
             )
         )

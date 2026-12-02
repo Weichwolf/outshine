@@ -211,8 +211,16 @@ filtered appearance between the retained tree crowns. Compare the exposed
 silhouette from a matched shore-level camera. Use separate field evidence
 for named species and individual trees.
 
-Use mapped mangrove cells to admit tidal woodland. At each planting
-anchor, select a native species form where the atlas supports an
+Use positive Global Mangrove Watch extent and WorldCover mangrove cells
+to admit tidal woodland. Sample the pinned 2020 extent with nearest
+neighbours on the atlas grid. Keep the original WorldCover class and
+report the source of each positive extent. Where its raster gives no
+positive evidence, retain the WorldCover fallback. The extent informs
+canopy placement. Use shared fitted water and terrain for creek geometry,
+water levels and root contacts.
+[Global Mangrove Watch 2020 v4.0.19](https://doi.org/10.5281/zenodo.12756047)
+
+At each planting anchor, select a native species form where the atlas supports an
 installed recipe. Use generic stilt-rooted or aerating-root forms where
 the regional recipe is missing. Ground the trunk and individual root
 feet on solved sediment. Reserve routes, structures and mapped open

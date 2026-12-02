@@ -13,6 +13,13 @@
       "longitude": 39.42084444,
       "heading_deg": 141.53,
       "pitch_deg": -11
+    },
+    {
+      "id": "Jozani-MappedMangroveEdge",
+      "latitude": -6.27485,
+      "longitude": 39.42454,
+      "heading_deg": 90,
+      "pitch_deg": -8
     }
   ],
   "comparison_views": [

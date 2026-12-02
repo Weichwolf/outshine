@@ -6197,7 +6197,8 @@
       "capture": "development/jozani.json",
       "views": [
         "Jozani-MangroveCreek",
-        "Jozani-RootMargin"
+        "Jozani-RootMargin",
+        "Jozani-MappedMangroveEdge"
       ],
       "reference_photos": [
         {
@@ -6221,11 +6222,13 @@
       ],
       "checks": [
         "Resolve roots at the mud and water contact along the narrow creek.",
-        "Compare the clear central water corridor, canopy spacing and reflected cover with the dated photograph."
+        "Compare the clear central water corridor, canopy spacing and reflected cover with the dated photograph.",
+        "At the independently recorded mangrove field station, face east toward the nearest mapped mangrove patch and compare the atlas fallback with positive extent evidence."
       ],
       "evidence_gaps": [
         "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated. The GPS point lies outside the mapped 2020 Global Mangrove Watch extent, which has nearby patches. The camera-to-channel fit requires independent evidence.",
-        "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed."
+        "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed.",
+        "The east-facing view at the 2023 field survey station is a vegetation extent diagnostic. Its orientation is inferred from the nearest mangrove patch. The station describes a separate location from the photo GPS."
       ],
       "visual_review": {
         "verdict": "open",

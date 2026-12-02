@@ -1071,6 +1071,19 @@ the packaged WCVP catalogue. Plant abundance and actual presence require
 site-level evidence.
 [ISRIC WebDAV](https://docs.isric.org/globaldata/soilgrids/WebDav.html)
 
+Global Mangrove Watch 2020 v4.0.19 supplies positive mangrove extent on
+request. The builder verifies the release archive and pins the resampled
+windows. Add `--fetch` for the initial source acquisition. Run the same
+command from the cache to verify the pinned Jozani and Bako windows.
+[Global Mangrove Watch release](https://doi.org/10.5281/zenodo.12756047)
+
+```bash
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site tz-jozani-mangrove-creek --site my-bako-telok-assam-mangroves \
+  --global-mangrove-watch --check-pins lib/tests/fixtures/vegetation/atlas-jozani-bako-mangrove-pins.json \
+  --output build/vegetation-atlas/jozani-bako-gmw
+```
+
 The Irish Peat Soils Map contributes lowland Atlantic and mountain blanket
 peat to the geology evidence layer. The builder retains the original 100 m
 classes when sampling atlas windows. Use `--site ie-connemara-owengarve-blanket-bog`

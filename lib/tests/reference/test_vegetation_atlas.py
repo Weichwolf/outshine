@@ -20,6 +20,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.atlas import (
     COMMUNITY_DTYPE,
+    MANGROVE_EXTENT_SOURCE,
     NO_SOIL,
     OBSERVATION_DTYPE,
     RASTER_DTYPES,
@@ -44,6 +45,10 @@ from lib.tests.fixtures.vegetation.build_atlas import (
     ontario_peatland_observations,
     wadi_surfaces,
     worldcover_window,
+)
+from lib.tests.fixtures.vegetation.mangrove_extent import (
+    NATIVE_DEGREES,
+    mangrove_window,
 )
 
 
@@ -203,7 +208,7 @@ class VegetationAtlasTest(unittest.TestCase):
             weights, glade_exposure_weights(atlas, moved, xy - [shift, 0], 2083)
         )
 
-    def build_fixture(self, root, key, *, community=False, observed=False, cover=10):
+    def build_fixture(self, root, key, *, community=False, observed=False, cover=10, mangrove=None):
         values = {
             "cover": cover,
             "ecoregion": 265,
@@ -226,6 +231,8 @@ class VegetationAtlasTest(unittest.TestCase):
             rasters["observation"] = np.full(
                 (TILE_CELLS, TILE_CELLS), 2, dtype=OBSERVATION_DTYPE
             )
+        if mangrove is not None:
+            rasters["mangrove_extent"] = mangrove
         temporary = root / "tile.npz"
         np.savez_compressed(temporary, **rasters)
         digest = hashlib.sha256(temporary.read_bytes()).hexdigest()
@@ -237,6 +244,8 @@ class VegetationAtlasTest(unittest.TestCase):
             tile["potential_community"] = True
         if observed:
             tile["observed_vegetation"] = True
+        if mangrove is not None:
+            tile["mangrove_extent"] = True
         (root / "atlas.json").write_text(
             json.dumps(
                 {
@@ -413,6 +422,55 @@ class VegetationAtlasTest(unittest.TestCase):
                     sample = atlas.sample(1.35, lon)
                     self.assertEqual(cover[row, column], sample.worldcover_code or 0)
                     self.assertEqual(ecoregion[row, column], sample.ecoregion_id or 0)
+
+    def test_mangrove_extent_augments_worldcover_and_preserves_source_ownership(self):
+        latitude = -6.275
+        longitude = np.array([39.421, 39.422, 39.423, 39.45])
+        key, cell = grid_cell(latitude, longitude[0])
+        _, fallback = grid_cell(latitude, longitude[1])
+        extent = np.zeros((TILE_CELLS, TILE_CELLS), dtype="u1")
+        cover = np.full_like(extent, 10)
+        extent[cell], cover[fallback] = 1, 95
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.build_fixture(root, key, cover=cover, mangrove=extent)
+            atlas = VegetationAtlas(root)
+            mask, regions = atlas.mangrove_cells(latitude, longitude)
+            np.testing.assert_array_equal(mask, [True, True, False, False])
+            np.testing.assert_array_equal(regions, [265, 265, 265, 0])
+            np.testing.assert_array_equal(atlas.land_cells(latitude, longitude)[0], [10, 95, 10, 0])
+            sample = atlas.sample(latitude, longitude[0])
+            self.assertEqual((sample.cover, sample.cover_source), ("mangrove", MANGROVE_EXTENT_SOURCE))
+            self.assertEqual(sample.worldcover_code, 10)
+            self.assertEqual(atlas.sample(latitude, longitude[1]).cover_source, "worldcover")
+            self.assertEqual(atlas.sample(latitude, longitude[0], mapped_cover="water").cover, "water")
+            self.build_fixture(root, key, cover=cover)
+            np.testing.assert_array_equal(
+                VegetationAtlas(root).mangrove_cells(latitude, longitude)[0],
+                [False, True, False, False],
+            )
+
+    def test_mangrove_source_windows_use_the_northwest_archive_member(self):
+        cases = ((-6.28, -6.26, -6, "S06"), (1.72, 1.74, 2, "N02"))
+        for south, north, origin, label in cases:
+            with self.subTest(label=label), patch("rasterio.open") as reader:
+                raster = reader.return_value.__enter__.return_value
+                raster.crs.to_epsg.return_value = 4326
+                raster.res = (NATIVE_DEGREES, NATIVE_DEGREES)
+                raster.bounds = SimpleNamespace(left=39, top=origin)
+                raster.width = raster.height = 10_000
+                raster.read.return_value = np.zeros((TILE_CELLS, TILE_CELLS), dtype="u1")
+                member = f"GMW_{label}E039_v4019_mng.tif"
+                bounds = (39.42, south, 39.44, north)
+                _, receipt = mangrove_window(bounds, Path("gmw.zip"), {member})
+                self.assertTrue(reader.call_args.args[0].endswith(member))
+                kwargs = raster.read.call_args.kwargs
+                window = kwargs["window"]
+                self.assertEqual((window.col_off, window.row_off), (4200, 2600))
+                self.assertEqual((window.width, window.height), (200, 200))
+                self.assertEqual(kwargs["out_shape"], (TILE_CELLS, TILE_CELLS))
+                self.assertEqual(receipt["member"], member)
+                self.assertIsNone(mangrove_window(bounds, Path("gmw.zip"), set()))
 
     def test_potential_community_is_independent_of_observed_cover_and_missing_tiles(
         self,

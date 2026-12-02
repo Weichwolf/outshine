@@ -32,7 +32,6 @@ BAHAMIAN_ANTILLEAN_MANGROVES = 612
 MANGROVE_PROFILE = "Mangrove"
 MANGROVE_MARGIN = "mangrove margin"
 MANGROVE_SEDIMENT = "mangrove sediment"
-MANGROVE_COVER = 95
 MANGROVE_GROUND = (*SOIL_MATERIALS, "wetland", "scrub", "sand")
 MANGROVE_RECIPES = (mangle, germinans, apiculata, alba, marina)
 MANGROVE_FORMS = tuple(
@@ -52,13 +51,13 @@ def mangrove_coordinates(source, xy):
 
 def mangrove_footprint(atlas, source):
     def mangrove_cells(latitude, longitude):
-        return atlas.land_cells(latitude, longitude)[0] == MANGROVE_COVER
+        return atlas.mangrove_cells(latitude, longitude)[0]
 
     return atlas_cover_regions(atlas, source, MANGROVE_REACH_M, "worldcover", mangrove_cells)
 
 
 def mangrove_mask(atlas, source, xy):
-    return atlas.land_cells(*mangrove_coordinates(source, xy))[0] == MANGROVE_COVER
+    return atlas.mangrove_cells(*mangrove_coordinates(source, xy))[0]
 
 
 def mangrove_margin(atlas, source, xy):
@@ -115,8 +114,7 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
     relevant = np.all(np.abs(xy) < halo, axis=1)
     xy, marks = xy[relevant], marks[relevant]
-    cover, regions = atlas.land_cells(*mangrove_coordinates(source, xy))
-    relevant = cover == MANGROVE_COVER
+    relevant, regions = atlas.mangrove_cells(*mangrove_coordinates(source, xy))
     xy, marks = xy[relevant], marks[relevant]
     if not len(xy):
         return xy, marks
