@@ -147,4 +147,5 @@ def plan(form):
         # Shorter, descending laterals follow the scaffold in young trees.
         twig_angle=(0.66, 1.02)[form],
         twig_bend=(-1.05, -0.43)[form],
+        shoot_bend=(-0.42, 0.12)[form],
     )

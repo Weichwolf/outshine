@@ -32,7 +32,7 @@ from outshine.vegetation.woodland import (
     stand_plan,
 )
 from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
-from outshine.vegetation.woodland_stem import scaffold_mesh
+from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh
 from PIL import Image, ImageDraw
 
 
@@ -113,6 +113,11 @@ class RegionalCanopyTest(unittest.TestCase):
         ]
         self.assertLess(np.percentile(outer_pitch, 90), -15)
         self.assertLess(max(axis.length for axis in laterals), 0.40)
+        shoots = [wood.axis(path) for axis in laterals for path in wood.children(axis.path)]
+        shoot_pitch = [
+            np.rad2deg(np.arcsin(axis.sample(0.65)[1] @ axis.frame[2])) for axis in shoots
+        ]
+        self.assertLess(np.percentile(shoot_pitch, 90), -10)
 
     def test_hemlock_uses_individual_needles_at_resolvable_distances(self):
         plant = heterophylla.plan(0)
@@ -239,6 +244,28 @@ class RegionalCanopyTest(unittest.TestCase):
                 ]
                 self.assertGreater(counts[0], stem_faces[0])
                 self.assertEqual(counts[1], stem_faces[1])
+
+    def test_coastal_limb_mesh_follows_the_axis_at_twig_attachments(self):
+        for recipe in COASTAL_CONIFERS.values():
+            for form in (0, 1):
+                wood = recipe.plan(form).wood
+                for step, sides, tolerance in ((4, 10, 0.0012), (16, 5, 0.0032)):
+                    with self.subTest(species=recipe.SPECIES, form=form, step=step):
+                        parts = scaffold_parts(wood, step, recipe.SPECIES)
+                        for path, (vertices, _) in zip(wood.children(()), parts, strict=True):
+                            axis = wood.axis(path)
+                            stations = [
+                                wood.axis(twig).parent_parameter for twig in wood.children(path)
+                            ]
+                            rings = vertices[:-2].reshape(-1, sides, 3).mean(axis=1)
+                            parameters = np.linspace(0, 1, len(rings))
+                            chord = np.stack([
+                                np.interp(stations, parameters, channel) for channel in rings.T
+                            ], axis=1)
+                            centre = axis.sample(stations)[0] @ axis.frame.T + axis.origin
+                            centre = lean_tree(wood, centre, oak=False)
+                            gap = np.linalg.norm(chord - centre, axis=1).max()
+                            self.assertLess(gap, max(tolerance, 0.6 * wood.radii(path)[1]))
 
     def test_douglas_fir_bowed_wood_and_side_shoots_share_the_replayed_axis(self):
         plant = menziesii.plan(0)
