@@ -37,6 +37,7 @@ class AxisState:
     phase: float
     parent_parameter: float
     path_capacity: int = 64
+    tip_bend: float | None = None
 
     def __post_init__(self):
         origin, frame = np.asarray(self.origin), np.asarray(self.frame)
@@ -56,6 +57,7 @@ class AxisState:
             ).all()
             or self.length <= 0
             or abs(self.bend) > np.pi
+            or (self.tip_bend is not None and not abs(self.tip_bend) <= np.pi)
             or abs(self.phase) > np.pi
             or not 0 <= self.parent_parameter <= 1
             or origin.dtype.kind not in "fiu"
@@ -76,6 +78,10 @@ class AxisState:
         object.__setattr__(
             self, "frame", immutable_array(frame.astype(np.float64, copy=False))
         )
+
+    def sample(self, t):
+        """Sample centre and frame in local coordinates along normalized arc length."""
+        return arc_frame(self.length, self.bend, 0, t, tip_bend=self.tip_bend)
 
 
 @dataclass(frozen=True)
@@ -99,6 +105,11 @@ class PlantPlan:
             raise ValueError("root axis cannot inherit a parent radius")
         if not isinstance(self.blades, tuple) or not 0 <= len(self.blades) <= 64:
             raise ValueError("zero to 64 immutable blade variants required")
+        if any(
+            level.tip_bend is not None and (depth != 1 or self.blades)
+            for depth, level in enumerate(self.levels)
+        ):
+            raise ValueError("terminal bend is supported on first-order bladeless limbs")
         if not self.blades and any(
             level.leaf_internode is not None for level in self.levels
         ):
@@ -133,7 +144,8 @@ class PlantPlan:
         ).hexdigest()
 
     def recipe(self):
-        scaled = any(level.length_scales for level in self.levels)
+        curved = any(level.tip_bend is not None for level in self.levels)
+        scaled = curved or any(level.length_scales for level in self.levels)
         adaptive = any(level.radius_parent_ratio is not None for level in self.levels)
         extended = not self.blades or any(
             level.whorl_size != 1 or level.angle_tip is not None
@@ -141,6 +153,8 @@ class PlantPlan:
         )
         levels = [asdict(level) for level in self.levels]
         for level in levels:
+            if not curved:
+                level.pop("tip_bend")
             if not scaled:
                 level.pop("length_scales")
             if not adaptive and not scaled:
@@ -150,7 +164,9 @@ class PlantPlan:
                 level.pop("angle_tip")
         return {
             "version": (
-                "branching-plant-5"
+                "branching-plant-6"
+                if curved
+                else "branching-plant-5"
                 if scaled
                 else "branching-plant-4"
                 if adaptive
@@ -174,13 +190,17 @@ class PlantPlan:
                 "branching-plant-3",
                 "branching-plant-4",
                 "branching-plant-5",
+                "branching-plant-6",
             )
         ):
             raise ValueError("complete supported plant recipe required")
-        scaled = recipe["version"] == "branching-plant-5"
+        curved = recipe["version"] == "branching-plant-6"
+        scaled = curved or recipe["version"] == "branching-plant-5"
         adaptive = recipe["version"] == "branching-plant-4"
         extended = scaled or adaptive or recipe["version"] == "branching-plant-3"
         for level in recipe["levels"]:
+            if ("tip_bend" in level) != curved:
+                raise ValueError("declared plant version must match terminal bend semantics")
             if ("radius_parent_ratio" in level) != (adaptive or scaled):
                 raise ValueError("declared plant version must match radius semantics")
             if ("length_scales" in level) != scaled or (
@@ -198,7 +218,11 @@ class PlantPlan:
             level["radius_parent_ratio"] is not None for level in recipe["levels"]
         ):
             raise ValueError("plant v4 requires explicit parent-relative radii")
-        if scaled and not any(level["length_scales"] for level in recipe["levels"]):
+        if curved and not any(level["tip_bend"] is not None for level in recipe["levels"]):
+            raise ValueError("plant v6 requires explicit terminal bend")
+        if scaled and not curved and not any(
+            level["length_scales"] for level in recipe["levels"]
+        ):
             raise ValueError("plant v5 requires explicit branch length scales")
         if not extended and not recipe["blades"]:
             raise ValueError("bladeless wood plans require plant v3")
@@ -311,14 +335,13 @@ class PlantPlan:
         identity = sum(self.axis_counts[:depth]) + ordinal
         rng = np.random.default_rng(np.random.SeedSequence((self.seed, identity)))
         phase = rng.uniform(-np.pi, np.pi)
-        bend = level.bend + rng.uniform(-level.bend_variation, level.bend_variation)
+        variation = rng.uniform(-level.bend_variation, level.bend_variation)
+        bend = level.bend + variation
         if path:
             parent = self.axis(path[:-1])
             jitter = rng.uniform(-1, 1) if level.attachment_jitter else 0.0
             parameter = level.attachment(path[-1], jitter)
-            centre, tangent, lateral, normal = arc_frame(
-                parent.length, parent.bend, 0, parameter
-            )
+            centre, tangent, lateral, normal = parent.sample(parameter)
             angle = (
                 parent.phase
                 + level.azimuth_at(path[-1])
@@ -353,6 +376,7 @@ class PlantPlan:
             path_capacity=256
             if any(level.branches > 64 for level in self.levels)
             else 64,
+            tip_bend=None if level.tip_bend is None else level.tip_bend + variation,
         )
         self._axes[path] = state
         return state

@@ -286,7 +286,9 @@ def scaffold_parts(plan, step, species):
         rings, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
-        part = scaffold_mesh(axis.length, axis.bend, *plan.radii(path), rings, sides)
+        part = scaffold_mesh(
+            axis.length, axis.bend, *plan.radii(path), rings, sides, tip_bend=axis.tip_bend,
+        )
         vertices = part["vertices"] @ axis.frame.T + axis.origin
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
 

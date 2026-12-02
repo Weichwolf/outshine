@@ -11,7 +11,7 @@ ROOT_COLLAR_RADII = 3.2
 GROUND_BLEND_RADII = 6.0
 
 
-def scaffold_mesh(length, bend, base_radius, tip_radius, segments, sides):
+def scaffold_mesh(length, bend, base_radius, tip_radius, segments, sides, *, tip_bend=None):
     """Broaden the visible branch collar while keeping its buried cap the same size."""
     t = np.linspace(0, 1, segments + 1)
     distance = t * length / base_radius
@@ -21,7 +21,7 @@ def scaffold_mesh(length, bend, base_radius, tip_radius, segments, sides):
     radius += 0.40 * base_radius * collar
     slope = (tip_radius - base_radius) * (1.55 - 1.1 * t)
     slope += 0.40 * length * (1 - distance) * np.exp(1 - distance)
-    return tube_mesh(length, bend, radius, slope, sides)
+    return tube_mesh(length, bend, radius, slope, sides, tip_bend=tip_bend)
 
 
 def lean_tree(plan, vertices, *, oak, scale=1):

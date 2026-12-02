@@ -4,7 +4,6 @@ from types import MappingProxyType
 
 import numpy as np
 
-from .curve_frame import arc_frame
 from .plan_arrays import detail_budget, immutable_array, repeated_prefix
 from .plant_levels import GOLDEN_ANGLE
 
@@ -59,7 +58,7 @@ def _axis_window_values(axis, pattern, needles, capacity, seed, first):
     counts = np.minimum(capacity, needles - starts)
     nodes, node_counts = starts / pattern.group_size, counts / pattern.group_size
     t = pattern.first + (nodes + (node_counts - 1) / 2) * pattern.spacing / axis.length
-    centre, tangent, lateral, normal = arc_frame(axis.length, axis.bend, 0, t)
+    centre, tangent, lateral, normal = axis.sample(t)
     frames = np.stack((lateral, tangent, normal), axis=-1)
     phase = np.random.default_rng(np.random.SeedSequence((seed, axis.id))).uniform(
         -np.pi, np.pi

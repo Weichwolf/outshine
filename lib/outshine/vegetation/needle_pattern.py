@@ -5,7 +5,6 @@ from types import MappingProxyType
 
 import numpy as np
 
-from .curve_frame import arc_frame
 from .plan_arrays import detail_budget, immutable_array
 from .plant_levels import GOLDEN_ANGLE
 from .plant_plan import AxisState
@@ -83,7 +82,7 @@ class NeedlePattern:
         rng = np.random.default_rng(np.random.SeedSequence((seed, axis.id)))
         t = self.first + np.arange(groups) * (self.spacing / axis.length)
         t = np.minimum(t, self.last)
-        centre, tangent, lateral, normal = arc_frame(axis.length, axis.bend, 0, t)
+        centre, tangent, lateral, normal = axis.sample(t)
         phi = rng.uniform(-np.pi, np.pi) + np.arange(groups) * GOLDEN_ANGLE
         phi += rng.uniform(-self.angle_variation, self.angle_variation, groups)
         radial = np.cos(phi)[:, None] * lateral + np.sin(phi)[:, None] * normal

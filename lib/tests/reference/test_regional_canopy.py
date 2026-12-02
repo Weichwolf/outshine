@@ -1,10 +1,11 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation import NeedledPlant
 from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
@@ -28,6 +29,7 @@ from outshine.vegetation.woodland import (
     stand_plan,
 )
 from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
+from outshine.vegetation.woodland_stem import scaffold_mesh
 from PIL import Image, ImageDraw
 
 
@@ -110,16 +112,38 @@ class RegionalCanopyTest(unittest.TestCase):
                 pitches = []
                 for path in limbs:
                     axis = wood.axis(path)
-                    _, tangents, _, _ = arc_frame(axis.length, axis.bend, 0, [0, 1 / 3, 1])
+                    _, tangents, _, _ = axis.sample([0, 1 / 3, 1])
                     pitches.append(np.rad2deg(np.arcsin(tangents @ axis.frame[2])))
                 pitches = np.asarray(pitches)
                 lower, upper = pitches[: 2 * size], pitches[-2 * size :]
                 self.assertGreater(np.ptp(lower[:, 0]), 15)
                 # The slope must be visible in the thicker inner wood.
                 self.assertLess(np.median(lower[:, 1]), -8)
-                self.assertTrue(np.all(lower[:, -1] < lower[:, 0] - 10))
-                self.assertLess(np.median(lower[:, -1]), -15)
+                self.assertTrue(np.all(lower[:, 1] < lower[:, 0] - 8))
+                self.assertTrue(np.all(lower[:, -1] > lower[:, 1] + 20))
+                self.assertGreater(np.ptp(lower[:, -1]), 20)
                 self.assertGreater(np.median(upper[:, -1]), 0)
+
+    def test_douglas_fir_bowed_wood_and_side_shoots_share_the_replayed_axis(self):
+        plant = menziesii.plan(0)
+        replay = NeedledPlant.from_recipe(json.loads(json.dumps(plant.recipe())))
+        self.assertEqual(plant.identity, replay.identity)
+        wood = replay.wood
+        limb = wood.axis((0,))
+        centres, tangent, _, _ = limb.sample(np.linspace(0, 1, 1001))
+        length = np.linalg.norm(np.diff(centres, axis=0), axis=1).sum()
+        self.assertAlmostEqual(length, limb.length, places=6)
+        for segments, sides in ((9, 10), (3, 5)):
+            mesh = scaffold_mesh(
+                limb.length, limb.bend, *wood.radii(limb.path), segments, sides,
+                tip_bend=limb.tip_bend,
+            )
+            np.testing.assert_allclose(mesh["vertices"][-2:], centres[[0, -1]], atol=1e-12)
+            np.testing.assert_allclose(mesh["normals"][-1], tangent[-1], atol=1e-12)
+        for path in wood.children(limb.path):
+            twig = wood.axis(path)
+            point = limb.sample(twig.parent_parameter)[0]
+            np.testing.assert_allclose(twig.origin, limb.origin + limb.frame @ point)
 
     def test_douglas_fir_keeps_individual_needles_in_the_middle_distance(self):
         plant = menziesii.plan(0)
