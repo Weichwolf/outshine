@@ -220,6 +220,7 @@
         "SqueakyBeach-Near",
         "SqueakyBeach-Stand",
         "SqueakyBeach-SandMargin",
+        "SqueakyBeach-HeadlandOverlook",
         "SqueakyBeach-Intertidal",
         "SqueakyBeach-IntertidalAbove",
         "SqueakyBeach-IntertidalBelow",
@@ -233,11 +234,22 @@
           "sha256": "da9cb70e93603e8b8844be5662e282a16736c9c6f9ba2c074df575c26af2d747",
           "camera": {"latitude": -39.023972, "longitude": 146.304472},
           "use": "Compare pale quartz sand and the shallow reflective film. The exposed slope across the beach has low, continuous coastal scrub with no distinct tall crowns visible in this view."
+        },
+        {
+          "date": "2019-10-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Wilsons_Promontory_National_Park_(AU),_Squeaky_Beach_--_2019_--_1644.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Wilsons_Promontory_National_Park_%28AU%29%2C_Squeaky_Beach_--_2019_--_1644.jpg",
+          "sha256": "7f7528fa7b935322f9407b4c41050ebd9d5c358ca479a67aa7943cbde3e1bee7",
+          "author": "Dietmar Rabich",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -39.026628, "longitude": 146.313277},
+          "use": "Compare the low foreground heath and the patchy coastal cover across Leonard Bay. The GPS eye is 125 m above sea level. Heading and pitch are inferred from the coast."
         }
       ],
       "habitat_references": [
         "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach",
         "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-ecological-vegetation-classes-with-bioregional-conservation-sta",
+        "https://www.environment.vic.gov.au/__data/assets/pdf_file/0026/48761/WPro_EVCs_combined.pdf#page=7",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
       ],

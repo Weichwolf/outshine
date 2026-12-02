@@ -171,6 +171,15 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
+Use mapped coastal scrub, heath and open shore communities to refine the
+woodland prior. Give recorded forest inventories precedence where they
+overlap. Place low crowns on the solved near and regional ground with
+the same deterministic sites. Reserve the fitted beach, water and route
+contacts and filter the same patch field into distant terrain reflectance.
+Coarse community polygons establish the habitat extent. Dated ground and
+elevated photographs constrain stature and cover. Local taxa and individual
+plant positions depend on species evidence and procedural placement.
+
 Use mapped mangrove cells to admit tidal woodland. At each planting
 anchor, select a native species form where the atlas supports an
 installed recipe. Use generic stilt-rooted or aerating-root forms where

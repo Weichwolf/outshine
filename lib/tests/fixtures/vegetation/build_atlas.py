@@ -60,6 +60,7 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
+from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
@@ -2103,6 +2104,63 @@ def coastal_boulder_observations(keys):
     return records, evidence
 
 
+VIC_COASTAL_EXTENT = box(146.290, -39.041, 146.328, -39.015)
+VIC_COASTAL_EVC = {
+    "url": "https://opendata.maps.vic.gov.au/geoserver/wfs?" + urlencode({
+        "service": "WFS",
+        "version": "2.0.0",
+        "request": "GetFeature",
+        "typeNames": "open-data-platform:nv2005_evcbcs",
+        "outputFormat": "application/json",
+        "srsName": "EPSG:4326",
+        "bbox": "146.290,-39.041,146.328,-39.015,urn:ogc:def:crs:OGC:1.3:CRS84",
+        "count": 250,
+    }),
+    "sha256": "66d4bccb20bc84dd98de0f535f01cae4eed38a0484d3588cd6e062626c1fea1f",
+    "reference": (
+        "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-"
+        "ecological-vegetation-classes-with-bioregional-conservation-sta"
+    ),
+    "citation": "Victoria, NV2005_EVCBCS modelled 2005 extent, local 1:100,000 polygons",
+    "license": "CC BY 4.0, © State of Victoria (DEECA)",
+}
+
+
+def normalize_vic_evc(source):
+    document = json.load(source)
+    if document["numberMatched"] != len(document["features"]):
+        raise ValueError("incomplete Victoria EVC window")
+    document.pop("timeStamp", None)
+    document["features"].sort(key=lambda feature: feature["id"])
+    return json.dumps(document, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
+
+
+def victoria_coastal_habitats(cache, output, keys, fetch):
+    extent = shapely.union_all([
+        box(*tile_bounds(key)).intersection(VIC_COASTAL_EXTENT) for key in keys
+    ])
+    if not extent.area:
+        return []
+    path = pinned_source(
+        cache, "vic-nv2005-evc-coast.geojson", VIC_COASTAL_EVC, fetch, normalize=normalize_vic_evc,
+    )
+    areas = defaultdict(list)
+    for area, props in wetland_features(path, "Victoria EVC", extent):
+        if props["bioregion_code"] == "WPro" and props["evc"] in VIC_OPEN_UNITS:
+            areas[props["evc"]].extend(polygon_components(area))
+    records = []
+    for code, parts in sorted(areas.items()):
+        if not parts:
+            continue
+        profile = f"vic-evc-{code}"
+        footprint = shapely.normalize(shapely.union_all(parts))
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", payload)
+        records.append({"profile": profile, "bounds": footprint.bounds, "sha256": digest})
+    return records
+
+
 def observed_surface_shapes(output, keys, layer):
     document = json.loads(Path(__file__).with_name(f"{layer}s.json").read_text())
     if document["format"] != f"outshine-{layer}-1":
@@ -2676,6 +2734,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     if moraines := nz_tasman_till(cache, output, keys, fetch):
         manifest["moraine_deposits"] = moraines
         manifest["sources"]["nz_tasman_qmap_till"] = NZ_TASMAN_TILL
+    if coast := victoria_coastal_habitats(cache, output, keys, fetch):
+        manifest["coastal_habitats"] = coast
+        manifest["sources"]["vic_coastal_evc"] = VIC_COASTAL_EVC
     if sand_vegetation:
         manifest["sand_vegetation"] = sand_vegetation
     if observed_sand:

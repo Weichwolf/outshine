@@ -367,6 +367,9 @@ class VegetationAtlas:
     def coastal_strands(self, extent):
         yield from self._surface_shapes(extent, "coastal_strands", "coastal strand")
 
+    def coastal_habitats(self, extent):
+        yield from self._surface_shapes(extent, "coastal_habitats", "coastal habitat")
+
     def forest_stands(self, extent):
         rows = {row["profile"]: row for row in self.manifest.get("forest_stands", ())}
         for profile, footprint in self._surface_shapes(extent, "forest_stands", "forest stand"):

@@ -245,6 +245,8 @@ SURFACES = {
     "bulrush spikelets": ((0.205, 0.120, 0.047), 0.87),
     "shrub wood": ((0.10, 0.073, 0.047), 0.83),
     "shrub leaves": ((0.067, 0.177, 0.037), 0.62),
+    "sclerophyll shrub crown": ((0.071, 0.104, 0.034), 0.77),
+    "sclerophyll shrub tips crown": ((0.090, 0.121, 0.040), 0.72),
     "patagonian shrub wood": ((0.103, 0.079, 0.060), 0.92),
     "patagonian shrub leaves": ((0.106, 0.142, 0.064), 0.75),
     "sapling leaves": ((0.102, 0.199, 0.043), 0.58),
@@ -560,6 +562,8 @@ DIFFUSE_TRANSMISSION = {
     "young water lily": 0.24,
     "water lily underside": 0.16,
     "shrub leaves": 0.29,
+    "sclerophyll shrub crown": 0.14,
+    "sclerophyll shrub tips crown": 0.20,
     "patagonian shrub leaves": 0.21,
     "sapling leaves": 0.35,
 }
