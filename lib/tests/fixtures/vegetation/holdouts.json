@@ -3222,7 +3222,11 @@
         "The satellite-derived bed elevations use local mean sea level. The tide and optical coefficients at capture time are unresolved.",
         "The satellite-derived bathymetry resolves 10 m cells and does not locate individual coral colonies.",
         "Habitat imagery is reserved for comparison. The capture has no fitted distributions of living coral or seagrass."
-      ]
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Matched GLSL and Vulkan EEVEE views preserve the lagoon silhouette and bed support across the submerged advance. The entry view reveals faint sediment detail. Pale beach sand and coastal scrub read weakly, and the uniform submerged bed lacks the massive coral, bright carbonate patches and focused light of the dated photos. Camera registration and local attenuation remain uncertain."
+      }
     },
     {
       "id": "whc-181",
