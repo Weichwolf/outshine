@@ -2,6 +2,8 @@
 
 from functools import cache, partial
 
+import numpy as np
+
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
 from outshine.vegetation.coastal_conifer import conifer_plan
@@ -13,8 +15,8 @@ SPECIES = "western redcedar"
 HEIGHTS_M = (8.7, 34.0)
 DBH_M = 0.90
 SPRAY_WIDTH_M = 0.23
-CROWN_SPRAY_FILL = 0.65
-CROWN_SPRAY_SECTORS = 4
+CROWN_SPRAY_FILL = 0.71
+CROWN_SPRAY_SECTORS = 3
 
 MATERIALS = {
     f"{SPECIES} bark": PlantMaterial(
@@ -32,6 +34,9 @@ foliage_step = partial(coastal_foliage_step, width=SPRAY_WIDTH_M)
 
 @cache
 def plan(form):
+    seed = 18762 + 237 * form
+    limb_count = (37, 51)[form]
+    lengths = np.random.default_rng(seed).uniform(0.46, 1.0, limb_count)
     stem = AxisLevel(
         1,
         HEIGHTS_M[form],
@@ -41,13 +46,14 @@ def plan(form):
         bend_variation=0.065,
     )
     limbs = AxisLevel(
-        (37, 51)[form],
-        (2.32, 4.0)[form],
-        (0.027, 0.078)[form],
-        0.0047,
+        limb_count,
+        (2.55, 4.40)[form],
+        (0.022, 0.056)[form],
+        (0.0022, 0.0035)[form],
         first=(0.17, 0.29)[form],
         last=0.98,
         tip_scale=0.18,
+        length_scales=tuple(lengths.tolist()),
         radius_parent_ratio=0.38,
         attachment_jitter=0.46,
         azimuth_variation=0.81,
@@ -60,7 +66,7 @@ def plan(form):
     )
     leaf = Needle(length=0.003, radius=0.00031, aspect=0.37)
     return conifer_plan(
-        18762 + 237 * form,
+        seed,
         stem,
         limbs,
         leaf,

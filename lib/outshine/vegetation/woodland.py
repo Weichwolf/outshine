@@ -281,13 +281,14 @@ def crown_leaf_frames(rows, seed, *, oak):
 
 
 def scaffold_parts(plan, step, species):
-    rings, sides = (9, 10) if step <= 4 else (5, 8)
+    segments, sides = (9, 10) if step <= 4 else (5, 8)
     if step >= 128 or (species in CONIFERS and step >= COARSE_LEAF_STEP):
-        rings, sides = 3, 5
+        segments, sides = 3, 5
     for path in plan.children(()):
         axis = plan.axis(path)
+        samples = 6 if step == COARSE_LEAF_STEP and axis.tip_bend is not None else segments
         part = scaffold_mesh(
-            axis.length, axis.bend, *plan.radii(path), rings, sides, tip_bend=axis.tip_bend,
+            axis.length, axis.bend, *plan.radii(path), samples, sides, tip_bend=axis.tip_bend,
         )
         vertices = part["vertices"] @ axis.frame.T + axis.origin
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
@@ -313,13 +314,20 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     if has_stem or conifer:
         for vertices, faces in scaffold_parts(plan, step, species):
             meshes.add(bark, vertices, faces)
-    for i in range(1, len(rows["axis_ids"])):
-        main_limb = rows["axis_parent_ids"][i] == 0
-        if main_limb or step >= COARSE_LEAF_STEP:
-            continue
+    twigs = (rows["axis_paths"][:, 1] >= 0) & (rows["axis_paths"][:, 2] < 0)
+    if step <= 1:
+        branch_parts = np.flatnonzero(rows["axis_paths"][:, 1] >= 0)
+    elif step < COARSE_LEAF_STEP:
+        branch_parts = np.flatnonzero(twigs)
+    elif step == COARSE_LEAF_STEP and species in COASTAL_CONIFERS:
+        # Keep the larger forks that still break up the first-order silhouette.
+        branch_parts = np.flatnonzero(
+            twigs & (rows["axis_radii"][:, 0] >= 0.004) & (rows["axis_lengths"] >= 0.33)
+        )
+    else:
+        branch_parts = ()
+    for i in branch_parts:
         shoot = rows["axis_paths"][i, 2] >= 0
-        if step > 1 and shoot:
-            continue
         if shoot:
             rings, sides = 3, 4
         elif step > 1:

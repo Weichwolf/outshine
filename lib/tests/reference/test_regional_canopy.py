@@ -24,9 +24,11 @@ from outshine.vegetation.regional_canopy import (
     rooted_crowns,
 )
 from outshine.vegetation.woodland import (
+    COARSE_LEAF_STEP,
     DISTANT_LEAF_STEP,
     geometry,
     habitat,
+    scaffold_parts,
     stand_plan,
 )
 from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
@@ -138,6 +140,30 @@ class RegionalCanopyTest(unittest.TestCase):
                 self.assertTrue(np.all(inner < collar - 4))
                 self.assertTrue(np.all(tip > inner + 15))
                 self.assertGreater(np.median(tip), 0)
+
+    def test_western_redcedar_varies_limb_reach_within_a_crown(self):
+        for form in (0, 1):
+            wood = plicata.plan(form).wood
+            limbs = wood.children(())
+            lengths = [wood.axis(path).length for path in limbs[:len(limbs) // 3]]
+            self.assertGreater(np.std(lengths) / np.mean(lengths), 0.18)
+
+    def test_coastal_limb_forks_survive_middle_distance(self):
+        for recipe in (menziesii, plicata):
+            with self.subTest(species=recipe.SPECIES):
+                plant = recipe.plan(0)
+                species = recipe.SPECIES
+                bark = f"{species} bark"
+                stem_faces = [
+                    sum(len(faces) for _, faces in scaffold_parts(plant.wood, step, species))
+                    for step in (COARSE_LEAF_STEP, DISTANT_LEAF_STEP)
+                ]
+                counts = [
+                    len(geometry(plant, step, has_stem=False, species=species)[bark][1])
+                    for step in (COARSE_LEAF_STEP, DISTANT_LEAF_STEP)
+                ]
+                self.assertGreater(counts[0], stem_faces[0])
+                self.assertEqual(counts[1], stem_faces[1])
 
     def test_douglas_fir_bowed_wood_and_side_shoots_share_the_replayed_axis(self):
         plant = menziesii.plan(0)
