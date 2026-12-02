@@ -1,0 +1,76 @@
+{
+  "seed": 2226,
+  "utc": "2017-11-17T03:48:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 53,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "tasman-lake-sources.json",
+  "places": [
+    {
+      "id": "TasmanLake-GlacierView",
+      "latitude": -43.695923,
+      "longitude": 170.16836,
+      "heading_deg": 26,
+      "pitch_deg": -11,
+      "vertical_fov_deg": 45
+    },
+    {
+      "id": "TasmanLake-MoraineOutlet",
+      "latitude": -43.7057,
+      "longitude": 170.1707,
+      "heading_deg": 67.5,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 53
+    },
+    {
+      "id": "TasmanLake-OutletBedAbove",
+      "latitude": -43.7057,
+      "longitude": 170.1707,
+      "heading_deg": 61.2259,
+      "pitch_deg": -28.1969,
+      "vertical_fov_deg": 50,
+      "water_eye_offset_m": 0.62,
+      "offset_east_north_m": [
+        32.647,
+        17.926
+      ]
+    },
+    {
+      "id": "TasmanLake-OutletBedBelow",
+      "latitude": -43.7057,
+      "longitude": 170.1707,
+      "heading_deg": 61.2259,
+      "pitch_deg": -31.6883,
+      "vertical_fov_deg": 50,
+      "water_eye_offset_m": -0.24,
+      "offset_east_north_m": [
+        32.647,
+        17.926
+      ]
+    },
+    {
+      "id": "TasmanLake-OutletApproach",
+      "latitude": -43.7057,
+      "longitude": 170.1707,
+      "heading_deg": 253.2543,
+      "pitch_deg": -15,
+      "vertical_fov_deg": 53,
+      "offset_east_north_m": [
+        10.362,
+        -31.197
+      ],
+      "support": "unpaved path"
+    }
+  ],
+  "walks": {
+    "TasmanLake-OutletWalk": {
+      "origin": "TasmanLake-OutletApproach",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

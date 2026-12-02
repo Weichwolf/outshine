@@ -1,0 +1,34 @@
+{
+  "seed": 2226,
+  "utc": "2023-07-28T02:34:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 53,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "yellow-mounds-sources.json",
+  "places": [
+    {
+      "id": "YellowMounds-Paleosols",
+      "latitude": 43.843794,
+      "longitude": -102.194175,
+      "heading_deg": 194,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 55
+    },
+    {
+      "id": "YellowMounds-PrairieEdge",
+      "latitude": 43.8432,
+      "longitude": -102.194847,
+      "heading_deg": 116,
+      "pitch_deg": -15,
+      "vertical_fov_deg": 53
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "YellowMounds-Paleosols-Daylight",
+      "origin": "YellowMounds-Paleosols",
+      "utc": "2023-07-28T01:00:00Z"
+    }
+  ]
+}
