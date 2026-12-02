@@ -12,6 +12,7 @@ from outshine.vegetation.vereda import VEREDA_CORE, VEREDA_MARGIN
 from rasterio.features import shapes
 from rasterio.transform import Affine
 from rasterio.warp import Resampling, reproject, transform_geom
+from scipy.ndimage import distance_transform_edt, gaussian_filter, label, zoom
 from shapely.geometry import shape
 
 EXTENT = shapely.box(-46.667, -10.571, -46.655, -10.559)
@@ -46,12 +47,13 @@ def vereda_classes(red, nir, swir, scene):
     return margin.astype(np.uint8) + core
 
 
-def jalapao_observations(keys, offset):
-    region = shapely.union_all(
+def jalapao_region(keys):
+    return shapely.union_all(
         [shapely.box(*tile_bounds(key)).intersection(EXTENT) for key in keys]
     )
-    if not region.area:
-        return [], [], {}
+
+
+def aligned_bands():
     receipt = json.loads(RECEIPT.read_text())
     arrays = dict(decode_bands(receipt))
     red_band = receipt["bands"]["red"]
@@ -71,6 +73,14 @@ def jalapao_observations(keys, offset):
             resampling=Resampling.nearest,
         )
         arrays[name] = target
+    return receipt, arrays, affine, crs
+
+
+def jalapao_observations(keys, offset):
+    region = jalapao_region(keys)
+    if not region.area:
+        return [], [], {}
+    receipt, arrays, affine, crs = aligned_bands()
     classes = vereda_classes(
         arrays["red"], arrays["nir"], arrays["swir16"], arrays["scl"]
     )
@@ -96,3 +106,45 @@ def jalapao_observations(keys, offset):
         )
     ]
     return records, polygons, {"jalapao_sentinel_vegetation": receipt}
+
+
+def dune_classes(red, nir, scene):
+    ndvi = (nir - red) / np.maximum(nir + red, 1e-4)
+    clear = np.isin(scene, (4, 5))
+    bare = clear & (red >= 0.27) & (ndvi <= 0.13)
+    # Retain the main connected deposit and omit unrelated bright ground.
+    islands, _ = label(bare)
+    sizes = np.bincount(islands.ravel())
+    sizes[0] = 0
+    bare &= islands == sizes.argmax()
+    return bare, clear & (ndvi >= 0.32)
+
+
+def jalapao_sand_cover(keys):
+    region = jalapao_region(keys)
+    if not region.area:
+        return None
+    _, arrays, affine, crs = aligned_bands()
+    masks = dune_classes(arrays["red"], arrays["nir"], arrays["scl"])
+    footprints = []
+    for mask in masks:
+        # Interpolate the observed edge within the resolution of the source grid.
+        # Polygonizing the native cells would expose square steps in close views.
+        signed = distance_transform_edt(mask) - distance_transform_edt(~mask)
+        contour = zoom(
+            gaussian_filter(signed, 0.65), 4, order=1, mode="nearest", grid_mode=True,
+        ) > 0
+        refined = affine * Affine.scale(0.25)
+        geometry = shapely.union_all([
+            polygon for geometry, _ in shapes(
+                contour.astype("uint8"), mask=contour, transform=refined,
+            )
+            if (polygon := shape(geometry)).area >= 200
+        ])
+        geometry = geometry.simplify(2.2)
+        if geometry.is_empty:
+            footprints.append(geometry)
+            continue
+        projected = transform_geom(crs, "EPSG:4326", geometry.__geo_interface__)
+        footprints.append(shapely.make_valid(shape(projected)).intersection(EXTENT))
+    return tuple(footprints)

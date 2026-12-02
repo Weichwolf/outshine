@@ -382,6 +382,7 @@ from outshine.world.regional import (
 from outshine.world.road_terrain import dem_longitude
 from outshine.world.sand_deposits import (
     SandVegetationMargin,
+    observed_sand_cover,
     regional_sand,
     sand_at_observed_shore,
     sand_deposit,
@@ -513,7 +514,7 @@ class SceneView:
             self.native_road_material = DRY_ROAD_MATERIALS[
                 self.soil_surfaces.get("ground", "ground")
             ]
-        self.sand, self.sand_footprint = (
+        self.sand, self.sand_footprint, self.sand_vegetation = (
             sand_deposit(
                 atlas,
                 self.source,
@@ -521,8 +522,12 @@ class SceneView:
                 domain.union(view_sector(place, self.focal, HORIZON_RANGE_M)),
             )
             if atlas
-            else (None, None)
+            else (None, None, None)
         )
+        if self.sand_vegetation is not None:
+            self.source.features, self.sand_footprint = observed_sand_cover(
+                self.source.features, self.sand_footprint, self.sand_vegetation,
+            )
         self.dry_pan = (
             mapped_dry_pan(
                 self.source,
@@ -1306,6 +1311,7 @@ class SceneView:
                     self.sand_footprint,
                     self.sand.sand if self.sand else None,
                     self.sand_inner,
+                    vegetation=self.sand_vegetation,
                 )
                 for material, vertices, triangles in batches:
                     for batch in self.substrate_surfaces(
@@ -1942,6 +1948,7 @@ class SceneView:
             *self.terrain_cover_sources,
             sand_material=self.sand.sand if self.sand else None,
             sand_footprint=self.sand_footprint,
+            sand_vegetation=self.sand_vegetation,
         )
 
     @cached_property

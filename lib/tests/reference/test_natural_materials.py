@@ -15,6 +15,7 @@ from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
     SAND_TRAIL_SHOULDER_M,
+    SLIP_FACE_DETAIL,
     TREAD_DETAIL,
     mapped_sand,
 )
@@ -934,10 +935,12 @@ class NaturalMaterialsTest(unittest.TestCase):
                             0.35,
                         )
 
-    def test_sand_tread_flattens_ripples_within_the_same_deposit(self):
+    def test_sand_treads_and_slip_faces_have_subdued_relief(self):
         open_sand = ground_detail(SAND_DETAIL)
         tread = ground_detail(TREAD_DETAIL)
+        slip = ground_detail(SLIP_FACE_DETAIL)
         np.testing.assert_array_equal(open_sand[..., 3], tread[..., 3])
+        np.testing.assert_array_equal(open_sand[..., 3], slip[..., 3])
 
         def ripple_slope(texture, recipe):
             span, _, height = detail_scale(recipe)
@@ -949,6 +952,11 @@ class NaturalMaterialsTest(unittest.TestCase):
             ripple_slope(tread, TREAD_DETAIL),
             0.7 * ripple_slope(open_sand, SAND_DETAIL),
         )
+        self.assertEqual(SURFACE_DETAIL["Jalapão dune sand"], SLIP_FACE_DETAIL)
+        self.assertIn(SLIP_FACE_DETAIL, VARIED_DETAILS)
+        slope = ripple_slope(slip, SLIP_FACE_DETAIL)
+        self.assertGreater(slope, 0.001)
+        self.assertLess(slope, 0.35 * ripple_slope(open_sand, SAND_DETAIL))
 
     def test_beach_sand_uses_shared_grains_with_a_flatter_tread(self):
         profile = SAND_PROFILES["pale-mixed-beach"]

@@ -353,6 +353,9 @@ class VegetationAtlas:
     def sand_deposits(self, extent):
         yield from self._surface_shapes(extent, "sand_deposits", "sand deposit")
 
+    def sand_vegetation(self, extent):
+        yield from self._surface_shapes(extent, "sand_vegetation", "vegetation on mapped sand")
+
     def rock_outcrops(self, extent):
         yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
 

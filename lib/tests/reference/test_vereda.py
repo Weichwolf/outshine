@@ -7,15 +7,55 @@ import shapely
 from outshine.vegetation.landscape_cover import wet_bank_reflectance
 from outshine.vegetation.plants.mauritia import flexuosa
 from outshine.vegetation.vereda import VEREDA_CORE, VEREDA_MARGIN, vereda_banks
+from outshine.world.sand_deposits import observed_sand_cover, regional_sand
 
 from lib.tests.fixtures.vegetation.build_atlas import covering_keys
 from lib.tests.fixtures.vegetation.sentinel_vereda import (
+    dune_classes,
     jalapao_observations,
     vereda_classes,
 )
 
 
 class VeredaTest(unittest.TestCase):
+    def test_dune_signals_leave_cloud_and_mixed_cover_unclassified(self):
+        red = np.array([0.4, 0.4, 0.22, 0.4, 0.1, 0.1, 0.4])
+        nir = np.array([0.44, 0.44, 0.30, 0.44, 0.40, 0.4, 0.44])
+        scene = np.array([5, 5, 4, 5, 4, 9, 6])
+        sand, vegetation = dune_classes(red, nir, scene)
+        np.testing.assert_array_equal(sand, [1, 1, 0, 0, 0, 0, 0])
+        np.testing.assert_array_equal(vegetation, [0, 0, 0, 0, 1, 0, 0])
+
+    def test_sand_observation_updates_local_cover_and_regional_material(self):
+        tags = {"class": "sand", "id": 1}
+        original = shapely.box(0, 0, 9, 4)
+        vegetation = shapely.box(5, -1, 7, 5)
+        exposed = shapely.box(-2, 0, 2, 4)
+        features = [
+            ("landcover", original, tags),
+            ("landcover", shapely.box(12, 0, 16, 4), tags | {"id": 2}),
+        ]
+        resolved, footprint = observed_sand_cover(features, exposed, vegetation)
+        self.assertTrue(footprint.equals(original.union(exposed).difference(vegetation)))
+        self.assertEqual(len(resolved), 5)
+        self.assertIn(features[1], resolved)
+        self.assertEqual(
+            [tags["class"] for _, shape, tags in resolved if shape.contains(shapely.Point(6, 2))],
+            ["grass"],
+        )
+        points = np.array([[0, 0, 1], [9, 0, 1], [9, 4, 2], [0, 4, 2]], dtype=float)
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        batches = list(regional_sand(
+            "sand", points, faces, footprint, "corrected sand", vegetation=vegetation,
+        ))
+        area = {}
+        for name, vertices, triangles in batches:
+            area[name] = area.get(name, 0) + shapely.area(
+                shapely.polygons(vertices[triangles, :2])
+            ).sum()
+        self.assertAlmostEqual(area["corrected sand"], 28.0)
+        self.assertAlmostEqual(area["grass"], 8.0)
+
     def test_clear_vegetation_must_be_moist_for_both_observation_classes(self):
         red = np.array([0.10, 0.14, 0.10, 0.10, 0.10, np.nan])
         nir = np.array([0.34, 0.30, 0.34, 0.34, 0.34, 0.34])

@@ -81,6 +81,7 @@ def distant_cover(
     *,
     sand_material=None,
     sand_footprint=None,
+    sand_vegetation=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -106,6 +107,12 @@ def distant_cover(
         footprints.extend(tile_cover(source, receipt, project))
     if sand_footprint is not None:
         sand_footprint = shapely.make_valid(shapely.transform(sand_footprint, project))
+    if sand_vegetation is not None:
+        vegetation = shapely.make_valid(shapely.transform(sand_vegetation, project))
+        footprints = [
+            (code, geometry.difference(vegetation) if code == COVER_CODES["sand"] else geometry)
+            for code, geometry in footprints
+        ]
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,

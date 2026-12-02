@@ -16,6 +16,7 @@ from outshine.materials.aeolian_sand import (
     SAND_PROFILES,
     SAND_VEGETATION_BASES,
     SAND_WEAR_MATERIALS,
+    SLIP_FACE_DETAIL,
     TREAD_DETAIL,
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
@@ -226,6 +227,7 @@ DETAIL_SCALES = {
     "sonoran gravelly soil": (3.06, 32.7, 0.024),
     "sonoran footpath": (2.71, 26.3, 0.016),
     SAND_DETAIL: (1.41, 34.7, 0.012),
+    SLIP_FACE_DETAIL: (1.41, 34.7, 0.006),
     TREAD_DETAIL: (1.41, 34.7, 0.016),
     BEACH_DETAIL: (0.92, 38.3, 0.008),
     BEACH_TREAD_DETAIL: (0.92, 38.3, 0.008),
@@ -576,7 +578,7 @@ def beech_scars(rng):
     return scars
 
 
-def aeolian_sand(rng, fine, grain, tread):
+def aeolian_sand(rng, fine, grain, tread, *, ripple_strength=1.0):
     y, x = np.indices((SIZE, SIZE), dtype=np.float32)
     warp = 1.7 * noise(rng, (49, 27)) + 0.62 * noise(rng, 11)
     phase = 2 * np.pi * (11 * y + 3 * x) / SIZE + warp
@@ -586,7 +588,7 @@ def aeolian_sand(rng, fine, grain, tread):
     wave = (1 - mixing) * np.sin(phase) + mixing * np.sin(phase + offset)
     crests = wave + 0.32 * (wave**2 - 0.5)
     deposited = np.tanh(0.76 * noise(rng, (22, 33)) + 0.45 * noise(rng, 7))
-    relief = crests * (0.72 + 0.27 * deposited)
+    relief = ripple_strength * crests * (0.72 + 0.27 * deposited)
     drift = np.tanh(0.78 * noise(rng, (12, 21)) + 0.45 * noise(rng, 5))
     macro = 0.5 + 0.15 * drift
     if tread:
@@ -1085,7 +1087,11 @@ def ground_detail(name):
         "non-slip steel plate": 49,
         "limestone ashlar": 50,
     }
-    pattern = {TREAD_DETAIL: SAND_DETAIL, BEACH_TREAD_DETAIL: BEACH_DETAIL}.get(name, name)
+    pattern = {
+        TREAD_DETAIL: SAND_DETAIL,
+        SLIP_FACE_DETAIL: SAND_DETAIL,
+        BEACH_TREAD_DETAIL: BEACH_DETAIL,
+    }.get(name, name)
     plant = PLANT_MATERIALS.get(name)
     seed = plant.detail_seed if plant is not None else None
     if seed is None:
@@ -1352,9 +1358,10 @@ def ground_detail(name):
         tint, roughness, height, macro = desert_gravel(
             rng, fine, grain, name == "sonoran footpath"
         )
-    elif name in (SAND_DETAIL, TREAD_DETAIL):
+    elif name in (SAND_DETAIL, SLIP_FACE_DETAIL, TREAD_DETAIL):
         tint, roughness, height, macro = aeolian_sand(
-            rng, fine, grain, tread=name == TREAD_DETAIL
+            rng, fine, grain, tread=name == TREAD_DETAIL,
+            ripple_strength=0.18 if name == SLIP_FACE_DETAIL else 1.0,
         )
     elif name in (BEACH_DETAIL, BEACH_TREAD_DETAIL):
         tint, roughness, height, macro = beach_sand(
