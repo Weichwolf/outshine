@@ -605,7 +605,7 @@
       "longitude": 174.834492188,
       "partition": "development",
       "capture": "development/kau-point-kelp.json",
-      "views": ["Kau-Point-Kelp-Above", "Kau-Point-Kelp-Below"],
+      "views": ["Kau-Point-Kelp-Above", "Kau-Point-Kelp-Below", "Kau-Point-Reef-Detail"],
       "reference_photos": [
         {
           "date": "2022-04-02",
@@ -625,11 +625,13 @@
         "https://www.linz.govt.nz/products-services/data/3d-coastal-mapping/questions-and-answers",
         "https://www.envirolink.govt.nz/assets/Envirolink/2231-TSDC183-Mean-High-Water-Spring-MHWS-Levels-for-the-Tasman-and-Golden-Bay-Coastline.pdf#page=11",
         "https://doi.org/10.1111/jpy.70054",
-        "https://doi.org/10.1111/jpy.13190"
+        "https://doi.org/10.1111/jpy.13190",
+        "https://adventure360.co.nz/wp-content/uploads/2022/09/2022-06-Kelp-Observations.pdf#page=2"
       ],
       "checks": [
         "Compare the candidate shallow establishment depth with a 3 m minimum on the same bed, exposure and seed",
         "Check holdfasts and floating fronds in matched above- and below-water views",
+        "Compare rock relief, crust and sediment in the close view with the April 30 cm quadrat photographs",
         "Compare the grazed patches in the dated imagery with gaps in the habitat-based placement"
       ],
       "evidence_gaps": [
