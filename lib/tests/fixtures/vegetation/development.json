@@ -5634,7 +5634,11 @@
         "The camera uses ground temperature station GT10 in Table D1 of Groos et al. The photographs show the wider plateau and do not supply the virtual camera pose.",
         "Mapped volcanic relief and the regional cover atlas are the available model inputs. Exact stone-stripe placement, local wetness and geolocated individual rosettes are unresolved."
       ],
-      "partition": "development"
+      "partition": "development",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show an open skyline and scattered fine shoots over nearly continuous brown ground. The rocky openings, dark low moorland and tall Lobelia rosettes typical of the photographed plateau are absent."
+      }
     },
     {
       "id": "ie-burren-mullaghmore-limestone-pavement",
@@ -5675,7 +5679,11 @@
         "The station follows the photographer's published coordinates. Bearings, pitch and virtual eye height are inferred.",
         "The photographed lake stage, local bed depths and bottom vegetation are unresolved. The lake is context for the limestone case."
       ],
-      "partition": "development"
+      "partition": "development",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The landscape camera shows the low lake and broad hill silhouette. Both renderers fill the rocky foreground with brown ground and sparse shoots. The limestone slabs, vegetation in their joints and hill terraces remain unresolved."
+      }
     },
     {
       "id": "us-badlands-yellow-mounds-paleosols",
@@ -5687,7 +5695,8 @@
       "capture": "development/yellow-mounds.json",
       "views": [
         "YellowMounds-Paleosols",
-        "YellowMounds-PrairieEdge"
+        "YellowMounds-PrairieEdge",
+        "YellowMounds-Paleosols-Daylight"
       ],
       "reference_photos": [
         {
@@ -5725,13 +5734,19 @@
       ],
       "checks": [
         "Compare the yellow and reddish paleosol bands, their visible slope breaks and exposed sediment.",
-        "Check the boundary between site-typical short prairie and the sparsely vegetated draws."
+        "Check the boundary between site-typical short prairie and the sparsely vegetated draws.",
+        "Use the identical overlook camera earlier that evening to inspect material and relief in daylight."
       ],
       "evidence_gaps": [
         "The camera positions and azimuths use the photo metadata. Viewing pitch, framing, weather and exposure are modeled.",
-        "The NPS identifies the stratigraphic sequence. Local layer boundaries, incision and the 2023 plant locations are unresolved."
+        "The NPS identifies the stratigraphic sequence. Local layer boundaries, incision and the 2023 plant locations are unresolved.",
+        "The dated frames use the recorded local evening time rounded to a minute. The daylight diagnostic uses an earlier time and carries no photographic illumination match."
       ],
-      "partition": "development"
+      "partition": "development",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The dated twilight captures are too dark for a substrate comparison at the common AgX exposure. In the daylight diagnostic both renderers show broad draws and blocky ridges with thin green cover. The alternating yellow and pink paleosol bands and the finer erosion visible in the overlook photograph are missing."
+      }
     },
     {
       "id": "nz-aoraki-tasman-lake-terminal-moraine",
@@ -5795,7 +5810,11 @@
         "The approach and the paired bed views are diagnostic stations derived from the fitted path and shoreline. The bed depth is inferred and has no equivalent dated underwater photograph."
       ],
       "partition": "development",
-      "walk": "TasmanLake-OutletWalk"
+      "walk": "TasmanLake-OutletWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both renderers show the lake and broad valley. The moraine is brown and faceted, with sharp regional vegetation boundaries and little coarse gravel. The paired views isolate the surface reflection from the blue-green veil below. Only faint bed texture is visible at this diagnostic depth."
+      }
     }
   ]
 }

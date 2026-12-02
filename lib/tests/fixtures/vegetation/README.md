@@ -425,8 +425,9 @@ Sanetti compares open afroalpine moorland and giant rosette habitat near the
 GT10 ground-temperature station. The photographs constrain the landscape and
 vegetation form at plateau scale. Mullaghmore's dated camera anchors the
 limestone pavement and the transition to Lough Gealáin. Yellow Mounds uses
-the photographers' bearings and local evening time to compare exposed
-paleosols and prairie cover. Tasman Lake uses two dated views to compare
+the photographer's bearings and local evening time. An earlier replay
+from the same overlook lets the paleosols and prairie cover be evaluated
+in daylight. Tasman Lake uses two dated views to compare
 glacial moraine, sparse colonisation and lake colour. The historic lake stage,
 local bed depth and sediment concentration remain unresolved.
 The Tasman outlet diagnostics include a 7.2 m walk on the fitted path and

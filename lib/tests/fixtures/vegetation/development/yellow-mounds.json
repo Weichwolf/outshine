@@ -23,5 +23,12 @@
       "pitch_deg": -15,
       "vertical_fov_deg": 53
     }
+  ],
+  "comparison_views": [
+    {
+      "id": "YellowMounds-Paleosols-Daylight",
+      "origin": "YellowMounds-Paleosols",
+      "utc": "2023-07-28T01:00:00Z"
+    }
   ]
 }
