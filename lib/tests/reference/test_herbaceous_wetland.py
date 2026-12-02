@@ -35,7 +35,11 @@ class HerbaceousWetlandTest(unittest.TestCase):
         atlas = SimpleNamespace(
             evidence_windows=lambda *_: [(-0.0004, -0.0004, 0.0004, 0.0004)],
             land_cells=lambda lat, lon: (
-                np.select([lon < -0.00012, lon >= 0.00020], [30, 80], default=90),
+                np.select(
+                    [lon < -0.00025, lon < -0.00012, lon >= 0.00020],
+                    [10, 30, 80],
+                    default=90,
+                ),
                 np.full(lat.shape, wetland.PANTANAL),
             ),
         )
@@ -72,6 +76,12 @@ class HerbaceousWetlandTest(unittest.TestCase):
         strength = habitat.confidence(np.array([[-26, 0], [-12, 0], [-5, 0]]))
         self.assertEqual(strength[0], 0)
         self.assertTrue(0 < strength[1] < strength[2])
+        points = np.array([[-34, 0], [-25, 0], [26, 0]])
+        near = habitat.floodplain_cover(points, 2083, eye, 760)
+        distant = habitat.floodplain_cover(points, 2083, eye + [0, 0, 2400], 760)
+        self.assertLess(near[0, 1], distant[0, 1])
+        self.assertGreater(near[1, 3], 0.6)
+        np.testing.assert_array_equal(near[2], 0)
 
     def test_cool_wetland_season_tracks_hemisphere(self):
         profile = SimpleNamespace(ecoregion_id=123, biome_id=4)

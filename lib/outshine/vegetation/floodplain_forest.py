@@ -74,6 +74,16 @@ def site_scale(scale, canopy):
     return np.where(canopy, np.interp(scale, (low, high), (0.76, 1.24)), scale)
 
 
+def unresolved_crown_cover(vertices, eye, focal_pixels):
+    """Retain aggregate reflectance once the groups of leaves become subpixel."""
+    distance = np.linalg.norm(np.asarray(vertices) - eye, axis=1)
+    width = focal_pixels * CROWN_WIDTHS_M[2] / np.maximum(distance, 1.0)
+    # Coarse crown cards carry the silhouette across several pixels. Their
+    # gaps still expose litter where groups of leaves no longer resolve.
+    resolved = np.clip((width - 4.5) / (13.5 - 4.5), 0, 1)
+    return (1 - resolved**2 * (3 - 2 * resolved)).astype(np.float32)
+
+
 @cache
 def plan(form):
     """Short boles and unequal, spreading crown limbs with compact leaf clumps."""

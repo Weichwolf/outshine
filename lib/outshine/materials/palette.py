@@ -173,7 +173,6 @@ SURFACES = {
     "birch forest footpath": ((0.169, 0.141, 0.099), 0.94),
     "sonoran gravelly soil": ((0.229, 0.171, 0.117), 0.92),
     "sonoran footpath": ((0.270, 0.198, 0.126), 0.91),
-    "regional soil": ((0.19, 0.16, 0.105), 0.95),
     DRY_CLAY: ((0.49, 0.445, 0.36), 0.92),
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
@@ -337,6 +336,7 @@ SURFACES = {
         for material, properties in profile.surfaces.items()
     },
 }
+SURFACES["regional soil"] = SURFACES["ground"]
 for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     SURFACES.update(
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}

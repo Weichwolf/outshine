@@ -301,6 +301,7 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    "regional soil": "soil",
     CHANNEL_BANK: "soil",
     "sand": SAND_DETAIL,
     SAND_WEAR_MATERIALS["sand"]: SAND_DETAIL,

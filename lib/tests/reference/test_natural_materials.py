@@ -35,7 +35,7 @@ from outshine.materials.ground_detail import (
     ground_detail,
     surface_detail_scale,
 )
-from outshine.materials.palette import GROUND_BLENDS
+from outshine.materials.palette import GROUND_BLENDS, SURFACES
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     TIDAL_GRANITE,
@@ -153,6 +153,52 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_regional_draws_share_the_selected_exposed_soil_recipe(self):
+        points, faces = ground(-5, 5)
+        for natural in ("ground", "mojave gravelly sand"):
+            with self.subTest(material=natural):
+                roles = (natural, "regional soil", "wetland", "road", "water", "sand")
+                world = SimpleNamespace(
+                    soil_surfaces={"ground": natural},
+                    floodplain_forest=None,
+                    herbaceous_wetland=None,
+                    weather_state=None,
+                    local=None,
+                    surfaces=lambda roles=roles, **_: ((key, points, faces) for key in roles),
+                    ground_blend=lambda *_: None,
+                )
+                draws = list(SceneView.surface_draws(world, crown_sites=None))
+                self.assertEqual(
+                    [draw.material for draw in draws], [natural, natural, *roles[2:]],
+                )
+                self.assertTrue(all(draw.vertices is points for draw in draws))
+        self.assertEqual(SURFACES["regional soil"], SURFACES["ground"])
+        self.assertEqual(SURFACE_DETAIL["regional soil"], SURFACE_DETAIL["ground"])
+
+    def test_floodplain_cover_uses_one_woodland_response_across_mesh_lods(self):
+        near = ground(150, 250)
+        regional = ground(250, 1200)
+        slots = (
+            ("forest floor", *near),
+            ("regional wood", *regional),
+            ("meadow", *near),
+            ("wetland", *regional),
+            ("unpaved road", *regional),
+        )
+        world = SimpleNamespace(
+            soil_surfaces={},
+            floodplain_forest=object(),
+            herbaceous_wetland=object(),
+            weather_state=None,
+            local=None,
+            surfaces=lambda **_: iter(slots),
+            ground_blend=lambda *_: None,
+        )
+        self.assertEqual(
+            [draw.material for draw in SceneView.surface_draws(world, crown_sites=None)],
+            ["forest floor", "forest floor", "ground", "ground", "unpaved road"],
+        )
+
     def test_scots_pine_lower_bark_has_deeper_axial_fissures(self):
         def relief(material):
             self.assertIn(material, VARIED_DETAILS)
