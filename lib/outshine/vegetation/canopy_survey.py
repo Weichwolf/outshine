@@ -1,4 +1,4 @@
-"""Fit regenerating woodland to paired ground and canopy elevation observations."""
+"""Fit regenerating woodland to observed canopy heights on solved ground."""
 
 from functools import cache
 
@@ -31,16 +31,16 @@ class CanopySurvey:
         if pins is not None and pins.get(self.receipt["url"]) != self.receipt["sha256"]:
             raise ValueError("canopy raster must match the capture source pins")
         surface = RasterSamples(surface_recipe, cache)
-        if (surface.crs, surface.affine, surface.shape) != (
-            ground.crs,
-            ground.affine,
-            ground.shape,
+        self.direct_height = ground is None
+        if ground is not None and (surface.crs, surface.affine, surface.shape) != (
+            ground.crs, ground.affine, ground.shape,
         ):
             raise ValueError("canopy and terrain observations require the same grid")
-        self.ground = ground
-        self.valid = ground.valid & surface.valid
+        self.grid = surface if self.direct_height else ground
+        self.valid = surface.valid if self.direct_height else ground.valid & surface.valid
         self.mask = self.valid.astype("f4")
-        self.height = np.where(self.valid, surface.values - ground.values, 0)
+        difference = surface.values if self.direct_height else surface.values - ground.values
+        self.height = np.where(self.valid, difference, 0)
         low, high = surface_recipe.get("height_band_m", LOW_CANOPY_M)
         self.minimum_return = surface_recipe.get("minimum_return_m")
         self.maximum_return = high + 0.7
@@ -57,12 +57,14 @@ class CanopySurvey:
         if self.habitat is not None and (self.habitat.is_empty or not self.habitat.is_valid):
             raise ValueError("canopy habitat requires a valid polygon")
         supported = self.valid & (self.height >= low) & (self.height < high)
-        affine = ground.affine
-        rows, columns = ground.shape
-        unproject = Transformer.from_crs(ground.crs, 4326, always_xy=True)
+        affine = self.grid.affine
+        rows, columns = self.grid.shape
+        unproject = Transformer.from_crs(self.grid.crs, 4326, always_xy=True)
         corners = (np.array([0, 0, columns, columns]), np.array([0, rows, 0, rows]))
         self.corners = np.array(unproject.transform(*(affine @ corners))).T
         pitch = np.array((np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d)))
+        if self.grid.crs.to_epsg() == 3857:
+            pitch *= np.cos(np.deg2rad(self.corners[:, 1].mean()))
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
         sigma = 3.2 / pitch
@@ -77,25 +79,29 @@ class CanopySurvey:
 
     def planting_domain(self, source, woodland):
         if self.habitat is None:
-            return woodland
+            if not self.direct_height:
+                return woodland
+            footprint = shapely.Polygon(self.corners[[0, 1, 3, 2]])
+        else:
+            footprint = self.habitat
         origin = np.array((source.lon, source.lat))
-        return shapely.transform(self.habitat, lambda xy: (xy - origin) * source.metres)
+        return shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
 
     def sample(self, source, xy):
         lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
-        pixels = self.ground.pixels(lon, lat)
-        inside = self.ground.covers(pixels)
+        pixels = self.grid.pixels(lon, lat)
+        inside = self.grid.covers(pixels)
         confidence, height = np.zeros((2, len(xy)))
         pixels = pixels[:, inside]
         if not pixels.shape[1]:
             return confidence, height
-        cover = self.ground.interpolate(self.cover, pixels)
-        measured = self.ground.interpolate(self.height, pixels)
-        valid = self.ground.interpolate(self.mask, pixels) > 0.98
+        cover = self.grid.interpolate(self.cover, pixels)
+        measured = self.grid.interpolate(self.height, pixels)
+        valid = self.grid.interpolate(self.mask, pixels) > 0.98
         if self.minimum_return is not None:
             valid &= measured >= self.minimum_return
         confidence[inside] = np.where(valid & (measured < self.maximum_return), cover, 0)
-        height[inside] = self.ground.interpolate(self.mean_height, pixels)
+        height[inside] = self.grid.interpolate(self.mean_height, pixels)
         return confidence, height
 
 
@@ -224,7 +230,10 @@ def surveyed_regrowth(
         return
     xy, marks, ground, clearance = rooted
     forms = np.floor(4 * np.mod(17 * marks[:, 1], 1)).astype(int)
-    target = marks[:, 3] * (1.08 + 0.25 * np.mod(13 * marks[:, 1], 1))
+    stature = 0.90 + 0.20 * np.mod(13 * marks[:, 1], 1) if survey.direct_height else (
+        1.08 + 0.25 * np.mod(13 * marks[:, 1], 1)
+    )
+    target = marks[:, 3] * stature
     distance = (
         np.linalg.norm(xy - eye, axis=1)
         if eye_route is None

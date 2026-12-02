@@ -61,6 +61,28 @@ class CanopySurveyTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "same grid"):
                 CanopySurvey(ground, self.recipe, None, pins=self.pins)
 
+    def test_direct_canopy_height_uses_its_own_grid_and_window(self):
+        height_map = np.full((64, 64), 4.0, dtype="f4")
+        height_map[30:33, 30:33] = 0
+        height_map[37:40, 29:32] = np.nan
+        recipe = self.recipe | {"minimum_return_m": 1.1}
+        with patch(
+            "outshine.sources.raster_elevation.pinned_raster_window",
+            return_value=(height_map, self.grid, self.crs),
+        ):
+            survey = CanopySurvey(None, recipe, None, pins=self.pins)
+
+        columns, rows = np.array(([22.5, 31.5, 30.5, 74.5], [22.5, 31.5, 38.5, 22.5]))
+        project = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        lon, lat = project.transform(*(self.grid @ (columns, rows)))
+        source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
+        xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
+        confidence, estimated = survey.sample(source, xy)
+        self.assertGreater(confidence[0], 0.9)
+        self.assertAlmostEqual(estimated[0], 4.0)
+        np.testing.assert_array_equal(confidence[1:], 0)
+        self.assertTrue(survey.planting_domain(source, None).contains(box(-1, -1, 1, 1)))
+
     def test_low_scrub_survey_respects_bare_returns_within_a_covered_patch(self):
         surface = self.ground + 1.45
         surface[29:32, 29:32] = self.ground[29:32, 29:32]
@@ -105,6 +127,7 @@ class CanopySurveyTest(unittest.TestCase):
             corners=np.array([[-25, -24], [23, 24]]) / source.metres,
             sample=lambda source, xy: (np.ones(len(xy)), np.full(len(xy), 4.8)),
             scrub=False,
+            direct_height=False,
         )
         positions = np.array([[0, 0], [4, 10], [4.8, 10]])
         marks = np.array([[0.0, 0.2, 0.1], [0.2, 0.2, 0.1], [0.7, 0.2, 0.1]])

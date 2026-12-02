@@ -6026,7 +6026,10 @@
         "https://pubs.usgs.gov/gf/203/text.pdf#page=7",
         "https://coloradogeologicalsurvey.org/publications/geologic-map-manitou-springs-quadrangle-el-paso-teller-colorado/",
         "https://www.sciencebase.gov/catalog/item/6480140ed34eac007b56ac4f",
-        "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/co_m_3810401_se_13_030_20231010_20240104"
+        "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/co_m_3810401_se_13_030_20231010_20240104",
+        "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+        "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0231010323.geojson",
+        "https://www.brucebyersconsulting.com/wp-content/uploads/2011/08/Garden-of-the-Gods-Restoration-Report-2000.pdf#page=43"
       ],
       "checks": [
         "Compare the continuity, height and colour of exposed sandstone fins above the surrounding vegetation.",
@@ -6034,11 +6037,12 @@
       ],
       "evidence_gaps": [
         "Both stations use the photographs' EXIF coordinates, true bearings, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Camera pitch, eye height, lens distortion and cloud geometry are inferred.",
-        "The pinned 1 m bare-earth survey constrains the fins inside the native window. The NAIP exposure mask interprets shaded faces from slope and nearby sunlit rock. Fine lithologic contacts, overhangs and species mixtures remain unresolved."
+        "The pinned 1 m bare-earth survey constrains the fins inside the native window. The NAIP exposure mask interprets shaded faces from slope and nearby sunlit rock. Fine lithologic contacts and overhangs remain unresolved.",
+        "The modeled CHMv2 heights use satellite imagery from 2019-05-03. Generic woody forms follow supported returns in the native window. The 2017 photographs show denser cover at the central foot of the fins. Species, individual stems and low vegetation in weak-return areas remain unresolved."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show warm sandstone across the exposed ridges and a graded transition into the ground at their base. The faces render substantially darker than the dated photographs. Fine ledges, patchy woody cover and the DryVerge framing remain open."
+        "finding": "Both renderers show woody clusters on the right-hand shoulders and keep the adjacent exposed faces and paths clear. Low cover at the central foot remains sparser than in the photographs. The sandstone faces render substantially darker than the photos. Fine ledges and DryVerge framing remain open."
       }
     },
     {

@@ -50,5 +50,31 @@
       "source": "USGS 3DEP 1 m bare-earth DEM, CO Eastern Colorado 2018 A18, 13 x51y431",
       "metadata_url": "https://www.sciencebase.gov/catalog/item/6480140ed34eac007b56ac4f"
     }
+  },
+  "canopy_height_raster": {
+    "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231010323.tif",
+    "sha256": "701558dfb49eeffb8bbbd6db4288099b1c830bf4b71dd0561c305aab8ccc0811",
+    "crs": 3857,
+    "window": [
+      21747,
+      25945,
+      512,
+      512
+    ],
+    "transform": [
+      1.1943285669558463,
+      0.0,
+      -11675618.722775472,
+      0.0,
+      -1.1943285669558747,
+      4704439.921653569
+    ],
+    "source": "WRI and Meta CHMv2 canopy height, tile 0231010323",
+    "height_band_m": [
+      1.5,
+      10.8
+    ],
+    "minimum_return_m": 1.1,
+    "growth_form": "scrub"
   }
 }

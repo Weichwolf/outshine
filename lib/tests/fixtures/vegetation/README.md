@@ -478,6 +478,12 @@ The common substrate mixer fades the procedural stone into the fitted
 ground at outcrop edges. The observation file records the native image
 window and the bounds of the interpretation. [Outcrop data](rock-outcrops.json)
 
+Both Garden of the Gods stations use the same native CHMv2 height window.
+Eligible height returns guide generic woody cover rooted on the fitted
+terrain around rock outcrops and paths. The 2019 source imagery is two years
+later than the dated ground photographs. Low cover in weak-return areas
+and individual species remain unresolved. [Capture and raster window](development/garden-gods.json)
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site gr-vikos-oxya-gorge --site jp-tottori-dune-scrub \
