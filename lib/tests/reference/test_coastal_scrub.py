@@ -7,11 +7,28 @@ from outshine.vegetation.coastal_scrub import (
     SCRUB_BATCH,
     ScrubSites,
     coastal_scrub_sites,
+    coastal_woodland_stand,
     scrub_geometry,
 )
 
 
 class CoastalScrubTest(unittest.TestCase):
+    def test_sparse_coastal_woodland_keeps_anchors_and_reduces_crown_height(self):
+        xy = np.array(((1, 1), (2, 1), (11, 1), (12, 1), (20, 4)))
+        marks = np.array((
+            (0.1, 0.01, 1.90), (0.2, 0.005, 1.50),
+            (0.3, 0.01, 1.90), (0.4, 0.003, 1.50),
+            (0.5, 0.005, 1.90),
+        ))
+        areas = {"vic-evc-2": shapely.box(0, 0, 4, 3), "vic-evc-72": shapely.box(10, 0, 14, 3)}
+        kept, values = coastal_woodland_stand((xy, marks), areas)
+        np.testing.assert_array_equal(kept, xy[[1, 3, 4]])
+        np.testing.assert_array_equal(values[:, :2], marks[[1, 3, 4], :2])
+        self.assertLess(values[1, 2], values[0, 2])
+        self.assertLess(values[0, 2], 1.0)
+        self.assertEqual(values[2, 2], 1.90)
+        self.assertEqual(marks[1, 2], 1.50)
+
     def test_remote_scrub_keeps_a_reflectance_footprint_without_instances(self):
         source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.array((111319.49, 111132.0)))
         area = shapely.box(2400, 0, 2510, 90)
@@ -32,7 +49,7 @@ class CoastalScrubTest(unittest.TestCase):
         triangles = np.array(((0, 1, 2), (0, 2, 3)))
         sloped = np.array(((-2, 0, 2), (2, 0, 6), (2, 2, 6), (-2, 2, 2)))
         road = np.array(((2, 0, 6), (4, 0, 8), (4, 2, 8), (2, 2, 6)))
-        supports = [("ground", sloped, triangles), ("road", road, triangles)]
+        supports = [("regional wood", sloped, triangles), ("road", road, triangles)]
         left = tuple(sites.rooted(supports, (-2, 0, 0, 2), np.zeros(2)))
         right = tuple(sites.rooted(supports, (0, 0, 4, 2), np.zeros(2)))
         self.assertEqual(left[0][0][0], SCRUB_BATCH)

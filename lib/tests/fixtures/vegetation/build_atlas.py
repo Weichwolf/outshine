@@ -60,7 +60,7 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
-from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS
+from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS, VIC_WOODLAND_STATURE
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
@@ -2143,8 +2143,11 @@ def victoria_coastal_habitats(cache, output, keys, fetch):
     )
     areas = defaultdict(list)
     for area, props in wetland_features(path, "Victoria EVC", VIC_COASTAL_EXTENT):
-        if props["bioregion_code"] == "WPro" and props["evc"] in VIC_OPEN_UNITS:
-            areas[props["evc"]].extend(polygon_components(area))
+        code = props["evc"]
+        if props["bioregion_code"] == "WPro" and (
+            code in VIC_OPEN_UNITS or f"vic-evc-{code}" in VIC_WOODLAND_STATURE
+        ):
+            areas[code].extend(polygon_components(area))
     records = []
     for code, parts in sorted(areas.items()):
         if not parts:

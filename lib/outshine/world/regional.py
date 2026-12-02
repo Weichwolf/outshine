@@ -54,6 +54,7 @@ from outshine.vegetation.camelthorn import (
     camelthorn_stands,
     regional_camelthorn,
 )
+from outshine.vegetation.coastal_scrub import coastal_woodland_stand
 from outshine.vegetation.eucalypt import EUCALYPT_PROFILE, eucalypt_sites
 from outshine.vegetation.mangroves import MANGROVE_PROFILE, mangrove_sites
 from outshine.vegetation.mountain_birch import birch_sites
@@ -782,6 +783,7 @@ def regional_stands(
     polylepis=None,
     cluster_habitat=None,
     dense_canopy=None,
+    coastal_woodland=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
@@ -792,6 +794,7 @@ def regional_stands(
         source, domain, reach, seed, receipts,
         polylepis=polylepis, cluster_habitat=cluster_habitat, dense_canopy=dense_canopy,
     )
+    woodland = coastal_woodland_stand(woodland, coastal_woodland)
     redwoods = None
     if redwood is not None:
         planting = habitat(source, stems=False, features=features)

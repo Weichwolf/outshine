@@ -186,6 +186,13 @@ Coarse community polygons establish the habitat extent. Dated ground and
 elevated photographs constrain stature and cover. Local taxa and individual
 plant positions depend on species evidence and procedural placement.
 
+For mapped low coastal woodland, use the community's overstory stature
+and cover to thin and scale the same mature cohort in near and far views.
+Root the shrub layer on the finished woodland surface and extend its
+filtered appearance between the retained tree crowns. Compare the exposed
+silhouette from a matched shore-level camera. Use separate field evidence
+for named species and individual trees.
+
 Use mapped mangrove cells to admit tidal woodland. At each planting
 anchor, select a native species form where the atlas supports an
 installed recipe. Use generic stilt-rooted or aerating-root forms where
