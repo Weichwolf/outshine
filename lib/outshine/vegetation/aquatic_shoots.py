@@ -21,7 +21,7 @@ SEAGRASS = {
     for recipe in (testudinum, wrightii, oceanica, serrulata, isoetifolium)
 }
 DISTANT_SEAGRASS = frozenset((serrulata.MATERIAL, isoetifolium.MATERIAL))
-ROCK_ALGAE = {maschalocarpum.TAXON_ID: maschalocarpum.thallus}
+ROCK_ALGAE = {maschalocarpum.TAXON_ID: maschalocarpum}
 DISTANT_SUBMERGED_FORMS = DISTANT_SEAGRASS | ROCK_ALGAE.keys()
 
 
@@ -56,7 +56,7 @@ def milfoil_leaf():
 def submerged_shoot(form, variant, *, detailed=True):
     rng = np.random.default_rng(971 + variant)
     if form in ROCK_ALGAE:
-        return ROCK_ALGAE[form](rng, detailed=detailed, juvenile=variant in (2, 5))
+        return ROCK_ALGAE[form].thallus(rng, detailed=detailed, juvenile=variant in (2, 5))
     if form in DISTANT_SEAGRASS:
         return SEAGRASS[form](rng, detailed=detailed)
     if form in SEAGRASS:

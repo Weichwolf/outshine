@@ -11,6 +11,7 @@ from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.waterline_plants import tube, tube_cross_section, tube_indices
 
 TAXON_ID = "outshine:taxon:worms:373377"
+OVERVIEW_ERROR_M = 0.012
 BLADE = "flapjack blade"
 STIPE = "flapjack stipe"
 VESICLE = "flapjack vesicle"
@@ -41,7 +42,7 @@ def lamina(detailed):
         fold=0.19,
         twist=0.13,
         petiole=0.046,
-    ).mesh(7 if detailed else 3)
+    ).mesh(7 if detailed else 2)
 
 
 @cache
@@ -76,19 +77,20 @@ def vesicle_surface(sides, rings):
 
 
 def frond(mesh, root, frame, length, bend, radius, rng, detailed, juvenile):
-    t = np.linspace(0, 1, 8)
+    t = np.linspace(0, 1, 8 if detailed else 4)
+    sides = 6 if detailed else 4
     centre, _, thin, wide = arc_frame(length, bend, 0, t)
-    a, b = tube_cross_section(6)[:, :2].T
+    a, b = tube_cross_section(sides)[:, :2].T
     shape = wide[:, None] * a[:, None] + 0.30 * thin[:, None] * b[:, None]
     taper = radius * (1 - 0.84 * t)
     tube_vertices = (centre[:, None] + taper[:, None, None] * shape).reshape(-1, 3)
-    mesh.add(STIPE, tube_vertices @ frame.T + root, tube_indices(len(t), 6))
+    mesh.add(STIPE, tube_vertices @ frame.T + root, tube_indices(len(t), sides))
 
     along = np.linspace(0.16, 0.95, max(4, round(length / 0.027)))
     nodes, tangent, normal, plane = arc_frame(length, bend, 0, along)
     leaf = lamina(detailed)
     bladders, bladder_faces = (
-        vesicle_surface(7, 3) if detailed else vesicle_surface(5, 2)
+        vesicle_surface(7, 3) if detailed else vesicle_surface(4, 1)
     )
     side = rng.choice((-1, 1))
     for i, (node, axis, across, lateral) in enumerate(

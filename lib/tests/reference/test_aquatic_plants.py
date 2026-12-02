@@ -29,7 +29,7 @@ from outshine.vegetation.waterline_plants import (
 from outshine.vegetation.waterline_plants import (
     REACH_M as WATERLINE_REACH_M,
 )
-from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
+from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS, WaterOptics
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
 
@@ -53,10 +53,10 @@ class AquaticPlantsTest(TestCase):
         def cover(xy):
             return (xy[:, 0] < 0) & (np.abs(xy[:, 1]) > 1.0)
 
-        def query(eye, support):
+        def query(eye, support, optics=DEFAULT_OPTICS):
             return list(aquatic_batches(
                 source, body, bed, shapely.Polygon(), np.array([-1.0, 0.0]), 2083,
-                (form,), DEFAULT_OPTICS, rock_cover=support, view_projection=(eye, 808),
+                (form,), optics, rock_cover=support, view_projection=(eye, 808),
             ))
 
         self.assertEqual(query(-1.8, None), [])
@@ -73,6 +73,26 @@ class AquaticPlantsTest(TestCase):
         for _, geometry, _ in near:
             self.assertIn(maschalocarpum.STIPE, geometry)
             self.assertIn(maschalocarpum.BLADE, geometry)
+
+        # Keep green attenuation (used for placement) fixed while changing the
+        # strongest surviving channel used by the detail selector.
+        clear = WaterOptics((0.95, 0.60, 0.10), DEFAULT_OPTICS.scatter)
+        clearer = query(-1.8, cover, clear)
+        self.assertEqual(
+            set(map(tuple, points)),
+            {tuple(row) for _, _, poses in clearer for row in poses},
+        )
+        def count_detail(batches):
+            return sum(
+                len(rows) for name, _, rows in batches if not name.endswith(" distant")
+            )
+
+        self.assertGreater(count_detail(clearer), count_detail(near))
+        for fine, coarse in zip(form.variants, form.distant_variants, strict=True):
+            self.assertLess(
+                sum(len(faces) for _, faces in coarse.values()),
+                0.4 * sum(len(faces) for _, faces in fine.values()),
+            )
 
     def test_dense_queries_partition_on_cells_without_moving_shoots(self):
         lower, upper = np.array([0.3, 0.1]), np.array([8.7, 2.5])
