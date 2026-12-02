@@ -27,6 +27,28 @@
         30.755,
         1.105
       ]
+    },
+    {
+      "id": "Pantanal-BentoGomesEast",
+      "latitude": -16.425316,
+      "longitude": -56.670227,
+      "utc": "2016-06-17T18:29:27Z",
+      "heading_deg": 44,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 42,
+      "support": "road",
+      "offset_east_north_m": [18, -45]
+    },
+    {
+      "id": "Pantanal-BentoGomesAbove",
+      "latitude": -16.425316,
+      "longitude": -56.670227,
+      "utc": "2016-06-17T18:29:27Z",
+      "heading_deg": 324,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 44,
+      "water_eye_offset_m": 0.64,
+      "offset_east_north_m": [-42, -46]
     }
   ],
   "comparison_views": [
@@ -39,6 +61,11 @@
       "heading_deg": 0,
       "pitch_deg": -90,
       "offset_east_north_m": [-8.165755, 16.246927]
+    },
+    {
+      "id": "Pantanal-BentoGomesBelow",
+      "origin": "Pantanal-BentoGomesAbove",
+      "water_eye_offset_m": -0.22
     }
   ]
 }

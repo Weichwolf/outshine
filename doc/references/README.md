@@ -432,6 +432,15 @@ Code, surface assets and training datasets follow separate decisions.
   [GLAD canopy height](https://glad.geog.umd.edu/dataset/gedi) ·
   [Landsat 8 scene](https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1)
 
+- **Global Surface Water monthly history**. The EC JRC/Google Landsat
+  product locates observed open surface water at about 30 m resolution.
+  Use the monthly water, land and missing-observation classes alongside
+  dated shoreline photographs. Day-specific levels, narrow openings and
+  water beneath vegetation require finer evidence. Preserve the dataset
+  edition and spatial window for comparisons.
+  [JRC dataset and guide](https://global-surface-water.appspot.com/download) ·
+  [Pekel et al., 2016](https://doi.org/10.1038/nature20584)
+
 - **Saisonale Überflutung der Marisma von Doñana**. Die Estación
   Biológica de Doñana dokumentiert den Überflutungsverlauf 2025 mit
   Satellitenbildern. Der offene Hidromet-Katalog verortet Pegelstationen
