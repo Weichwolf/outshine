@@ -10,9 +10,10 @@ Figures 7 and 8 and tables 8 and 11 document adjacent hinoki cypress
 stands in Aokigahara. Table 8 places most hinoki crowns between 14 and 17 m.
 Table 11 places hemlocks between 14 and 20 m with most in the 16–18 m classes.
 The corresponding regional profile uses those height ranges for mature trees
-and retains other woodland companions. It uses the mapped lava limit and
-woodland anchors to infer eligible sites. The two 250 m² transects constrain
-stand character. Individual positions and present-day proportions are unknown.
+and retains other woodland companions. The stem counts and crown diagrams
+guide the tighter mature spacing and broader envelopes in the wooded part of
+the mapped lava flow. The two 250 m² transects constrain stand character.
+Individual positions and present-day proportions are unknown.
 [Stand tables 8 and 11](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=11)
 
 Momohara et al. describe compressed hinoki branchlets with overlapping scale

@@ -2231,6 +2231,7 @@ class SceneView:
             cluster_habitat=(
                 self.floodplain_forest.footprint if self.floodplain_forest else None
             ),
+            dense_canopy=self.forest_inventory.dense_canopy if self.forest_inventory else None,
         )
 
     def redwood_evidence(self, xy):

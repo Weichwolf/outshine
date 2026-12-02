@@ -10,7 +10,7 @@ from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
-from outshine.vegetation.woodland_sites import CANOPY_SCALE
+from outshine.vegetation.woodland_sites import CANOPY_SCALE, DenseCanopy
 
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
@@ -50,6 +50,10 @@ class ForestInventory:
     def __init__(self, records, source, *, fuji_lava=None):
         self.source = source
         self.fuji_lava = fuji_lava
+        self.dense_canopy = (
+            DenseCanopy(fuji_lava, additional_candidates_m2=0.073, spacing_m=2.13)
+            if fuji_lava is not None else None
+        )
         origin = np.array([source.lon, source.lat])
         self.footprints = shapely.STRtree(
             [

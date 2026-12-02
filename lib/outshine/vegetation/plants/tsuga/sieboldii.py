@@ -15,7 +15,7 @@ SPECIES = "Japanese hemlock"
 HEIGHTS_M = (7.4, 18.9)
 CANOPY_RANGE_M = (14.0, 20.0)
 SPRAY_WIDTH_M = 0.085
-CROWN_SPRAY_FILL = 0.68
+CROWN_SPRAY_FILL = 0.65
 CROWN_SPRAY_SECTORS = 3
 
 MATERIALS = {
@@ -57,7 +57,7 @@ def plan(form):
         bend=(0.15, 0.16)[form], bend_variation=0.052,
     )
     limbs = AxisLevel(
-        count, (1.94, 3.42)[form], (0.018, 0.054)[form], 0.0023,
+        count, (2.11, 3.89)[form], (0.018, 0.054)[form], 0.0023,
         first=(0.26, 0.42)[form], last=0.98, tip_scale=0.34,
         length_shape="rounded", length_scales=tuple(lengths),
         radius_parent_ratio=0.44, attachment_jitter=0.46, azimuth_variation=0.67,
@@ -66,7 +66,7 @@ def plan(form):
     )
     return conifer_plan(
         seed, stem, limbs, Needle(length=0.0105, radius=0.00086, aspect=0.62),
-        spacing=0.0034, spread=(0.38, 0.56)[form], twig_start=0.12,
+        spacing=0.0034, spread=(0.41, 0.66)[form], twig_start=0.12,
         twig_shape="rounded", twig_angle=0.92, twig_bend=-0.68,
         twig_arrangement="distichous",
     )

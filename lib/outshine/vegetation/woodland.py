@@ -507,7 +507,8 @@ def tree_batches(
         canopy = np.empty(0, dtype=bool)
     else:
         positions, marks, canopy = woodland_sites(
-            source, domain, np.zeros(2), radius, seed, mature=mature, polylepis=polylepis
+            source, domain, np.zeros(2), radius, seed, mature=mature, polylepis=polylepis,
+            dense_canopy=inventory.dense_canopy if inventory is not None else None,
         )
     if riverside is not None:
         sites, values = riverside

@@ -47,7 +47,7 @@ def plan(form):
         bend=(0.12, 0.091)[form], bend_variation=0.049,
     )
     limbs = AxisLevel(
-        count, (1.78, 2.74)[form], (0.020, 0.038)[form], 0.0018,
+        count, (1.91, 3.42)[form], (0.020, 0.038)[form], 0.0018,
         first=(0.24, 0.44)[form], last=0.98, tip_scale=0.27,
         length_shape="rounded", length_scales=tuple(lengths),
         radius_parent_ratio=0.45, attachment_jitter=0.43, azimuth_variation=0.59,
@@ -56,7 +56,7 @@ def plan(form):
     )
     return conifer_plan(
         seed, stem, limbs, Needle(length=0.0025, radius=0.00030, aspect=0.46),
-        spacing=0.0061, spread=(0.40, 0.49)[form], flattened=True,
+        spacing=0.0061, spread=(0.43, 0.62)[form], flattened=True,
         twig_start=0.18, twig_shape="rounded", twig_angle=1.05,
         twig_bend=0.12, twig_arrangement="distichous",
     )

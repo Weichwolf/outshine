@@ -32,7 +32,7 @@ from outshine.vegetation.woodland import (
     scaffold_parts,
     stand_plan,
 )
-from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
+from outshine.vegetation.woodland_sites import DenseCanopy, mature_stand, woodland_sites
 from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh
 from PIL import Image, ImageDraw
 
@@ -556,6 +556,31 @@ class RegionalCanopyTest(unittest.TestCase):
             nitida.stand_evidence(cover, xy, np.array([0.01, 0.01, 0.01, 0.049])),
             (True, False, False, False),
         )
+
+    def test_dense_canopy_preserves_regional_anchors_and_clips_recruitment_to_woodland(self):
+        domain = shapely.box(0, 0, 80, 60).difference(shapely.box(0, 8, 80, 12))
+        footprint = shapely.box(0, 0, 40, 60)
+        dense = DenseCanopy(footprint, additional_candidates_m2=0.073, spacing_m=2.13)
+        source = SimpleNamespace(lat=35.48, lon=138.65, metres=np.array([90_600, 111_000]))
+        regular = np.array([[10, 20], [60, 20], [62.3, 20]])
+        extra = np.array([[12.3, 20], [18, 20]])
+        marks = np.tile([0.33, 0.13, 0.61], (len(regular), 1))
+        with patch(
+            "outshine.vegetation.woodland_sites.tile_sites",
+            side_effect=([(regular, marks.copy())], [(extra, marks[:2].copy())], []),
+        ) as sample:
+            stand = mature_stand(source, domain, 85, 12, [], dense_canopy=dense)
+            positions, local_marks, canopy = woodland_sites(
+                source, domain, np.zeros(2), 85, 12, mature=stand, dense_canopy=dense,
+            )
+        requested = sample.call_args_list[1].kwargs
+        self.assertTrue(requested["footprint"].equals(domain.intersection(footprint)))
+        self.assertEqual(requested["density"], dense.additional_candidates_m2)
+        np.testing.assert_array_equal(positions, stand[0])
+        np.testing.assert_array_equal(local_marks, stand[1])
+        self.assertTrue(canopy.all())
+        self.assertEqual(len(positions), 4)
+        np.testing.assert_array_equal(positions[positions[:, 0] < 40], np.vstack((regular[:1], extra)))
 
     def test_woodland_distances_share_mature_placements_and_respect_buildings(self):
         features = (
