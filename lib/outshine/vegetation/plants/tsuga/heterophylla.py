@@ -144,8 +144,13 @@ def plan(form):
         seed, stem, limbs, needle, spacing=0.0034, spread=(0.38, 0.48)[form],
         twig_start=(0.09, 0.25)[form],
         twig_shape=("rounded", "taper")[form],
-        # Shorter, descending laterals follow the scaffold in young trees.
-        twig_angle=(0.66, 1.02)[form],
+        # Young sprays interleave short internodal shoots with longer laterals.
+        twig_arrangement=("distichous", "spiral")[form],
+        twig_length_scales=(
+            (0.72, 0.98, 0.68, 0.96, 1.0, 0.88, 0.65, 0.95, 0.78, 0.64, 0.73),
+            (),
+        )[form],
+        twig_angle=(0.79, 1.02)[form],
         twig_bend=(-1.05, -0.43)[form],
         shoot_bend=(-0.42, 0.12)[form],
     )

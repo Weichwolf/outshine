@@ -38,6 +38,7 @@ class AxisLevel:
     radius_parent_ratio: float | None = None
     length_scales: tuple[float, ...] = ()
     tip_bend: float | None = None
+    branch_arrangement: str = "spiral"
 
     def __post_init__(self):
         capacity = 64 if self.radius_parent_ratio is None else 256
@@ -45,6 +46,10 @@ class AxisLevel:
             raise ValueError(f"one to {capacity} branches per order required")
         if type(self.whorl_size) is not int or not 1 <= self.whorl_size <= 16:
             raise ValueError("one to 16 branches per whorl required")
+        if self.branch_arrangement not in ("spiral", "distichous") or (
+            self.branch_arrangement == "distichous" and self.whorl_size != 1
+        ):
+            raise ValueError("alternating lateral branches require single attachments")
         if self.radius_parent_ratio is not None:
             ratio = np.asarray(self.radius_parent_ratio)
             if (
@@ -140,11 +145,14 @@ class AxisLevel:
         fraction += jitter * self.attachment_jitter / max(1, groups - 1)
         return self.first + (self.last - self.first) * np.clip(fraction, 0, 1)
 
-    def azimuth_at(self, slot):
+    def azimuth_at(self, slot, phase=0.0):
+        if self.branch_arrangement == "distichous":
+            # The transported lateral points across the parent axis.
+            return (slot % 2) * np.pi
         if self.whorl_size == 1:
-            return slot * GOLDEN_ANGLE
+            return phase + slot * GOLDEN_ANGLE
         group, member = divmod(slot, self.whorl_size)
-        return group * GOLDEN_ANGLE + member * (2 * np.pi / self.whorl_size)
+        return phase + (group * GOLDEN_ANGLE + member * (2 * np.pi / self.whorl_size))
 
     def inclination_at(self, slot):
         if self.angle_tip is None:
