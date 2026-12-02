@@ -25,6 +25,11 @@ shoot and bark appearance. The recipe approximates needle shape and section.
 [Holman et al. (2017), table 2](https://doi.org/10.1600/036364417X696474) ·
 [Hokkaido University field photographs](https://hosho.ees.hokudai.ac.jp/tsuyu/top/plt/pine/tsuga/sie.html)
 
+The GSI seamless aerial mosaic shows the scale of crown gaps and clearings
+around Fugaku Wind Cave. Use a terrain-registered overhead view to compare
+canopy continuity. Local acquisition dates and mosaic lighting are unresolved.
+[GSI tile catalogue](https://maps.gsi.go.jp/help/use.html)
+
 Tables 10 and 13 report ground vegetation in separate 50 × 5 m cypress and
 hemlock stand transects on the Aokigahara flow. Moss appears throughout both
 transects with variable cover. The paper supports a patchy moss component in
