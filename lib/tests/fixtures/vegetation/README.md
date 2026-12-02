@@ -79,6 +79,17 @@ The camera pairs at Mono Lake and Kanuméra share a position and aim at the
 same modeled bed across the interface. The fixture records the limits of
 the historical water levels, tide and optical evidence.
 
+Squeaky Beach adds a shore view and a camera pair at the same horizontal
+position above and below modelled mean sea level. A clipped 2015 DEA
+Coastlines trace fits the shared ocean contact. A pinned 10 m window from
+the 2016 DEA Intertidal epoch constrains the shallow bed. The renderer
+uses fallback water clarity and fills gaps outside the observed bed.
+The dated site photograph guides appearance at the wet edge. Its
+instantaneous tide and swash depth are unresolved.
+Geoscience Australia supplies the shoreline and elevation under CC BY 4.0.
+[DEA Coastlines](https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/) ·
+[DEA Intertidal](https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/)
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site us-mono-lake-south-tufa --site za-blyde-bourkes-luck-potholes \

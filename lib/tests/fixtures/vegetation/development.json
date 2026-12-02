@@ -219,7 +219,10 @@
       "views": [
         "SqueakyBeach-Near",
         "SqueakyBeach-Stand",
-        "SqueakyBeach-SandMargin"
+        "SqueakyBeach-SandMargin",
+        "SqueakyBeach-Intertidal",
+        "SqueakyBeach-IntertidalAbove",
+        "SqueakyBeach-IntertidalBelow"
       ],
       "reference_photos": [
         {
@@ -232,17 +235,21 @@
         }
       ],
       "habitat_references": [
-        "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach"
+        "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach",
+        "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
+        "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
         "Check vegetation density and footing along the sheltered sand path",
-        "Resolve the transition between dry quartz sand, the wet margin and open water"
+        "Resolve the transition between dry quartz sand, the wet margin and open water",
+        "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
       ],
       "evidence_gaps": [
         "Tide stage and the vegetation line around the creek at the scene time",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
-        "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time."
+        "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time.",
+        "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
       ],
       "walk": "SqueakyBeach-Footpath"
     },

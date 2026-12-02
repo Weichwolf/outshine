@@ -19,6 +19,7 @@ from outshine.rendering.water_transmission import (
     subdivide,
     vertex_normals,
 )
+from outshine.terrain.ground_surface import surface_elevations
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS, caustic_decay
 from outshine.water.scene_detail import AquaticView
@@ -30,6 +31,41 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_surveyed_coast_uses_the_same_bed_without_optics_observations(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+        body = WaterBody(box(0, -40, 48, 40), 0, water_class="ocean", source_id="42")
+        survey = SimpleNamespace(
+            key=("ocean", "42"),
+            recipe={}, dead_matte=None, substrate=None,
+            bottom=SimpleNamespace(
+                sample=lambda source, xy: (np.full(len(xy), 0.55), np.ones(len(xy)))
+            ),
+        )
+        for submerged, level in ((None, 0.65), (SimpleNamespace(), -0.1)):
+            with self.subTest(level=level):
+                aquatic = AquaticView(
+                    source=source, domain=box(-50, -50, 50, 50), water_plan=(body,),
+                    mapped_lagoons={}, surface=None, shore_exclusion=box(0, 0, 0, 0),
+                    plant_exclusion=None, mineral_shore=None, coastal_survey=survey,
+                    aquatic_profiles={}, rocky_habitats={}, water_optics={},
+                    eye=np.array([8.0, 0.0, level]), focal=700, submerged=submerged,
+                    canopy_seed=0,
+                )
+                ((selected, bed),) = aquatic.water_beds
+                self.assertIs(selected, body)
+                np.testing.assert_allclose(
+                    surface_elevations(bed, np.array([[0, 0], [8, 0]])),
+                    [0, -0.55],
+                    atol=1e-5,
+                )
+                world = SimpleNamespace(
+                    aquatic=aquatic, frame=source, eye=aquatic.eye, focal=aquatic.focal,
+                    look=direction(90, -65), sun=np.array([0., 0., 1.]),
+                    submerged=submerged, water_optics={}, rocky_habitats={},
+                )
+                batches = list(aperture_geometry(world, (1, 1, 1)))
+                self.assertEqual(bool(batches), submerged is None)
+
     def test_caustic_contrast_uses_the_refracted_beam_path(self):
         depth = 0.9
         cosine = 0.75

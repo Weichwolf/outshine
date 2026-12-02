@@ -41,5 +41,103 @@
       ],
       "step_m": 0.45
     }
-  }
+  },
+  "coastal_surveys": {
+    "squeaky-intertidal-msl": {
+      "water_class": "ocean",
+      "source_id": "8670662346881536662",
+      "vertical_datum": "local_msl",
+      "water_level_m": 0.0,
+      "gauge": "Fixed comparison at modelled mean sea level. Tide during the photograph is unknown.",
+      "shoreline": {
+        "reference": "Geoscience Australia, DEA Coastlines 3.1.0, shorelines_annual.43548, 2015, VIC04, good, 0.0 m AMSL; local clipping, CC BY 4.0.",
+        "max_offset_m": 55.0,
+        "join_m": 30.0,
+        "coordinates_lon_lat": [
+          [146.30349176, -39.02355167],
+          [146.30351673, -39.02357468],
+          [146.30371263, -39.02372522],
+          [146.30386068, -39.02384149],
+          [146.30405317, -39.02399759],
+          [146.30420441, -39.02413097],
+          [146.30436511, -39.02426978],
+          [146.30454766, -39.02446871],
+          [146.30463154, -39.02454171],
+          [146.304891, -39.02479887],
+          [146.30491071, -39.02481371],
+          [146.30522457, -39.02508591],
+          [146.30523462, -39.0251002],
+          [146.305467, -39.02535769],
+          [146.30557738, -39.02548918],
+          [146.30572939, -39.02562959],
+          [146.30586588, -39.02590074],
+          [146.30591918, -39.02597696],
+          [146.30613785, -39.02617269],
+          [146.30626225, -39.02633636],
+          [146.30639483, -39.02644455],
+          [146.30658548, -39.02671602],
+          [146.30660488, -39.02673967],
+          [146.30688189, -39.02697457]
+        ]
+      },
+      "bed": {
+        "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_s2ls_intertidal_cyear_3/2-1-0/continental_mosaics/2016--P1Y/ga_s2ls_intertidal_cyear_3_mosaic_2016--P1Y_elevation.tif",
+        "sha256": "2fe838e743d7ce86e13dc97a2b9f4debcfc3e903665ed7d13f9f2c50cae66488",
+        "crs": 3577,
+        "window": [
+          316918,
+          328068,
+          109,
+          131
+        ],
+        "transform": [
+          10.0,
+          0.0,
+          1249180.0,
+          0.0,
+          -10.0,
+          -4336680.0
+        ],
+        "vertical_datum": "local_msl",
+        "reference": "Geoscience Australia, DEA Intertidal 2.1.0, 2016 reporting epoch, STAC item 763cb6f7-a982-468b-9d5f-06a1c0769480. Satellite-derived exposed intertidal elevations at 10 m, CC BY 4.0."
+      }
+    }
+  },
+  "comparison_views": [
+    {
+      "id": "SqueakyBeach-Intertidal",
+      "origin": "SqueakyBeach-SandMargin",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [
+        -41.212,
+        100.882
+      ],
+      "heading_deg": 149,
+      "pitch_deg": -10
+    },
+    {
+      "id": "SqueakyBeach-IntertidalAbove",
+      "origin": "SqueakyBeach-SandMargin",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [
+        -55.43,
+        43.49
+      ],
+      "water_eye_offset_m": 0.8,
+      "heading_deg": 67,
+      "pitch_deg": -35
+    },
+    {
+      "id": "SqueakyBeach-IntertidalBelow",
+      "origin": "SqueakyBeach-SandMargin",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [
+        -55.43,
+        43.49
+      ],
+      "water_eye_offset_m": -0.1,
+      "heading_deg": 67,
+      "pitch_deg": -14
+    }
+  ]
 }
