@@ -42,6 +42,7 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "utc": world.utc.isoformat(),
             "seed": world.canopy_seed,
             "natural_terrain_relief": config.get("natural_terrain_relief", True),
+            "regional_ground_transitions": config.get("regional_ground_transitions", True),
             "camera": {
                 "latitude": latitude,
                 "longitude": longitude,

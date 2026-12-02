@@ -66,6 +66,9 @@ uniform vec4 horizonLandscapeTransform;
 uniform bool hasLandscapeDetail;
 uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
+uniform bool hasGroundTransition;
+uniform sampler2D groundTransitionMap;
+uniform vec4 groundTransitionTransform;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -570,6 +573,11 @@ void main(){
       }
     }
     n=bumpNormal(n,dx,dy,height);
+  }
+  if (hasGroundTransition) {
+    vec2 uv=(point.xy-groundTransitionTransform.xy)*groundTransitionTransform.zw;
+    vec4 transition=texture(groundTransitionMap,uv);
+    material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
   }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;

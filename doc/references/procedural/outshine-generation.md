@@ -612,6 +612,16 @@ land-cover polygons. Keep their holes and class priority, and apply the
 solved water and route footprints first. The new vertices interpolate the
 fitted terrain planes. More distant tiles use coarser land-cover rasters.
 
+Regional natural materials share a geographic transition field derived from
+the mapped cover polygons. Filter neighbouring natural classes with a
+13 m Gaussian scale and use the class proportions to mix linear colour.
+Apply the mixture near class boundaries and sample it with a bounded
+world-anchored offset so the transition varies along the edge. The field
+respects the fitted water footprint and feeds both renderers before
+habitat-specific reflectance layers. Surface meshes and planting footprints
+keep their mapped ownership. Use `regional_ground_transitions=false` for a
+matched material comparison.
+
 For a pinned Python walk, keep the local relief window and subdivision
 parameters at the origin camera. The eye follows the solved path over that
 support while both renderers and the attachment queries use the same relief.

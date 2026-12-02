@@ -191,11 +191,13 @@ WOODLAND_RELIEF_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
+GROUND_TRANSITION_TEXTURE_UNIT = 23
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
 LANDSCAPE_DETAIL = 4
+GROUND_TRANSITION = 5
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -953,12 +955,14 @@ def draw_surfaces(
         landscape[0] if landscape is not None and "distant terrain" in landscape[2] else None
     )
     detail_cover = terrain.get(LANDSCAPE_DETAIL)
+    transition = terrain.get(GROUND_TRANSITION)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
         if capture and water:
             continue
         base, rgb, rough = surface_properties(name)
+        prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["surface"].value = (*rgb, rough)
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
@@ -1494,6 +1498,12 @@ def render(
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
+    prog["groundTransitionMap"].value = GROUND_TRANSITION_TEXTURE_UNIT
+    if transition := world.ground_transition:
+        texture, transform = cover_texture(ctx, transition)
+        texture.use(GROUND_TRANSITION_TEXTURE_UNIT)
+        prog["groundTransitionTransform"].value = transform
+        terrain_maps[GROUND_TRANSITION] = (texture, transform, transition.materials)
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
         if "distant terrain" in cover.materials:

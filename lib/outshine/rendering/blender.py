@@ -1345,6 +1345,8 @@ def render(world, place, config, args):
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, world.terrain_cover)
+    if transition := world.ground_transition:
+        apply_landscape_cover(transition)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
     shore = world.shore_appearance
