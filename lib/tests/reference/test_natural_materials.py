@@ -35,7 +35,7 @@ from outshine.materials.ground_detail import (
     ground_detail,
     surface_detail_scale,
 )
-from outshine.materials.palette import GROUND_BLENDS, SURFACES
+from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     TIDAL_GRANITE,
@@ -75,6 +75,7 @@ from outshine.terrain.sandstone import (
     bedding_projection,
     sandstone_weights,
 )
+from outshine.terrain.slab_lava import SLAB_LAVA_SURFACES
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
     CRUST_COVER,
@@ -380,6 +381,33 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
         self.assertGreater(np.ptp(weights[::2]), 0.05)
         np.testing.assert_allclose(weights, relocated, atol=1e-8)
+
+    def test_lava_moss_prefers_sheltered_upper_faces_and_respects_the_path_edge(self):
+        scene = object.__new__(SceneView)
+        scene.source = SimpleNamespace(
+            lon=138.6571, lat=35.4775, metres=np.array([90_638.0, 111_132.0]),
+        )
+        scene.canopy_seed = 2083
+        scene.ground_vegetation_prior = SimpleNamespace(stone_moisture=0.84)
+        scene.woodland_floor = box(0, -10, 9, 10)
+        scene.local = SimpleNamespace(support=SimpleNamespace(
+            trail_litter_edges=LineString([(0, -10), (0, 10)]),
+        ))
+        axis = np.arange(9, dtype=float) * 0.9
+        xy = np.array(np.meshgrid(axis, axis - 4)).reshape(2, -1).T
+        corners = np.arange(81).reshape(9, 9)
+        a, b = corners[:-1, :-1].ravel(), corners[1:, :-1].ravel()
+        faces = np.column_stack((np.r_[a, b], np.r_[a + 1, a + 1], np.r_[b, b + 1]))
+        flat = np.column_stack((xy, np.zeros(len(xy))))
+        moss = SceneView.slab_moss_weights(scene, flat, faces)
+        np.testing.assert_array_equal(moss[xy[:, 0] == 0], 0)
+        self.assertGreater(moss.max(), 0.8)
+        wall = np.column_stack((xy, xy[:, 0] * 15))
+        np.testing.assert_array_equal(SceneView.slab_moss_weights(scene, wall, faces), 0)
+        scene.ground_vegetation_prior.stone_moisture = 0.42
+        np.testing.assert_array_equal(SceneView.slab_moss_weights(scene, flat, faces), 0)
+        rock = SLAB_LAVA_SURFACES["forest floor"]
+        self.assertEqual(SECONDARY_GROUND_BLENDS[rock][0], bryophytes.MOSS_MAT)
 
     def test_coastal_boulder_fits_above_and_below_solved_water(self):
         rock = CoastalBoulder(1, 55.8, -4.3, 3.1, 2.4, 6.7, 71, 0.72, 0.85, True)

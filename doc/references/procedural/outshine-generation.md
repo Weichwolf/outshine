@@ -289,6 +289,13 @@ locates the exposed basalt blend. The flow boundary gates both coarse and
 fine displacement. Route, building and water contacts still use their
 fitted elevations.
 [Aokigahara morphology and map scale](../terrain/2004-takahashi-aokigahara-lava.md)
+
+On wooded slab lava, nest the thin moss layer inside the basalt fraction.
+Weight colony patches by persistent moisture, the fitted surface normal
+and shelter inside woodland. Use the fitted tread boundary to fade nearby
+cover before the tread. The same position-dependent weights and material
+apply to both reference renderers.
+[Aokigahara forest floor evidence](../vegetation/botany/1965-tohyama-fuji-lava-forest.md)
 The coarse field is sampled on the fitted triangles across the loaded
 woodland support. Check the interpolated height at edge midpoints and
 face centres. In one pass, bisect eligible edges with a residual above
