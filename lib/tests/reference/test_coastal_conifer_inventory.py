@@ -5,9 +5,16 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.terrain.volcanic import SLAB_LAVA_FORM
 from outshine.vegetation.atlas import VegetationAtlas
 from outshine.vegetation.coastal_conifer import vertical_height
-from outshine.vegetation.forest_inventory import COASTAL_CONIFERS, ForestInventory
+from outshine.vegetation.forest_inventory import (
+    COASTAL_CONIFERS,
+    FUJI_LAVA_UNIT,
+    ForestInventory,
+)
+from outshine.vegetation.plants.chamaecyparis import obtusa
+from outshine.vegetation.plants.tsuga import sieboldii
 from outshine.vegetation.regional_canopy import crown_template
 from outshine.vegetation.species_catalog import load_species_catalog
 
@@ -24,6 +31,7 @@ class CoastalConiferInventoryTest(unittest.TestCase):
             atlas = VegetationAtlas.__new__(VegetationAtlas)
             atlas.root = Path(folder)
             atlas.manifest = {"forest_stands": bc_forest_stands(atlas.root, keys)}
+            atlas.geology_indices = {}
             rows = tuple(atlas.forest_stands(shapely.Point(source.lon, source.lat)))
             self.assertEqual(len(rows), 1)
             record, _ = rows[0]
@@ -63,3 +71,33 @@ class CoastalConiferInventoryTest(unittest.TestCase):
         distant, unchanged = inventory.classify(np.full_like(xy, 20_000), marks, True)
         self.assertFalse(np.any(distant != ""))
         np.testing.assert_array_equal(unchanged, marks[:, 2])
+
+    def test_fuji_conifers_replace_only_woodland_anchors_on_the_mapped_flow(self):
+        source = SimpleNamespace(lon=138.65, lat=35.48, metres=np.array([90_600, 111_000]))
+        atlas = SimpleNamespace(
+            forest_stands=lambda extent: (),
+            geology_indices={FUJI_LAVA_UNIT: 1, "other slab lava": 2},
+            geology_forms={SLAB_LAVA_FORM: (1, 2)},
+            geology_cells=lambda lat, lon: np.where(lon < source.lon, 1, 2),
+            species=load_species_catalog(),
+        )
+        inventory = ForestInventory.from_atlas(atlas, source, 250)
+        xy = np.array([[-100.0, 0.0]] * 3 + [[100.0, 0.0]])
+        marks = np.array([[0.1, 0.0, 0.92], [0.8, 0.0, 1.04], [0.95, 0.0, 1.1], [0.1, 0.0, 1.0]])
+        expected = [obtusa.SPECIES, sieboldii.SPECIES, "", ""]
+        for canopy in (np.ones(len(xy), dtype=bool), np.array([True, False, True, False])):
+            names, scale = inventory.classify(xy, marks, canopy)
+            np.testing.assert_array_equal(names, expected)
+            for index, recipe in enumerate((obtusa, sieboldii)):
+                if canopy[index]:
+                    height = scale[index] * vertical_height(recipe.plan(1))
+                    self.assertGreaterEqual(height, recipe.CANOPY_RANGE_M[0] - 1e-8)
+                    self.assertLessEqual(height, recipe.CANOPY_RANGE_M[1] + 1e-8)
+                else:
+                    self.assertEqual(scale[index], marks[index, 2])
+            np.testing.assert_array_equal(scale[2:], marks[2:, 2])
+        self.assertTrue(inventory.conifer_floor.is_empty)
+        atlas.species = load_species_catalog(
+            "7add5c9b1cc9f4c45e57a85988e6d96bf4cc5f0605a2ce8643c62f6decfbdd94"
+        )
+        self.assertIsNone(ForestInventory.from_atlas(atlas, source, 250))

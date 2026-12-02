@@ -160,8 +160,13 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 101)
-        self.assertEqual(len(catalog.aliases), 114)
+        self.assertEqual(len(catalog.records), 103)
+        self.assertEqual(len(catalog.aliases), 116)
+        japanese_conifers = {
+            catalog.aliases["Chamaecyparis obtusa"], catalog.aliases["Tsuga sieboldii"],
+        }
+        self.assertEqual(japanese_conifers, {"outshine:taxon:wcvp:382841", "outshine:taxon:wcvp:379425"})
+        self.assertTrue(japanese_conifers <= set(catalog.candidate_ids(("JAP",))))
         serrulata = catalog.aliases["Oceana serrulata"]
         self.assertEqual(serrulata, catalog.aliases["Cymodocea serrulata"])
         self.assertIn(serrulata, catalog.candidate_ids(("NWC",)))

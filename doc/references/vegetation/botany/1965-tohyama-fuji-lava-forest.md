@@ -5,6 +5,25 @@ Faculty of Agriculture, Hokkaido University, 5(3), pp. 125–137.
 [University publication](https://hdl.handle.net/2115/11740) ·
 [Paper with stand tables and photographs](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=14)
 
+Figures 7 and 8 and tables 8 and 11 document adjacent hinoki cypress
+(*Chamaecyparis obtusa*) and southern Japanese hemlock (*Tsuga sieboldii*)
+stands in Aokigahara. Table 8 places most hinoki crowns between 14 and 17 m.
+Table 11 places hemlocks between 14 and 20 m with most in the 16–18 m classes.
+The corresponding regional profile uses those height ranges for mature trees
+and retains other woodland companions. It uses the mapped lava limit and
+woodland anchors to infer eligible sites. The two 250 m² transects constrain
+stand character. Individual positions and present-day proportions are unknown.
+[Stand tables 8 and 11](https://eprints.lib.hokudai.ac.jp/repo/huscap/all/11740/5%283%29_p125-137.pdf#page=11)
+
+Momohara et al. describe compressed hinoki branchlets with overlapping scale
+leaves. Use the morphology for the flattened foliage fans. Holman et al.
+report quantitative hemlock leaf dimensions in table 2. Use them to set the
+scale of the short two-ranked needles and use the field photographs to compare
+shoot and bark appearance. The recipe approximates needle shape and section.
+[Momohara et al. (2021)](https://hisbot.jp/journalfiles/2902/2902_053_068.pdf#page=8) ·
+[Holman et al. (2017), table 2](https://doi.org/10.1600/036364417X696474) ·
+[Hokkaido University field photographs](https://hosho.ees.hokudai.ac.jp/tsuyu/top/plt/pine/tsuga/sie.html)
+
 Tables 10 and 13 report ground vegetation in separate 50 × 5 m cypress and
 hemlock stand transects on the Aokigahara flow. Moss appears throughout both
 transects with variable cover. The paper supports a patchy moss component in
