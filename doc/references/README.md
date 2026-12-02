@@ -204,6 +204,12 @@ Code, surface assets and training datasets follow separate decisions.
   [Nadelabmessungen in Flora of North America](https://www.efloras.org/florataxon.aspx?flora_id=1&taxon_id=200005380) ·
   [USDA zur Zersetzung von Waldstreu](https://research.fs.usda.gov/download/treesearch/3073.pdf#page=47)
 
+- **Western redcedar branching**. The Illustrated Flora of British Columbia
+  describes spreading limbs that may droop and rise at the tips, and flattened
+  fans of branchlets. Outshine uses those traits for the main limbs and their
+  lateral sprays. Limb lengths and spray spacing are procedural estimates.
+  [E-Flora BC](https://linnet.geog.ubc.ca/Atlas/Atlas.aspx?sciname=Thuja)
+
 - **Mikrorelief offener Böden**. Abban et al. unterscheiden Bodenkörner und
   feine Aggregate von gröberen Schollen und dokumentieren die Höhenstreuung
   selbst auf einer eingeebneten Versuchsfläche. Die Größenordnungen stützen

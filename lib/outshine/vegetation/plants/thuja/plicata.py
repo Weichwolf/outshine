@@ -36,7 +36,7 @@ foliage_step = partial(coastal_foliage_step, width=SPRAY_WIDTH_M)
 def plan(form):
     seed = 18762 + 237 * form
     limb_count = (37, 51)[form]
-    lengths = np.random.default_rng(seed).uniform(0.46, 1.0, limb_count)
+    lengths = np.random.default_rng(seed).uniform(0.40, 1.0, limb_count)
     stem = AxisLevel(
         1,
         HEIGHTS_M[form],
@@ -52,14 +52,16 @@ def plan(form):
         (0.0022, 0.0035)[form],
         first=(0.17, 0.29)[form],
         last=0.98,
-        tip_scale=0.18,
+        # Let the shaded lower limbs and the leading crown taper in toward the bole.
+        tip_scale=0.47,
+        length_shape="rounded",
         length_scales=tuple(lengths.tolist()),
         radius_parent_ratio=0.38,
         attachment_jitter=0.46,
         azimuth_variation=0.81,
-        angle=(1.78, 1.92)[form],
+        angle=(1.86, 2.02)[form],
         angle_tip=0.94,
-        angle_variation=0.24,
+        angle_variation=0.37,
         bend=(-0.93, -1.17)[form],
         bend_variation=0.26,
         tip_bend=(1.65, 1.80)[form],
@@ -71,6 +73,9 @@ def plan(form):
         limbs,
         leaf,
         spacing=0.009,
-        spread=0.57,
+        spread=0.86,
         flattened=True,
+        # Start the fans inboard and give them their widest spread along the limb.
+        twig_start=0.12,
+        twig_shape="rounded",
     )
