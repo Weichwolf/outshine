@@ -105,6 +105,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.slab_lava import SLAB_LAVA_BASES
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
     COLONIZATION_MATERIALS,
@@ -437,7 +438,7 @@ for soil, road in DRY_ROAD_MATERIALS.items():
     relief = SURFACE_RELIEF.get(soil, 1.0)
     SURFACE_RELIEF[road] = relief
     SURFACE_RELIEF[tread] = 0.37 * relief
-for mixed, base in VOLCANIC_BASES.items():
+for mixed, base in (VOLCANIC_BASES | SLAB_LAVA_BASES).items():
     if base in SURFACE_DETAIL:
         SURFACE_DETAIL[mixed] = SURFACE_DETAIL[base]
     if base in SURFACE_RELIEF:

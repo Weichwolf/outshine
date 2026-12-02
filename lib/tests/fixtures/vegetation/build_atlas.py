@@ -42,6 +42,7 @@ from outshine.terrain.volcanic import (
     BLOCK_LAVA_FORM,
     PAHOEHOE_FORM,
     SCORIA_FORM,
+    SLAB_LAVA_FORM,
 )
 from outshine.vegetation.atlantic_bog import (
     ATLANTIC_BLANKET_BOG,
@@ -1700,6 +1701,49 @@ def geology_records(units, polygons, namespace, offset, forms):
     )
 
 
+FUJI_GEOLOGY = {
+    "url": "https://www.gsj.jp/data/MISC/VCT/GSJ_MAP_MISC_012_2016_V03.zip",
+    "metadata_url": "https://www.gsj.jp/Map/EN/docs/misc_doc/misc_12_2nd.html",
+    "release": "Takada et al. (2016), Geological Map of Fuji Volcano, 2nd ed., 1:50,000, vector V03",
+    "license": "GSJ Terms of Use, CC BY 4.0 compatible. Clipped and rasterized for Outshine.",
+    "sha256": "b1cf5b8961feb8e92fe8c81f0dc4259c357971d42b8c22d9328b54d29074340b",
+}
+AOKIGAHARA_FLOW = "Sd-Aog"
+AOKIGAHARA_GEOGRAPHIC_EXTENT = box(138.5948, 35.4235, 138.6998, 35.5028)
+
+
+def fuji_geology(cache, keys, fetch, offset):
+    region = shapely.union_all([
+        box(*tile_bounds(key)).intersection(AOKIGAHARA_GEOGRAPHIC_EXTENT)
+        for key in keys
+    ])
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "gsj-fuji-geology.zip", FUJI_GEOLOGY, fetch)
+    polygons = []
+    units = {}
+    with ZipFile(archive) as source:
+        parts = {
+            suffix: io.BytesIO(source.read(f"shp/geo_A.{suffix}"))
+            for suffix in ("shp", "shx", "dbf")
+        }
+        with shapefile.Reader(**parts, encoding="cp932") as layer:
+            bounds = transform_bounds("EPSG:4326", "EPSG:4612", *region.bounds)
+            for row in layer.iterShapeRecords(bbox=bounds):
+                # The pyroclastic subunit shares SYMBOL01 with the lava flow.
+                if row.record["SYMBOL02"] != AOKIGAHARA_FLOW:
+                    continue
+                geometry = transform_geom("EPSG:4612", "EPSG:4326", row.shape.__geo_interface__)
+                polygon = shapely.make_valid(shape(geometry)).intersection(region)
+                if polygon.area > 0:
+                    polygons.append((polygon, AOKIGAHARA_FLOW))
+                    units[AOKIGAHARA_FLOW] = (row.record["LEGEND03E"], row.record["LEGEND05E"])
+    records, shapes = geology_records(
+        units, polygons, "GSJ-Fuji-V03", offset, {AOKIGAHARA_FLOW: SLAB_LAVA_FORM},
+    )
+    return records, shapes, {"fuji_geology": FUJI_GEOLOGY}
+
+
 def inferno_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(INFERNO_EXTENT) for key in keys]
@@ -2461,6 +2505,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology_records.extend(inferno_records)
     geology.extend(inferno_shapes)
     geology_sources.update(inferno_sources)
+    fuji_records, fuji_shapes, fuji_sources = fuji_geology(cache, keys, fetch, len(geology_records))
+    geology_records.extend(fuji_records)
+    geology.extend(fuji_shapes)
+    geology_sources.update(fuji_sources)
     pinacate_records, pinacate_shapes, pinacate_sources = pinacate_geology(
         cache, keys, fetch, len(geology_records)
     )

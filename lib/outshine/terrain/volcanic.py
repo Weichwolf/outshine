@@ -17,6 +17,7 @@ BASALT_BANK_FORM = "basalt bank"
 BASALT_BANK = "jointed basalt"
 BLOCK_LAVA_FORM = "block lava"
 PAHOEHOE_FORM = "pahoehoe"
+SLAB_LAVA_FORM = "weathered slab lava"
 SCORIA_GROUND = "volcanic cinders"
 SCORIA_TREAD = "compacted volcanic cinders"
 BASALT_GROUND = "basaltic ground"
@@ -132,9 +133,9 @@ def basalt_bank_weights(atlas, source, vertices, faces, coast):
     return weights
 
 
-def coherent_lava_footprint(atlas, source, radius):
+def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM):
     """Return the observed crust cells in the local metric frame."""
-    forms = atlas.geology_forms.get(PAHOEHOE_FORM, ())
+    forms = atlas.geology_forms.get(form, ())
     if not forms:
         return shapely.GeometryCollection()
     origin = np.array([source.lon, source.lat])

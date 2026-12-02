@@ -208,6 +208,10 @@ def refine_surface_reliefs(
     if retain_coarse:
         base = relief_support(targets.values(), whole=True)
         coarse_area = relief_footprint(base, *(coarse_contacts or (reserve, exclusion)))
+        if habitat is not None:
+            coarse_area = coarse_area.intersection(habitat)
+        if coarse_area.is_empty:
+            return refined
         coarse_distance = indexed_boundary_distance(coarse_area.boundary)
         coarse_sample = indexed_surface_elevations(base)
         details = coarse_reliefs(

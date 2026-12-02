@@ -281,6 +281,14 @@ Measure it on the underlying field before applying the outer coverage
 fade. Independently framed cameras can then use the same subdivisions
 and heights in the full-strength portions of their overlapping windows.
 The outer ring fades the difference between the fine and coarse relief.
+
+Mapped weathered slab lava takes precedence over general woodland relief
+on the same support. A world-anchored lobe field raises broad shelves.
+Selected portions of the lobe margins cut narrow hollows. The same field
+locates the exposed basalt blend. The flow boundary gates both coarse and
+fine displacement. Route, building and water contacts still use their
+fitted elevations.
+[Aokigahara morphology and map scale](../terrain/2004-takahashi-aokigahara-lava.md)
 The coarse field is sampled on the fitted triangles across the loaded
 woodland support. Check the interpolated height at edge midpoints and
 face centres. In one pass, bisect eligible edges with a residual above
