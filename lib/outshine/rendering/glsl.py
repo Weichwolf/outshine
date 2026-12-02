@@ -72,6 +72,7 @@ from outshine.rendering.refracted_bed import (
     bed_parameters,
     refracted_sun,
 )
+from outshine.rendering.render_metadata import record_render, render_parameters
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
     CLOUD_ENVIRONMENT_SIZE,
@@ -1680,6 +1681,23 @@ def render(
         lunar_sky.release()
     for texture in (atlas, brdf, source, water_environment):
         texture.release()
+    parameters = render_parameters(
+        world, place, config,
+        renderer={
+            "backend": "glsl",
+            "graphics_api": "OpenGL",
+            "device": ctx.info["GL_RENDERER"],
+            "street_sky": street_sky,
+        },
+        sky_path=sky_path,
+    )
+    if not linear:
+        parameters["display"] = {
+            "view_transform": "Outshine filmic",
+            "exposure_ev": world.exposure_ev,
+            "gamma": 2.2,
+        }
+    record_render(output, parameters, linear=linear)
     print(
         json.dumps(
             {

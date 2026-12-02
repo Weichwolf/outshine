@@ -285,6 +285,10 @@ def render_scene(
         view = prepare_view(place, config)
         prepare_seconds = perf_counter() - start
     with ExitStack() as resources:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        staging = Path(resources.enter_context(
+            TemporaryDirectory(dir=output.parent, prefix=".outshine-render-")
+        )) / output.name
         if needs_sky:
             from .glsl import export_sky
 
@@ -303,7 +307,7 @@ def render_scene(
                     view,
                     place,
                     config,
-                    output,
+                    staging,
                     prepare_seconds=prepare_seconds,
                     sky_dir=sky_dir,
                     linear=linear,
@@ -314,7 +318,7 @@ def render_scene(
                 place,
                 config,
                 {
-                    "output": str(output),
+                    "output": str(staging),
                     "engine": engine,
                     "sky_dir": str(sky_dir) if sky_dir is not None else None,
                     "street_bounce": street_bounce,
@@ -328,4 +332,7 @@ def render_scene(
                 request,
                 blender,
             )
+        if linear:
+            staging.with_suffix(".npy.json").replace(output.with_suffix(".npy.json"))
+        staging.replace(output)
     return output
