@@ -1924,11 +1924,17 @@ class SceneView:
             yield name, vertices, triangles[~eligible]
 
     @cached_property
+    def observed_sandstone_outcrops(self):
+        if self.open_cover is None:
+            return {}
+        return sandstone_outcrop_exposures(self.open_cover.atlas, self.source)
+
+    @cached_property
     def sandstone_exposures(self):
         if self.open_cover is None:
             return {}
         atlas = self.open_cover.atlas
-        exposures = sandstone_outcrop_exposures(atlas, self.source)
+        exposures = dict(self.observed_sandstone_outcrops)
         units = tuple(
             unit for unit in SANDSTONE_RECIPES if mapped_sandstone(atlas, self.source, unit)
         )
@@ -2432,8 +2438,13 @@ class SceneView:
         if survey is None:
             return None
         domain = survey.planting_domain(self.source, self.woodland_floor)
-        if survey.habitat is not None:
+        if survey.habitat is not None or survey.direct_height:
             domain = domain.difference(self.default_cover_exclusion)
+        if survey.direct_height and self.observed_sandstone_outcrops:
+            rock = shapely.union_all([
+                exposure.footprint for exposure in self.observed_sandstone_outcrops.values()
+            ])
+            domain = domain.difference(rock)
         return domain
 
     @cached_property

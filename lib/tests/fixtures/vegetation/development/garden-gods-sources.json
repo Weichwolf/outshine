@@ -1,4 +1,5 @@
 {
+  "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0231010323.tif": "701558dfb49eeffb8bbbd6db4288099b1c830bf4b71dd0561c305aab8ccc0811",
   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/CO_EasternColorado_2018_A18/TIFF/USGS_1M_13_x51y431_CO_EasternColorado_2018_A18.tif": "e668bbad3d95ba753cccdcbd46c7af2d2da18a935ebd15a503e51dc750dca9cc",
   "https://tiles.mapterhorn.com/10/212/391.webp": "3b19ee7a1c5897345e15904dc9f1d77f25f292103dcbba521fb47ef293f6aeb8",
   "https://tiles.mapterhorn.com/10/212/392.webp": "c2449497f8863bbae6113e8e7534a14fd2737bc7e9c2a4f018fedd96d0a6ae9a",

@@ -519,6 +519,11 @@ stand scale and apply the observed height and cover to the appropriate
 growth forms. Keep the tall-canopy returns and clearings identifiable. Fit
 the generated roots to the final terrain and its use reservations.
 
+A pinned raster of heights above ground can supply the same stand inputs on
+its native grid. Apply the selected height band within the observation
+footprint and respect the exposed rock, shore and route reserves. Keep
+the source and acquisition date distinct from inferred stems and species.
+
 ### Surface handoff
 
 - **Identity and contact.** Identify each solved support by its stable
