@@ -20,6 +20,7 @@ from outshine.vegetation.aquatic_plants import (
 from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
+from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WaterlineStand,
@@ -34,6 +35,45 @@ from outshine.water.water_surface import WaterBody
 
 
 class AquaticPlantsTest(TestCase):
+    def test_rock_algae_follow_supported_bed_and_leave_unavailable_cells_bare(self):
+        source = SimpleNamespace(
+            lat=-41.29, lon=174.83, metres=np.array([83500, 111100]), datum=0,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(-41.29, 174.83, 25, 14)
+            ],
+        )
+        body = WaterBody(shapely.box(-10, -10, 10, 10), 0, water_class="ocean")
+        bed = (
+            np.array([[-10, -10, -2.2], [10, -10, -2.2], [-10, 10, -2.4], [10, 10, -2.4]]),
+            np.array([[0, 1, 2], [2, 1, 3]]),
+        )
+        form = AquaticForm(maschalocarpum.TAXON_ID, (0.45, 4.8), 9)
+
+        def cover(xy):
+            return (xy[:, 0] < 0) & (np.abs(xy[:, 1]) > 1.0)
+
+        def query(eye, support):
+            return list(aquatic_batches(
+                source, body, bed, shapely.Polygon(), np.array([-1.0, 0.0]), 2083,
+                (form,), DEFAULT_OPTICS, rock_cover=support, view_projection=(eye, 808),
+            ))
+
+        self.assertEqual(query(-1.8, None), [])
+        near, far = query(-1.8, cover), query(25, cover)
+        points = np.concatenate([poses for _, _, poses in near])
+        self.assertGreater(len(points), 20)
+        self.assertTrue(cover(points[:, :2]).all())
+        np.testing.assert_allclose(points[:, 2], surface_elevations(bed, points[:, :2]))
+        self.assertEqual(
+            set(map(tuple, points)),
+            {tuple(row) for _, _, poses in far for row in poses},
+        )
+        self.assertTrue(any(name.endswith(" distant") for name, _, _ in far))
+        for _, geometry, _ in near:
+            self.assertIn(maschalocarpum.STIPE, geometry)
+            self.assertIn(maschalocarpum.BLADE, geometry)
+
     def test_dense_queries_partition_on_cells_without_moving_shoots(self):
         lower, upper = np.array([0.3, 0.1]), np.array([8.7, 2.5])
         plan = GroundCoverPlan(2083, density_m2=450, cell_m=2)
