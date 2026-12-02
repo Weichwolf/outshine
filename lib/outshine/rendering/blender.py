@@ -1349,6 +1349,8 @@ def render(world, place, config, args):
         apply_landscape_cover(transition)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
+    if cover := world.habitat_cover:
+        apply_landscape_cover(cover)
     shore = world.shore_appearance
     shore_film = apply_shore_appearance(shore) if shore is not None else ()
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:

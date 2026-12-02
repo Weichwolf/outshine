@@ -30,7 +30,7 @@ from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIP
 from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
-from outshine.vegetation.coastal_scrub import scrub_patch
+from outshine.vegetation.coastal_scrub import SCRUB_LANDSCAPE_REACH_M, scrub_patch
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
@@ -98,11 +98,18 @@ def raster_window(
     tiles = np.asarray(tiles)
     lower = np.maximum(bounds[:2], tiles[:, :2].min(axis=0))
     upper = np.minimum(bounds[2:], tiles[:, 2:].max(axis=0))
+    return geographic_cover_grid(source, lower, upper, cells_per_degree)
+
+
+def geographic_cover_grid(source, lower, upper, cells_per_degree):
     first = np.floor(lower * cells_per_degree).astype(int)
     last = np.ceil(upper * cells_per_degree).astype(int)
+    shape = last - first
+    if np.any(shape <= 0):
+        return None
+    origin = np.array([source.lon, source.lat])
     pitch = source.metres / cells_per_degree
     corner = (first / cells_per_degree - origin) * source.metres
-    shape = last - first
     gx, gy = np.meshgrid(
         corner[0] + (np.arange(shape[0]) + 0.5) * pitch[0],
         corner[1] + (np.arange(shape[1]) + 0.5) * pitch[1],
@@ -367,26 +374,59 @@ def claypan_landscape(cover, seed):
 
 def coastal_scrub_landscape(cover, footprint, seed):
     """Filter the same planted community into soil reflectance between crowns."""
-    window = raster_window(cover, reach_m=2210, cells_per_degree=44_000)
+    regional = coastal_scrub_raster(
+        cover.source, footprint, seed, SCRUB_LANDSCAPE_REACH_M, 20_000,
+    )
+    if regional is None:
+        return None
+    near = coastal_scrub_raster(cover.source, footprint, seed, 270, 95_000)
+    if near is None:
+        # A remote stand can approach within the wide regional footprint while
+        # the immediate ground still has no mapped scrub.
+        near = np.zeros((1, 1, 4), dtype=np.uint8), regional[1]
+    return LandscapeCover(
+        *regional, frozenset((
+            "ground", "regional soil", "grass", "meadow", "scrub", "forest floor",
+            "regional wood", "distant terrain",
+        )),
+        CoverDetail(*near, (165, 235)),
+    )
+
+
+def coastal_scrub_raster(source, footprint, seed, reach, cells_per_degree):
+    bounds = footprint.intersection(shapely.box(-reach, -reach, reach, reach))
+    if bounds.is_empty:
+        return None
+    low, high = np.asarray(bounds.bounds).reshape(2, 2)
+    padding = 3 * source.metres / cells_per_degree
+    origin = np.array([source.lon, source.lat])
+    window = geographic_cover_grid(
+        source, origin + (low - padding) / source.metres,
+        origin + (high + padding) / source.metres, cells_per_degree,
+    )
     if window is None:
         return None
     points, pitch, transform = window
     xy = points.reshape(-1, 2)
-    mapped = shapely.intersects_xy(footprint, *xy.T).reshape(points.shape[:2])
+    mapped = shapely.intersects_xy(bounds, *xy.T).reshape(points.shape[:2])
     if not mapped.any():
         return None
     inner = distance_transform_edt(np.pad(mapped, 1), sampling=pitch[::-1])[1:-1, 1:-1]
-    border = smooth_ramp(inner[mapped], min(pitch), 8.4)
-    patches = scrub_patch(cover.source, xy[mapped.ravel()], seed)
-    albedo = np.array((0.048, 0.075, 0.026)) + patches[:, None] * (0.019, 0.025, 0.006)
-    weight = border * (0.74 + 0.25 * patches)
-    pixels = np.zeros((*mapped.shape, 4), dtype=np.uint8)
-    pixels[mapped] = np.rint(255 * np.column_stack((albedo * weight[:, None], weight)))
-    return LandscapeCover(
-        pixels, transform, frozenset((
-            "ground", "regional soil", "grass", "meadow", "scrub", "forest floor", "regional wood",
-        )),
+    border = smooth_ramp(inner[mapped], min(pitch) / 2, 10)
+    locations = xy[mapped.ravel()]
+    patches = scrub_patch(source, locations, seed)
+    # Gaps and exposed mineral substrate are correlated with the patch field
+    # used to place individual shrubs.
+    leaves = smooth_ramp(patches, 0.18, 0.63)
+    albedo = np.array((0.109, 0.097, 0.056)) + leaves[:, None] * (-0.064, -0.035, -0.032)
+    alpha = border * (0.78 + 0.21 * leaves)
+    distance = np.linalg.norm(locations, axis=1)
+    alpha *= 1 - smooth_ramp(
+        distance, SCRUB_LANDSCAPE_REACH_M - 380, SCRUB_LANDSCAPE_REACH_M,
     )
+    pixels = np.zeros((*mapped.shape, 4), dtype=np.uint8)
+    pixels[mapped] = np.rint(255 * np.column_stack((albedo * alpha[:, None], alpha)))
+    return pixels, transform
 
 
 def paramo_landscape(cover, eye, seed, tufts):

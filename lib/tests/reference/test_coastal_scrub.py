@@ -1,11 +1,29 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.vegetation.coastal_scrub import SCRUB_BATCH, ScrubSites, scrub_geometry
+from outshine.vegetation.coastal_scrub import (
+    SCRUB_BATCH,
+    ScrubSites,
+    coastal_scrub_sites,
+    scrub_geometry,
+)
 
 
 class CoastalScrubTest(unittest.TestCase):
+    def test_remote_scrub_keeps_a_reflectance_footprint_without_instances(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.array((111319.49, 111132.0)))
+        area = shapely.box(2400, 0, 2510, 90)
+        water = shapely.box(2400, 0, 2510, 16)
+        sites = coastal_scrub_sites(
+            source, {"vic-evc-5": area}, np.zeros(2), 2228,
+            receipts=(), features=(), exclusion=water,
+        )
+        self.assertEqual(sites.xy.shape, (0, 2))
+        self.assertTrue(sites.footprint.covers(shapely.Point(2450, 60)))
+        self.assertFalse(sites.footprint.intersects(water))
+
     def test_fitted_support_and_exclusive_tile_ownership(self):
         xy = np.array(((-1, 1), (0, 1), (1, 1), (3, 1)))
         marks = np.repeat([[0.2, 0.3, 0.5]], len(xy), axis=0)

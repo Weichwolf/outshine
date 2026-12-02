@@ -72,6 +72,12 @@ uniform vec4 groundTransitionTransform;
 uniform sampler2D groundTransitionDetailMap;
 uniform vec4 groundTransitionDetailTransform;
 uniform vec2 groundTransitionDetailFade;
+uniform bool hasHabitatCover;
+uniform sampler2D habitatCoverMap;
+uniform vec4 habitatCoverTransform;
+uniform sampler2D habitatCoverDetailMap;
+uniform vec4 habitatCoverDetailTransform;
+uniform vec2 habitatCoverDetailFade;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -595,6 +601,13 @@ void main(){
       vec4 landscape=texture(surfaceAuxiliaryMap,uv);
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
     }
+  }
+  if (hasHabitatCover) {
+    vec2 uv=(point.xy-habitatCoverTransform.xy)*habitatCoverTransform.zw;
+    vec2 fineUV=(point.xy-habitatCoverDetailTransform.xy)*habitatCoverDetailTransform.zw;
+    float regional=smoothstep(habitatCoverDetailFade.x,habitatCoverDetailFade.y,length(point.xy));
+    vec4 habitat=mix(texture(habitatCoverDetailMap,fineUV),texture(habitatCoverMap,uv),regional);
+    material.rgb=material.rgb*(1.-habitat.a)+habitat.rgb;
   }
   float swash = 0.;
   if (hasShoreSubstrate) {

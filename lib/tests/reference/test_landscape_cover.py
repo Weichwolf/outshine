@@ -20,6 +20,7 @@ from outshine.vegetation.grass_season import (
     seasonal_straw,
 )
 from outshine.vegetation.landscape_cover import (
+    coastal_scrub_landscape,
     landscape_cover,
     paramo_ground_detail,
     seasonal_grass_landscape,
@@ -77,6 +78,14 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_vector_scrub_reaches_headlands_outside_the_atlas_raster_window(self):
+        footprint = box(2350, 90, 2650, 210).difference(box(2460, 120, 2500, 170))
+        cover = coastal_scrub_landscape(fixture_cover(), footprint, 2228)
+        self.assertIn("distant terrain", cover.materials)
+        self.assertGreater(sample_pixel(cover, (2430, 150))[3], 190)
+        np.testing.assert_array_equal(sample_pixel(cover, (2480, 146)), 0)
+        np.testing.assert_array_equal(cover.detail.pixels, 0)
+
     def test_regional_material_transition_blends_both_sides_and_respects_reservations(self):
         x = np.arange(-100, 101, 5)
         y = np.arange(230, 416, 5)
