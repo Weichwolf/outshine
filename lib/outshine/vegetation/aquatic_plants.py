@@ -16,6 +16,8 @@ REACH_M = 27
 SURFACE_GAP_M = 0.10
 VARIANTS = 6
 LAST_VISIBLE_TRANSMISSION = 0.012
+SEAGRASS_DETAIL_M = 0.0016
+SEAGRASS_DETAIL_PIXELS = 0.55
 
 
 @dataclass(frozen=True)
@@ -134,6 +136,7 @@ def aquatic_batches(
     cover=None,
     rooted_habitat=None,
     reach_m=REACH_M,
+    view_projection=None,
 ):
     habitat = body.footprint.difference(exclusion)
     boundary = None
@@ -185,12 +188,13 @@ def aquatic_batches(
             reach_m,
             cover,
             footprint=habitat if boundary is not None else None,
+            view_projection=view_projection,
         )
 
 
 def planted_form(
     source, body, sample_bed, habitat, centre, seed, form, optics, zones, reach_m, cover,
-    *, footprint=None,
+    *, footprint=None, view_projection=None,
 ):
     sites = list(
         tile_sites(
@@ -236,7 +240,11 @@ def planted_form(
     variant_ids = (VARIANTS * marks[:, 1]).astype(int)
     size = 0.67 + 0.66 * ((VARIANTS * marks[:, 1]) % 1)
     far = np.zeros(len(xy), dtype=bool)
-    if form.name == "stonewort" or form.name in DISTANT_SEAGRASS:
+    if form.name in DISTANT_SEAGRASS and view_projection is not None:
+        eye_z, focal = view_projection
+        distance = np.linalg.norm(anchors - [*centre, eye_z], axis=1)
+        far = distance * SEAGRASS_DETAIL_PIXELS > size * focal * SEAGRASS_DETAIL_M
+    elif form.name == "stonewort" or form.name in DISTANT_SEAGRASS:
         far = np.linalg.norm(xy - centre, axis=1) > 2.9 + 1.3 * size
     for variant, geometry in enumerate(form.variants):
         v = np.concatenate([vertices for vertices, _ in geometry.values()])

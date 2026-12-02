@@ -6,6 +6,16 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.vegetation import Blade
 
 
+def tapered_ribbon(centre, offsets):
+    """Connect paired blade margins with a shared tip."""
+    pairs = np.stack((centre[:-1] - offsets, centre[:-1] + offsets), axis=1)
+    vertices = np.vstack((pairs.reshape(-1, 3), centre[-1:]))
+    strips = 2 * np.arange(len(centre) - 2)[:, None, None]
+    faces = strips + np.array([[0, 1, 2], [1, 3, 2]])
+    tip = 2 * (len(centre) - 2) + np.array([[0, 1, 2]])
+    return vertices, np.vstack((faces.reshape(-1, 3), tip))
+
+
 def seagrass_shoot(form, rng, *, length, width, segments):
     plant = MeshBuffers()
     phase = rng.uniform(0, 2 * np.pi)

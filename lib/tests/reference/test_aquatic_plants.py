@@ -149,11 +149,50 @@ class AquaticPlantsTest(TestCase):
                 with self.subTest(name=name, variant=variant):
                     fine, fine_faces = submerged_shoot(name, variant)[name]
                     coarse, coarse_faces = submerged_shoot(name, variant, detailed=False)[name]
-                    self.assertLess(len(coarse_faces), len(fine_faces))
+                    self.assertLess(len(coarse_faces), 0.35 * len(fine_faces))
                     self.assertGreaterEqual(np.min(fine[:, 2]), -0.002)
                     self.assertLess(np.min(np.abs(fine[:, 2])), 1e-6)
                     self.assertGreater(np.max(fine[:, 2]), 0.08)
                     self.assertAlmostEqual(np.max(fine[:, 2]), np.max(coarse[:, 2]), delta=0.005)
+                    areas = []
+                    for vertices, faces in ((fine, fine_faces), (coarse, coarse_faces)):
+                        plan = shapely.polygons(vertices[faces, :2])
+                        areas.append(shapely.union_all(plan[shapely.area(plan) > 1e-10]).area)
+                    self.assertGreater(areas[1], 0.83 * areas[0])
+                    self.assertLess(areas[1], 1.17 * areas[0])
+
+    def test_seagrass_detail_follows_eye_height_without_scattering_new_roots(self):
+        lat, lon = -22.662, 167.444
+        source = SimpleNamespace(
+            lat=lat,
+            lon=lon,
+            metres=np.array([102776, 110739]),
+            datum=0,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(lat, lon, 25, 14)
+            ],
+        )
+        body = WaterBody(shapely.box(-8, -8, 8, 8), 0, water_class="ocean")
+        bed = (
+            np.array([[-8, -8, -3], [8, -8, -3], [-8, 8, -3], [8, 8, -3]]),
+            np.array([[0, 1, 2], [2, 1, 3]]),
+        )
+        forms = (AquaticForm("serrated ribbon seagrass", (2.0, 7.0), 60),)
+
+        def query(eye_z):
+            return tuple(aquatic_batches(
+                source, body, bed, shapely.Polygon(), np.zeros(2), 2083,
+                forms, DEFAULT_OPTICS, cover=lambda xy: np.ones(len(xy)),
+                reach_m=4, view_projection=(eye_z, 808),
+            ))
+
+        close, high = query(-2.75), query(6)
+        self.assertTrue(any(not label.endswith(" distant") for label, _, _ in close))
+        self.assertTrue(high and all(label.endswith(" distant") for label, _, _ in high))
+        a = {tuple(row) for _, _, poses in close for row in poses}
+        b = {tuple(row) for _, _, poses in high for row in poses}
+        self.assertEqual(a, b)
 
     def test_stonewort_distance_mesh_keeps_the_same_stems_and_whorls(self):
         for variant in range(6):

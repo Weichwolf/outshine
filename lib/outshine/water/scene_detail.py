@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
+from outshine.materials.palette import WATER_IOR
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
@@ -249,6 +250,8 @@ class AquaticView:
             if self.coastal_survey is not None and self.coastal_survey.key == key
             else None
         )
+        # Approximate the magnification of detail viewed through the surface.
+        focal = self.focal if self.submerged is not None else WATER_IOR * self.focal
         yield from aquatic_batches(
             self.source,
             body,
@@ -261,6 +264,7 @@ class AquaticView:
             cover_zones=profile.cover_zones,
             cover=cover,
             rooted_habitat=profile.habitat,
+            view_projection=(self.eye[2], focal),
             reach_m=underwater_reach(self.submerged.optics)
             if self.submerged
             else REACH_M,

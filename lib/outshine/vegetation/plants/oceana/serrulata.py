@@ -5,6 +5,7 @@ import numpy as np
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.plants._seagrass import tapered_ribbon
 from outshine.vegetation.shoot_plan import normal_frame
 
 TAXON_ID = "outshine:taxon:wcvp:530646"
@@ -18,17 +19,21 @@ MATERIALS = {
 def blade(length, width, bend, roll, *, detailed):
     # Keep the strap broad until the blunt tip. Teeth are concentrated there.
     end = 1 - 0.5 * width / length
-    teeth = np.linspace(0.72, end, 11) if detailed else np.array([end])
-    along = np.r_[np.linspace(0, 0.65, 7 if detailed else 4), teeth, (1 + end) / 2, 1]
+    if detailed:
+        teeth = np.linspace(0.72, end, 11)
+        along = np.r_[np.linspace(0, 0.65, 7), teeth, (1 + end) / 2, 1]
+    else:
+        along = np.array([0.0, 0.24, 0.48, 0.73, end, 1.0])
     cap = np.minimum((1 - along) / (1 - end), 1)
     half_width = 0.5 * width * np.sqrt(cap * (2 - cap))
     half_width *= np.interp(along, (0, 0.22, 0.65, 1), (0.63, 0.92, 1, 1))
-    left, right = half_width.copy(), half_width.copy()
-    if detailed:
-        start = len(along) - len(teeth) - 2
-        left[start : start + len(teeth) : 2] *= 0.83
-        right[start + 1 : start + len(teeth) : 2] *= 0.83
     centre, _, lateral, normal = arc_frame(length, bend, roll, along)
+    if not detailed:
+        return tapered_ribbon(centre, half_width[:-1, None] * lateral[:-1])
+    left, right = half_width.copy(), half_width.copy()
+    start = len(along) - len(teeth) - 2
+    left[start : start + len(teeth) : 2] *= 0.83
+    right[start + 1 : start + len(teeth) : 2] *= 0.83
     edge = (0.16 * half_width)[:, None] * normal
     points = np.stack(
         (centre - left[:, None] * lateral + edge, centre,
