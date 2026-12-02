@@ -296,7 +296,10 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertEqual(catalog.document["source"]["version"], "16")
 
     def test_recipe_paths_match_their_accepted_taxon_ids(self):
-        accepted = {"outshine:taxon:worms:232231": "Macrocystis pyrifera"}
+        accepted = {
+            "outshine:taxon:worms:232231": "Macrocystis pyrifera",
+            "outshine:taxon:worms:373377": "Carpophyllum maschalocarpum",
+        }
         accepted.update(
             (taxon_id, row["scientific_name"])
             for taxon_id, row in load_species_catalog().records.items()

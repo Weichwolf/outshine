@@ -138,6 +138,15 @@
       },
       "secchi_depth_m": 5,
       "clarity_reference": "Authored Secchi proxy for the April pair and the close reef comparison. Project Baseline Wellington recorded 3 m snorkel visibility on 6 June 2022. The April dive's beam attenuation and Secchi depth are unresolved.",
+      "forms": [
+        {
+          "form": "outshine:taxon:worms:373377",
+          "depth_m": [0.45, 4.8],
+          "depth_fade_m": [0.55, 1.2],
+          "shoots_per_m2": 7.0,
+          "reference": "Smith and Shima (10.1111/j.1442-9993.2010.02223.x) report patchy Carpophyllum maschalocarpum in shallow Kau Bay. Project Baseline Wellington documents Carpophyllum by the Kau Point shallow marker. Depth bounds and candidate density are authored for the shallow rocky footprint. The patch field leaves open rock. Grazed areas have unresolved georeferenced boundaries."
+        }
+      ],
       "reef": {
         "lon_lat": [
           [174.8340755, -41.28869499],

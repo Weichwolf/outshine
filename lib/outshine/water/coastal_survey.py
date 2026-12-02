@@ -307,10 +307,7 @@ class CoastalSurvey:
 
     def kelp_eligible(self, xy):
         if self.recipe["kelp"].get("placement") == "habitat":
-            depth, supported = self.bottom.sample(self.source, xy)
-            return (
-                (depth > 0) & (supported >= 0.999) & self.bottom.contains(self.source, xy)
-            )
+            return self.measured_bed(xy)
         rows, _ = self.kelp_cover.query(shapely.points(xy), predicate="within")
         cover = np.zeros(len(xy), dtype=bool)
         cover[rows] = True
@@ -318,3 +315,10 @@ class CoastalSurvey:
 
     def plant_cover(self, xy):
         return self.cover.sample(self.source, xy)
+
+    def measured_bed(self, xy):
+        depth, supported = self.bottom.sample(self.source, xy)
+        return (depth > 0) & (supported >= 0.999) & self.bottom.contains(self.source, xy)
+
+    def rock_plant_cover(self, xy):
+        return self.substrate.sample(self.source, xy, attachment=True) * self.measured_bed(xy)

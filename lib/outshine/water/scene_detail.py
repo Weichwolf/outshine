@@ -252,10 +252,13 @@ class AquaticView:
         profile = self.aquatic_profiles.get(key)
         if profile is None or not profile.forms:
             return
-        cover = (
-            self.coastal_survey.plant_cover
-            if self.coastal_survey is not None and self.coastal_survey.key == key
-            else None
+        survey = self.coastal_survey
+        if survey is not None and survey.key != key:
+            survey = None
+        cover = survey.plant_cover if survey is not None and "seagrass" in survey.recipe else None
+        rock_cover = (
+            survey.rock_plant_cover
+            if survey is not None and "substrate" in survey.recipe else None
         )
         # Approximate the magnification of detail viewed through the surface.
         focal = self.focal if self.submerged is not None else WATER_IOR * self.focal
@@ -270,6 +273,7 @@ class AquaticView:
             body_optics(body, self.water_optics),
             cover_zones=profile.cover_zones,
             cover=cover,
+            rock_cover=rock_cover,
             rooted_habitat=profile.habitat,
             view_projection=(self.eye[2], focal),
             reach_m=underwater_reach(self.submerged.optics)

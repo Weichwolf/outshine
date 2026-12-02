@@ -7,7 +7,11 @@ import numpy as np
 import shapely
 
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.vegetation.aquatic_shoots import DISTANT_SEAGRASS, submerged_shoot
+from outshine.vegetation.aquatic_shoots import (
+    DISTANT_SUBMERGED_FORMS,
+    ROCK_ALGAE,
+    submerged_shoot,
+)
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.waterline_plants import WaterlineStand
 from outshine.water.shore_grade import smoothstep
@@ -42,6 +46,10 @@ class AquaticForm:
     @cached_property
     def variants(self):
         return tuple(submerged_shoot(self.name, i) for i in range(VARIANTS))
+
+    @property
+    def rock_attached(self):
+        return self.name in ROCK_ALGAE
 
     @cached_property
     def distant_variants(self):
@@ -134,6 +142,7 @@ def aquatic_batches(
     *,
     cover_zones=(),
     cover=None,
+    rock_cover=None,
     rooted_habitat=None,
     reach_m=REACH_M,
     view_projection=None,
@@ -159,10 +168,9 @@ def aquatic_batches(
             eye, reach_m + zone.transition_m
         )
     )
-    if boundary is not None:
-        base_cover = cover
-        inner = shapely.buffer(envelope, -rooted_habitat.transition_m)
-        shapely.prepare(inner)
+    def within_habitat(base_cover):
+        if boundary is None:
+            return base_cover
 
         def habitat_cover(xy):
             points = shapely.points(xy)
@@ -172,9 +180,15 @@ def aquatic_batches(
             weights[edge] = smoothstep(np.clip(dist / rooted_habitat.transition_m, 0, 1))
             return weights if base_cover is None else weights * base_cover(xy)
 
-        cover = habitat_cover
+        return habitat_cover
 
+    if boundary is not None:
+        inner = shapely.buffer(envelope, -rooted_habitat.transition_m)
+        shapely.prepare(inner)
     for i, form in enumerate(forms):
+        if form.rock_attached and rock_cover is None:
+            continue
+        form_cover = within_habitat(rock_cover if form.rock_attached else cover)
         yield from planted_form(
             source,
             body,
@@ -186,7 +200,7 @@ def aquatic_batches(
             optics,
             zones,
             reach_m,
-            cover,
+            form_cover,
             footprint=habitat if boundary is not None else None,
             view_projection=view_projection,
         )
@@ -223,7 +237,10 @@ def planted_form(
     patch += 0.36 * patch_density(source, xy, seed ^ 6647, scale=0.23)
     occupancy = smoothstep(np.clip((patch - 0.40) / 0.28, 0, 1))
     if cover is not None:
-        occupancy = cover(xy) * (0.45 + 0.55 * occupancy)
+        if form.rock_attached:
+            occupancy *= cover(xy)
+        else:
+            occupancy = cover(xy) * (0.45 + 0.55 * occupancy)
     if zones:
         points = shapely.points(xy)
         for polygon, zone in zones:
@@ -240,11 +257,11 @@ def planted_form(
     variant_ids = (VARIANTS * marks[:, 1]).astype(int)
     size = 0.67 + 0.66 * ((VARIANTS * marks[:, 1]) % 1)
     far = np.zeros(len(xy), dtype=bool)
-    if form.name in DISTANT_SEAGRASS and view_projection is not None:
+    if form.name in DISTANT_SUBMERGED_FORMS and view_projection is not None:
         eye_z, focal = view_projection
         distance = np.linalg.norm(anchors - [*centre, eye_z], axis=1)
         far = distance * SEAGRASS_DETAIL_PIXELS > size * focal * SEAGRASS_DETAIL_M
-    elif form.name == "stonewort" or form.name in DISTANT_SEAGRASS:
+    elif form.name == "stonewort" or form.name in DISTANT_SUBMERGED_FORMS:
         far = np.linalg.norm(xy - centre, axis=1) > 2.9 + 1.3 * size
     for variant, geometry in enumerate(form.variants):
         v = np.concatenate([vertices for vertices, _ in geometry.values()])

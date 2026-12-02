@@ -600,7 +600,7 @@
     {
       "id": "nz-kau-point-kelp",
       "continent": "Oceania",
-      "stratum": "Shallow giant kelp and grazed patches on rocky reef in Wellington Harbour",
+      "stratum": "Shallow giant kelp, smaller brown algae and grazed patches on rocky reef in Wellington Harbour",
       "latitude": -41.289075659,
       "longitude": 174.834492188,
       "partition": "development",
@@ -618,6 +618,12 @@
           "url": "https://adventure360.co.nz/wp-content/uploads/2022/09/2022-06-19-Photomosaic-Baseline-April-June-v19Jun.pdf",
           "sha256": "cf4844a7e649d8842d5a4131fadb30768f7554eef22041ba1661158f8bb382c2",
           "use": "Pages 1–2, Nicole Miller for Project Baseline Wellington. GPS field line along the shallow kelp edge and underwater texture and cover beside the line."
+        },
+        {
+          "date": "2022-04-30",
+          "url": "https://www.adventure360.co.nz/wp-content/uploads/2022/05/Monitoring-Kina-Grazing-Imapct-KinaKam1-Mar-May22-v11May22.pdf",
+          "sha256": "e0ff9d373a2d436290e0a637eef89a97fd74a1cd97d08c8469aeb5c47e3bde6c",
+          "use": "Page 17, Nicole Miller for Project Baseline Wellington. Young Carpophyllum and exposed rock near the shallow marker. The figure supplies centimetre scales."
         }
       ],
       "habitat_references": [
@@ -626,12 +632,15 @@
         "https://www.envirolink.govt.nz/assets/Envirolink/2231-TSDC183-Mean-High-Water-Spring-MHWS-Levels-for-the-Tasman-and-Golden-Bay-Coastline.pdf#page=11",
         "https://doi.org/10.1111/jpy.70054",
         "https://doi.org/10.1111/jpy.13190",
-        "https://adventure360.co.nz/wp-content/uploads/2022/09/2022-06-Kelp-Observations.pdf#page=2"
+        "https://adventure360.co.nz/wp-content/uploads/2022/09/2022-06-Kelp-Observations.pdf#page=2",
+        "https://doi.org/10.1111/j.1442-9993.2010.02223.x",
+        "https://webstatic.niwa.co.nz/static/web/MarineIdentificationGuidesandFactSheets/Beautiful_Browns_Ver1-2016-NIWA.pdf#page=16"
       ],
       "checks": [
         "Compare the candidate shallow establishment depth with a 3 m minimum on the same bed, exposure and seed",
         "Check holdfasts and floating fronds in matched above- and below-water views",
         "Compare rock relief, crust and sediment in the close view with the April 30 cm quadrat photographs",
+        "Compare the short brown algal thalli and exposed rock around the kelp contacts with the shallow-marker series",
         "Compare the grazed patches in the dated imagery with gaps in the habitat-based placement"
       ],
       "evidence_gaps": [

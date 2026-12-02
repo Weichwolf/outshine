@@ -12,6 +12,7 @@ from outshine.vegetation.plants.blechnum import loxense, novae_zelandiae
 from outshine.vegetation.plants.bouteloua import breviseta
 from outshine.vegetation.plants.carnegiea import gigantea
 from outshine.vegetation.plants.carpobrotus import acinaciformis
+from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.ceroxylon import quindiuense
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.chamaedaphne import calyculata
@@ -85,6 +86,7 @@ def _collect_materials():
         breviseta,
         gigantea,
         acinaciformis,
+        maschalocarpum,
         quindiuense,
         calyculata,
         obtusa,
