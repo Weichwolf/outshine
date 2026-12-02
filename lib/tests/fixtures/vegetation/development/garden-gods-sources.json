@@ -85,5 +85,6 @@
   "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/3420/6269.pbf": "38fd6ee56f366de859dac5fcf8e66dda3dd5898d6f0acccf77cd4cf2fd13cfe4",
   "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/3420/6270.pbf": "d844ca54d52d6f6b683c2202ded7188406e62a87a9c5c76da5fad7f0a45e37d7",
   "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/3420/6271.pbf": "badf07d9f1cf7e202a57137017d6142f1e9129c99e1b1a38177e3b94586db8fa",
-  "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/3421/6270.pbf": "288543ced1d1908a6c9af44f950bd415ce2a9a299646c029ba9b3b430103879d"
+  "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/3421/6270.pbf": "288543ced1d1908a6c9af44f950bd415ce2a9a299646c029ba9b3b430103879d",
+  "https://usgs-lidar-public.s3.amazonaws.com/CO_Eastern_ElPaso_2018/ept.json": "4a2cc2a6578359553f0592d439ae0c83c4ec83177c0b6876ec2ca47470ee2472"
 }

@@ -524,6 +524,15 @@ its native grid. Apply the selected height band within the observation
 footprint and respect the exposed rock, shore and route reserves. Keep
 the source and acquisition date distinct from inferred stems and species.
 
+Where the survey supplies point returns, verify the vertical datum against
+ground-classified points before subtracting the bare-earth surface at each
+return. Limit the inference to stable grades and a supported height band.
+Aggregate elevated first returns by local density, their share of first
+returns and their mean height. This constrains patch placement and stature.
+An independently corroborated footprint can add that finer evidence to a
+regional canopy grid. Feather its contribution at the boundary. Species
+and exact stem positions remain inferred.
+
 ### Surface handoff
 
 - **Identity and contact.** Identify each solved support by its stable

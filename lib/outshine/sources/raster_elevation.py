@@ -19,6 +19,10 @@ class RasterSamples:
             from .terrain_tile_package import display_terrain_window
 
             values, self.affine, self.crs = display_terrain_window(recipe, cache)
+        elif recipe.get("format") == "ept_canopy":
+            from .lidar_canopy import lidar_canopy_window
+
+            values, self.affine, self.crs = lidar_canopy_window(recipe, cache)
         else:
             values, self.affine, self.crs = pinned_raster_window(recipe, cache)
         self.valid = np.isfinite(values)

@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 from affine import Affine
+from outshine.sources.lidar_canopy import first_return_canopy
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from pyproj import Transformer
@@ -23,6 +24,32 @@ class CanopySurveyTest(unittest.TestCase):
         self.surface[22:25, 22:25] = np.nan
         self.recipe = {"url": "https://example.org/canopy.tiff", "sha256": "1" * 64}
         self.pins = {self.recipe["url"]: self.recipe["sha256"]}
+
+    def test_lidar_first_returns_need_repeat_support_above_the_solved_grade(self):
+        rows, columns = np.indices((48, 48))
+        ground = np.where(columns < 37, 90.0, 90.0 + 1.5 * (columns - 36))
+        ground[45:, :2] = np.nan
+        control = np.column_stack((
+            rows.ravel() + 0.5, columns.ravel() + 0.5,
+            ground.ravel() + 0.09, np.full(ground.size, 2), np.ones(ground.size),
+        ))
+        patch = (rows >= 8) & (rows < 34) & (columns >= 9)
+        canopy = control[patch.ravel()].copy()
+        canopy[:, 2:] += np.array([3.0, -1.0, 0])
+        high_noise = np.array([[4.5, 4.5, 99.0, 7, 1], [6.5, 8.5, 93.5, 1, 1]])
+        second_returns = canopy.copy()
+        second_returns[:, 2] += 3.0
+        second_returns[:, 4] = 2
+        points = np.vstack((control, np.repeat(canopy, 3, axis=0), second_returns, high_noise))
+        heights = first_return_canopy(ground, self.grid, points, (1.2, 10.8))
+        self.assertEqual(heights[18, 20], 3.0)
+        self.assertEqual(heights[4, 4], 0.0)
+        self.assertEqual(heights[6, 8], 0.0)
+        self.assertEqual(heights[18, 45], 0.0)
+        self.assertTrue(np.isnan(heights[47, 0]))
+        points[:, 2] += 0.40
+        with self.assertRaisesRegex(ValueError, "pinned ground"):
+            first_return_canopy(ground, self.grid, points, (1.2, 10.8))
 
     def test_samples_canopy_above_ground_and_preserves_invalid_and_tall_cells(self):
         with patch(
@@ -82,6 +109,36 @@ class CanopySurveyTest(unittest.TestCase):
         self.assertAlmostEqual(estimated[0], 4.0)
         np.testing.assert_array_equal(confidence[1:], 0)
         self.assertTrue(survey.planting_domain(source, None).contains(box(-1, -1, 1, 1)))
+
+    def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
+        to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        west, south = to_geographic.transform(*(self.grid @ (12, 52)))
+        east, north = to_geographic.transform(*(self.grid @ (52, 12)))
+        recipe = self.recipe | {
+            "url": "https://example.org/point-cloud",
+            "habitat_lon_lat": list(box(west, south, east, north).exterior.coords),
+        }
+        with patch(
+            "outshine.sources.raster_elevation.pinned_raster_window",
+            side_effect=[
+                (np.full((64, 64), 4.0, dtype="f4"), self.grid, self.crs),
+                (np.zeros((64, 64), dtype="f4"), self.grid, self.crs),
+            ],
+        ):
+            detail = CanopySurvey(None, recipe, None, pins=None)
+            survey = CanopySurvey(None, self.recipe, None, pins=self.pins, refinement=detail)
+        lon, lat = to_geographic.transform(*(self.grid @ (
+            np.array([8, 13, 32]), np.array([32, 32, 32]),
+        )))
+        source = SimpleNamespace(lon=lon[-1], lat=lat[-1], metres=np.full(2, 100_000))
+        xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
+        confidence, height = survey.sample(source, xy)
+        self.assertEqual(confidence[0], 0)
+        self.assertGreater(confidence[1], 0.1)
+        self.assertLess(confidence[1], 0.45)
+        self.assertGreater(confidence[2], 0.9)
+        np.testing.assert_allclose(height[1:], 4)
+        self.assertEqual(len(survey.receipts), 2)
 
     def test_low_scrub_survey_respects_bare_returns_within_a_covered_patch(self):
         surface = self.ground + 1.45

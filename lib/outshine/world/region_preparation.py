@@ -171,10 +171,25 @@ def prepare_region(place, config, fov, focal):
     canopy_survey = None
     canopy = config.get("canopy_surface_raster")
     height_raster = config.get("canopy_height_raster")
+    refinement_recipe = config.get("canopy_height_refinement")
     if canopy is not None and height_raster is not None:
         raise ValueError("select one canopy observation raster")
+    refinement = None
+    if refinement_recipe is not None:
+        terrain = config.get("terrain_detail_raster")
+        if (
+            height_raster is None
+            or terrain is None
+            or refinement_recipe["vertical_datum"] != terrain["elevation"]["vertical_datum"]
+        ):
+            raise ValueError("lidar canopy requires a direct grid and matching bare earth")
+        refinement = CanopySurvey(
+            None, refinement_recipe | {"ground": terrain["elevation"]}, cache, pins=pins
+        )
     if height_raster is not None:
-        canopy_survey = CanopySurvey(None, height_raster, cache, pins=pins)
+        canopy_survey = CanopySurvey(
+            None, height_raster, cache, pins=pins, refinement=refinement
+        )
     elif canopy is not None:
         terrain = config.get("terrain_detail_raster")
         if terrain is None or (
@@ -265,7 +280,7 @@ def prepare_region(place, config, fov, focal):
     )
     base_receipts = (
         *source.detail_receipts,
-        *((canopy_survey.receipt,) if canopy_survey is not None else ()),
+        *(canopy_survey.receipts if canopy_survey is not None else ()),
         *receipts,
         *region,
         *skyline,
