@@ -312,6 +312,7 @@ from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.understory import woodland_cover
+from outshine.vegetation.vereda import vereda_banks, vereda_graminoids, vereda_woody
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.wax_palm_pasture import (
     PALM_PASTURE,
@@ -891,6 +892,7 @@ class SceneView:
             else None
         )
         ground_centre = np.asarray(xy)
+        self.vereda = vereda_banks(self.open_cover, self.water_plan)
         self.fynbos = fynbos.available(self.open_cover, ground_centre, fynbos.REACH_M)
         self.paramo_grassland = paramo.available(
             self.open_cover, ground_centre, paramo.GEOMETRY_REACH_M
@@ -1977,6 +1979,7 @@ class SceneView:
             self.canopy_seed,
             dem=self.transport.dem,
             paramo_tufts=self.paramo_tufts,
+            wet_banks=self.vereda,
         )
         if cover is None and self.forest_sorrel is not None:
             cover = self.forest_sorrel.landscape()
@@ -2280,6 +2283,10 @@ class SceneView:
                 self.eye,
                 seed,
                 tracks=self.local.support.native_tracks,
+            )
+        if self.vereda is not None:
+            yield from vereda_graminoids(
+                self.open_cover, self.vereda, self.local, self.eye[:2], seed,
             )
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
@@ -2764,6 +2771,10 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.vereda is not None:
+            yield from vereda_woody(
+                self.open_cover, self.vereda, self.local, self.eye[:2], seed,
+            )
         yield from self.opening_shrubs(seed)
         yield from self.sword_ferns(seed)
         if self.forest_sorrel is not None:

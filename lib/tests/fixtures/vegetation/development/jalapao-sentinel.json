@@ -1,0 +1,128 @@
+{
+  "source": "Copernicus Sentinel-2 Level-2A, Collection 1, distributed by Element 84 Earth Search",
+  "item": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T23LLJ_20230703T132237_L2A",
+  "datetime": "2023-07-03T13:25:18.766Z",
+  "license": "Copernicus Sentinel Data Terms and Conditions",
+  "window": "jalapao-sentinel.npz",
+  "sha256": "4178d4029ce1483787b3b070eb46b2f0a233c19f7e76147d38ba07522a4ed0e3",
+  "bands": {
+    "red": {
+      "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/B04.tif",
+      "crs": "EPSG:32723",
+      "window": [
+        1768,
+        6779,
+        113,
+        113
+      ],
+      "transform": [
+        10.0,
+        0.0,
+        317680.0,
+        0.0,
+        -10.0,
+        8832230.0
+      ],
+      "sha256": "e9a4227ec7f4e0a59958cfa728a9e5bcb3f4428d716a7d62910c6baca7e40f82",
+      "raster_bands": [
+        {
+          "nodata": 0,
+          "data_type": "uint16",
+          "spatial_resolution": 10,
+          "scale": 0.0001,
+          "offset": -0.1
+        }
+      ],
+      "scale": 0.0001,
+      "offset": -0.1
+    },
+    "nir": {
+      "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/B08.tif",
+      "crs": "EPSG:32723",
+      "window": [
+        1768,
+        6779,
+        113,
+        113
+      ],
+      "transform": [
+        10.0,
+        0.0,
+        317680.0,
+        0.0,
+        -10.0,
+        8832230.0
+      ],
+      "sha256": "9df3fde94a595b3de834e612ef81066138e6d0d5b76ebe5cc4e7392b333db3b5",
+      "raster_bands": [
+        {
+          "nodata": 0,
+          "data_type": "uint16",
+          "spatial_resolution": 10,
+          "scale": 0.0001,
+          "offset": -0.1
+        }
+      ],
+      "scale": 0.0001,
+      "offset": -0.1
+    },
+    "swir16": {
+      "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/B11.tif",
+      "crs": "EPSG:32723",
+      "window": [
+        884,
+        3389,
+        57,
+        57
+      ],
+      "transform": [
+        20.0,
+        0.0,
+        317680.0,
+        0.0,
+        -20.0,
+        8832240.0
+      ],
+      "sha256": "7a3cf06c609d5625058af73ed80d42670cb8ea00082a5e62f03f0bde819f32b5",
+      "raster_bands": [
+        {
+          "nodata": 0,
+          "data_type": "uint16",
+          "spatial_resolution": 20,
+          "scale": 0.0001,
+          "offset": -0.1
+        }
+      ],
+      "scale": 0.0001,
+      "offset": -0.1
+    },
+    "scl": {
+      "url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/SCL.tif",
+      "crs": "EPSG:32723",
+      "window": [
+        884,
+        3389,
+        57,
+        57
+      ],
+      "transform": [
+        20.0,
+        0.0,
+        317680.0,
+        0.0,
+        -20.0,
+        8832240.0
+      ],
+      "sha256": "e861ffb24dc0b08cf0fd8a6bf90e10d6eb3714338656c1ee46407a911dc9a702",
+      "raster_bands": [
+        {
+          "nodata": 0,
+          "data_type": "uint8",
+          "spatial_resolution": 20
+        }
+      ],
+      "scale": 1.0,
+      "offset": 0.0
+    }
+  }
+}

@@ -159,7 +159,7 @@ def reserved_routes(source, xy, pitch, bounds):
     return shapely.intersects_xy(occupied.buffer(padding), xy[:, 0], xy[:, 1])
 
 
-def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
+def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=None):
     if cover is None:
         return None
     if fynbos.available(cover, eye[:2], LANDSCAPE_REACH_M):
@@ -187,7 +187,7 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=()):
     reach = LANDSCAPE_REACH_M / source.metres
     if cover.atlas.contains_ecoregions(
         np.r_[origin - reach, origin + reach], cerrado.OPEN_SAVANNA_REGIONS
-    ) and (savanna := cerrado_landscape(cover, seed, dem=dem)):
+    ) and (savanna := cerrado_landscape(cover, seed, dem=dem, wet_banks=wet_banks)):
         return savanna
     if not PATAGONIAN_COMMUNITIES.intersection(cover.atlas.community_indices):
         return None
@@ -376,29 +376,34 @@ def paramo_ground_detail(cover, seed, tufts):
     return CoverDetail(np.rint(fields * 255).astype(np.uint8), transform, (15.0, 31.0))
 
 
-def cerrado_landscape(cover, seed, *, dem=None):
+def cerrado_landscape(cover, seed, *, dem=None, wet_banks=None):
     atlas = cover.atlas
     with_quartzite = (
         dem is not None
         and any(unit in atlas.geology_indices for unit in QUARTZITE_UNITS)
         and BALDIM_SOURCE in atlas.manifest["sources"]
     )
-    coarse = cerrado_raster(cover, seed, dem=dem if with_quartzite else None)
+    coarse = cerrado_raster(
+        cover, seed, dem=dem if with_quartzite else None, wet_banks=wet_banks
+    )
     if coarse is None:
         return None
-    fine = cerrado_raster(cover, seed, detail=True)
+    fine = cerrado_raster(cover, seed, detail=True, wet_banks=wet_banks)
     materials = LANDSCAPE_MATERIALS | {"wetland", NATIVE_ROAD}
     if with_quartzite:
         materials |= {"distant terrain", "regional wood", "bare rock"}
+    fade = (65.0, 92.0) if wet_banks is None else (140.0, 215.0)
     return LandscapeCover(
         *coarse,
         materials,
-        CoverDetail(*fine, (65.0, 92.0)) if fine is not None else None,
+        CoverDetail(*fine, fade) if fine is not None else None,
     )
 
 
-def cerrado_raster(cover, seed, *, detail=False, dem=None):
-    if detail:
+def cerrado_raster(cover, seed, *, detail=False, dem=None, wet_banks=None):
+    if detail and wet_banks is not None:
+        window = raster_window(cover, "worldcover", reach_m=235, cells_per_degree=95_000)
+    elif detail:
         window = raster_window(
             cover, "worldcover", reach_m=105, cells_per_degree=288_000
         )
@@ -410,11 +415,11 @@ def cerrado_raster(cover, seed, *, detail=False, dem=None):
         window = raster_window(cover, "worldcover")
     if window is None:
         return None
-    points, _, transform = window
+    points, pitch, transform = window
     xy = points.reshape(-1, 2)
     land, regions = cover.land_cells(xy, include_wood=dem is not None)
     planted = cerrado.open_savanna(land, regions)
-    if not planted.any() and dem is None:
+    if not planted.any() and dem is None and wet_banks is None:
         return None
     patch = cerrado.grass_patch(cover.source, xy[planted], seed)
     fraction = cerrado.grass_fraction(land[planted], patch)
@@ -433,6 +438,9 @@ def cerrado_raster(cover, seed, *, detail=False, dem=None):
     colour = (fresh + straw * (dry - fresh)) * shade[:, None]
     fields = np.zeros((len(xy), 4))
     fields[planted] = np.column_stack((colour * weight[:, None], weight))
+    if wet_banks is not None:
+        indices, wet = wet_bank_reflectance(cover, wet_banks, points, pitch, seed)
+        fields[indices] = wet + fields[indices] * (1 - wet[:, 3:4])
     if dem is not None:
         rows, rock = quartzite_cover(cover, dem, xy, land, seed)
         fields[rows] = rock + fields[rows] * (1 - rock[:, 3:4])
@@ -442,6 +450,24 @@ def cerrado_raster(cover, seed, *, detail=False, dem=None):
     filtered[[0, -1], :, :] = 0
     filtered[:, [0, -1], :] = 0
     return np.rint(255 * filtered).astype(np.uint8), transform
+
+
+def wet_bank_reflectance(cover, banks, points, pitch, seed):
+    xy = points.reshape(-1, 2)
+    indices = np.flatnonzero(shapely.contains_xy(banks, *xy.T))
+    sample = xy[indices]
+    bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    available = ~reserved_routes(cover.source, sample, pitch, bounds)
+    if cover.exclusion is not None:
+        available &= ~shapely.intersects_xy(cover.exclusion, *sample.T)
+    indices, sample = indices[available], sample[available]
+    near_edge = shapely.distance(banks.boundary, shapely.points(sample))
+    patches = patch_density(cover.source, sample, seed ^ 0x870A, scale=2.2)
+    soil = np.array([0.073, 0.048, 0.029])
+    fresh_growth = np.array([0.047, 0.083, 0.030])
+    colour = soil + (0.24 + 0.73 * patches[:, None]) * (fresh_growth - soil)
+    weight = (0.69 + 0.25 * patches) * smooth_ramp(near_edge, 0, 3.8)
+    return indices, np.column_stack((colour * weight[:, None], weight))
 
 
 def steppe_landscape(cover, seed):

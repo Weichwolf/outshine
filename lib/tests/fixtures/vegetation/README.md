@@ -16,8 +16,15 @@ duplicate lake and ocean tags in the vector snapshot. The comparison
 currently uses the fitted lake body. Cabo Polonio compares exposed
 Atlantic dune sand and sparse cover.
 Jalapão compares orange inland dune sand, the valley vegetation and the
-sandstone escarpment. The Lakeside and Jalapão trail stations include
-short walks on mapped footpaths.
+sandstone escarpment. The atlas compiles a pinned July 2023 Sentinel-2 L2A
+window into two moist-cover classes using vegetation and moisture indices.
+At the Córrego da Areia, the mapped channel and fitted water footprint
+limit the placement of grass, thickets and Buriti palms. The spectral
+classes represent habitat and the individual plants are generated.
+`Jalapao-Vereda` and `Jalapao-VeredaEdge` show the valley from the dune
+and from nearer the moist belt. `Jalapao-DuneRidge` checks the exposed
+sand. The Lakeside and Jalapão trail stations include short walks on
+mapped footpaths.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

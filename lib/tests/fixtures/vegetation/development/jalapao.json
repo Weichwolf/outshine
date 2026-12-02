@@ -16,6 +16,34 @@
       "support": "ground"
     },
     {
+      "id": "Jalapao-Vereda",
+      "latitude": -10.564722,
+      "longitude": -46.661111,
+      "heading_deg": 218,
+      "pitch_deg": -7,
+      "support": "ground",
+      "utc": "2015-07-05T18:45:00Z",
+      "vertical_fov_deg": 50,
+      "offset_east_north_m": [
+        -39,
+        -42
+      ]
+    },
+    {
+      "id": "Jalapao-VeredaEdge",
+      "latitude": -10.564722,
+      "longitude": -46.661111,
+      "heading_deg": 218,
+      "pitch_deg": 2,
+      "support": "ground",
+      "utc": "2015-07-05T18:45:00Z",
+      "vertical_fov_deg": 56,
+      "offset_east_north_m": [
+        -81,
+        -97
+      ]
+    },
+    {
       "id": "Jalapao-DuneTrail",
       "latitude": -10.564722,
       "longitude": -46.661111,

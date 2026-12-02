@@ -85,6 +85,7 @@ from shapely.geometry import Polygon, box, shape
 
 from ..vienna.catalog import ROOT, load_catalog
 from .catalog import load_holdout_captures, load_sites, site_views
+from .sentinel_vereda import jalapao_observations
 
 RESOLVE = {
     "url": "https://storage.googleapis.com/teow2016/Ecoregions2017.zip",
@@ -2429,6 +2430,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     observation_records.extend(cliff_records)
     observations.extend(cliff_shapes)
     observation_sources.update(cliff_sources)
+    vereda_records, vereda_shapes, vereda_sources = jalapao_observations(
+        keys, len(observation_records)
+    )
+    observation_records.extend(vereda_records)
+    observations.extend(vereda_shapes)
+    observation_sources.update(vereda_sources)
     geology_records, geology, geology_sources = jotr_geology(cache, keys, fetch)
     kakadu_records, kakadu_shapes, kakadu_sources = kakadu_geology(
         cache, keys, fetch, len(geology_records)
