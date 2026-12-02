@@ -66,8 +66,10 @@ def kelp_meshes(
     source, body, bed, exclusion, eye, seed, survey, *, detail=None, canopy_detail=None
 ):
     above, below = KelpMeshes(), KelpMeshes()
-    growth = survey.recipe["kelp"].get("growth")
+    recipe = survey.recipe["kelp"]
+    growth = recipe.get("growth")
     boundary = None
+    surface_depth = None
     if growth is not None:
         few, typical, many = growth["surface_fronds"]
         shortest, longest = growth["longest_surface_frond_m"]
@@ -78,6 +80,16 @@ def kelp_meshes(
             and 0 < shortest < longest <= REACH_M / 2
         ):
             raise ValueError("kelp growth requires bounded frond counts and lengths")
+        surface_depth = growth.get("surface_depth")
+        if surface_depth is not None:
+            shallow, deep = map(float, recipe["depth_m"])
+            fade_start, fade_end = map(float, surface_depth["fade_m"])
+            deep_fraction = float(surface_depth["deep_fraction"])
+            if not (
+                0 < shallow <= fade_start < fade_end <= deep < np.inf
+                and 0 <= deep_fraction <= 1
+            ):
+                raise ValueError("kelp surface depth fade must fit within the habitat depths")
         boundary = body.footprint.difference(exclusion).boundary
     else:
         detail = None
@@ -96,6 +108,13 @@ def kelp_meshes(
             count = mature + rng.integers(2, 7)
             longest_length = rng.uniform(shortest, longest)
             clearance = boundary.distance(shapely.Point(root))
+            if surface_depth is not None:
+                depth_fraction = np.clip(
+                    (level - floor - fade_start) / (fade_end - fade_start), 0, 1
+                )
+                mature = round(
+                    mature * (1 - (1 - deep_fraction) * smoothstep(depth_fraction))
+                )
         for index in range(count):
             azimuth = heading + 2.39996 * index + rng.uniform(-0.48, 0.48)
             displacement = rng.uniform(0.016, 0.038)

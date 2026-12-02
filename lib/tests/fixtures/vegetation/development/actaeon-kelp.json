@@ -54,7 +54,7 @@
           19.0
         ],
         "holdfasts_per_m2": 0.32,
-        "reference": "Transfer the Hopkins habitat and growth parameters. The 2019 Actaeon canopy outline evaluates the resulting stand; it is independent of placement. The local 2024 diver study establishes the taxon at a separate date and depth.",
+        "reference": "Transfer the Hopkins bed attachment and holdfast density. The 2019 Actaeon canopy outline and bathymetry guide the local depth profile for floating fronds. The 2024 diver study establishes the taxon at a separate date and depth.",
         "growth": {
           "surface_fronds": [
             14,
@@ -65,6 +65,11 @@
             3.0,
             7.0
           ],
+          "surface_depth": {
+            "fade_m": [6.0, 8.5],
+            "deep_fraction": 0.2,
+            "reference": "Local development profile from the surveyed depths of the 2019 dense canopy band and the adjoining reef. The retained deep fraction is authored. Acoustic and surface surveys distinguish deeper submerged stands from continuous surface canopy at the Actaeons."
+          },
           "reference": "Adult surface frond counts from Recreation Point, southern California (Hodder, 1977, Fig. 14). The floating length range is authored. Rassweiler et al. (2018) motivate varying the floating portion around roughly half the longest frond."
         }
       }
@@ -103,6 +108,27 @@
       "pitch_deg": 7,
       "water_eye_offset_m": -2.15,
       "exposure_ev": 0.45
+    },
+    {
+      "id": "Actaeon-Outer-Reef-Above",
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "offset_east_north_m": [-1.22, 134.53],
+      "heading_deg": 135,
+      "pitch_deg": -18,
+      "water_eye_offset_m": 0.85,
+      "coastal_survey": "actaeon-reef"
+    },
+    {
+      "id": "Actaeon-Outer-Reef-Below",
+      "latitude": -43.52644775,
+      "longitude": 146.99402529899425,
+      "offset_east_north_m": [-1.22, 134.53],
+      "heading_deg": 135,
+      "pitch_deg": 7,
+      "water_eye_offset_m": -2.15,
+      "exposure_ev": 0.45,
+      "coastal_survey": "actaeon-reef"
     },
     {
       "id": "Actaeon-Sand-Control",

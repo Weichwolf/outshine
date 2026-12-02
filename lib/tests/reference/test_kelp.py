@@ -213,3 +213,18 @@ class KelpTest(TestCase):
         ):
             for actual, expected in zip(reduced[name], full[name], strict=True):
                 np.testing.assert_array_equal(actual, expected)
+
+        survey.recipe["kelp"]["growth"]["surface_depth"] = {
+            "fade_m": [4.0, 5.0],
+            "deep_fraction": 0.0,
+        }
+        deep_top, deep_bottom = meshes()
+        self.assertEqual(deep_top, {})
+        self.assertIn("giant kelp blade", deep_bottom)
+        self.assertTrue((deep_bottom["giant kelp stipe"][0][:, 2] < body.level).all())
+        for actual, expected in zip(
+            deep_bottom["giant kelp holdfast"],
+            grown_bottom["giant kelp holdfast"],
+            strict=True,
+        ):
+            np.testing.assert_array_equal(actual, expected)
