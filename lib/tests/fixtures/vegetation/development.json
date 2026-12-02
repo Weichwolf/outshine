@@ -239,7 +239,7 @@
           "author": "Iwanttobeanomad",
           "license": "CC BY-SA 4.0",
           "camera": {"latitude": -39.023972, "longitude": 146.304472},
-          "use": "Compare the exposed southeast headland in SqueakyBeach-BeachPhoto. Low coastal scrub follows the slope between pale sand and exposed rock, without a visible tree canopy. Use this view also for the colour of the quartz sand and the shallow reflective film."
+          "use": "Compare the exposed southeast headland in SqueakyBeach-BeachPhoto. Low coastal plants follow the slope between pale sand and exposed rock. No individual trees are discernible in this view. Use this view also for the colour of the quartz sand and the shallow reflective film."
         },
         {
           "date": "2019-07-01",
@@ -275,7 +275,7 @@
       "checks": [
         "Separate quartz sand, granite and dune scrub",
         "Check sheet-jointed blocks, tidal attachment and orange lichen at the mapped rocky shore",
-        "Keep a low scrub silhouette without distinct tall tree crowns on the photographed southeast headland",
+        "Keep the photographed southeast headland covered in low, terrain-following vegetation. Check the slope and skyline for individually visible tree crowns at the reference scale.",
         "Use quality-screened fractional cover for patch density and check that exposed ground continues between grounded shrubs",
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
@@ -286,7 +286,7 @@
       ],
       "evidence_gaps": [
         "Tide stage and the vegetation line around the creek at the scene time",
-        "The photograph constrains visible stand height. Species, exact heights and the boundary with sheltered woodland require other evidence.",
+        "The beach photograph constrains the visible growth form on the exposed headland. Species, exact heights and tree occurrence outside the frame require other evidence.",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
         "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
         "The granite morphology camera is 24 m from the 2019 geotag over fitted ground. It compares the nearby block field, with orientation estimated from the recorded magnetic bearing.",
