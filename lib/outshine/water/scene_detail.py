@@ -138,6 +138,12 @@ class AquaticView:
                     )
                 )
             )
+            or (
+                body.bed_soundings is not None
+                and nearby.dwithin(
+                    body.bed_soundings.support, reach + body.bed_soundings.edge_fade_m,
+                )
+            )
             or shallow_still_water_weight(body, nearby) > 0
         )
         if not bodies:

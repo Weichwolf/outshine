@@ -121,6 +121,11 @@ Code, surface assets and training datasets follow separate decisions.
   südwestlichen Sandbank ein. Die Florenbeschreibungen liefern gezähnte
   Blattbänder für *Oceana serrulata* und runde Blattquerschnitte für
   *Syringodium isoetifolium*. Die Luftbildgrenzen der Teilfläche sind abgeleitet.
+  Die Lotungen von Gouvernement de la Nouvelle-Calédonie und SHOM stützen
+  das großräumige Bodenrelief zwischen benachbarten Messstellen. Der Bezug
+  zur mittleren Wasserhöhe verwendet den benachbarten Pegel Baie de Kuto
+  (SHOM RAM 330). Der Pegelbezug liefert einen mittleren Höhenversatz für
+  das Modell. Die Wassertiefe zum Zeitpunkt des Luftbilds bleibt unbekannt.
   Die Untersuchung der neukaledonischen Araukarien verbindet *Araucaria
   columnaris* mit angehobenen Kalkplattformen.
   [Seegraskarte von 2007](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase2_Final_dynamique%20et%20substitution%20herbiers%20GD%20et%20Kanum%C3%A9ra%20DENV.pdf#page=64) ·
@@ -129,7 +134,8 @@ Code, surface assets and training datasets follow separate decisions.
   [Kew, Oceana](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77183513-1/general-information) ·
   [Kew, Syringodium](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:699866-1/general-information) ·
   [Araukarien und Substrate](https://doi.org/10.3732/ajb.1100321) ·
-  [SHOM-Lotungen und Lagunenisobathen](https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/layers)
+  [SHOM-Lotungen und Lagunenisobathen](https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/layers) ·
+  [SHOM, Références altimétriques maritimes](https://doi.org/10.17183/MAREE_COURANTS_RAM)
 
 - **Vegetationsatlas und natürliche Böden**. RESOLVE-Ökoregionen geben den
   regionalen Rahmen. ESA WorldCover liefert die lokale Landbedeckung. WGSRPD
