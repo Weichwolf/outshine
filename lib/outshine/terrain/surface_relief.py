@@ -214,6 +214,10 @@ def refine_surface_reliefs(
             targets, refined, base, coarse_area, displacement, coarse_distance,
             coarse_sample, coarse_error_m, coarse_levels,
         )
+        if lod_residual_m is not None and adaptive_projection is not None:
+            focal, altitude, tolerance, _ = adaptive_projection
+            if lod_residual_m * focal <= tolerance * max(0.7, 0.5 * altitude):
+                return refined
 
     local = {name: target for name, target in targets.items() if target[2].any()}
     if not local:
@@ -230,6 +234,14 @@ def refine_surface_reliefs(
     if adaptive_projection is None:
         cuts = relief_cuts(area, centre, bounds, step_m, frame, refinement_reaches_m)
     else:
+        coarse_height = None
+        if lod_residual_m is not None and retain_coarse:
+            coarse_support = relief_support([
+                (refined[name][0], faces, near)
+                for name, (_, faces, near) in details.items() if near.any()
+            ])
+            coarse_height = indexed_surface_elevations(coarse_support)
+
         def measure(xy):
             heights = sample(xy)
             used = np.isfinite(heights) & shapely.intersects_xy(area, *xy.T)
@@ -237,6 +249,10 @@ def refine_surface_reliefs(
             relief[used] = displacement(
                 np.column_stack((xy[used], heights[used])), distance_to_boundary, sample,
             )
+            if coarse_height is not None:
+                baseline = coarse_height(xy[used])
+                correction = relief[used] + np.where(np.isfinite(baseline), heights[used] - baseline, 0)
+                relief[used] = bound_correction(correction, lod_residual_m)
             if taper is not None and height_error_m is None:
                 relief[used] *= taper(xy[used])
             return relief
@@ -279,27 +295,25 @@ def relief_support(targets, *, whole=False):
     return points.reshape(-1, 3), np.arange(points.size // 3).reshape(-1, 3)
 
 
-def coarse_vertex_relief(
-    vertices, faces, area, displacement, distance_to_boundary, sample, *, split_contacts=False,
-):
-    # A face crossing a reservation must keep its fitted vertex heights.
-    # Allow for the micron grid and rounded footprint cleanup. Displacement
-    # still measures clearance against the original, unbuffered boundary.
-    coverage = area.buffer(FOOTPRINT_ROUNDING_M, quad_segs=1)
+def coarse_face_coverage(vertices, faces, coverage, *, split_contacts):
     triangles = shapely.polygons(vertices[faces, :2])
-    shapely.prepare(coverage)
     inside = shapely.covers(coverage, triangles)
+    contacts = None
+    if split_contacts:
+        contacts = ~inside
+        contacts[contacts] = shapely.intersects(coverage, triangles[contacts])
+    return inside, contacts
+
+
+def coarse_vertex_relief(vertices, faces, inside, displacement, distance_to_boundary, sample, sampled):
+    # A face crossing a reservation must keep its fitted vertex heights.
     movable = np.zeros(len(vertices), dtype=bool)
     movable[faces] = True
     movable[faces[~inside]] = False
-    dz = np.zeros(len(vertices))
-    if movable.any():
-        dz[movable] = displacement(vertices[movable], distance_to_boundary, sample)
-    contacts = ()
-    if split_contacts:
-        crossing = np.flatnonzero(~inside)
-        contacts = crossing[shapely.intersects(coverage, triangles[crossing])]
-    return dz, inside, contacts
+    pending = movable & np.isnan(sampled)
+    if pending.any():
+        sampled[pending] = displacement(vertices[pending], distance_to_boundary, sample)
+    return np.where(movable, sampled, 0)
 
 
 def coarse_reliefs(
@@ -307,16 +321,23 @@ def coarse_reliefs(
 ):
     fitted, faces = index_triangles(*base)
     split_contacts = levels > 1
-    dz, inside, contacts = coarse_vertex_relief(
-        fitted, faces, area, displacement, distance_to_boundary, sample, split_contacts=split_contacts,
+    # Allow for micron rounding when classifying faces. Height samples still
+    # measure clearance to the original boundary.
+    coverage = area.buffer(FOOTPRINT_ROUNDING_M, quad_segs=1)
+    shapely.prepare(coverage)
+    sampled = np.full(len(fitted), np.nan)
+    inside, contacts = coarse_face_coverage(fitted, faces, coverage, split_contacts=split_contacts)
+    dz = coarse_vertex_relief(
+        fitted, faces, inside, displacement, distance_to_boundary, sample, sampled,
     )
     parents = np.arange(len(faces))
     if error is not None:
         for _ in range(levels):
             active = coarse_edge_splits(
                 fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+                defer_centres=split_contacts,
             )
-            if len(contacts):
+            if contacts is not None and contacts.any():
                 # A long face spanning a contact can hide relief several metres
                 # away from it. Split its fitted plane before displacing children.
                 edges = fitted[faces[contacts][:, TRIANGLE_EDGES], :2]
@@ -328,9 +349,16 @@ def coarse_reliefs(
             fitted, faces, ancestors = split_edges(fitted, faces, active, return_parents=True)
             parents = parents[ancestors]
             if split_contacts:
-                dz, inside, contacts = coarse_vertex_relief(
-                    fitted, faces, area, displacement, distance_to_boundary, sample,
-                    split_contacts=True,
+                inside, contacts = inside[ancestors], contacts[ancestors]
+                # Children of wholly covered or disjoint faces inherit their
+                # classification. Recheck only children of contact faces.
+                recheck = np.flatnonzero(contacts)
+                inside[recheck], contacts[recheck] = coarse_face_coverage(
+                    fitted, faces[recheck], coverage, split_contacts=True,
+                )
+                sampled = np.r_[sampled, np.full(len(fitted) - old_size, np.nan)]
+                dz = coarse_vertex_relief(
+                    fitted, faces, inside, displacement, distance_to_boundary, sample, sampled,
                 )
             else:
                 # Every incident parent of a marked edge lies on unreserved ground.
@@ -352,25 +380,31 @@ def coarse_reliefs(
     return details
 
 
-def coarse_edge_splits(vertices, faces, dz, inside, displacement, distance_to_boundary, sample, error):
+def coarse_edge_splits(
+    vertices, faces, dz, inside, displacement, distance_to_boundary, sample, error,
+    *, defer_centres=False,
+):
     edges = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
     edge_ids = len(vertices) * edges[..., 0].astype(np.int64) + edges[..., 1]
-    valid = ~np.isin(edge_ids, edge_ids[~inside])
-    pairs, inverse = np.unique(edges[valid], axis=0, return_inverse=True)
+    unique, inverse = np.unique(edge_ids, return_inverse=True)
+    inverse = inverse.reshape(edge_ids.shape)
+    eligible = np.ones(len(unique), dtype=bool)
+    eligible[inverse[~inside]] = False
+    pairs = np.column_stack(np.divmod(unique, len(vertices)))
     points = vertices[pairs]
     delta = points[:, 1, :2] - points[:, 0, :2]
     length_squared = np.sum(delta**2, axis=1)
-    long = length_squared >= COARSE_MIN_EDGE_M**2
-    chosen = np.zeros(valid.shape, dtype=bool)
+    long = eligible & (length_squared >= COARSE_MIN_EDGE_M**2)
     if not long.any():
-        return chosen
+        return np.zeros(inverse.shape, dtype=bool)
     measured = displacement(points[long].mean(axis=1), distance_to_boundary, sample)
     selected = np.zeros(len(pairs), dtype=bool)
     selected[long] = abs(measured - dz[pairs[long]].mean(axis=1)) > error
-    chosen[valid] = selected[inverse]
-    eligible_length = np.full(valid.shape, -1.0)
-    eligible_length[valid] = np.where(long, length_squared, -1.0)[inverse]
+    chosen = selected[inverse]
+    eligible_length = np.where(long, length_squared, -1.0)[inverse]
     candidates = (eligible_length >= 0).any(axis=1)
+    if defer_centres:
+        candidates &= ~chosen.any(axis=1)
     centres = vertices[faces[candidates]].mean(axis=1)
     centre_error = abs(
         displacement(centres, distance_to_boundary, sample) - dz[faces[candidates]].mean(axis=1)
@@ -409,7 +443,7 @@ def displace_mesh(
                 points[:, 2] = points[:, 3]
             if lod_residual_m is not None:
                 # Bound the camera-dependent correction to the shared surface.
-                relief = lod_residual_m * np.tanh(relief / lod_residual_m)
+                relief = bound_correction(relief, lod_residual_m)
             if taper is not None:
                 relief *= taper(points[:, :2])
             changed |= bool(relief.any())
@@ -423,3 +457,7 @@ def displace_mesh(
     if changed:
         return np.concatenate(vertices), np.concatenate(triangles)
     return None
+
+
+def bound_correction(correction, limit):
+    return limit * np.tanh(correction / limit)
