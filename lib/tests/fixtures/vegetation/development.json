@@ -4914,7 +4914,7 @@
       "walk": "Moeraki-StrandWalk",
       "visual_review": {
         "verdict": "open",
-        "finding": "LiDAR improves the bluff and intertidal profile. The concretion clusters, vegetated bluff and wet sand transition remain unresolved. The submerged GLSL view shows an angular discontinuity beyond the shallow surveyed bed."
+        "finding": "The surveyed intertidal bed fades into the offshore fallback in both renderers. The concretion clusters, vegetated bluff and wet sand transition remain unresolved."
       }
     },
     {
