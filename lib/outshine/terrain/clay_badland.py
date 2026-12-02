@@ -8,10 +8,10 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from outshine.geometry.mesh_buffers import index_triangles
-from outshine.materials.detail_coordinates import DetailFrame
+from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.land_cover import WEATHERED_CLAY_ROCK
-from outshine.terrain.natural_relief import relief_contacts
+from outshine.terrain.natural_relief import TARGET_ERROR_PIXELS, relief_contacts
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
@@ -145,7 +145,7 @@ class ClayBadland:
         )
         return cls(habitat, incision, appearance)
 
-    def refine(self, source, local, reach):
+    def refine(self, source, local, reach, *, projection_origin, focal, altitude_m):
         centre = np.zeros(2)
         shore = local.support.shore
         reserve, exclusion = relief_contacts(
@@ -161,10 +161,15 @@ class ClayBadland:
                 distance, CONTACT_CLEARANCE_M, CONTACT_CLEARANCE_M + CONTACT_FADE_M,
             )
 
+        # Start with two raster intervals per cell so refinement samples the
+        # breaks in slope of the geographic height field at its own grid lines.
         refined = refine_surface_reliefs(
-            meshes, centre, displacement, reach_m=reach - 4, step_m=1.36,
+            meshes, centre, displacement, reach_m=reach - 4,
+            step_m=2 * METRES_PER_DEGREE / CELLS_PER_DEGREE,
             clearance_m=CONTACT_CLEARANCE_M, reserve=reserve, exclusion=exclusion,
             habitat=self.habitat, frame=DetailFrame.from_source(source),
+            adaptive_projection=(focal, altitude_m, TARGET_ERROR_PIXELS, 4),
+            projection_origin=projection_origin,
         )
         return {
             name: mesh if mesh is meshes[name] else index_triangles(*mesh)
