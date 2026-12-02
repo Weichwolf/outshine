@@ -5319,7 +5319,10 @@
       "habitat_references": [
         "https://www.sanparks.org/parks/west-coast/explore/fauna-flora/vegetation",
         "https://www.sanparks.org/wp-content/uploads/2021/03/wcnp-map.pdf",
-        "https://biodiversityadvisor.sanbi.org/search/detail/e64a8492-228a-4f0d-8711-fa4c5b323b2e"
+        "https://biodiversityadvisor.sanbi.org/search/detail/e64a8492-228a-4f0d-8711-fa4c5b323b2e",
+        "https://metadata.sanbi.org/srv/api/records/c6aa4ee1-8f13-49d1-980d-2b74cad4b77b",
+        "https://pza.sanbi.org/carpobrotus-acinaciformis",
+        "https://pza.sanbi.org/dimorphotheca-pluvialis"
       ],
       "checks": [
         "Check seasonal spring flowering in distinct patches with soil showing through the vegetation.",

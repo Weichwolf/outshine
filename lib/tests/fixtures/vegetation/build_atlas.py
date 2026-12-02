@@ -175,7 +175,7 @@ CHILE_COMMUNITIES = {
 }
 CHILE_EXTENT = box(-75.70, -55.99, -66.41, -17.49)
 CHILE_CRS = "EPSG:5360"
-PENINSULA_FYNBOS_WINDOWS = {
+SANBI_VEGMAP_WINDOWS = {
     "FFs9": (
         (18.312232, -34.35785, 18.490823, -33.933201),
         "c3c4a4f91ec37de87508911ae882a8f5568d4a0f2a3defe4443009feb87e7b4e",
@@ -187,6 +187,14 @@ PENINSULA_FYNBOS_WINDOWS = {
     "FFh11": (
         (18.408387, -33.999699, 18.473590, -33.936361),
         "5b94cfdbab7039e8ebaf0fb68abf809b98cdb4afcb524127cfc608b3fc3807a2",
+    ),
+    "FS2": (
+        (17.845760, -33.251793, 18.233304, -32.712679),
+        "8d1e270c7fade6b45b5c8029829b5209d9fe2cf758d9c0952891288dc44e4e2e",
+    ),
+    "FS4": (
+        (17.849622, -33.185251, 18.205059, -32.731439),
+        "b84530020f361f042e137892542c88142c96189798e9424fac28265d94b1542f",
     ),
 }
 CONAF_R14 = {
@@ -922,7 +930,7 @@ def chile_communities(cache, keys, fetch):
     )
 
 
-def fynbos_source(code, bounds, digest):
+def sanbi_vegmap_source(code, bounds, digest):
     url = (
         "https://gis.westerncape.gov.za/server2/rest/services/SpatialDataWarehouse/"
         "Conservation/MapServer/20/query?"
@@ -945,14 +953,14 @@ def fynbos_source(code, bounds, digest):
     }
 
 
-def peninsula_fynbos_community(cache, keys, fetch, codes, polygons, sources):
+def sanbi_vegmap_communities(cache, keys, fetch, codes, polygons, sources):
     tiles = [box(*tile_bounds(key)) for key in keys]
-    for code, (bounds, digest) in PENINSULA_FYNBOS_WINDOWS.items():
+    for code, (bounds, digest) in SANBI_VEGMAP_WINDOWS.items():
         extent = box(*bounds)
         window = shapely.union_all([tile for tile in tiles if tile.intersects(extent)])
         if window.is_empty:
             continue
-        source = fynbos_source(code, bounds, digest)
+        source = sanbi_vegmap_source(code, bounds, digest)
         path = pinned_source(cache, f"sanbi-vegmap-2018-{code}.geojson", source, fetch)
         collection = json.loads(path.read_bytes())
         features = collection["features"]
@@ -2396,7 +2404,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         cache, keys, fetch
     )
     lachay_study_community(keys, community_codes, communities, regional_sources)
-    peninsula_fynbos_community(
+    sanbi_vegmap_communities(
         cache, keys, fetch, community_codes, communities, regional_sources
     )
     observation_records, observations, observation_sources = jotr_observations(

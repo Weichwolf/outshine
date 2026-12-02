@@ -17,6 +17,13 @@ The Uitkyk ground camera uses the coordinates of a late-August herbarium
 collection. The spring photographs constrain the regional flower display.
 [SANBI specimen NBG0277921-0](https://biodiversityadvisor.sanbi.org/search/detail/e64a8492-228a-4f0d-8711-fa4c5b323b2e)
 
+The atlas pins the SANBI 2018 Saldanha Granite and Limestone Strandveld
+polygons (FS2 and FS4). The mapped units bound the Elandsvy and rain daisy
+habitat. WCVP supplies native-range evidence, with a Cape crosswalk for
+unassigned botanical cells in the mapped Fynbos ecoregion. Keep flowering
+patches on solved open soil and preserve the clear width of used routes.
+[SANBI vegetation map](https://metadata.sanbi.org/srv/api/records/c6aa4ee1-8f13-49d1-980d-2b74cad4b77b)
+
 The Gjende and Parnka Point water pairs each share a horizontal position
 and aim at one modeled bed patch. The diagnostic targets lie about 7.0 m
 and 0.81 m below the fitted surfaces respectively. The Norwegian Water

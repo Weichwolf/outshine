@@ -328,6 +328,7 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
+from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.understory import woodland_cover
 from outshine.vegetation.vereda import vereda_banks, vereda_graminoids, vereda_woody
@@ -1010,6 +1011,7 @@ class SceneView:
         self.blanket_bog = AtlanticBlanketBog.from_scene(self.open_cover, self.water_plan)
         self.peatland = Peatland.from_scene(self.open_cover, self.water_plan)
         self.lomas = LomasCover.from_scene(self.open_cover)
+        self.strandveld = Strandveld.from_scene(self.open_cover, ground_centre, utc)
         self.maquis = sample is not None and sample.ecoregion_id == MEDITERRANEAN_WOODLANDS
         self.borneo_forest = (
             partial(borneo_understory.forest_evidence, self.open_cover)
@@ -2107,6 +2109,10 @@ class SceneView:
             lomas = self.lomas.landscape(self.canopy_seed)
             if lomas is not None:
                 return lomas
+        if self.strandveld is not None:
+            strandveld = self.strandveld.landscape(self.canopy_seed, self.sun[2])
+            if strandveld is not None:
+                return strandveld
         if self.blanket_bog is not None:
             bog = self.blanket_bog.landscape(self.canopy_seed)
             if bog is not None:
@@ -2499,6 +2505,8 @@ class SceneView:
             yield from self.lomas.batches(
                 self.local, self.eye, seed, focal_pixels=self.focal
             )
+        if self.strandveld is not None:
+            yield from self.strandveld.batches(self.local, self.eye, seed, self.sun[2])
         if self.maquis:
             yield from mediterranean_grass_batches(
                 self.open_cover, self.local, self.eye, seed, snow_depth_m=snow_depth

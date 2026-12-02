@@ -11,6 +11,7 @@ from outshine.vegetation.plants.betula import pubescens
 from outshine.vegetation.plants.blechnum import loxense, novae_zelandiae
 from outshine.vegetation.plants.bouteloua import breviseta
 from outshine.vegetation.plants.carnegiea import gigantea
+from outshine.vegetation.plants.carpobrotus import acinaciformis
 from outshine.vegetation.plants.ceroxylon import quindiuense
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.chamaedaphne import calyculata
@@ -20,6 +21,7 @@ from outshine.vegetation.plants.coleogyne import ramosissima
 from outshine.vegetation.plants.curatella import americana
 from outshine.vegetation.plants.davilla import elliptica
 from outshine.vegetation.plants.dicranopteris import linearis
+from outshine.vegetation.plants.dimorphotheca import pluvialis
 from outshine.vegetation.plants.empetrum import nigrum
 from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
 from outshine.vegetation.plants.ficinia import spiralis
@@ -82,6 +84,7 @@ def _collect_materials():
         linearis,
         breviseta,
         gigantea,
+        acinaciformis,
         quindiuense,
         calyculata,
         obtusa,
@@ -90,6 +93,7 @@ def _collect_materials():
         ramosissima,
         americana,
         elliptica,
+        pluvialis,
         nigrum,
         _crown,
         miniata,
