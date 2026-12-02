@@ -6034,11 +6034,11 @@
       ],
       "evidence_gaps": [
         "Both stations use the photographs' EXIF coordinates, true bearings, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Camera pitch, eye height, lens distortion and cloud geometry are inferred.",
-        "The pinned 1 m bare-earth survey constrains the fins inside the native window. Overhangs and finer fractures require additional geometry. Visible lithologic contacts and species mixtures remain unresolved."
+        "The pinned 1 m bare-earth survey constrains the fins inside the native window. The NAIP exposure mask interprets shaded faces from slope and nearby sunlit rock. Fine lithologic contacts, overhangs and species mixtures remain unresolved."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "The surveyed terrain separates the sandstone ridges, gullies and lower aprons in both renderers. The faces still use green ground colour. The exposed red sandstone, fine ledges and pockets of woody cover at the base remain open."
+        "finding": "Both renderers show warm sandstone across the exposed ridges and a graded transition into the ground at their base. The faces render substantially darker than the dated photographs. Fine ledges, patchy woody cover and the DryVerge framing remain open."
       }
     },
     {
