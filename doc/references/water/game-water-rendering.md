@@ -29,6 +29,15 @@ ray field. Resolve shallow caustic folds on the ray lattice before accounting
 for the finite solar disk. Check repeat patterns in the irradiance on the bed
 and in its projection at eye level.
 
+Treat the variation around the mean solar contribution as unscattered light.
+For depth `z`, viewing paths through the surface and from below attenuate
+that variation by `exp(-z * max(c / cos(theta_w) - K_d, 0))` in each colour
+channel. Here `c` is beam extinction, `theta_w` is the refracted solar
+zenith angle and `K_d` is the diffuse coefficient already applied to the
+receiver. This approximation uses a flat mean interface and the existing
+optical inputs. Use above- and below-water pairs to check how contrast
+changes with depth and clarity. [Gege, 2012, §2](https://elib.dlr.de/75266/1/Gege_2012_Ed.pdf#page=2)
+
 - Castillo-Ramírez et al. compare empirical estimates of diffuse vertical light attenuation from Secchi depth. Section 1 gives the historical inverse-depth relation used to choose a preliminary clarity scale. The renderer uses that scale as a proxy and supplies RGB extinction and in-scattering as authored parameters. [Paper, CC BY 4.0](2020-secchi-diffuse-attenuation.pdf) · [DOI](https://doi.org/10.3390/jmse8080558)
 - The City of Vienna's 2023 monitoring supplies a local Secchi observation for the named Asperner See reference. Figure 2-12 supports the clarity input. The floor mesh starts from the mapped wet extent and the solved surface, with a bounded depth derived from distance to the shore where a sounding is unavailable. [Asperner See monitoring, §2.4](https://www.wien.gv.at/spezial/studien/ma45/aspernerseegewaesseroekologmonitoring2023.pdf)
 - The aquatic plant survey accompanies the water-quality report. Its 22 May orthophoto gives colour and shore-cover context. Figures 1 and 5 locate the sparse transect ASP04, and section 3.4 identifies locally dense stonewort in the deeper western basin. The underwater photographs guide the whorled, branched stonewort colonies and the shapes of Eurasian watermilfoil and curly-leaf pondweed in the shallows. Figures 8 and 9 locate white water lilies in the southern indentation east of the U-Bahn bridge and lake bulrush around mapped islands to its west. Their silhouettes and locations guide the floating-leaf and emergent recipes. Exact stand boundaries, depths and densities are inferred. [Asperner See macrophyte survey, §§3.3–4 and appendix](https://www.wien.gv.at/spezial/studien/ma45/aspernerseemakrophytenmonitoring2023.pdf)

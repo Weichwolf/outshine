@@ -20,7 +20,7 @@ from outshine.rendering.water_transmission import (
     vertex_normals,
 )
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
-from outshine.water.optics import BED_MATERIAL
+from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS, caustic_decay
 from outshine.water.scene_detail import AquaticView
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
@@ -30,6 +30,19 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_caustic_contrast_uses_the_refracted_beam_path(self):
+        depth = 0.9
+        cosine = 0.75
+        diffuse = np.asarray(DEFAULT_OPTICS.diffuse_extinction)
+        residual = np.asarray(caustic_decay(DEFAULT_OPTICS, cosine))
+        np.testing.assert_allclose(
+            np.exp(-depth * (diffuse + residual)),
+            np.exp(-depth * np.asarray(DEFAULT_OPTICS.extinction) / cosine),
+        )
+        self.assertTrue(np.all(residual > caustic_decay(DEFAULT_OPTICS, 1.0)))
+        steep_diffuse = replace(DEFAULT_OPTICS, downwelling=(2.0, 2.0, 2.0))
+        np.testing.assert_array_equal(caustic_decay(steep_diffuse, cosine), (0, 0, 0))
+
     def test_caustic_texture_interpolates_depth_and_returns_neutral_outside(self):
         try:
             from outshine.rendering import glsl
@@ -43,7 +56,7 @@ out vec4 colour;
 void main() {
   vec3 points[6] = vec3[](vec3(.5,.5,0.), vec3(.5,.5,.1), vec3(.5,.5,.2),
                          vec3(.5,.5,.7), vec3(.5,.5,3.), vec3(1.1,.5,.3));
-  colour = vec4(waterCaustic(points[int(gl_FragCoord.x)]), 0., 0., 1.);
+  colour = vec4(1. + causticChange(points[int(gl_FragCoord.x)]), 1.);
 }
 """
             program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
@@ -55,13 +68,22 @@ void main() {
             texture = glsl.bind_caustics(ctx, program, field)
             view.use()
             quad.render(vertices=3)
-            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
-            np.testing.assert_allclose(samples, (1, 1.5, 2, 4.5, 1, 1), atol=1e-6)
+            raw = np.array([1, 1.5, 2, 4.5, 1, 1])
+            samples = np.frombuffer(view.read(components=3, dtype="f4"), dtype="f4").reshape(6, 3)
+            np.testing.assert_allclose(samples, np.repeat(raw[:, None], 3, axis=1), atol=1e-6)
+
+            depths = np.array([0., 0.1, 0.2, 0.7, 3., 0.3])
+            decay = (2.0, 1.0, 0.5)
+            program["causticDecay"].value = decay
+            quad.render(vertices=3)
+            samples = np.frombuffer(view.read(components=3, dtype="f4"), dtype="f4").reshape(6, 3)
+            expected = 1 + (raw[:, None] - 1) * np.exp(-depths[:, None] * decay)
+            np.testing.assert_allclose(samples, expected, atol=1e-6)
 
             glsl.bind_caustics(ctx, program, None)
             quad.render(vertices=3)
-            samples = np.frombuffer(view.read(components=4, dtype="f4"), dtype="f4")[::4]
-            np.testing.assert_array_equal(samples, np.ones(6))
+            samples = np.frombuffer(view.read(components=3, dtype="f4"), dtype="f4")
+            np.testing.assert_array_equal(samples, np.ones(18))
             for resource in (texture, view, quad, program):
                 resource.release()
 
@@ -146,6 +168,7 @@ void main() {
             receiver=np.column_stack((sides * 0.5, np.ones(4, "f4"))),
             faces=np.array([[0, 1, 2], [2, 1, 3]]),
             bed=neutral_bed,
+            caustic_decay=(0.0, 0.0, 0.0),
         )
         with context as ctx:
             textures = {}

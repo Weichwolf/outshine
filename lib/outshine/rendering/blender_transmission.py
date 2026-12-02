@@ -51,6 +51,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
     info.push_constant("INT", "hasCaustics")
     info.push_constant("VEC4", "causticTransform")
     info.push_constant("VEC2", "causticSlope")
+    info.push_constant("VEC3", "causticDecay")
     info.push_constant("INT", "bedMode")
     info.typedef_source(BED_TYPE)
     info.uniform_buf(0, "RefractedBed", "bed")
@@ -81,6 +82,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
             textures = {}
             for batch in chain((first,), geometry):
                 mode = 0
+                shader.uniform_float("causticDecay", batch.caustic_decay)
                 if bed := batch.bed:
                     mode = 1 if bed.cover is None else 2
                     for name, layer in (("bedBaseMap", bed.base), ("bedCoverMap", bed.cover)):

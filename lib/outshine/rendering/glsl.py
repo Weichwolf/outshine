@@ -70,6 +70,7 @@ from outshine.rendering.refracted_bed import (
     BED_DECLARATIONS,
     BED_SAMPLE,
     bed_parameters,
+    refracted_sun,
 )
 from outshine.rendering.sky_environment import (
     AIRGLOW_TWILIGHT_START,
@@ -143,6 +144,7 @@ from outshine.water.optics import (
     BED_MATERIAL,
     SKY_WINDOW_HORIZON,
     SKY_WINDOW_ZENITH,
+    caustic_decay,
     daylight,
 )
 from outshine.water.shore_substrate import (
@@ -1210,6 +1212,7 @@ out vec4 fragColor;
     program["bedCoverMap"].value = 12
     for batch in chain((first,), geometry):
         mode = 0
+        program["causticDecay"].value = batch.caustic_decay
         if bed := batch.bed:
             mode = 1
             detail_texture(ctx, textures, bed.base.recipe).use(2)
@@ -1531,6 +1534,7 @@ def render(
         sun_up = world.sun[2]
         prog["waterExtinction"].value = water.optics.extinction
         prog["waterDownwelling"].value = water.optics.diffuse_extinction
+        prog["causticDecay"].value = caustic_decay(water.optics, refracted_sun(world.sun)[2])
         prog["waterEyeDepth"].value = water.depth
         prog["waterSurfaceSlope"].value = water.surface_slope
         prog["waterScatter"].value = water.scatter_radiance(sun_up)

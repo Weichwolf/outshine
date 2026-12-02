@@ -30,7 +30,7 @@ from outshine.water.caustics import (
     SIDE_TEXELS,
 )
 from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M
-from outshine.water.optics import body_optics, daylight, water_path_terms
+from outshine.water.optics import body_optics, caustic_decay, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shore_grade import smoothstep
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
@@ -54,6 +54,7 @@ class ApertureBatch:
     receiver: np.ndarray
     faces: np.ndarray
     bed: BedAppearance | None
+    caustic_decay: tuple[float, float, float]
 
 
 # Blender GPU and desktop GLSL arrange their own attribute declarations.
@@ -71,6 +72,7 @@ uniform int hasCaustics;
 uniform sampler2D transmissionMap;
 uniform vec4 causticTransform;
 uniform vec2 causticSlope;
+uniform vec3 causticDecay;
 """
 CAUSTIC_SAMPLE = """
 float causticLayer(vec2 uv, float layer) {
@@ -95,6 +97,10 @@ float waterCaustic(vec3 pointDepth) {
   float irradiance = mix(causticLayer(uv, lower), causticLayer(uv, upper), fract(plane));
   return mix(1., irradiance, weight);
 }
+
+vec3 causticChange(vec3 pointDepth) {
+  return (waterCaustic(pointDepth) - 1.) * exp(-causticDecay * max(pointDepth.z, 0.));
+}
 """.replace("CAUSTIC_SIDE", f"{SIDE_TEXELS}.0").replace(
     "CAUSTIC_LAYERS", f"{DEPTH_LAYERS}.0"
 ).replace("CAUSTIC_ATLAS_SIDE", f"{ATLAS_SIDE}.0").replace(
@@ -108,7 +114,7 @@ float waterCaustic(vec3 pointDepth) {
 CAPTURE_FRAGMENT = """
 void main() {
   vec4 response = bedMode != 0 ? bedResponse(sunlight.a, scattered.a) : vec4(1.);
-  vec3 direct = sunlight.rgb * response.a * waterCaustic(receiver);
+  vec3 direct = sunlight.rgb * response.a * (1. + causticChange(receiver));
   vec3 outgoing = response.rgb * (radiance.rgb + direct) + scattered.rgb;
   fragColor = vec4(outgoing * radiance.a, radiance.a);
 }
@@ -317,6 +323,7 @@ def aperture_geometry(world, direct_sun):
         if world.eye[2] <= level + 0.01:
             continue
         optics = body_optics(body, world.water_optics)
+        decay = caustic_decay(optics, sun_inside[2])
         surroundings = ()
         if bed is not None and weight > 0:
             bed_weight = None if configured else weight
@@ -395,6 +402,7 @@ def aperture_geometry(world, direct_sun):
                 np.column_stack((vertices[:, :2], depth)).astype("f4"),
                 faces,
                 appearance,
+                decay,
             )
 
 
