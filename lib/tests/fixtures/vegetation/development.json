@@ -555,12 +555,12 @@
       "longitude": 146.99402529899425,
       "partition": "development",
       "capture": "development/actaeon-kelp.json",
-      "views": ["Actaeon-Kelp-Above", "Actaeon-Kelp-Below", "Actaeon-Kelp-Below-Step", "Actaeon-Sand-Control"],
+      "views": ["Actaeon-Kelp-Above", "Actaeon-Kelp-Below", "Actaeon-Kelp-Below-Step", "Actaeon-Outer-Reef-Above", "Actaeon-Outer-Reef-Below", "Actaeon-Sand-Control"],
       "canopy_observation": {
         "date": "2019-11-30",
         "url": "https://services.thelist.tas.gov.au/arcgis/rest/services/Public/MarineAndCoastal/MapServer/94/query?where=1%3D1&geometry=146.974%2C-43.548%2C147.014%2C-43.508&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=%2A&orderByFields=OBJECTID&geometryPrecision=7&f=geojson",
         "sha256": "9d0c5ebee107a601ee449ac2fc091b21acf59d97bf6429dcb2f2bf52ff782bff",
-        "use": "Use the dense, reliability-A feature OBJECTID 99 to evaluate surface placement."
+        "use": "Compare depths within the dense, reliability-A feature OBJECTID 99 and on the neighboring reef to develop the depth profile. Keep this outline outside the scene inputs."
       },
       "reference_photos": [
         {
@@ -588,6 +588,7 @@
       "checks": [
         "Compare the surface band with Actaeon Island aerial canopy feature 99 and the survey photo",
         "Compare submerged blade curvature, relief and float attachment with Gilligan's photograph",
+        "Compare the surface and submerged fronds across the deeper outer reef with the same fitted bed and holdfasts",
         "Check that the fitted reef bed supports the same holdfasts and continuous fronds across the paired above- and below-water poses and a short underwater step",
         "Use a mapped sand patch beyond the reef and the observed canopy as the bare-bottom control"
       ],
