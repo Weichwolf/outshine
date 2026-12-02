@@ -467,7 +467,7 @@ void main(){
   if (waterSurface) {
     vec2 uv = (point.xy - waterBedTransform.xy) * waterBedTransform.zw;
     bedSample = texture(detailMap, uv);
-    n = waveNormal(n, view, submergedView ? 1. : 1. - bedSample.a, unresolvedWater);
+    n = waveNormal(n, view, 1. - bedSample.a, unresolvedWater);
   }
   vec4 material=surface;
   if (!gl_FrontFacing)

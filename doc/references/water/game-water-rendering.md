@@ -81,9 +81,10 @@ The rendering envelope retains full slope by 0.342 m and flattens below
 0.022 m. Fade the effect to zero between 1.4 and 2 times the runup reach
 and keep the protected-bank and patch fades. Extend the shoreline value one
 texel onto dry sand for texture filtering against the wet boundary. Both
-above-water renderers scale the resolved slope by the retained amplitude
-and the unresolved variance by its square. The thresholds are appearance
-parameters. The annual shoreline and intertidal survey constrain the depth
+renderers scale the resolved slope by the retained amplitude on either
+side of the water surface. Unresolved variance scales by its square. The
+thresholds are appearance parameters. The annual shoreline and intertidal
+survey constrain the depth
 input. Wave breaking, bottom friction and offshore swell depend on local
 conditions. [SWAN shallow-water physics](https://swanmodel.sourceforge.io/settings/settings.htm)
 

@@ -335,11 +335,11 @@ def submerged_reflection_colour(
     return vector(tree, "ADD", reflected, background)
 
 
-def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None):
+def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None, ripple_loss=None):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    base, normal, _ = ripple_normal(tree, geometry, world)
+    base, normal, _ = ripple_normal(tree, geometry, world, ripple_loss=ripple_loss)
     ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
     exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
     axes = nodes.new("ShaderNodeSeparateXYZ")

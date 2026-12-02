@@ -707,7 +707,9 @@ def surface_material(name):
     return material
 
 
-def apply_water_bed(bed):
+def apply_water_bed(bed, *, shade_bed):
+    if bed.ripple_loss is None and not shade_bed:
+        return {}
     names = WATER_MATERIALS if bed.ripple_loss is not None else ("water",)
     materials = {name: bpy.data.materials.get(name) for name in names}
     if not any(materials.values()):
@@ -726,7 +728,7 @@ def apply_water_bed(bed):
         texture = cover_texture(material, bed.transform, image, extension="CLIP")
         if bed.ripple_loss is not None:
             losses[name] = texture["Alpha"]
-        if name == "water":
+        if shade_bed and name == "water":
             tree = material.node_tree
             colour = tree.nodes.new("ShaderNodeVectorMath")
             colour.operation = "MULTIPLY_ADD"
@@ -1405,8 +1407,8 @@ def render(world, place, config, args):
     place_plant_instances(world.aquatic.aquatic_plants(), geometry)
     place_plant_instances(world.paramo_tufts, geometry)
     water_ripple_loss = (
-        apply_water_bed(world.water_bed)
-        if world.water_bed is not None and world.submerged is None else {}
+        apply_water_bed(world.water_bed, shade_bed=world.submerged is None)
+        if world.water_bed is not None else {}
     )
     scene.eevee.taa_render_samples = 6
     receiver_start = perf_counter()
@@ -1496,7 +1498,10 @@ def render(world, place, config, args):
         capture = (planes[0], images[0]) if images else None
         for name in WATER_MATERIALS:
             if material := bpy.data.materials.get(name):
-                apply_submerged_interface(material, world, light_scale, capture=capture)
+                apply_submerged_interface(
+                    material, world, light_scale, capture=capture,
+                    ripple_loss=water_ripple_loss.get(name),
+                )
     else:
         filtered_sky = None
         if args.engine == "eevee" and radiance is not None and world.water_plan:
