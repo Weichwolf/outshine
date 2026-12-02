@@ -91,6 +91,12 @@ def daylight(sun_up):
     return float(np.clip(0.07 + 1.2 * sun_up, 0.02, 1.0))
 
 
+def caustic_decay(optics, refracted_sun_up):
+    """Residual loss of focused light per vertical metre after diffuse attenuation."""
+    beam = np.asarray(optics.extinction) / refracted_sun_up
+    return tuple(np.maximum(beam - optics.diffuse_extinction, 0))
+
+
 def water_path_terms(distance, eye_depth, hit_depth, optics):
     """Return view transmission, incident light and integrated veil in RGB."""
     eye_depth = np.maximum(0, np.asarray(eye_depth))[..., None]

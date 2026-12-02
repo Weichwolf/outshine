@@ -678,7 +678,7 @@ void main(){
       light = mix(sky, reflected, reflection);
       hitDepth = 0.;
     } else
-      light += solar * (waterCaustic(vec3(point.xy, hitDepth)) - 1.);
+      light += solar * causticChange(vec3(point.xy, hitDepth));
     light = underwaterSegment(light, length(offset), waterEyeDepth, hitDepth);
     colour = vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
     return;

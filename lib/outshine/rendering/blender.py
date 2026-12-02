@@ -1515,7 +1515,7 @@ def render(world, place, config, args):
                 ambient = capture_without_sun(scene, sun.data, "underwater-ambient", samples=2)
             add_caustic_pass(scene.view_layers[0], world, field)
             surface_filter = partial(
-                mix_caustics, ambient=ambient, previous_filter=surface_filter,
+                mix_caustics, world=world, ambient=ambient, previous_filter=surface_filter,
             )
             caustic_s = perf_counter() - start
     diffuse_capture_s = 0.0

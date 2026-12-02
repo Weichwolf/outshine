@@ -4,8 +4,9 @@ import bpy
 import numpy as np
 
 from outshine.materials.palette import WATER_MATERIALS
-from outshine.rendering.blender_air import math_node, submerged_depth
+from outshine.rendering.blender_air import math_node, position_path, submerged_depth
 from outshine.rendering.blender_reflection import fade_out
+from outshine.rendering.refracted_bed import refracted_sun
 from outshine.water.caustics import (
     DEPTH_FADE_START_M,
     DEPTH_LAYERS,
@@ -14,6 +15,7 @@ from outshine.water.caustics import (
     EDGE_FADE_START,
     SIDE_TEXELS,
 )
+from outshine.water.optics import caustic_decay
 
 CAUSTIC_PASS = "Water solar redistribution"
 
@@ -105,15 +107,23 @@ def add_caustic_pass(view_layer, world, field):
         tree.links.new(samples.outputs[0], output.inputs["Value"])
 
 
-def mix_caustics(tree, surface, *, ambient, previous_filter):
+def mix_caustics(tree, surface, *, world, ambient, previous_filter):
     lit = previous_filter(tree, surface) if previous_filter else surface.outputs["Image"]
-    factor = math_node(tree, "ADD", 1, surface.outputs[CAUSTIC_PASS])
     indirect = tree.nodes.new("CompositorNodeImage")
     indirect.image = ambient
-    mix = tree.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.clamp_factor = False
-    tree.links.new(factor, mix.inputs[0])
-    tree.links.new(indirect.outputs["Image"], mix.inputs[6])
-    tree.links.new(lit, mix.inputs[7])
-    return mix.outputs[2]
+    lit_channels = tree.nodes.new("CompositorNodeSeparateColor")
+    ambient_channels = tree.nodes.new("CompositorNodeSeparateColor")
+    result = tree.nodes.new("CompositorNodeCombineColor")
+    tree.links.new(lit, lit_channels.inputs["Image"])
+    tree.links.new(indirect.outputs["Image"], ambient_channels.inputs["Image"])
+    offsets, _ = position_path(tree, surface, world.eye)
+    depth = submerged_depth(tree, world.submerged, offsets)
+    decay = caustic_decay(world.submerged.optics, refracted_sun(world.sun)[2])
+    for channel, coefficient in zip(("Red", "Green", "Blue"), decay, strict=True):
+        attenuation = math_node(tree, "EXPONENT", math_node(tree, "MULTIPLY", depth, -coefficient))
+        change = math_node(tree, "MULTIPLY", surface.outputs[CAUSTIC_PASS], attenuation)
+        base = lit_channels.outputs[channel]
+        direct = math_node(tree, "SUBTRACT", base, ambient_channels.outputs[channel])
+        tree.links.new(math_node(tree, "MULTIPLY_ADD", change, direct, base), result.inputs[channel])
+    tree.links.new(lit_channels.outputs["Alpha"], result.inputs["Alpha"])
+    return result.outputs["Image"]
