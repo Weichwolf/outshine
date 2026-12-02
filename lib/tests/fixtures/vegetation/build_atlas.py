@@ -2018,10 +2018,10 @@ def coastal_boulder_observations(keys):
     return records, evidence
 
 
-def coastal_strand_observations(output, keys):
-    document = json.loads(Path(__file__).with_name("coastal-strands.json").read_text())
-    if document["format"] != "outshine-coastal-strand-1":
-        raise ValueError("unsupported coastal strand observations")
+def observed_surface_shapes(output, keys, layer):
+    document = json.loads(Path(__file__).with_name(f"{layer}s.json").read_text())
+    if document["format"] != f"outshine-{layer}-1":
+        raise ValueError(f"unsupported {layer} observations")
     extent = shapely.union_all([box(*tile_bounds(key)) for key in keys])
     areas, evidence = defaultdict(list), {}
     for feature in document["features"]:
@@ -2512,6 +2512,8 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology.extend(baldim_shapes)
     geology_sources.update(baldim_sources)
     sand_deposits.extend(wadi_deposits)
+    observed_sand, sand_evidence = observed_surface_shapes(output, keys, "sand-deposit")
+    sand_deposits.extend(observed_sand)
     sand_vegetation = []
     if (cover := jalapao_sand_cover(keys)) is not None:
         profile = "jalapao-dune"
@@ -2584,6 +2586,8 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
         manifest["rock_outcrops"] = rock_outcrops
     if sand_vegetation:
         manifest["sand_vegetation"] = sand_vegetation
+    if observed_sand:
+        manifest["sources"]["sand_deposit_observations"] = sand_evidence
     if forest_stands := bc_forest_stands(output, keys):
         manifest["forest_stands"] = forest_stands
         manifest["sources"]["bc_forest_inventory"] = BC_VRI
@@ -2591,7 +2595,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders
         manifest["sources"]["coastal_boulder_observations"] = coastal_evidence
-    coastal_strands, strand_evidence = coastal_strand_observations(output, keys)
+    coastal_strands, strand_evidence = observed_surface_shapes(output, keys, "coastal-strand")
     if coastal_strands:
         manifest["coastal_strands"] = coastal_strands
         manifest["sources"]["coastal_strand_observations"] = strand_evidence
