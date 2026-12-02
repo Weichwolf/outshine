@@ -48,7 +48,7 @@ from outshine.terrain.coastal_granite import (
     tidal_weathering,
 )
 from outshine.terrain.concretions import SEPTARIAN_RIND
-from outshine.terrain.cover_transition import regional_cover_transition
+from outshine.terrain.cover_transition import ground_cover_transition
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -2211,7 +2211,7 @@ class SceneView:
     def ground_transition(self):
         if not self.regional_ground_transitions:
             return None
-        return regional_cover_transition(
+        return ground_cover_transition(
             self.source, self.transport, self.water_plan, LOCAL_RADIUS_M, self.canopy_seed,
             self.soil_surfaces, woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings, floodplain=self.floodplain_forest is not None,

@@ -3,7 +3,14 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.terrain.cover_transition import UNMAPPED, transition_pixels
+from outshine.terrain.cover_transition import (
+    DETAIL_SIGMA_M,
+    DETAIL_WARP_M,
+    TRANSITION_SIGMA_M,
+    TRANSITION_WARP_M,
+    UNMAPPED,
+    transition_pixels,
+)
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
 from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
@@ -81,16 +88,16 @@ class LandscapeCoverTest(unittest.TestCase):
             1: np.array([0.05, 0.14, 0.04], dtype="f4"),
         }
         pitch = np.array([5, 5])
-        first = transition_pixels(fixture_cover().source, labels, colours, x, y, pitch, 250, 2229)
+        scale = dict(sigma_m=TRANSITION_SIGMA_M, warp_m=TRANSITION_WARP_M, edge_fade=(5950, 6200))
+        first = transition_pixels(fixture_cover().source, labels, colours, x, y, pitch, 2229, **scale)
         shift = np.array([40, -20])
         second = transition_pixels(
             fixture_cover(shift).source, labels, colours, x - shift[0], y - shift[1],
-            pitch, 250, 2229,
+            pitch, 2229, **scale,
         )
         np.testing.assert_array_equal(first[reserved], 0)
-        np.testing.assert_array_equal(first[y <= 250], 0)
         np.testing.assert_array_equal(first[:, [0, -1]], 0)
-        # Beyond both local fades, different scene origins yield the same mixture.
+        # Different scene origins yield the same mixture at corresponding map samples.
         row = np.flatnonzero(y == 320)[0]
         np.testing.assert_array_equal(first[row], second[row])
         self.assertGreater(first[row, x == -5, 3].item(), 240)
@@ -100,13 +107,30 @@ class LandscapeCoverTest(unittest.TestCase):
         mixed = line[:, :3] + base * (1 - line[:, 3:])
         self.assertLess(abs(np.diff(mixed[:, 0])).max(), 0.10)
 
+    def test_local_transition_is_narrow_and_preserves_water(self):
+        axis = np.arange(-12, 12.01, 0.75)
+        labels = np.broadcast_to((axis >= 0).astype("u1"), (len(axis), len(axis))).copy()
+        water = (axis[:, None] > 5) & (abs(axis[None, :]) < 3)
+        labels[water] = UNMAPPED
+        colours = {0: np.array([0.21, 0.21, 0.21]), 1: np.array([0.07, 0.13, 0.05])}
+        pixels = transition_pixels(
+            fixture_cover().source, labels, colours, axis, axis, np.array([0.75, 0.75]), 2229,
+            sigma_m=DETAIL_SIGMA_M, warp_m=DETAIL_WARP_M, edge_fade=(10, 12),
+        )
+        np.testing.assert_array_equal(pixels[water], 0)
+        row = pixels[len(axis) // 2]
+        np.testing.assert_array_equal(row[abs(axis) >= 4.5], 0)
+        self.assertGreater(row[axis == -0.75, 3].item(), 240)
+        self.assertGreater(row[axis == 0, 3].item(), 240)
+
     def test_one_natural_class_next_to_unmapped_cells_has_no_transition(self):
         axis = np.arange(300, 340, 5)
         labels = np.zeros((len(axis), len(axis)), dtype="u1")
         labels[:, 4:] = UNMAPPED
         colours = {0: np.array([0.3, 0.2, 0.1], dtype="f4")}
         self.assertIsNone(transition_pixels(
-            fixture_cover().source, labels, colours, axis, axis, np.array([5, 5]), 250, 2229,
+            fixture_cover().source, labels, colours, axis, axis, np.array([5, 5]), 2229,
+            sigma_m=TRANSITION_SIGMA_M, warp_m=TRANSITION_WARP_M, edge_fade=(5950, 6200),
         ))
 
     def test_open_grass_cures_in_local_dry_or_autumn_season(self):

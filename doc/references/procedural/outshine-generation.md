@@ -79,15 +79,38 @@ Use numerical geometry checks and opened views to accept additional recipes.
 Use the same generation methods worldwide. Each stage adds information or
 visible detail to the supports produced by the previous stages.
 
+Use one set of world defaults for support geometry, materials and plant
+placement. Climate, elevation, slope, drainage and persistent moisture select
+from those defaults. Regional profiles and local evidence refine individual
+properties and retain the other inherited values. A change to a shared
+generator or inherited property applies to every site using it, including
+sites with regional recipes. Record the source, resolution and uncertainty
+of explicit overrides. Keep unknown and explicitly excluded cover distinct.
+
+OSM supplies route and cover classes and their mapped shapes. An OSM
+`surface` tag can distinguish materials such as gravel, compacted soil or
+paving stones. Vector tiles may only preserve paved versus unpaved. Use the
+most specific supported tag and fit the mapped contacts. SoilGrids and
+regional geology can refine substrate. Climate and available botanical
+records constrain plant cover. Use textured neutral grey for exposed bedrock
+and scree of unknown lithology. Give mineral soil and organic litter their
+own response to composition, moisture and shade. With only an unpaved route
+class, use local ground as the starting point for compacted tread and
+shoulders. Keep pedestrian, structure and water reservations independent of
+surface colour and plant suitability.
+
+[OSM surface tags](https://wiki.openstreetmap.org/wiki/Key:surface) ·
+[OpenMapTiles schema](https://openmaptiles.org/docs/schema/)
+
 | Stage | Inputs and result |
 |---|---|
 | Base terrain and water | Derive continuous ground, banks, beds and natural drainage from elevation and mapped water. Publish a common height and water reference for infrastructure fitting. |
 | Infrastructure and fitted contacts | Fit roads, bridges, structures, foundations and walkable levels to the base inputs. Apply cut, fill, approaches, banks and foundation contacts to the local terrain. Publish the solved walkable and wetted layers and their reservations. |
 | Natural terrain refinement | Refine the continuous natural surface and bed within the fitted contacts. Use source evidence for contours and use the substrate, slope and drainage for shelves, hollows and sediment relief. Publish the refined ground and bed before placing discrete rocks. |
 | Detached rocks and stones | Fit boulders, stones and scree to the refined support using lithology, weathering, slope and transport. Publish exposed faces and clearances for the next layers. |
-| Natural materials | Assign gravel, sand, soil, litter and exposed rock to the resulting surfaces. Blend deposition, compaction, moisture and wet-to-dry boundaries. |
+| Natural materials | Resolve exposed bedrock and coarse debris, then the gravel, sand and fine mineral matrix. Add organic soil and litter where they can accumulate. Blend deposition, compaction, moisture and wet-to-dry boundaries. |
 | Lichens and mosses | Use the same colonization rules on exposed bedrock, boulders, masonry, concrete and other suitable materials. Lichen crust changes colour, roughness and fine relief. Moss forms mats and cushions with geometry where it contributes visible silhouette or shadow. |
-| Low vegetation | Root herbs, grasses and then ferns in soil, stable sediment or sufficiently deep and moist crevices. Use the refined bed and wetted supports for aquatic roots, holdfasts and floating cover. |
+| Low vegetation | Add low rooted plants and ferns where rooting depth, shade and moisture allow. Add grasses and sedges, then taller herbaceous perennials. Use the refined bed and wetted supports for aquatic roots, holdfasts and floating cover. |
 | Shrubs and trees | Place the larger growth forms on the final support. Establish coarse stand distribution, shade and litter before resolving the smaller forms. |
 
 The first terrain pass establishes the natural setting. The contact pass uses
@@ -612,15 +635,16 @@ land-cover polygons. Keep their holes and class priority, and apply the
 solved water and route footprints first. The new vertices interpolate the
 fitted terrain planes. More distant tiles use coarser land-cover rasters.
 
-Regional natural materials share a geographic transition field derived from
-the mapped cover polygons. Filter neighbouring natural classes with a
-13 m Gaussian scale and use the class proportions to mix linear colour.
-Apply the mixture near class boundaries and sample it with a bounded
-world-anchored offset so the transition varies along the edge. The field
-respects the fitted water footprint and feeds both renderers before
-habitat-specific reflectance layers. Surface meshes and planting footprints
-keep their mapped ownership. Use `regional_ground_transitions=false` for a
-matched material comparison.
+Natural materials share geographic transition fields derived from mapped
+cover polygons. Filter the neighbouring classes at Gaussian scales of
+1.5 m locally and 13 m regionally. Mix their linear reflectance according to
+the class proportions near each boundary. Use a bounded, world-anchored
+offset for variation along the edge and crossfade the two fields around
+the local terrain seam. The fields respect fitted water and apply to
+eligible ground materials in both renderers before habitat-specific
+reflectance layers. Surface meshes and planting footprints keep their
+mapped ownership. Use `regional_ground_transitions=false` for a matched
+material comparison.
 
 Use graded material transitions as the default at natural surface contacts.
 Choose the width and variation from the scale of the materials and the

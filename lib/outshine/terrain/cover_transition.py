@@ -8,7 +8,7 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import decode_vector
 from outshine.terrain.land_cover import COVER_LAYERS
-from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
+from outshine.vegetation.landscape_cover import CoverDetail, LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.world.regional import (
     REGIONAL_CODES,
@@ -21,9 +21,12 @@ TRANSITION_REACH_M = 6200.0
 TRANSITION_GRID_M = 7.5
 TRANSITION_SIGMA_M = 13.0
 TRANSITION_WARP_M = 7.0
+DETAIL_GRID_M = 0.75
+DETAIL_SIGMA_M = 1.5
+DETAIL_WARP_M = 0.7
 TRANSITION_SURFACES = frozenset((
     "regional soil", "grass", "meadow", "scrub", "regional wood", "scree", "bare rock",
-    "wetland",
+    "wetland", "sand",
 ))
 UNMAPPED = 255
 
@@ -46,9 +49,12 @@ def paint_cells(labels, x, y, geometry, code):
 def cover_cells(source, transport, water_plan, x, y, *, woodland_prior, woodland_openings, floodplain):
     labels = np.full((len(y), len(x)), UNMAPPED, dtype=np.uint8)
     area = shapely.box(x[0], y[0], x[-1], y[-1])
-    for row in transport.receipts:
-        if row["kind"] != "vector" or row.get("missing"):
-            continue
+    receipts = {
+        row["url"]: row
+        for row in (*source.receipts, *transport.receipts)
+        if row["kind"] == "vector" and not row.get("missing")
+    }
+    for row in receipts.values():
         nw, se = tile_rect(source, row["tile"])
         bounds = area.intersection(shapely.box(nw[0], se[1], se[0], nw[1]))
         if not bounds.area:
@@ -70,13 +76,15 @@ def cover_cells(source, transport, water_plan, x, y, *, woodland_prior, woodland
     return labels
 
 
-def transition_pixels(source, labels, classes, x, y, pitch, radius, seed):
+def transition_pixels(
+    source, labels, classes, x, y, pitch, seed, *, sigma_m, warp_m, edge_fade,
+):
     """Mix natural neighbours in linear light and use no weight in class interiors."""
     valid = np.isin(labels, tuple(classes))
     codes = np.unique(labels[valid])
     if len(codes) < 2:
         return None
-    sigma = TRANSITION_SIGMA_M / pitch[::-1]
+    sigma = sigma_m / pitch[::-1]
     total = np.zeros(labels.shape, dtype="f4")
     own = np.zeros_like(total)
     rgb = np.zeros((*labels.shape, 3), dtype="f4")
@@ -89,8 +97,7 @@ def transition_pixels(source, labels, classes, x, y, pitch, radius, seed):
     own = np.divide(own, total, out=own, where=total > 0)
     alpha = smooth_ramp(1 - own, 0.018, 0.19)
     distance = np.maximum(abs(x)[None, :], abs(y)[:, None])
-    alpha *= smooth_ramp(distance, radius, radius + 40)
-    alpha *= 1 - smooth_ramp(distance, TRANSITION_REACH_M - 250, TRANSITION_REACH_M)
+    alpha *= 1 - smooth_ramp(distance, *edge_fade)
     selected = np.argwhere(valid & (alpha >= 0.5 / 255))
     if not len(selected):
         return None
@@ -98,8 +105,8 @@ def transition_pixels(source, labels, classes, x, y, pitch, radius, seed):
     # Sample a bounded, world-anchored offset in the mixture to break a uniform band.
     rows, cols = selected.T
     xy = np.column_stack((x[cols], y[rows]))
-    delta = TRANSITION_WARP_M * np.column_stack([
-        2 * patch_density(source, xy, seed ^ salt, scale=5.0) - 1
+    delta = warp_m * np.column_stack([
+        2 * patch_density(source, xy, seed ^ salt, scale=5.0 * warp_m / TRANSITION_WARP_M) - 1
         for salt in (0xF403, 0xA561)
     ])
     sample = selected.T + (delta / pitch)[:, ::-1].T
@@ -115,34 +122,60 @@ def transition_pixels(source, labels, classes, x, y, pitch, radius, seed):
     return pixels
 
 
-def regional_cover_transition(
-    source, transport, water_plan, radius, seed, soil_surfaces,
-    *, woodland_prior, woodland_openings, floodplain,
-):
-    frame = DetailFrame.from_source(source)
+def transition_grid(frame, spacing, reach):
     # Choose a power-of-two longitude stride as projected longitude cells contract.
-    step = TRANSITION_GRID_M * np.array((2 ** np.floor(np.log2(max(1, frame.scale[0]))), 1))
+    step = spacing * np.array((2 ** np.floor(np.log2(max(1, frame.scale[0]))), 1))
     pitch = step / frame.scale[:2]
     phase = np.remainder(frame.origin[:2], step) / frame.scale[:2]
-    reach = TRANSITION_REACH_M + 4 * TRANSITION_SIGMA_M
     start = np.floor((-reach + phase) / pitch)
     end = np.ceil((reach + phase) / pitch)
     corner = start * pitch - phase
     sizes = (end - start).astype(int)
     x, y = (lower + (np.arange(count) + 0.5) * width
             for lower, count, width in zip(corner, sizes, pitch, strict=True))
-    labels = cover_cells(
-        source, transport, water_plan, x, y, woodland_prior=woodland_prior,
-        woodland_openings=woodland_openings, floodplain=floodplain,
+    return x, y, pitch, (*corner, *(1 / (sizes * pitch)))
+
+
+def ground_cover_transition(
+    source, transport, water_plan, radius, seed, soil_surfaces,
+    *, woodland_prior, woodland_openings, floodplain,
+):
+    frame = DetailFrame.from_source(source)
+    fade = (radius - 35, radius + 45)
+    materials = TRANSITION_SURFACES | {"ground", "forest floor"}
+
+    def field(spacing, sigma, warp, edge_fade, aliases):
+        x, y, pitch, transform = transition_grid(frame, spacing, edge_fade[1] + 4 * sigma)
+        resolved = {}
+        for code, mapped in enumerate(REGIONAL_LAND):
+            if mapped in TRANSITION_SURFACES:
+                name = aliases.get(mapped, mapped)
+                resolved[code] = soil_surfaces.get(name, name)
+        colours = {code: np.asarray(SURFACES[name][0], dtype="f4") for code, name in resolved.items()}
+        labels = cover_cells(
+            source, transport, water_plan, x, y, woodland_prior=woodland_prior,
+            woodland_openings=woodland_openings, floodplain=floodplain,
+        )
+        pixels = transition_pixels(
+            source, labels, colours, x, y, pitch, seed,
+            sigma_m=sigma, warp_m=warp, edge_fade=edge_fade,
+        )
+        return pixels, transform, set(resolved.values())
+
+    pixels, transform, regional = field(
+        TRANSITION_GRID_M, TRANSITION_SIGMA_M, TRANSITION_WARP_M,
+        (TRANSITION_REACH_M - 250, TRANSITION_REACH_M), {"regional soil": "ground"},
     )
-    materials = {
-        code: soil_surfaces.get("ground" if name == "regional soil" else name, name)
-        for code, name in enumerate(REGIONAL_LAND)
-        if name in TRANSITION_SURFACES
-    }
-    colours = {code: np.asarray(SURFACES[name][0], dtype="f4") for code, name in materials.items()}
-    pixels = transition_pixels(source, labels, colours, x, y, pitch, radius, seed)
-    if pixels is None:
+    detail, detail_transform, local = field(
+        DETAIL_GRID_M, DETAIL_SIGMA_M, DETAIL_WARP_M,
+        (fade[1] + 3, fade[1] + 15), {"regional soil": "ground", "regional wood": "forest floor"},
+    )
+    if pixels is None and detail is None:
         return None
-    transform = (*corner, *(1 / (sizes * pitch)))
-    return LandscapeCover(pixels, transform, TRANSITION_SURFACES | set(materials.values()))
+    transparent = np.zeros((1, 1, 4), dtype=np.uint8)
+    return LandscapeCover(
+        transparent if pixels is None else pixels,
+        transform,
+        materials | regional | local,
+        CoverDetail(transparent if detail is None else detail, detail_transform, fade),
+    )

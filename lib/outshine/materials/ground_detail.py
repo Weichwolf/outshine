@@ -349,6 +349,7 @@ SURFACE_DETAIL = {
     SEPTARIAN_JOINT: SEPTARIAN_RIND,
     "glacial granodiorite block": "granodiorite",
     VERGE_STONE: VERGE_STONE,
+    "bare rock": "granodiorite",
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
     MORAINE_GRAVEL: SCREE_DETAIL,

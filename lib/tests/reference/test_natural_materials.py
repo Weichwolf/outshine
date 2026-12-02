@@ -686,6 +686,15 @@ class NaturalMaterialsTest(unittest.TestCase):
                 0.13,
             )
 
+    def test_unknown_exposed_rock_and_scree_are_neutral_and_structured(self):
+        for name in ("bare rock", "scree"):
+            colour, _ = SURFACES[name]
+            self.assertLess(max(colour) - min(colour), 0.005)
+            detail = SURFACE_DETAIL[name]
+            self.assertIn(detail, VARIED_DETAILS)
+            self.assertGreater(np.ptp(ground_detail(detail)[..., 2]), 0.1)
+        self.assertGreater(SURFACES["bare rock"][0][0], SURFACES["scree"][0][0])
+
     def test_scree_gravel_retains_edge_relief_without_coherent_repetitions(self):
         self.assertEqual(SURFACE_DETAIL["scree"], SCREE_DETAIL)
         self.assertIn(SCREE_DETAIL, VARIED_DETAILS)

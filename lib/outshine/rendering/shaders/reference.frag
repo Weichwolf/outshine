@@ -69,6 +69,9 @@ uniform vec2 landscapeDetailFade;
 uniform bool hasGroundTransition;
 uniform sampler2D groundTransitionMap;
 uniform vec4 groundTransitionTransform;
+uniform sampler2D groundTransitionDetailMap;
+uniform vec4 groundTransitionDetailTransform;
+uniform vec2 groundTransitionDetailFade;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -576,7 +579,9 @@ void main(){
   }
   if (hasGroundTransition) {
     vec2 uv=(point.xy-groundTransitionTransform.xy)*groundTransitionTransform.zw;
-    vec4 transition=texture(groundTransitionMap,uv);
+    vec2 fineUV=(point.xy-groundTransitionDetailTransform.xy)*groundTransitionDetailTransform.zw;
+    float regional=smoothstep(groundTransitionDetailFade.x,groundTransitionDetailFade.y,length(point.xy));
+    vec4 transition=mix(texture(groundTransitionDetailMap,fineUV),texture(groundTransitionMap,uv),regional);
     material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
   }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {

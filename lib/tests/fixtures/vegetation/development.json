@@ -232,22 +232,25 @@
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Wilsons_Promontory_National_Park_-_Squeaky_Beach.jpg",
           "sha256": "da9cb70e93603e8b8844be5662e282a16736c9c6f9ba2c074df575c26af2d747",
           "camera": {"latitude": -39.023972, "longitude": 146.304472},
-          "use": "Observe the pale quartz beach, wet sand and shallow films along the coast"
+          "use": "Compare pale quartz sand and the shallow reflective film. The exposed slope across the beach has low, continuous coastal scrub with no distinct tall crowns visible in this view."
         }
       ],
       "habitat_references": [
         "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach",
+        "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-ecological-vegetation-classes-with-bioregional-conservation-sta",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
+        "Show low coastal scrub on the exposed headland visible in the dated beach photograph",
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
       ],
       "evidence_gaps": [
         "Tide stage and the vegetation line around the creek at the scene time",
+        "The photograph constrains visible stand height. Species, exact heights and the boundary with sheltered woodland require other evidence.",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
         "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
