@@ -267,7 +267,11 @@
         "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
       ],
-      "walk": "SqueakyBeach-Footpath"
+      "walk": "SqueakyBeach-Footpath",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The exposed southeast slope reads as low scrub and heath in both renderers. The low foreground of the elevated view resembles the regional growth form. Interspaces are browner and the canopy is more uniform than in the dated photographs. The opposite headland still has broad generic stands. The photographed swash and the exact coastal rock distribution remain unresolved."
+      }
     },
     {
       "id": "br-lencois-barreirinhas-dunes",
