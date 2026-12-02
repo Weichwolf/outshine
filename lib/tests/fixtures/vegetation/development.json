@@ -4415,7 +4415,9 @@
         "Jalapao-DuneRidge",
         "Jalapao-Vereda",
         "Jalapao-VeredaEdge",
-        "Jalapao-DuneTrail"
+        "Jalapao-DuneTrail",
+        "Jalapao-Vereda-AerialNear",
+        "Jalapao-Vereda-AerialWide"
       ],
       "reference_photos": [
         {
@@ -4445,6 +4447,74 @@
           "use": "Compare tread and ripple scale on exposed sand. The panorama is a separate stance and light condition."
         }
       ],
+      "aerial_references": [
+        {
+          "view": "Jalapao-Vereda-AerialNear",
+          "date": "2023-07-03",
+          "author": "Copernicus Sentinel-2",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T23LLJ_20230703T132237_L2A",
+          "image_url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/TCI.tif",
+          "license": "Copernicus Sentinel Data Terms and Conditions",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32723,
+          "ground_plane_m": 444.0,
+          "span_m": [
+            320,
+            180
+          ],
+          "sha256": "034eaba7248e382cae9659d14aa0832049d740b999969bfa830e52fe4c64d3b5",
+          "raster_window": [
+            1808,
+            6826,
+            32,
+            18
+          ],
+          "bounds": [
+            318080.0,
+            8831580.0,
+            318400.0,
+            8831760.0
+          ],
+          "size_px": [
+            32,
+            18
+          ]
+        },
+        {
+          "view": "Jalapao-Vereda-AerialWide",
+          "date": "2023-07-03",
+          "author": "Copernicus Sentinel-2",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-c1-l2a/items/S2A_T23LLJ_20230703T132237_L2A",
+          "image_url": "https://e84-earth-search-sentinel-data.s3.us-west-2.amazonaws.com/sentinel-2-c1-l2a/23/L/LJ/2023/7/S2A_T23LLJ_20230703T132237_L2A/TCI.tif",
+          "license": "Copernicus Sentinel Data Terms and Conditions",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32723,
+          "ground_plane_m": 444.0,
+          "span_m": [
+            480,
+            270
+          ],
+          "sha256": "60cd89fef2e3f1a941085a3a9052087fb038d24f58d9f216fe65f5cb6a6f6493",
+          "raster_window": [
+            1800,
+            6822,
+            48,
+            27
+          ],
+          "bounds": [
+            318000.0,
+            8831530.0,
+            318480.0,
+            8831800.0
+          ],
+          "size_px": [
+            48,
+            27
+          ]
+        }
+      ],
       "habitat_references": [
         "https://documentacao.socioambiental.org/ato_normativo/UC/2506_20170131_164559.pdf#page=83",
         "https://doi.org/10.1590/01000683rbcs20140364",
@@ -4460,7 +4530,8 @@
       "evidence_gaps": [
         "The 2015 geotag is used for the ridge; the virtual bearing faces the mapped sandstone skyline. The trail station is 52 m away on the fitted path. Both photo bearings are unresolved.",
         "The two vereda cameras are 57 m and 126 m from the 2015 geotag and use an earlier daylight time on the same date. The July 2023 optical observation constrains the approximate moist vegetation belt. Individual plants are generated and the water level remains unresolved.",
-        "The 2023 panorama has a different viewing position and light and is used for material detail."
+        "The 2023 panorama has a different viewing position and light and is used for material detail.",
+        "The 10 m Sentinel-2 true-colour windows support regional sand and vegetation contrasts. Solved terrain corrects relief parallax. Canopy height, remaining registration residuals and the different display responses limit the colour interpretation."
       ],
       "walk": "Jalapao-DuneWalk"
     },

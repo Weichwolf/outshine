@@ -20,6 +20,10 @@ from lib.tests.fixtures.vegetation.aerial_metrics import (
     offroad_dark_patches,
     wavelength_power,
 )
+from lib.tests.fixtures.vegetation.aerial_registration import (
+    REGISTRATION_SAMPLES,
+    resample_projection,
+)
 from lib.tests.fixtures.vegetation.build_atlas import development_keys
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
@@ -134,9 +138,14 @@ class VegetationCorpusTest(unittest.TestCase):
                         self.assertGreater(height, 0)
                         self.assertEqual(view["heading_deg"], 0)
                         self.assertLess(view["pitch_deg"], -89.9)
-                        self.assertAlmostEqual(
-                            row["span_m"][1], 2 * height * math.tan(fov / 2), places=2
-                        )
+                        at_plane = 2 * height * math.tan(fov / 2)
+                        if row.get("registration") == "solved_ground":
+                            self.assertGreater(at_plane, row["span_m"][1])
+                            self.assertEqual(row["size_px"], row["raster_window"][2:])
+                            x0, y0, x1, y1 = row["bounds"]
+                            self.assertEqual(row["span_m"], [x1 - x0, y1 - y0])
+                        else:
+                            self.assertAlmostEqual(row["span_m"][1], at_plane, places=2)
                         self.assertAlmostEqual(
                             row["span_m"][0] / row["span_m"][1],
                             width_px / height_px,
@@ -171,6 +180,46 @@ class VegetationCorpusTest(unittest.TestCase):
         east_m = np.arange(128) * 0.5
         wave = np.broadcast_to(np.sin(2 * np.pi * east_m / 6.4), (96, 128))
         self.assertEqual(wavelength_power(wave, (0.5, 0.5), (2, 4, 8, 16)).argmax(), 1)
+
+    def test_aerial_registration_recovers_a_contact_on_sloping_ground(self):
+        from outshine.rendering.glsl import projection
+
+        camera = SimpleNamespace(
+            eye=np.array([0.0, 0.0, 10.0]),
+            look=np.array([0.0, 1e-8, -1.0]),
+            focal=360,
+        )
+        matrix, *_ = projection(camera)
+        cols = (np.arange(320) + 0.5) / 320 * 2 - 1
+        # The contact at east 1.5 m lies on the surface z = 2 * east.
+        boundary = 1.5 / (10 - 3) * 720 / 1280
+        rgb = np.broadcast_to(
+            np.where(cols > boundary, 200, 40)[None, :, None], (180, 320, 3)
+        ).astype(np.uint8)
+        n = REGISTRATION_SAMPLES
+        east = np.tile(np.repeat([1.0, 2.0], n), n)
+        ground = np.column_stack((east, np.zeros_like(east), 2 * east))
+        flat = ground.copy()
+        flat[:, 2] = 0
+        image = Image.fromarray(rgb)
+        registered = resample_projection(image, matrix, ground, (2, 1))
+        unregistered = resample_projection(image, matrix, flat, (2, 1))
+        np.testing.assert_array_equal(np.asarray(registered)[0, :, 0], [40, 200])
+        np.testing.assert_array_equal(np.asarray(unregistered)[0, :, 0], [40, 40])
+
+    def test_coarse_aerial_comparison_requires_multiple_resolved_bands(self):
+        metres = np.arange(32) * 10
+        stripes = []
+        for wavelength in (27, 55):
+            tone = 128 + 85 * np.sin(2 * np.pi * metres / wavelength)
+            rgb = np.broadcast_to(tone[None, :, None], (18, 32, 3)).astype(np.uint8)
+            stripes.append(Image.fromarray(rgb))
+        report = compare_images(*stripes, (320, 180), 10)
+        self.assertEqual(report["wavelength_bounds_m"], [20.0, 32.0, 64.0])
+        self.assertLess(report["spectrum_overlap"], 0.35)
+        self.assertNotIn("8.0", report["window_lightness_chroma_overlap"])
+        coarse = compare_images(*stripes, (3200, 1800), 100)
+        self.assertIsNone(coarse["spectrum_overlap"])
 
     def test_corridor_fit_recovers_the_width_of_a_known_lightness_profile(self):
         cross_m = (np.arange(160) + 0.5) / 2 - 40

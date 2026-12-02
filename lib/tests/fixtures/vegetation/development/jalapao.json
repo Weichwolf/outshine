@@ -56,6 +56,26 @@
       ]
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Jalapao-Vereda-AerialNear",
+      "origin": "Jalapao-DuneRidge",
+      "utc": "2023-07-03T13:25:18.766Z",
+      "absolute_eye_m": 674.0,
+      "vertical_fov_deg": 48,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    },
+    {
+      "id": "Jalapao-Vereda-AerialWide",
+      "origin": "Jalapao-DuneRidge",
+      "utc": "2023-07-03T13:25:18.766Z",
+      "absolute_eye_m": 786.0,
+      "vertical_fov_deg": 48,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    }
+  ],
   "walks": {
     "Jalapao-DuneWalk": {
       "origin": "Jalapao-DuneTrail",

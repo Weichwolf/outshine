@@ -124,6 +124,26 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aeri
   --site au-lake-mungo-lunette --renders build/shots/places
 ```
 
+Jalapão uses two overlapping Sentinel-2 true-colour windows from the
+3 July 2023 overpass. The 320 × 180 m and 480 × 270 m footprints have 10 m
+native samples. The receipt pins the raster window, EPSG:32723 bounds and
+SHA-256 of the interleaved RGB bytes. The comparison projects each ground
+sample through the render camera at the solved terrain height and reports
+the displacement from the flat-plane assumption. Both renderers use the
+same overpass time, atlas and display transform. Canopy height and the
+satellite display response limit the use of this reference to broad sand
+and vegetation patterns.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site br-jalapao-dune-vereda \
+  --vegetation-atlas build/vegetation-atlas/jalapao-vereda \
+  --paired --output build/vegetation-review/jalapao-aerial
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.aerial_metrics \
+  --site br-jalapao-dune-vereda --vegetation-atlas build/vegetation-atlas/jalapao-vereda \
+  --renders build/vegetation-review/jalapao-aerial/agx --paired-backend glsl
+```
+
 For shared surface layers, choose matched close and oblique views of wet
 natural rock, damp masonry or concrete next to a used route, and a dry or
 bare control. Record which relief, exposed stone, thin cover and rooted
