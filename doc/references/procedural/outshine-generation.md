@@ -173,6 +173,15 @@ Vary tree stature and packing within the supported patches. Reuse the
 same mature anchors and crown plans at ground level and in regional
 views, and check extent and stature against dated aerial data.
 
+Resolve exposed ground to the same physical soil recipe on local and
+regional meshes. Keep geological and engineered surface assignments in
+the support pass. For the open floodplain, filter dry grass, shrub and
+marsh reflectance in one geographic field over the common sediment.
+Filter woodland litter in the same field. Blend aggregate canopy
+reflectance into the mapped tree cover as projected crowns become too
+small to resolve groups of leaves. Sample the field on both meshes and
+preserve the fitted road and water contacts.
+
 Refine untyped mapped woodland with coherent grass and shrub openings.
 Require an open WorldCover cell and at least six grass or shrub cells in
 its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile

@@ -9,7 +9,7 @@ from scipy.ndimage import gaussian_filter
 
 from outshine.materials.palette import SURFACES
 from outshine.terrain.exposure import TerrainExposure
-from outshine.vegetation.floodplain_forest import PANTANAL
+from outshine.vegetation.floodplain_forest import PANTANAL, unresolved_crown_cover
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.landscape_cover import (
     CoverDetail,
@@ -24,6 +24,7 @@ from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_si
 REACH_M = 88.0
 SUPPORTS = (*OPEN_SURFACES, "wetland", "scrub")
 LANDSCAPE_SUPPORTS = frozenset((*SUPPORTS, "regional soil", "distant terrain"))
+FLOODPLAIN_FLOORS = frozenset(("grass", "meadow", "scrub", "wetland"))
 OPEN_CLASSES = (20, 30, 90)
 OPEN_FEATURES = frozenset(("grass", "meadow", "scrub", "wetland"))
 FRESH = "marsh grass blades"
@@ -142,11 +143,11 @@ class HerbaceousWetland:
         fine = patch_density(source, xy, seed ^ 0x9E35, scale=0.32)
         return 0.71 * broad + 0.29 * fine
 
-    def landscape(self, seed):
+    def landscape(self, seed, *, woodland_view=None):
         shape = self.field.weights.shape
         gx, gy = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
         coarse = np.stack((gx, gy), axis=-1) * self.field.pitch + self.field.centre
-        pixels = self.raster(coarse, self.field.pitch, seed)
+        pixels = self.raster(coarse, self.field.pitch, seed, woodland_view=woodland_view)
         window = raster_window(
             self.cover, "worldcover", reach_m=124, cells_per_degree=96000
         )
@@ -154,15 +155,21 @@ class HerbaceousWetland:
         if window is not None:
             points, pitch, transform = window
             detail = CoverDetail(
-                self.raster(points, pitch, seed), transform, (59.0, 114.0)
+                self.raster(points, pitch, seed, woodland_view=woodland_view),
+                transform,
+                (59.0, 114.0),
             )
-        return LandscapeCover(pixels, self.transform, LANDSCAPE_SUPPORTS, detail)
+        materials = LANDSCAPE_SUPPORTS
+        if woodland_view is not None:
+            materials |= {"forest floor"}
+        return LandscapeCover(pixels, self.transform, materials, detail)
 
-    def raster(self, points, pitch, seed):
+    def raster(self, points, pitch, seed, *, woodland_view=None):
         xy = points.reshape(-1, 2)
         weight = self.confidence(xy)
         bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
-        weight[reserved_routes(self.cover.source, xy, pitch, bounds)] = 0
+        reserved = reserved_routes(self.cover.source, xy, pitch, bounds)
+        weight[reserved] = 0
         active = weight > 0
         patch = self.patches(xy[active], seed)
         weight = weight[active] * (0.76 + 0.23 * patch)
@@ -173,12 +180,42 @@ class HerbaceousWetland:
         pixels = np.zeros((len(xy), 4), dtype="f4")
         pixels[active, :3] = colour * weight[:, None]
         pixels[active, 3] = weight
+        if woodland_view is not None:
+            base = self.floodplain_cover(xy, seed, *woodland_view)
+            pixels += (1 - pixels[:, 3:]) * base
+            pixels[reserved] = 0
         pixels = gaussian_filter(
             pixels.reshape(*points.shape[:2], 4), (0.60, 0.60, 0), mode="constant"
         )
         pixels[[0, -1], :, :] = 0
         pixels[:, [0, -1], :] = 0
         return np.rint(255 * pixels).astype(np.uint8)
+
+    def floodplain_cover(self, xy, seed, eye, focal_pixels):
+        """Underlay of litter and short cover on a common sediment substrate."""
+        lon, lat = self.cover.coordinates(xy)
+        classes, _ = self.cover.atlas.land_cells(lat, lon)
+        dry = np.isin(classes, (20, 30)) & open_ground(self.cover, self.water, xy, classes)
+        wood = classes == 10
+        for name, footprint in self.cover.overrides:
+            if name not in OPEN_FEATURES and name != "wood":
+                wood &= ~shapely.intersects_xy(footprint, *xy.T)
+        if not self.water.is_empty:
+            wood &= ~shapely.intersects_xy(self.water, *xy.T)
+        pixels = np.zeros((len(xy), 4), dtype="f4")
+        patch = self.patches(xy[dry], seed)
+        live, dead = (np.asarray(SURFACES[name][0]) for name in (FRESH, STRAW))
+        dry_colour = live + (0.28 + 0.52 * self.straw) * (dead - live)
+        pixels[dry, 3] = 0.60 + 0.31 * patch
+        pixels[dry, :3] = pixels[dry, 3:] * (0.69 + 0.27 * patch[:, None]) * dry_colour
+        if wood.any():
+            xyz = np.column_stack((xy[wood], np.zeros(np.count_nonzero(wood))))
+            proxy = unresolved_crown_cover(xyz, eye, focal_pixels)[:, None]
+            litter = np.asarray(SURFACES["forest floor"][0])
+            canopy = np.asarray(SURFACES["regional wood"][0])
+            pixels[wood, :3] = litter + proxy * (canopy - litter)
+            pixels[wood, 3] = 1
+        return pixels
 
     def sites(self, surfaces, eye, seed):
         candidates = list(

@@ -236,7 +236,7 @@ from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.hawaiian_cliffs import cliff_plants, cliff_shrubland
-from outshine.vegetation.herbaceous_wetland import HerbaceousWetland
+from outshine.vegetation.herbaceous_wetland import FLOODPLAIN_FLOORS, HerbaceousWetland
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -1243,6 +1243,7 @@ class SceneView:
         return self.local.architecture.fords
 
     def surface_draws(self, *, crown_sites):
+        floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         for name, verts, faces, response in rain_surfaces(
             self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
         ):
@@ -1251,7 +1252,12 @@ class SceneView:
                 if faces.shape[1] == 3:
                     valid = np.all(np.diff(np.sort(faces, axis=1), axis=1) > 0, axis=1)
                     faces = faces[valid]
-            yield SurfaceDraw(name, verts, faces, self.ground_blend(name, verts), response)
+            blend = self.ground_blend(name, verts)
+            if name == "regional soil" or (floodplain_floor and name in FLOODPLAIN_FLOORS):
+                name = self.soil_surfaces.get("ground", "ground")
+            elif floodplain_floor and name == "regional wood":
+                name = "forest floor"
+            yield SurfaceDraw(name, verts, faces, blend, response)
 
     def understory_draws(self):
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):
@@ -2039,7 +2045,8 @@ class SceneView:
             )
             cover = marsh_landscape(self.marsh, regional, self.canopy_seed)
         if cover is None and self.herbaceous_wetland is not None:
-            cover = self.herbaceous_wetland.landscape(self.canopy_seed)
+            woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
+            cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
         return cover
 
     @cached_property
