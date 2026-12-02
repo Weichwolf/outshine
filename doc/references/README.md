@@ -695,6 +695,15 @@ Code, surface assets and training datasets follow separate decisions.
   require separate sources.
   [LINZ Data Service, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)
 
+- **Koekohe coastal scrub**. The matching 2021 surface model supplies the
+  canopy height above bare earth. The Waitaki orthophoto helps delineate the
+  coastal belt and check exposed slumps and canopy patches. The district
+  habitat report identifies a mixture of scrub and remnant woodland. The
+  observations resolve patch structure. Stem locations and the composition
+  of individual crowns are inferred.
+  [LINZ surface model, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109628-otago-coastal-catchments-lidar-1m-dsm-2021/) ·
+  [Waitaki coastal environment assessment, Kaihinaki](https://www.waitaki.govt.nz/files/assets/public/v/1/files/our-council/consultation/2025/pdp/technical-reports/ce_coastal-environment-technical-report-1.pdf#page=117)
+
 - **Koekohe Beach concretion positions**. The 2021 Waitaki orthophoto at
   0.3 m per pixel supports digitizing individual visible boulders and bare
   gaps between groups. Outshine fits those positions to the solved terrain

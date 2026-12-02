@@ -4920,18 +4920,22 @@
       "habitat_references": [
         "https://www.doc.govt.nz/parks-and-recreation/places-to-go/otago/places/moeraki-area/things-to-do/moeraki-boulders-kaihinaki-walk/",
         "https://doi.org/10.1306/212F86E3-2B24-11D7-8648000102C1865D",
-        "https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/"
+        "https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/",
+        "https://data.linz.govt.nz/layer/109628-otago-coastal-catchments-lidar-1m-dsm-2021/",
+        "https://www.waitaki.govt.nz/files/assets/public/v/1/files/our-council/consultation/2025/pdp/technical-reports/ce_coastal-environment-technical-report-1.pdf#page=117"
       ],
       "checks": [
         "Compare the embedding, roundness, fracture patterns and the metre scale of individual concretions.",
         "Check continuity from the bluff foot to sand and swash. Keep broad areas between concretions bare.",
         "Check movement on the fitted shore path and separate the sandy walking surface from the grass-covered bluff.",
+        "Compare coastal scrub height and open slump patches using the paired 2021 LiDAR windows and the orthophoto. Check brush over the bluff from beach level and retain the route and exposed sand.",
         "At matching water-relative cameras compare the same measured intertidal bed under the fixed survey-datum water level."
       ],
       "evidence_gaps": [
         "The October geotag falls in the contemporary ocean footprint. The dry render stations use nearby modeled ground and the April photo is evidence for the exposed mudstone and broken fragments.",
         "The capture clocks are interpreted as New Zealand local time. Photo pitch, heading and historical tide are unresolved. The Waitaki 2021 orthophoto pins visible boulder centres, approximate widths and a swash trace. The shore comparison uses an estimated −0.45 m NZVD2016 level from the trace and LiDAR, with unmeasured flight tide and wave run-up.",
-        "The 2021 Otago LiDAR bounds surveyed terrain and intertidal relief. The paired views use 0 m NZVD2016 as a diagnostic plane. Local mean sea level, deeper bathymetry, field water clarity and a matched submerged photo are unresolved."
+        "The 2021 Otago LiDAR bounds surveyed terrain and intertidal relief. The paired views use 0 m NZVD2016 as a diagnostic plane. Local mean sea level, deeper bathymetry, field water clarity and a matched submerged photo are unresolved.",
+        "The paired Otago DSM and DEM were acquired from June to October 2021. The orthophoto predates that survey. LiDAR resolves canopy height and openings in the coastal belt. Individual taxa and stem positions are inferred."
       ],
       "walk": "Moeraki-StrandWalk",
       "visual_review": {
