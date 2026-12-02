@@ -2624,7 +2624,11 @@
         "The gauge datum is CGVD28. The grid describes elevations above mean sea level and leaves the datum realization unspecified. The scene uses the legacy datum as an approximation.",
         "The grid cells are 50 m. The source resolves lakebed elevation at that scale; stone sizes, dam remains and aquatic cover lack mapped inputs.",
         "The photographer used a local flash. The refracted visibility and color comparison has no measured attenuation or flash calibration."
-      ]
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Matched GLSL and Vulkan EEVEE views show the reservoir and maintain bed clearance across the submerged advance. The dated dam view shows more distinct snow and coarse shore detail. Both underwater views show a nearly uniform water veil with the pinned clarity proxy. The flash photographs constrain the coarse stones and historic dam structure, whose local geometry remains unresolved."
+      }
     },
     {
       "id": "whc-419",
@@ -3225,7 +3229,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "Matched GLSL and Vulkan EEVEE views preserve the lagoon silhouette and bed support across the submerged advance. The entry view reveals faint sediment detail. Pale beach sand and coastal scrub read weakly, and the uniform submerged bed lacks the massive coral, bright carbonate patches and focused light of the dated photos. Camera registration and local attenuation remain uncertain."
+        "summary": "Matched GLSL and Vulkan EEVEE views preserve the lagoon silhouette and bed support across the submerged advance. The entry view reveals faint sediment detail. Pale beach sand and coastal scrub read weakly. Massive coral, bright carbonate patches and focused light visible in the dated photos remain unresolved. Camera registration and local attenuation remain uncertain."
       }
     },
     {
