@@ -29,6 +29,7 @@ from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
+from outshine.terrain.concretions import SEPTARIAN_JOINT, SEPTARIAN_RIND
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_GROUND,
@@ -280,6 +281,8 @@ SURFACES = {
     "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
     COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     TIDAL_GRANITE: ((0.419, 0.369, 0.307), 0.81),
+    SEPTARIAN_RIND: ((0.262, 0.252, 0.222), 0.89),
+    SEPTARIAN_JOINT: ((0.481, 0.400, 0.291), 0.81),
     "glacial granodiorite block": ((0.183, 0.191, 0.193), 0.90),
     VERGE_STONE: ((0.225, 0.222, 0.204), 0.90),
     "submerged rock": ((0.267, 0.237, 0.187), 0.86),
@@ -393,6 +396,7 @@ GROUND_BLENDS = {
     **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     COASTAL_GRANITE: TIDAL_GRANITE,
+    SEPTARIAN_RIND: SEPTARIAN_JOINT,
     **MINERAL_ROAD_BLENDS,
     PALE_GRAVEL: "ground",
     **{rutted: SAND_WEAR_MATERIALS[sand] for rutted, sand in SAND_RUT_BASES.items()},

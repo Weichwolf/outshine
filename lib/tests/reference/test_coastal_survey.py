@@ -18,7 +18,7 @@ from outshine.water.coastal_survey import (
     geojson_feature_collection,
     survey_raster,
 )
-from outshine.water.water_bed import inferred_beds
+from outshine.water.water_bed import bed_contact_height, inferred_beds
 from outshine.water.water_surface import WaterBody
 from shapely.geometry import mapping
 
@@ -152,6 +152,11 @@ class CoastalSurveyTest(TestCase):
             results[:2], body.heights(self.source, xy[:2]) - [0, 0.75]
         )
         self.assertAlmostEqual(results[2], surface_elevations(original, xy)[2])
+        contact = bed_contact_height(
+            self.source, (body,), extent, lambda points: np.full(len(points), np.nan),
+            surveyed={self.key: surveyed},
+        )
+        np.testing.assert_allclose(contact(xy), results)
 
     def test_attachment_uses_the_mapped_class_at_a_visual_blend_edge(self):
         from affine import Affine

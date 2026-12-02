@@ -42,9 +42,10 @@ from outshine.sources.coverage import SourceCoverage
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
-    coastal_granite,
+    observed_coastal_rocks,
     tidal_weathering,
 )
+from outshine.terrain.concretions import SEPTARIAN_RIND
 from outshine.terrain.evaporite import (
     EVAPORITE_BLENDS,
     EVAPORITE_PATH,
@@ -807,23 +808,28 @@ class SceneView:
             self.canopy_seed,
             exclusion=self.bare_shore,
         )
-        self.coastal_rocks = coastal_granite(
-            atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
-            lagoons=region.mapped_lagoons,
-            sediment=self.sediment,
-        )
+        surveys = {self.coastal_survey.key: self.coastal_survey.bottom} if self.coastal_survey else None
+        self.coastal_rock_fields = {
+            material: field
+            for profile, material in (("granite", COASTAL_GRANITE), ("septarian", SEPTARIAN_RIND))
+            if (field := observed_coastal_rocks(
+                atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
+                profile=profile, lagoons=region.mapped_lagoons, sediment=self.sediment,
+                surveyed=surveys,
+            )) is not None
+        }
         exclusions = [
             footprint
             for footprint in (
                 self.bare_shore,
                 self.rocks.footprints if self.rocks is not None else None,
                 self.talus.field.footprints if self.talus is not None else None,
-                self.coastal_rocks.footprints if self.coastal_rocks is not None else None,
                 self.dry_pan.footprint if self.dry_pan is not None else None,
                 self.serra_outcrop,
             )
             if footprint is not None
         ]
+        exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
         occupied = shapely.union_all(exclusions) if exclusions else None
         self.scree = scree_field(
             self.scree_deposit,
@@ -1273,8 +1279,8 @@ class SceneView:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
             yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
-        if self.coastal_rocks is not None:
-            yield COASTAL_GRANITE, *self.coastal_rocks.mesh
+        for material, field in self.coastal_rock_fields.items():
+            yield material, *field.mesh
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -2600,6 +2606,8 @@ class SceneView:
     def ground_blend(self, name, vertices):
         if name == COASTAL_GRANITE:
             return tidal_weathering(self.source, vertices, self.water_plan)
+        if name == SEPTARIAN_RIND:
+            return self.coastal_rock_fields[name].blend
         if name == CHANNEL_BANK:
             return np.asarray(self.local.geometry.surface_blends[name], dtype="f4")
         if name == nitida.ROOT:

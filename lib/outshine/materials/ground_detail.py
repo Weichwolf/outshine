@@ -52,6 +52,7 @@ from outshine.materials.posidonia_matte import (
 )
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
+from outshine.terrain.concretions import SEPTARIAN_JOINT, SEPTARIAN_RIND
 from outshine.terrain.evaporite import (
     EVAPORITE_GROUND,
     EVAPORITE_PATH,
@@ -204,6 +205,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    SEPTARIAN_RIND: (0.83, 7.46, 0.009),
     VERGE_STONE: (0.82, 3.09, 0.014),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
@@ -337,6 +339,8 @@ SURFACE_DETAIL = {
     "granodiorite rock": "granodiorite",
     COASTAL_GRANITE: "granodiorite",
     TIDAL_GRANITE: "granodiorite",
+    SEPTARIAN_RIND: SEPTARIAN_RIND,
+    SEPTARIAN_JOINT: SEPTARIAN_RIND,
     "glacial granodiorite block": "granodiorite",
     VERGE_STONE: VERGE_STONE,
     "scree": SCREE_DETAIL,
@@ -1078,6 +1082,7 @@ def ground_detail(name):
         QUARTZ_TREAD,
         BEACH_DETAIL,
         NEEDLE_LITTER,
+        SEPTARIAN_RIND,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1294,6 +1299,14 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+    elif name == SEPTARIAN_RIND:
+        film = np.clip(0.67 * noise(rng, 19) + 0.31 * patches + 0.19, 0, 1)
+        pits = np.clip(-noise(rng, 2.4) - 0.25 * grain - 0.69, 0, 1.2)
+        rind = np.tanh(0.7 * noise(rng, 4.8) + 0.30 * fine)
+        tint = 0.95 + 0.13 * rind - 0.33 * film - 0.26 * pits + 0.055 * fine
+        roughness = 0.86 + 0.054 * film + 0.045 * pits
+        height = 0.0019 * rind - 0.0027 * pits + 0.00030 * fine
+        macro = 0.52 - 0.23 * film
     elif name == LIMESTONE_GLADES:
         joint_x = np.abs(noise(rng, (28, 3.8)) + 0.35 * patches)
         joint_y = np.abs(noise(rng, (3.5, 25)) - 0.28 * patches)

@@ -230,6 +230,7 @@ class CoastalBoulder:
     roundness: float
     fluting: float
     intertidal: bool
+    profile: str = "granite"
 
     def __post_init__(self):
         values = (
@@ -246,6 +247,7 @@ class CoastalBoulder:
             or max(self.radius_along_m, self.radius_across_m, self.height_m) > 75
             or not 0 <= self.roundness <= 1
             or not 0 <= self.fluting <= 1
+            or self.profile not in ("granite", "septarian")
         ):
             raise ValueError(f"invalid coastal boulder observation {self.identifier}")
 

@@ -16,7 +16,6 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
-from outshine.terrain.coastal_granite import COASTAL_GRANITE
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -197,14 +196,17 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         cosine = np.maximum(0, normals @ sun_inside)
         yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
 
-    if body.water_class == "ocean" and (rocks := getattr(world, "coastal_rocks", None)):
-        vertices, faces = rocks.mesh
-        centre = vertices[faces, :2].mean(axis=1)
-        wet = shapely.intersects_xy(body.footprint, *centre.T)
-        levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
-        vertices, faces = _clip_submerged(vertices, faces[wet], levels)
-        if len(faces):
-            yield COASTAL_GRANITE, vertices, faces, None, None
+    if body.water_class == "ocean":
+        for material, rocks in getattr(world, "coastal_rock_fields", {}).items():
+            vertices, faces = rocks.mesh
+            centre = vertices[faces, :2].mean(axis=1)
+            wet = shapely.intersects_xy(body.footprint, *centre.T)
+            levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
+            payload = vertices if rocks.blend is None else np.column_stack((vertices, rocks.blend))
+            points, clipped = _clip_submerged(payload, faces[wet], levels)
+            if len(clipped):
+                blend = None if rocks.blend is None else points[:, 3]
+                yield material, points[:, :3], clipped, None, blend
 
     _, submerged = world.aquatic.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:
