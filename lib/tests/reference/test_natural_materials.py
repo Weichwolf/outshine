@@ -356,7 +356,8 @@ class NaturalMaterialsTest(unittest.TestCase):
         def fit(record, clearance=empty):
             return fit_boulder(record, centre, ground, bed, source, coast, clearance, 2357)
 
-        (vertices, faces), footprint = fit(rock)
+        (vertices, faces), footprint, joint = fit(rock)
+        self.assertIsNone(joint)
         self.assertTrue(np.isfinite(vertices).all())
         self.assertGreater(footprint.intersection(coast.footprint).area, 5.0)
         self.assertLess(vertices[:, 2].min(), -0.65)
@@ -373,6 +374,14 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertEqual(wet[-1], 0)
         self.assertGreater(wet[2], wet[1])
         self.assertGreater(wet[2], wet[3])
+
+        concretion = replace(rock, profile="septarian", height_m=0.85)
+        (vertices, faces), _, joint = fit(concretion)
+        self.assertAlmostEqual(vertices[:, 2].max(), 0.20)
+        self.assertLess(vertices[:, 2].min(), -0.65)
+        self.assertEqual(len(joint), len(vertices))
+        self.assertLess(joint.min(), 0.01)
+        self.assertGreater(joint.max(), 0.85)
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = MeshBuffers()

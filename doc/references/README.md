@@ -695,6 +695,14 @@ Code, surface assets and training datasets follow separate decisions.
   require separate sources.
   [LINZ Data Service, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)
 
+- **Koekohe Beach concretion positions**. The 2021 Waitaki orthophoto at
+  0.3 m per pixel supports digitizing individual visible boulders and bare
+  gaps between groups. Outshine fits those positions to the solved terrain
+  and uses dated ground photos for exposed height, rind and septarian joints.
+  The orthophoto resolves horizontal position and approximate visible width.
+  Burial, vertical form and the historical water level remain inferred.
+  [LINZ imagery tile, CC BY 4.0](https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json)
+
 - **Granite and sand at Anse Source d’Argent**. The La Digue outcrops
   in the sea-level proxy survey and the dated shore photographs constrain
   the placement and shape of granite at the sand and vegetation edge.

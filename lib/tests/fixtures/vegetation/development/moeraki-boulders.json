@@ -71,6 +71,24 @@
       ]
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Moeraki-ConcretionsNear",
+      "origin": "Moeraki-BoulderStrand",
+      "heading_deg": 37,
+      "pitch_deg": -18,
+      "offset_east_north_m": [-5, 2]
+    },
+    {
+      "id": "Moeraki-ConcretionsAerial",
+      "origin": "Moeraki-BoulderStrand",
+      "absolute_eye_m": 115,
+      "vertical_fov_deg": 60,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "offset_east_north_m": [-4, 14]
+    }
+  ],
   "walks": {
     "Moeraki-StrandWalk": {
       "origin": "Moeraki-ShorePath",

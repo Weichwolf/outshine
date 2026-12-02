@@ -4863,6 +4863,8 @@
       "views": [
         "Moeraki-BoulderStrand",
         "Moeraki-MudstoneFoot",
+        "Moeraki-ConcretionsNear",
+        "Moeraki-ConcretionsAerial",
         "Moeraki-ShorePath",
         "Moeraki-IntertidalAbove",
         "Moeraki-IntertidalBelow"
@@ -4895,6 +4897,26 @@
           "use": "Compare the roughly spherical emerging concretion, broken calcite-filled pieces and eroding mudstone behind them."
         }
       ],
+      "aerial_references": [
+        {
+          "view": "Moeraki-ConcretionsAerial",
+          "date": "2021-02-04",
+          "capture_interval_utc": ["2021-02-04T11:00:00Z", "2021-03-12T11:00:00Z"],
+          "author": "Waitaki District Council and LINZ",
+          "url": "https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json",
+          "image_url": "https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.tiff",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.3,
+          "crs": 2193,
+          "ground_plane_m": 0,
+          "span_m": [153.5999999998603, 86.40000000037253],
+          "sha256": "5b6981b946cee5d88f9349250b730a229b22243122ea7b9a5daecafc05cae612",
+          "raster_window": [172, 3916, 512, 288],
+          "bounds": [1429651.6, 4976338.8, 1429805.2, 4976425.2],
+          "size_px": [512, 288]
+        }
+      ],
       "habitat_references": [
         "https://www.doc.govt.nz/parks-and-recreation/places-to-go/otago/places/moeraki-area/things-to-do/moeraki-boulders-kaihinaki-walk/",
         "https://doi.org/10.1306/212F86E3-2B24-11D7-8648000102C1865D",
@@ -4908,13 +4930,13 @@
       ],
       "evidence_gaps": [
         "The October geotag falls in the contemporary ocean footprint. The dry render stations use nearby modeled ground and the April photo is evidence for the exposed mudstone and broken fragments.",
-        "The capture clocks are interpreted as New Zealand local time. Photo pitch, heading and historical tide are unresolved, and no individual boulder survey is pinned.",
+        "The capture clocks are interpreted as New Zealand local time. Photo pitch, heading and historical tide are unresolved. The Waitaki 2021 orthophoto pins visible boulder centres and approximate widths. Exposed heights and buried profiles are inferred.",
         "The 2021 Otago LiDAR bounds surveyed terrain and intertidal relief. The paired views use 0 m NZVD2016 as a diagnostic plane. Local mean sea level, deeper bathymetry, field water clarity and a matched submerged photo are unresolved."
       ],
       "walk": "Moeraki-StrandWalk",
       "visual_review": {
         "verdict": "open",
-        "finding": "The surveyed intertidal bed fades into the offshore fallback in both renderers. The concretion clusters, vegetated bluff and wet sand transition remain unresolved."
+        "finding": "The distant and close views show rounded, partly buried concretions derived from the Waitaki orthophoto. The fitted waterline submerges much of the observed strand. The vegetated bluff, wet sand transition and broken mudstone-foot fragments remain open."
       }
     },
     {

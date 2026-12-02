@@ -22,6 +22,7 @@ class RockField:
     mesh: tuple
     footprints: object
     blocks: tuple = ()
+    blend: np.ndarray | None = None
 
 
 def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):

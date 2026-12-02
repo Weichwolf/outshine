@@ -18,7 +18,9 @@ geotag onto solved support. At Te Kaihinaki the 2021 Otago LiDAR pins a
 cameras use a fixed 0 m NZVD2016 diagnostic level and aim at the same bed.
 Beyond the surveyed intertidal apron, the nearest observed depth tapers into
 the fitted ocean fallback over 32 m. The extension carries no habitat evidence.
-Historical tides, deeper bathymetry and individual rock surveys are open.
+Historical tides and deeper bathymetry are open. The atlas carries boulder
+centres from the 2021 Waitaki orthophoto and estimated exposed heights. The
+close and nadir cameras check shape and the spacing of individual groups.
 Elevation data are from the LINZ Data Service, licensed by the Otago
 Regional Council under CC BY 4.0.
 [Otago Coastal Catchments LiDAR](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)

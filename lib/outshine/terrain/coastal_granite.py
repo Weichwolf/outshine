@@ -5,6 +5,7 @@ from dataclasses import replace
 import numpy as np
 import shapely
 
+from outshine.terrain.concretions import carved_concretion
 from outshine.terrain.granodiorite import cube_surface
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, indexed_surface_elevations
 from outshine.terrain.rock_support import rock_field_mesh
@@ -57,7 +58,13 @@ def carved_block(record, seed):
 
 
 def fit_boulder(record, xy, ground_at, bed_at, source, coast, reserved, seed):
-    offset, station, faces = carved_block(record, seed)
+    joint = None
+    septarian = record.profile == "septarian"
+    if septarian:
+        offset, station, faces, joint = carved_concretion(record, seed)
+        offset = offset @ bearing_axes(record.bearing_deg)
+    else:
+        offset, station, faces = carved_block(record, seed)
     points = xy + offset
     footprint = shapely.MultiPoint(points).convex_hull
     if footprint.intersects(reserved):
@@ -74,21 +81,30 @@ def fit_boulder(record, xy, ground_at, bed_at, source, coast, reserved, seed):
         water_level = coast.heights(source, xy[None, :])[0]
     if not np.isfinite(levels[0]):
         return None
-    embed = min(1.20, 0.28 + 0.13 * record.height_m)
-    bottom = levels[np.isfinite(levels)].min() - embed
-    top = max(levels[0], water_level) + record.height_m
-    # Flatten the lower curve so the broadest part meets the terrain.
-    vertices = np.column_stack((points, bottom + (top - bottom) * station**1.90))
-    return (vertices, faces), footprint
+    lowest = levels[np.isfinite(levels)].min()
+    if septarian:
+        # Use the exposed height above sediment so a rise in water can submerge it.
+        top = levels[0] + record.height_m
+        bottom = min(lowest - 0.10 * radii.min(), top - 1.85 * radii.min())
+    else:
+        bottom = lowest - min(1.20, 0.28 + 0.13 * record.height_m)
+        top = max(levels[0], water_level) + record.height_m
+        # Flatten the lower curve so the broadest part meets the terrain.
+        station = station**1.90
+    vertices = np.column_stack((points, bottom + (top - bottom) * station))
+    return (vertices, faces), footprint, joint
 
 
-def coastal_granite(
-    atlas, source, surfaces, eye, water_bodies, seed, *, lagoons=None, sediment=None,
+def observed_coastal_rocks(
+    atlas, source, surfaces, eye, water_bodies, seed, *, profile, lagoons=None,
+    sediment=None, surveyed=None,
 ):
     if atlas is None:
         return None
     observations = []
     for record in atlas.coastal_boulders:
+        if record.profile != profile:
+            continue
         xy = source.metric(record.longitude, record.latitude)[0]
         if np.linalg.norm(xy - eye) < REACH_M:
             observations.append((record, xy))
@@ -113,19 +129,22 @@ def coastal_granite(
     bed_bodies = water_bodies if sediment is not None else (coast,) if coast else ()
     bed_at = bed_contact_height(
         source, bed_bodies, extent, ground_at, lagoons=lagoons, sediment=sediment, seed=seed,
+        surveyed=surveyed,
     )
-    blocks, outlines, records = [], [], []
+    blocks, outlines, records, joints = [], [], [], []
     for record, xy in observations:
         placed = fit_boulder(record, xy, ground_at, bed_at, source, coast, reserved, seed)
         if placed is not None:
-            mesh, footprint = placed
+            mesh, footprint, joint = placed
             blocks.append(mesh)
             outlines.append(footprint)
             records.append(record)
+            if joint is not None:
+                joints.append(joint)
     if not blocks:
         return None
     field = rock_field_mesh(blocks, shapely.union_all(outlines))
-    return replace(field, blocks=tuple(records))
+    return replace(field, blocks=tuple(records), blend=np.concatenate(joints) if joints else None)
 
 
 def tidal_weathering(source, vertices, water_bodies):

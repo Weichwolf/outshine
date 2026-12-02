@@ -55,8 +55,14 @@ def natural_depth(source, body, xy, distance, lagoon, sediment, seed):
     return depth
 
 
+def blend_surveyed_depth(source, survey, xy, distance, depth):
+    measured, weight = survey.sample(source, xy)
+    weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
+    return depth + (measured - depth) * weight, weight
+
+
 def bed_contact_height(
-    source, bodies, structures, terrain, *, lagoons=None, sediment=None, seed=0,
+    source, bodies, structures, terrain, *, lagoons=None, sediment=None, seed=0, surveyed=None,
 ):
     covered = [
         body
@@ -78,13 +84,18 @@ def bed_contact_height(
             rows = samples[owners == i]
             body = covered[i]
             distance = shapely.distance(points[rows], coast)
-            lagoon = (lagoons or {}).get((body.water_class, body.source_id))
+            key = body.water_class, body.source_id
+            survey = (surveyed or {}).get(key)
+            lagoon = (lagoons or {}).get(key) if survey is None else None
             relief = sediment if (
                 sediment is not None
+                and survey is None
                 and sediment.applies(body, lagoon)
                 and not body_draft_strips(body, channels, structures)
             ) else None
             depth = natural_depth(source, body, xy[rows], distance, lagoon, relief, seed)
+            if survey is not None:
+                depth, _ = blend_surveyed_depth(source, survey, xy[rows], distance, depth)
             bed = body.heights(source, xy[rows]) - depth
             np.fmin.at(ground, rows, bed)
         return ground
@@ -319,9 +330,7 @@ def bed_surface(
     if channels:
         depth = channel_depth(depth, distance, points, channels)
     if survey is not None:
-        measured, weight = survey.sample(source, xy)
-        weight *= smoothstep(np.clip(distance / 2.0, 0, 1))
-        depth += (measured - depth) * weight
+        depth, weight = blend_surveyed_depth(source, survey, xy, distance, depth)
         if reef is not None:
             depth = np.maximum(0, depth - reef.relief(source, xy, survey, weight, seed))
     vertices = np.column_stack((xy, body.heights(source, xy) - depth))
