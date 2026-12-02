@@ -192,12 +192,14 @@ SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
 GROUND_TRANSITION_TEXTURE_UNIT = 23
+GROUND_TRANSITION_DETAIL_UNIT = 24
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
 SHORE_SUBSTRATE = 3
 LANDSCAPE_DETAIL = 4
 GROUND_TRANSITION = 5
+GROUND_TRANSITION_DETAIL = 6
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -1499,11 +1501,17 @@ def render(
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
     prog["groundTransitionMap"].value = GROUND_TRANSITION_TEXTURE_UNIT
+    prog["groundTransitionDetailMap"].value = GROUND_TRANSITION_DETAIL_UNIT
     if transition := world.ground_transition:
         texture, transform = cover_texture(ctx, transition)
         texture.use(GROUND_TRANSITION_TEXTURE_UNIT)
         prog["groundTransitionTransform"].value = transform
         terrain_maps[GROUND_TRANSITION] = (texture, transform, transition.materials)
+        detail, transform = cover_texture(ctx, transition.detail)
+        detail.use(GROUND_TRANSITION_DETAIL_UNIT)
+        prog["groundTransitionDetailTransform"].value = transform
+        prog["groundTransitionDetailFade"].value = transition.detail.fade_m
+        terrain_maps[GROUND_TRANSITION_DETAIL] = (detail, transform)
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
         if "distant terrain" in cover.materials:
