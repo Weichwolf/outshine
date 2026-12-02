@@ -462,6 +462,27 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --paired --blender build/blender-5.3.1/blender --output build/vegetation-review/2226-four-terrain-sites
 ```
 
+Vikos, Tottori, Garden of the Gods, Fish River Canyon, Campo de Piedra Pómez
+and Te Rerenga Wairua add geotagged landscape photographs and ground detail
+views. The Garden of the Gods cameras use separate photographed positions
+and their EXIF bearings. Use the left frame of the Vikos stereo image. The
+camera evidence and estimated pose parameters are recorded per site.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site gr-vikos-oxya-gorge --site jp-tottori-dune-scrub \
+  --site us-garden-of-the-gods-sandstone --site na-fish-river-hobas-canyon \
+  --site ar-campo-piedra-pomez-volcanic-field --site nz-te-rerenga-wairua-coastal-headland \
+  --check-pins lib/tests/fixtures/vegetation/atlas-six-development-sites-pins.json \
+  --output build/vegetation-atlas/six-development-sites-expanded
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site gr-vikos-oxya-gorge --vegetation-site jp-tottori-dune-scrub \
+  --vegetation-site us-garden-of-the-gods-sandstone --vegetation-site na-fish-river-hobas-canyon \
+  --vegetation-site ar-campo-piedra-pomez-volcanic-field --vegetation-site nz-te-rerenga-wairua-coastal-headland \
+  --vegetation-atlas build/vegetation-atlas/six-development-sites-expanded \
+  --paired --blender build/blender-5.3.1/blender --output build/vegetation-review/2226-six-development-sites
+```
+
 `holdouts.json` reserves ten independent site anchors per continent. The
 coordinates are the World Heritage property reference points published by
 UNESCO. Captured entries provide solved camera poses, pinned source digests

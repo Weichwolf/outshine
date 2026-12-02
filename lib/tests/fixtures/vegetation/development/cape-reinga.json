@@ -1,0 +1,25 @@
+{
+  "seed": 2083,
+  "utc": "2014-01-22T00:49:48Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 52,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cape-reinga-sources.json",
+  "places": [
+    {
+      "id": "Reinga-TeWerahi",
+      "latitude": -34.429173,
+      "longitude": 172.680662,
+      "heading_deg": 234,
+      "pitch_deg": -12
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Reinga-Headland",
+      "origin": "Reinga-TeWerahi",
+      "pitch_deg": -30
+    }
+  ]
+}
