@@ -269,7 +269,8 @@
         "https://knowledge.dea.ga.gov.au/data/product/dea-fractional-cover-landsat/",
         "https://crcleme.org.au/Educ/rgg/6-squeaky_beach/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
-        "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
+        "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/",
+        "https://biod-gis.mapshare.vic.gov.au/arcgis/rest/services/CoastKit/Bathymetry/MapServer/15"
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
@@ -280,7 +281,8 @@
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Check that short wind ripples fade into the shallow reflective margin in both renderers",
         "Inspect the reflected bed and the edge of Snell's window from the grazing station",
-        "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
+        "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface",
+        "Inspect the continuation from the measured subtidal bar to the fitted waterline"
       ],
       "evidence_gaps": [
         "Tide stage and the vegetation line around the creek at the scene time",
@@ -288,12 +290,12 @@
         "The coastal stand cell has no ecoregion or SoilGrids prior",
         "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
         "The granite morphology camera is 24 m from the 2019 geotag over fitted ground. It compares the nearby block field, with orientation estimated from the recorded magnetic bearing.",
-        "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
+        "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. CoastKit soundings constrain the submerged bar. The surf-zone join, local datum offset, photo tide and optical clarity remain uncertain."
       ],
       "walk": "SqueakyBeach-Footpath",
       "visual_review": {
         "verdict": "open",
-        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The shallows reflect the headland more clearly as short ripples fade near the fitted sand contact. From below, the same damping clarifies the rim of Snell's window next to the reflected bed. The grazing view exposes a hard bed silhouette in the transition toward inferred depth. The photograph shows a broader reflective film and more distinct headland rock faces."
+        "finding": "Low scrub follows the headland, with denser patches and mineral openings guided by fractional cover. The close replay shows grounded, sheet-jointed granite with orange crust above the washed base in both renderers. The surveyed shallow bar reveals sand under a broad headland reflection. From below, the bed recedes into the water column beneath the rim of Snell's window. The photograph shows a different wet-sand line and more distinct headland rock faces."
       }
     },
     {

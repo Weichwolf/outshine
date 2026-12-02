@@ -19,6 +19,7 @@ class BedSoundings:
     support: shapely.Geometry
     mean_sea_above_chart_datum_m: float
     edge_fade_m: float
+    join_to_shore: bool = False
 
     @classmethod
     def fit(cls, source, footprint, record):
@@ -53,7 +54,10 @@ class BedSoundings:
         support = shapely.union_all(triangles[shapely.covered_by(triangles, footprint)])
         if support.is_empty:
             return None
-        return cls(triangulation, samples[wet, 2], support, datum, fade)
+        return cls(
+            triangulation, samples[wet, 2], support, datum, fade,
+            record.get("join_to_shore", False),
+        )
 
     def chart_depth(self, xy):
         index = self.triangulation.find_simplex(xy, tol=1e-8)
@@ -91,8 +95,20 @@ class BedSoundings:
         lonlat = xy[rows] / source.metres + anchor
         bottom = local_points(anchor, lonlat, height)[:, 2] - source.datum
         measured = np.maximum(body.heights(source, xy[rows]) - bottom, 0)
-        weight = smoothstep(1 - edge / self.edge_fade_m) * connected
-        weight *= smoothstep(np.clip(shore_distance[rows] / SHORE_FADE_M, 0, 1))
+        if self.join_to_shore:
+            # Continue a sampled shoreface toward the fitted zero-depth contact.
+            # Fade by the residual distance after accounting for shoreward displacement.
+            reach_weight = smoothstep(np.clip(2 * (1 - edge / self.edge_fade_m), 0, 1))
+            query_to_shore = shore_distance[rows[outside]]
+            support_to_shore = shapely.distance(
+                shapely.points(sampled[outside]), body.footprint.boundary,
+            )
+            span = np.maximum(support_to_shore, query_to_shore)
+            measured[outside] *= query_to_shore / span
+            edge[outside] = np.maximum(edge[outside] - (span - query_to_shore), 0)
+        else:
+            reach_weight = smoothstep(np.clip(shore_distance[rows] / SHORE_FADE_M, 0, 1))
+        weight = smoothstep(1 - edge / self.edge_fade_m) * connected * reach_weight
         result = inferred.copy()
         result[rows] += (measured - result[rows]) * weight
         return result
