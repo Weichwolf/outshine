@@ -6,6 +6,13 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "boorangoora-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "22771943",
+      "secchi_depth_m": 8.6
+    }
+  ],
   "places": [
     {
       "id": "Boorangoora-Beach",
