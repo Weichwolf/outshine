@@ -150,8 +150,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 96)
-        self.assertEqual(len(catalog.aliases), 108)
+        self.assertEqual(len(catalog.records), 98)
+        self.assertEqual(len(catalog.aliases), 111)
+        serrulata = catalog.aliases["Oceana serrulata"]
+        self.assertEqual(serrulata, catalog.aliases["Cymodocea serrulata"])
+        self.assertIn(serrulata, catalog.candidate_ids(("NWC",)))
+        self.assertIn(catalog.aliases["Syringodium isoetifolium"], catalog.candidate_ids(("NWC",)))
         buriti = catalog.aliases["Mauritia flexuosa"]
         self.assertIn(buriti, catalog.candidate_ids(("BZN",)))
         self.assertNotIn(buriti, catalog.candidate_ids(("FLO",)))

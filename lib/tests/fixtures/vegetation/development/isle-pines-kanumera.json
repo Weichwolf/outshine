@@ -35,11 +35,11 @@
       "id": "Kanumera-SeagrassAbove",
       "latitude": -22.661778,
       "longitude": 167.444861,
-      "heading_deg": 180,
-      "pitch_deg": -22,
+      "heading_deg": 237,
+      "pitch_deg": -29,
       "offset_east_north_m": [
-        -15,
-        -40
+        -56,
+        -149
       ],
       "water_eye_offset_m": 0.9
     },
@@ -47,13 +47,116 @@
       "id": "Kanumera-SeagrassBelow",
       "latitude": -22.661778,
       "longitude": 167.444861,
-      "heading_deg": 180,
-      "pitch_deg": -24.0994,
+      "heading_deg": 237,
+      "pitch_deg": -33.50385,
       "offset_east_north_m": [
-        -15,
-        -40
+        -56,
+        -149
       ],
-      "water_eye_offset_m": -0.32
+      "water_eye_offset_m": -1.24
+    }
+  ],
+  "water_vegetation": [
+    {
+      "water_class": "ocean",
+      "source_id": "15100868251124940566",
+      "rooted_habitat": {
+        "lon_lat": [
+          [
+            167.4436885,
+            -22.6628298
+          ],
+          [
+            167.4438629,
+            -22.6627061
+          ],
+          [
+            167.4440506,
+            -22.6626813
+          ],
+          [
+            167.4441713,
+            -22.6627432
+          ],
+          [
+            167.4441847,
+            -22.6629164
+          ],
+          [
+            167.4441981,
+            -22.6630526
+          ],
+          [
+            167.4443188,
+            -22.6631639
+          ],
+          [
+            167.4444529,
+            -22.6632382
+          ],
+          [
+            167.4444395,
+            -22.6633248
+          ],
+          [
+            167.444292,
+            -22.6633991
+          ],
+          [
+            167.4440372,
+            -22.6634981
+          ],
+          [
+            167.4438092,
+            -22.6634238
+          ],
+          [
+            167.4436617,
+            -22.6632877
+          ],
+          [
+            167.4436215,
+            -22.6631021
+          ]
+        ],
+        "transition_m": 4.5,
+        "evidence": {
+          "status": "inferred survey-supported sample",
+          "aerial_year": 2007,
+          "aerial_display": "https://dimenc.gouv.nc/sites/default/files/wysiwyg-images/EvolutionKanumera%20web.png",
+          "aerial_display_sha256": "6419106526a7c60098d95f932919f7dad8e2d1da64bcdfdf6d6cfad2041e3edb",
+          "field_source": "LBTP, 2007, reproduced by Hily and Job 2015, section 2.1.2 and figure 46",
+          "substrate": "coral sand"
+        }
+      },
+      "forms": [
+        {
+          "form": "serrated ribbon seagrass",
+          "taxon": "Oceana serrulata",
+          "depth_m": [
+            2.0,
+            7.0
+          ],
+          "depth_fade_m": [
+            0.32,
+            0.88
+          ],
+          "shoots_per_m2": 158
+        },
+        {
+          "form": "noodle seagrass",
+          "taxon": "Syringodium isoetifolium",
+          "depth_m": [
+            2.0,
+            7.0
+          ],
+          "depth_fade_m": [
+            0.32,
+            0.88
+          ],
+          "shoots_per_m2": 48
+        }
+      ]
     }
   ]
 }

@@ -71,7 +71,7 @@ class AquaticPlantsTest(TestCase):
         protected = shapely.box(-13, -2, 7, 2)
         form = AquaticForm("milfoil", (0.40, 4.0), 17)
 
-        def query(centre, zones=()):
+        def query(centre, zones=(), rooted_habitat=None):
             batches = list(
                 aquatic_batches(
                     source,
@@ -83,6 +83,7 @@ class AquaticPlantsTest(TestCase):
                     (form,),
                     DEFAULT_OPTICS,
                     cover_zones=zones,
+                    rooted_habitat=rooted_habitat,
                 )
             )
             self.assertTrue(batches)
@@ -128,6 +129,31 @@ class AquaticPlantsTest(TestCase):
         self.assertLess(set(map(tuple, reduced)), marks)
         outside = shapely.distance(local_zone, shapely.points(first[:, :2])) > 2.51
         self.assertLessEqual(set(map(tuple, first[outside])), set(map(tuple, reduced)))
+
+        habitat = CoverZone(tuple(map(tuple, geographic)), 1, 2.5)
+        for centre in (a, b):
+            retained = query(centre, rooted_habitat=habitat)
+            self.assertTrue(shapely.contains_xy(local_zone, *retained[:, :2].T).all())
+            within_both = (
+                (np.linalg.norm(retained[:, :2] - a, axis=1) < REACH_M)
+                & (np.linalg.norm(retained[:, :2] - b, axis=1) < REACH_M)
+            )
+            if centre is a:
+                matched = set(map(tuple, retained[within_both]))
+            else:
+                self.assertEqual(matched, set(map(tuple, retained[within_both])))
+
+    def test_tropical_seagrass_canopies_keep_height_when_fine_geometry_is_dropped(self):
+        for name in ("serrated ribbon seagrass", "noodle seagrass"):
+            for variant in range(6):
+                with self.subTest(name=name, variant=variant):
+                    fine, fine_faces = submerged_shoot(name, variant)[name]
+                    coarse, coarse_faces = submerged_shoot(name, variant, detailed=False)[name]
+                    self.assertLess(len(coarse_faces), len(fine_faces))
+                    self.assertGreaterEqual(np.min(fine[:, 2]), -0.002)
+                    self.assertLess(np.min(np.abs(fine[:, 2])), 1e-6)
+                    self.assertGreater(np.max(fine[:, 2]), 0.08)
+                    self.assertAlmostEqual(np.max(fine[:, 2]), np.max(coarse[:, 2]), delta=0.005)
 
     def test_stonewort_distance_mesh_keeps_the_same_stems_and_whorls(self):
         for variant in range(6):

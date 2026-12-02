@@ -1,4 +1,4 @@
-"""Place surveyed submerged growth forms on the rendered freshwater bed."""
+"""Place submerged growth forms on the rendered bed."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.vegetation.aquatic_shoots import submerged_shoot
+from outshine.vegetation.aquatic_shoots import DISTANT_SEAGRASS, submerged_shoot
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.waterline_plants import WaterlineStand
 from outshine.water.shore_grade import smoothstep
@@ -80,6 +80,7 @@ class AquaticProfile:
     forms: tuple[AquaticForm, ...]
     cover_zones: tuple[CoverZone, ...]
     waterline_stands: tuple[WaterlineStand, ...]
+    habitat: CoverZone | None = None
 
 
 def aquatic_profiles(recipes):
@@ -111,6 +112,9 @@ def aquatic_profiles(recipes):
                 )
                 for stand in row.get("waterline_stands", ())
             ),
+            CoverZone(tuple(map(tuple, habitat["lon_lat"])), 1.0, habitat["transition_m"])
+            if (habitat := row.get("rooted_habitat")) is not None
+            else None,
         )
         for row in recipes
     }
@@ -128,9 +132,17 @@ def aquatic_batches(
     *,
     cover_zones=(),
     cover=None,
+    rooted_habitat=None,
     reach_m=REACH_M,
 ):
     habitat = body.footprint.difference(exclusion)
+    boundary = None
+    if rooted_habitat is not None:
+        envelope = rooted_habitat.local_polygon(source)
+        if not envelope.is_valid or envelope.is_empty:
+            raise ValueError("valid geographic polygon required for rooted aquatic habitat")
+        habitat = habitat.intersection(envelope)
+        boundary = envelope.boundary
     if habitat.is_empty or not forms or not len(mesh[1]):
         return
     eye = shapely.Point(centre)
@@ -144,6 +156,21 @@ def aquatic_batches(
             eye, reach_m + zone.transition_m
         )
     )
+    if boundary is not None:
+        base_cover = cover
+        inner = shapely.buffer(envelope, -rooted_habitat.transition_m)
+        shapely.prepare(inner)
+
+        def habitat_cover(xy):
+            points = shapely.points(xy)
+            edge = ~shapely.contains(inner, points)
+            weights = np.ones(len(xy))
+            dist = shapely.distance(boundary, points[edge])
+            weights[edge] = smoothstep(np.clip(dist / rooted_habitat.transition_m, 0, 1))
+            return weights if base_cover is None else weights * base_cover(xy)
+
+        cover = habitat_cover
+
     for i, form in enumerate(forms):
         yield from planted_form(
             source,
@@ -157,15 +184,18 @@ def aquatic_batches(
             zones,
             reach_m,
             cover,
+            footprint=habitat if boundary is not None else None,
         )
 
 
 def planted_form(
-    source, body, sample_bed, habitat, centre, seed, form, optics, zones, reach_m, cover
+    source, body, sample_bed, habitat, centre, seed, form, optics, zones, reach_m, cover,
+    *, footprint=None,
 ):
     sites = list(
         tile_sites(
-            source, centre, reach_m, seed, density=form.shoots_per_m2, cell_size=4
+            source, centre, reach_m, seed, density=form.shoots_per_m2, cell_size=4,
+            footprint=footprint,
         )
     )
     if not sites:
@@ -205,11 +235,9 @@ def planted_form(
     angles = 2 * np.pi * marks[:, 0]
     variant_ids = (VARIANTS * marks[:, 1]).astype(int)
     size = 0.67 + 0.66 * ((VARIANTS * marks[:, 1]) % 1)
-    far = (
-        np.linalg.norm(xy - centre, axis=1) > 2.9 + 1.3 * size
-        if form.name == "stonewort"
-        else np.zeros(len(xy), dtype=bool)
-    )
+    far = np.zeros(len(xy), dtype=bool)
+    if form.name == "stonewort" or form.name in DISTANT_SEAGRASS:
+        far = np.linalg.norm(xy - centre, axis=1) > 2.9 + 1.3 * size
     for variant, geometry in enumerate(form.variants):
         v = np.concatenate([vertices for vertices, _ in geometry.values()])
         spread = np.linalg.norm(v[:, :2], axis=1).max()

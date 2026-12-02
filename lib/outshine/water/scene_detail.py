@@ -84,10 +84,10 @@ class AquaticView:
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
-        waterline = {
+        rooted = {
             key
             for key, profile in self.aquatic_profiles.items()
-            if profile.waterline_stands
+            if profile.waterline_stands or profile.habitat is not None
         }
         nearby = shapely.Point(self.eye[:2])
         # Refraction samples the local aperture and its neighbours, not the far floor.
@@ -128,7 +128,7 @@ class AquaticView:
             or (
                 nearby.dwithin(body.footprint, REACH_M)
                 and (
-                    (body.water_class, body.source_id) in waterline
+                    (body.water_class, body.source_id) in rooted
                     or (
                         body.profile is None
                         and (body.water_class, body.source_id) in self.water_optics
@@ -252,6 +252,7 @@ class AquaticView:
             body_optics(body, self.water_optics),
             cover_zones=profile.cover_zones,
             cover=cover,
+            rooted_habitat=profile.habitat,
             reach_m=underwater_reach(self.submerged.optics)
             if self.submerged
             else REACH_M,

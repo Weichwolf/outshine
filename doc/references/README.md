@@ -117,11 +117,17 @@ Code, surface assets and training datasets follow separate decisions.
 - **Seegras und Araukarien auf der Île des Pins**. Die Kartierung von
   Kanuméra erfasst die Seegrasfläche im Jahr des Uferfotos. Die Feldberichte
   beschreiben einen gemischten Bestand auf Korallensand südlich des Felsens.
+  Das Orthofoto von 2007 grenzt den rekonstruierten Ausschnitt auf der
+  südwestlichen Sandbank ein. Die Florenbeschreibungen liefern gezähnte
+  Blattbänder für *Oceana serrulata* und runde Blattquerschnitte für
+  *Syringodium isoetifolium*. Die Luftbildgrenzen der Teilfläche sind abgeleitet.
   Die Untersuchung der neukaledonischen Araukarien verbindet *Araucaria
-  columnaris* mit angehobenen Kalkplattformen. Die Belege trennen
-  Unterwasserpflanzen, hellen Karbonatsand und schmale Kronen an Land.
+  columnaris* mit angehobenen Kalkplattformen.
   [Seegraskarte von 2007](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase2_Final_dynamique%20et%20substitution%20herbiers%20GD%20et%20Kanum%C3%A9ra%20DENV.pdf#page=64) ·
   [Feldberichte und Unterwasserbilder](https://www.province-sud.nc/sites/default/files/Page%20algues/ETUDES%20ANNEXES/Herbier%20Deva/Etude_Herbier_Deva_Phase1_Final_Poe_Kanumera_Synthese_Biblio_CAPSE_CORTEX_Hily.pdf#page=49) ·
+  [DIMENC, Küstenentwicklung auf DITTT-Orthofoto von 2007](https://dimenc.gouv.nc/geologie/evaluer-les-risques-naturels/littoral/programme-evolution-recente-et-future-des-systemes) ·
+  [Kew, Oceana](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:77183513-1/general-information) ·
+  [Kew, Syringodium](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:699866-1/general-information) ·
   [Araukarien und Substrate](https://doi.org/10.3732/ajb.1100321) ·
   [SHOM-Lotungen und Lagunenisobathen](https://carto10.gouv.nc/public/rest/services/bathymetrie_lagons_shom/MapServer/layers)
 
