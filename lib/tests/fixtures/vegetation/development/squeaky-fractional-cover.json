@@ -1,0 +1,121 @@
+{
+  "url": "https://knowledge.dea.ga.gov.au/data/product/dea-fractional-cover-landsat/",
+  "release": "DEA Fractional Cover Landsat Collection 3, 2.5.0\u20132.5.1, with DEA Analysis Ready Data Fmask",
+  "license": "CC-BY-4.0",
+  "bounds": [
+    146.246,
+    -39.058,
+    146.347,
+    -39.006
+  ],
+  "crs": 32655,
+  "transform": [
+    30,
+    0,
+    434685,
+    0,
+    -30,
+    -4317645
+  ],
+  "observations": [
+    {
+      "utc": "2015-10-08T00:03:54.533027Z",
+      "fractional_cover_item": "7322eed9-90f4-5fc8-887e-5b592319ed1a",
+      "surface_reflectance_item": "2bf3910f-1277-45a1-99b5-52d4006b5659",
+      "window": [
+        6410,
+        3922,
+        294,
+        195
+      ],
+      "assets": {
+        "oa_fmask": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/baseline/ga_ls7e_ard_3/092/087/2015/10/08/ga_ls7e_oa_3-0-0_092087_2015-10-08_final_fmask.tif",
+          "sha256": "b610544519c38217ddf0185a4ae3ad9d5d15eba27dad63ba429df06c6fece98f"
+        },
+        "pv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/10/08/ga_ls_fc_3_092087_2015-10-08_final_pv.tif",
+          "sha256": "33adca675396c6fa6939750fe0604a625ca6596d617327d5d5592d12e06c5a32"
+        },
+        "npv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/10/08/ga_ls_fc_3_092087_2015-10-08_final_npv.tif",
+          "sha256": "488312f28c849b809d75d5d5998a379bc7c49c87f31027875f1c1a6407615533"
+        },
+        "bs": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/10/08/ga_ls_fc_3_092087_2015-10-08_final_bs.tif",
+          "sha256": "6e937a12fe9cc78cd2314743423d245d2297f122bd3ea15d8d39bec8f2f6ca90"
+        },
+        "ue": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/10/08/ga_ls_fc_3_092087_2015-10-08_final_ue.tif",
+          "sha256": "43286396ec7e97b3cc007f13cd8eba15b6f32016b28c6e7a5ccf9a9371db4cd8"
+        }
+      }
+    },
+    {
+      "utc": "2015-10-24T23:57:45.654364Z",
+      "fractional_cover_item": "f7c34ff2-0fd2-5209-8db5-3de7e157aa40",
+      "surface_reflectance_item": "e59ddd2d-96db-4c4e-87a7-7cbdb5e3eac5",
+      "window": [
+        1660,
+        4302,
+        294,
+        195
+      ],
+      "assets": {
+        "oa_fmask": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/baseline/ga_ls8c_ard_3/091/087/2015/10/24/ga_ls8c_oa_3-0-0_091087_2015-10-24_final_fmask.tif",
+          "sha256": "6eec2c59ed8a18a7179318e3bad5c5740830a7c19ba8abd0e37f32a871d6e4be"
+        },
+        "pv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-1/091/087/2015/10/24/ga_ls_fc_3_091087_2015-10-24_final_pv.tif",
+          "sha256": "01de04ef56476ea3e2b6d8863f69dfcb595a37077d15314fa2e2429acc33a5ae"
+        },
+        "npv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-1/091/087/2015/10/24/ga_ls_fc_3_091087_2015-10-24_final_npv.tif",
+          "sha256": "286d42bc21a7a668f217a3d1cc5cdb153d5b35167b7479baa40b81823d023ba4"
+        },
+        "bs": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-1/091/087/2015/10/24/ga_ls_fc_3_091087_2015-10-24_final_bs.tif",
+          "sha256": "e506a09b45b4b64917608a98190b3920e5887b0581df67175380235d3a8c5e4d"
+        },
+        "ue": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-1/091/087/2015/10/24/ga_ls_fc_3_091087_2015-10-24_final_ue.tif",
+          "sha256": "65bbe266489db4ad77f2ab35c6e913f72d698d512015ae36fe8cdd033f0b1256"
+        }
+      }
+    },
+    {
+      "utc": "2015-11-09T00:04:27.142611Z",
+      "fractional_cover_item": "e620171c-08db-5444-96da-2381b93b375a",
+      "surface_reflectance_item": "f95eada0-3f8a-46f1-8b98-8447c8b6a11c",
+      "window": [
+        6390,
+        3942,
+        294,
+        195
+      ],
+      "assets": {
+        "oa_fmask": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/baseline/ga_ls7e_ard_3/092/087/2015/11/09/ga_ls7e_oa_3-0-0_092087_2015-11-09_final_fmask.tif",
+          "sha256": "2cddc65d4bd704d515136e377d1cb4526a3bb9830334dda74f9e8081c30d08f6"
+        },
+        "pv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/11/09/ga_ls_fc_3_092087_2015-11-09_final_pv.tif",
+          "sha256": "6e0c702c500a68e6712fb38ed2ff6e2bfc0bf0e079d248fba678f7af940c3e53"
+        },
+        "npv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/11/09/ga_ls_fc_3_092087_2015-11-09_final_npv.tif",
+          "sha256": "082b765270139fe9d518f577412664e8a96d7bd85edc5254456ce927045b85c7"
+        },
+        "bs": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/11/09/ga_ls_fc_3_092087_2015-11-09_final_bs.tif",
+          "sha256": "736e6c6f11b1b7a6d72429caaea8c19223a1f34f184ed19e5429c5d71b6ad407"
+        },
+        "ue": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/092/087/2015/11/09/ga_ls_fc_3_092087_2015-11-09_final_ue.tif",
+          "sha256": "97307ef84b9bc0e1747f995786890b0685b094ae6cee41df1fac6a5f3d4e6374"
+        }
+      }
+    }
+  ]
+}

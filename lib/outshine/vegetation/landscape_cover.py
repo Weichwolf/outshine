@@ -372,14 +372,14 @@ def claypan_landscape(cover, seed):
     return LandscapeCover(pixels, transform, materials)
 
 
-def coastal_scrub_landscape(cover, footprint, seed):
+def coastal_scrub_landscape(cover, footprint, seed, fractions=()):
     """Filter the same planted community into soil reflectance between crowns."""
     regional = coastal_scrub_raster(
-        cover.source, footprint, seed, SCRUB_LANDSCAPE_REACH_M, 20_000,
+        cover.source, footprint, seed, SCRUB_LANDSCAPE_REACH_M, 20_000, fractions,
     )
     if regional is None:
         return None
-    near = coastal_scrub_raster(cover.source, footprint, seed, 270, 95_000)
+    near = coastal_scrub_raster(cover.source, footprint, seed, 270, 95_000, fractions)
     if near is None:
         # A remote stand can approach within the wide regional footprint while
         # the immediate ground still has no mapped scrub.
@@ -393,7 +393,7 @@ def coastal_scrub_landscape(cover, footprint, seed):
     )
 
 
-def coastal_scrub_raster(source, footprint, seed, reach, cells_per_degree):
+def coastal_scrub_raster(source, footprint, seed, reach, cells_per_degree, fractions):
     bounds = footprint.intersection(shapely.box(-reach, -reach, reach, reach))
     if bounds.is_empty:
         return None
@@ -414,7 +414,7 @@ def coastal_scrub_raster(source, footprint, seed, reach, cells_per_degree):
     inner = distance_transform_edt(np.pad(mapped, 1), sampling=pitch[::-1])[1:-1, 1:-1]
     border = smooth_ramp(inner[mapped], min(pitch) / 2, 10)
     locations = xy[mapped.ravel()]
-    patches = scrub_patch(source, locations, seed)
+    patches = scrub_patch(source, locations, seed, fractions)
     # Gaps and exposed mineral substrate are correlated with the patch field
     # used to place individual shrubs.
     leaves = smooth_ramp(patches, 0.18, 0.63)

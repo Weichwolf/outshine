@@ -186,6 +186,15 @@ Coarse community polygons establish the habitat extent. Dated ground and
 elevated photographs constrain stature and cover. Local taxa and individual
 plant positions depend on species evidence and procedural placement.
 
+Use quality-screened fractional cover, where available, to refine patch
+density inside mapped habitats. Weight green and bare fractions by the
+valid observations, interpolate the weighted fractions with their
+confidence, and taper to the procedural field where evidence is sparse.
+Evaluate the same world-space field for rooted plants and filtered
+reflectance. Preserve solved water, beaches and route reservations.
+Interpret the bare fraction as exposure of the local substrate. Its
+lithology and individual rock shapes require separate evidence.
+
 For mapped low coastal woodland, use the community's overstory stature
 and cover to thin and scale the same mature cohort in near and far views.
 Root the shrub layer on the finished woodland surface and extend its

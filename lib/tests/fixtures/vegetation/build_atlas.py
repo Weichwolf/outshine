@@ -24,6 +24,7 @@ import numpy as np
 import rasterio
 import shapefile
 import shapely
+from outshine.sources.raster import pinned_raster_window
 from outshine.sources.tiles import tile_geography
 from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
@@ -2161,6 +2162,50 @@ def victoria_coastal_habitats(cache, output, keys, fetch):
     return records
 
 
+def victoria_fractional_cover(cache, output, keys, fetch):
+    if not any(VIC_COASTAL_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return None
+    source = json.loads(
+        (Path(__file__).parent / "development/squeaky-fractional-cover.json").read_text()
+    )
+    geo = {key: source[key] for key in ("crs", "transform")}
+
+    def read_band(asset, window):
+        if not fetch and not (cache / "surveys" / asset["sha256"]).is_file():
+            raise FileNotFoundError(f"uncached fractional cover window {asset['url']}; use --fetch")
+        return pinned_raster_window(asset | geo | {"window": window}, cache)[0]
+
+    width, height = source["observations"][0]["window"][2:]
+    coverage = np.zeros((2, height, width), dtype=np.float64)
+    weight = np.zeros((height, width), dtype=np.float64)
+    missing = np.ones_like(weight)
+    for acquisition in source["observations"]:
+        bands = {
+            name: read_band(asset, acquisition["window"])
+            for name, asset in acquisition["assets"].items()
+        }
+        # The matching Fmask screens water, cloud, shadow and Landsat scan gaps.
+        fractions = np.clip(np.stack([bands[name] for name in ("pv", "npv", "bs")]), 0, 100)
+        combined = fractions.sum(axis=0)
+        clear = (bands["oa_fmask"] == 1) & (combined > 0) & np.isfinite(bands["ue"])
+        confidence = np.where(clear, np.clip((36 - bands["ue"]) / 18, 0, 1), 0)
+        normalized = np.divide(
+            fractions[[0, 2]], combined, out=np.zeros_like(coverage), where=clear,
+        )
+        coverage += normalized * confidence
+        weight += confidence
+        missing *= 1 - confidence
+    confidence = 1 - missing
+    np.divide(coverage, weight, out=coverage, where=weight > 0)
+    fields = np.concatenate((coverage * confidence, confidence[None, ...]))
+    stream = io.BytesIO()
+    np.savez_compressed(stream, cover=np.rint(255 * fields).astype(np.uint8))
+    data = stream.getvalue()
+    digest = hashlib.sha256(data).hexdigest()
+    write_bytes(output / f"fractional-cover-{digest}.npz", data)
+    return {"bounds": source["bounds"], "sha256": digest, **geo}, source
+
+
 def observed_surface_shapes(output, keys, layer):
     document = json.loads(Path(__file__).with_name(f"{layer}s.json").read_text())
     if document["format"] != f"outshine-{layer}-1":
@@ -2737,6 +2782,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     if coast := victoria_coastal_habitats(cache, output, keys, fetch):
         manifest["coastal_habitats"] = coast
         manifest["sources"]["vic_coastal_evc"] = VIC_COASTAL_EVC
+    if fractions := victoria_fractional_cover(cache, output, keys, fetch):
+        window, source = fractions
+        manifest["fractional_cover"] = [window]
+        manifest["sources"]["dea_fractional_cover"] = source
     if sand_vegetation:
         manifest["sand_vegetation"] = sand_vegetation
     if observed_sand:

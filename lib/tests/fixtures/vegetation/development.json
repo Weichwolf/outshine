@@ -253,12 +253,14 @@
         "https://www.parks.vic.gov.au/places-to-see/parks/wilsons-promontory-national-park/things-to-do/squeaky-beach",
         "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-ecological-vegetation-classes-with-bioregional-conservation-sta",
         "https://www.environment.vic.gov.au/__data/assets/pdf_file/0026/48761/WPro_EVCs_combined.pdf#page=7",
+        "https://knowledge.dea.ga.gov.au/data/product/dea-fractional-cover-landsat/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
         "Keep a low scrub silhouette without distinct tall tree crowns on the photographed southeast headland",
+        "Use quality-screened fractional cover for patch density and check that exposed ground continues between grounded shrubs",
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
