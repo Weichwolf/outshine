@@ -25,7 +25,8 @@ def validate_axis(length, bend, maximum_radius, segments, sides):
 
 
 def axis_mesh(
-    length, bend, base_radius, tip_radius, segments=24, sides=8, *, bark=False
+    length, bend, base_radius, tip_radius, segments=24, sides=8, *,
+    bark=False, tip_bend=None,
 ):
     if (
         not np.isfinite(tip_radius)
@@ -35,6 +36,8 @@ def axis_mesh(
     ):
         raise ValueError("positive finite tube radii required")
     validate_axis(length, bend, max(base_radius, tip_radius), segments, sides)
+    if tip_bend is not None:
+        validate_axis(length, tip_bend, max(base_radius, tip_radius), segments, sides)
     t = np.linspace(0, 1, segments + 1)
     radius = base_radius + (tip_radius - base_radius) * t
     return tube_mesh(
@@ -44,6 +47,7 @@ def axis_mesh(
         np.full_like(t, tip_radius - base_radius),
         sides,
         bark=bark,
+        tip_bend=tip_bend,
     )
 
 
@@ -64,19 +68,20 @@ def profiled_axis_mesh(
     )
 
 
-def tube_mesh(length, bend, radius, slope, sides, *, bark=False):
+def tube_mesh(length, bend, radius, slope, sides, *, bark=False, tip_bend=None):
     if type(bark) is not bool:
         raise ValueError("explicit boolean bark-field request required")
     segments = len(radius) - 1
     t = np.linspace(0, 1, segments + 1)
     angle = np.arange(sides) * 2 * np.pi / sides
-    centre, tangent, lateral, normal = arc_frame(length, bend, 0, t)
+    centre, tangent, lateral, normal = arc_frame(length, bend, 0, t, tip_bend=tip_bend)
     radial = (
         np.cos(angle)[None, :, None] * lateral[:, None, :]
         + np.sin(angle)[None, :, None] * normal[:, None, :]
     )
     surface = centre[:, None, :] + radius[:, None, None] * radial
-    axial = length - bend * radius[:, None] * np.sin(angle)[None, :]
+    curvature = bend if tip_bend is None else bend + (tip_bend - bend) * t
+    axial = length - (curvature * radius)[:, None] * np.sin(angle)[None, :]
     normals = (
         axial[:, :, None] * radial
         - np.broadcast_to(slope, t.shape)[:, None, None] * tangent[:, None, :]

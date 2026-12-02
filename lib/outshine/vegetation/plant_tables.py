@@ -33,6 +33,10 @@ def canonical_tables(plan):
         "axis_radii": np.array([plan.radii(axis.path) for axis in axes]),
         "leaf_axis_ids": np.array(owners, dtype=np.uint64),
     }
+    if any(axis.tip_bend is not None for axis in axes):
+        result["axis_tip_bends"] = np.array(
+            [axis.bend if axis.tip_bend is None else axis.tip_bend for axis in axes]
+        )
     for name, shape, dtype in (
         ("ids", (0,), np.uint64),
         ("variants", (0,), np.uint8),

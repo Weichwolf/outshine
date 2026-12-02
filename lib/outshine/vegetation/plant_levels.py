@@ -1,4 +1,4 @@
-"""Immutable branching-order recipes for circular-axis plant plans."""
+"""Immutable branching-order recipes for plant axes."""
 
 from dataclasses import asdict, dataclass
 
@@ -37,6 +37,7 @@ class AxisLevel:
     angle_tip: float | None = None
     radius_parent_ratio: float | None = None
     length_scales: tuple[float, ...] = ()
+    tip_bend: float | None = None
 
     def __post_init__(self):
         capacity = 64 if self.radius_parent_ratio is None else 256
@@ -84,7 +85,14 @@ class AxisLevel:
             )
         ):
             raise ValueError("one immutable length scale in (0, 1] per branch required")
-        curvature = abs(self.bend) + self.bend_variation
+        if self.tip_bend is not None and (
+            not isinstance(self.tip_bend, (int, float))
+            or isinstance(self.tip_bend, bool)
+            or not np.isfinite(self.tip_bend)
+        ):
+            raise ValueError("finite terminal bend required")
+        tip_bend = self.bend if self.tip_bend is None else self.tip_bend
+        curvature = max(abs(self.bend), abs(tip_bend)) + self.bend_variation
         if self.bend_variation < 0 or curvature > np.pi:
             raise ValueError("bounded bend variation required")
         shortest = self.length * self.tip_scale
