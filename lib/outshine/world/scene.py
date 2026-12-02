@@ -44,7 +44,11 @@ from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.clay_badland import ClayBadland
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
+    SHEETED_GRANITE,
+    VIC_GRANITE_SHORE,
+    mapped_granite_sites,
     observed_coastal_rocks,
+    sheeted_granite_blend,
     tidal_weathering,
 )
 from outshine.terrain.concretions import SEPTARIAN_RIND
@@ -694,6 +698,7 @@ class SceneView:
         coast = coastal_habitat_footprints(
             atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
         )
+        rocky_granite = coast.get(VIC_GRANITE_SHORE)
         self.scrub_areas = {}
         self.coastal_woodland = {}
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
@@ -979,6 +984,26 @@ class SceneView:
                 surveyed=surveys,
             )) is not None
         }
+        self.coastal_granite_sites = None
+        self.local_coastal_granite = None
+        if rocky_granite is not None and not rocky_granite.is_empty:
+            coasts = tuple(body for body in self.water_plan if body.water_class == "ocean")
+            occupied = shapely.union_all([
+                *(body.footprint for body in self.water_plan if body.water_class != "ocean"),
+                *(field.footprints for field in self.coastal_rock_fields.values()),
+            ])
+            self.coastal_granite_sites = mapped_granite_sites(
+                self.source, rocky_granite, np.asarray(xy), self.canopy_seed,
+                receipts=self.stand_sources.receipts, features=self.stand_sources.features,
+                exclusion=occupied, coasts=coasts,
+            )
+            if self.coastal_granite_sites is not None:
+                self.local_coastal_granite = self.coastal_granite_sites.rooted(
+                    ((material, *mesh) for material, mesh in self.local.items()),
+                    (-LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M),
+                    self.source, np.asarray(xy), self.focal, self.canopy_seed,
+                    surveyed=surveys,
+                )
         exclusions = [
             footprint
             for footprint in (
@@ -991,6 +1016,8 @@ class SceneView:
             if footprint is not None
         ]
         exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
+        if self.local_coastal_granite is not None:
+            exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
         self.moraine = scree_field(
             self.moraine_deposit, self.source, self.local, np.asarray(xy), self.canopy_seed,
@@ -1523,6 +1550,8 @@ class SceneView:
             yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
         for material, field in self.coastal_rock_fields.items():
             yield material, *field.mesh
+        if self.local_coastal_granite is not None:
+            yield SHEETED_GRANITE, *self.local_coastal_granite.mesh
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
@@ -1552,6 +1581,17 @@ class SceneView:
         ):
             if scrub is not None and not tile.is_empty:
                 crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))
+            if self.coastal_granite_sites is not None and not tile.is_empty:
+                granite = self.coastal_granite_sites.rooted(
+                    products, tile.bounds, self.source, self.eye[:2], self.focal, self.canopy_seed,
+                    local_radius=LOCAL_RADIUS_M,
+                    surveyed=(
+                        {self.coastal_survey.key: self.coastal_survey.bottom}
+                        if self.coastal_survey else None
+                    ),
+                )
+                if granite is not None:
+                    yield SHEETED_GRANITE, *granite.mesh
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
                     name = self.sand.sand
@@ -2970,6 +3010,8 @@ class SceneView:
         return exclusion
 
     def ground_blend(self, name, vertices):
+        if name == SHEETED_GRANITE:
+            return sheeted_granite_blend(self.source, vertices, self.water_plan, self.canopy_seed)
         if name == COASTAL_GRANITE:
             return tidal_weathering(self.source, vertices, self.water_plan)
         if name == SEPTARIAN_RIND:

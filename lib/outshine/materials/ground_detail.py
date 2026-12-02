@@ -51,7 +51,12 @@ from outshine.materials.posidonia_matte import (
     bake_matte,
 )
 from outshine.terrain.bank_cover import GRASS_BANK
-from outshine.terrain.coastal_granite import COASTAL_GRANITE, TIDAL_GRANITE
+from outshine.terrain.coastal_granite import (
+    COASTAL_GRANITE,
+    GRANITE_LICHEN,
+    SHEETED_GRANITE,
+    TIDAL_GRANITE,
+)
 from outshine.terrain.concretions import SEPTARIAN_JOINT, SEPTARIAN_RIND
 from outshine.terrain.evaporite import (
     EVAPORITE_GROUND,
@@ -344,6 +349,8 @@ SURFACE_DETAIL = {
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
     COASTAL_GRANITE: "granodiorite",
+    SHEETED_GRANITE: "granodiorite",
+    GRANITE_LICHEN: "granodiorite",
     TIDAL_GRANITE: "granodiorite",
     SEPTARIAN_RIND: SEPTARIAN_RIND,
     SEPTARIAN_JOINT: SEPTARIAN_RIND,

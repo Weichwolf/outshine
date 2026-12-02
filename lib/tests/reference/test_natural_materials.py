@@ -38,8 +38,12 @@ from outshine.materials.ground_detail import (
 from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
+    GRANITE_LICHEN,
+    SHEETED_GRANITE,
     TIDAL_GRANITE,
+    CoastalRockSites,
     fit_boulder,
+    sheeted_granite_blend,
     tidal_weathering,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
@@ -452,12 +456,52 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(wet[2], wet[3])
 
         concretion = replace(rock, profile="septarian", height_m=0.85)
-        (vertices, faces), _, joint = fit(concretion)
+        (vertices, _faces), _, joint = fit(concretion)
         self.assertAlmostEqual(vertices[:, 2].max(), 0.20)
         self.assertLess(vertices[:, 2].min(), -0.65)
         self.assertEqual(len(joint), len(vertices))
         self.assertLess(joint.min(), 0.01)
         self.assertGreater(joint.max(), 0.85)
+
+    def test_mapped_granite_anchors_stay_exclusive_at_the_local_support_edge(self):
+        records = tuple(
+            CoastalBoulder(key, 146.3, -39.02, 1.2, 1.0, 2.0, 35, 0.75, 0.4, False)
+            for key in (1, 2, 3)
+        )
+        xy = np.array([[4, 0], [8, 0], [11, 0]])
+        plan = CoastalRockSites(records, xy, box(10, -3, 13, 4))
+        ground = [
+            ("ground", [[-16, -8, 3], [16, -8, 3], [16, 8, 3], [-16, 8, 3]], [[0, 1, 2, 3]])
+        ]
+        near = plan.rooted(ground, (-8, -8, 8, 8), None, np.zeros(2), 740, 2357)
+        far = plan.rooted(
+            ground, (-16, -8, 16, 8), None, np.zeros(2), 740, 2357, local_radius=8,
+        )
+        self.assertEqual(near.blocks, records[:1])
+        self.assertEqual(far.blocks, records[1:2])
+        self.assertTrue(near.mesh[0][:, 2].min() < 3 < near.mesh[0][:, 2].max())
+        self.assertTrue(far.mesh[0][:, 2].min() < 3 < far.mesh[0][:, 2].max())
+
+    def test_orange_coastal_crust_stays_above_the_wash_line(self):
+        source = SimpleNamespace(lon=146.3, lat=-39.02, metres=np.array([86500, 111132]))
+        coast = SimpleNamespace(
+            water_class="ocean", footprint=box(-100, -400, 0, 400),
+            heights=lambda _, points: np.zeros(len(points)),
+        )
+        offshore = SimpleNamespace(
+            water_class="ocean", footprint=box(-850, -400, -100, 400),
+            heights=lambda _, points: np.full(len(points), 0.6),
+        )
+        y = np.arange(-55, 55)
+        xy = np.column_stack((np.full(len(y), 2.0), y))
+        low = sheeted_granite_blend(source, np.c_[xy, np.full(len(y), 0.3)], (coast,), 2357)
+        high = sheeted_granite_blend(
+            source, np.c_[xy, np.full(len(y), 3.4)], (offshore, coast), 2357,
+        )
+        np.testing.assert_array_equal(low[:, 1], 0)
+        self.assertGreater(float(low[:, 0].max()), 0.6)
+        self.assertGreater(float(high[:, 1].max()), 0.5)
+        self.assertEqual(SECONDARY_GROUND_BLENDS[SHEETED_GRANITE][0], GRANITE_LICHEN)
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = MeshBuffers()

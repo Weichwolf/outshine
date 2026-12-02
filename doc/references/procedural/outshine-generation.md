@@ -195,6 +195,15 @@ reflectance. Preserve solved water, beaches and route reservations.
 Interpret the bare fraction as exposure of the local substrate. Its
 lithology and individual rock shapes require separate evidence.
 
+Use lithology and mapped rocky shore to bound inferred granite blocks.
+Keep their sites in world coordinates and assign each site to one solved
+near or regional support. Fit the base to the ground and to the same
+shallow bed used by the water surface where the block spans the shoreline.
+Preserve travel and deeper water reservations. Resolve rounded sheets,
+fractures and rock roughness at their visible scales. Use tidal height and
+exposure to place orange crust above the wash zone where local evidence
+supports it.
+
 For mapped low coastal woodland, use the community's overstory stature
 and cover to thin and scale the same mature cohort in near and far views.
 Root the shrub layer on the finished woodland surface and extend its

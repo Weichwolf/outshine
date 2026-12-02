@@ -221,6 +221,7 @@
         "SqueakyBeach-Stand",
         "SqueakyBeach-SandMargin",
         "SqueakyBeach-BeachPhoto",
+        "SqueakyBeach-GraniteBoulders",
         "SqueakyBeach-HeadlandOverlook",
         "SqueakyBeach-Intertidal",
         "SqueakyBeach-IntertidalAbove",
@@ -239,6 +240,16 @@
           "use": "Compare the exposed southeast headland in SqueakyBeach-BeachPhoto. Low coastal scrub follows the slope between pale sand and exposed rock, without a visible tree canopy. Use this view also for the colour of the quartz sand and the shallow reflective film."
         },
         {
+          "date": "2019-07-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Orange_rocks_at_Squeaky_Beach,_Wilsons_Promontory.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Orange_rocks_at_Squeaky_Beach%2C_Wilsons_Promontory.jpg",
+          "sha256": "1838659f97501b83f22f6e6d4f55f4bfa7483dc6e581334257492b54a3f2e548",
+          "author": "Kehropaias",
+          "license": "CC BY-SA 4.0",
+          "camera": {"latitude": -39.02299167, "longitude": 146.302825},
+          "use": "Check the scale variety, fractured profiles and orange crust above the wash line in SqueakyBeach-GraniteBoulders."
+        },
+        {
           "date": "2019-10-17",
           "url": "https://commons.wikimedia.org/wiki/File:Wilsons_Promontory_National_Park_(AU),_Squeaky_Beach_--_2019_--_1644.jpg",
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8e/Wilsons_Promontory_National_Park_%28AU%29%2C_Squeaky_Beach_--_2019_--_1644.jpg",
@@ -254,11 +265,13 @@
         "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-ecological-vegetation-classes-with-bioregional-conservation-sta",
         "https://www.environment.vic.gov.au/__data/assets/pdf_file/0026/48761/WPro_EVCs_combined.pdf#page=7",
         "https://knowledge.dea.ga.gov.au/data/product/dea-fractional-cover-landsat/",
+        "https://crcleme.org.au/Educ/rgg/6-squeaky_beach/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/"
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
+        "Check sheet-jointed blocks, tidal attachment and orange lichen at the mapped rocky shore",
         "Keep a low scrub silhouette without distinct tall tree crowns on the photographed southeast headland",
         "Use quality-screened fractional cover for patch density and check that exposed ground continues between grounded shrubs",
         "Check vegetation density and footing along the sheltered sand path",
@@ -270,6 +283,7 @@
         "The photograph constrains visible stand height. Species, exact heights and the boundary with sheltered woodland require other evidence.",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
         "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
+        "The granite morphology camera is 24 m from the 2019 geotag over fitted ground. It compares the nearby block field, with orientation estimated from the recorded magnetic bearing.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
       ],
       "walk": "SqueakyBeach-Footpath",
