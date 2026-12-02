@@ -23,6 +23,8 @@ from outshine.materials.palette import (
 from outshine.terrain.bank_cover import GRASS_BANK, draw_bank_cover
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    PAVEMENT_MARGIN,
+    PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
 )
@@ -349,9 +351,25 @@ class GroundSurfaceTest(unittest.TestCase):
         contacts = meshes.support.forest_road_contacts
         self.assertLess(contacts.distance(Point(0, 3.25)), 1e-5)
         self.assertGreater(contacts.distance(Point(0, -3.25)), SHOULDER_WIDTH_M)
+        pavement = meshes.support.natural_pavement_edges
+        self.assertLess(pavement.distance(Point(0, 3.25)), 1e-5)
+        self.assertGreater(pavement.distance(Point(0, -3.25)), PAVEMENT_MARGIN_M)
 
         scene = object.__new__(SceneView)
         scene.local, scene.source, scene.canopy_seed = meshes, source, 2083
+        road_points, road_faces = meshes["road"]
+        edge_draws = list(scene.roadside_surfaces("road", road_points, road_faces))
+        self.assertEqual([row[0] for row in edge_draws], [PAVEMENT_MARGIN, "road"])
+        self.assertEqual(GROUND_BLENDS[PAVEMENT_MARGIN], ROADSIDE_AGGREGATE)
+        self.assertEqual(SURFACE_DETAIL[PAVEMENT_MARGIN], SURFACE_DETAIL["road"])
+        self.assertTrue(all(row[1] is road_points for row in edge_draws))
+        self.assertEqual(sum(len(row[2]) for row in edge_draws), len(road_faces))
+        edge_points = np.array([[0, 3.25, 0], [0, 3.1, 0], [0, 2.72, 0], [0, -3.25, 0]])
+        edge_weights = scene.ground_blend(PAVEMENT_MARGIN, edge_points)
+        self.assertGreater(edge_weights[0], edge_weights[1])
+        self.assertGreater(edge_weights[1], 0)
+        np.testing.assert_array_equal(edge_weights[2:], 0)
+
         points, faces = meshes["forest floor"]
         batches = list(scene.roadside_surfaces("forest floor", points, faces))
         self.assertEqual([row[0] for row in batches], [FOREST_ROADSIDE, "forest floor"])
@@ -376,10 +394,27 @@ class GroundSurfaceTest(unittest.TestCase):
             faces,
         )
         recentered.local.support.forest_road_contacts = translate(contacts, *(-shift))
+        recentered.local.support.natural_pavement_edges = translate(pavement, *(-shift))
         lon, lat = shift / source.metres + [source.lon, source.lat]
         recentered.source = SimpleNamespace(lon=lon, lat=lat, metres=source.metres)
         recentered.canopy_seed = scene.canopy_seed
         np.testing.assert_allclose(recentered.forest_roadside_blend, weights, atol=2e-6)
+        np.testing.assert_allclose(
+            recentered.pavement_blend(edge_points - [*shift, 0.0]), edge_weights, atol=2e-6,
+        )
+
+    def test_unmapped_open_ground_gets_the_pavement_margin(self):
+        road = LineString([(-12, 0), (12, 0)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[("transportation", road, {"class": "minor"})],
+        )
+        meshes = assemble(source, 10)
+        edges = meshes.support.natural_pavement_edges
+        self.assertIsNone(meshes.support.forest_road_contacts)
+        self.assertLess(edges.distance(Point(0, 2.75)), 1e-5)
+        self.assertLess(edges.distance(Point(0, -2.75)), 1e-5)
+        self.assertFalse(edges.intersects(LineString([(10, -3), (10, 3)])))
 
     def test_volcanic_footpaths_use_only_native_ribbons(self):
         scene = SimpleNamespace(

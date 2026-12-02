@@ -65,7 +65,11 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    PAVEMENT_MARGIN,
+    ROADSIDE_AGGREGATE,
+)
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_COVER,
@@ -288,6 +292,7 @@ SIZE = 512
 SURFACE_DETAIL = {
     **{name: recipe.detail for name, recipe in PLANT_MATERIALS.items() if recipe.detail is not None},
     "road": "asphalt",
+    PAVEMENT_MARGIN: "asphalt",
     SALT_ROAD: SALT_ROAD,
     PALE_GRAVEL: FINE_GRAVEL,
     LOOSE_GRAVEL: "gravelly soil",

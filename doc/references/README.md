@@ -713,6 +713,15 @@ Code, surface assets and training datasets follow separate decisions.
   [NSW drive audit](https://www2.environment.nsw.gov.au/sites/default/files/mungo-conservation-management-cultural-tourism-plan-appendix-G-030134.pdf#page=3) ·
   [Walls Road, 2025](https://commons.wikimedia.org/wiki/File:Walls_Road_(Lake_Mungo_Scenic_Drive)_@_Mungo_National_Park_2025-02-16_11-41-09.jpg)
 
+- **Unsealed shoulders beside Victorian paved roads**. The photographs
+  show an irregular seal edge beside loose gravel and vegetation. The
+  VicRoads guide distinguishes loose aggregate, breaks and constructed
+  kerbs. Use these as regional references for mineral transfer onto the
+  pavement margin while keeping the seal identifiable. Width, colour and
+  condition at the Squeaky Beach road camera remain inferred.
+  [Surf Coast Shire inspection photographs](https://www.surfcoast.vic.gov.au/files/assets/public/v/1/01-about-us/council/council-meetings-and-minutes/council-agendas-amp-minutes/2018/27-november-2018/council-meeting-agenda-27-november-2018.pdf#page=153) ·
+  [VicRoads, unsealed shoulders and kerbs](https://www.vicroads.vic.gov.au/~/media/files/technical-documents-new/miscellaneous-guidelines/making-roads-motorcycle-friendly.pdf#page=13)
+
 - **Salzton im trockenen Mungobecken**. Der Managementplan beschreibt ein
   Mosaik grauer und roter Tone in den ehemaligen Seebecken. Outshine
   verwendet die trocken belegte Wasserfläche für die Ausdehnung des

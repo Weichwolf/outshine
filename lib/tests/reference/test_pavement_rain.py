@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
+from outshine.terrain.forest_roadside import PAVEMENT_MARGIN
 from outshine.terrain.ground_surface import terrain_triangles
 
 
@@ -25,16 +26,17 @@ class PavementRainTest(unittest.TestCase):
         cover = plane(2, 6, 3, 3)
         local = {"road": road, "bridge deck": cover}
         rain = SimpleNamespace(rain_mm_h=8.0)
-        batches = list(rain_surfaces([("road", *road)], local, rain))
-        wet, dry = 0, 0
-        for _, vertices, faces, response in batches:
-            if response == PAVEMENT_DRY:
-                dry += area(vertices, faces)
-            else:
-                wet += area(vertices, faces)
-                self.assertLess(response[0], 0.6)
-        self.assertAlmostEqual(dry, 40)
-        self.assertAlmostEqual(wet, 60)
+        for material in ("road", PAVEMENT_MARGIN):
+            with self.subTest(material=material):
+                wet, dry = 0, 0
+                for _, vertices, faces, response in rain_surfaces([(material, *road)], local, rain):
+                    if response == PAVEMENT_DRY:
+                        dry += area(vertices, faces)
+                    else:
+                        wet += area(vertices, faces)
+                        self.assertLess(response[0], 0.6)
+                self.assertAlmostEqual(dry, 40)
+                self.assertAlmostEqual(wet, 60)
 
     def test_touching_deck_is_shelter_only_above_the_separation(self):
         road = plane(0, 10, 0, 0)

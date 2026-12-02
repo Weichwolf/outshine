@@ -43,7 +43,11 @@ from outshine.terrain.evaporite import (
     EVAPORITE_SURFACES,
     EVAPORITE_TREAD,
 )
-from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
+from outshine.terrain.forest_roadside import (
+    FOREST_ROADSIDE,
+    PAVEMENT_MARGIN,
+    ROADSIDE_AGGREGATE,
+)
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_COVER,
@@ -380,6 +384,7 @@ SURFACES.update({mixed: SURFACES[base] for base, mixed in MORAINE_SURFACES.items
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
+SURFACES[PAVEMENT_MARGIN] = SURFACES["road"]
 SURFACES[NEEDLE_FLOOR] = SURFACES["forest floor"]
 SURFACES[NEEDLE_LITTER] = ((0.154, 0.087, 0.043), 0.90)
 SURFACES[NEEDLE_TRAIL] = SURFACES["unpaved path"]
@@ -422,6 +427,7 @@ BACKFACE_REFLECTANCE = {
 GROUND_BLENDS = {
     **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
+    PAVEMENT_MARGIN: ROADSIDE_AGGREGATE,
     CLAY_FOOTPATH: WEATHERED_CLAY_ROCK,
     COASTAL_GRANITE: TIDAL_GRANITE,
     SHEETED_GRANITE: TIDAL_GRANITE,
