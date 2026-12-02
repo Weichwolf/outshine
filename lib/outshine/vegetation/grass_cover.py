@@ -6,6 +6,7 @@ import numpy as np
 
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.vegetation.blade_surface import Blade
+from outshine.vegetation.grass_season import STRAW_BLADES, sward_fields
 from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
 
 GRASS_REACH_M = 20.0
@@ -41,7 +42,10 @@ def tuft(*, width=0.014, height_scale=0.67, segments=3):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=None):
+def blades(
+    mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=None,
+    seasonal_straw=None,
+):
     batches = list(
         tile_sites(source, eye[:2], GRASS_REACH_M, seed ^ 3103, density=78, cell_size=2)
     )
@@ -60,6 +64,10 @@ def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=N
     occupancy = weight**2 * (3 - 2 * weight)
     if density is not None:
         occupancy *= density(anchor[:, :2])
+    if seasonal_straw is not None:
+        coverage, straw = sward_fields(source, anchor[:, :2], seed, seasonal_straw)
+        occupancy *= coverage
+        dry = np.mod(17 * marks[:, 1], 1) < straw
     nearby = marks[:, 2] < occupancy
     if not nearby.any():
         return
@@ -68,14 +76,18 @@ def blades(mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=N
     lon, lat = (np.array([source.lon, source.lat]) + anchor[:, :2] / source.metres).T
     patch = np.sin(91400 * lon + 22800 * lat) * np.sin(27100 * lon - 83200 * lat)
     scale = 0.62 + 0.69 * marks[:, 1] ** 1.4 + 0.15 * patch
-    geometry = tuft()
-    exposed = geometry[0][:, 2].max() * scale > snow_depth_m
+    folded = tuft()
+    if seasonal_straw is None:
+        groups = (
+            ("grass blades", marks[:, 1] < 0.83, folded),
+            ("grass pale blades", marks[:, 1] >= 0.83, folded),
+        )
+    else:
+        dried = tuft(width=0.007, height_scale=1.28)
+        groups = (("grass blades", ~dry[nearby], folded), (STRAW_BLADES, dry[nearby], dried))
     anchor[:, 2] -= snow_depth_m
-    for name, group in (
-        ("grass blades", marks[:, 1] < 0.83),
-        ("grass pale blades", marks[:, 1] >= 0.83),
-    ):
-        group &= exposed
+    for name, group, geometry in groups:
+        group &= geometry[0][:, 2].max() * scale > snow_depth_m
         if group.any():
             yield (
                 name,

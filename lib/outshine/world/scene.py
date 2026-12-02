@@ -247,6 +247,7 @@ from outshine.vegetation.foredunes import foredune_batches, foredune_habitat
 from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
+from outshine.vegetation.grass_season import seasonal_straw
 from outshine.vegetation.hawaiian_cliffs import cliff_plants, cliff_shrubland
 from outshine.vegetation.herbaceous_wetland import FLOODPLAIN_FLOORS, HerbaceousWetland
 from outshine.vegetation.kinabalu import (
@@ -260,6 +261,7 @@ from outshine.vegetation.kinabalu import (
 from outshine.vegetation.landscape_cover import (
     landscape_cover,
     raster_window,
+    seasonal_grass_landscape,
     smooth_ramp,
 )
 from outshine.vegetation.lomas import LomasCover
@@ -478,6 +480,7 @@ class SceneView:
             if atlas is not None and atlas.mineral_road_tiles else ({}, None)
         )
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
+        self.seasonal_straw = seasonal_straw(self.source.lat, utc, sample)
         self.ground_vegetation_prior = GroundVegetationPrior.from_site(
             self.source.lat, utc, sample.biome_id if sample else None,
             elevation_m=self.source.datum,
@@ -2133,6 +2136,8 @@ class SceneView:
         if cover is None and self.herbaceous_wetland is not None:
             woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
             cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
+        if cover is None and self.seasonal_straw is not None:
+            cover = seasonal_grass_landscape(self.open_cover, self.canopy_seed, self.seasonal_straw)
         return cover
 
     @cached_property
@@ -2416,6 +2421,7 @@ class SceneView:
                 exclude=exclude,
                 snow_depth_m=snow_depth,
                 density=density,
+                seasonal_straw=self.seasonal_straw,
             )
         if (
             deposit is not None

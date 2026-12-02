@@ -1,14 +1,41 @@
 """Grass roots follow the rendered terrain, including material cutouts."""
 
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 from outshine.terrain.ground_surface import surface_elevations
+from outshine.vegetation.grass_cover import blades
+from outshine.vegetation.grass_season import STRAW_BLADES
 from outshine.vegetation.meadow import meadow_cover
+from outshine.vegetation.plant_sites import scatter_mesh
 
 
 class GrassCoverTest(unittest.TestCase):
+    def test_season_switches_blades_at_the_same_solved_roots(self):
+        mesh = (
+            ((0, 0, 0), (3, 0, 3), (0, 3, 0), (3, 3, 3)),
+            ((0, 1, 2), (1, 3, 2)),
+        )
+        source = SimpleNamespace(lon=18.0, lat=49.0, metres=np.array([73000, 111000]))
+        sites = np.array(((0.6, 0.5), (1.1, 0.5), (4.0, 0.5)))
+        marks = np.tile((0.3, 0.4, 0.08), (len(sites), 1))
+        anchors = []
+        for season, expected in ((0.18, "grass blades"), (0.94, STRAW_BLADES)):
+            with (
+                patch("outshine.vegetation.grass_cover.tile_sites", return_value=[(sites, marks)]),
+                patch("outshine.vegetation.grass_cover.scatter_mesh", wraps=scatter_mesh) as scatter,
+            ):
+                result = list(blades(
+                    mesh, source, np.array([0, 0, 1.7]), 2226,
+                    exclude=lambda xy: xy[:, 0] > 1,
+                    seasonal_straw=season,
+                ))
+            self.assertEqual([name for name, _, _ in result], [expected])
+            anchors.append(scatter.call_args.args[1])
+        np.testing.assert_allclose(anchors, [[[0.6, 0.5, 0.592]]] * 2)
+
     def test_roots_follow_slopes_without_filling_a_path(self):
         vertices = [
             (0, 0, 0),
