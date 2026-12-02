@@ -472,6 +472,12 @@ feathers its edge over 44 m and fits the paths against the shared terrain.
 Use the left frame of the Vikos stereo image. The camera evidence and
 estimated pose parameters are recorded per site. [Camera specifications](https://www.ricoh-imaging.co.jp/english/products/k-3-2/spec/)
 
+The Garden of the Gods atlas includes interpreted red sandstone exposure
+from a 2023 NAIP RGB and near-infrared window and the surveyed slope.
+The common substrate mixer fades the procedural stone into the fitted
+ground at outcrop edges. The observation file records the native image
+window and the bounds of the interpretation. [Outcrop data](rock-outcrops.json)
+
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site gr-vikos-oxya-gorge --site jp-tottori-dune-scrub \

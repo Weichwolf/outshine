@@ -149,10 +149,12 @@ from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relie
 from outshine.terrain.sandstone import (
     PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_BLENDS,
+    SANDSTONE_OUTCROP_SURFACES,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_UNIT,
     mapped_sandstone,
     mapped_serra_outcrop,
+    sandstone_outcrop_exposures,
     sandstone_weights,
 )
 from outshine.terrain.sandstone_relief import (
@@ -1480,6 +1482,7 @@ class SceneView:
             materials = {
                 *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
                 *FITTED_GROUND_SURFACES,
+                *SANDSTONE_OUTCROP_SURFACES,
                 *MORAINE_BLENDS,
                 "regional wood", "distant terrain",
             }
@@ -1925,14 +1928,14 @@ class SceneView:
         if self.open_cover is None:
             return {}
         atlas = self.open_cover.atlas
+        exposures = sandstone_outcrop_exposures(atlas, self.source)
         units = tuple(
             unit for unit in SANDSTONE_RECIPES if mapped_sandstone(atlas, self.source, unit)
         )
         window = raster_window(self.open_cover, "geology") if units else None
         if window is None:
-            return {}
+            return exposures
         points, pitch, _ = window
-        exposures = {}
         for unit in units:
             weights = sandstone_weights(
                 atlas,

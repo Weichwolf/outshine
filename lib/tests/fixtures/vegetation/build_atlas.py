@@ -2697,6 +2697,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None):
     geology.extend(serra_shapes)
     geology_sources.update(serra_sources)
     rock_outcrops.extend(serra_outcrops)
+    observed_outcrops, observed_outcrop_sources = observed_surface_shapes(output, keys, "rock-outcrop")
+    rock_outcrops.extend(observed_outcrops)
+    outcrop_sources.update(observed_outcrop_sources)
     baldim_records, baldim_shapes, baldim_sources = baldim_geology(
         cache, keys, fetch, len(geology_records)
     )

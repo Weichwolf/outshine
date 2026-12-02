@@ -100,6 +100,7 @@ from outshine.terrain.open_trails import (
 )
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
+    FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_FRACTURE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
     PARACAS_AMBO_DETAIL,
@@ -219,6 +220,7 @@ DETAIL_SCALES = {
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     PENINSULA_SANDSTONE_DETAIL: (7.43, 42.9, 0.102),
+    FRONT_RANGE_SANDSTONE_DETAIL: (5.16, 34.7, 0.055),
     QUARTZ_TREAD: (0.71, 4.85, 0.026),
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
@@ -384,6 +386,7 @@ SURFACE_DETAIL = {
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     QUARTZ_TREAD: QUARTZ_TREAD,
     PENINSULA_SANDSTONE_DETAIL: PENINSULA_SANDSTONE_DETAIL,
+    FRONT_RANGE_SANDSTONE_DETAIL: FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
@@ -1100,6 +1103,7 @@ def ground_detail(name):
         BEACH_DETAIL,
         NEEDLE_LITTER,
         SEPTARIAN_RIND,
+        FRONT_RANGE_SANDSTONE_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1362,7 +1366,7 @@ def ground_detail(name):
         )
     elif name == WADI_FRACTURE_DETAIL:
         tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
-    elif name == KORBOUS_FRACTURE_DETAIL:
+    elif name in (KORBOUS_FRACTURE_DETAIL, FRONT_RANGE_SANDSTONE_DETAIL):
         tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
     elif name == GUINEAN_BARK:
         fissures = np.clip(-0.57 * noise(rng, (42, 4)) - 0.44 * patches - 0.38, 0, 1)
