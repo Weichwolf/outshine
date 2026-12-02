@@ -121,6 +121,10 @@ Run the [pinned pedestrian comparisons](tests/fixtures/vienna/) with
 own their camera catalog, source receipts and survey controls. The camera API
 uses the requested position and source snapshot directly.
 
+For a vegetation site, holdout or weather site, pass `--view NAME` once per
+camera to render a subset of its pinned views. Use `--paired` to capture
+GLSL and Blender with a shared sky and display transform.
+
 Use the smallest fixture that exposes the change. Open the renders and compare
 with dated photos and earlier results. See the
 [generation methods](../doc/references/procedural/outshine-generation.md) for

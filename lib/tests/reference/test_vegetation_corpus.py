@@ -296,9 +296,9 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(Path(call.args[2]).name, f"{view_id}.png")
             self.assertTrue(call.args[1]["source_pins"])
 
-    def test_cli_preserves_both_linear_frames_for_the_common_agx_view(self):
-        site_id = "ca-lynn-canyon-coastal-forest"
-        expected = load_sites()[site_id]["views"]
+    def test_cli_preserves_both_linear_frames_for_selected_views(self):
+        site_id = "au-wilsons-promontory-squeaky-beach"
+        expected = ["SqueakyBeach-ShoalGrazingAbove", "SqueakyBeach-ShoalGrazingBelow"]
         with TemporaryDirectory() as directory:
             output = Path(directory)
             sky = output / "retained-sky"
@@ -306,6 +306,10 @@ class VegetationCorpusTest(unittest.TestCase):
                 "render_places",
                 "--vegetation-site",
                 site_id,
+                "--view",
+                expected[1],
+                "--view",
+                expected[0],
                 "--paired",
                 "--sky-dir",
                 str(sky),
