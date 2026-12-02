@@ -133,11 +133,7 @@ def terrain_registration(world, record):
     return matrix, terrain, flat, diagnostic
 
 
-def observed_open_water(world, record, observation):
-    """Measure the fit against a survey image's explicitly visible water."""
-    import shapely
-    from shapely.geometry import shape
-
+def read_open_water_observation(record, observation):
     feature = json.loads((Path(__file__).parent / observation).read_text())
     properties = feature["properties"]
     if (
@@ -145,6 +141,15 @@ def observed_open_water(world, record, observation):
         or properties["acquisition_date"] != record["date"]
     ):
         raise ValueError(f"{record['view']}: water observation does not match the raster")
+    return feature
+
+
+def observed_open_water(world, record, observation):
+    """Measure the fit against a survey image's explicitly visible water."""
+    import shapely
+    from shapely.geometry import shape
+
+    feature = read_open_water_observation(record, observation)
     source = world.source
     observed = shapely.transform(
         shape(feature["geometry"]), lambda xy: (xy - [source.lon, source.lat]) * source.metres

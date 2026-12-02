@@ -7,6 +7,7 @@ import shapely
 from outshine.vegetation.mangroves import (
     BARK,
     MANGROVE_FORMS,
+    mangrove_batches,
     mangrove_crown,
     mangrove_forms,
     mangrove_geometry,
@@ -80,6 +81,50 @@ class MangroveTest(unittest.TestCase):
             tuple(MANGROVE_FORMS[index] for index in forms),
             (apiculata.FORMS[0], alba.FORMS[1], marina.FORMS[0], GENERIC_FORMS[1], GENERIC_FORMS[2]),
         )
+
+    def test_open_channels_and_water_observations_reserve_mangrove_roots(self):
+        source = SimpleNamespace(lon=-82, lat=27, metres=np.array([99_000, 111_132]))
+        atlas = SimpleNamespace(
+            species=SimpleNamespace(records={}),
+            mangrove_cells=lambda lat, lon: (
+                np.ones(len(lat), dtype=bool), np.full(len(lat), 612),
+            ),
+        )
+        xy = np.array([[0, 0], [6, 0], [14, 0], [25, 0], [35, 0]], dtype=float)
+        marks = np.tile([0.07, 0.2, 0.2], (len(xy), 1))
+        features = (
+            ("waterway", shapely.LineString(((0, -10), (0, 10))), {"class": "stream"}),
+            (
+                "waterway", shapely.LineString(((25, -10), (25, 10))),
+                {"class": "stream", "covered": "yes"},
+            ),
+        )
+        fitted = SimpleNamespace(footprint=shapely.box(12, -2, 16, 2))
+        observed = shapely.box(33, -2, 37, 2)
+        with patch(
+            "outshine.vegetation.mangroves.tile_sites", return_value=iter([(xy, marks)]),
+        ):
+            points, _ = mangrove_sites(
+                atlas, source, features, 40, 81, (), fitted_water=(fitted,),
+                observed_water=(observed,),
+            )
+        np.testing.assert_array_equal(points, xy[[1, 3]])
+
+    def test_mangrove_detail_accounts_for_airborne_camera_height(self):
+        ground = {
+            "ground": (
+                np.array([[-10, -10, 0], [10, -10, 0], [10, 10, 0], [-10, 10, 0]]),
+                np.array([[0, 1, 2], [0, 2, 3]]),
+            ),
+        }
+        sites = (np.zeros((1, 2)), np.array([[0.0, 0.17, 1.0]]))
+        aerial = list(mangrove_batches(ground, sites, np.zeros(2), 50, eye_z=100))
+        standing = list(mangrove_batches(ground, sites, np.zeros(2), 50, eye_z=1.7))
+        self.assertEqual(len(aerial), 1)
+        self.assertIs(aerial[0][2], mangrove_crown(0))
+        self.assertIs(standing[0][2], mangrove_geometry(0, True)[0])
+        self.assertEqual(standing[1][0], "mangrove roots")
+        np.testing.assert_array_equal(aerial[0][3], standing[0][3])
 
     def test_roots_ground_on_the_solved_surface_and_skip_unsupported_feet(self):
         pose = np.array([[0, 0, 0.07, 0.63, 0.92]])

@@ -36,6 +36,7 @@ from outshine.vegetation.woodland import (
 )
 from outshine.vegetation.woodland_sites import DenseCanopy, mature_stand, woodland_sites
 from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh, stem_profile
+from outshine.world.regional import stand_sources
 from PIL import Image, ImageDraw
 
 
@@ -56,6 +57,22 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_stand_sources_retain_open_waterway_axes(self):
+        receipt = {"kind": "vector", "tile": (14, 999, 999), "url": "tile"}
+        axis = shapely.LineString(((0, -5), (0, 5)))
+        feature = ("waterway", axis, {"class": "stream"})
+
+        def metric_features(_, layers, data):
+            if "waterway" in layers:
+                yield data["waterway"]
+
+        source = SimpleNamespace(receipts=(receipt,), metric_features=metric_features)
+        transport = SimpleNamespace(receipts=(), nearby={"tile": {"waterway": feature}})
+        bounds = np.array([[-10, 10], [10, -10]])
+        with patch("outshine.world.regional.tile_rect", return_value=bounds):
+            inputs = stand_sources(source, transport, 30)
+        self.assertEqual(inputs.features, [feature])
+
     def test_fuji_adult_boles_span_the_plot_diameters_at_the_same_height(self):
         for recipe, limits_cm in ((obtusa, (14, 34)), (sieboldii, (18, 36))):
             for height in np.linspace(*recipe.CANOPY_RANGE_M, 3):

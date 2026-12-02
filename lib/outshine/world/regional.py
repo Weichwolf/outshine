@@ -748,7 +748,7 @@ def stand_sources(source, transport, reach, dry_pan=None):
         for row in (*source.receipts, *transport.receipts)
         if row["kind"] == "vector" and not row.get("missing")
     }
-    layers = (*COVER_LAYERS, "building", "water", "transportation")
+    layers = (*COVER_LAYERS, "building", "water", "waterway", "transportation")
     receipts, features = [], []
     for tile, receipt in sources.items():
         nw, se = tile_rect(source, tile)
@@ -774,6 +774,8 @@ def regional_stands(
     exclude=None,
     redwood=None,
     mangrove_atlas=None,
+    fitted_water=(),
+    observed_water=(),
     birch=None,
     dry_pan=None,
     eucalypt_atlas=None,
@@ -817,7 +819,11 @@ def regional_stands(
             retained.append((xy[keep], marks[keep]))
         woodland, riverside = retained
     mangroves = (
-        mangrove_sites(mangrove_atlas, source, features, reach, seed, receipts)
+        mangrove_sites(
+            mangrove_atlas, source, features, reach, seed, receipts,
+            fitted_water=fitted_water,
+            observed_water=observed_water,
+        )
         if mangrove_atlas is not None
         else None
     )

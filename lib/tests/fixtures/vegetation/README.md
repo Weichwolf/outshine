@@ -254,8 +254,9 @@ footprint. Where `raster_overview` is present, `size_px` and the SHA-256
 refer to the bounded RGB sample at that overview scale.
 `open_water_observation` links a georeferenced trace to the near reference
 digest. The registered report includes the area covered by fitted water and
-the distance to the nearest fitted water. The original photo positions
-remain useful as diagnostics with their published EXIF uncertainty.
+the distance to the nearest fitted water. Development captures also pass
+the trace to mangrove placement as an open-water reservation. The original
+photo positions remain useful as diagnostics with their published EXIF uncertainty.
 
 The Walls Road receipt also declares the corridor bearing and solved
 tread width. The script samples the median lightness across 71 parallel

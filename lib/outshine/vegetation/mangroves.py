@@ -27,6 +27,7 @@ from outshine.vegetation.plants.avicennia import alba, germinans, marina
 from outshine.vegetation.plants.rhizophora import apiculata, mangle, mucronata
 from outshine.vegetation.woodland_prior import atlas_cover_regions, coherent_cover
 from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.water.connected_water import is_open_waterway
 
 BAHAMIAN_ANTILLEAN_MANGROVES = 612
 MANGROVE_PROFILE = "Mangrove"
@@ -44,7 +45,9 @@ MANGROVE_HEIGHT = tuple(form.height for form in MANGROVE_FORMS)
 MANGROVE_SPACING_M = 1.95
 FORM_SPACING_M = np.array((MANGROVE_SPACING_M,) * MUCRONATA_START + mucronata.SPACING_M)
 MANGROVE_REACH_M = 480
-STILT_RECRUITS_PER_M2 = 0.36
+STILT_RECRUITS_PER_M2 = 0.90
+STILT_CLOSED_SPACING = 0.70
+OPEN_CHANNEL_STEM_MARGIN_M = 1.5
 BARK = (mangle.BARK, germinans.BARK)
 LEAVES = (mangle.FOLIAGE, germinans.FOLIAGE)
 
@@ -92,7 +95,7 @@ def mangrove_margin(atlas, source, xy):
     ]
 
 
-def mangrove_reservations(features, extent):
+def mangrove_reservations(features, extent, fitted_water=(), observed_water=()):
     blocked, shores = [], []
     for layer, geometry, tags in features:
         if layer == "water":
@@ -101,6 +104,8 @@ def mangrove_reservations(features, extent):
                 if not part.is_empty:
                     shores.append(part)
             blocked.append(shapely.make_valid(geometry).intersection(extent))
+        elif layer == "waterway" and is_open_waterway(tags) and extent.intersects(geometry):
+            blocked.append(geometry.buffer(OPEN_CHANNEL_STEM_MARGIN_M).intersection(extent))
         elif layer == "building":
             blocked.append(
                 shapely.make_valid(geometry).buffer(0.4).intersection(extent)
@@ -112,10 +117,17 @@ def mangrove_reservations(features, extent):
                 blocked.append(geometry.buffer(1.4).intersection(extent))
         elif layer == "landcover" and tags.get("subclass") == "pitch":
             blocked.append(shapely.make_valid(geometry).intersection(extent))
+    blocked.extend(
+        footprint.intersection(extent)
+        for footprint in (*observed_water, *(body.footprint for body in fitted_water))
+        if footprint.intersects(extent)
+    )
     return shapely.union_all(blocked), shapely.union_all(shores)
 
 
-def mangrove_sites(atlas, source, features, reach, seed, receipts):
+def mangrove_sites(
+    atlas, source, features, reach, seed, receipts, *, fitted_water=(), observed_water=(),
+):
     reach = min(reach, MANGROVE_REACH_M)
     halo = reach + MANGROVE_SPACING_M
     candidates = list(
@@ -149,7 +161,7 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     if not len(xy):
         return xy, marks
     extent = shapely.box(-halo - 16, -halo - 16, halo + 16, halo + 16)
-    blocked, sea = mangrove_reservations(features, extent)
+    blocked, sea = mangrove_reservations(features, extent, fitted_water, observed_water)
     points = shapely.points(xy)
     wet = (
         np.exp(-shapely.distance(points, sea) / 50)
@@ -162,15 +174,17 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     forms, indices = np.unique(form, return_inverse=True)
     extent_by_form = np.array([mangrove_reach(index) for index in forms])
     clearance = extent_by_form[indices] * scale + 0.12
-    keep = (marks[:, 2] < 0.40 + 0.60 * patch**1.25) & ~shapely.dwithin(
+    dense = shapely.contains_xy(thickets, *xy.T)
+    establishment = np.where(dense, 0.80 + 0.20 * patch, 0.40 + 0.60 * patch**1.25)
+    keep = (marks[:, 2] < establishment) & ~shapely.dwithin(
         blocked, points, clearance
     )
     xy, marks = xy[keep], marks[keep]
-    form, scale = form[keep], scale[keep]
+    form, scale, dense = form[keep], scale[keep], dense[keep]
     # Selection order in closed stands is independent of each species' share.
-    dense = shapely.contains_xy(thickets, *xy.T)
     rank = np.where(dense, np.mod(marks[:, 1] * 493, 1), marks[:, 0])
-    retained = spaced_sites(xy, rank, FORM_SPACING_M[form])
+    spacing = FORM_SPACING_M[form] * np.where(dense, STILT_CLOSED_SPACING, 1.0)
+    retained = spaced_sites(xy, rank, spacing)
     retained &= np.all(np.abs(xy) < reach, axis=1)
     placements = np.column_stack((form, np.mod(marks[:, 1] * 17, 1), scale))
     return xy[retained], placements[retained]
@@ -228,7 +242,7 @@ def mangrove_roots(form, placements, sample):
     return anchored_roots(MANGROVE_FORMS[form], placements, sample)
 
 
-def mangrove_batches(surfaces, sites, eye, radius, *, eye_route=None):
+def mangrove_batches(surfaces, sites, eye, radius, *, eye_route=None, eye_z=None):
     xy, marks = sites
     active = np.all(np.abs(xy) < radius, axis=1)
     xy, marks = xy[active], marks[active]
@@ -247,8 +261,15 @@ def mangrove_batches(surfaces, sites, eye, radius, *, eye_route=None):
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    for form in np.unique(marks[:, 0].astype(int)):
-        valid = (marks[:, 0] == form) & np.isfinite(height)
+    forms = marks[:, 0].astype(int)
+    root_distance = distance
+    if eye_z is not None:
+        top = height + np.asarray(MANGROVE_HEIGHT)[forms] * marks[:, 2]
+        vertical = np.maximum(0, np.maximum(height - eye_z, eye_z - top))
+        root_distance = np.hypot(distance, eye_z - height)
+        distance = np.hypot(distance, vertical)
+    for form in np.unique(forms):
+        valid = (forms == form) & np.isfinite(height)
         close = distance < 22
         middle = distance < 68
         for detailed, selected in (
@@ -261,6 +282,6 @@ def mangrove_batches(surfaces, sites, eye, radius, *, eye_route=None):
         far = valid & ~middle
         if far.any():
             yield MANGROVE_PROFILE, form, mangrove_crown(form), poses[far]
-        roots = mangrove_roots(form, poses[valid & (distance < 52)], sample)
+        roots = mangrove_roots(form, poses[valid & (root_distance < 52)], sample)
         if roots:
             yield "mangrove roots", None, roots, np.array([[0, 0, 0, 0, 1]])

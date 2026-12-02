@@ -235,6 +235,15 @@ the primary stilt-root feet and the secondary forks to solved sediment.
 These defaults estimate stand structure from mapped cover and native
 ranges. Plot observations refine the mixture where available.
 
+Use a higher establishment rate and closer stem spacing inside coherent
+stilt-rooted thickets. The denser cohort shares the same positions and
+species across camera scales. Root and crown clearance reserve fitted
+water, the visible footprint of pinned open-water observations and a
+narrow margin around mapped open channel axes. The observations supply
+horizontal plant exclusion. The water fit supplies the levels and
+surface geometry. Use three-dimensional observer distance when choosing
+local crown and root detail, including for overhead imagery.
+
 Blend dark organic sediment and leaf fragments into fitted natural
 ground under mapped mangroves. Use a signed metric distance to the
 mapped margin and world-anchored variation inside it. Preserve the
