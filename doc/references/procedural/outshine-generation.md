@@ -157,6 +157,15 @@ water with clearance for both roots and crowns. Share anchors across
 local meshes and regional crowns. Adjacent coherent tree cover can
 fill gaps in the mapped coastal woodland.
 
+Use WorldCover class 90 as evidence of herbaceous wetland where a local
+vegetation survey supplies no finer recipe. A mapped meadow can retain
+this evidence. Fitted water, roads, buildings and wooded cover reserve
+their own surfaces. Filter the mapped footprint before sampling seeded
+patches of short sward and taller graminoids. Use the same geographic
+field for plant density and unresolved reflectance. Fit roots and crown
+clearance to the solved ground and vary stature and dead foliage by
+season and region. Obtain water level and inundation history separately.
+
 Refine untyped mapped woodland with coherent grass and shrub openings.
 Require an open WorldCover cell and at least six grass or shrub cells in
 its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile

@@ -235,6 +235,7 @@ from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.forest_sorrel import ForestSorrel
 from outshine.vegetation.grass_cover import GRASS_REACH_M, blades
 from outshine.vegetation.hawaiian_cliffs import cliff_plants, cliff_shrubland
+from outshine.vegetation.herbaceous_wetland import HerbaceousWetland
 from outshine.vegetation.kinabalu import (
     KINABALU_ECOREGION,
     sheltered_sites,
@@ -980,6 +981,18 @@ class SceneView:
         self.marsh = (
             MediterraneanMarsh.from_scene(self.source, self.water_plan, self.marsh_month)
             if self.marsh_month is not None else None
+        )
+        self.herbaceous_wetland = (
+            HerbaceousWetland.from_scene(
+                self.open_cover, self.water_plan, sample,
+                surveyed=GLADES_MARSH | CYPRESS_FOREST | CYPRESS_SCRUB,
+            )
+            if self.open_cover is not None
+            and not self.open_cover.has_japanese_open_ground
+            and all(habitat is None for habitat in (
+                self.blanket_bog, self.peatland, self.vereda, self.marsh,
+            ))
+            else None
         )
         self.substrate_blends = {}
         self.gravel_blends = {}
@@ -2014,7 +2027,9 @@ class SceneView:
             regional = MediterraneanMarsh.from_scene(
                 self.source, self.water_plan, self.marsh_month, features=features
             )
-            return marsh_landscape(self.marsh, regional, self.canopy_seed)
+            cover = marsh_landscape(self.marsh, regional, self.canopy_seed)
+        if cover is None and self.herbaceous_wetland is not None:
+            cover = self.herbaceous_wetland.landscape(self.canopy_seed)
         return cover
 
     @cached_property
@@ -2324,6 +2339,10 @@ class SceneView:
             )
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
             yield from wetland_graminoids(self.open_cover, self.local, self.eye, seed)
+        if self.herbaceous_wetland is not None:
+            yield from self.herbaceous_wetland.batches(
+                self.local, self.eye, seed, snow_depth_m=snow_depth,
+            )
         if self.cypress_forest:
             yield from fallen_branches(
                 self.open_cover,
@@ -2614,6 +2633,8 @@ class SceneView:
             exclusion |= shapely.intersects_xy(self.marsh.footprint, *xy.T)
         if self.glades_marsh:
             exclusion |= self.glades_marsh_mask(xy)
+        if self.herbaceous_wetland is not None:
+            exclusion |= self.herbaceous_wetland.confidence(xy) > 0.40
         if self.mangrove_atlas is not None:
             exclusion |= self.mangrove_evidence(xy)
         if self.summit_atlas is not None:
