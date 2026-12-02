@@ -620,6 +620,12 @@ substrate. Keep compacted grain on the tread and blend to loose ground with
 the fitted shoulder weights. Retain mapped paving and observed imported
 finishes as their own surfaces.
 
+Where evidence supports a larger clay exposure, extend the colour field
+through the regional mapped rock, including its colonized surface variants.
+Blend clay and inferred plant fractions from WorldCover cells. Keep the
+fine local colour samples on the same geographic grid and taper the regional
+field at the evidence boundary. Limit incision to the detailed terrain bounds.
+
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
 stones and other features that affect silhouette, contact or cast shadows

@@ -9,6 +9,8 @@
   "clay_badlands": [
     {
       "bounds_wgs84": [-75.1727, 3.2309, -75.16965, 3.23355],
+      "regional_surface_bounds_wgs84": [-75.175, 3.2257, -75.1668, 3.2352],
+      "regional_surface_reference": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_18NVJ_20210513_0_L2A",
       "source": "https://www.cam.gov.co/media/filer_public/e4/1d/e41d5fd0-fb8b-4218-adbc-bf04bcc738f2/pma_drmi_la_tatacoa_final_31ene2025.pdf#page=34"
     }
   ],

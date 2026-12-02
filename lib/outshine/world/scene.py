@@ -696,6 +696,7 @@ class SceneView:
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.clay_badland = ClayBadland.from_scene(
             self.source, config.get("clay_badlands", ()), self.canopy_seed, LOCAL_RADIUS_M,
+            transport=self.transport, atlas=atlas,
         )
         self.local = assemble(
             self.source,
