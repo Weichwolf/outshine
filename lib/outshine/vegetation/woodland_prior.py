@@ -121,10 +121,9 @@ def mapped_woodland_openings(atlas, source, reach, features, *, protected=()):
     )
 
 
-def unmapped_woodland(woodland, features, protected=(), *, observed=None, boreal=None):
-    """Extend mapped stands and fill gaps supported by a forest inventory."""
-    observed = shapely.Polygon() if observed is None else observed
-    independent = observed if boreal is None else observed.union(boreal)
+def unmapped_woodland(woodland, features, protected=(), *, observed=None, boreal=None, coastal=None):
+    """Extend mapped stands and fill gaps supported by independent cover evidence."""
+    independent = shapely.union_all([observed, boreal, coastal])
     candidates = woodland if independent.is_empty else woodland.union(independent)
     if candidates.is_empty:
         return candidates

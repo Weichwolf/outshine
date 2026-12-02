@@ -2,10 +2,11 @@
 
 from types import MappingProxyType
 
+from outshine.vegetation.plants import _mangrove
 from outshine.vegetation.plants.alsophila import manniana
 from outshine.vegetation.plants.ambrosia import deltoidea
 from outshine.vegetation.plants.atriplex import canescens, lindleyi, vesicaria
-from outshine.vegetation.plants.avicennia import germinans
+from outshine.vegetation.plants.avicennia import alba, germinans, marina
 from outshine.vegetation.plants.betula import pubescens
 from outshine.vegetation.plants.blechnum import loxense, novae_zelandiae
 from outshine.vegetation.plants.bouteloua import breviseta
@@ -46,7 +47,7 @@ from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.purshia import tridentata
 from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
 from outshine.vegetation.plants.retama import _materials as retama_materials
-from outshine.vegetation.plants.rhizophora import mangle
+from outshine.vegetation.plants.rhizophora import apiculata, mangle
 from outshine.vegetation.plants.rhus import aromatica
 from outshine.vegetation.plants.scaevola import taccada
 from outshine.vegetation.plants.sequoia import sempervirens
@@ -65,12 +66,15 @@ from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schid
 def _collect_materials():
     records = {}
     for recipe in (
+        _mangrove,
         manniana,
         deltoidea,
         canescens,
         lindleyi,
         vesicaria,
+        alba,
         germinans,
+        marina,
         pubescens,
         loxense,
         novae_zelandiae,
@@ -119,6 +123,7 @@ def _collect_materials():
         rotundifolia,
         suber,
         retama_materials,
+        apiculata,
         mangle,
         aromatica,
         taccada,

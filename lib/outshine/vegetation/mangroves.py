@@ -1,4 +1,6 @@
-"""Atlantic mangrove stands rooted in mapped coastal habitat and solved ground."""
+"""Mangrove stands rooted in mapped coastal habitat and solved ground."""
+
+from functools import cache
 
 import numpy as np
 import shapely
@@ -11,6 +13,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants._mangrove import GENERIC_FORMS, root_guides
 from outshine.vegetation.plants._mangrove import (
     mangrove_crown as regional_crown,
 )
@@ -20,17 +23,21 @@ from outshine.vegetation.plants._mangrove import (
 from outshine.vegetation.plants._mangrove import (
     mangrove_roots as anchored_roots,
 )
-from outshine.vegetation.plants.avicennia import germinans
-from outshine.vegetation.plants.rhizophora import mangle
+from outshine.vegetation.plants.avicennia import alba, germinans, marina
+from outshine.vegetation.plants.rhizophora import apiculata, mangle
+from outshine.vegetation.woodland_prior import atlas_cover_regions
 from outshine.vegetation.woodland_sites import spaced_sites
 
 BAHAMIAN_ANTILLEAN_MANGROVES = 612
-MANGROVE_PROFILE = "Atlantic mangrove"
+MANGROVE_PROFILE = "Mangrove"
 MANGROVE_MARGIN = "mangrove margin"
 MANGROVE_SEDIMENT = "mangrove sediment"
 MANGROVE_COVER = 95
 MANGROVE_GROUND = (*SOIL_MATERIALS, "wetland", "scrub", "sand")
-MANGROVE_FORMS = mangle.FORMS + germinans.FORMS
+MANGROVE_RECIPES = (mangle, germinans, apiculata, alba, marina)
+MANGROVE_FORMS = tuple(
+    form for recipe in MANGROVE_RECIPES for form in recipe.FORMS
+) + GENERIC_FORMS
 MANGROVE_HEIGHT = tuple(form.height for form in MANGROVE_FORMS)
 MANGROVE_SPACING_M = 1.95
 MANGROVE_REACH_M = 480
@@ -38,10 +45,20 @@ BARK = (mangle.BARK, germinans.BARK)
 LEAVES = (mangle.FOLIAGE, germinans.FOLIAGE)
 
 
-def mangrove_mask(atlas, source, xy):
+def mangrove_coordinates(source, xy):
     lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
-    cover, ecoregion = atlas.land_cells(lat, lon)
-    return (cover == MANGROVE_COVER) & (ecoregion == BAHAMIAN_ANTILLEAN_MANGROVES)
+    return lat, (lon + 180) % 360 - 180
+
+
+def mangrove_footprint(atlas, source):
+    def mangrove_cells(latitude, longitude):
+        return atlas.land_cells(latitude, longitude)[0] == MANGROVE_COVER
+
+    return atlas_cover_regions(atlas, source, MANGROVE_REACH_M, "worldcover", mangrove_cells)
+
+
+def mangrove_mask(atlas, source, xy):
+    return atlas.land_cells(*mangrove_coordinates(source, xy))[0] == MANGROVE_COVER
 
 
 def mangrove_margin(atlas, source, xy):
@@ -98,8 +115,11 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     xy, marks = (np.concatenate(rows) for rows in zip(*candidates, strict=True))
     relevant = np.all(np.abs(xy) < halo, axis=1)
     xy, marks = xy[relevant], marks[relevant]
-    relevant = mangrove_mask(atlas, source, xy)
+    cover, regions = atlas.land_cells(*mangrove_coordinates(source, xy))
+    relevant = cover == MANGROVE_COVER
     xy, marks = xy[relevant], marks[relevant]
+    if not len(xy):
+        return xy, marks
     extent = shapely.box(-halo - 16, -halo - 16, halo + 16, halo + 16)
     blocked, sea = mangrove_reservations(features, extent)
     points = shapely.points(xy)
@@ -108,17 +128,12 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
         if not sea.is_empty
         else np.zeros(len(xy))
     )
-    red = marks[:, 0] < 0.16 + 0.83 * wet
     patch = patch_density(source, xy, seed ^ 0xFBD9, scale=10)
     scale = (0.68 + 0.37 * marks[:, 2]) * (0.85 + 0.24 * patch)
-    form = np.where(red, 0, 2) + (marks[:, 1] > 0.53)
-    radius = np.array(
-        [
-            max(mangrove_geometry(i, detail)[1] for detail in (True, False))
-            for i in range(4)
-        ]
-    )
-    clearance = radius[form] * scale + 0.12
+    form = mangrove_forms(atlas, source, xy, marks, regions[relevant], wet)
+    forms, indices = np.unique(form, return_inverse=True)
+    extent_by_form = np.array([mangrove_reach(index) for index in forms])
+    clearance = extent_by_form[indices] * scale + 0.12
     keep = (marks[:, 2] < 0.40 + 0.60 * patch**1.25) & ~shapely.dwithin(
         blocked, points, clearance
     )
@@ -128,6 +143,39 @@ def mangrove_sites(atlas, source, features, reach, seed, receipts):
     retained &= np.all(np.abs(xy) < reach, axis=1)
     placements = np.column_stack((form, np.mod(marks[:, 1] * 17, 1), scale))
     return xy[retained], placements[retained]
+
+
+def mangrove_forms(atlas, source, xy, marks, ecoregions, wet):
+    atlantic = ecoregions == BAHAMIAN_ANTILLEAN_MANGROVES
+    red_share = 0.16 + 0.83 * wet
+    forms = np.where(marks[:, 0] < red_share, 0, 2) + (marks[:, 1] > 0.53)
+    other = ~atlantic
+    if other.any():
+        lat, lon = mangrove_coordinates(source, xy[other])
+        # The Sunda Shelf recipe combines stilt-rooted trees with two Avicennia.
+        # The available native range records select the recipe at each site.
+        shares = np.column_stack(
+            (red_share[other], 1 - red_share[other], 0.55 - 0.16 * wet[other],
+             0.27 + 0.09 * wet[other], 0.18 + 0.07 * wet[other])
+        )
+        for index, recipe in enumerate(MANGROVE_RECIPES):
+            shares[:, index] *= atlas.native_mask(lat, lon, recipe.TAXON_ID)
+        cumulative = np.cumsum(shares, axis=1)
+        rank = marks[other, 0] * cumulative[:, -1]
+        species = np.sum(cumulative <= rank[:, None], axis=1)
+        anonymous = len(MANGROVE_RECIPES) + (marks[other, 0] >= 0.5)
+        species = np.where(cumulative[:, -1] > 0, species, anonymous)
+        forms[other] = 2 * species + (marks[other, 1] > 0.72)
+    return forms
+
+
+@cache
+def mangrove_reach(form):
+    recipe = MANGROVE_FORMS[form]
+    _, feet, radii = root_guides(recipe)
+    spread = np.linalg.norm(feet, axis=1)
+    root = (spread + radii).max() if recipe.prop_roots else 1.22 * spread.max() + 0.013
+    return max(root, *(mangrove_geometry(form, detail)[1] for detail in (True, False)))
 
 
 def mangrove_geometry(form, detailed):
@@ -161,7 +209,7 @@ def mangrove_batches(surfaces, sites, eye, radius, *, eye_route=None):
         if eye_route is not None
         else np.linalg.norm(xy - eye, axis=1)
     )
-    for form in range(4):
+    for form in np.unique(marks[:, 0].astype(int)):
         valid = (marks[:, 0] == form) & np.isfinite(height)
         close = distance < 22
         middle = distance < 68

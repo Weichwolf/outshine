@@ -389,6 +389,19 @@ Code, surface assets and training datasets follow separate decisions.
   [Sarawak Tourism Board, Bako](https://www.sarawaktourism.com/web/things-to-do/thing-view/nature/national-parks-wildlife-reserves/bako-national-park) ·
   [Budeng, Bako mangrove plots](https://researchonline.jcu.edu.au/39930/1/39930-budeng-2014-thesis.pdf#page=146)
 
+- **Indo-West Pacific mangrove forms**. The Telok Assam plot supports
+  *Rhizophora apiculata*, *Avicennia alba* and *Avicennia marina* in the
+  same stand. WCVP checks eligible native ranges. The species accounts
+  constrain leaf dimensions and distinguish stilt roots from
+  pneumatophores. WorldCover supplies the mapped mangrove footprint.
+  The age mix and tree positions are procedural. A tidal level or
+  inundation history requires separate evidence.
+  [Budeng, Telok Assam plot](https://researchonline.jcu.edu.au/39930/1/39930-budeng-2014-thesis.pdf#page=146) ·
+  [WCVP](https://doi.org/10.34885/egs6-cp24) ·
+  [NParks, Rhizophora apiculata](https://www.nparks.gov.sg/florafaunaweb/flora/3/2/3265) ·
+  [NParks, Avicennia alba](https://www.nparks.gov.sg/florafaunaweb/flora/3/2/3263) ·
+  [World Flora Online, Avicennia marina](https://www.worldfloraonline.org/taxon/wfo-0000303022)
+
 - **Floodplain grass and Caatinga rock contacts**. Pozer and Nogueira
   measured vegetation responses to seasonal flooding and grazing in the
   northern Pantanal. Their sampling supports seasonal cover checks
