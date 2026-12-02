@@ -8,13 +8,14 @@ import numpy as np
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation.waterline_plants import LEAF_DRAFT_M, LEAF_HEIGHT_M, tube
 
-from ._detail import detail_floats, detail_ribbons, detail_stipe
+from ._detail import detail_column_ribbons, detail_floats, detail_ribbons, detail_stipe
 
 TAXON_ID = "outshine:taxon:worms:232231"
 CANOPY = "giant kelp canopy"
 CANOPY_UNDERSIDE = "giant kelp canopy underside"
+BLADE = "giant kelp blade"
 CANOPY_BLADE_REACH_M = 0.80
-WATER_COLUMN_STATIONS = 7
+WATER_COLUMN_STATIONS = 13
 BLADE_BATCH_SIZE = 4096
 FLOAT_RINGS = np.array(
     [(0, 1, 0), (0, 0, 1), (0, -1, 0), (0, 0, -1), (-1, 0, 0), (1, 0, 0)]
@@ -41,11 +42,22 @@ def _bake_canopy(noise, fine, grain, patches):
     return tint, roughness, height, 0.50 + 0.13 * patches
 
 
+def _bake_blade(noise, fine, grain, patches):
+    pigment = np.tanh(0.83 * noise(9.0) + 0.4 * patches)
+    tint = 0.96 + 0.18 * pigment + 0.023 * grain
+    height = 0.00031 * grain + 0.00009 * fine
+    return tint, 0.61 + 0.044 * pigment, height, 0.50 + 0.12 * patches
+
+
 MATERIALS = {
     "giant kelp holdfast": PlantMaterial((0.096, 0.061, 0.026), 0.82),
     "giant kelp stipe": PlantMaterial((0.197, 0.112, 0.036), 0.72),
     "giant kelp float": PlantMaterial((0.244, 0.158, 0.042), 0.54),
-    "giant kelp blade": PlantMaterial((0.224, 0.152, 0.041), 0.68, transmission=0.37),
+    BLADE: PlantMaterial(
+        (0.224, 0.152, 0.041), 0.61, transmission=0.37,
+        detail=BLADE, detail_scale=(0.81, 7.31, 0.0024),
+        bake_detail=_bake_blade, detail_seed=18331,
+    ),
     CANOPY: PlantMaterial(
         (0.125, 0.080, 0.027), 0.33,
         detail=CANOPY, detail_scale=(1.11, 9.43, 0.003),
@@ -108,14 +120,10 @@ class WaterColumn:
                 draw_floats(mesh, centres[keep], directions[keep], float_size)
             roots = centres.copy()
             roots[:, :2] += 0.028 * directions
-            vertices = blade_ribbons(
-                roots, directions, size, phase, WATER_COLUMN_STATIONS
-            )
-            for patch in detail_ribbons(vertices, roots, detail):
+            vertices = submerged_ribbons(roots, directions, size, phase)
+            for patch in detail_column_ribbons(vertices, detail):
                 if len(patch):
-                    mesh.add(
-                        "giant kelp blade", patch.reshape(-1, 3), blade_faces(patch)
-                    )
+                    mesh.add(BLADE, patch.reshape(-1, 3), blade_faces(patch))
 
 
 def draw_holdfast(mesh, xy, floor, rng, bottom):
@@ -161,9 +169,7 @@ def unit_stations(count):
     return np.linspace(0, 1, count)
 
 
-def draw_frond(
-    below, base, level, heading, rng, *, mature, blade_stations, water_column
-):
+def draw_frond(below, base, level, heading, rng, *, mature, water_column):
     depth = level - base[2]
     height = depth - 0.039 if mature else depth * rng.uniform(0.48, 0.92)
     direction = np.array([np.cos(heading), np.sin(heading)])
@@ -191,8 +197,8 @@ def draw_frond(
         draw_floats(below, float_centres, directions, size)
         roots = float_centres.copy()
         roots[:, :2] += 0.028 * directions
-        vertices = blade_ribbons(roots, directions, size, phase, blade_stations)
-        below.add("giant kelp blade", vertices.reshape(-1, 3), blade_faces(vertices))
+        vertices = submerged_ribbons(roots, directions, size, phase)
+        below.add(BLADE, vertices.reshape(-1, 3), blade_faces(vertices))
     else:
         water_column.stipes[len(centres)].append((centres, radius, t))
         water_column.leaves.append((float_centres, directions, size, phase))
@@ -242,6 +248,28 @@ def blade_ribbons(roots, directions, size, phase, stations=13):
         (-0.12 + 0.058 * np.sin(phase)) * curvature
         + envelope * (0.022 * u * np.cos(phase + 3.8 * t) + 0.012 * u**2 * undulation)
     )
+    return roots[:, None, None] + np.concatenate((xy, z[..., None]), axis=-1)
+
+
+def submerged_ribbons(roots, directions, size, phase):
+    t, u, _, _ = blade_profile(WATER_COLUMN_STATIONS)
+    phase = phase[:, None, None]
+    stretch = size[:, None, None]
+    envelope = np.maximum(0.008, np.sin(np.pi * (0.014 + 0.986 * t)) ** 0.92)
+    margin = np.sin(5.5 * np.pi * t + phase + 1.3 * u)
+    width = envelope * (0.057 + 0.015 * np.sin(phase)) * u * (1 + 0.10 * margin)
+    roll = (0.32 + 0.59 * t) * np.sin(phase + 4.1 * t)
+    spine = 0.097 * t**1.35 * np.sin(phase + 3.2 * t)
+    droop = -(0.075 + 0.049 * np.cos(phase)) * t - 0.056 * t**3
+    droop += 0.030 * np.sin(np.pi * t) * np.sin(phase + 5.0 * t)
+    lateral = stretch * (spine + width * np.cos(roll))
+    forward = stretch * ((0.52 + 0.09 * np.cos(phase)) * t) + np.zeros_like(u)
+    across = directions[:, ::-1] * [-1, 1]
+    xy = (
+        forward[..., None] * directions[:, None, None]
+        + lateral[..., None] * across[:, None, None]
+    )
+    z = stretch * (droop + width * np.sin(roll) + 0.012 * envelope * u**2 * margin)
     return roots[:, None, None] + np.concatenate((xy, z[..., None]), axis=-1)
 
 

@@ -7,7 +7,6 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.macrocystis.pyrifera import (
     CANOPY_BLADE_REACH_M,
-    WATER_COLUMN_STATIONS,
     KelpMeshes,
     WaterColumn,
     draw_canopy,
@@ -110,7 +109,6 @@ def kelp_meshes(
                 azimuth,
                 rng,
                 mature=index < mature,
-                blade_stations=13 if boundary is None else WATER_COLUMN_STATIONS,
                 water_column=water_column,
             )
             if index >= mature:

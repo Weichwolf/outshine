@@ -569,6 +569,14 @@
           "archive_member": "Images/IMG_6410.JPG",
           "use": "Inspect the floating band and gaps beside the rocky coast. The nearby flight track constrains the approximate viewpoint.",
           "sha256": "54905e9d9fd80f5bb3ffda41e1ace46f35a991239208cf1e00f71b3cc4ed7377"
+        },
+        {
+          "date": "2019-01-25",
+          "url": "https://biographic.com/the-unsung-reef/",
+          "image_url": "https://dv8lw3oy85qzn.cloudfront.net/wp-content/uploads/2026/07/24224851/15-19-17_Tasmania-06.jpg",
+          "sha256": "8c81421c21878502e65582499693069d74796b8874c2400217cf7d37433fdc5e",
+          "author": "Justin Gilligan",
+          "use": "Actaeon Islands underwater photograph for blade curl, corrugated surfaces and float contacts. Date is publication."
         }
       ],
       "habitat_references": [
@@ -579,11 +587,13 @@
       ],
       "checks": [
         "Compare the surface band with Actaeon Island aerial canopy feature 99 and the survey photo",
+        "Compare submerged blade curvature, relief and float attachment with Gilligan's photograph",
         "Check that the fitted reef bed supports the same holdfasts and continuous fronds across the paired above- and below-water poses and a short underwater step",
         "Use a mapped sand patch beyond the reef and the observed canopy as the bare-bottom control"
       ],
       "evidence_gaps": [
-        "The 2019 aerial inventory maps canopy extent; the separate 2024 dive survey reports stipe counts on a deeper reef. Holdfast positions, tide, underwater appearance and attenuation at the camera stations are inferred."
+        "The 2019 aerial inventory maps canopy extent. The separate 2024 dive survey reports stipe counts on a deeper reef. Holdfast positions, tide and attenuation at the rendered stations are inferred.",
+        "Gilligan's photograph is captioned to the Actaeon Islands. Capture time, camera pose, illumination and attenuation are unresolved."
       ]
     },
     {
