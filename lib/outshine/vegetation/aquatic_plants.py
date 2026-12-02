@@ -22,6 +22,7 @@ VARIANTS = 6
 LAST_VISIBLE_TRANSMISSION = 0.012
 SEAGRASS_DETAIL_M = 0.0016
 SEAGRASS_DETAIL_PIXELS = 0.55
+ROCK_ALGAE_DETAIL_PIXELS = 0.48
 
 
 @dataclass(frozen=True)
@@ -65,6 +66,11 @@ def underwater_reach(optics):
         if extinction > 0
         else REACH_M
     )
+
+
+def rock_algae_projected_detail(distance, water_distance, focal, scale, optics, error_m):
+    through = np.exp(-min(optics.extinction) * water_distance)
+    return scale * focal * error_m * through / np.maximum(distance, 0.05)
 
 
 @dataclass(frozen=True)
@@ -260,7 +266,8 @@ def planted_form(
     if form.name in DISTANT_SUBMERGED_FORMS and view_projection is not None:
         eye_z, focal = view_projection
         distance = np.linalg.norm(anchors - [*centre, eye_z], axis=1)
-        far = distance * SEAGRASS_DETAIL_PIXELS > size * focal * SEAGRASS_DETAIL_M
+        if not form.rock_attached:
+            far = distance * SEAGRASS_DETAIL_PIXELS > size * focal * SEAGRASS_DETAIL_M
     elif form.name == "stonewort" or form.name in DISTANT_SUBMERGED_FORMS:
         far = np.linalg.norm(xy - centre, axis=1) > 2.9 + 1.3 * size
     for variant, geometry in enumerate(form.variants):
@@ -269,6 +276,17 @@ def planted_form(
         top = v[:, 2].max()
         scale = np.minimum(size, (depth - SURFACE_GAP_M) / top)
         use = (variant_ids == variant) & (scale >= 0.42) & (clearance > scale * spread)
+        if form.rock_attached and view_projection is not None:
+            nearest = np.maximum(distance - scale * np.hypot(spread, top), 0.0)
+            # From above, the vertical depth of the highest blade bounds the
+            # submerged part of the ray. The air path does not attenuate it.
+            water_path = np.where(
+                eye_z <= bed + depth, nearest, np.maximum(depth - scale * top, 0.0)
+            )
+            signal = rock_algae_projected_detail(
+                nearest, water_path, focal, scale, optics, ROCK_ALGAE[form.name].OVERVIEW_ERROR_M
+            )
+            far = signal < ROCK_ALGAE_DETAIL_PIXELS
         near = use & ~far
         if near.any():
             yield (
