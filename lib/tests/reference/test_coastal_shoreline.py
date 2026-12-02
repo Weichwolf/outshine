@@ -67,3 +67,23 @@ class CoastalShorelineTest(TestCase):
         self.assertTrue(sand.covers(shapely.box(-1, 4, 1, 6)))
         self.assertFalse(sand.intersects(shapely.Point(-19, 5)))
         self.assertFalse(sand.intersects(shapely.Point(9, 1)))
+
+    def test_observed_retreat_can_expose_an_unpaved_path(self):
+        trace = self.trace | {"expose_unpaved_paths": True, "join_m": 14}
+        beach_path = shapely.LineString([(20, -2), (27, -2)])
+        land_path = shapely.LineString([(20, 2), (27, 2)])
+        tags = {"class": "path", "subclass": "footway", "surface": "unpaved"}
+        source = self.source((("transportation", beach_path, tags),))
+        (body,), (change,) = refine_coastal_shorelines(source, (self.body,), (trace,))
+        self.assertTrue(change.dry.covers(beach_path))
+        self.assertLess(body.footprint.boundary.distance(shapely.Point(24, -4)), 0.01)
+        self.assertAlmostEqual(body.footprint.boundary.distance(shapely.Point(8, 0)), 0)
+
+        flooded = trace | {"coordinates_lon_lat": [(x, -y) for x, y in trace["coordinates_lon_lat"]]}
+        source = self.source((("transportation", land_path, tags),))
+        _, changes = refine_coastal_shorelines(source, (self.body,), (flooded,))
+        self.assertEqual(changes, ())
+
+        source = self.source((("transportation", beach_path, tags | {"surface": "asphalt"}),))
+        _, changes = refine_coastal_shorelines(source, (self.body,), (trace,))
+        self.assertEqual(changes, ())

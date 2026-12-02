@@ -109,7 +109,9 @@ Forest Trail are initial development cases.
 Where a registered photograph resolves a natural waterline more closely
 than the mapped contour, fit the traced segment into the same coastal
 footprint before assembling the bank and bed. Join it to the mapped ends
-gradually and keep the fitted level and civil reservations. Carry the sand
+gradually. A coastal survey view may select a trace with a level in the
+survey datum. Keep civil reservations and allow an observed retreat to
+expose unpaved walking surfaces. Carry the sand
 classification across areas that meet the previous sand edge and derive
 wetness from the resulting contact. Preserve source registration and tide
 uncertainty with the trace.
