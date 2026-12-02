@@ -37,6 +37,7 @@ from outshine.terrain.ground_surface import (
     clip_route_areas,
     indexed_surface_elevations,
     partition_ground,
+    partition_triangles,
     route_footprints,
     terrain_triangles,
 )
@@ -294,9 +295,7 @@ def paint(image, feature, extent, value, *, preserve_holes=False):
                 draw.polygon([tuple(p) for p in ring], fill=value if i == 0 else 0)
 
 
-def class_fields(data, size, elevated, detail):
-    land, structures = Image.new("L", (size, size)), Image.new("F", (size, size))
-    mapped = []
+def mapped_cover_features(data):
     for layer in COVER_LAYERS:
         if layer not in data:
             continue
@@ -304,12 +303,17 @@ def class_fields(data, size, elevated, detail):
         for feature in group["features"]:
             name = cover_material(layer, feature["properties"], feature.get("id"))
             if name is not None:
-                mapped.append((name, group["extent"], feature))
-    for name, extent, feature in sorted(
-        mapped, key=lambda item: COVER_PRIORITY[item[0]]
-    ):
-        value = REGIONAL_CODES["regional wood" if name == "wood" else name]
-        paint(land, feature, extent, value, preserve_holes=True)
+                yield name, group["extent"], feature
+
+
+def class_fields(data, size, elevated, detail, *, raster_cover=True):
+    land, structures = Image.new("L", (size, size)), Image.new("F", (size, size))
+    if raster_cover:
+        for name, extent, feature in sorted(
+            mapped_cover_features(data), key=lambda item: COVER_PRIORITY[item[0]]
+        ):
+            value = REGIONAL_CODES["regional wood" if name == "wood" else name]
+            paint(land, feature, extent, value, preserve_holes=True)
     if group := data.get("transportation"):
         for feature in group["features"]:
             if (
@@ -328,6 +332,44 @@ def class_fields(data, size, elevated, detail):
             if height > 0 and not suppressed(props):
                 paint(structures, feature, group["extent"], float(height))
     return np.asarray(land), np.asarray(structures)
+
+
+def regional_cover_footprints(
+    data, nw, se, domain, woodland_prior, woodland_openings,
+    *, infer_floodplain_wood,
+):
+    """Resolve mapped cover priority on the regional terrain's vector plane."""
+    by_cover = {}
+    for name, extent, feature in mapped_cover_features(data):
+        by_cover.setdefault(name, {}).setdefault(extent, []).append(feature)
+    footprints = {}
+
+    for name in sorted(by_cover, key=COVER_PRIORITY.__getitem__, reverse=True):
+        shapes = [
+            geometry
+            for extent, features in by_cover[name].items()
+            for geometry in metric_polygons(
+                {"extent": extent, "features": features}, nw, se, lambda _: 1,
+            )[0]
+        ]
+        footprint = clip_route_areas(shapely.make_valid(shapes), domain)
+        if not footprint.area:
+            continue
+        footprints["regional wood" if name == "wood" else name] = footprint
+        domain = domain.difference(footprint)
+
+    if woodland_prior is not None:
+        inferred = clip_route_areas([woodland_prior], domain)
+        if infer_floodplain_wood and (wetland := footprints.get("wetland")) is not None:
+            inferred = inferred.union(clip_route_areas([woodland_prior], wetland))
+            footprints["wetland"] = wetland.difference(inferred)
+        if inferred.area:
+            footprints["regional wood"] = shapely.union_all(
+                [footprints.get("regional wood"), inferred],
+            )
+    if woodland_openings is not None and (wood := footprints.get("regional wood")) is not None:
+        footprints["regional wood"] = wood.difference(woodland_openings)
+    return {REGIONAL_CODES[name]: area for name, area in footprints.items() if area.area}
 
 
 def _seam_stations(stations, extra):
@@ -389,7 +431,7 @@ def tile_surface(
     d = tile.distance(shapely.Point(0, 0))
     size = int(np.clip((se[0] - nw[0]) * focal / (max(d, 500) * 2), 72, 256))
     detail = d < 2.5 * focal
-    land, height = class_fields(data, size, elevated, detail)
+    land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
     x = np.linspace(nw[0], se[0], size + 1)
     y = np.linspace(nw[1], se[1], size + 1)
     # Insert the four near-patch edges so the two source domains meet exactly.
@@ -405,13 +447,13 @@ def tile_surface(
     iy = np.clip(np.searchsorted(-y, -yc) - 1, 0, size - 1)
     land = land[np.ix_(iy, ix)]
     height = height[np.ix_(iy, ix)]
-    if woodland_prior is not None and woodland_prior.intersects(tile):
+    if not detail and woodland_prior is not None and woodland_prior.intersects(tile):
         available = land == REGIONAL_CODES["regional soil"]
         if floodplain_forest is not None:
             available |= land == REGIONAL_CODES["wetland"]
         selected = shapely.contains_xy(woodland_prior, xc[None, :], yc[:, None])
         land[available & selected] = REGIONAL_CODES["regional wood"]
-    if woodland_openings is not None and woodland_openings.intersects(tile):
+    if not detail and woodland_openings is not None and woodland_openings.intersects(tile):
         opening = shapely.contains_xy(woodland_openings, xc[None, :], yc[:, None])
         land[opening & (land == REGIONAL_CODES["regional wood"])] = REGIONAL_CODES["regional soil"]
     gx, gy = np.meshgrid(xx, yy)
@@ -490,6 +532,22 @@ def tile_surface(
         neighbor=near_bank,
         retaining_height=retaining_height,
     )
+    bank_cover = {}
+    if detail:
+        domain = tile.difference(local)
+        decks = outside & (land == REGIONAL_CODES["regional deck"])
+        if decks.any():
+            domain = domain.difference(shapely.union_all(shapely.polygons(ground[faces[decks], :2])))
+        cover = regional_cover_footprints(
+            data, nw, se, domain, woodland_prior, woodland_openings,
+            infer_floodplain_wood=floodplain_forest is not None,
+        )
+        # A land-cover edge can subdivide the bank but must interpolate the
+        # fitted heights, including the nonlinear pullback to the shoreline.
+        if shore.contacts:
+            bank_cover = cover
+        else:
+            footprints.update(cover)
     if detail or tile_water:
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
@@ -513,9 +571,14 @@ def tile_surface(
                 shore_walls(shore_parts, "regional soil", source, shore, edges)
             elif shore.contacts and name in REGIONAL_GROUND:
                 used, inverse = np.unique(triangles, return_inverse=True)
-                products.append(
-                    (name, shore.deform(source, vertices[used]), inverse.reshape(-1, 3))
-                )
+                fitted = shore.deform(source, vertices[used])
+                triangles = inverse.reshape(-1, 3)
+                if bank_cover:
+                    products.extend(partition_triangles(
+                        fitted, triangles, np.zeros(len(triangles), dtype=int), names, bank_cover,
+                    ))
+                else:
+                    products.append((name, fitted, triangles))
             else:
                 products.append((name, vertices, triangles))
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
