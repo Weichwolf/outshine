@@ -50,7 +50,7 @@ from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.purshia import tridentata
 from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
 from outshine.vegetation.plants.retama import _materials as retama_materials
-from outshine.vegetation.plants.rhizophora import apiculata, mangle
+from outshine.vegetation.plants.rhizophora import apiculata, mangle, mucronata
 from outshine.vegetation.plants.rhus import aromatica
 from outshine.vegetation.plants.scaevola import taccada
 from outshine.vegetation.plants.sequoia import sempervirens
@@ -131,6 +131,7 @@ def _collect_materials():
         retama_materials,
         apiculata,
         mangle,
+        mucronata,
         aromatica,
         taccada,
         sempervirens,

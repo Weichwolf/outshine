@@ -17,6 +17,13 @@ from outshine.vegetation.woodland_shrubs import shrub_mesh
 
 
 @dataclass(frozen=True)
+class StiltRoots:
+    count: int
+    base_radius_m: tuple[float, float]
+    stem_fraction: tuple[float, float]
+
+
+@dataclass(frozen=True)
 class MangroveForm:
     height: float
     radius: float
@@ -29,6 +36,9 @@ class MangroveForm:
     leaf_size: tuple[float, float, float] | None = None
     root_reach_m: float | None = None
     peg_height_m: tuple[float, float] = (0.09, 0.185)
+    stilt_roots: StiltRoots | None = None
+    leaf_first: float = 0.10
+    leaf_arrangement: str = "opposite"
 
 
 BARK = "mangrove stem bark"
@@ -70,7 +80,8 @@ def mangrove_plan(form, detailed):
         bend=0.44,
         upward_bias=0.20,
         leaf_internode=0.091 if detailed else 0.124,
-        arrangement="opposite",
+        leaf_first=form.leaf_first,
+        arrangement=form.leaf_arrangement,
         length_shape="rounded",
     )
     shoots = AxisLevel(
@@ -87,8 +98,9 @@ def mangrove_plan(form, detailed):
         bend=0.18,
         length_shape="rounded",
         leaf_internode=0.037 if detailed else 0.063,
+        leaf_first=form.leaf_first,
         leaf_sky_alignment=0.26,
-        arrangement="opposite",
+        arrangement=form.leaf_arrangement,
     )
     length, width, petiole = form.leaf_size or (
         0.135 if red else 0.105, 0.056 if red else 0.043, 0.012
@@ -155,17 +167,23 @@ def root_mesh(start, end, radii, exponent, sides):
 def root_guides(form):
     rng = np.random.default_rng(96431 + 371 * form.seed_index)
     stem = mangrove_plan(form, True).levels[0]
-    headings = np.linspace(0, 2 * np.pi, 9, endpoint=False) + rng.uniform(
-        -0.24, 0.24, 9
+    stilts = form.stilt_roots
+    count = 9 if stilts is None else stilts.count
+    stagger = 0.24 if stilts is None else 2.6 / count
+    headings = np.linspace(0, 2 * np.pi, count, endpoint=False) + rng.uniform(
+        -stagger, stagger, count
     )
     root_scale = (
         1 + 0.18 * form.seed_index if form.root_reach_m is None else form.root_reach_m / 1.35
     )
-    radii = rng.uniform(0.56, 1.35, 9) * root_scale
+    radii = rng.uniform(0.56 if stilts is None else 0.34, 1.35, count) * root_scale
     directions = np.column_stack((np.cos(headings), np.sin(headings)))
-    start = arc_frame(stem.length, stem.bend, 0, rng.uniform(0.12, 0.43, 9))[0]
+    stem_fraction = (0.12, 0.43) if stilts is None else stilts.stem_fraction
+    heights = rng.uniform(*stem_fraction, count)
+    start = arc_frame(stem.length, stem.bend, 0, heights)[0]
     start = start[:, (0, 2, 1)] * (1, -1, 1)
-    return start, directions * radii[:, None], rng.uniform(0.034, 0.064, 9)
+    thickness = (0.034, 0.064) if stilts is None else stilts.base_radius_m
+    return start, directions * radii[:, None], rng.uniform(*thickness, count)
 
 
 def mangrove_roots(form, placements, sample):
@@ -173,6 +191,12 @@ def mangrove_roots(form, placements, sample):
     if not form.prop_roots:
         # Black mangroves produce short aerating pegs from shallow cable roots.
         feet = np.concatenate((feet * 0.67, feet * 0.95, feet * 1.22))
+    parents = np.arange(0, len(guide) if form.stilt_roots else 0, 3)
+    neighbours = (parents + np.where(parents % 2 == 0, 2, -2)) % len(guide)
+    fork_feet = 0.43 * feet[parents] + 0.57 * feet[neighbours]
+    # A fork stays inside the primary contacts' extent and joins their reservation.
+    primary_count = len(feet)
+    feet = np.concatenate((feet, fork_feet))
     meshes = MeshBuffers()
     for x, y, z, yaw, scale in placements:
         rotation = np.array(((np.cos(yaw), np.sin(yaw)), (-np.sin(yaw), np.cos(yaw))))
@@ -181,16 +205,30 @@ def mangrove_roots(form, placements, sample):
         starts = np.column_stack(
             (guide[:, :2] @ rotation * scale + [x, y], z + guide[:, 2] * scale)
         )
-        for index in np.flatnonzero(np.isfinite(height)):
+        grounded = np.isfinite(height[:primary_count])
+        if form.prop_roots:
+            grounded &= height[:primary_count] < starts[:, 2] - 0.11
+        for index in np.flatnonzero(grounded):
             foot = np.r_[tips[index], height[index] - 0.045]
-            if not form.prop_roots:
-                peg_height = np.interp(index % 5, (0, 4), form.peg_height_m)
-                peg = foot + [0.0, 0.0, peg_height]
-                mesh = root_mesh(foot, peg, (0.013 * scale, 0.004 * scale), 1, 4)
-            elif height[index] < starts[index, 2] - 0.11:
+            if form.prop_roots:
                 radius = radii[index] * scale
                 mesh = root_mesh(starts[index], foot, (radius, radius * 0.49), 1.70, 6)
             else:
-                continue
+                peg_height = np.interp(index % 5, (0, 4), form.peg_height_m)
+                peg = foot + [0.0, 0.0, peg_height]
+                mesh = root_mesh(foot, peg, (0.013 * scale, 0.004 * scale), 1, 4)
             meshes.add(form.bark, *mesh)
+        for index in np.flatnonzero(grounded[parents] & np.isfinite(height[primary_count:])):
+            parent = parents[index]
+            start = starts[parent]
+            end = np.r_[tips[parent], height[parent] - 0.045]
+            # Junction at a parent ring so the taper cuts into the parent tube.
+            fraction = (2 + index % 2) / 5
+            junction = start + (end - start) * [fraction, fraction, fraction**1.70]
+            tip = primary_count + index
+            if height[tip] < junction[2] - 0.11:
+                foot = np.r_[tips[tip], height[tip] - 0.045]
+                radius = radii[parent] * scale
+                mesh = root_mesh(junction, foot, (0.58 * radius, 0.23 * radius), 1.35, 6)
+                meshes.add(form.bark, *mesh)
     return meshes

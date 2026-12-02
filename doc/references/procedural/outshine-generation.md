@@ -228,6 +228,13 @@ water with clearance for both roots and crowns. Share anchors across
 local meshes and regional crowns. Adjacent coherent tree cover can
 fill gaps in the mapped coastal woodland.
 
+In coherent mapped mangrove stands with native loop-root mangroves and
+no native `Rhizophora apiculata`, add a denser recruitment cohort. Use
+independent species and spacing ranks inside that footprint. Fit both
+the primary stilt-root feet and the secondary forks to solved sediment.
+These defaults estimate stand structure from mapped cover and native
+ranges. Plot observations refine the mixture where available.
+
 Use WorldCover class 90 as evidence of herbaceous wetland where a local
 vegetation survey supplies no finer recipe. A mapped meadow can retain
 this evidence. Fitted water, roads, buildings and wooded cover reserve
