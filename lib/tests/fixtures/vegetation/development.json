@@ -5137,7 +5137,8 @@
       "capture": "development/pantanal.json",
       "views": [
         "Pantanal-PoconeFloodplain",
-        "Pantanal-TranspantaneiraVerge"
+        "Pantanal-TranspantaneiraVerge",
+        "Pantanal-PoconeAerial"
       ],
       "reference_photos": [
         {
@@ -5156,12 +5157,33 @@
       ],
       "habitat_references": [
         "https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en",
-        "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1"
+        "https://doi.org/10.5194/bg-8-3407-2011",
+        "https://glad.geog.umd.edu/dataset/gedi"
+      ],
+      "aerial_references": [
+        {
+          "view": "Pantanal-PoconeAerial",
+          "date": "2016-06-13",
+          "author": "USGS Landsat 8 Collection 2 Level-2 Surface Reflectance",
+          "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1",
+          "image_path": "development/pantanal-20160613-landsat-rgb.png",
+          "license": "Public domain",
+          "sha256": "8086d8a9b62cb8f426c84461d1502dd61c4ebb500c5bf660436094051eccca29",
+          "source_resolution_m": 30,
+          "crs": 32621,
+          "ground_plane_m": 113.5,
+          "span_m": [1920, 1080],
+          "raster_window": [5637, 5746, 64, 36],
+          "bounds": [534195, -1815645, 536115, -1814565],
+          "size_px": [64, 36],
+          "use": "Compare the spatial pattern of open cover and woodland on a matched near-flat ground plane. RGB uses bands 4, 3 and 2 of the surface reflectance product."
+        }
       ],
       "checks": [
         "Retain the low wetland skyline and compare fragmented emergent vegetation at the open water margin.",
         "Compare the transition between the fitted unpaved road and low floodplain cover from the verge camera.",
-        "Check the photographed flooded opening separately from the landscape vegetation composition."
+        "Check the photographed flooded opening separately from the landscape vegetation composition.",
+        "Compare the 1,920 by 1,080 m north-up aerial extent with the dated Landsat window and GLAD canopy heights."
       ],
       "evidence_gaps": [
         "The floodplain camera uses the photographer's geotag with inferred heading and pitch. The road camera samples a fitted route 31 m east of the geotag.",
@@ -5172,7 +5194,7 @@
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "The mapped herbaceous wetland has low sward and taller clumps in both floodplain views. Vegetation reaches the road shoulders while the fitted tread remains clear. The distant belt mapped as tree cover still reads as bare ground. The photographed water opening and its historical stage remain unresolved."
+        "finding": "Low herbaceous cover and a wooded belt are visible at eye height. The aerial comparison recovers the large woodland patches and reveals a rectangular substrate transition at the local terrain extent. The photographed water opening and its historical stage remain unresolved."
       }
     },
     {

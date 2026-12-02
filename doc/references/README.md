@@ -418,6 +418,17 @@ Code, surface assets and training datasets follow separate decisions.
   [SGB, Pedra Furada](https://rigeo.sgb.gov.br/bitstream/doc/23924/1/relatorio_serra_da_capivara_pi.pdf#page=39) ·
   [ICMBio, Serra da Capivara](https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/caatinga/lista-de-ucs/parna-da-serra-da-capivara/informacoes-sobre-visitacao-2013-parna-da-serra-da-capivara)
 
+- **Northern Pantanal woodland**. Schöngart et al. measured canopy height,
+  stem size and density along a flood gradient. The plots constrain the
+  range of plausible stand forms. The GLAD 2019 canopy-height map and
+  WorldCover support local checks of woodland extent and stature. GLAD
+  models canopy height on roughly 30 m cells. The June 2016 Landsat frame
+  provides a historical check of the vegetation mosaic. Species, stems
+  and flood stage at an individual camera require finer observations.
+  [Schöngart et al., 2011, CC BY 3.0](vegetation/botany/2011-schongart-northern-pantanal-wetland-forests.pdf) ·
+  [GLAD canopy height](https://glad.geog.umd.edu/dataset/gedi) ·
+  [Landsat 8 scene](https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1)
+
 - **Saisonale Überflutung der Marisma von Doñana**. Die Estación
   Biológica de Doñana dokumentiert den Überflutungsverlauf 2025 mit
   Satellitenbildern. Der offene Hidromet-Katalog verortet Pegelstationen

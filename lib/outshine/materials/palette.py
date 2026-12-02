@@ -110,6 +110,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BLENDS,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, BOREAL_MOSS_FLOOR, MOSS_MAT
+from outshine.vegetation.floodplain_forest import BARK as FLOODPLAIN_BARK
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
@@ -158,6 +159,7 @@ SURFACES = {
     "beech bark": ((0.158, 0.150, 0.131), 0.84),
     "borneo broadleaf bark": ((0.246, 0.233, 0.203), 0.81),
     GUINEAN_BARK: ((0.263, 0.203, 0.145), 0.89),
+    FLOODPLAIN_BARK: ((0.153, 0.130, 0.103), 0.89),
     "chestnut bark": ((0.078, 0.071, 0.063), 0.92),
     "dune shrub wood": ((0.163, 0.132, 0.094), 0.91),
     CYPRESS_LITTER: ((0.052, 0.046, 0.038), 0.88),

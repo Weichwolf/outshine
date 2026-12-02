@@ -1,6 +1,7 @@
 """Read pinned orthophoto windows and register perspective renders to their ground."""
 
 import io
+from pathlib import Path
 
 import numpy as np
 from outshine.sources.tiles import pinned_snapshot
@@ -17,6 +18,13 @@ REGISTRATION_SAMPLES = 4
 
 def reference_image(record, cache):
     """Return an image pinned as file bytes or as tightly packed RGB raster pixels."""
+    if "image_path" in record:
+        receipt = {"url": record["image_path"], "sha256": record["sha256"]}
+        data = pinned_snapshot(
+            receipt, cache, extract=lambda path: (Path(__file__).parent / path).read_bytes(),
+        )
+        with Image.open(io.BytesIO(data)) as image:
+            return image.convert("RGB")
     receipt = {"url": record["image_url"], "sha256": record["sha256"]}
     if "raster_window" not in record:
         with Image.open(io.BytesIO(pinned_snapshot(receipt, cache))) as image:

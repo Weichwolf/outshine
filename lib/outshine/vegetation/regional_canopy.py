@@ -8,6 +8,7 @@ from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import ground_heights
+from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.borneo_trees import (
     BORNEO_CROWN_WIDTHS,
@@ -137,7 +138,7 @@ def broadleaf_crown(species, form):
         rows, clusters, frames, areas, step, parent_levels=2, centres=centres
     )
     vertices = lean_tree(plan, vertices, oak=oak)
-    if species not in (BORNEO_TREE, GUINEAN_TREE, nitida.SPECIES):
+    if species not in (BORNEO_TREE, GUINEAN_TREE, nitida.SPECIES, floodplain.SPECIES):
         vertices[:, 2] *= min(1, CROWN_HEIGHT_M / vertices[:, 2].max())
     return vertices, faces
 
@@ -256,7 +257,7 @@ def crown_template(species, form):
             sectors=getattr(coastal, "CROWN_SPRAY_SECTORS", 6),
         )
         return crown, (rooted, stem["faces"])
-    if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES):
+    if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
         plan = stand_plan(species, form)
         axis = plan.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plan.radii(()), 4, 4)
@@ -295,6 +296,7 @@ def rooted_crowns(
     redcedar=None,
     borneo=None,
     guinean=None,
+    floodplain_forest=None,
     coihue=None,
     polylepis=None,
     boreal=None,
@@ -329,6 +331,16 @@ def rooted_crowns(
     )
     guinean_cohorts = guinean_forms(marks[:, 0], canopy=True)
     canopy_height[guineans] = np.asarray(GUINEAN_WIDTHS_M)[guinean_cohorts[guineans]]
+    floodplain_stand = (
+        floodplain_forest.contains(xy) & (surveyed == "")
+        if floodplain_forest is not None and profile is None
+        else np.zeros(len(xy), dtype=bool)
+    )
+    floodplain_cohorts = floodplain.forms(marks[:, 0], canopy=True)
+    canopy_height[floodplain_stand] = np.asarray(floodplain.CROWN_WIDTHS_M)[
+        floodplain_cohorts[floodplain_stand]
+    ]
+    scale = np.where(floodplain_stand, floodplain.site_scale(scale, canopy=True), scale)
     coihues = (
         coihue(xy, marks[:, 1])
         if coihue is not None and profile is None
@@ -358,6 +370,9 @@ def rooted_crowns(
     elif profile == WOOD_PASTURE_PROFILE:
         canopy_height = np.asarray(OAK_HEIGHTS)[marks[:, 0].astype(int)]
         minimum, full = 9.0, 13.0
+    if floodplain_stand.any():
+        minimum = np.where(floodplain_stand, floodplain.MIN_PIXELS, minimum)
+        full = np.where(floodplain_stand, floodplain.FULL_PIXELS, full)
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
@@ -366,6 +381,7 @@ def rooted_crowns(
     cedars = cedars[keep]
     tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
+    floodplain_stand, floodplain_cohorts = floodplain_stand[keep], floodplain_cohorts[keep]
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     surveyed = surveyed[keep]
@@ -377,6 +393,7 @@ def rooted_crowns(
     cedars = cedars[keep]
     tropical, tropical_forms = tropical[keep], tropical_forms[keep]
     guineans, guinean_cohorts = guineans[keep], guinean_cohorts[keep]
+    floodplain_stand, floodplain_cohorts = floodplain_stand[keep], floodplain_cohorts[keep]
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     surveyed = surveyed[keep]
@@ -420,6 +437,10 @@ def rooted_crowns(
         yield (BORNEO_TREE, int(form)), placements[tropical & (tropical_forms == form)]
     for form in np.unique(guinean_cohorts[guineans]):
         yield (GUINEAN_TREE, int(form)), placements[guineans & (guinean_cohorts == form)]
+    for form in np.unique(floodplain_cohorts[floodplain_stand]):
+        yield (floodplain.SPECIES, int(form)), placements[
+            floodplain_stand & (floodplain_cohorts == form)
+        ]
     for form in np.unique(coihue_cohorts[coihues]):
         yield (nitida.SPECIES, int(form)), placements[coihues & (coihue_cohorts == form)]
     oak = marks[:, 0] < 0.5
@@ -433,7 +454,11 @@ def rooted_crowns(
         (reticulata.SPECIES, andean),
     ):
         for form in (0, 1):
-            retained = selected & ~(tropical | guineans | coihues | inventoried) & (forms == form)
+            retained = (
+                selected
+                & ~(tropical | guineans | coihues | inventoried | floodplain_stand)
+                & (forms == form)
+            )
             if species != reticulata.SPECIES:
                 retained &= ~andean
             if retained.any():
@@ -508,7 +533,11 @@ def crown_batches(sites):
             if species == "spruce"
             else "foliage"
         )
-        bark = f"{species} bark" if species in (BORNEO_TREE, GUINEAN_TREE) else "shrub wood"
+        bark = (
+            f"{species} bark"
+            if species in (BORNEO_TREE, GUINEAN_TREE, floodplain.SPECIES)
+            else "shrub wood"
+        )
         yield (
             f"Regional {species} {form}",
             {canopy: crown, bark: stem},

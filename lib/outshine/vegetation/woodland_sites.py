@@ -133,12 +133,23 @@ def stem_spacing(source, xy, domain, seed, polylepis):
     return spacing
 
 
-def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None):
+def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None, cluster_habitat=None):
     if domain is None or domain.is_empty:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = canopy_sites(
         source, domain, np.zeros(2), reach, seed, receipts=receipts, polylepis=polylepis
     )
+    if cluster_habitat is not None:
+        clustered, clustered_marks = cohort_sites(
+            source, domain.intersection(cluster_habitat), np.zeros(2), reach, seed ^ 0xF649,
+            canopy=True, receipts=receipts, density=0.016,
+        )
+        patch = patch_density(source, clustered, seed ^ 0xD783, scale=3.4)
+        selected = patch_density(source, clustered, seed ^ 0x7EF4, scale=0.19) < (
+            0.19 + 0.71 * patch**1.3
+        )
+        xy = np.concatenate((xy, clustered[selected]))
+        marks = np.concatenate((marks, clustered_marks[selected]))
     ranks = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
     keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis))
     return xy[keep], marks[keep]
