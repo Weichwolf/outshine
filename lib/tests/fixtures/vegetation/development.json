@@ -598,6 +598,46 @@
       ]
     },
     {
+      "id": "nz-kau-point-kelp",
+      "continent": "Oceania",
+      "stratum": "Shallow giant kelp and grazed patches on rocky reef in Wellington Harbour",
+      "latitude": -41.289075659,
+      "longitude": 174.834492188,
+      "partition": "development",
+      "capture": "development/kau-point-kelp.json",
+      "views": ["Kau-Point-Kelp-Above", "Kau-Point-Kelp-Below"],
+      "reference_photos": [
+        {
+          "date": "2022-04-02",
+          "url": "https://adventure360.co.nz/wp-content/uploads/2022/04/2022-04-03-Kau-Point-Transects-v6Apr.pdf",
+          "sha256": "13a89a0ac4b17084ad3eb20b8f144a156cdd831c43418a83205d9214063a2d61",
+          "use": "Pages 1–4, Nicole Miller for Project Baseline Wellington. Depths along the photographed 50 m rocky transect and the alternation of seaweed and grazed rock."
+        },
+        {
+          "date": "2022-04-24",
+          "url": "https://adventure360.co.nz/wp-content/uploads/2022/09/2022-06-19-Photomosaic-Baseline-April-June-v19Jun.pdf",
+          "sha256": "cf4844a7e649d8842d5a4131fadb30768f7554eef22041ba1661158f8bb382c2",
+          "use": "Pages 1–2, Nicole Miller for Project Baseline Wellington. GPS field line along the shallow kelp edge and underwater texture and cover beside the line."
+        }
+      ],
+      "habitat_references": [
+        "https://registry.opendata.aws/nz-coastal/",
+        "https://www.linz.govt.nz/products-services/data/3d-coastal-mapping/questions-and-answers",
+        "https://www.envirolink.govt.nz/assets/Envirolink/2231-TSDC183-Mean-High-Water-Spring-MHWS-Levels-for-the-Tasman-and-Golden-Bay-Coastline.pdf#page=11",
+        "https://doi.org/10.1111/jpy.70054",
+        "https://doi.org/10.1111/jpy.13190"
+      ],
+      "checks": [
+        "Compare the candidate shallow establishment depth with a 3 m minimum on the same bed, exposure and seed",
+        "Check holdfasts and floating fronds in matched above- and below-water views",
+        "Compare the grazed patches in the dated imagery with gaps in the habitat-based placement"
+      ],
+      "evidence_gaps": [
+        "The 2025–2026 bed survey has gaps within the April 2022 transect footprint. Camera pose, substrate edges, tide and water clarity are approximate.",
+        "Reported transect depths cover both seaweed and grazed rock. Local holdfast and stipe densities, contributions of other seaweed species, and the spatial effect of grazing are unresolved."
+      ]
+    },
+    {
       "id": "us-weedon-island-mangroves",
       "continent": "North America",
       "stratum": "Tidal mangrove scrub, pine flatwoods margin and coastal footpaths in Tampa Bay",
