@@ -6038,13 +6038,14 @@
         "Check the dry ground, rock margins and foothill cover at the path edge."
       ],
       "evidence_gaps": [
-        "Both stations use the photographs' EXIF coordinates, true bearings, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Camera pitch, eye height, lens distortion and cloud geometry are inferred.",
+        "Both stations retain the photographs' EXIF coordinates, UTC and 10 mm focal length. The PENTAX K-3 II sensor height gives an estimated 75.91-degree vertical field of view. Heading and pitch are fitted to the bare-earth skyline. Eye heights use the solved ground and a pedestrian offset. Lens distortion and individual ledges remain unresolved.",
+        "The nearby KAFF reports bound surface temperature, dew point and the presence of elevated cloud while the photographs constrain local diffuse light. The lifting-condensation estimate sets the preset cloud altitude. Cloud geometry at the park remains inferred.",
         "The pinned 1 m bare-earth survey constrains the fins inside the native window. The NAIP exposure mask interprets shaded faces from slope and nearby sunlit rock. Fine lithologic contacts and overhangs remain unresolved.",
         "The CHMv2 baseline uses 2019 imagery. The El Paso 2018 lidar returns refine the central foot where the 2023 NAIP imagery corroborates cover. The 2017 photos and the overhead data have different acquisition dates. Exact stems, species and low vegetation in weak-return areas remain unresolved."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show low woody groups across parts of the previously sparse central foot. Paths and the exposed faces remain clear. The photographs show fuller foreground cover and a brighter, diffuse sky. Fine ledges, photographed illumination and DryVerge framing remain open."
+        "finding": "Both renderers show diffuse light on the exposed red rock and a full view of the DryVerge ridge. Low woody groups occupy the central foot with clear paths. The photographs show fuller foreground cover, sharper ledges and a brighter sky with more variation. The remaining silhouette differences and exposure are open."
       }
     },
     {
