@@ -22,6 +22,8 @@ from lib.tests.fixtures.vegetation.aerial_metrics import (
 )
 from lib.tests.fixtures.vegetation.aerial_registration import (
     REGISTRATION_SAMPLES,
+    observed_open_water,
+    read_raster_window,
     resample_projection,
 )
 from lib.tests.fixtures.vegetation.build_atlas import development_keys
@@ -141,7 +143,11 @@ class VegetationCorpusTest(unittest.TestCase):
                         at_plane = 2 * height * math.tan(fov / 2)
                         if row.get("registration") == "solved_ground":
                             self.assertGreater(at_plane, row["span_m"][1])
-                            self.assertEqual(row["size_px"], row["raster_window"][2:])
+                            overview = row.get("raster_overview", 1)
+                            self.assertEqual(
+                                row["raster_window"][2:],
+                                [overview * size for size in row["size_px"]],
+                            )
                             x0, y0, x1, y1 = row["bounds"]
                             self.assertEqual(row["span_m"], [x1 - x0, y1 - y0])
                         else:
@@ -181,6 +187,66 @@ class VegetationCorpusTest(unittest.TestCase):
         east_m = np.arange(128) * 0.5
         wave = np.broadcast_to(np.sin(2 * np.pi * east_m / 6.4), (96, 128))
         self.assertEqual(wavelength_power(wave, (0.5, 0.5), (2, 4, 8, 16)).argmax(), 1)
+
+    def test_aerial_overview_preserves_the_pinned_native_window(self):
+        import rasterio
+        from rasterio.enums import Resampling
+        from rasterio.transform import from_origin
+
+        coarse = np.arange(3 * 6 * 8, dtype="u1").reshape(3, 6, 8)
+        pixels = coarse.repeat(2, axis=1).repeat(2, axis=2)
+        record = {
+            "view": "aerial overview",
+            "crs": 32737,
+            "raster_window": [2, 4, 12, 8],
+            "raster_overview": 2,
+            "size_px": [6, 4],
+            "bounds": [102, 188, 114, 196],
+        }
+        with TemporaryDirectory() as directory:
+            raster = Path(directory) / "reference.tif"
+            with rasterio.open(
+                raster, "w", driver="GTiff", width=16, height=12, count=3,
+                dtype="uint8", crs="EPSG:32737", transform=from_origin(100, 200, 1, 1),
+            ) as image:
+                image.write(pixels)
+                image.build_overviews([2], Resampling.average)
+            data = read_raster_window(raster, record)
+            expected = np.moveaxis(coarse[:, 2:6, 1:7], 0, -1)
+            self.assertEqual(data, expected.tobytes())
+            with self.assertRaisesRegex(ValueError, "pinned RGB raster window changed"):
+                read_raster_window(raster, record | {"raster_overview": 4})
+
+    def test_aerial_water_observation_reports_only_supported_overlap(self):
+        import shapely
+        from shapely.geometry import mapping
+
+        site = load_sites()["tz-jozani-mangrove-creek"]
+        original = next(row for row in site["aerial_references"] if "open_water_observation" in row)
+        source = SimpleNamespace(lon=39.4289, lat=-6.2807, metres=np.array([110653, 111132]))
+        fitted = SimpleNamespace(footprint=shapely.box(0, 0, 10, 10))
+        world = SimpleNamespace(source=source, water_plan=(fitted,))
+        self.assertGreater(
+            observed_open_water(world, original, original["open_water_observation"])["observed_m2"],
+            700,
+        )
+        with self.assertRaisesRegex(ValueError, "water observation does not match"):
+            observed_open_water(
+                world, original | {"sha256": "a" * 64}, original["open_water_observation"]
+            )
+        with TemporaryDirectory() as work:
+            local = shapely.box(5, 0, 15, 10)
+            geometry = shapely.transform(
+                local, lambda xy: xy / source.metres + [source.lon, source.lat]
+            )
+            observation = Path(work) / "water.geojson"
+            observation.write_text(json.dumps({
+                "properties": {"raster_window_sha256": original["sha256"], "acquisition_date": original["date"]},
+                "geometry": mapping(geometry),
+            }))
+            result = observed_open_water(world, original, observation)
+        self.assertAlmostEqual(result["fitted_fraction"], 0.5)
+        self.assertAlmostEqual(result["nearest_fitted_water_m"], 0)
 
     def test_aerial_registration_recovers_a_contact_on_sloping_ground(self):
         from outshine.rendering.glsl import projection

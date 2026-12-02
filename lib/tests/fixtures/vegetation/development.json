@@ -6199,7 +6199,10 @@
         "Jozani-MangroveCreek",
         "Jozani-RootMargin",
         "Jozani-MappedMangroveEdge",
-        "Jozani-PropRootStand"
+        "Jozani-PropRootStand",
+        "Jozani-CreekGpsAerial",
+        "Jozani-ObservedCreekAerialNear",
+        "Jozani-ObservedCreekAerialWide"
       ],
       "reference_photos": [
         {
@@ -6211,9 +6214,10 @@
           "license": "CC BY 4.0",
           "camera": {
             "latitude": -6.27548333,
-            "longitude": 39.42084444
+            "longitude": 39.42084444,
+            "horizontal_position_error_m": 1414
           },
-          "use": "Compare the narrow creek, continuous prop-root margins and the low canopy above the water."
+          "use": "Compare the narrow creek, continuous prop-root margins and low canopy as habitat evidence. The original camera geotag is approximate."
         },
         {
           "date": "2023-12-21",
@@ -6222,8 +6226,117 @@
           "sha256": "b762d645df7b69a34f85d781c8b19fca7985b3a99388f10b45814f156dcdda65",
           "author": "Mnazini",
           "license": "CC BY 4.0",
-          "camera": {"latitude": -6.27891667, "longitude": 39.42776944},
-          "use": "Compare the interlocking stilt roots and stem spacing from a second GPS camera inside mapped mangrove cover."
+          "camera": {
+            "latitude": -6.27891667,
+            "longitude": 39.42776944,
+            "horizontal_position_error_m": 1181.19
+          },
+          "use": "Compare interlocking stilt roots and stem spacing as stand-scale habitat evidence. The reported point lies inside mapped mangroves."
+        }
+      ],
+      "aerial_references": [
+        {
+          "view": "Jozani-CreekGpsAerial",
+          "date": "2016-10-25",
+          "author": "Commission for Lands and Revolutionary Government of Zanzibar",
+          "url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff1b/0/5ae38a540b093000130aff1c_meta.json",
+          "image_url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff1b/0/5ae38a540b093000130aff1c.tif",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.0642499998212,
+          "crs": 32737,
+          "ground_plane_m": 11,
+          "span_m": [
+            328.959999084007,
+            185.03999948501587
+          ],
+          "raster_overview": 8,
+          "raster_window": [
+            41464,
+            27632,
+            5120,
+            2880
+          ],
+          "bounds": [
+            546386.436992586,
+            9306231.604005456,
+            546715.39699167,
+            9306416.644004941
+          ],
+          "size_px": [
+            640,
+            360
+          ],
+          "sha256": "1cc175602e83f2531ef3366adc8dac132ec8306ca132437edaa7f5b6ed86582e"
+        },
+        {
+          "view": "Jozani-ObservedCreekAerialNear",
+          "date": "2016-10-14",
+          "author": "Commission for Lands and Revolutionary Government of Zanzibar",
+          "url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a_meta.json",
+          "image_url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a.tif",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.0665699988604,
+          "crs": 32737,
+          "ground_plane_m": 6,
+          "span_m": [
+            170.4191970829852,
+            95.86079835891724
+          ],
+          "raster_overview": 4,
+          "raster_window": [
+            9560,
+            36100,
+            2560,
+            1440
+          ],
+          "bounds": [
+            547358.784189105,
+            9305692.962242782,
+            547529.203386188,
+            9305788.823041141
+          ],
+          "size_px": [
+            640,
+            360
+          ],
+          "sha256": "8813925d43496afeb34175647408d41675f188614ecf7f2d13ac44a9217b20dd",
+          "open_water_observation": "development/jozani-creek-observation.geojson"
+        },
+        {
+          "view": "Jozani-ObservedCreekAerialWide",
+          "date": "2016-10-14",
+          "author": "Commission for Lands and Revolutionary Government of Zanzibar",
+          "url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a_meta.json",
+          "image_url": "https://oin-hotosm-temp.s3.amazonaws.com/5ae38a540b093000130aff19/0/5ae38a540b093000130aff1a.tif",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.0665699988604,
+          "crs": 32737,
+          "ground_plane_m": 6,
+          "span_m": [
+            340.83839416503906,
+            191.72159671783447
+          ],
+          "raster_overview": 8,
+          "raster_window": [
+            8280,
+            35376,
+            5120,
+            2880
+          ],
+          "bounds": [
+            547273.574590564,
+            9305645.298123598,
+            547614.412984729,
+            9305837.019720316
+          ],
+          "size_px": [
+            640,
+            360
+          ],
+          "sha256": "88ef0e433ccb7a17285873c3e0fb6cf2f50ebea4f63ea09267ceecaa9baa8efe"
         }
       ],
       "habitat_references": [
@@ -6232,20 +6345,22 @@
         "https://documents1.worldbank.org/curated/en/099052824111036693/pdf/P1695611b9d2090a18e111b266a10ec142.pdf#page=32"
       ],
       "checks": [
-        "Resolve roots at the mud and water contact along the narrow creek.",
-        "Compare the clear central water corridor, canopy spacing and reflected cover with the dated photograph.",
+        "Compare the visible creek and canopy margins against the two pinned aerial windows.",
+        "Use the creek photograph for the habitat structure and water appearance. Keep the reported GPS point as a location diagnostic.",
         "At the independently recorded mangrove field station, face east toward the nearest mapped mangrove patch and compare the atlas fallback with positive extent evidence.",
         "At the second photo camera, compare stilt-root branch heights, overlap, stem density and the contrast of the sheltered sediment and litter."
       ],
       "evidence_gaps": [
-        "The camera coordinates and true bearing come from the photo GPS. Pitch and focal geometry are estimated. The GPS point lies outside the mapped 2020 Global Mangrove Watch extent, which has nearby patches. The camera-to-channel fit requires independent evidence.",
+        "The first 2023 photo reports 1,414 m horizontal position error in EXIF. Its reported point lies outside the mapped 2020 mangrove extent. The U_178 drone window shows mixed open land and woody cover at that point in 2016.",
+        "The U_179 drone windows locate a visible creek fork east-southeast of the first geotag. The trace covers optically visible water in 2016. The photographed stance, hidden reaches, bed elevations and the 2023 tide remain unresolved.",
         "The photo establishes a sheltered creek. Channel depth, tide stage and individual mangrove species are unsurveyed.",
         "The east-facing view at the 2023 field survey station is a vegetation extent diagnostic. Its orientation is inferred from the nearest mangrove patch. The station describes a separate location from the photo GPS.",
-        "The second photograph supplies another position, UTC time and true bearing. The standing eye height follows fitted terrain. Pitch and vertical field of view are estimated."
+        "The second photo reports 1,181 m horizontal position error in EXIF. Its reported point is a mapped-stand diagnostic. The fixture uses the recorded bearing and time with estimated pitch, field of view and standing eye height.",
+        "The aerial UTC time and nominal ground plane are replay settings. The 2016 orthomosaic supplies native coordinates and date. Model terrain supplies the sample heights for projection."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "At the mapped stand camera, both renderers show overlapping branched stilt roots and darker organic sediment with scattered leaf fragments. The dated photo shows a denser root network with less exposed ground. The first GPS camera still lacks the photographed creek and its mangrove margins."
+        "finding": "The mapped-stand replay shows overlapping stilt roots and darker organic sediment. The photograph shows a denser root network with less exposed ground. The orthomosaic provides a separate surveyed image footprint for checking the water and canopy gaps at the visible creek fork."
       }
     },
     {

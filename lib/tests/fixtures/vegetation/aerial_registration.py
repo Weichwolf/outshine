@@ -1,6 +1,7 @@
 """Read pinned orthophoto windows and register perspective renders to their ground."""
 
 import io
+import json
 from pathlib import Path
 
 import numpy as np
@@ -39,9 +40,12 @@ def reference_image(record, cache):
 
 def read_raster_window(url, record):
     import rasterio
+    from rasterio.enums import Resampling
     from rasterio.windows import Window
 
     window = Window(*record["raster_window"])
+    overview = record.get("raster_overview", 1)
+    width, height = record["size_px"]
     with rasterio.Env(
         GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", GDAL_HTTP_TIMEOUT=25, GDAL_HTTP_MAX_RETRY=2,
     ), rasterio.open(url) as image:
@@ -50,7 +54,11 @@ def read_raster_window(url, record):
             or image.count < 3
             or any(dtype != "uint8" for dtype in image.dtypes[:3])
             or any(value != int(value) for value in window.flatten())
-            or [window.width, window.height] != record["size_px"]
+            or type(overview) is not int
+            or overview < 1
+            or (overview > 1 and any(overview not in image.overviews(band) for band in (1, 2, 3)))
+            or (window.width, window.height) != (width * overview, height * overview)
+            or any(value % overview for value in (window.col_off, window.row_off))
             or min(window.col_off, window.row_off) < 0
             or window.col_off + window.width > image.width
             or window.row_off + window.height > image.height
@@ -59,7 +67,10 @@ def read_raster_window(url, record):
             or image.transform.a <= 0 or image.transform.e >= 0
         ):
             raise ValueError(f"{record['view']}: the pinned RGB raster window changed")
-        rgb = image.read((1, 2, 3), window=window)
+        rgb = image.read(
+            (1, 2, 3), window=window,
+            out_shape=(3, height, width), resampling=Resampling.average,
+        )
     return np.moveaxis(rgb, 0, -1).tobytes()
 
 
@@ -117,4 +128,34 @@ def terrain_registration(world, record):
         "ground_height_range_m": (np.array([height.min(), height.max()]) + world.source.datum).tolist(),
         "flat_projection_shift_p50_p95_max_m": np.percentile(shift, [50, 95, 100]).tolist(),
     }
+    if observation := record.get("open_water_observation"):
+        diagnostic["observed_open_water"] = observed_open_water(world, record, observation)
     return matrix, terrain, flat, diagnostic
+
+
+def observed_open_water(world, record, observation):
+    """Measure the fit against a survey image's explicitly visible water."""
+    import shapely
+    from shapely.geometry import shape
+
+    feature = json.loads((Path(__file__).parent / observation).read_text())
+    properties = feature["properties"]
+    if (
+        properties["raster_window_sha256"] != record["sha256"]
+        or properties["acquisition_date"] != record["date"]
+    ):
+        raise ValueError(f"{record['view']}: water observation does not match the raster")
+    source = world.source
+    observed = shapely.transform(
+        shape(feature["geometry"]), lambda xy: (xy - [source.lon, source.lat]) * source.metres
+    )
+    if observed.is_empty or not observed.is_valid or observed.area <= 0:
+        raise ValueError(f"{record['view']}: water observation requires a valid area")
+    fitted = shapely.union_all([body.footprint for body in world.water_plan])
+    overlap = observed.intersection(fitted).area
+    return {
+        "observed_m2": observed.area,
+        "fitted_overlap_m2": overlap,
+        "fitted_fraction": overlap / observed.area,
+        "nearest_fitted_water_m": None if fitted.is_empty else observed.distance(fitted),
+    }
