@@ -1,0 +1,41 @@
+{
+  "seed": 2226,
+  "utc": "2009-10-08T19:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "grasslands-sources.json",
+  "places": [
+    {
+      "id": "Grasslands-ButteTrail",
+      "latitude": 49.2006655747,
+      "longitude": -107.664582689,
+      "heading_deg": 288,
+      "pitch_deg": -9,
+      "support": "sidewalk",
+      "offset_east_north_m": [
+        161.91108,
+        69.79443
+      ]
+    },
+    {
+      "id": "Grasslands-FrenchmanPrairie",
+      "latitude": 49.2006655747,
+      "longitude": -107.664582689,
+      "heading_deg": 262,
+      "pitch_deg": -4,
+      "support": "grass"
+    }
+  ],
+  "walks": {
+    "Grasslands-ButteWalk": {
+      "origin": "Grasslands-ButteTrail",
+      "station_offsets_m": [
+        0,
+        7.2
+      ],
+      "step_m": 0.45
+    }
+  }
+}

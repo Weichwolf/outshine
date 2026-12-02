@@ -1,0 +1,43 @@
+{
+  "seed": 2226,
+  "utc": "2015-09-03T11:56:49Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "postberg-sources.json",
+  "places": [
+    {
+      "id": "Postberg-PlankiesbaaiTrack",
+      "latitude": -33.1315,
+      "longitude": 17.9727,
+      "heading_deg": 103,
+      "pitch_deg": -7,
+      "offset_east_north_m": [
+        0.639,
+        -31.44
+      ]
+    },
+    {
+      "id": "Postberg-SpringSlope",
+      "latitude": -33.1315,
+      "longitude": 17.9727,
+      "heading_deg": 115,
+      "pitch_deg": -13,
+      "eye_height_m": 1.35,
+      "offset_east_north_m": [
+        -33,
+        -112
+      ]
+    },
+    {
+      "id": "Postberg-UitkykFlowers",
+      "latitude": -33.1070166667,
+      "longitude": 18.0053333333,
+      "heading_deg": 345,
+      "pitch_deg": -13,
+      "support": "ground",
+      "eye_height_m": 1.35
+    }
+  ]
+}
