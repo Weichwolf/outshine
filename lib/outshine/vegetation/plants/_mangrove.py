@@ -7,6 +7,7 @@ from itertools import product
 import numpy as np
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.curve_frame import arc_frame
@@ -25,6 +26,23 @@ class MangroveForm:
     foliage: str
     prop_roots: bool
     seed_index: int
+    leaf_size: tuple[float, float, float] | None = None
+    root_reach_m: float | None = None
+    peg_height_m: tuple[float, float] = (0.09, 0.185)
+
+
+BARK = "mangrove stem bark"
+FOLIAGE = "mangrove leaves"
+GENERIC_FORMS = (
+    MangroveForm(2.2, 0.09, 0.24, 1.7, BARK, FOLIAGE, True, 10, root_reach_m=1.25),
+    MangroveForm(5.2, 0.16, 0.28, 2.8, BARK, FOLIAGE, True, 11, root_reach_m=2.35),
+    MangroveForm(2.0, 0.08, 0.24, 1.6, BARK, FOLIAGE, False, 12, root_reach_m=1.2),
+    MangroveForm(4.6, 0.14, 0.26, 2.8, BARK, FOLIAGE, False, 13, root_reach_m=2.0),
+)
+MATERIALS = {
+    BARK: PlantMaterial((0.099, 0.075, 0.057), 0.88, detail="mangrove bark"),
+    FOLIAGE: PlantMaterial((0.087, 0.163, 0.054), 0.52, transmission=0.23),
+}
 
 
 def mangrove_plan(form, detailed):
@@ -72,12 +90,15 @@ def mangrove_plan(form, detailed):
         leaf_sky_alignment=0.26,
         arrangement="opposite",
     )
+    length, width, petiole = form.leaf_size or (
+        0.135 if red else 0.105, 0.056 if red else 0.043, 0.012
+    )
     blade = Blade(
-        length=(0.135 if red else 0.105) * (1 if detailed else 1.92),
-        width=(0.056 if red else 0.043) * (1 if detailed else 1.82),
+        length=length * (1 if detailed else 1.92),
+        width=width * (1 if detailed else 1.82),
         widest=0.46,
         fold=0.26,
-        petiole=0.012,
+        petiole=petiole,
         lobes=0,
     )
     return PlantPlan(9939 + 101 * form.seed_index, (stem, limbs, shoots), (blade,))
@@ -137,7 +158,10 @@ def root_guides(form):
     headings = np.linspace(0, 2 * np.pi, 9, endpoint=False) + rng.uniform(
         -0.24, 0.24, 9
     )
-    radii = rng.uniform(0.56, 1.35, 9) * (1 + 0.18 * form.seed_index)
+    root_scale = (
+        1 + 0.18 * form.seed_index if form.root_reach_m is None else form.root_reach_m / 1.35
+    )
+    radii = rng.uniform(0.56, 1.35, 9) * root_scale
     directions = np.column_stack((np.cos(headings), np.sin(headings)))
     start = arc_frame(stem.length, stem.bend, 0, rng.uniform(0.12, 0.43, 9))[0]
     start = start[:, (0, 2, 1)] * (1, -1, 1)
@@ -160,7 +184,8 @@ def mangrove_roots(form, placements, sample):
         for index in np.flatnonzero(np.isfinite(height)):
             foot = np.r_[tips[index], height[index] - 0.045]
             if not form.prop_roots:
-                peg = foot + [0.0, 0.0, 0.09 + 0.095 * (index % 5) / 4]
+                peg_height = np.interp(index % 5, (0, 4), form.peg_height_m)
+                peg = foot + [0.0, 0.0, peg_height]
                 mesh = root_mesh(foot, peg, (0.013 * scale, 0.004 * scale), 1, 4)
             elif height[index] < starts[index, 2] - 0.11:
                 radius = radii[index] * scale

@@ -6,13 +6,17 @@ import numpy as np
 import shapely
 from outshine.vegetation.mangroves import (
     BARK,
-    LEAVES,
+    MANGROVE_FORMS,
     mangrove_crown,
+    mangrove_forms,
     mangrove_geometry,
     mangrove_margin,
     mangrove_roots,
     mangrove_sites,
 )
+from outshine.vegetation.plants._mangrove import GENERIC_FORMS
+from outshine.vegetation.plants.avicennia import alba, marina
+from outshine.vegetation.plants.rhizophora import apiculata
 
 
 class MangroveTest(unittest.TestCase):
@@ -60,6 +64,20 @@ class MangroveTest(unittest.TestCase):
         np.testing.assert_array_equal(positions, xy[[1, 3, 4]])
         self.assertEqual(int(forms[0, 0]), 0)
 
+    def test_a_mapped_indopacific_cell_selects_native_forms_or_generic_fallback(self):
+        source = SimpleNamespace(lon=110.4, lat=1.7, metres=np.array([111_000, 111_132]))
+        taxa = ({apiculata.TAXON_ID}, {alba.TAXON_ID}, {marina.TAXON_ID}, set(), set())
+        atlas = SimpleNamespace(
+            native_mask=lambda lat, lon, taxon: np.array([taxon in choices for choices in taxa]),
+        )
+        xy = np.array([[0, n] for n in range(len(taxa))], dtype=float)
+        marks = np.column_stack(([0.01, 0.38, 0.72, 0.45, 0.65], [0.2, 0.8, 0.2, 0.8, 0.2], np.full(5, 0.16)))
+        forms = mangrove_forms(atlas, source, xy, marks, np.full(len(xy), 322), np.ones(len(xy)))
+        self.assertEqual(
+            tuple(MANGROVE_FORMS[index] for index in forms),
+            (apiculata.FORMS[0], alba.FORMS[1], marina.FORMS[0], GENERIC_FORMS[1], GENERIC_FORMS[2]),
+        )
+
     def test_roots_ground_on_the_solved_surface_and_skip_unsupported_feet(self):
         pose = np.array([[0, 0, 0.07, 0.63, 0.92]])
 
@@ -78,9 +96,9 @@ class MangroveTest(unittest.TestCase):
         self.assertTrue((pegs[:, -1, 2] > pegs[:, -2, 2]).all())
 
     def test_distant_crown_keeps_the_medium_canopy_envelope(self):
-        for form in range(4):
+        for form, recipe in enumerate(MANGROVE_FORMS):
             with self.subTest(form=form):
-                leaves = LEAVES[form // 2]
+                leaves = recipe.foliage
                 medium, _ = mangrove_geometry(form, False)
                 proxy = mangrove_crown(form)
                 points, faces = proxy[leaves]

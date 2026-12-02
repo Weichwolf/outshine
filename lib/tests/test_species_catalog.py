@@ -58,10 +58,20 @@ class SpeciesCatalogTests(unittest.TestCase):
         saltbushes = {"outshine:taxon:wcvp:2665452", "outshine:taxon:wcvp:2665906"}
         coastal_shrub = {"outshine:taxon:wcvp:2589099"}
         uluhe = {"outshine:taxon:wcvp:3143186"}
+        indo_west_pacific = {
+            "outshine:taxon:wcvp:18435", "outshine:taxon:wcvp:18454",
+            "outshine:taxon:wcvp:2522859",
+        }
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
-            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe,
+            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe | indo_west_pacific,
         )
+        previous_mangroves = load_species_catalog(
+            "cd07b3a395a133ea12373a15b0539672e0f0d7226a05a0b6e137fbb81a65b133"
+        )
+        self.assertFalse(indo_west_pacific.intersection(previous_mangroves.records))
+        self.assertTrue(indo_west_pacific <= set(current.candidate_ids(("BOR",))))
+        self.assertFalse(indo_west_pacific.intersection(current.candidate_ids(("FLO",))))
         previous = load_species_catalog(
             "bafae37bf444016b99700b16f096b394dc0c785b2344c6a91574ff53df99e5b3"
         )
@@ -150,8 +160,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 98)
-        self.assertEqual(len(catalog.aliases), 111)
+        self.assertEqual(len(catalog.records), 101)
+        self.assertEqual(len(catalog.aliases), 114)
         serrulata = catalog.aliases["Oceana serrulata"]
         self.assertEqual(serrulata, catalog.aliases["Cymodocea serrulata"])
         self.assertIn(serrulata, catalog.candidate_ids(("NWC",)))

@@ -148,6 +148,15 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
+Use mapped mangrove cells to admit tidal woodland. At each planting
+anchor, select a native species form where the atlas supports an
+installed recipe. Use generic stilt-rooted or aerating-root forms where
+the regional recipe is missing. Ground the trunk and individual root
+feet on solved sediment. Reserve routes, structures and mapped open
+water with clearance for both roots and crowns. Share anchors across
+local meshes and regional crowns. Adjacent coherent tree cover can
+fill gaps in the mapped coastal woodland.
+
 Refine untyped mapped woodland with coherent grass and shrub openings.
 Require an open WorldCover cell and at least six grass or shrub cells in
 its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile

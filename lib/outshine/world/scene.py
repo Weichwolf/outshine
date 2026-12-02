@@ -250,11 +250,12 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.lomas import LomasCover
 from outshine.vegetation.mangroves import (
-    BAHAMIAN_ANTILLEAN_MANGROVES,
     MANGROVE_GROUND,
     MANGROVE_MARGIN,
+    MANGROVE_REACH_M,
     MANGROVE_SEDIMENT,
     mangrove_batches,
+    mangrove_footprint,
     mangrove_margin,
     mangrove_mask,
 )
@@ -477,11 +478,8 @@ class SceneView:
         self.summit_atlas = (
             atlas if sample and sample.ecoregion_id == KINABALU_ECOREGION else None
         )
-        self.mangrove_atlas = (
-            atlas
-            if sample and sample.ecoregion_id == BAHAMIAN_ANTILLEAN_MANGROVES
-            else None
-        )
+        self.mangrove_domain = mangrove_footprint(atlas, self.source) if atlas else shapely.Polygon()
+        self.mangrove_atlas = atlas if not self.mangrove_domain.is_empty else None
         self.redwood_atlas = (
             atlas
             if sample
@@ -650,6 +648,9 @@ class SceneView:
                 self.woodland_prior = unmapped_woodland(
                     woodland, self.stand_sources.features, reserves,
                     observed=observed_woodland, boreal=boreal,
+                    coastal=woodland.intersection(
+                        self.mangrove_domain.buffer(MANGROVE_REACH_M)
+                    ),
                 )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(
@@ -1891,14 +1892,17 @@ class SceneView:
                 base = BIRCH_FLOOR
             elif name == "unpaved path":
                 base = BIRCH_PATH
-        if self.mangrove_atlas is not None and name == "grass":
-            base = MANGROVE_MARGIN
-        elif self.mangrove_atlas is not None and name in MANGROVE_GROUND and len(faces):
+        if self.mangrove_atlas is not None and name in MANGROVE_GROUND and len(faces):
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
-            tidal = self.mangrove_evidence(centres)
+            if name == "grass":
+                tidal = mangrove_margin(self.mangrove_atlas, self.source, centres) > 0
+                tidal_material = MANGROVE_MARGIN
+            else:
+                tidal = self.mangrove_evidence(centres)
+                tidal_material = MANGROVE_SEDIMENT
             if tidal.any():
-                yield MANGROVE_SEDIMENT, vertices, triangles[tidal]
+                yield tidal_material, vertices, triangles[tidal]
                 faces = triangles[~tidal]
         if (
             self.sand_area is not None

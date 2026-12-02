@@ -15,13 +15,14 @@ from .plant_sites import patch_density, scatter_mesh, tile_sites
 from .understory import fern, low_cover_tuft
 
 BORNEO_LOWLAND_RAIN_FORESTS = 219
+SUNDA_SHELF_MANGROVES = 322
 REACH_M = 27.0
 
 
 def forest_evidence(cover, xy):
     lon, lat = cover.coordinates(xy)
     observed, region = cover.atlas.land_cells(lat, lon)
-    return (region == BORNEO_LOWLAND_RAIN_FORESTS) & (observed == 10)
+    return np.isin(region, (BORNEO_LOWLAND_RAIN_FORESTS, SUNDA_SHELF_MANGROVES)) & (observed == 10)
 
 
 @cache
