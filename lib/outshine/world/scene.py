@@ -218,6 +218,7 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.fallen_branches import fallen_branches
+from outshine.vegetation.floodplain_forest import FloodplainForest
 from outshine.vegetation.floor_litter import broadleaf_litter, rooted_trail_litter
 from outshine.vegetation.florida_wetlands import (
     CYPRESS_FOREST,
@@ -597,7 +598,11 @@ class SceneView:
         self.woodland_openings = None
         self.boreal_woodland = None
         self.boreal_conifers = None
-        self.stand_reach = max(250, crown_reach(self.focal)) + MIN_STEM_SPACING_M
+        self.floodplain_forest = FloodplainForest.from_atlas(
+            atlas, self.source, sample, self.focal,
+        )
+        floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
+        self.stand_reach = max(250, crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
@@ -651,6 +656,10 @@ class SceneView:
                     observed=observed_woodland, boreal=boreal,
                     coastal=woodland.intersection(
                         self.mangrove_domain.buffer(MANGROVE_REACH_M)
+                    ),
+                    floodplain=(
+                        self.floodplain_forest.clear_routes(self.stand_sources.features)
+                        if self.floodplain_forest else None
                     ),
                 )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
@@ -1314,6 +1323,7 @@ class SceneView:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
+            floodplain_forest=self.floodplain_forest,
             coihue=self.coihue_forest,
             polylepis=self.polylepis,
             seed=self.canopy_seed,
@@ -2101,6 +2111,9 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             wood_pasture_atlas=self.wood_pasture_atlas,
             polylepis=self.polylepis,
+            cluster_habitat=(
+                self.floodplain_forest.footprint if self.floodplain_forest else None
+            ),
         )
 
     def redwood_evidence(self, xy):
@@ -2971,6 +2984,7 @@ class SceneView:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
+            floodplain_forest=self.floodplain_forest,
             coihue=self.coihue_forest,
             polylepis=self.polylepis,
             skylight=skylight,

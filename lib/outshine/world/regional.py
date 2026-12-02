@@ -714,13 +714,17 @@ def regional_stands(
     woodland_openings=None,
     wood_pasture_atlas=None,
     polylepis=None,
+    cluster_habitat=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
     domain = habitat(
         source, features=features, woodland_prior=woodland_prior, woodland_openings=woodland_openings,
     )
-    woodland = mature_stand(source, domain, reach, seed, receipts, polylepis=polylepis)
+    woodland = mature_stand(
+        source, domain, reach, seed, receipts,
+        polylepis=polylepis, cluster_habitat=cluster_habitat,
+    )
     redwoods = None
     if redwood is not None:
         planting = habitat(source, stems=False, features=features)
@@ -803,6 +807,7 @@ def regional_meshes(
     redcedar=None,
     borneo=None,
     guinean=None,
+    floodplain_forest=None,
     coihue=None,
     polylepis=None,
     woodland_prior=None,
@@ -822,6 +827,8 @@ def regional_meshes(
         else None
     )
     reach = crown_reach(focal)
+    if floodplain_forest is not None:
+        reach = max(reach, floodplain_forest.reach_m)
     origin = shapely.Point(0, 0)
     parcels = {}
     for receipt in transport.receipts:
@@ -899,6 +906,7 @@ def regional_meshes(
                                 redcedar=redcedar,
                                 borneo=borneo,
                                 guinean=guinean,
+                                floodplain_forest=floodplain_forest,
                                 coihue=coihue,
                                 polylepis=polylepis,
                                 boreal=boreal,

@@ -166,6 +166,13 @@ field for plant density and unresolved reflectance. Fit roots and crown
 clearance to the solved ground and vary stature and dead foliage by
 season and region. Obtain water level and inundation history separately.
 
+Use coherent tree-cover patches as independent woodland evidence in the
+Pantanal and Humid Chaco floodplain profiles. Preserve mapped openings
+and reserve fitted water, structures and low-crown clearance along roads.
+Vary tree stature and packing within the supported patches. Reuse the
+same mature anchors and crown plans at ground level and in regional
+views, and check extent and stature against dated aerial data.
+
 Refine untyped mapped woodland with coherent grass and shrub openings.
 Require an open WorldCover cell and at least six grass or shrub cells in
 its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile

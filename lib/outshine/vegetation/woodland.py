@@ -14,6 +14,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import SOIL_MATERIALS, at_grade_width, route_area
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
+from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.borneo_trees import (
     BORNEO_HEIGHTS,
@@ -93,6 +94,8 @@ def stand_plan(species, form):
         return borneo_plan(form)
     if species == GUINEAN_TREE:
         return guinean_plan(form)
+    if species == floodplain.SPECIES:
+        return floodplain.plan(form)
     if species == nitida.SPECIES:
         return nitida.plan(form)
     if species == reticulata.SPECIES:
@@ -468,6 +471,7 @@ def tree_batches(
     redcedar=None,
     borneo=None,
     guinean=None,
+    floodplain_forest=None,
     coihue=None,
     polylepis=None,
     skylight=False,
@@ -552,6 +556,12 @@ def tree_batches(
         else np.zeros(stand_count, dtype=bool)
     )
     guinean_cohorts = guinean_forms(marks[:stand_count, 0], canopy)
+    floodplain_stand = (
+        floodplain_forest.contains(positions[:stand_count])
+        if floodplain_forest is not None
+        else np.zeros(stand_count, dtype=bool)
+    )
+    floodplain_cohorts = floodplain.forms(marks[:stand_count, 0], canopy)
     coihues = (
         coihue(positions[:stand_count], marks[:stand_count, 1])
         if coihue is not None
@@ -582,6 +592,8 @@ def tree_batches(
             species = BORNEO_TREE
         elif guineans[index]:
             species = GUINEAN_TREE
+        elif floodplain_stand[index]:
+            species = floodplain.SPECIES
         elif coihues[index]:
             species = nitida.SPECIES
         elif cedars[index]:
@@ -598,6 +610,9 @@ def tree_batches(
             form = int(tropical_forms[index])
         elif species == GUINEAN_TREE:
             form = int(guinean_cohorts[index])
+        elif species == floodplain.SPECIES:
+            form = int(floodplain_cohorts[index])
+            scale = floodplain.site_scale(scale, canopy[index])
         elif species == nitida.SPECIES:
             form = int(coihue_cohorts[index])
             scale = nitida.site_scale(scale)
@@ -638,7 +653,7 @@ def tree_batches(
                     z + 0.69 * plan.levels[0].length * scale
                     - (z + 1.7 if eye_z is None else eye_z),
                 )
-                if species in (GUINEAN_TREE, nitida.SPECIES)
+                if species in (GUINEAN_TREE, nitida.SPECIES, floodplain.SPECIES)
                 else distance
             )
             width_px = width * scale * focal_pixels / max(1, leaf_distance)
@@ -695,7 +710,9 @@ def tree_batches(
                 and canopy[index]
                 and (
                     coastal is not None
-                    or species in ("oak", "beech", reticulata.SPECIES, nitida.SPECIES)
+                    or species in (
+                        "oak", "beech", reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES,
+                    )
                 )
             ):
                 for root in lateral_roots(

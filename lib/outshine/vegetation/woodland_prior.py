@@ -121,9 +121,11 @@ def mapped_woodland_openings(atlas, source, reach, features, *, protected=()):
     )
 
 
-def unmapped_woodland(woodland, features, protected=(), *, observed=None, boreal=None, coastal=None):
+def unmapped_woodland(
+    woodland, features, protected=(), *, observed=None, boreal=None, coastal=None, floodplain=None,
+):
     """Extend mapped stands and fill gaps supported by independent cover evidence."""
-    independent = shapely.union_all([observed, boreal, coastal])
+    independent = shapely.union_all([observed, boreal, coastal, floodplain])
     candidates = woodland if independent.is_empty else woodland.union(independent)
     if candidates.is_empty:
         return candidates
@@ -164,14 +166,14 @@ def boreal_conifers(atlas, source, footprint, xy, rank):
     return pine, spruce
 
 
-def woodland_clearance(woodland, features):
+def woodland_clearance(woodland, features, margin=0.6):
     """Reserve the full carriageway and a root margin in new woodland."""
     shapely.prepare(woodland)
     routes = [
-        route_area(geometry, width).buffer(0.6, quad_segs=2)
+        route_area(geometry, width).buffer(margin, quad_segs=2)
         for layer, geometry, tags in features
         if layer == "transportation"
         and (width := at_grade_width(tags)) is not None
-        and woodland.dwithin(geometry, width / 2 + 0.6)
+        and woodland.dwithin(geometry, width / 2 + margin)
     ]
     return woodland.difference(shapely.union_all(routes))

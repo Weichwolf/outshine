@@ -9,6 +9,7 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import gaussian_filter, grey_closing, label, map_coordinates
 from scipy.optimize import minimize_scalar
+from scipy.stats import spearmanr
 
 from .aerial_registration import (
     reference_image,
@@ -254,11 +255,18 @@ def compare_images(reference, render, span_m, source_resolution_m, *, corridor=N
                 for image in (first, second)
             )
         )
+    green_red = [image[..., 1].ravel() for image in (first, second)]
+    colour_rank = (
+        float(spearmanr(*green_red).statistic)
+        if all(np.ptp(channel) > 1e-9 for channel in green_red)
+        else None
+    )
     report = {
         "pixel_m": step.tolist(),
         "lightness_mean": [float(image[..., 0].mean()) for image in (first, second)],
         "lightness_stddev": [float(image[..., 0].std()) for image in (first, second)],
         "global_lightness_chroma_overlap": colour_agreement(first, second),
+        "green_red_rank_correlation": colour_rank,
         "window_lightness_chroma_overlap": {
             str(window): window_agreement(
                 first, second, np.maximum(1, np.rint(window / step).astype(int))

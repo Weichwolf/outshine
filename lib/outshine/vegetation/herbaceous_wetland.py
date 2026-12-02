@@ -9,6 +9,7 @@ from scipy.ndimage import gaussian_filter
 
 from outshine.materials.palette import SURFACES
 from outshine.terrain.exposure import TerrainExposure
+from outshine.vegetation.floodplain_forest import PANTANAL
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.landscape_cover import (
     CoverDetail,
@@ -27,7 +28,6 @@ OPEN_CLASSES = (20, 30, 90)
 OPEN_FEATURES = frozenset(("grass", "meadow", "scrub", "wetland"))
 FRESH = "marsh grass blades"
 STRAW = "marsh straw blades"
-PANTANAL = 584
 
 
 def open_ground(cover, water, xy, classes):

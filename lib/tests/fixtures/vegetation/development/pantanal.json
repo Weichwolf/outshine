@@ -28,5 +28,17 @@
         1.105
       ]
     }
+  ],
+  "comparison_views": [
+    {
+      "id": "Pantanal-PoconeAerial",
+      "origin": "Pantanal-PoconeFloodplain",
+      "utc": "2016-06-13T13:51:30.033714Z",
+      "absolute_eye_m": 1520.2481,
+      "vertical_fov_deg": 42,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "offset_east_north_m": [-8.165755, 16.246927]
+    }
   ]
 }

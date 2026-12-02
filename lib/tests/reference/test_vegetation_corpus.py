@@ -176,6 +176,7 @@ class VegetationCorpusTest(unittest.TestCase):
         result = compare_images(reference, flipped, (128, 64), 1)
         self.assertEqual(result["global_lightness_chroma_overlap"], (1.0, 1.0))
         self.assertEqual(result["window_lightness_chroma_overlap"]["32.0"], [0.0, 0.0])
+        self.assertAlmostEqual(result["green_red_rank_correlation"], -1.0)
 
         east_m = np.arange(128) * 0.5
         wave = np.broadcast_to(np.sin(2 * np.pi * east_m / 6.4), (96, 128))
