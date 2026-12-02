@@ -421,11 +421,14 @@ Code, surface assets and training datasets follow separate decisions.
 - **Northern Pantanal woodland**. Schöngart et al. measured canopy height,
   stem size and density along a flood gradient. The plots constrain the
   range of plausible stand forms. The GLAD 2019 canopy-height map and
-  WorldCover support local checks of woodland extent and stature. GLAD
-  models canopy height on roughly 30 m cells. The June 2016 Landsat frame
-  provides a historical check of the vegetation mosaic. Species, stems
-  and flood stage at an individual camera require finer observations.
+  WorldCover support local checks of woodland extent and stature. The
+  WorldCover tree-cover class includes flooded freshwater forest and can
+  refine broad mapped wetland. GLAD models canopy height on roughly 30 m
+  cells. The June 2016 Landsat frame checks the historical vegetation
+  mosaic. Species, stems and flood stage at an individual camera require
+  finer observations.
   [Schöngart et al., 2011, CC BY 3.0](vegetation/botany/2011-schongart-northern-pantanal-wetland-forests.pdf) ·
+  [ESA WorldCover class definitions](https://worldcover2021.esa.int/data/docs/WorldCover_PUM_V2.0.pdf#page=15) ·
   [GLAD canopy height](https://glad.geog.umd.edu/dataset/gedi) ·
   [Landsat 8 scene](https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1)
 

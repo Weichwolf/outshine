@@ -382,6 +382,7 @@ def tile_surface(
     local_shore=None,
     woodland_prior=None,
     woodland_openings=None,
+    floodplain_forest=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -406,6 +407,8 @@ def tile_surface(
     height = height[np.ix_(iy, ix)]
     if woodland_prior is not None and woodland_prior.intersects(tile):
         available = land == REGIONAL_CODES["regional soil"]
+        if floodplain_forest is not None:
+            available |= land == REGIONAL_CODES["wetland"]
         selected = shapely.contains_xy(woodland_prior, xc[None, :], yc[:, None])
         land[available & selected] = REGIONAL_CODES["regional wood"]
     if woodland_openings is not None and woodland_openings.intersects(tile):
@@ -850,6 +853,7 @@ def regional_meshes(
                 local_shore=local_shore,
                 woodland_prior=woodland_prior,
                 woodland_openings=woodland_openings,
+                floodplain_forest=floodplain_forest,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(
