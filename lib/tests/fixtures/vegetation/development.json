@@ -5138,7 +5138,10 @@
       "views": [
         "Pantanal-PoconeFloodplain",
         "Pantanal-TranspantaneiraVerge",
-        "Pantanal-PoconeAerial"
+        "Pantanal-PoconeAerial",
+        "Pantanal-BentoGomesEast",
+        "Pantanal-BentoGomesAbove",
+        "Pantanal-BentoGomesBelow"
       ],
       "reference_photos": [
         {
@@ -5153,12 +5156,26 @@
             "longitude": -56.670656
           },
           "use": "Compare the flooded opening, low emergent cover, sparse shrubs, exposed muddy edge and flat horizon."
+        },
+        {
+          "date": "2016-06-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Bridge_over_Rio_Bento_Gomes_%2828849255985%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/10/Bridge_over_Rio_Bento_Gomes_%2828849255985%29.jpg",
+          "sha256": "84151b88ff34a946d65f3d548302fe69b0a2d89cb082222d8ce26c3b3db42b56",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -16.425316,
+            "longitude": -56.670227
+          },
+          "use": "Compare exposed bridge contact, open water and floating vegetation on the eastern floodplain about 890 m south of the wetland photograph. The stitched image gives qualitative shoreline and surface evidence."
         }
       ],
       "habitat_references": [
         "https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en",
         "https://doi.org/10.5194/bg-8-3407-2011",
-        "https://glad.geog.umd.edu/dataset/gedi"
+        "https://glad.geog.umd.edu/dataset/gedi",
+        "https://global-surface-water.appspot.com/download"
       ],
       "aerial_references": [
         {
@@ -5183,18 +5200,21 @@
         "Retain the low wetland skyline and compare fragmented emergent vegetation at the open water margin.",
         "Compare the transition between the fitted unpaved road and low floodplain cover from the verge camera.",
         "Check the photographed flooded opening separately from the landscape vegetation composition.",
-        "Compare the 1,920 by 1,080 m north-up aerial extent with the dated Landsat window and GLAD canopy heights."
+        "Compare the 1,920 by 1,080 m north-up aerial extent with the dated Landsat window and GLAD canopy heights.",
+        "Compare the eastern Bento Gomes bridge view with the dated panorama. Inspect the same western water contact immediately above and below the surface."
       ],
       "evidence_gaps": [
         "The floodplain camera uses the photographer's geotag with inferred heading and pitch. The road camera samples a fitted route 31 m east of the geotag.",
         "The snapshot has no local mapped water polygon for the photographed opening and no surveyed water level, transparency, or bed reference.",
-        "The June 13 Landsat 8 acquisition resolves the road and surrounding cover four days before the photograph. Open water at the historical camera needs spatially and temporally matched evidence.",
+        "The June 13 Landsat 8 image and the June JRC monthly grid detect no open water around the north floodplain camera. Sentinel-2 on June 21 is cloud-covered at that station. The day-specific opening and water stage remain unresolved.",
         "The snapshot has no mapped local footpath. The road view is a fixed camera on supported tread.",
+        "The eastern Bento Gomes view is an inferred bearing from a fitted road station about 48 m from the panorama geotag. The snapshot supplies a western water polygon. The eastern photographed water and the historical timber bridge require separate evidence of their extent and level.",
+        "The western waterline pair uses the shared inferred water level and bed. Field depth, transparency and submerged vegetation at that station remain unmeasured.",
         "The independent Pantanal Conservation Area holdout occupies a distinct reserve about 155 km away in the southwestern floodplain."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Low herbaceous cover and wooded belts are visible at eye height. The aerial render carries sediment and vegetation reflectance across the terrain handoff and places crowns inside the supported wooded wetlands. The photographed water opening and its historical stage remain unresolved."
+        "finding": "Low herbaceous cover and wooded belts are visible at eye height. The aerial render carries sediment and vegetation reflectance across the terrain handoff and places crowns inside the supported wooded wetlands. The western Bento Gomes pair shows the inferred bed through the surface and below it. The photographed northern opening, eastern inundation and historical timber crossing remain unresolved."
       }
     },
     {

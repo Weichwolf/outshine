@@ -524,6 +524,22 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertNotIn("coastal_surveys", config)
         self.assertTrue(config["source_pins"])
 
+    def test_bento_gomes_pairs_the_waterline_at_one_station(self):
+        site = load_sites()["br-pocone-transpantaneira-floodplain"]
+        views = {view["id"]: view for view, _ in site_views(site, {})}
+        above = views["Pantanal-BentoGomesAbove"]
+        below = views["Pantanal-BentoGomesBelow"]
+        for field in (
+            "latitude", "longitude", "utc", "heading_deg", "pitch_deg", "vertical_fov_deg",
+            "offset_east_north_m",
+        ):
+            self.assertEqual(above[field], below[field])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
+        east = views["Pantanal-BentoGomesEast"]
+        self.assertEqual(east["utc"], above["utc"])
+        self.assertEqual(east["support"], "road")
+
     def test_lake_gunn_water_pair_shares_the_shore_and_view_direction(self):
         site = next(row for row in load_holdout_anchors() if row["id"] == "whc-551")
         (above, config), (below, _) = site_views(site, {})[-2:]
