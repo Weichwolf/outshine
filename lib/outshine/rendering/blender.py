@@ -987,7 +987,8 @@ def wet_pavement_material(name, response):
 
 
 def upload(
-    name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None
+    name, vertices, faces, *, collection, smooth=False, ground_blend=None, material=None,
+    shading_normals=None,
 ):
     mesh = bpy.data.meshes.new(name)
     array_mesh = isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
@@ -1021,10 +1022,13 @@ def upload(
         fall = wall_runoff_drop(vertices, faces)
         attribute = mesh.attributes.new("wall runoff drop", "FLOAT", "POINT")
         attribute.data.foreach_set("value", fall[used] if array_mesh else fall)
-    if smooth:
+    if smooth or shading_normals is not None:
         mesh.polygons.foreach_set("use_smooth", np.ones(len(mesh.polygons), dtype=bool))
     mesh.update(calc_edges=name in BEACH_SAND_SURFACES)
-    if smooth and (name in SANDSTONE_BLENDS or name == WEATHERED_CLAY_ROCK) and len(faces):
+    if shading_normals is not None:
+        normals = shading_normals[used] if array_mesh else shading_normals
+        mesh.normals_split_custom_set_from_vertices(normals.tolist())
+    elif smooth and (name in SANDSTONE_BLENDS or name == WEATHERED_CLAY_ROCK) and len(faces):
         if not array_mesh:
             coordinates, topology = np.asarray(vertices, "f4"), np.asarray(faces, "i4")
         triangles = terrain_triangles(topology) if topology.shape[1] == 4 else topology
@@ -1314,7 +1318,7 @@ def render(world, place, config, args):
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
     crown_sites = []
-    for name, verts, faces, blend, rain in world.surface_draws(crown_sites=crown_sites):
+    for name, verts, faces, blend, rain, normals in world.surface_draws(crown_sites=crown_sites):
         upload(
             name,
             verts,
@@ -1337,6 +1341,7 @@ def render(world, place, config, args):
             or name.startswith("giant kelp "),
             ground_blend=blend,
             material=wet_pavement_material(name, rain),
+            shading_normals=normals,
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, world.terrain_cover)
@@ -1346,8 +1351,8 @@ def render(world, place, config, args):
     shore_film = apply_shore_appearance(shore) if shore is not None else ()
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
         apply_ground_snow(world.weather_state.snow_depth_m)
-    for name, verts, faces, _, _ in world.understory_draws():
-        upload(name, verts, faces, collection=geometry)
+    for draw in world.understory_draws():
+        upload(draw.material, draw.vertices, draw.faces, collection=geometry)
     eye, look = Vector(world.eye), Vector(world.look)
     scene.camera = configure_camera(
         {

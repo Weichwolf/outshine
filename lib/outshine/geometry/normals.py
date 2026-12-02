@@ -21,3 +21,18 @@ def vertex_normals(vertices, triangles, *, used=None, area_floor=1e-15):
     return normals / np.maximum(
         area_floor, np.linalg.norm(normals, axis=1, keepdims=True)
     )
+
+
+def welded_vertex_normals(meshes, *, tolerance):
+    """Share area-weighted normals between separate draws of the same surface."""
+    counts = np.array([len(vertices) for vertices, _ in meshes])
+    offsets = np.r_[0, np.cumsum(counts)]
+    vertices = np.concatenate([vertices for vertices, _ in meshes])
+    triangles = np.concatenate([
+        faces + start for (_, faces), start in zip(meshes, offsets[:-1], strict=True)
+    ])
+    # Merge only positions. The callers keep their original geometry and indices.
+    keys = np.rint(vertices / tolerance).astype(np.int64)
+    _, first, index = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    normals = vertex_normals(vertices[first], index[triangles])
+    return np.split(normals[index].astype("f4"), offsets[1:-1])

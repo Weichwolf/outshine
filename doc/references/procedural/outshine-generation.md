@@ -592,6 +592,21 @@ as an initial threshold. Share edge samples across adjacent patches and test
 the transition in walking and vehicle motion. Carry the evidence and cost
 measurements into the [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
+The Python reference resamples fitted natural ground worldwide. Apply the
+difference between the pinned elevation sampler and its interpolation on the
+original support lattice to the fitted heights. Limit this correction to
+0.35 m. Fade it across 2 m at protected contacts, and subdivide shared edges
+when their midpoint or face interpolation error exceeds 0.04 m. Use the
+same result for three-dimensional support and the two renderers. Regional
+relief recipes add their landform detail on this surface. Keep the ground
+reconstruction fixed for the source origin of a walk.
+
+For gently inclined terrain, share area-weighted shading normals between
+coincident vertices of adjoining terrain materials, including the regional
+terrain. Steep faces use their geometric shading. Use identical normals for
+the EEVEE and GLSL reference views. Keep infrastructure and water geometry
+in their own supports.
+
 On detailed regional tiles, partition the fitted terrain along its mapped
 land-cover polygons. Keep their holes and class priority, and apply the
 solved water and route footprints first. The new vertices interpolate the

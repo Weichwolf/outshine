@@ -22,6 +22,7 @@ from outshine.terrain.natural_relief import (
     natural_surface_reliefs,
     relief_contacts,
     relief_reaches,
+    resample_fitted_ground,
 )
 from outshine.terrain.slab_lava import (
     SLAB_LAVA_RELIEF,
@@ -37,6 +38,7 @@ from outshine.terrain.surface_relief import (
     refine_surface_reliefs,
 )
 from outshine.world.geometry_products import LocalGeometry
+from outshine.world.scene import SurfaceDraw, shade_continuous_ground
 
 
 def plane(left, bottom, right, top):
@@ -51,6 +53,56 @@ class NaturalReliefTest(TestCase):
         )
         self.ground = plane(-13, -14, 13, 14)
         self.path = plane(-0.85, -14, 0.85, 14)
+
+    def test_default_recovers_source_curvature_across_materials_and_pins_contacts(self):
+        def source_height(xy):
+            x, y = xy.T
+            return 0.14 * x + 0.28 * np.sin(np.pi * y / 16)
+
+        def mesh(east):
+            points, cells = lattice(east, [-16, 0, 16], source_height)
+            return points, terrain_triangles(cells)
+
+        ground = mesh([-24, -16, -8, 0])
+        meadow = mesh([0, 8, 16, 24])
+        shore = shapely.box(15, -16, 24, 16)
+        support = SupportProducts(
+            terrain_lattice=mesh(np.arange(-24, 25, 8))[0],
+            shore=SimpleNamespace(protection=SimpleNamespace(footprint=shore)),
+        )
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=ground, meadow=meadow),
+            support=support,
+        )
+        local.geometry["unpaved path"] = mesh([-24, -16])
+        source = SimpleNamespace(height=source_height, covered_height=source_height)
+        refined = resample_fitted_ground(local, source, 24)
+        west = indexed_surface_elevations(refined["ground"])
+        east = indexed_surface_elevations(refined["meadow"])
+        stations = np.column_stack((np.zeros(41), np.linspace(-12, 12, 41)))
+        np.testing.assert_allclose(west(stations), east(stations), atol=1e-8)
+        self.assertAlmostEqual(west([[0, 8]])[0], 0.28)
+        np.testing.assert_allclose(west([[-16, 8]]), [-16 * 0.14])
+        np.testing.assert_allclose(east([[16, 8], [20, 8]]), [16 * 0.14, 20 * 0.14])
+        self.assertNotIn("unpaved path", refined)
+
+    def test_default_normals_match_across_ground_materials_and_keep_vertical_faces(self):
+        left, left_faces = plane(-2, -1, 0, 1)
+        right, right_faces = plane(0, -1, 2, 1)
+        right[:, 2] *= 3
+        right = np.vstack((right, [2, 1, 3]))
+        right_faces = np.vstack((right_faces, [1, 2, 4]))
+        draws = [
+            SurfaceDraw("ground", left, left_faces, None, (1, 0)),
+            SurfaceDraw("grass", right, right_faces, None, (1, 0)),
+            SurfaceDraw("road", left, left_faces, None, (1, 0)),
+        ]
+        ground, meadow, rock, road = shade_continuous_ground(draws, {"ground", "grass"})
+        np.testing.assert_allclose(ground.normals[[1, 2]], meadow.normals[[0, 3]])
+        self.assertLess(ground.normals[1, 0], ground.normals[0, 0])
+        np.testing.assert_array_equal(rock.faces, [[1, 2, 4]])
+        self.assertIsNone(rock.normals)
+        self.assertIs(road, draws[-1])
 
     def test_slab_lava_keeps_the_tread_and_mapped_flow_boundary(self):
         habitat = shapely.box(-10, -9, 10, 9)
