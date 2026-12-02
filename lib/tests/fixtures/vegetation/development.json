@@ -5041,10 +5041,12 @@
       ],
       "habitat_references": [
         "https://www.yamanashi-kankou.jp/english/recover/aokigahara-forest.html",
-        "https://www.mlit.go.jp/tagengo-db/en/R1-00157.html"
+        "https://www.mlit.go.jp/tagengo-db/en/R1-00157.html",
+        "https://doi.org/10.15031/vegsci.25.95",
+        "https://www.mfri.pref.yamanashi.jp/mfr/pdf/no16/2022-p1-40.pdf"
       ],
       "checks": [
-        "Compare the broken basalt surface, rooted stems and the moss-to-litter transition under the canopy.",
+        "Compare broken basalt, root contacts and the moss-to-litter transition under hinoki cypress and Japanese hemlock.",
         "Check that the supported 7.2 m trail walk retains natural tread edges and low cover beside them.",
         "Read moss and roots separately from uncolonized lava in the ground-supported forest view."
       ],
@@ -5053,7 +5055,11 @@
         "Virtual bearings, lighting and hour are inferred. The ground view uses the cave-area anchor and the trail view uses a separately fitted unpaved route.",
         "The photographs show surface lava and roots. Tree identities, cavity dimensions and near-surface water content are unresolved."
       ],
-      "walk": "Aokigahara-WindCaveWalk"
+      "walk": "Aokigahara-WindCaveWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The supported trail remains continuous through the two GLSL stations. Both forest views show a generic shaded woodland. The pictured basalt cavities, moss-coated rock, exposed roots and native conifer stand structure remain unresolved."
+      }
     },
     {
       "id": "my-bako-telok-assam-mangroves",
@@ -5100,10 +5106,11 @@
       "habitat_references": [
         "https://www.sarawaktourism.com/web/things-to-do/thing-view/nature/national-parks-wildlife-reserves/bako-national-park",
         "https://sarawakforestry.com/layout2/wp-content/uploads/2024/05/Gazetted-TPAs-Summary-List-u2May2024-for-CPA.pdf#page=2",
-        "https://sarawakforestry.com/layout2/wp-content/uploads/2021/02/SOP-for-TPAs-affected-by-PKPB-Jan-13-26-2021-incl-TDNP.pdf#page=2"
+        "https://sarawakforestry.com/layout2/wp-content/uploads/2021/02/SOP-for-TPAs-affected-by-PKPB-Jan-13-26-2021-incl-TDNP.pdf#page=2",
+        "https://researchonline.jcu.edu.au/39930/1/39930-budeng-2014-thesis.pdf#page=146"
       ],
       "checks": [
-        "Compare mangrove spacing, exposed mud or water between stems, and the contrast with the closed forest behind them.",
+        "Compare the spacing and growth forms of the local Rhizophora, Avicennia and Bruguiera mixture and the exposed mud or water between stems.",
         "Check the clearance of the route across the mapped approach and the join from the elevated footway to the intertidal margin.",
         "Read plausible open-water level and continuity between the inlet and the sea from the bank view."
       ],
@@ -5113,7 +5120,11 @@
         "The overcast scenario approximates the rain photograph's diffuse light. Local precipitation and surface wetness are unresolved.",
         "The photographs lack gauge level, bathymetry and underwater cover evidence. The fitted water surface is a scenario estimate."
       ],
-      "walk": "Bako-ApproachWalk"
+      "walk": "Bako-ApproachWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The two renderers show a bare bank and bare hills where the field photos show a mangrove fringe and forest. The bridge terminates at the fitted inlet surface with unfinished contacts. The supported approach walk covers a separate at-grade segment."
+      }
     },
     {
       "id": "br-pocone-transpantaneira-floodplain",
@@ -5144,7 +5155,8 @@
         }
       ],
       "habitat_references": [
-        "https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en"
+        "https://www.scielo.br/j/bjb/a/gSn79vdssXs3thBSRXgx6sk/?lang=en",
+        "https://planetarycomputer.microsoft.com/api/stac/v1/collections/landsat-c2-l2/items/LC08_L2SP_227071_20160613_02_T1"
       ],
       "checks": [
         "Retain the low wetland skyline and compare fragmented emergent vegetation at the open water margin.",
@@ -5154,9 +5166,14 @@
       "evidence_gaps": [
         "The floodplain camera uses the photographer's geotag with inferred heading and pitch. The road camera samples a fitted route 31 m east of the geotag.",
         "The snapshot has no local mapped water polygon for the photographed opening and no surveyed water level, transparency, or bed reference.",
+        "The June 13 Landsat 8 acquisition resolves the road and surrounding cover four days before the photograph. Open water at the historical camera needs spatially and temporally matched evidence.",
         "The snapshot has no mapped local footpath. The road view is a fixed camera on supported tread.",
         "The independent Pantanal Conservation Area holdout occupies a distinct reserve about 155 km away in the southwestern floodplain."
-      ]
+      ],
+      "visual_review": {
+        "verdict": "open",
+        "finding": "Both floodplain views show nearly bare ground. The fitted road reads in the verge view, with an abrupt green edge in the distance. The regional wetland cover and its fine transitions remain unresolved. The field photo shows standing water, whose historical location and extent still need corroboration."
+      }
     },
     {
       "id": "br-serra-da-capivara-pedra-furada",
@@ -5169,7 +5186,8 @@
       "capture": "development/pedra-furada.json",
       "views": [
         "PedraFurada-CaatingaTrail",
-        "PedraFurada-SandstoneRim"
+        "PedraFurada-SandstoneRim",
+        "PedraFurada-SurveyApproach"
       ],
       "reference_photos": [
         {
@@ -5196,11 +5214,16 @@
         "Review the natural aperture as a separate relief criterion where the camera and terrain evidence permit."
       ],
       "evidence_gaps": [
-        "The rim camera keeps the photographer's geotag and faces the geological survey point for the arch roughly 970 m to the north-northwest. The photographed viewpoint and focal length are unresolved.",
+        "The rim camera keeps the photographer's geotag and faces the geological survey point for the arch roughly 970 m to the north-northwest. Intervening terrain blocks this sight line in the DEM.",
+        "The survey approach camera is on a mapped track about 184 m west-southwest of that point. The photographed viewpoint and focal length are unresolved.",
         "The trail camera uses a fitted station east of the geotag. Plant taxa and annual variation in vegetation cover are unresolved.",
         "A height field models the escarpment at DEM scale. Its single-valued elevation cannot represent the interior opening of the photographed arch."
       ],
-      "walk": "PedraFurada-CaatingaWalk"
+      "walk": "PedraFurada-CaatingaWalk",
+      "visual_review": {
+        "verdict": "open",
+        "finding": "The geotag view is screened by intervening terrain. The mapped survey approach shows a broad ridge in both renderers. The stratified escarpment, aperture and woody Caatinga fringe remain unresolved."
+      }
     }
   ]
 }

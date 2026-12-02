@@ -26,6 +26,14 @@
       "heading_deg": 332.67852,
       "pitch_deg": 4,
       "support": "ground"
+    },
+    {
+      "id": "PedraFurada-SurveyApproach",
+      "latitude": -8.82556943,
+      "longitude": -42.55517441,
+      "heading_deg": 68.768396,
+      "pitch_deg": 15,
+      "support": "unpaved road"
     }
   ],
   "walks": {

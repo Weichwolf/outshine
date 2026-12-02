@@ -14,8 +14,9 @@ fitted footways. The Transpantaneira uses a fixed station on the fitted
 unpaved road and a separate ground view at the photo geotag. For Bako and
 the Transpantaneira, the photos constrain visible water and cover along
 the margin. Historical water levels, optics and beds remain unresolved.
-The Pedra Furada rim camera faces the geological survey point for the
-arch. The DEM supplies the larger relief around it.
+The Pedra Furada geotag camera faces the geological survey point for the
+arch. A second view approaches the sandstone relief from a mapped track
+near the survey point.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
