@@ -718,6 +718,7 @@ def regional_stands(
     wood_pasture_atlas=None,
     polylepis=None,
     cluster_habitat=None,
+    dense_canopy=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
@@ -726,7 +727,7 @@ def regional_stands(
     )
     woodland = mature_stand(
         source, domain, reach, seed, receipts,
-        polylepis=polylepis, cluster_habitat=cluster_habitat,
+        polylepis=polylepis, cluster_habitat=cluster_habitat, dense_canopy=dense_canopy,
     )
     redwoods = None
     if redwood is not None:

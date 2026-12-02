@@ -12,6 +12,7 @@ from outshine.vegetation.plants.blechnum import loxense, novae_zelandiae
 from outshine.vegetation.plants.bouteloua import breviseta
 from outshine.vegetation.plants.carnegiea import gigantea
 from outshine.vegetation.plants.ceroxylon import quindiuense
+from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.chamaedaphne import calyculata
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.cocos import nucifera
@@ -57,7 +58,7 @@ from outshine.vegetation.plants.syringodium import isoetifolium
 from outshine.vegetation.plants.taxodium import distichum
 from outshine.vegetation.plants.thalassia import testudinum
 from outshine.vegetation.plants.thuja import plicata
-from outshine.vegetation.plants.tsuga import heterophylla
+from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
@@ -83,6 +84,7 @@ def _collect_materials():
         gigantea,
         quindiuense,
         calyculata,
+        obtusa,
         intermedia,
         nucifera,
         ramosissima,
@@ -135,6 +137,7 @@ def _collect_materials():
         testudinum,
         plicata,
         heterophylla,
+        sieboldii,
         myrtillus,
         vitis_idaea,
         erioloba,

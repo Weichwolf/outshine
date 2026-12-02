@@ -23,7 +23,7 @@ from outshine.vegetation.eucalypt import (
 from outshine.vegetation.eucalypt import (
     ROOT_SINK_M as EUCALYPT_ROOT_SINK_M,
 )
-from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
+from outshine.vegetation.forest_inventory import CONIFER_RECIPES, FUJI_CONIFERS
 from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M as GUINEAN_WIDTHS_M,
 )
@@ -245,16 +245,16 @@ def coastal_crown_sprays(sprays, fill, *, sectors=6):
 
 @cache
 def crown_template(species, form):
-    if (coastal := COASTAL_CONIFERS.get(species)) is not None:
-        plant = coastal.plan(form)
-        sprays, _ = coastal.foliage_mesh(plant, 32)
+    if (conifer_recipe := CONIFER_RECIPES.get(species)) is not None:
+        plant = conifer_recipe.plan(form)
+        sprays, _ = conifer_recipe.foliage_mesh(plant, 32)
         axis = plant.wood.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
         rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
         sprays = lean_tree(plant.wood, sprays, oak=False)
         crown = coastal_crown_sprays(
-            sprays, coastal.CROWN_SPRAY_FILL,
-            sectors=getattr(coastal, "CROWN_SPRAY_SECTORS", 6),
+            sprays, conifer_recipe.CROWN_SPRAY_FILL,
+            sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
         )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
@@ -317,6 +317,9 @@ def rooted_crowns(
         surveyed, scale = inventory.classify(xy, marks, True)
     distance = np.linalg.norm(xy, axis=1)
     canopy_height = np.where(cedars, REDCEDAR_HEIGHTS[1], CROWN_HEIGHT_M)
+    if inventory is not None and inventory.fuji_lava is not None:
+        for recipe in FUJI_CONIFERS:
+            canopy_height[surveyed == recipe.SPECIES] = recipe.HEIGHTS_M[1]
     tropical = (
         borneo(xy)
         if borneo is not None and profile is None
@@ -514,7 +517,7 @@ def crown_batches(sites):
             )
             continue
         crown, stem = crown_template(species, form)
-        if species in (*COASTAL_CONIFERS, reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
+        if species in (*CONIFER_RECIPES, reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
             meshes = MeshBuffers({f"{species} foliage": crown, f"{species} bark": stem})
             if species == sylvestris.SPECIES:
                 meshes.surface_blends[sylvestris.BARK] = sylvestris.bark_transition(

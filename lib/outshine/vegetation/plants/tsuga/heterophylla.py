@@ -7,8 +7,8 @@ import numpy as np
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
 from outshine.vegetation.coastal_conifer import conifer_plan, crown_distance
-from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.montane_trees import needle_sprays
+from outshine.vegetation.plants.tsuga._foliage import ribbon_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:379395"
 SPECIES = "western hemlock"
@@ -41,65 +41,13 @@ def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
     return 16 if spray_pixels >= 1.7 else 32
 
 
-def needle_ribbons(wood, path, pattern, stride):
-    axis = wood.axis(path)
-    count = pattern.count(axis.length)
-    station = np.arange(count)
-    keep = (station // 2 + axis.id) % stride == 0
-    t = pattern.first + station[keep] * pattern.spacing / axis.length
-    centre, tangent, side, _ = arc_frame(axis.length, axis.bend, 0, t)
-    tangent, side = tangent @ axis.frame.T, side @ axis.frame.T
-    # A slightly tilted plane through the shoot carries its two apparent ranks.
-    across = np.cross([0.0, 0.0, 1.0], tangent)
-    magnitude = np.linalg.norm(across, axis=1, keepdims=True)
-    side *= np.where(np.sum(across * side, axis=1, keepdims=True) < 0, -1, 1)
-    lateral = across + np.clip(0.16 - magnitude, 0, 0.16) * side
-    lateral /= np.linalg.norm(lateral, axis=1, keepdims=True)
-    lateral *= (2 * (station[keep] % 2) - 1)[:, None]
-    radii = wood.radii(path)
-    radius = radii[0] + (radii[1] - radii[0]) * t
-    anchor = centre @ axis.frame.T + axis.origin + radius[:, None] * lateral
-
-    rng = np.random.default_rng(axis.id ^ wood.seed)
-    length = rng.uniform(0.009, 0.020, (count, 1))[keep]
-    width = rng.uniform(0.00095, 0.00165, (count, 1))[keep]
-    if stride == 2:
-        # Preserve the spray silhouette when individual needles become subpixel.
-        width *= 4.0
-    sweep = rng.uniform(0.21, 0.51, (count, 1))[keep]
-    direction = sweep * tangent + np.sqrt(1 - sweep**2) * lateral
-    width_axis = np.sqrt(1 - sweep**2) * tangent - sweep * lateral
-    normal = np.cross(width_axis, direction)
-    upright = np.where(normal[:, 2:] < 0, -1, 1)
-    width_axis *= upright
-    normal *= upright
-    tip = anchor + length * (direction - 0.10 * normal)
-    middle = anchor + 0.52 * length * direction
-    return np.stack(
-        (
-            anchor,
-            middle + 0.5 * width * width_axis,
-            tip,
-            middle - 0.5 * width * width_axis,
-        ),
-        axis=1,
-    )
-
-
 def foliage_mesh(plant, step):
     if step >= 16:
         return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.46)
-    stride = 1 if step == 1 else 2
-    ribbons = np.concatenate(
-        [
-            needle_ribbons(plant.wood, path, pattern, stride)
-            for path in plant.wood.paths()
-            if (pattern := plant.patterns[len(path)]) is not None
-        ]
+    return ribbon_mesh(
+        plant, stride=1 if step == 1 else 2,
+        lengths=(0.009, 0.020), widths=(0.00095, 0.00165),
     )
-    offsets = 4 * np.arange(len(ribbons), dtype=np.int32)
-    faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
-    return ribbons.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)
 
 
 @cache

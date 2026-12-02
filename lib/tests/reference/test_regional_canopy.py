@@ -6,16 +6,17 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.vegetation import NeedledPlant
-from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
+from outshine.vegetation.forest_inventory import CONIFER_RECIPES
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
+from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
-from outshine.vegetation.plants.tsuga import heterophylla
+from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
@@ -31,7 +32,7 @@ from outshine.vegetation.woodland import (
     scaffold_parts,
     stand_plan,
 )
-from outshine.vegetation.woodland_sites import mature_stand, woodland_sites
+from outshine.vegetation.woodland_sites import DenseCanopy, mature_stand, woodland_sites
 from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh
 from PIL import Image, ImageDraw
 
@@ -168,8 +169,8 @@ class RegionalCanopyTest(unittest.TestCase):
                         self.assertGreater(far, 0.77 * near)
                         self.assertLess(far, 1.12 * near)
 
-    def test_mature_coastal_conifers_preserve_open_crown_projection(self):
-        for species, recipe in COASTAL_CONIFERS.items():
+    def test_mature_regional_conifers_preserve_open_crown_projection(self):
+        for species, recipe in CONIFER_RECIPES.items():
             plant = recipe.plan(1)
             local = geometry(
                 plant, DISTANT_LEAF_STEP, has_stem=False, species=species
@@ -183,6 +184,30 @@ class RegionalCanopyTest(unittest.TestCase):
                         reference = projected_pixels(local, heading, pitch)
                         self.assertGreater(cover, 0.70 * reference)
                         self.assertLess(cover, 1.36 * reference)
+
+    def test_japanese_hemlock_ribbons_keep_the_physical_leaf_dimensions(self):
+        for form in (0, 1):
+            plant = sieboldii.plan(form)
+            vertices, _ = sieboldii.foliage_mesh(plant, 1)
+            ribbons = vertices.reshape(-1, 4, 3)
+            # Use the in-plane length, independent of the downward tip bend.
+            length = np.linalg.norm(ribbons[:, 2] - ribbons[:, 0], axis=1) / np.sqrt(1.01)
+            width = np.linalg.norm(ribbons[:, 1] - ribbons[:, 3], axis=1)
+            self.assertGreater(len(ribbons), 0)
+            self.assertTrue(np.all((0.007 <= length) & (length < 0.015)))
+            self.assertTrue(np.all((0.0017 <= width) & (width <= 0.00245)))
+
+    def test_fuji_sprays_keep_projected_cover_at_local_detail_changes(self):
+        for recipe in (obtusa, sieboldii):
+            for form in (0, 1):
+                plant = recipe.plan(form)
+                fine, coarse = (recipe.foliage_mesh(plant, step) for step in (4, 16))
+                for heading, pitch in ((0, 0), (45, 15), (90, 0), (0, 90)):
+                    with self.subTest(species=recipe.SPECIES, form=form, pitch=pitch, heading=heading):
+                        near = projected_pixels(fine, heading, pitch, samples_per_m=70)
+                        far = projected_pixels(coarse, heading, pitch, samples_per_m=70)
+                        self.assertGreater(far, 0.73 * near)
+                        self.assertLess(far, 1.13 * near)
 
     def test_young_douglas_fir_has_a_short_lower_whorl(self):
         wood = menziesii.plan(0).wood
@@ -267,8 +292,8 @@ class RegionalCanopyTest(unittest.TestCase):
                 self.assertGreater(counts[0], stem_faces[0])
                 self.assertEqual(counts[1], stem_faces[1])
 
-    def test_coastal_limb_mesh_follows_the_axis_at_twig_attachments(self):
-        for recipe in COASTAL_CONIFERS.values():
+    def test_regional_conifer_limb_mesh_follows_the_axis_at_twig_attachments(self):
+        for recipe in CONIFER_RECIPES.values():
             for form in (0, 1):
                 wood = recipe.plan(form).wood
                 for step, sides, tolerance in ((4, 10, 0.0012), (16, 5, 0.0032)):
@@ -531,6 +556,31 @@ class RegionalCanopyTest(unittest.TestCase):
             nitida.stand_evidence(cover, xy, np.array([0.01, 0.01, 0.01, 0.049])),
             (True, False, False, False),
         )
+
+    def test_dense_canopy_preserves_regional_anchors_and_clips_recruitment_to_woodland(self):
+        domain = shapely.box(0, 0, 80, 60).difference(shapely.box(0, 8, 80, 12))
+        footprint = shapely.box(0, 0, 40, 60)
+        dense = DenseCanopy(footprint, additional_candidates_m2=0.073, spacing_m=2.13)
+        source = SimpleNamespace(lat=35.48, lon=138.65, metres=np.array([90_600, 111_000]))
+        regular = np.array([[10, 20], [60, 20], [62.3, 20]])
+        extra = np.array([[12.3, 20], [18, 20]])
+        marks = np.tile([0.33, 0.13, 0.61], (len(regular), 1))
+        with patch(
+            "outshine.vegetation.woodland_sites.tile_sites",
+            side_effect=([(regular, marks.copy())], [(extra, marks[:2].copy())], []),
+        ) as sample:
+            stand = mature_stand(source, domain, 85, 12, [], dense_canopy=dense)
+            positions, local_marks, canopy = woodland_sites(
+                source, domain, np.zeros(2), 85, 12, mature=stand, dense_canopy=dense,
+            )
+        requested = sample.call_args_list[1].kwargs
+        self.assertTrue(requested["footprint"].equals(domain.intersection(footprint)))
+        self.assertEqual(requested["density"], dense.additional_candidates_m2)
+        np.testing.assert_array_equal(positions, stand[0])
+        np.testing.assert_array_equal(local_marks, stand[1])
+        self.assertTrue(canopy.all())
+        self.assertEqual(len(positions), 4)
+        np.testing.assert_array_equal(positions[positions[:, 0] < 40], np.vstack((regular[:1], extra)))
 
     def test_woodland_distances_share_mature_placements_and_respect_buildings(self):
         features = (

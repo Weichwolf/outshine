@@ -3,14 +3,20 @@
 import numpy as np
 import shapely
 
+from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
+from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
-from outshine.vegetation.plants.tsuga import heterophylla
-from outshine.vegetation.woodland_sites import CANOPY_SCALE
+from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
+from outshine.vegetation.woodland_sites import CANOPY_SCALE, DenseCanopy
 
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
+FUJI_CONIFERS = (obtusa, sieboldii)
+CONIFER_RECIPES = COASTAL_CONIFERS | {species.SPECIES: species for species in FUJI_CONIFERS}
+FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 
 
 def stand_mix(record):
@@ -41,7 +47,13 @@ def stand_mix(record):
 
 
 class ForestInventory:
-    def __init__(self, records, source):
+    def __init__(self, records, source, *, fuji_lava=None):
+        self.source = source
+        self.fuji_lava = fuji_lava
+        self.dense_canopy = (
+            DenseCanopy(fuji_lava, additional_candidates_m2=0.073, spacing_m=2.13)
+            if fuji_lava is not None else None
+        )
         origin = np.array([source.lon, source.lat])
         self.footprints = shapely.STRtree(
             [
@@ -64,7 +76,19 @@ class ForestInventory:
         origin = np.array([source.lon, source.lat])
         extent = shapely.box(*(origin - delta), *(origin + delta))
         records = tuple(atlas.forest_stands(extent))
-        return cls(records, source) if records else None
+        fuji_lava = None
+        if (
+            FUJI_LAVA_UNIT in atlas.geology_indices
+            and {recipe.TAXON_ID for recipe in FUJI_CONIFERS}.issubset(
+                atlas.species.candidate_ids(("JAP",))
+            )
+        ):
+            footprint = coherent_lava_footprint(
+                atlas, source, reach, form=SLAB_LAVA_FORM, unit=FUJI_LAVA_UNIT,
+            )
+            if not footprint.is_empty:
+                fuji_lava = footprint
+        return cls(records, source, fuji_lava=fuji_lava) if records or fuji_lava is not None else None
 
     def classify(self, xy, marks, canopy):
         species = np.full(len(xy), "", dtype="<U24")
@@ -86,4 +110,19 @@ class ForestInventory:
             lower, upper = CANOPY_SCALE
             variation = (scale[selected] - lower) / (upper - lower)
             scale[selected] = multipliers[choices] * (0.86 + 0.28 * variation)
+        if self.fuji_lava is not None:
+            # The belt transects support a mosaic of hinoki and hemlock stands.
+            # Keep a mixed complement in the inferred stand on the mapped flow.
+            rows = np.flatnonzero(~claimed & shapely.contains_xy(self.fuji_lava, *xy.T))
+            patch = patch_density(self.source, xy[rows], 0x50F1, scale=9.0)
+            rank = marks[rows, 0]
+            hinoki = rank < 0.87 * (0.23 + 0.68 * patch)
+            hemlock = (rank < 0.87) & ~hinoki
+            for recipe, mask in zip(FUJI_CONIFERS, (hinoki, hemlock), strict=True):
+                selected = rows[mask]
+                species[selected] = recipe.SPECIES
+                adult = selected[mature[selected]]
+                if len(adult):
+                    target = np.interp(scale[adult], CANOPY_SCALE, recipe.CANOPY_RANGE_M)
+                    scale[adult] = target / vertical_height(recipe.plan(1))
         return species, scale

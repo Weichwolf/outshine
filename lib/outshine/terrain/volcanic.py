@@ -133,9 +133,11 @@ def basalt_bank_weights(atlas, source, vertices, faces, coast):
     return weights
 
 
-def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM):
+def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM, unit=None):
     """Return the observed crust cells in the local metric frame."""
     forms = atlas.geology_forms.get(form, ())
+    if unit is not None:
+        forms = tuple(index for index in forms if index == atlas.geology_indices.get(unit))
     if not forms:
         return shapely.GeometryCollection()
     origin = np.array([source.lon, source.lat])

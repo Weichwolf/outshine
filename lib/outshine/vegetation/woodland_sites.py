@@ -1,5 +1,7 @@
 """Patch-weighted stand sites with locally inhibited stems."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 
@@ -15,6 +17,13 @@ POLYLEPIS_EDGE_SPACING_M = 2.24
 POLYLEPIS_INTERIOR_SPACING_M = (1.28, 1.62)
 POLYLEPIS_INTERIOR_DEPTH_M = 4.8
 POLYLEPIS_CANOPY_DENSITY_M2 = 0.22
+
+
+@dataclass(frozen=True)
+class DenseCanopy:
+    footprint: shapely.Geometry
+    additional_candidates_m2: float
+    spacing_m: float
 
 
 def stem_reservations(features, bounds, *, margin):
@@ -85,10 +94,19 @@ def cohort_sites(
     return xy[keep], marks[keep]
 
 
-def canopy_sites(source, domain, centre, reach, seed, *, receipts=None, polylepis=None):
+def canopy_sites(
+    source, domain, centre, reach, seed, *, receipts=None, polylepis=None, dense_canopy=None,
+):
     xy, marks = cohort_sites(
         source, domain, centre, reach, seed, canopy=True, receipts=receipts
     )
+    if dense_canopy is not None:
+        extra, extra_marks = cohort_sites(
+            source, domain.intersection(dense_canopy.footprint), centre, reach, seed ^ 0x2C53,
+            canopy=True, receipts=receipts, density=dense_canopy.additional_candidates_m2,
+        )
+        xy = np.concatenate((xy, extra))
+        marks = np.concatenate((marks, extra_marks))
     if polylepis is None:
         return xy, marks
     substitute = polylepis(xy)
@@ -113,10 +131,15 @@ def canopy_sites(source, domain, centre, reach, seed, *, receipts=None, polylepi
     )
 
 
-def stem_spacing(source, xy, domain, seed, polylepis):
-    if polylepis is None:
+def stem_spacing(source, xy, domain, seed, polylepis, dense_canopy=None):
+    if polylepis is None and dense_canopy is None:
         return MIN_STEM_SPACING_M
     spacing = np.full(len(xy), MIN_STEM_SPACING_M)
+    if dense_canopy is not None:
+        within = shapely.contains_xy(dense_canopy.footprint, *xy.T)
+        spacing[within] = dense_canopy.spacing_m
+    if polylepis is None:
+        return spacing
     selected = polylepis(xy)
     if not selected.any():
         return spacing
@@ -133,11 +156,14 @@ def stem_spacing(source, xy, domain, seed, polylepis):
     return spacing
 
 
-def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None, cluster_habitat=None):
+def mature_stand(
+    source, domain, reach, seed, receipts, *, polylepis=None, cluster_habitat=None, dense_canopy=None,
+):
     if domain is None or domain.is_empty:
         return np.empty((0, 2)), np.empty((0, 3))
     xy, marks = canopy_sites(
-        source, domain, np.zeros(2), reach, seed, receipts=receipts, polylepis=polylepis
+        source, domain, np.zeros(2), reach, seed,
+        receipts=receipts, polylepis=polylepis, dense_canopy=dense_canopy,
     )
     if cluster_habitat is not None:
         clustered, clustered_marks = cohort_sites(
@@ -151,16 +177,16 @@ def mature_stand(source, domain, reach, seed, receipts, *, polylepis=None, clust
         xy = np.concatenate((xy, clustered[selected]))
         marks = np.concatenate((marks, clustered_marks[selected]))
     ranks = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
-    keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis))
+    keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis, dense_canopy))
     return xy[keep], marks[keep]
 
 
 def woodland_sites(
-    source, domain, centre, half_extent, seed, *, mature=None, polylepis=None
+    source, domain, centre, half_extent, seed, *, mature=None, polylepis=None, dense_canopy=None,
 ):
     if mature is None:
         canopy, canopy_marks = canopy_sites(
-            source, domain, centre, half_extent, seed, polylepis=polylepis
+            source, domain, centre, half_extent, seed, polylepis=polylepis, dense_canopy=dense_canopy,
         )
     else:
         canopy, canopy_marks = mature
@@ -175,9 +201,9 @@ def woodland_sites(
     marks = np.concatenate((canopy_marks, young_marks))
     rank = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
     rank[len(canopy) :] += 1
-    spacing = stem_spacing(source, xy, domain, seed, polylepis)
+    spacing = stem_spacing(source, xy, domain, seed, polylepis, dense_canopy)
     keep = spaced_sites(xy, rank, spacing)
-    if polylepis is not None and mature is not None:
+    if mature is not None and (polylepis is not None or dense_canopy is not None):
         # The regional woodland mask owns the persistent canopy anchors.
         keep[: len(canopy)] |= spacing[: len(canopy)] < MIN_STEM_SPACING_M
     keep &= np.all(np.abs(xy - centre) < half_extent, axis=1)

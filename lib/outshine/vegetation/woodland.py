@@ -24,7 +24,7 @@ from outshine.vegetation.borneo_trees import (
     borneo_plan,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
-from outshine.vegetation.forest_inventory import COASTAL_CONIFERS
+from outshine.vegetation.forest_inventory import CONIFER_RECIPES
 from outshine.vegetation.guinean_forest import (
     GUINEAN_TREE,
     guinean_forms,
@@ -74,7 +74,7 @@ NEEDLE_SPRAYS = {
     REDCEDAR: redcedar_sprays,
     mariana.SPECIES: mariana.foliage_mesh,
     sylvestris.SPECIES: sylvestris.foliage_mesh,
-    **{name: recipe.foliage_mesh for name, recipe in COASTAL_CONIFERS.items()},
+    **{name: recipe.foliage_mesh for name, recipe in CONIFER_RECIPES.items()},
 }
 CONIFERS = tuple(NEEDLE_SPRAYS)
 
@@ -301,7 +301,7 @@ def scaffold_parts(plan, step, species):
         axis = plan.axis(path)
         radii = plan.radii(path)
         samples = 6 if step == COARSE_LEAF_STEP and axis.tip_bend is not None else segments
-        if species in COASTAL_CONIFERS and step <= COARSE_LEAF_STEP:
+        if species in CONIFER_RECIPES and step <= COARSE_LEAF_STEP:
             samples = curved_branch_segments(
                 axis.length, axis.bend, radii[1], samples, step, tip_bend=axis.tip_bend,
             )
@@ -337,7 +337,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
         branch_parts = np.flatnonzero(rows["axis_paths"][:, 1] >= 0)
     elif step < COARSE_LEAF_STEP:
         branch_parts = np.flatnonzero(twigs)
-    elif step == COARSE_LEAF_STEP and species in COASTAL_CONIFERS:
+    elif step == COARSE_LEAF_STEP and species in CONIFER_RECIPES:
         # Keep the larger forks that still break up the first-order silhouette.
         branch_parts = np.flatnonzero(
             twigs & (rows["axis_radii"][:, 0] >= 0.004) & (rows["axis_lengths"] >= 0.33)
@@ -353,7 +353,7 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
             rings, sides = 3, 3
         else:
             rings, sides = 4, 6
-        if species in COASTAL_CONIFERS and not shoot:
+        if species in CONIFER_RECIPES and not shoot:
             rings = curved_branch_segments(
                 rows["axis_lengths"][i], rows["axis_bends"][i], rows["axis_radii"][i, 1],
                 rings, step,
@@ -507,7 +507,8 @@ def tree_batches(
         canopy = np.empty(0, dtype=bool)
     else:
         positions, marks, canopy = woodland_sites(
-            source, domain, np.zeros(2), radius, seed, mature=mature, polylepis=polylepis
+            source, domain, np.zeros(2), radius, seed, mature=mature, polylepis=polylepis,
+            dense_canopy=inventory.dense_canopy if inventory is not None else None,
         )
     if riverside is not None:
         sites, values = riverside
@@ -625,7 +626,7 @@ def tree_batches(
         else:
             species = "oak" if family < 0.5 else "beech"
         conifer = species in CONIFERS
-        coastal = COASTAL_CONIFERS.get(species)
+        conifer_recipe = CONIFER_RECIPES.get(species)
         if species == BORNEO_TREE:
             form = int(tropical_forms[index])
         elif species == GUINEAN_TREE:
@@ -642,8 +643,8 @@ def tree_batches(
         if key not in plans:
             if managed:
                 plans[key] = avenue_plan(form)
-            elif coastal is not None:
-                plans[key] = coastal.plan(form)
+            elif conifer_recipe is not None:
+                plans[key] = conifer_recipe.plan(form)
             elif species == abies.SPECIES:
                 plans[key] = abies.spruce_plan(form)
             elif species == REDCEDAR:
@@ -654,9 +655,9 @@ def tree_batches(
                 plans[key] = stand_plan(species, form)
         plant = plans[key]
         plan = plant.wood if conifer else plant
-        if coastal is not None:
+        if conifer_recipe is not None:
             eye_above_root = 1.7 if eye_z is None else eye_z - z
-            group = coastal.foliage_step(
+            group = conifer_recipe.foliage_step(
                 plant, scale, distance, eye_above_root, focal_pixels
             )
         elif species in (abies.SPECIES, sylvestris.SPECIES):
@@ -711,7 +712,7 @@ def tree_batches(
                         wood[0], plan.levels[0].length, base_z=position[2], scale=scale,
                     )
                 )
-            mossy = species == nitida.SPECIES or coastal is not None and stem_seed % 10 < 7
+            mossy = species == nitida.SPECIES or conifer_recipe is not None and stem_seed % 10 < 7
             if mossy and sampler is not None and canopy[index]:
                 for colony in bole_moss(
                     stem["rings"], root_domain, surface_height, distance, stem_seed
@@ -729,7 +730,7 @@ def tree_batches(
                 and not managed
                 and canopy[index]
                 and (
-                    coastal is not None
+                    conifer_recipe is not None
                     or species in (
                         "oak", "beech", reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES,
                     )
