@@ -6,6 +6,7 @@ from functools import cached_property
 import numpy as np
 import shapely
 
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import ShoreProtection, segment_index, smoothstep
 
@@ -20,6 +21,44 @@ CRUST_GRAIN = (13.0, -5.85)
 SHORE_MATERIALS = frozenset(
     ("ground", "grass", "patagonian gravel soil", "regional soil")
 )
+
+
+@dataclass(frozen=True)
+class SandyBed:
+    footprint: shapely.Polygon
+    material: str
+    transition_m: float
+
+    def __post_init__(self):
+        if not (
+            self.footprint.is_valid
+            and self.footprint.area > 0
+            and 0 < self.transition_m < np.inf
+        ):
+            raise ValueError("valid sand-bed polygon and finite transition required")
+
+    def blend(self, source, xy):
+        local = shapely.transform(
+            self.footprint,
+            lambda lon_lat: (lon_lat - [source.lon, source.lat]) * source.metres,
+        )
+        points = shapely.points(xy)
+        inside = shapely.contains(local, points)
+        distance = shapely.distance(local.boundary, points[inside])
+        blend = np.zeros(len(xy), dtype="f4")
+        blend[inside] = smoothstep(np.clip(distance / self.transition_m, 0, 1))
+        return blend
+
+
+def sandy_beds(rows):
+    return {
+        (row["water_class"], str(row["source_id"])): SandyBed(
+            shapely.Polygon(row["lon_lat"]),
+            SAND_BED_MATERIALS[SAND_PROFILES[row["sand_profile"]].sand],
+            float(row["transition_m"]),
+        )
+        for row in rows
+    }
 
 
 @dataclass(frozen=True)

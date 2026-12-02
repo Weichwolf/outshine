@@ -7,7 +7,7 @@ from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.water.shore_grade import shore_grade
-from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore
+from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
 from outshine.water.water_surface import WaterBody
 from shapely.geometry import Point, box
 
@@ -22,6 +22,22 @@ def weights_at(appearance, xy):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_local_seabed_sand_feathers_to_background_sediment(self):
+        source = SimpleNamespace(lon=167.44, lat=-22.66, metres=np.array([103000, 111000]))
+        boundary = np.asarray(box(-20, -20, 20, 20).exterior.coords)
+        beds = sandy_beds([{
+            "water_class": "ocean",
+            "source_id": "coast",
+            "sand_profile": "pale-mixed-beach",
+            "transition_m": 10,
+            "lon_lat": boundary / source.metres + [source.lon, source.lat],
+        }])
+        bed = beds["ocean", "coast"]
+        weights = bed.blend(source, [[0, 0], [15, 0], [20, 0], [25, 0]])
+        np.testing.assert_allclose(weights, [1, 0.5, 0, 0], atol=1e-8)
+        _, albedo, _ = surface_properties(GROUND_BLENDS[bed.material])
+        self.assertEqual(tuple(albedo), SAND_PROFILES["pale-mixed-beach"].wet)
+
     def test_aerial_sand_mask_covers_distant_coast_and_respects_solved_routes(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="ocean")
         grade = shore_grade((water,), box(-160, -140, 160, 140), box(6, -3, 11, 3))
