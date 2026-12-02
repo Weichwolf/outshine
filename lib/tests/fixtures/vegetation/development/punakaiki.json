@@ -22,5 +22,12 @@
       "origin": "Punakaiki-DolomitePoint",
       "pitch_deg": -24
     }
-  ]
+  ],
+  "walks": {
+    "Punakaiki-LookoutFootway": {
+      "origin": "Punakaiki-DolomitePoint",
+      "station_offsets_m": [0, 7.2],
+      "step_m": 0.45
+    }
+  }
 }
