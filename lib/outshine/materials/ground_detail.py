@@ -78,6 +78,7 @@ from outshine.terrain.mineral_roads import (
     SALT_ROAD,
     SAND_ACCESS,
 )
+from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_GRAVEL, MORAINE_SURFACES
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -350,6 +351,8 @@ SURFACE_DETAIL = {
     VERGE_STONE: VERGE_STONE,
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
+    MORAINE_GRAVEL: SCREE_DETAIL,
+    MORAINE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
     SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
     PAHOEHOE_GROUND: PAHOEHOE_DETAIL,
@@ -486,7 +489,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in SCREE_SURFACES.items()
+        for base, mixed in (*SCREE_SURFACES.items(), *MORAINE_SURFACES.items())
         if base in SURFACE_DETAIL
     }
 )

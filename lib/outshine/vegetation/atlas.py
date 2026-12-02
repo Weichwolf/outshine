@@ -361,6 +361,9 @@ class VegetationAtlas:
     def rock_outcrops(self, extent):
         yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
 
+    def moraine_deposits(self, extent):
+        yield from self._surface_shapes(extent, "moraine_deposits", "moraine deposit")
+
     def coastal_strands(self, extent):
         yield from self._surface_shapes(extent, "coastal_strands", "coastal strand")
 

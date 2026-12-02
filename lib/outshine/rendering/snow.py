@@ -11,6 +11,7 @@ from outshine.terrain.forest_roadside import FOREST_ROADSIDE
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.mapped_scree import SCREE_BLENDS, SCREE_CLAST
+from outshine.terrain.moraine import MORAINE_BLENDS, MORAINE_CLAST, MORAINE_GRAVEL
 from outshine.terrain.native_tracks import DRY_ROAD_MATERIALS
 from outshine.terrain.open_trails import TRAIL_BLEND_TARGETS
 from outshine.terrain.stone_cover import STONE_BLEND_BASES
@@ -35,6 +36,9 @@ _TERRAIN = frozenset(
         "scree",
         SCREE_CLAST,
         *SCREE_BLENDS,
+        MORAINE_CLAST,
+        MORAINE_GRAVEL,
+        *MORAINE_BLENDS,
         *DRY_ROAD_MATERIALS.values(),
         ROCK_MATERIAL,
         VERGE_STONE,

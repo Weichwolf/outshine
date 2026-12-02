@@ -105,6 +105,12 @@ from outshine.terrain.mineral_roads import (
     mapped_mineral_road_plan,
     mineral_road_draws,
 )
+from outshine.terrain.moraine import (
+    MORAINE_BLENDS,
+    MORAINE_CLAST,
+    MORAINE_SURFACES,
+    mapped_moraine,
+)
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
     DRY_TREAD_MATERIALS,
@@ -628,6 +634,10 @@ class SceneView:
             else None
         )
         substrate_breaks = []
+        self.moraine_deposit = mapped_moraine(
+            atlas, self.source, domain, self.canopy_seed,
+            water_plan=self.water_plan, sand=self.sand_area,
+        )
         self.scree_deposit = mapped_scree(
             self.source.features,
             self.sand_area,
@@ -950,13 +960,23 @@ class SceneView:
         ]
         exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
         occupied = shapely.union_all(exclusions) if exclusions else None
+        self.moraine = scree_field(
+            self.moraine_deposit, self.source, self.local, np.asarray(xy), self.canopy_seed,
+            exclusion=occupied, material=MORAINE_CLAST, weathered=True,
+        )
+        if self.moraine is not None:
+            exclusions.append(self.moraine.field.footprints)
+            occupied = shapely.union_all(exclusions)
+        scree_exclusion = occupied
+        if self.moraine_deposit is not None:
+            scree_exclusion = shapely.union_all((occupied, self.moraine_deposit.footprint))
         self.scree = scree_field(
             self.scree_deposit,
             self.source,
             self.local,
             np.asarray(xy),
             self.canopy_seed,
-            exclusion=occupied,
+            exclusion=scree_exclusion,
         )
         if self.scree is not None:
             exclusions.append(self.scree.field.footprints)
@@ -1395,6 +1415,7 @@ class SceneView:
             materials = {
                 *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
                 *FITTED_GROUND_SURFACES,
+                *MORAINE_BLENDS,
                 "regional wood", "distant terrain",
             }
             yield from shade_continuous_ground(draws, materials)
@@ -1453,6 +1474,8 @@ class SceneView:
             yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh)
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
+        if self.moraine is not None:
+            yield self.moraine.material, *self.moraine.field.mesh
         if self.lava_blocks is not None:
             yield self.lava_blocks.material, *self.lava_blocks.field.mesh
         if self.basalt_blocks is not None:
@@ -1629,6 +1652,8 @@ class SceneView:
                 candidates = {mixed: self.scree_deposit}
             else:
                 candidates = {}
+            if (mixed := MORAINE_SURFACES.get(name)) is not None:
+                candidates = {mixed: self.moraine_deposit, **candidates}
             candidates = {
                 mixed: exposure
                 for mixed, exposure in candidates.items()
@@ -2931,6 +2956,7 @@ class SceneView:
             or name in EVAPORITE_BLENDS
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
+            or name in MORAINE_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
             or name in VOLCANIC_BASES
             or name in SLAB_LAVA_BASES
