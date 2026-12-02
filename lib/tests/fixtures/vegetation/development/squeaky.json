@@ -122,6 +122,18 @@
   },
   "comparison_views": [
     {
+      "id": "SqueakyBeach-BeachPhoto",
+      "latitude": -39.023972,
+      "longitude": 146.304472,
+      "utc": "2015-10-27T06:48:12Z",
+      "coastal_survey": "squeaky-intertidal-msl",
+      "offset_east_north_m": [-40.0, 0.0],
+      "water_eye_offset_m": 1.7,
+      "heading_deg": 151.8,
+      "pitch_deg": -6.33,
+      "vertical_fov_deg": 38.4
+    },
+    {
       "id": "SqueakyBeach-Swash",
       "origin": "SqueakyBeach-SandMargin",
       "coastal_survey": "squeaky-intertidal-msl",

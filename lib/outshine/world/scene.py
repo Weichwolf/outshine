@@ -234,7 +234,9 @@ from outshine.vegetation.coastal_floor import CoastalFloor
 from outshine.vegetation.coastal_scrub import (
     SCRUB_LANDSCAPE_REACH_M,
     SCRUB_PROFILES,
-    coastal_open_footprints,
+    VIC_OPEN_UNITS,
+    VIC_WOODLAND_STATURE,
+    coastal_habitat_footprints,
     coastal_scrub_sites,
 )
 from outshine.vegetation.coastal_strand import coastal_strand
@@ -688,10 +690,11 @@ class SceneView:
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
         self.stand_reach = max(250, crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
-        coast = coastal_open_footprints(
+        coast = coastal_habitat_footprints(
             atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
         )
         self.scrub_areas = {}
+        self.coastal_woodland = {}
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
@@ -716,10 +719,17 @@ class SceneView:
             coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
             if coast:
                 coast = {profile: area.difference(protected) for profile, area in coast.items()}
-                self.scrub_areas = {
-                    profile: area for profile, area in coast.items() if profile in SCRUB_PROFILES
+                self.coastal_woodland = {
+                    profile: area for profile, area in coast.items()
+                    if profile in VIC_WOODLAND_STATURE
                 }
-                coastal_openings = shapely.union_all([coastal_openings, *coast.values()])
+                self.scrub_areas = {
+                    profile: area for profile, area in coast.items()
+                    if profile in SCRUB_PROFILES or profile in VIC_WOODLAND_STATURE
+                }
+                coastal_openings = shapely.union_all([
+                    coastal_openings, *(coast.get(f"vic-evc-{code}") for code in VIC_OPEN_UNITS),
+                ])
             if self.sand is not None and self.sand.sand in BEACH_SAND_SURFACES:
                 coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
             if coastal_openings is not None and not coastal_openings.is_empty:
@@ -2396,6 +2406,7 @@ class SceneView:
                 self.floodplain_forest.footprint if self.floodplain_forest else None
             ),
             dense_canopy=self.forest_inventory.dense_canopy if self.forest_inventory else None,
+            coastal_woodland=self.coastal_woodland,
         )
 
     def redwood_evidence(self, xy):
@@ -3305,10 +3316,13 @@ class SceneView:
                 exclude = self.woodland_exclusion
             if (coastal := self.coastal_floor) is not None:
                 exclude = partial(coastal.generic_exclusion, fallback=exclude)
+            shrub_domain = self.woodland_floor
+            if (scrub := self.coastal_scrub) is not None:
+                shrub_domain = shrub_domain.difference(scrub.footprint)
             yield from woodland_shrubs(
                 self.local["forest floor"],
                 self.source,
-                self.woodland_floor,
+                shrub_domain,
                 self.eye,
                 seed,
                 exclude=exclude,

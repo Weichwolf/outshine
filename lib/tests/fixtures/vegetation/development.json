@@ -220,6 +220,7 @@
         "SqueakyBeach-Near",
         "SqueakyBeach-Stand",
         "SqueakyBeach-SandMargin",
+        "SqueakyBeach-BeachPhoto",
         "SqueakyBeach-HeadlandOverlook",
         "SqueakyBeach-Intertidal",
         "SqueakyBeach-IntertidalAbove",
@@ -232,8 +233,10 @@
           "url": "https://commons.wikimedia.org/wiki/File:Wilsons_Promontory_National_Park_-_Squeaky_Beach.jpg",
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/Wilsons_Promontory_National_Park_-_Squeaky_Beach.jpg",
           "sha256": "da9cb70e93603e8b8844be5662e282a16736c9c6f9ba2c074df575c26af2d747",
+          "author": "Iwanttobeanomad",
+          "license": "CC BY-SA 4.0",
           "camera": {"latitude": -39.023972, "longitude": 146.304472},
-          "use": "Compare pale quartz sand and the shallow reflective film. The exposed slope across the beach has low, continuous coastal scrub with no distinct tall crowns visible in this view."
+          "use": "Compare the exposed southeast headland in SqueakyBeach-BeachPhoto. Low coastal scrub follows the slope between pale sand and exposed rock, without a visible tree canopy. Use this view also for the colour of the quartz sand and the shallow reflective film."
         },
         {
           "date": "2019-10-17",
@@ -255,7 +258,7 @@
       ],
       "checks": [
         "Separate quartz sand, granite and dune scrub",
-        "Show low coastal scrub on the exposed headland visible in the dated beach photograph",
+        "Keep a low scrub silhouette without distinct tall tree crowns on the photographed southeast headland",
         "Check vegetation density and footing along the sheltered sand path",
         "Resolve the transition between dry quartz sand, the wet margin and open water",
         "Compare the 2015 mean shoreline and the shallow intertidal bed across the water surface"
@@ -264,7 +267,7 @@
         "Tide stage and the vegetation line around the creek at the scene time",
         "The photograph constrains visible stand height. Species, exact heights and the boundary with sheltered woodland require other evidence.",
         "The coastal stand cell has no ecoregion or SoilGrids prior",
-        "The sand-margin pose is about 119 m from the photo geotag and the photograph guides wet sand appearance. The EXIF time is interpreted as local daylight time.",
+        "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. The exact photo tide, swash depth, optical clarity and offshore bed remain unresolved."
       ],
       "walk": "SqueakyBeach-Footpath",

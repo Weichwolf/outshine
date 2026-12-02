@@ -10,7 +10,7 @@ from outshine.terrain.ground_surface import at_grade_width, ground_heights, rout
 from outshine.vegetation import Blade, PlantPlan
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_shrubs import shrub_mesh, shrub_plan
-from outshine.vegetation.woodland_sites import spaced_sites
+from outshine.vegetation.woodland_sites import CANOPY_SCALE, spaced_sites
 from outshine.water.shore_grade import smoothstep
 
 SCRUB_BATCH = "low coastal scrub"
@@ -19,13 +19,21 @@ SCRUB_TIPS = "sclerophyll shrub tips crown"
 SCRUB_REACH_M = 970.0
 SCRUB_LANDSCAPE_REACH_M = 4200.0
 SCRUB_CROWN_SPREAD = 1.8
-SUPPORT = frozenset(("ground", "regional soil", "forest floor", "grass", "meadow", "scrub"))
+SUPPORT = frozenset(
+    ("ground", "regional soil", "regional wood", "forest floor", "grass", "meadow", "scrub")
+)
 VIC_SCRUB_UNITS = (1, 5, 6, 161, 876)
 VIC_OPEN_UNITS = (*VIC_SCRUB_UNITS, 163, 985, 986, 993)
 SCRUB_PROFILES = frozenset(f"vic-evc-{code}" for code in VIC_SCRUB_UNITS)
+# Retained stem fraction and scale range of the fallback 14 m crown.
+# Wilsons Promontory EVC benchmarks describe sparse canopy above a shrub layer.
+VIC_WOODLAND_STATURE = {
+    "vic-evc-2": (0.55, 0.29, 0.98),
+    "vic-evc-72": (0.45, 0.19, 0.68),
+}
 
 
-def coastal_open_footprints(atlas, source, reach):
+def coastal_habitat_footprints(atlas, source, reach):
     if atlas is None:
         return {}
     origin = np.array((source.lon, source.lat))
@@ -36,6 +44,24 @@ def coastal_open_footprints(atlas, source, reach):
         for profile, area in atlas.coastal_habitats(domain)
         if area.intersects(domain)
     }
+
+
+def coastal_woodland_stand(stand, areas):
+    """Thin and resize the same inferred stem cohort used by near and far trees."""
+    xy, marks = stand
+    if not areas or not len(xy):
+        return stand
+    adjusted = marks.copy()
+    retain = np.ones(len(xy), dtype=bool)
+    rank = np.mod(marks[:, 1] * 97.0, 1.0)
+    for profile, area in areas.items():
+        fraction, low, high = VIC_WOODLAND_STATURE[profile]
+        inside = shapely.intersects_xy(area, *xy.T)
+        retain[inside] &= rank[inside] < fraction
+        adjusted[inside, 2] = np.interp(
+            marks[inside, 2], CANOPY_SCALE, (low, high)
+        )
+    return xy[retain], adjusted[retain]
 
 
 def scrub_patch(source, xy, seed):
@@ -107,6 +133,10 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
     on_heath = shapely.intersects_xy(heath, *xy.T)
     foliage = np.clip(0.06 + 0.92 * patch, 0, 1)
     density = foliage ** np.where(on_heath, 0.68, 1.07)
+    woodland = shapely.union_all([
+        area for profile, area in areas.items() if profile in VIC_WOODLAND_STATURE
+    ])
+    density[shapely.intersects_xy(woodland, *xy.T)] *= 0.65
     edge = shapely.distance(shapely.points(xy), planting.boundary)
     inner_weight = smoothstep(np.clip((edge - 1.0) / 5.0, 0, 1))
     distance = np.linalg.norm(xy - eye, axis=1)
