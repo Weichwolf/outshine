@@ -62,6 +62,7 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
 from outshine.terrain.land_cover import (
+    CLAY_FOOTPATH,
     MAQUIS_COVER,
     MAQUIS_FLOOR,
     MAQUIS_FLOORS,
@@ -404,6 +405,7 @@ SURFACE_DETAIL = {
     "vineyard": "grass",
     "orchard": "grass",
     "unpaved path": "compacted",
+    CLAY_FOOTPATH: "compacted",
     OBSERVED_GRAVEL_TRAIL: "compacted",
     **dict.fromkeys(ROCKY_TRAIL_SURFACES.values(), ROCKY_FOOTPATH),
     FINE_GRAVEL: FINE_GRAVEL,

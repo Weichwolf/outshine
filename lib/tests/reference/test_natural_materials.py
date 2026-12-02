@@ -161,6 +161,7 @@ class NaturalMaterialsTest(unittest.TestCase):
                 roles = (natural, "regional soil", "wetland", "road", "water", "sand")
                 world = SimpleNamespace(
                     soil_surfaces={"ground": natural},
+                    clay_badland=None,
                     floodplain_forest=None,
                     herbaceous_wetland=None,
                     weather_state=None,
@@ -188,6 +189,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
         world = SimpleNamespace(
             soil_surfaces={},
+            clay_badland=None,
             floodplain_forest=object(),
             herbaceous_wetland=object(),
             weather_state=None,

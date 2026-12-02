@@ -12,10 +12,33 @@ from outshine.terrain.clay_badland import (
 )
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.land_cover import CLAY_FOOTPATH
+from outshine.terrain.open_trails import OBSERVED_GRAVEL_TRAIL
 from outshine.world.geometry_products import LocalGeometry
 
 
 class ClayBadlandTest(TestCase):
+    def test_applies_clay_to_native_tread_without_replacing_gravel_or_geometry(self):
+        xy = np.array(((0., 0.), (0.5, 0.), (0., 0.25)))
+        points = np.vstack([xy + (x, 0) for x in (-3., -0.5, 2., 7.)])
+        vertices = np.column_stack((points, np.arange(len(points))))
+        faces = np.arange(len(points)).reshape(-1, 3)
+        native = shapely.union_all((shapely.box(-4, -1, 0.5, 1), shapely.box(6, -1, 8, 1)))
+        prior = TerrainExposure(np.zeros((2, 2)), np.zeros(2), np.full(2, 0.2))
+        plan = ClayBadland(shapely.box(-4, -1, 4, 1), prior, None)
+        draws = (
+            ("unpaved path", vertices, faces[[0, 2, 3]]),
+            (OBSERVED_GRAVEL_TRAIL, vertices, faces[[1]]),
+        )
+
+        batches = {}
+        for name, points, triangles in plan.trail_draws(draws, vertices, native):
+            self.assertIs(points, vertices)
+            batches[name] = triangles
+        np.testing.assert_array_equal(batches[CLAY_FOOTPATH], faces[[0]])
+        np.testing.assert_array_equal(batches[OBSERVED_GRAVEL_TRAIL], faces[[1]])
+        np.testing.assert_array_equal(batches["unpaved path"], faces[[2, 3]])
+
     def test_area_follows_downhill_and_interior_pit_drains_to_an_outlet(self):
         slope = np.broadcast_to(-np.arange(8)[:, None], (8, 6))
         np.testing.assert_allclose(

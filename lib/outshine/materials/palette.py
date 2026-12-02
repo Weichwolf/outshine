@@ -40,6 +40,7 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.forest_roadside import FOREST_ROADSIDE, ROADSIDE_AGGREGATE
 from outshine.terrain.land_cover import (
+    CLAY_FOOTPATH,
     MAQUIS_COVER,
     MAQUIS_FLOOR,
     MAQUIS_FLOORS,
@@ -340,6 +341,7 @@ SURFACES = {
 }
 SURFACES["regional soil"] = SURFACES["ground"]
 SURFACES[WEATHERED_CLAY_ROCK] = SURFACES["ground"]
+SURFACES[CLAY_FOOTPATH] = SURFACES["unpaved path"]
 for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     SURFACES.update(
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}
@@ -400,6 +402,7 @@ BACKFACE_REFLECTANCE = {
 GROUND_BLENDS = {
     **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
+    CLAY_FOOTPATH: WEATHERED_CLAY_ROCK,
     COASTAL_GRANITE: TIDAL_GRANITE,
     SEPTARIAN_RIND: SEPTARIAN_JOINT,
     **MINERAL_ROAD_BLENDS,
@@ -492,6 +495,7 @@ SECONDARY_GROUND_BLENDS = {
     },
 }
 LANDSCAPE_BLEND = {
+    CLAY_FOOTPATH: (0.19, 0.81),
     NATIVE_ROAD: (-1, 0),
     **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
     **{ROCKY_TRAIL_SURFACES[name]: (1, 0) for name in TRAIL_BLEND_TARGETS},
