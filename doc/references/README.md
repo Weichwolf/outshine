@@ -165,7 +165,9 @@ Code, surface assets and training datasets follow separate decisions.
   SoilGrids liefert grobe Hinweise auf das mineralische Substrat und organischen
   Kohlenstoff. Der ESA-Kachelindex kennzeichnet Gebiete ohne WorldCover-Evidenz,
   darunter Lord Howe Island. Zusammenhängende Baumdeckungszellen der Klasse 10
-  ergänzen lückenhaft kartierte Waldränder. Zusammenhängende Gras- und
+  ergänzen lückenhaft kartierte Waldränder und liefern einen Fallback für
+  fehlende Waldflächen, wenn auch die weitere Nachbarschaft Baumdeckung zeigt.
+  Die Klasse umfasst auch Plantagen. Zusammenhängende Gras- und
   Strauchzellen der Klassen 20 und 30 erhalten Offenflächen innerhalb
   grob kartierter, untypisierter Wälder. Artenmischung, Stammdichte und
   Bodenoberfläche brauchen zusätzliche Ortsbelege.
