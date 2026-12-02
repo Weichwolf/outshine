@@ -193,6 +193,8 @@ SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
 GROUND_TRANSITION_TEXTURE_UNIT = 23
 GROUND_TRANSITION_DETAIL_UNIT = 24
+HABITAT_COVER_TEXTURE_UNIT = 25
+HABITAT_COVER_DETAIL_UNIT = 26
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -200,6 +202,8 @@ SHORE_SUBSTRATE = 3
 LANDSCAPE_DETAIL = 4
 GROUND_TRANSITION = 5
 GROUND_TRANSITION_DETAIL = 6
+HABITAT_COVER = 7
+HABITAT_DETAIL = 8
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -937,6 +941,21 @@ def cover_texture(ctx, cover):
     return texture, cover.transform
 
 
+def cover_pair(ctx, prog, cover, prefix, coarse_unit, fine_unit):
+    prog[f"{prefix}Map"].value = coarse_unit
+    prog[f"{prefix}DetailMap"].value = fine_unit
+    if cover is None:
+        return None
+    coarse, transform = cover_texture(ctx, cover)
+    fine, fine_transform = cover_texture(ctx, cover.detail)
+    coarse.use(coarse_unit)
+    fine.use(fine_unit)
+    prog[f"{prefix}Transform"].value = transform
+    prog[f"{prefix}DetailTransform"].value = fine_transform
+    prog[f"{prefix}DetailFade"].value = cover.detail.fade_m
+    return (coarse, transform, cover.materials), (fine, fine_transform)
+
+
 def draw_surfaces(
     ctx,
     prog,
@@ -958,6 +977,7 @@ def draw_surfaces(
     )
     detail_cover = terrain.get(LANDSCAPE_DETAIL)
     transition = terrain.get(GROUND_TRANSITION)
+    habitat = terrain.get(HABITAT_COVER)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
@@ -965,6 +985,7 @@ def draw_surfaces(
             continue
         base, rgb, rough = surface_properties(name)
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
+        prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
         prog["surface"].value = (*rgb, rough)
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
@@ -1500,18 +1521,16 @@ def render(
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
-    prog["groundTransitionMap"].value = GROUND_TRANSITION_TEXTURE_UNIT
-    prog["groundTransitionDetailMap"].value = GROUND_TRANSITION_DETAIL_UNIT
-    if transition := world.ground_transition:
-        texture, transform = cover_texture(ctx, transition)
-        texture.use(GROUND_TRANSITION_TEXTURE_UNIT)
-        prog["groundTransitionTransform"].value = transform
-        terrain_maps[GROUND_TRANSITION] = (texture, transform, transition.materials)
-        detail, transform = cover_texture(ctx, transition.detail)
-        detail.use(GROUND_TRANSITION_DETAIL_UNIT)
-        prog["groundTransitionDetailTransform"].value = transform
-        prog["groundTransitionDetailFade"].value = transition.detail.fade_m
-        terrain_maps[GROUND_TRANSITION_DETAIL] = (detail, transform)
+    if pair := cover_pair(
+        ctx, prog, world.ground_transition, "groundTransition",
+        GROUND_TRANSITION_TEXTURE_UNIT, GROUND_TRANSITION_DETAIL_UNIT,
+    ):
+        terrain_maps[GROUND_TRANSITION], terrain_maps[GROUND_TRANSITION_DETAIL] = pair
+    if pair := cover_pair(
+        ctx, prog, world.habitat_cover, "habitatCover",
+        HABITAT_COVER_TEXTURE_UNIT, HABITAT_COVER_DETAIL_UNIT,
+    ):
+        terrain_maps[HABITAT_COVER], terrain_maps[HABITAT_DETAIL] = pair
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
         if "distant terrain" in cover.materials:

@@ -144,8 +144,9 @@ Geoscience Australia supplies the shoreline and elevation under CC BY 4.0.
 [DEA Intertidal](https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/)
 
 The Squeaky Beach atlas also consumes the modelled Victorian coastal vegetation
-polygons at 1:100,000. The pinned WFS response supplies the community
-footprints. Its normalized digest excludes the server timestamp. The
+polygons at 1:100,000 across both shores of Leonard Bay. The pinned WFS
+response supplies the vector footprints independently of the atlas raster
+extent. Its normalized digest excludes the server timestamp. The
 `SqueakyBeach-HeadlandOverlook` station takes its position from the 2019
 photograph and calibrates the eye height above solved ground to its 125 m
 GPS altitude. The heading and pitch are inferred. Compare

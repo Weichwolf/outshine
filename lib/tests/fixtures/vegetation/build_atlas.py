@@ -2104,7 +2104,7 @@ def coastal_boulder_observations(keys):
     return records, evidence
 
 
-VIC_COASTAL_EXTENT = box(146.290, -39.041, 146.328, -39.015)
+VIC_COASTAL_EXTENT = box(146.246, -39.058, 146.347, -39.006)
 VIC_COASTAL_EVC = {
     "url": "https://opendata.maps.vic.gov.au/geoserver/wfs?" + urlencode({
         "service": "WFS",
@@ -2113,10 +2113,10 @@ VIC_COASTAL_EVC = {
         "typeNames": "open-data-platform:nv2005_evcbcs",
         "outputFormat": "application/json",
         "srsName": "EPSG:4326",
-        "bbox": "146.290,-39.041,146.328,-39.015,urn:ogc:def:crs:OGC:1.3:CRS84",
-        "count": 250,
+        "bbox": "146.246,-39.058,146.347,-39.006,urn:ogc:def:crs:OGC:1.3:CRS84",
+        "count": 500,
     }),
-    "sha256": "66d4bccb20bc84dd98de0f535f01cae4eed38a0484d3588cd6e062626c1fea1f",
+    "sha256": "2a1f5317b8acc44bae37e7f98dceded9402741fa89442896fe90511ca0534517",
     "reference": (
         "https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-"
         "ecological-vegetation-classes-with-bioregional-conservation-sta"
@@ -2136,16 +2136,13 @@ def normalize_vic_evc(source):
 
 
 def victoria_coastal_habitats(cache, output, keys, fetch):
-    extent = shapely.union_all([
-        box(*tile_bounds(key)).intersection(VIC_COASTAL_EXTENT) for key in keys
-    ])
-    if not extent.area:
+    if not any(VIC_COASTAL_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
         return []
     path = pinned_source(
-        cache, "vic-nv2005-evc-coast.geojson", VIC_COASTAL_EVC, fetch, normalize=normalize_vic_evc,
+        cache, "vic-nv2005-evc-leonard-bay.geojson", VIC_COASTAL_EVC, fetch, normalize=normalize_vic_evc,
     )
     areas = defaultdict(list)
-    for area, props in wetland_features(path, "Victoria EVC", extent):
+    for area, props in wetland_features(path, "Victoria EVC", VIC_COASTAL_EXTENT):
         if props["bioregion_code"] == "WPro" and props["evc"] in VIC_OPEN_UNITS:
             areas[props["evc"]].extend(polygon_components(area))
     records = []

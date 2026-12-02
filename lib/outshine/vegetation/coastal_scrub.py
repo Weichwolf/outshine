@@ -17,9 +17,10 @@ SCRUB_BATCH = "low coastal scrub"
 SCRUB_CROWN = "sclerophyll shrub crown"
 SCRUB_TIPS = "sclerophyll shrub tips crown"
 SCRUB_REACH_M = 970.0
+SCRUB_LANDSCAPE_REACH_M = 4200.0
 SCRUB_CROWN_SPREAD = 1.8
 SUPPORT = frozenset(("ground", "regional soil", "forest floor", "grass", "meadow", "scrub"))
-VIC_SCRUB_UNITS = (1, 5, 6, 161)
+VIC_SCRUB_UNITS = (1, 5, 6, 161, 876)
 VIC_OPEN_UNITS = (*VIC_SCRUB_UNITS, 163, 985, 986, 993)
 SCRUB_PROFILES = frozenset(f"vic-evc-{code}" for code in VIC_SCRUB_UNITS)
 
@@ -73,13 +74,11 @@ class ScrubSites:
 def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusion):
     if not areas:
         return None
+    view = shapely.Point(eye)
     extent = shapely.union_all(list(areas.values())).intersection(
-        shapely.Point(eye).buffer(2200)
+        view.buffer(SCRUB_LANDSCAPE_REACH_M)
     )
-    planting = extent.intersection(
-        shapely.Point(eye).buffer(SCRUB_REACH_M + 4)
-    )
-    if not planting.area:
+    if not extent.area:
         return None
     shapely.prepare(extent)
     # Reserve the full crown footprint beside travel, shore and buildings.
@@ -92,15 +91,16 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
         elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
             reserves.append(route_area(geometry, width))
     clearance = shapely.union_all(reserves).buffer(2.0, quad_segs=3)
-    planting = planting.difference(clearance)
-    if not planting.area:
+    footprint = extent.difference(clearance)
+    if footprint.is_empty:
         return None
+    planting = footprint.intersection(view.buffer(SCRUB_REACH_M + 4))
     stamps = list(tile_sites(
         source, eye, SCRUB_REACH_M + 3, seed ^ 0xBA7E,
         density=0.32, cell_size=6, receipts=receipts, footprint=planting,
     ))
     if not stamps:
-        return None
+        return ScrubSites(np.empty((0, 2)), np.empty((0, 3)), np.empty(0), footprint)
     xy, marks = (np.concatenate(parts) for parts in zip(*stamps, strict=True))
     patch = scrub_patch(source, xy, seed)
     heath = areas.get("vic-evc-6", shapely.Polygon())
@@ -116,7 +116,7 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
     stable = spaced_sites(xy, marks[:, 0], 0.82)
     xy, marks, on_heath = xy[stable], marks[stable], on_heath[stable]
     scale = 0.37 + np.where(on_heath, 0.87, 1.02) * np.mod(31 * marks[:, 0], 1)
-    return ScrubSites(xy, marks, scale, extent.difference(clearance))
+    return ScrubSites(xy, marks, scale, footprint)
 
 
 @cache

@@ -232,6 +232,7 @@ from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
 from outshine.vegetation.coastal_floor import CoastalFloor
 from outshine.vegetation.coastal_scrub import (
+    SCRUB_LANDSCAPE_REACH_M,
     SCRUB_PROFILES,
     coastal_open_footprints,
     coastal_scrub_sites,
@@ -687,7 +688,9 @@ class SceneView:
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
         self.stand_reach = max(250, crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
-        coast = coastal_open_footprints(atlas, self.source, self.stand_reach)
+        coast = coastal_open_footprints(
+            atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
+        )
         self.scrub_areas = {}
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
@@ -2285,13 +2288,16 @@ class SceneView:
         if cover is None and self.herbaceous_wetland is not None:
             woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
             cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
-        if cover is None and self.coastal_scrub is not None:
-            cover = coastal_scrub_landscape(
-                self.open_cover, self.coastal_scrub.footprint, self.canopy_seed
-            )
         if cover is None and self.seasonal_straw is not None:
             cover = seasonal_grass_landscape(self.open_cover, self.canopy_seed, self.seasonal_straw)
         return cover
+
+    @cached_property
+    def habitat_cover(self):
+        scrub = self.coastal_scrub
+        if scrub is None:
+            return None
+        return coastal_scrub_landscape(self.open_cover, scrub.footprint, self.canopy_seed)
 
     @cached_property
     def shore_appearance(self):
