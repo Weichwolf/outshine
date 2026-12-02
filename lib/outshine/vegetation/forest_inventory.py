@@ -19,6 +19,19 @@ CONIFER_RECIPES = COASTAL_CONIFERS | {species.SPECIES: species for species in FU
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 
 
+def inventoried_conifer_forms(species, rotation):
+    forms = np.ones(len(species), dtype=np.int8)
+    # Use the fine part of the site mark so girth is independent of heading at
+    # crown scale and remains available to the near and regional batches.
+    rank = np.remainder(256 * rotation, 1.0)
+    for recipe in FUJI_CONIFERS:
+        inside = species == recipe.SPECIES
+        thin, stout = recipe.GIRTH_QUANTILES
+        forms[inside & (rank < thin)] = 2
+        forms[inside & (rank >= stout)] = 3
+    return forms
+
+
 def stand_mix(record):
     rows = record["species"]
     names, weights, scales = [], [], []

@@ -6,7 +6,8 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.vegetation import NeedledPlant
-from outshine.vegetation.forest_inventory import CONIFER_RECIPES
+from outshine.vegetation.coastal_conifer import vertical_height
+from outshine.vegetation.forest_inventory import CONIFER_RECIPES, ForestInventory
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.chamaecyparis import obtusa
@@ -31,9 +32,10 @@ from outshine.vegetation.woodland import (
     habitat,
     scaffold_parts,
     stand_plan,
+    tree_batches,
 )
 from outshine.vegetation.woodland_sites import DenseCanopy, mature_stand, woodland_sites
-from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh
+from outshine.vegetation.woodland_stem import lean_tree, scaffold_mesh, stem_profile
 from PIL import Image, ImageDraw
 
 
@@ -54,6 +56,66 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_fuji_adult_boles_span_the_plot_diameters_at_the_same_height(self):
+        for recipe, limits_cm in ((obtusa, (14, 34)), (sieboldii, (18, 36))):
+            for height in np.linspace(*recipe.CANOPY_RANGE_M, 3):
+                diameters = []
+                for form in (2, 1, 3):
+                    plant = recipe.plan(form)
+                    scale = height / vertical_height(recipe.plan(1))
+                    self.assertAlmostEqual(vertical_height(plant) * scale, height)
+                    with self.subTest(species=recipe.SPECIES, form=form, height=height):
+                        stations, _, _, _, sections, flare = stem_profile(
+                            plant.wood, scale, oak=False, grounded=True, seed=13,
+                        )
+                        sample = 1.38 / (plant.wood.axis(()).length * scale)
+                        radii = [np.interp(sample, stations, r) for r in (sections + flare).T]
+                        diameter = 2 * np.sqrt(np.mean(np.square(radii)))
+                        self.assertGreaterEqual(round(diameter * 100), limits_cm[0])
+                        self.assertLessEqual(round(diameter * 100), limits_cm[1])
+                        diameters.append(diameter)
+                self.assertTrue(np.all(np.diff(diameters) > 0.025))
+
+    def test_fuji_girth_forms_match_between_woodland_and_regional_batches(self):
+        extent = shapely.box(0, 0, 100, 40)
+        features = (("landcover", extent, {"class": "wood"}),)
+        source = SimpleNamespace(
+            lat=35.48, lon=138.65, datum=1000, metres=np.array([90_600, 111_000]),
+            features=features, metric_features=lambda *_: features,
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        positions = np.array([[x, y] for y in (10, 22) for x in (42, 51, 60)], dtype=float)
+        rotations = (np.array([11, 90, 213]) + [0.10, 0.43, 0.87]) / 256
+        marks = np.column_stack((np.repeat([0.05, 0.85], 3), np.tile(rotations, 2), np.full(6, 1.4)))
+        stand = positions, marks
+        inventory = ForestInventory((), source, fuji_lava=extent)
+        with (
+            patch("outshine.vegetation.woodland_sites.tile_sites", return_value=()),
+            patch("outshine.vegetation.woodland.geometry", side_effect=lambda plant, *a, **k: plant),
+        ):
+            near = {
+                (species, *row[:2]): plant.wood.radii(())[0]
+                for species, _, plant, placements in tree_batches(
+                    source, 100, 12, 700, extent, mature=stand, inventory=inventory,
+                )
+                for row in placements
+            }
+        terrain = [(np.array([[0, 0, 0], [100, 0, 0], [100, 40, 0], [0, 40, 0]]), [[0, 1, 2, 3]])]
+        regional = {
+            (species, *row[:2]): CONIFER_RECIPES[species].plan(form).wood.radii(())[0]
+            for (species, form), placements in rooted_crowns(
+                source, {}, {}, terrain, 700, 12, stand, extent.bounds, inventory=inventory,
+            )
+            for row in placements
+        }
+        expected = {
+            (recipe.SPECIES, x, y): recipe.plan(form).wood.radii(())[0]
+            for recipe, y in ((obtusa, 10), (sieboldii, 22))
+            for x, form in zip((42, 51, 60), (2, 1, 3), strict=True)
+        }
+        self.assertEqual(near, expected)
+        self.assertEqual(regional, expected)
+
     def test_western_hemlock_lower_limbs_and_sprays_sweep_down(self):
         def pitch(axis, stations):
             tangent = axis.sample(stations)[1] @ axis.frame[2]

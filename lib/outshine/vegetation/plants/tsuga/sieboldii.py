@@ -14,6 +14,7 @@ TAXON_ID = "outshine:taxon:wcvp:379425"
 SPECIES = "Japanese hemlock"
 HEIGHTS_M = (7.4, 18.9)
 CANOPY_RANGE_M = (14.0, 20.0)
+GIRTH_QUANTILES = (0.20, 0.60)
 SPRAY_WIDTH_M = 0.085
 CROWN_SPRAY_FILL = 0.65
 CROWN_SPRAY_SECTORS = 3
@@ -49,24 +50,25 @@ def foliage_mesh(plant, step):
 
 @cache
 def plan(form):
-    seed = 50821 + 499 * form
-    count = (34, 45)[form]
+    age = int(form != 0)
+    seed = 50821 + 499 * age
+    count = (34, 45)[age]
     lengths = np.random.default_rng(seed).uniform(0.48, 1.0, count)
     stem = AxisLevel(
-        1, HEIGHTS_M[form], (0.104, 0.285)[form], 0.010,
-        bend=(0.15, 0.16)[form], bend_variation=0.052,
+        1, HEIGHTS_M[age], (0.104, 0.170, 0.147, 0.191)[form], 0.010,
+        bend=(0.15, 0.16)[age], bend_variation=0.052,
     )
     limbs = AxisLevel(
-        count, (2.11, 3.89)[form], (0.018, 0.054)[form], 0.0023,
-        first=(0.26, 0.42)[form], last=0.98, tip_scale=0.34,
+        count, (2.11, 3.89)[age], (0.018, 0.054)[age], 0.0023,
+        first=(0.26, 0.42)[age], last=0.98, tip_scale=0.34,
         length_shape="rounded", length_scales=tuple(lengths),
         radius_parent_ratio=0.44, attachment_jitter=0.46, azimuth_variation=0.67,
-        angle=(1.84, 1.80)[form], angle_tip=0.98, angle_variation=0.27,
-        bend=(-0.77, -1.26)[form], bend_variation=0.22, tip_bend=(-1.09, 0.48)[form],
+        angle=(1.84, 1.80)[age], angle_tip=0.98, angle_variation=0.27,
+        bend=(-0.77, -1.26)[age], bend_variation=0.22, tip_bend=(-1.09, 0.48)[age],
     )
     return conifer_plan(
         seed, stem, limbs, Needle(length=0.0105, radius=0.00086, aspect=0.62),
-        spacing=0.0034, spread=(0.41, 0.66)[form], twig_start=0.12,
+        spacing=0.0034, spread=(0.41, 0.66)[age], twig_start=0.12,
         twig_shape="rounded", twig_angle=0.92, twig_bend=-0.68,
         twig_arrangement="distichous",
     )

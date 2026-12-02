@@ -23,7 +23,11 @@ from outshine.vegetation.eucalypt import (
 from outshine.vegetation.eucalypt import (
     ROOT_SINK_M as EUCALYPT_ROOT_SINK_M,
 )
-from outshine.vegetation.forest_inventory import CONIFER_RECIPES, FUJI_CONIFERS
+from outshine.vegetation.forest_inventory import (
+    CONIFER_RECIPES,
+    FUJI_CONIFERS,
+    inventoried_conifer_forms,
+)
 from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M as GUINEAN_WIDTHS_M,
 )
@@ -431,8 +435,12 @@ def rooted_crowns(
         conifers |= spruces
     conifers &= ~(pines | cedars | andean)
     inventoried = surveyed != ""
-    for species in np.unique(surveyed[inventoried]):
-        yield (species, 1), placements[surveyed == species]
+    if inventoried.any():
+        inventory_forms = inventoried_conifer_forms(surveyed, marks[:, 1])
+        for species in np.unique(surveyed[inventoried]):
+            selected = surveyed == species
+            for form in np.unique(inventory_forms[selected]):
+                yield (species, int(form)), placements[selected & (inventory_forms == form)]
     tropical &= ~inventoried
     guineans &= ~inventoried
     coihues &= ~inventoried

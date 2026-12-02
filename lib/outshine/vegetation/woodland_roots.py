@@ -159,8 +159,10 @@ def root_mesh(domain, height, centre_xy, bearing, radius, reach, bend, detail):
         return None
 
 
-def lateral_roots(stem, xy, radius, domain, height, distance, seed):
-    if radius < MIN_STEM_RADIUS_M:
+def lateral_roots(
+    stem, xy, radius, domain, height, distance, seed, *, minimum_radius_m=MIN_STEM_RADIUS_M,
+):
+    if radius < minimum_radius_m:
         return
     reach = ROOTED_STEM_REACH_M - EXPOSED_ROOT_FULL_M
     detail = float(np.clip((ROOTED_STEM_REACH_M - distance) / reach, 0, 1))
