@@ -308,12 +308,18 @@ def aperture_geometry(world, direct_sun):
     )
     sun_inside = refracted_sun(world.sun)
     eye = shapely.Point(world.eye[:2])
+    survey = getattr(world.aquatic, "coastal_survey", None)
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
             continue
         key = body.water_class, body.source_id
         lagoon = world.aquatic.mapped_lagoons.get(key)
-        configured = lagoon is not None or key in world.water_optics or key in world.rocky_habitats
+        configured = (
+            lagoon is not None
+            or (survey is not None and survey.key == key)
+            or key in world.water_optics
+            or key in world.rocky_habitats
+        )
         reach = LAGOON_CAPTURE_M if lagoon is not None else CAPTURE_RANGE_M
         full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)

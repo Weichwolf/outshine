@@ -73,7 +73,7 @@ class AquaticView:
         surveyed = (
             {self.coastal_survey.key: self.coastal_survey.bottom}
             if self.coastal_survey is not None
-            else None
+            else {}
         )
         options = {
             "surveyed": surveyed,
@@ -132,6 +132,7 @@ class AquaticView:
                 nearby.dwithin(body.footprint, REACH_M)
                 and (
                     (body.water_class, body.source_id) in rooted
+                    or (body.water_class, body.source_id) in surveyed
                     or (
                         body.profile is None
                         and (body.water_class, body.source_id) in self.water_optics

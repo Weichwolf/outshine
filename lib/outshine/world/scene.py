@@ -332,7 +332,7 @@ from outshine.vegetation.wood_pasture import (
     pasture_trail_turf,
 )
 from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
-from outshine.vegetation.woodland import habitat, tree_batches
+from outshine.vegetation.woodland import WOODLAND_WATER_SETBACK_M, habitat, tree_batches
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
@@ -595,7 +595,11 @@ class SceneView:
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
-        self.woodland_openings = None
+        openings = shapely.union_all([
+            change.wet.buffer(WOODLAND_WATER_SETBACK_M)
+            for change in region.shoreline_changes
+            if change.wet.area > 0
+        ])
         self.boreal_woodland = None
         self.boreal_conifers = None
         self.floodplain_forest = FloodplainForest.from_atlas(
@@ -619,19 +623,16 @@ class SceneView:
             inventoried = (
                 () if self.forest_inventory is None else self.forest_inventory.footprints.geometries
             )
-            openings = mapped_woodland_openings(
+            openings = openings.union(mapped_woodland_openings(
                 atlas, self.source, self.stand_reach, self.stand_sources.features,
                 protected=(observed_woodland, *inventoried),
-            )
+            ))
             coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
             if self.sand is not None and self.sand.sand in BEACH_SAND_SURFACES:
                 coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
             if coastal_openings is not None and not coastal_openings.is_empty:
                 reserved = shapely.union_all([observed_woodland, *inventoried])
                 openings = openings.union(coastal_openings.difference(reserved))
-            if not openings.is_empty:
-                shapely.prepare(openings)
-                self.woodland_openings = openings
             boreal = atlas_woodland(atlas, self.source, self.stand_reach, boreal=True)
             if not boreal.is_empty:
                 typed = shapely.union_all([
@@ -664,6 +665,9 @@ class SceneView:
                         if self.floodplain_forest else None
                     ),
                 )
+        self.woodland_openings = None if openings.is_empty else openings
+        if self.woodland_openings is not None:
+            shapely.prepare(self.woodland_openings)
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.local = assemble(
             self.source,
@@ -756,7 +760,13 @@ class SceneView:
         self.aquatic_profiles = aquatic_profiles(
             (*config.get("water_vegetation", ()), *survey)
         )
-        self.water_optics = optics_profiles((*config.get("water_optics", ()), *survey))
+        optics_fields = {
+            "secchi_depth_m", "beam_extinction_rgb_m_inv", "downwelling_rgb_m_inv",
+        }
+        survey_optics = tuple(row for row in survey if optics_fields.intersection(row))
+        self.water_optics = optics_profiles(
+            (*config.get("water_optics", ()), *survey_optics)
+        )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.sandy_beds = sandy_beds(config.get("sandy_beds", ()))
         shore = self.local.support.shore

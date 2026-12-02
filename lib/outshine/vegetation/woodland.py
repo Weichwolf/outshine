@@ -67,6 +67,7 @@ from outshine.vegetation.woodland_stem import (
 COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
 CLIMBER_FADE_M = 8.0
+WOODLAND_WATER_SETBACK_M = 0.6
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
 NEEDLE_SPRAYS = {
     abies.SPECIES: abies.foliage_mesh,
@@ -211,7 +212,8 @@ def habitat(source, *, stems=True, features=None, woodland_prior=None, woodland_
         if layer == "landcover" and props.get("class") == "wood":
             woods.append(shapely.make_valid(geom))
         elif layer in ("building", "water"):
-            excluded.append(shapely.make_valid(geom).buffer(0.6))
+            clearance = WOODLAND_WATER_SETBACK_M if layer == "water" else 0.6
+            excluded.append(shapely.make_valid(geom).buffer(clearance))
         elif layer == "transportation" and props.get("brunnel") != "tunnel":
             if not stems and (width := at_grade_width(props)) is not None:
                 excluded.append(route_area(geom, width))
