@@ -17,6 +17,8 @@ KORBOUS_SANDSTONE_UNIT = "TN-KB:OLIGOCENE_SANDSTONE_PRIOR"
 PARACAS_AMBO_UNIT = "INGEMMET-50K:Cm-a2"
 PARACAS_YUMAQUE_UNIT = "INGEMMET-50K:Peo-yu3"
 PENINSULA_SANDSTONE_UNIT = "CGS-1M:84"
+TUMBLAGOODA_UNIT = "GA-1M:OSst"
+TAMALA_UNIT = "GA-1M:Qit"
 FRONT_RANGE_SANDSTONE_DETAIL = "Front Range red sandstone"
 FRONT_RANGE_OUTCROP = "front-range-red-sandstone"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
@@ -24,6 +26,9 @@ PENINSULA_SANDSTONE_DETAIL = "Peninsula quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
 PARACAS_AMBO_DETAIL = "Ambo sandstone and shale"
 PARACAS_YUMAQUE_DETAIL = "Yumaque laminated mudstone"
+TUMBLAGOODA_DETAIL = "Tumblagooda redbed sandstone"
+TAMALA_DETAIL = "Tamala calcreted limestone"
+COASTAL_STRATA_UNITS = (TUMBLAGOODA_UNIT, TAMALA_UNIT)
 SANDSTONE_BLOCK = "sandstone block"
 WADI_SANDSTONE_BLOCK = "wadi sandstone block"
 KORBOUS_SANDSTONE_BLOCK = "korbous sandstone block"
@@ -37,6 +42,7 @@ BEDDED_SANDSTONE_DETAILS = (
     FRACTURED_SANDSTONE_DETAIL,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
+    TUMBLAGOODA_DETAIL,
 )
 SANDSTONE_SURFACES = {
     name: f"{name} with sandstone"
@@ -86,6 +92,12 @@ SANDSTONE_RECIPES = {
             (PARACAS_YUMAQUE_UNIT, PARACAS_YUMAQUE_DETAIL),
         )
     },
+    TUMBLAGOODA_UNIT: (
+        TUMBLAGOODA_DETAIL, {name: f"{name} with {TUMBLAGOODA_DETAIL}" for name in SANDSTONE_SURFACES},
+    ),
+    TAMALA_UNIT: (
+        TAMALA_DETAIL, {name: f"{name} with {TAMALA_DETAIL}" for name in SANDSTONE_SURFACES},
+    ),
 }
 SANDSTONE_BLENDS = {
     mixed: detail
@@ -100,6 +112,8 @@ SANDSTONE_SOURCES = {
     PARACAS_AMBO_UNIT: "paracas_geology",
     PARACAS_YUMAQUE_UNIT: "paracas_geology",
     PENINSULA_SANDSTONE_UNIT: "peninsula_sandstone_geology",
+    TUMBLAGOODA_UNIT: "kalbarri_geology",
+    TAMALA_UNIT: "kalbarri_geology",
 }
 SANDSTONE_OUTCROP_FEATHER_M = {FRONT_RANGE_OUTCROP: 2.2}
 SANDSTONE_OUTCROP_SURFACES = frozenset(

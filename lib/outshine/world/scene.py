@@ -163,6 +163,7 @@ from outshine.terrain.ravine_blocks import RAVINE_GRANITE, ravine_blocks
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
+    COASTAL_STRATA_UNITS,
     PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_BLENDS,
     SANDSTONE_OUTCROP_SURFACES,
@@ -176,9 +177,9 @@ from outshine.terrain.sandstone import (
 )
 from outshine.terrain.sandstone_relief import (
     CLIFF_LIMIT_M,
-    CLIFF_MATERIALS,
     PENINSULA_RELIEF_REACH_M,
     SandstoneCliffs,
+    coastal_strata,
     peninsula_sandstone_relief,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
@@ -936,12 +937,14 @@ class SceneView:
             if not lava.is_empty:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
+        self.coastal_strata = coastal_strata(atlas, self.source, self.transport.dem, self.water_plan)
         self.sandstone_cliffs = None
         self.basalt_parent_height = None
         altitude_m = None
         if self.natural_terrain_relief:
             self.sandstone_cliffs = SandstoneCliffs.from_scene(
                 atlas, self.source, self.transport.dem, self.canopy_seed,
+                strata=self.coastal_strata,
             )
             self.refine_local_cliffs(domain)
             support_z = (
@@ -1441,10 +1444,10 @@ class SceneView:
         if cliffs is None or not cliffs.habitat.intersects(domain):
             return
         reserve, exclusion = relief_contacts(
-            self.local, np.zeros(2), LOCAL_RADIUS_M, CLIFF_MATERIALS, CLIFF_LIMIT_M,
+            self.local, np.zeros(2), LOCAL_RADIUS_M, cliffs.materials, CLIFF_LIMIT_M,
             exclusion=self.local.support.shore.protection.footprint,
         )
-        ground = {name: self.local[name] for name in CLIFF_MATERIALS if name in self.local}
+        ground = {name: self.local[name] for name in cliffs.materials if name in self.local}
         self.local.geometry.update(cliffs.refine(
             ground, domain, reserve=reserve, exclusion=exclusion,
         ))
@@ -1668,6 +1671,8 @@ class SceneView:
             }
             if getattr(self, "sandstone_cliffs", None) is not None:
                 materials.update(WADI_SANDSTONE_SURFACES.values())
+            for unit in getattr(self, "coastal_strata", ()):
+                materials.update(SANDSTONE_RECIPES[unit][1].values())
             yield from shade_continuous_ground(draws, materials)
         else:
             yield from draws
@@ -2133,9 +2138,10 @@ class SceneView:
         if self.open_cover is None:
             return {}
         atlas = self.open_cover.atlas
-        exposures = dict(self.observed_sandstone_outcrops)
+        exposures = dict(self.observed_sandstone_outcrops) | getattr(self, "coastal_strata", {})
         units = tuple(
-            unit for unit in SANDSTONE_RECIPES if mapped_sandstone(atlas, self.source, unit)
+            unit for unit in SANDSTONE_RECIPES
+            if unit not in COASTAL_STRATA_UNITS and mapped_sandstone(atlas, self.source, unit)
         )
         window = raster_window(self.open_cover, "geology") if units else None
         if window is None:

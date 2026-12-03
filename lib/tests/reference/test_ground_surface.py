@@ -67,13 +67,19 @@ from outshine.terrain.open_trails import (
     paired_trails,
 )
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
-from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT
+from outshine.terrain.sandstone import (
+    PENINSULA_SANDSTONE_UNIT,
+    TAMALA_UNIT,
+    TUMBLAGOODA_UNIT,
+)
 from outshine.terrain.sandstone_relief import (
     CLIFF_LIMIT_M,
     SandstoneCliffs,
     bed_recess,
     bedding_relief,
     cliff_displacement,
+    coastal_cliff_displacement,
+    coastal_strata,
     peninsula_sandstone_relief,
 )
 from outshine.terrain.stone_treads import tread_sediment_weight
@@ -147,6 +153,41 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertGreater(np.mean(correction == 0), 0.24)
         grade = np.diff(elevation + correction) / np.diff(elevation)
         self.assertGreaterEqual(grade.min(), 1 - 1.5 * (0.30 + 0.12))
+
+    def test_coastal_strata_exposes_sandstone_below_a_mapped_limestone_cap(self):
+        origin = np.array([114.11, -27.83])
+        metres = np.array([98500., 110800.])
+        source = SimpleNamespace(lon=origin[0], lat=origin[1], metres=metres, datum=27.)
+        atlas = SimpleNamespace(
+            geology_indices={TUMBLAGOODA_UNIT: 1, TAMALA_UNIT: 2},
+            manifest={"sources": {"kalbarri_geology": {
+                "bounds_wgs84": (114.085, -27.85, 114.145, -27.79),
+            }}},
+            geology_cells=lambda lat, lon: np.where(lon >= origin[0], 2, 0).astype("u2"),
+        )
+        dem = SimpleNamespace(sample_with_zoom=lambda lat, lon, **_: (
+            np.clip(1.5 * metres[0] * (lon - origin[0]), 0, 62), None,
+        ))
+        ocean = SimpleNamespace(water_class="ocean", footprint=box(-1000, -1000, 0, 1000))
+        strata = coastal_strata(atlas, source, dem, [ocean])
+        stations = np.array([[-20., 0.], [14., 0.], [39., 0.], [100., 0.]])
+        sandstone, limestone = (strata[unit].sample(stations) for unit in (TUMBLAGOODA_UNIT, TAMALA_UNIT))
+        np.testing.assert_array_equal(sandstone[[0, 3]], 0)
+        np.testing.assert_array_equal(limestone[[0, 3]], 0)
+        self.assertGreater(sandstone[1], 0.93)
+        self.assertGreater(limestone[2], 0.75)
+        self.assertEqual(coastal_strata(atlas, source, dem, []), {})
+
+        xy = np.stack(np.meshgrid(np.linspace(10, 36, 20), np.linspace(-25, 25, 20)), axis=-1)
+        points = np.c_[xy.reshape(-1, 2), 1.5 * xy[..., 0].ravel() - source.datum]
+        shift = np.array([54., -31., 12.])
+        lon, lat = origin + shift[:2] / metres
+        moved = SimpleNamespace(lon=lon, lat=lat, metres=metres, datum=source.datum + shift[2])
+        recesses = coastal_cliff_displacement(points, source, DetailFrame.from_source(source), 2226)
+        repeated = coastal_cliff_displacement(points - shift, moved, DetailFrame.from_source(moved), 2226)
+        self.assertLess(recesses.min(), -1.1)
+        self.assertGreater(recesses.min(), -CLIFF_LIMIT_M)
+        np.testing.assert_allclose(recesses, repeated, atol=1e-8, rtol=0)
 
     def test_sandstone_ledges_follow_steep_bedrock_and_preserve_contacts(self):
         source = SimpleNamespace(lon=18, lat=-34, metres=np.array([92000, 111132]), datum=443)

@@ -1154,6 +1154,13 @@ field on both sides of the local and regional join. The elevation input
 controls the massif and valley envelope. The mapped interpretation and
 photographs constrain the kind of relief within it.
 
+On mapped sandstone coasts, intersect the fitted ocean edge with the
+steep landward slopes and limit exposure to the mapped lithology and its
+coastline uncertainty. At Kalbarri, use height below the nearby crest to
+infer the base of the mapped Tamala cap. Use the same exposure for
+bedding relief and the exposed-rock materials at both terrain distances.
+Leave protected shore and route contacts at their fitted elevations.
+
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
 in the fitted ground and keep the ridge at a bounded height over the tread.
