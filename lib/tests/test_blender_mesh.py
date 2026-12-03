@@ -66,7 +66,11 @@ class BlenderMeshes(unittest.TestCase):
         faces = np.array([[0, 1, 2], [0, 3, 1]], dtype="i4")
         name = SANDSTONE_RECIPES[PARACAS_YUMAQUE_UNIT][1]["sand"]
         obj = upload(
-            name, vertices, faces, smooth=True, material=self.surface,
+            name,
+            vertices,
+            faces,
+            smooth=True,
+            material=self.surface,
             collection=bpy.context.scene.collection,
         )
         expected = np.array([0, 0.72, 48.32])
@@ -75,6 +79,34 @@ class BlenderMeshes(unittest.TestCase):
             np.testing.assert_allclose(
                 obj.data.corner_normals[corner].vector, expected, rtol=0, atol=3e-4
             )
+
+    def test_upload_removes_faces_that_collapse_at_blender_precision(self):
+        import bpy
+        from outshine.rendering.blender import upload
+
+        vertices = np.array(
+            [
+                [-228, 0, 0],
+                [-227, 0, 0],
+                [-228, 1, 0],
+                [-228 + 1e-6, 0, 0],
+                [-226, 0, 0],
+            ]
+        )
+        faces = np.array([[0, 1, 2], [0, 3, 2], [0, 1, 4]])
+        obj = upload(
+            "ground",
+            vertices,
+            faces,
+            material=self.surface,
+            collection=bpy.context.scene.collection,
+            ground_blend=np.linspace(0, 1, len(vertices)),
+        )
+        self.assertEqual(len(obj.data.polygons), 1)
+        self.assertEqual(len(obj.data.vertices), 3)
+        self.assertEqual(tuple(obj.data.polygons[0].vertices), (0, 1, 2))
+        blend = obj.data.attributes["ground blend"].data
+        np.testing.assert_allclose([item.value for item in blend], [0, 0.25, 0.5])
 
     def test_invalid_domains_and_indices_are_rejected(self):
         with self.assertRaisesRegex(ValueError, "point/corner"):
