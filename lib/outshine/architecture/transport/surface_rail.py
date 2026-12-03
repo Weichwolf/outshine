@@ -42,6 +42,7 @@ from outshine.architecture.transport.shared_rail import (
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.architecture.transport.viaducts import viaduct_columns
+from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
@@ -389,16 +390,16 @@ def _fit_parallel_tracks(
 
 
 def surface_rail_blockers(blocked, overpasses):
-    return shapely.union_all(
-        [
-            *blocked,
-            *(
-                deck.footprint.difference(deck.lower_routes, grid_size=1e-6)
-                for deck in overpasses
-            ),
-            *(column for deck in overpasses for _, column in viaduct_columns(deck)),
-        ]
+    obstacles = (
+        *blocked,
+        *(
+            deck.footprint.difference(deck.lower_routes, grid_size=1e-6)
+            for deck in overpasses
+        ),
+        *(column for deck in overpasses for _, column in viaduct_columns(deck)),
     )
+    areas = [area for obstacle in obstacles for area in polygons(obstacle)]
+    return shapely.union_all(areas) if areas else shapely.Polygon()
 
 
 def plan_surface_rail(

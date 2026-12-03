@@ -57,6 +57,7 @@ from outshine.architecture.transport.deck_walk_links import (
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    draw_track_hardware,
     plan_elevated_rail,
 )
 from outshine.architecture.transport.elevated_rail_forks import (
@@ -202,6 +203,7 @@ from outshine.water.water_surface import (
     maximum_water_height,
 )
 from outshine.world.geometry_products import GroundContactFit
+from outshine.world.rail_approach_context import plan_contextual_plaza_approaches
 
 
 def _fit_deck_landings(
@@ -692,12 +694,15 @@ def fit_ground_contacts(
                 and funicular_owned_way(geometry, architecture.funiculars)
             )
         )
+    deck_reservations = shapely.union_all(
+        [cuts, *(deck.footprint for deck in viaducts)]
+    )
     rail_decks = plan_elevated_rail(
         rail_features,
         extent,
         bodies,
         building_volumes,
-        shapely.union_all([cuts, *(deck.footprint for deck in viaducts)]),
+        deck_reservations,
         vertices,
         quads,
         height,
@@ -707,15 +712,16 @@ def fit_ground_contacts(
     )
     rail_approaches = {}
     paved_rail_approaches = {}
-    if rail_decks or viaducts:
-        occupied_ground = shapely.union_all(
-            [bodies, *structures, *(stair.footprint for stair in stairs)]
-        )
-        occupied = occupied_ground.union(
-            shapely.union_all(
-                [reserved_decks, *(item.footprint for item, _ in earthworks)]
-            )
-        )
+    occupied_ground = shapely.union_all(
+        [bodies, *structures, *(stair.footprint for stair in stairs)]
+    )
+    occupied = occupied_ground.union(
+        shapely.union_all([reserved_decks, *(item.footprint for item, _ in earthworks)])
+    )
+    contextual, offscreen_decks = plan_contextual_plaza_approaches(
+        source, extent, paved, rail_decks, building_volumes, deck_reservations, occupied
+    )
+    if rail_decks or viaducts or contextual:
         rail_approaches = plan_rail_approaches(
             rail_decks,
             source.features,
@@ -733,6 +739,7 @@ def fit_ground_contacts(
         paved_rail_approaches = plan_paved_rail_approaches(
             source, rail_decks, rail_approaches, paved, vertices, occupied
         )
+        paved_rail_approaches.update(contextual)
         rail_approaches.update(
             (key, joined.formation) for key, joined in paved_rail_approaches.items()
         )
@@ -2147,6 +2154,19 @@ def fit_ground_contacts(
             draw_gallery(meshes, tunnel)
     for span in architecture.viaduct_rail_approaches:
         draw_crossing_approach(meshes, span, extent)
+    for deck in offscreen_decks:
+        for track in deck.tracks:
+            approach = tuple(rail_approaches.get((track, end)) for end in (0, -1))
+            if any(approach):
+                draw_track_hardware(
+                    meshes,
+                    track,
+                    deck.elevation + BALLAST_DEPTH,
+                    approach,
+                    (None, None),
+                    deck.track_recipe(track),
+                    extent,
+                )
     for route in architecture.funiculars:
         draw_funicular(meshes, route, height)
     for access in architecture.viaduct_stairs:

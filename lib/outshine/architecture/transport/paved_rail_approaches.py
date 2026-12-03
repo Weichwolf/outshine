@@ -421,18 +421,30 @@ def _site_protection(structures, scope, occupied):
     )
 
 
+def _plaza_outlet(guide, paved, plaza_end):
+    limit = min(guide.length - 6, plaza_end + 2 * POST_CROSSING_REACH_M)
+    if limit <= plaza_end:
+        return plaza_end, limit
+    last = plaza_end
+    for crossing in _transverse_contacts(guide, paved, plaza_end, limit):
+        if crossing > last + NEXT_CONTACT_GAP_M + CONTACT_HALF_LENGTH_M:
+            break
+        tie = crossing - CONTACT_HALF_LENGTH_M
+        if tie - last >= 2 * BALLAST_WIDTH:
+            return last, tie
+        last = crossing
+    return last, min(limit, last + NEXT_CONTACT_GAP_M + CONTACT_HALF_LENGTH_M)
+
+
 def _continue_plaza(
     first, guide, paved, vertices, outside, occupied, structures, recipe
 ):
     start = guide.project(shapely.Point(first.formation.centreline[-1]))
     if start >= guide.length - 6 or (site := _plaza_span(guide, paved, start)) is None:
         return first
-    (entry, exit), plazas = site
-    end = min(guide.length - 6, exit + NEXT_CONTACT_GAP_M + CONTACT_HALF_LENGTH_M)
-    contacts = _transverse_contacts(guide, paved, exit, end)
-    if len(contacts):
-        end = min(end, contacts[0] - CONTACT_HALF_LENGTH_M)
-    if end - exit < 2 * BALLAST_WIDTH:
+    (entry, plaza_end), plazas = site
+    last, end = _plaza_outlet(guide, paved, plaza_end)
+    if end - last < 2 * BALLAST_WIDTH:
         return first
     lead = substring(guide, start, end)
     ballast_step = BALLAST_DEPTH + recipe.sleeper_height_m + RAIL_SECTION_HEIGHT
@@ -441,7 +453,7 @@ def _continue_plaza(
     roads, paths, aliases, _ = _pavement_masks(paved, guide, scope)
     extension = _fit_course(
         lead,
-        (entry - start, exit - start),
+        (entry - start, last - start),
         end - start,
         _end_seat(first),
         vertices,
@@ -467,8 +479,13 @@ def _has_rail_hardware(candidate, track, end, approaches, elevation, recipe):
     return hardware is not None
 
 
-def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, blocked):
-    graph = getattr(source, "transport_graph", None)
+def plan_paved_rail_approaches(
+    source, decks, approaches, paved, vertices, blocked, *, features=None, graph=None
+):
+    if graph is None:
+        graph = getattr(source, "transport_graph", None)
+    if features is None:
+        features = source.features
     if graph is None or not approaches:
         return {}
     points = [
@@ -479,9 +496,9 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
     if not points:
         return {}
     contacts = shapely.points(points)
-    neighbours, _ = rail_neighbors(source.features, mode="light_rail")
+    neighbours, _ = rail_neighbors(features, mode="light_rail")
     structures = shapely.STRtree(
-        [shape for name, shape, _ in source.features if name in {"building", "water"}]
+        [shape for name, shape, _ in features if name in {"building", "water"}]
     )
     outside = getattr(source, "covered_height", source.height)
     result = {}

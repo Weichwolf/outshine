@@ -27,6 +27,7 @@ from outshine.architecture.transport.elevated_rail_forks import (
 )
 from outshine.architecture.transport.paved_rail_approaches import (
     _pavement_masks,
+    _plaza_outlet,
     _plaza_span,
     _seated_sections,
     _transverse_contacts,
@@ -83,6 +84,7 @@ from outshine.architecture.transport.shared_rail import (
 from outshine.architecture.transport.surface_rail import (
     plan_surface_rail,
     surface_rail_axes,
+    surface_rail_blockers,
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
@@ -95,11 +97,44 @@ from outshine.terrain.ground_surface import indexed_surface_elevations, route_ar
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
+from outshine.world.rail_approach_context import _plaza_connections
 from outshine.world.view import support_height
 from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_rail_clearance_uses_solid_areas_from_mixed_footprint_overlays(self):
+        solid = shapely.box(0, 0, 5, 5)
+        rim = shapely.LineString([(8, 0), (8, 5)])
+        combined = shapely.GeometryCollection([solid, rim])
+        self.assertTrue(surface_rail_blockers((combined,), ()).equals(solid))
+
+    def test_plaza_context_keeps_a_source_bridge_beyond_the_view(self):
+        anchor = shapely.LineString([(-90, 0), (-30, 0)])
+        guide = shapely.LineString([(-30, 0), (120, 0)])
+        unrelated = shapely.LineString([(-90, 1), (-30, 1)])
+        rail = {"class": "transit", "subclass": "light_rail"}
+        bridge = {**rail, "brunnel": "bridge", "layer": 1}
+        features = [
+            ("transportation", anchor, bridge),
+            ("transportation", unrelated, bridge),
+            ("transportation", guide, rail),
+        ]
+        plaza = shapely.box(5, -3, 65, 3)
+        extent = shapely.box(-10, -20, 60, 20)
+        [(deck, lead)] = tuple(_plaza_connections(features, (), plaza, extent))
+        self.assertEqual(deck, shapely.normalize(anchor))
+        self.assertEqual(lead.coords[-1], (87, 0))
+
+    def test_plaza_exit_fits_nearby_crossings_and_reserves_the_next_contact(self):
+        guide = shapely.LineString([(0, 0), (200, 0)])
+        path = {"class": "path", "subclass": "footway"}
+        paved = [
+            (shapely.LineString([(crossing, -5), (crossing, 5)]), path)
+            for crossing in (106, 114, 127, 147)
+        ]
+        self.assertEqual(_plaza_outlet(guide, paved, 100), (127, 137))
+
     def test_pedestrian_plaza_continuation_joins_touching_ground_areas(self):
         guide = shapely.LineString([(0, 0), (420, 0)])
         plaza = {"class": "path", "subclass": "pedestrian"}
