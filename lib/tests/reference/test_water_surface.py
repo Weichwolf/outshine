@@ -1004,6 +1004,20 @@ class WaterSurfaceTests(TestCase):
             self.assertIsNotNone(river.profile)
             np.testing.assert_allclose(river.heights(source, seam), lake.heights(source, seam))
 
+    def test_fixed_ocean_level_replays_in_different_source_datums(self):
+        footprint = box(-40, -30, 40, 30)
+        features = (("water", footprint, {"class": "ocean", "id": 1}),)
+        levels = ({"water_class": "ocean", "source_id": "1", "level_m": 0},)
+        for datum, x, local_m in ((25., -20., 0.), (80., 20., 1.5)):
+            source = SimpleNamespace(datum=datum)
+            (coast,) = water_bodies(
+                features, box(x - 15, -25, x + 15, 25), np.array([[x, 0]]),
+                lambda xy, level=local_m - datum: np.full(len(xy), level), source=source,
+                still_water_levels=levels,
+            )
+            self.assertEqual(coast.level + datum, 0)
+            self.assertTrue(coast.footprint.equals_exact(footprint, 0))
+
     def test_touching_mapped_reaches_keep_independent_levels(self):
         features = [
             ("water", box(0, 0, 10, 15), {"class": "river", "id": 1}),
