@@ -52,9 +52,9 @@ def cube_surface(divisions):
     return 2.0 * vertices / divisions - 1.0, lookup[np.concatenate(triangles)]
 
 
-def rounded_block(centre, radii, yaw, rng, *, divisions):
+def rounded_block(centre, radii, yaw, rng, *, divisions, powers=(3.0, 6.5)):
     cube, faces = cube_surface(divisions)
-    power = rng.uniform(3.0, 6.5)
+    power = rng.uniform(*powers)
     directions = cube / (
         np.sum(abs(cube) ** power, axis=1, keepdims=True) ** (1 / power)
     )

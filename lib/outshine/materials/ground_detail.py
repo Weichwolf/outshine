@@ -127,6 +127,7 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.shingle import SHINGLE, SHINGLE_CLAST, SHINGLE_SURFACES
 from outshine.terrain.slab_lava import SLAB_LAVA_BASES
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
@@ -393,6 +394,8 @@ SURFACE_DETAIL = {
     SCREE_CLAST: "granodiorite",
     MORAINE_GRAVEL: SCREE_DETAIL,
     MORAINE_CLAST: "granodiorite",
+    SHINGLE: SHINGLE,
+    SHINGLE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
     SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
     PAHOEHOE_GROUND: PAHOEHOE_DETAIL,
@@ -535,7 +538,8 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for base, mixed in (*SCREE_SURFACES.items(), *MORAINE_SURFACES.items())
+        for surfaces in (SCREE_SURFACES, MORAINE_SURFACES, SHINGLE_SURFACES)
+        for base, mixed in surfaces.items()
         if base in SURFACE_DETAIL
     }
 )
@@ -704,7 +708,7 @@ def desert_gravel(rng, fine, grain, tread):
     return tint, roughness, height, macro
 
 
-def angular_chips(rng, cells):
+def angular_chips(rng, cells, *, rounded=False):
     xy = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
     row, col = np.floor(xy).astype(np.intp)
     offsets = rng.uniform(0.10, 0.90, (2, cells, cells)).astype(np.float32)
@@ -729,7 +733,10 @@ def angular_chips(rng, cells):
     phase = direction * (2 * np.pi)
     face = np.cos(phase) * axis_x + np.sin(phase) * axis_y
     facet = np.abs(np.sin(phase) * axis_x - np.cos(phase) * axis_y)
-    hull = np.maximum.reduce((abs(face), facet, 0.76 * (abs(face) + facet)))
+    if rounded:
+        hull = np.hypot(face, (1.05 + 0.55 * tilt) * facet)
+    else:
+        hull = np.maximum.reduce((abs(face), facet, 0.76 * (abs(face) + facet)))
     outline = np.clip((0.33 + 0.31 * size - hull) / 0.18, 0, 1)
     bevel = np.minimum(bevel, outline)
     bevel = bevel * bevel * (3 - 2 * bevel)
@@ -758,6 +765,19 @@ def compacted_gravel(rng, grain, patches):
     height = chips * (0.0016 + 0.0028 * relief + 0.001 * tilt * face)
     height += 0.0017 * packing + 0.00038 * fines
     return tint, roughness, height, 0.50 + 0.13 * np.tanh(patches)
+
+
+def shore_shingle(rng, grain, patches):
+    pebbles, colour, _, _, _, _ = angular_chips(rng, 69, rounded=True)
+    grit, grit_colour, _, _, _, _ = angular_chips(rng, 141, rounded=True)
+    sorting = np.tanh(0.85 * noise(rng, 22) + 0.37 * patches)
+    grit *= 1 - pebbles
+    fines = np.tanh(grain)
+    tint = 0.79 + 0.085 * sorting + 0.038 * fines
+    tint += pebbles * (0.03 + 0.35 * colour) + grit * (0.06 + 0.22 * grit_colour)
+    roughness = 0.93 - 0.091 * pebbles - 0.047 * grit
+    height = pebbles * (0.004 + 0.009 * pebbles) + grit * 0.0034 + 0.00043 * fines
+    return tint, roughness, height, 0.51 + 0.14 * sorting
 
 
 def rocky_footpath(rng, fine, grain, patches):
@@ -1143,6 +1163,7 @@ def ground_detail(name):
         WALL_WATERLINE_FILM,
         TAMALA_DETAIL,
         TUMBLAGOODA_DETAIL,
+        SHINGLE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1220,6 +1241,8 @@ def ground_detail(name):
         tint, roughness, height, macro = crushed_ballast(rng, grain, patches)
     elif name == SCREE_DETAIL:
         tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
+    elif name == SHINGLE:
+        tint, roughness, height, macro = shore_shingle(rng, grain, patches)
     elif name == VOLCANIC_GRAVEL_DETAIL:
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == BASALT_BANK:
