@@ -134,6 +134,12 @@ from outshine.terrain.stone_cover import (
 from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.substrates.bedrock.igneous.basalt import BASALT
 from outshine.terrain.substrates.bedrock.igneous.granodiorite import GRANODIORITE
+from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
+    GREENSCHIST,
+    SCHIST,
+    SCHIST_BLENDS,
+    SCHIST_SURFACES,
+)
 from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
 from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
 from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
@@ -423,6 +429,8 @@ SURFACES[SHINGLE_CLAST] = ((0.358, 0.345, 0.321), 0.84)
 SURFACES[SHINGLE_BED] = SURFACES[BED_MATERIAL]
 SURFACES[WET_SHINGLE] = (tuple(0.63 * channel for channel in ROUNDED_GRAVEL.reflectance), 0.82)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SHINGLE_SURFACES.items()})
+SURFACES[SCHIST] = GREENSCHIST.optical
+SURFACES.update({mixed: SURFACES[base] for base, mixed in SCHIST_SURFACES.items()})
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
@@ -489,6 +497,7 @@ GROUND_BLENDS = {
     **SCREE_BLENDS,
     **MORAINE_BLENDS,
     **SHINGLE_BLENDS,
+    **SCHIST_BLENDS,
     SHINGLE_BED: WET_SHINGLE,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(SLAB_LAVA_BASES, BASALT_BANK),

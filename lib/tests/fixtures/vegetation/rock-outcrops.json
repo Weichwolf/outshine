@@ -113,6 +113,23 @@
         "minimum_patch_m2": 12,
         "simplify_m": 0.67
       }
+    },
+    "lapataia-west-shore": {
+      "citation": "Cao, Sebastián José, 2019. Chapter III, Figure III.2 and §III.3.1.a. Universidad Nacional del Sur.",
+      "geology": "https://repositoriodigital.uns.edu.ar/handle/123456789/4543",
+      "geology_document_sha256": "d31b5918cca96ef30f7f2fb9cdf8baa8d3e50edf393a15cf3316d66ca06cdc21",
+      "management_plan": "https://sib.gob.ar/archivos/Plan_de_Gestion_del_Parque_Nacional_Tierra_del_Fuego_2021-2030.pdf#page=110",
+      "photograph": "https://commons.wikimedia.org/wiki/File:Ensenada_Zaratiegui_trail_beach,_National_Park_Tierra_del_Fuego,_Argentina.jpg",
+      "aerial_imagery": "Esri World Imagery, level 17, mosaic acquisition date unresolved",
+      "aerial_tile_sha256": {
+        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/17/89517/40601": "aa3f16276998a2a96b54a404586ca9bc75debdb364ac1cb42c8b03f89d00443a",
+        "https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/17/89517/40602": "273c6ccdf67c048d35ef581b1a234228db28b17b03ec210e333716cd36fa25da"
+      },
+      "foliation": {
+        "reference_latitude_deg": -54.85,
+        "strike_deg": 112.5
+      },
+      "interpretation": "A planning envelope for the exposed west shore, constrained by the mapped beach and pale aerial rock response. Foliation strike is a regional prior; local dip, relief and submerged extent require a survey."
     }
   },
   "features": [
@@ -885,6 +902,81 @@
               [-104.8807926, 38.8785947],
               [-104.880758, 38.8785767],
               [-104.8807349, 38.8786037]
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "profile": "lapataia-coastal-schist",
+      "source": "lapataia-west-shore",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -68.48330855,
+              -54.84713349
+            ],
+            [
+              -68.48314762,
+              -54.84706554
+            ],
+            [
+              -68.48300815,
+              -54.84701612
+            ],
+            [
+              -68.48282576,
+              -54.84693582
+            ],
+            [
+              -68.48269701,
+              -54.84689258
+            ],
+            [
+              -68.48255754,
+              -54.84682463
+            ],
+            [
+              -68.48236442,
+              -54.84676903
+            ],
+            [
+              -68.48222494,
+              -54.84676903
+            ],
+            [
+              -68.48218203,
+              -54.84681227
+            ],
+            [
+              -68.48227859,
+              -54.84686787
+            ],
+            [
+              -68.48250389,
+              -54.84694199
+            ],
+            [
+              -68.48271847,
+              -54.84701612
+            ],
+            [
+              -68.48292232,
+              -54.84708407
+            ],
+            [
+              -68.48309398,
+              -54.84713349
+            ],
+            [
+              -68.48324418,
+              -54.84716438
+            ],
+            [
+              -68.48330855,
+              -54.84713349
             ]
           ]
         ]

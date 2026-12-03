@@ -1,11 +1,10 @@
 """Estimate mapped sedimentary bedrock exposure on the fitted terrain."""
 
-from dataclasses import dataclass
-
 import numpy as np
 import shapely
 
 from outshine.materials.aeolian_sand import WADI_REGOLITH
+from outshine.terrain.exposure import PolygonExposure
 from outshine.water.shore_grade import smoothstep
 
 SANDSTONE_UNIT = "GA-1M:Lshe"
@@ -157,21 +156,6 @@ def mapped_sandstone(atlas, source, unit=SANDSTONE_UNIT):
     )
 
 
-@dataclass(frozen=True, slots=True)
-class SandstoneOutcropExposure:
-    footprint: shapely.Geometry
-    boundary: shapely.Geometry
-    feather_m: float
-
-    def sample(self, xy):
-        weights = np.zeros(len(xy), dtype="f4")
-        inside = shapely.contains_xy(self.footprint, *xy.T)
-        if inside.any():
-            distance = shapely.distance(shapely.points(xy[inside]), self.boundary)
-            weights[inside] = smoothstep(np.clip(distance / self.feather_m, 0, 1))
-        return weights
-
-
 def sandstone_outcrop_exposures(atlas, source):
     origin = np.array((source.lon, source.lat))
     offset = EXPOSURE_REACH_M / source.metres
@@ -183,7 +167,7 @@ def sandstone_outcrop_exposures(atlas, source):
         footprint = shapely.transform(area.intersection(domain), lambda xy: source.metric(*xy.T))
         if footprint.area:
             shapely.prepare(footprint)
-            result[profile] = SandstoneOutcropExposure(
+            result[profile] = PolygonExposure(
                 footprint, footprint.boundary, SANDSTONE_OUTCROP_FEATHER_M[profile],
             )
     return result

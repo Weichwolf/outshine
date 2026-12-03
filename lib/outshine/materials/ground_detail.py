@@ -142,6 +142,10 @@ from outshine.terrain.stone_cover import (
     WALL_WATERLINE_FILM,
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
+from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
+    SCHIST,
+    SCHIST_SURFACES,
+)
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -249,6 +253,7 @@ DETAIL_SCALES = {
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
     TUMBLAGOODA_DETAIL: (28.7, 148.0, 0.100),
+    SCHIST: (1.85, 15.0, 0.024),
     TAMALA_DETAIL: (2.73, 17.4, 0.047),
     PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
     PARACAS_YUMAQUE_DETAIL: (13.7, 183.3, 0.092),
@@ -398,6 +403,7 @@ SURFACE_DETAIL = {
     MORAINE_GRAVEL: SCREE_DETAIL,
     MORAINE_CLAST: "granodiorite",
     SHINGLE: SHINGLE,
+    SCHIST: SCHIST,
     SHINGLE_CLAST: "granodiorite",
     SCORIA_GROUND: VOLCANIC_GRAVEL_DETAIL,
     SCORIA_TREAD: VOLCANIC_GRAVEL_DETAIL,
@@ -541,7 +547,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for surfaces in (SCREE_SURFACES, MORAINE_SURFACES, SHINGLE_SURFACES)
+        for surfaces in (SCREE_SURFACES, MORAINE_SURFACES, SHINGLE_SURFACES, SCHIST_SURFACES)
         for base, mixed in surfaces.items()
         if base in SURFACE_DETAIL
     }
@@ -781,6 +787,20 @@ def shore_shingle(rng, grain, patches):
     roughness = 0.93 - 0.091 * pebbles - 0.047 * grit
     height = pebbles * (0.004 + 0.009 * pebbles) + grit * 0.0034 + 0.00043 * fines
     return tint, roughness, height, 0.51 + 0.14 * sorting
+
+
+def foliated_schist(rng, fine, grain, patches):
+    axis = (np.arange(SIZE, dtype="f4") + 0.5) / SIZE
+    distorted = 11 * axis[:, None] + 0.68 * np.sin(2 * np.pi * axis)[None, :]
+    distorted = distorted + 0.76 * noise(rng, (8, 21))
+    seams = np.exp(-5.8 * abs(np.sin(np.pi * distorted)))
+    flakes = np.tanh(0.72 * noise(rng, (1.3, 5.0)) + 0.31 * grain)
+    veins = np.exp(-12 * abs(np.sin(np.pi * (distorted / 3 + 0.66 * patches))))
+    quartz = veins * np.clip(0.42 + 0.44 * noise(rng, (8, 21)), 0, 1)
+    tint = 0.94 - 0.34 * seams + 0.16 * flakes + 0.73 * quartz + 0.028 * fine
+    roughness = 0.79 + 0.13 * seams - 0.11 * quartz + 0.036 * flakes
+    height = -0.0048 * seams + 0.0024 * flakes + 0.0019 * quartz + 0.00045 * fine
+    return tint, roughness, height, 0.5 + 0.14 * np.tanh(patches)
 
 
 def rocky_footpath(rng, fine, grain, patches):
@@ -1167,6 +1187,7 @@ def ground_detail(name):
         TAMALA_DETAIL,
         TUMBLAGOODA_DETAIL,
         SHINGLE,
+        SCHIST,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1246,6 +1267,8 @@ def ground_detail(name):
         tint, roughness, height, macro = scree_gravel(rng, fine, grain, patches)
     elif name == SHINGLE:
         tint, roughness, height, macro = shore_shingle(rng, grain, patches)
+    elif name == SCHIST:
+        tint, roughness, height, macro = foliated_schist(rng, fine, grain, patches)
     elif name == VOLCANIC_GRAVEL_DETAIL:
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == BASALT_BANK:

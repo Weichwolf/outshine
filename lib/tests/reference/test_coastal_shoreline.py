@@ -3,6 +3,9 @@ from unittest import TestCase
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import LocalMetricFrame, metres_at
+from outshine.terrain.coastal_schist import SCHIST_PROFILE, coastal_schist
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
 from outshine.water.water_surface import WaterBody
 from outshine.world.sand_deposits import sand_at_observed_shore
@@ -25,6 +28,41 @@ class CoastalShorelineTest(TestCase):
         return SimpleNamespace(
             features=features, metric=lambda x, y: np.column_stack((x, y))
         )
+
+    def test_schist_relief_preserves_water_route_and_outside_support(self):
+        latitude, longitude = -54.85, -68.48
+        metres = metres_at(latitude)
+        source = LocalMetricFrame(latitude, longitude, 6.0, metres)
+        observation = shapely.transform(
+            shapely.box(-12, -3, 12, 14), lambda xy: xy / metres + (longitude, latitude),
+        )
+        provenance = {"foliation": {"reference_latitude_deg": latitude, "strike_deg": 112.5}}
+        atlas = SimpleNamespace(
+            rock_outcrops=lambda _: [(SCHIST_PROFILE, observation)],
+            manifest={"sources": {"lapataia-west-shore": provenance}},
+        )
+        body = WaterBody(shapely.box(-20, -15, 20, 0), -6, water_class="ocean")
+        protected = shapely.box(6, 7, 12, 15)
+        extent = shapely.box(-20, -20, 20, 20)
+        schist = coastal_schist(atlas, source, extent, (body,), protected, 2083)
+        self.assertEqual(schist.exposure.footprint.intersection(body.footprint).area, 0)
+        self.assertEqual(schist.exposure.footprint.intersection(protected).area, 0)
+
+        class Ground(dict):
+            support = SimpleNamespace(
+                suspended_route_decks=(), shore=SimpleNamespace(
+                    protection=SimpleNamespace(footprint=protected),
+                ),
+            )
+
+        xy = np.array([[-20, 0], [20, 0], [20, 20], [-20, 20]])
+        bed = (np.column_stack((xy, xy[:, 1] * 0.18)), np.array([[0, 1, 2], [0, 2, 3]]))
+        fitted = schist.refine(Ground(ground=bed), extent)["ground"]
+        stations = np.array([[0, 0], [0, 4], [9, 10], [-14, 8]])
+        rises = indexed_surface_elevations(fitted)(stations) - 0.18 * stations[:, 1]
+        np.testing.assert_allclose(rises[[0, 2, 3]], 0, atol=1e-5)
+        self.assertGreater(rises[1], 0.05)
+        self.assertLess(rises[1], 0.90)
 
     def test_refines_only_the_target_island_arc_across_the_ring_origin(self):
         bodies, changes = refine_coastal_shorelines(

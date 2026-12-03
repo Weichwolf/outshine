@@ -61,6 +61,7 @@ from outshine.terrain.coastal_granite import (
     sheeted_granite_blend,
     tidal_weathering,
 )
+from outshine.terrain.coastal_schist import coastal_schist
 from outshine.terrain.coastal_stack import coastal_stacks
 from outshine.terrain.concretions import SEPTARIAN_RIND
 from outshine.terrain.cover_transition import ground_cover_transition
@@ -216,6 +217,10 @@ from outshine.terrain.stone_treads import (
     QUARTZ_TREAD,
     trail_treads,
     tread_sediment_weight,
+)
+from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
+    SCHIST_BLENDS,
+    SCHIST_SURFACES,
 )
 from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
@@ -1018,6 +1023,12 @@ class SceneView:
                 )
         if slab_support is not None:
             self.refine_slab_lava(relief_centre, altitude_m)
+        self.coastal_schist = coastal_schist(
+            atlas, self.source, domain, self.water_plan, self.local.support.shore.protection.footprint,
+            self.canopy_seed,
+        )
+        if self.coastal_schist is not None and self.natural_terrain_relief:
+            self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1732,6 +1743,7 @@ class SceneView:
                 *SANDSTONE_OUTCROP_SURFACES,
                 *MORAINE_BLENDS,
                 *SHINGLE_BLENDS,
+                *SCHIST_BLENDS,
                 *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain",
             }
@@ -2029,6 +2041,8 @@ class SceneView:
                 candidates = {mixed: self.moraine_deposit, **candidates}
             if self.shingle is not None and (mixed := SHINGLE_SURFACES.get(name)) is not None:
                 candidates = {mixed: self.shingle, **candidates}
+            if self.coastal_schist is not None and (mixed := SCHIST_SURFACES.get(name)) is not None:
+                candidates = {mixed: self.coastal_schist, **candidates}
             candidates = {
                 mixed: exposure
                 for mixed, exposure in candidates.items()
@@ -2937,6 +2951,8 @@ class SceneView:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.coastal_schist is not None:
+            exclude |= self.coastal_schist.sample(xy) > 0.74
         if self.serra_outcrop is not None:
             exclude |= shapely.intersects_xy(self.serra_outcrop, *xy.T)
         if self.woodland_prior is not None and self.plant_exclusion is not None:
@@ -3533,6 +3549,7 @@ class SceneView:
             or name in SCREE_BLENDS
             or name in MORAINE_BLENDS
             or name in SHINGLE_BLENDS
+            or name in SCHIST_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
             or name in MANGROVE_FLOOR_BLENDS
             or name in VOLCANIC_BASES
