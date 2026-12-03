@@ -5,6 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.triangulation import minimum_angle
 from outshine.terrain import surface_relief
 from outshine.terrain.basalt_relief import MAX_RELIEF_M, basalt_bank_relief
 from outshine.terrain.ground_surface import (
@@ -334,6 +335,24 @@ class NaturalReliefTest(TestCase):
             np.testing.assert_allclose(surface(np.array([[0, 1], [0, -1], [0, -3]])), [0.12, 0.0, 0.0])
             self.assertGreater(len(refined[name][1]), len(meshes[name][1]))
             self.assertLess(len(refined[name][1]), 2 * len(meshes[name][1]))
+
+    def test_coarse_short_edge_refinement_retains_compact_triangles(self):
+        axis = np.arange(-4, 5, 2, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: np.zeros(len(xy)))
+        mesh = vertices, terrain_triangles(quads)
+
+        def displacement(points, _boundary, _sample):
+            distance = np.linalg.norm(points[:, :2] - (1, 0), axis=1)
+            return 0.12 * np.maximum(1 - distance, 0)
+
+        points, faces = refine_surface_relief(
+            mesh, np.zeros(2), displacement, reach_m=4.0, step_m=None,
+            clearance_m=0, retain_coarse=True, coarse_error_m=0.028,
+        )
+
+        height = indexed_surface_elevations((points, faces))
+        np.testing.assert_allclose(height(np.array([[1., 0.], [0., 0.]])), [0.12, 0])
+        self.assertGreaterEqual(minimum_angle(points[faces]).min(), np.deg2rad(30))
 
     def test_coarse_relief_ignores_micron_footprint_rounding(self):
         mesh = (

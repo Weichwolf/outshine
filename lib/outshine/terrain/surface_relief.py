@@ -329,6 +329,29 @@ def coarse_vertex_relief(vertices, faces, inside, displacement, distance_to_boun
     return np.where(movable, sampled, 0)
 
 
+def balance_coarse_splits(vertices, faces, active, inside):
+    """Balance a short-side split with the longest available terrain edge."""
+    edge_vertices = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
+    key = edge_vertices[..., 0].astype(np.int64) * len(vertices) + edge_vertices[..., 1]
+    unique, edges = np.unique(key, return_inverse=True)
+    edges = edges.reshape(key.shape)
+    selected = np.zeros(len(unique), dtype=bool)
+    selected[edges[active]] = True
+    available = np.ones(len(unique), dtype=bool)
+    available[edges[~inside]] = False
+    a, b = np.divmod(unique, len(vertices))
+    length2 = ((vertices[b, :2] - vertices[a, :2]) ** 2).sum(axis=1)
+    longest = edges[np.arange(len(faces)), length2[edges].argmax(axis=1)]
+    eligible = inside & available[longest]
+    # A new split can also mark the shorter side of its neighbouring face.
+    for _ in range(4):
+        extend = eligible & selected[edges].any(axis=1) & ~selected[longest]
+        if not extend.any():
+            break
+        selected[longest[extend]] = True
+    return selected[edges]
+
+
 def coarse_reliefs(
     targets, refined, base, area, displacement, distance_to_boundary, sample, error, levels,
 ):
@@ -359,7 +382,10 @@ def coarse_reliefs(
             if not active.any():
                 break
             old_size = len(fitted)
-            fitted, faces, ancestors = split_edges(fitted, faces, active, return_parents=True)
+            active = balance_coarse_splits(fitted, faces, active, inside)
+            fitted, faces, ancestors = split_edges(
+                fitted, faces, active, return_parents=True, prefer_compact=True,
+            )
             parents = parents[ancestors]
             if split_contacts:
                 inside, contacts = inside[ancestors], contacts[ancestors]
