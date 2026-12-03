@@ -49,6 +49,10 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
+from outshine.terrain.regional_incision import (
+    protect_regional_relief,
+    regional_hillslope_relief,
+)
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -408,6 +412,51 @@ class TerrainSeam:
             z[keep] = banks[keep]
         return z
 
+    def join(self, vertices, triangles, labels, radius):
+        """Insert fitted seam stations only into triangles that border the local surface."""
+        xy = vertices[:, :2]
+        on_seam = np.abs(xy).max(axis=1) == radius
+        border = np.flatnonzero(np.count_nonzero(on_seam[triangles], axis=1) >= 2)
+        boundary_triangles = triangles[border]
+        replaced = np.zeros(len(triangles), dtype=bool)
+        stations = []
+        new_faces, parents = [], []
+        next_vertex = len(vertices)
+        for order in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+            a, b, opposite = boundary_triangles[:, order].T
+            for along, values in enumerate(self.stations):
+                across = 1 - along
+                side = xy[a, across]
+                aligned = (abs(side) == radius) & (side == xy[b, across])
+                eligible = aligned & on_seam[a] & on_seam[b]
+                for index in np.flatnonzero(eligible):
+                    start, end = xy[[a[index], b[index]], along]
+                    low, high = sorted((start, end))
+                    lo = np.searchsorted(values, low + 1e-8, side="right")
+                    hi = np.searchsorted(values, high - 1e-8, side="left")
+                    if lo >= hi:
+                        continue
+                    points = np.full((hi - lo, 2), side[index])
+                    points[:, along] = values[lo:hi] if start < end else values[lo:hi][::-1]
+                    ids = np.r_[a[index], np.arange(next_vertex, next_vertex + len(points)), b[index]]
+                    next_vertex += len(points)
+                    stations.append(points)
+                    new_faces.append(np.column_stack((
+                        ids[:-1], ids[1:], np.full(len(points) + 1, opposite[index]),
+                    )))
+                    parent = border[index]
+                    parents.extend([parent] * (len(points) + 1))
+                    replaced[parent] = True
+        if not stations:
+            return vertices, triangles, labels
+        inserted = np.concatenate(stations)
+        vertices = np.vstack((vertices, np.column_stack((inserted, self.height(inserted)))))
+        return (
+            vertices,
+            np.concatenate([triangles[~replaced], *new_faces]),
+            np.r_[labels[~replaced], labels[parents]],
+        )
+
 
 def tile_surface(
     source,
@@ -427,6 +476,8 @@ def tile_surface(
     woodland_openings=None,
     floodplain_forest=None,
     sandstone_cliffs=None,
+    regional_incision=None,
+    natural_terrain_relief=False,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -436,13 +487,16 @@ def tile_surface(
     land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
     x = np.linspace(nw[0], se[0], size + 1)
     y = np.linspace(nw[1], se[1], size + 1)
-    # Insert the four near-patch edges so the two source domains meet exactly.
+    # Clip at the four local bounds. Insert intermediate stations along the
+    # meeting edges after the regular cells have been built.
     local = box(-radius, -radius, radius, radius)
     use_seam = seam is not None and tile.intersects(local.boundary)
-    inner_x, inner_y = seam.stations if use_seam else ([-radius, radius],) * 2
-    inner_x, inner_y = np.asarray(inner_x), np.asarray(inner_y)
-    xx = np.unique(np.r_[x, inner_x[(x[0] < inner_x) & (inner_x < x[-1])]])
-    yy = np.unique(np.r_[y, inner_y[(y[-1] < inner_y) & (inner_y < y[0])]])[::-1]
+    if tile.intersects(local):
+        edges = np.array([-radius, radius])
+        xx = np.unique(np.r_[x, edges[(x[0] < edges) & (edges < x[-1])]])
+        yy = np.unique(np.r_[y, edges[(y[-1] < edges) & (edges < y[0])]])[::-1]
+    else:
+        xx, yy = x, y
     xc = (xx[1:] + xx[:-1]) / 2
     yc = (yy[1:] + yy[:-1]) / 2
     ix = np.clip(np.searchsorted(x, xc) - 1, 0, size - 1)
@@ -485,11 +539,17 @@ def tile_surface(
     footprints = {REGIONAL_CODES["regional water"]: water}
     graded = {}
     protected = shapely.Polygon()
+    has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
+    has_hillslope_relief = natural_terrain_relief and detail
+    neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
+    routes = route_footprints(
+        data.get("transportation", {}), nw, se, neighborhood, focal
+    ) if detail or has_incision else {}
+    shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
+    buildings = ()
+    if shore_contacts or has_incision or has_hillslope_relief:
+        buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
     if detail:
-        neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2)
-        routes = route_footprints(
-            data.get("transportation", {}), nw, se, neighborhood, focal
-        )
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
         earthworks = [(a, "road") for a in adjoining] + [
             (cut, "regional soil")
@@ -507,10 +567,7 @@ def tile_surface(
                 for i, name in enumerate(ROUTE_MATERIALS, len(REGIONAL_LAND))
             }
         )
-        if any(body.footprint.intersects(neighborhood) for body in water_plan):
-            buildings, _ = metric_polygons(
-                data.get("building", {}), nw, se, lambda _: 1
-            )
+        if shore_contacts:
             protected = shapely.union_all(
                 [
                     *routes.values(),
@@ -518,6 +575,27 @@ def tile_surface(
                     *shapely.make_valid(buildings),
                 ],
                 grid_size=1e-6,
+            )
+    if has_incision or has_hillslope_relief:
+        # A parent triangle crossing a reservation must keep the entire
+        # fitted plane, even if the feature falls between its grid vertices.
+        diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
+        reserve = shapely.union_all((
+            water, *routes.values(), *shapely.make_valid(buildings),
+            *(work.footprint for work, _ in graded.values()),
+        )).buffer(diagonal, quad_segs=2)
+        if has_hillslope_relief:
+            north, east = np.gradient(z, yy, xx)
+            gradient = np.column_stack((east.ravel(), north.ravel()))
+            spacing = max(x[1] - x[0], y[0] - y[1])
+            points = ground[:, :2]
+            relief = regional_hillslope_relief(source, points, gradient, spacing)
+            ground[:, 2] += protect_regional_relief(
+                points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
+            )
+        if has_incision:
+            ground[:, 2] += regional_incision.displacement(
+                ground[:, :2], tile.bounds, radius, reserve,
             )
     near_bank = (
         (local_shore, local.boundary) if use_seam and local_shore is not None else None
@@ -550,14 +628,20 @@ def tile_surface(
             bank_cover = cover
         else:
             footprints.update(cover)
+    terrain, cells, labels = ground, faces[outside], land[outside]
+    if use_seam:
+        terrain, cells, labels = seam.join(
+            ground, terrain_triangles(cells), np.repeat(labels, 2), radius,
+        )
     if detail or tile_water:
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
-        parts = partition_ground(
-            ground,
-            faces[outside],
-            land[outside],
+        partition = partition_triangles if use_seam else partition_ground
+        parts = partition(
+            terrain,
+            cells,
+            labels,
             dict(enumerate(names)) | {i: i for i in graded},
             footprints,
             breaks=shore.breaks(water, seam_band)
@@ -586,9 +670,9 @@ def tile_surface(
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
     else:
         for i, name in enumerate(REGIONAL_LAND):
-            mask = (land == i) & outside
+            mask = labels == i
             if mask.any():
-                products.append((name, ground, faces[mask]))
+                products.append((name, terrain, cells[mask]))
     products.extend(
         ("regional water", *body.mesh(source, part)) for body, part in tile_water
     )
@@ -896,6 +980,8 @@ def regional_meshes(
     boreal=None,
     inventory=None,
     sandstone_cliffs=None,
+    regional_incision=None,
+    natural_terrain_relief=False,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -934,6 +1020,8 @@ def regional_meshes(
                 woodland_openings=woodland_openings,
                 floodplain_forest=floodplain_forest,
                 sandstone_cliffs=sandstone_cliffs,
+                regional_incision=regional_incision,
+                natural_terrain_relief=natural_terrain_relief,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

@@ -804,11 +804,30 @@ before adding detail. Evaluate a world-anchored metric height function
 `h = h_fitted + m * delta_h`. Fade relief at protected contacts with
 `m = smoothstep(clamp(d / r, 0, 1))`, where `d` is distance to the protection
 region on that support and `r` is the transition width. Use the same sampled
-surface for Blender, GLSL and attachment queries. Choose subdivision by the
-projected error between the mesh and the refined surface. Evaluate 0.75 pixels
-as an initial threshold. Share edge samples across adjacent patches and test
-the transition in walking and vehicle motion. Carry the evidence and cost
-measurements into the [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
+surface for Blender, GLSL and attachment queries.
+
+Model landforms at several scales before tessellation. Add site-supported
+shelves, ribs, small channels and sediment rolls to the fitted terrain, and
+keep relief that affects silhouettes, shadows or contacts in the height field.
+Set the size of visible triangles in pixels so the typical projected sampling
+stays comparable across distance bands. Refine earlier where the screen-space
+error between the mesh and the refined surface exceeds the tolerance. Evaluate
+0.75 pixels as the initial error threshold. Oblique views compress projected
+areas, so measure the longest projected edge along with area. Track smaller
+triangles where real features or contacts require the extra detail.
+
+Prefer compact triangles, using 45°–45°–90° in the horizontal metric for
+regular square cells. Check the minimum angle after displacement in metric 3D.
+Evaluate 30° as a quality target for unconstrained terrain and record the area
+below that target, including at transitions. Protect measured contact vertices
+and record acute input corners separately. Share edge subdivisions across
+adjacent patches and test transitions in walking and vehicle motion. Carry the
+geometry, screen-space error, triangle size and cost measurements into the
+[native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
+
+Keep the regular regional grid beyond the join to the detailed local support.
+Insert the local height samples along the shared edge into its incident
+triangles. This confines the denser edge subdivisions to the join.
 
 The Python reference resamples fitted natural ground worldwide. Apply the
 difference between the pinned elevation sampler and its interpolation on the
@@ -822,6 +841,13 @@ recipes add their landform detail on this surface. Keep the reconstruction
 fixed for the source origin of a walk. Join adjacent native raster windows
 on their common sample grid before interpolation. Feather the coverage at
 the outer boundary and at gaps in the survey.
+
+On detailed regional ground, the default adds bounded relief on inclined
+terrain at multiple geographic scales. Orient the structures along the
+local fall line and attenuate scales the grid cannot represent. Settled
+water levels, fitted roads, earthworks and foundations keep their fitted
+planes. Documented geomorphology can supply additional landform structure
+such as drainage-driven incision in exposed sedimentary beds.
 
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional
@@ -949,6 +975,14 @@ Mix the classified substrates' reflectance and roughness on the same
 world grid. Where the terrain resolves broad recesses, use the same
 exposure and bedding weights to infer bounded incision on the fitted
 surface. Fade the incision at transport, foundation and water contacts.
+For documented badlands beyond the local support, route upslope area on
+the regional elevation grid. Increase the depth and width of inferred
+cuts with contributing area and attenuate them by substrate exposure and
+erodibility. Apply the field to the shared terrain vertices before
+material partition and rooting. Keep the local and tile-edge ties at
+their fitted heights. Reserve adjacent roads, earthworks, buildings and
+water by at least the diagonal of a parent terrain cell so triangles
+crossing those contacts preserve their original planes.
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,

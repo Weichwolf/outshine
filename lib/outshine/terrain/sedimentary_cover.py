@@ -5,7 +5,9 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from outshine.terrain.clay_badland import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.regional_incision import RegionalIncision, regional_channels
 from outshine.terrain.substrates.catalog import SUBSTRATES
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
@@ -31,6 +33,7 @@ EXPOSED_SURFACES = frozenset(
 @dataclass(frozen=True)
 class SedimentaryCover(LandscapeCover):
     incision: TerrainExposure | None = None
+    regional_incision: RegionalIncision | None = None
 
 
 def section_stops(recipe):
@@ -105,7 +108,7 @@ def sedimentary_cover(source, atlas, recipe, seed):
         opacity[np.isin(land, (50, 70, 80, 90, 95))] = 0
     pixels = np.column_stack((colour * opacity[:, None], opacity))
     packed = np.rint(np.clip(pixels, 0, 1) * 255).astype("u1")
-    roughness = incision = None
+    roughness = incision = regional_incision = None
     if debris is not None:
         rough = debris.roughness + exposure * (strata[:, 3] - debris.roughness)
         roughness = np.rint(255 * rough * opacity).astype("u1").reshape(height.shape)
@@ -115,10 +118,24 @@ def sedimentary_cover(source, atlas, recipe, seed):
             points[0, 0],
             pitch,
         )
+        if regional := recipe.get("regional_incision"):
+            guide = height + (broad.reshape(height.shape) - 0.5) * 2.5
+            area = contributing_area(drainage_guide(guide), pitch)
+            depth = regional_channels(area, pitch, regional)
+            erodibility = np.minimum(strata[:, 4] / 0.75, 1)
+            runoff_exposure = smooth_ramp(grade, *regional["exposure_grades"])
+            strength = runoff_exposure * erodibility * opacity
+            field = TerrainExposure(
+                -depth * strength.reshape(height.shape),
+                points[0, 0],
+                pitch,
+            )
+            regional_incision = RegionalIncision(field, regional["contact_fade_m"])
     return SedimentaryCover(
         packed.reshape(*points.shape[:2], 4),
         transform,
         EXPOSED_SURFACES,
         roughness=roughness,
         incision=incision,
+        regional_incision=regional_incision,
     )

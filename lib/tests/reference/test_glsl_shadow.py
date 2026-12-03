@@ -8,6 +8,41 @@ from outshine.terrain.sandstone import PARACAS_YUMAQUE_UNIT, SANDSTONE_RECIPES
 
 
 class GlslShadowTest(unittest.TestCase):
+    def test_grazing_view_preserves_the_hemisphere_of_supplied_support_normals(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            vertex = glsl.SCREEN.replace(
+                "out vec2 ndc;", "out vec2 ndc; out vec3 point,smoothNormal;",
+            ).replace(
+                "gl_Position=vec4(ndc,0.,1.);",
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); smoothNormal=vec3(.6,0.,.8);",
+            )
+            fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
+                "  float unresolvedWater = 0.;",
+                "  colour=vec4(n,1.); return;\n  float unresolvedWater = 0.;",
+            )
+            program = ctx.program(vertex_shader=vertex, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((2, 2), components=4, dtype="f4")
+            try:
+                target.use()
+                program["eye"].value = (-3.0, 0.0, 0.05)
+                for support, expected in ((True, [0.6, 0.0, 0.8]), (False, [-0.6, 0.0, -0.8])):
+                    program["hasSupportNormals"].value = support
+                    quad.render(vertices=3)
+                    pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+                    np.testing.assert_allclose(pixels.reshape(4, 3), np.tile(expected, (4, 1)))
+            finally:
+                target.release()
+                quad.release()
+                program.release()
+
     def test_ground_cover_weights_upload_with_the_vertex_stride(self):
         try:
             from outshine.rendering import glsl

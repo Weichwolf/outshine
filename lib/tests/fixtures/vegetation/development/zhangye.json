@@ -13,6 +13,13 @@
     "strike_dip_deg": [25, 16],
     "exposure_grades": [0.13, 0.53],
     "erosion_detail_m": 19,
+    "regional_incision": {
+      "minimum_catchment_m2": 1400,
+      "maximum_depth_m": 20.0,
+      "half_width_m": [11.0, 36.0],
+      "exposure_grades": [0.045, 0.32],
+      "contact_fade_m": 28.0
+    },
     "interface_variation_m": 13,
     "talus": "sediment.sand.colluvial",
     "beds": [

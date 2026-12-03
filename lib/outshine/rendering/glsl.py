@@ -592,6 +592,7 @@ class DrawBatch:
     bounds: tuple[np.ndarray, np.ndarray] | None
     instance_and_vertex_buffers: tuple[moderngl.Buffer, ...]
     pavement_response: tuple[float, float] = PAVEMENT_DRY
+    has_support_normals: bool = False
 
     def release(self):
         self.vao.release()
@@ -663,6 +664,7 @@ def upload(
         fall = ctx.buffer(wall_runoff_drop(vertices, faces).tobytes())
         content.append((fall, "1f", "runoffDrop"))
         buffers.append(fall)
+    has_support_normals = shading_normals is not None
     if shading_normals is None and (
         name in (
             BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
@@ -695,6 +697,7 @@ def upload(
         bounds,
         tuple(buffers),
         pavement_response,
+        has_support_normals,
     )
 
 
@@ -991,6 +994,7 @@ def draw_surfaces(
         water = name in WATER_MATERIALS
         if capture and water:
             continue
+        prog["hasSupportNormals"].value = batch.has_support_normals
         base, rgb, rough = surface_properties(name)
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
