@@ -1,14 +1,11 @@
 # Outshine generation methods
 
-Generate a plausible, connected world from sparse map, elevation and weather
-data. Research determines geometry, recipes and context. Established methods
-handle presentation, spatial storage, navigation and simulation.
-
-The [Python reference package](../../../lib/) is the generator research and
-Phase 1 image reference. Its fixtures and independent holdouts support visual
-comparison and choices about topology, contacts, work and memory. Portable
-recipes and tested alternatives can inform application work. [Previous native code and experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
-provide historical comparisons.
+Generate a connected world from elevation, OSM and weather. The
+[Python reference](../../../lib/) aims for plausible realism. Match the
+visible evidence and use procedures to fill observation gaps. Compare
+GLSL with Cycles in pinned scenes and independent holdouts. That reference
+look guides native C++ choices within the device's frame-time and memory
+budgets. [Previous native experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
 
 | Area | Reference | Next research |
 |---|---|---|
@@ -659,13 +656,11 @@ and exact stem positions remain inferred.
 
 ### Composition acceptance
 
-Start with Silfra basalt, a damp retaining wall beside a used route and a
-dry rock control. Pin the reference date, source versions, recipe versions,
-seed, camera or route, weather and exposure. Record observed and inferred
-features at the scale each photo supports. Inspect silhouette, slopes,
-contacts and access first. Then inspect the grain and transitions of bare
-substrate, stone, lichen, moss and vegetation. Keep a case open when the
-dominant visible form or contact still fails the reference.
+Compare Silfra basalt, a damp retaining wall beside a used route and a dry
+rock control. Pin reference date, sources, recipes, seed, camera, weather
+and exposure. Record what the photos constrain. Check silhouette, slopes,
+contacts and access before visible material and plant details. Keep cases
+open when a dominant form or contact misses the evidence.
 
 ### Multiscale aerial comparison
 
@@ -986,41 +981,27 @@ for low plants. Let the observation fade out along the route and preserve
 mapped crossings and clearances. Keep the width and depth of inferred
 wear in the recipe provenance.
 
-Check bare substrates from walking height in grazing light and from a
-distance that resolves the larger relief. Inspect exposed areas between
-plants, moss and stones. Large natural surfaces need measurable variation
-in height or normals at the scales the view resolves. Give broad bedrock
-faces structure from bedding and weathering, and tree boles structure from
-growth and bark fracture. Record the process and evidence before using a
-locally smooth natural surface in a reference. Use a natural surface and an
-engineered finish in the same case where possible. A cast concrete slab can
-remain planar at metre scale and still show pores, joints and wear up close.
-Evaluate the water surface and the bed independently. Calm water can
-preserve a smooth reflection while the submerged bed retains visible
-sediment and rock structure at the distance the water clarity allows.
-For a visible shallow bed, carry the substrate's world-anchored grain
-and relief into the refracted view from above. Share the substrate
-recipes and mapped blend weights with the direct underwater view. Apply
-attenuation and water-column scattering independently of the substrate
-detail. Compare the same patch from both sides of the surface, with a
-grazing-light view where feasible.
+Inspect exposed substrates in grazing light at walking height and from a
+distance that resolves larger relief. Measure height or normal variation
+at both scales. Use bedding and weathering for broad rock and growth and
+fracture for bark. Document evidence for locally smooth patches. Where
+possible include a planar built finish with visible pores, joints and wear.
 
-Use matching Cycles and GLSL cameras for eye-level, oblique and moving
-views. Include a dry/wet pair and a tile or detail boundary. For water
-cases, add paired above- and below-water views. Look for sliding cover,
-floating plants, repeating motifs and abrupt changes in coverage or
-shadow. Keep the same anchors and physical scale from material detail
-through relief to geometry. Use Cycles to resolve disputed lighting and
-material response. Preserve independent holdouts.
+Evaluate water-surface reflection, water-column optics and submerged
+structure independently. Compare the same visible bed patch from above
+and below, carrying its recipes, weights, grain and relief across both
+views. Use a grazing-light view where feasible.
 
-The native device check uses accepted scenes at the selected A18 Pro
-profile. Record the visual verdict, frame-time p50 and p99, and peak
-physical memory for the complete scene during walking, driving and tile
-transitions. State the profile and workloads alongside the results.
-Use EEVEE for the later realtime performance baseline. Compare the same
-scene and comparable workloads and resolution on the same hardware when
-both renderers are available. Evaluate GLSL image quality against Cycles
-and realtime speed against the EEVEE baseline.
+Use matched Cycles and GLSL eye-level, oblique and moving views. Check a
+dry/wet pair and a tile or detail boundary. Keep anchors and metric scale
+through material, relief and geometry. Check for sliding cover, floating
+plants, repetition and abrupt changes in coverage or shadow. Preserve
+independent holdouts.
+
+Compare native appearance with the accepted reference. On A18 Pro record
+the profile, workload, visual verdict, frame-time p50 and p99, and peak
+physical memory during walking, driving and tile transitions. Use EEVEE
+later as a performance baseline at matched hardware, resolution and workload.
 [Visual acceptance #2084](https://github.com/Weichwolf/outshine/issues/2084)
 · [Device acceptance #1960](https://github.com/Weichwolf/outshine/issues/1960)
 
