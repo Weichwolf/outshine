@@ -140,7 +140,10 @@ preserving fitted route, foundation and water contacts.
 The vegetation atlas stores evidence for rounded gravel beaches as geographic
 interior points with source records. Each point selects its enclosing mapped
 beach. The fitted ground and water still determine its contacts and the
-support for individual stones.
+support for individual stones. At an adjoining natural shore the rounded
+gravel recipe continues across the solved waterline and fades with distance
+and depth. Surveyed bed materials take precedence. Both sides of the water
+surface sample the same fitted bed and material field.
 
 The stage sequence is explicit. These names describe the target boundaries.
 

@@ -34,6 +34,22 @@
       "support": null
     },
     {
+      "id": "Zaratiegui-ShingleAbove",
+      "origin": "Zaratiegui-ForestEdge",
+      "offset_east_north_m": [76.2, -16.5],
+      "water_eye_offset_m": 1.25,
+      "heading_deg": 62,
+      "pitch_deg": -34
+    },
+    {
+      "id": "Zaratiegui-ShingleBelow",
+      "origin": "Zaratiegui-ForestEdge",
+      "offset_east_north_m": [76.2, -16.5],
+      "water_eye_offset_m": -0.24,
+      "heading_deg": 62,
+      "pitch_deg": -16
+    },
+    {
       "id": "Zaratiegui-ShingleStep",
       "origin": "Zaratiegui-ForestEdge",
       "offset_east_north_m": [71, -6],

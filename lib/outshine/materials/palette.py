@@ -164,6 +164,7 @@ from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
+from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
@@ -419,6 +420,8 @@ SURFACES[MORAINE_CLAST] = ((0.173, 0.176, 0.181), 0.93)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in MORAINE_SURFACES.items()})
 SURFACES[SHINGLE] = ROUNDED_GRAVEL.optical
 SURFACES[SHINGLE_CLAST] = ((0.358, 0.345, 0.321), 0.84)
+SURFACES[SHINGLE_BED] = SURFACES[BED_MATERIAL]
+SURFACES[WET_SHINGLE] = (tuple(0.63 * channel for channel in ROUNDED_GRAVEL.reflectance), 0.82)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SHINGLE_SURFACES.items()})
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
@@ -486,6 +489,7 @@ GROUND_BLENDS = {
     **SCREE_BLENDS,
     **MORAINE_BLENDS,
     **SHINGLE_BLENDS,
+    SHINGLE_BED: WET_SHINGLE,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(SLAB_LAVA_BASES, BASALT_BANK),
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),

@@ -169,6 +169,7 @@ from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
@@ -359,6 +360,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    SHINGLE_BED: BED_MATERIAL,
+    WET_SHINGLE: SHINGLE,
     MATTE_BED: BED_MATERIAL,
     DEAD_MATTE: DEAD_MATTE,
     **dict.fromkeys(SAND_BED_BLENDS, BED_MATERIAL),
