@@ -19,6 +19,10 @@ from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.rail_deck_turnouts import (
+    DeckRailTurnout,
+    fit_deck_turnouts,
+)
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
@@ -59,6 +63,7 @@ class ElevatedRailDeck:
     track_recipes: tuple[RailRecipe, ...] = ()
     headers: tuple[shapely.Polygon, ...] = ()
     minimum_elevation: float | None = None
+    turnouts: tuple[DeckRailTurnout, ...] = ()
 
     @cached_property
     def superstructure(self):
@@ -632,7 +637,7 @@ def plan_elevated_rail(
                     minimum,
                 )
             )
-    return decks
+    return fit_deck_turnouts(decks, features)
 
 
 def track_centreline(line, start, end, station=(None, None)):
@@ -682,12 +687,30 @@ def track_without_fork_stems(track, stems):
 def draw_elevated_rail(
     meshes, deck, height, approaches, station_tracks, shared_hardware=(), *, forks=()
 ):
+    fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
+    turnouts = defaultdict(list)
+    for turnout in deck.turnouts:
+        track, end = turnout.track, turnout.end
+        if (
+            track not in fork_tracks
+            and (id(deck), track) not in shared_hardware
+            and (track, end) not in approaches
+            and (track, end) not in station_tracks
+        ):
+            turnouts[track].append(turnout)
+    openings = [
+        deck.footprint.boundary.intersection(
+            shapely.Point(turnout.turnout.branch.coords[-1]).buffer(BALLAST_WIDTH / 2)
+        )
+        for choices in turnouts.values()
+        for turnout in choices
+    ]
     slab(meshes, "bridge deck", deck.superstructure, deck.height, SLAB_DEPTH)
     edge_guards(
         meshes,
         shapely.orient_polygons(deck.footprint),
         deck,
-        tuple(edge for fork in forks for edge in fork.formation.open_ends),
+        (*openings, *(edge for fork in forks for edge in fork.formation.open_ends)),
     )
     if deck.arch is not None:
         draw_rail_arch(
@@ -710,12 +733,18 @@ def draw_elevated_rail(
         if line in aliases:
             continue
         owned = tuple(fork for fork in forks if fork.track == line)
+        branches = turnouts.get(line, ())
         bed = line.buffer(
             BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
         ).intersection(deck.footprint)
-        if owned:
+        if owned or branches:
             bed = shapely.union_all(
-                [bed, *(fork.deck_bed for fork in owned)], grid_size=1e-6
+                [
+                    bed,
+                    *(fork.deck_bed for fork in owned),
+                    *(turnout.footprint for turnout in branches),
+                ],
+                grid_size=1e-6,
             )
         top = deck.elevation + BALLAST_DEPTH
         for polygon in shapely.get_parts(bed):
@@ -728,7 +757,10 @@ def draw_elevated_rail(
                     BALLAST_DEPTH,
                 )
         if owned or (id(deck), line) not in shared_hardware:
-            stems = tuple(fork.stem for fork in owned)
+            stems = (
+                *(fork.stem for fork in owned),
+                *(turnout.turnout.main for turnout in branches),
+            )
             remainder = track_without_fork_stems(line, stems) if stems else line
             if remainder is None:
                 continue
@@ -751,3 +783,6 @@ def draw_elevated_rail(
                 ),
                 deck.track_recipe(line),
             )
+        for turnout in branches:
+            for material, vertices, faces in turnout.products(deck):
+                meshes.add(material, vertices, faces)

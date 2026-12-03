@@ -7,9 +7,9 @@ import shapely
 
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
-from .elevated_rail import BALLAST_DEPTH
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
+from .rail_parameters import BALLAST_DEPTH
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
 
 GRID_M = 1e-6
