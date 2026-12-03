@@ -352,6 +352,8 @@ def _combined_layout(patches):
 def _patch_courses(layout, tracks):
     if layout.turnouts:
         return frozenset(layout.turnouts[0].members)
+    if layout.diamonds:
+        return layout.diamonds[0].members
     (axis,) = layout.ordinary
     nearby = tracks.query(axis, "dwithin", STEM_TOLERANCE_M)
     matches = [
@@ -363,9 +365,15 @@ def _patch_courses(layout, tracks):
 def _adjoining_track_patches(patches, memberships):
     contacts = defaultdict(list)
     for i, ((layout, _), members) in enumerate(zip(patches, memberships, strict=True)):
-        main, *branch = layout.axes
-        ends = [(main, 0, 1), (main, -1, -2)]
-        ends.extend((axis, -1, -2) for axis in branch)
+        if layout.turnouts:
+            switch = layout.turnouts[0]
+            ends = [(switch.main, 0, 1), (switch.main, -1, -2), (switch.branch, -1, -2)]
+        else:
+            ends = [
+                (axis, end, inward)
+                for axis in layout.axes
+                for end, inward in ((0, 1), (-1, -2))
+            ]
         for axis, end, inward in ends:
             point = axis.coords[end]
             tangent = np.subtract(axis.coords[inward], point)
@@ -788,8 +796,10 @@ def ground_junction_rails(
     deck_crossings_only=False,
     reserved_deck_tracks=(),
     joint_deck_layout=None,
+    network=None,
 ):
-    network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+    if network is None:
+        network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
     recovered_turnouts = _recovered_turnouts(courses, graph.rail_geometry)
     if not decks and not _is_track_junction(network, recovered_turnouts):
         return ()

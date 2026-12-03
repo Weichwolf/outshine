@@ -76,11 +76,12 @@ def _static_positions(treads, flanges, positions=()):
     return tuple(i + 1 in chosen for i in range(0, count, 2))
 
 
-def sleeper_footprints(axes, outline, recipe):
-    points, owner = shapely.get_coordinates(axes, return_index=True)
-    segments = np.diff(points, axis=0)[owner[:-1] == owner[1:]]
-    _, _, vectors = np.linalg.svd(segments, full_matrices=False)
-    direction = vectors[0]
+def sleeper_footprints(axes, outline, recipe, *, direction=None):
+    if direction is None:
+        points, owner = shapely.get_coordinates(axes, return_index=True)
+        segments = np.diff(points, axis=0)[owner[:-1] == owner[1:]]
+        _, _, vectors = np.linalg.svd(segments, full_matrices=False)
+        direction = vectors[0]
     side = direction[::-1] * [-1, 1]
     bounds = shapely.get_coordinates(outline) @ np.stack((direction, side)).T
     low, high = bounds.min(axis=0), bounds.max(axis=0)
@@ -117,6 +118,43 @@ def sleeper_footprints(axes, outline, recipe):
     y = np.c_[v0, v0, v1, v1]
     rectangles = shapely.polygons(x[..., None] * direction + y[..., None] * side)
     return clip_route_areas(rectangles, outline, grid_size=GRID_M)
+
+
+def _diamond_sleepers(diamonds, axes, outline, recipe):
+    shared = []
+    remaining = dict.fromkeys(axes)
+    for diamond in diamonds:
+        if not all(axis in remaining for axis in diamond.axes):
+            continue
+        a, b = diamond.axes
+        pivot = a.intersection(b)
+        if pivot.geom_type != "Point":
+            continue
+        directions = []
+        for axis in (a, b):
+            at = axis.project(pivot)
+            step = recipe.sleeper_spacing_m / 2
+            ends = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    axis, np.clip([at - step, at + step], 0, axis.length)
+                )
+            )
+            heading = ends[1] - ends[0]
+            directions.append(heading / np.linalg.norm(heading))
+        first, second = directions
+        mean = first + (second if first @ second >= 0 else -second)
+        mean /= np.linalg.norm(mean)
+        skew = abs(first @ (mean[::-1] * [-1, 1]))
+        if skew * recipe.sleeper_length_m <= recipe.sleeper_width_m:
+            shared.append(sleeper_footprints((a, b), outline, recipe, direction=mean))
+            del remaining[a], remaining[b]
+    return shapely.union_all(
+        [
+            *shared,
+            *(sleeper_footprints((axis,), outline, recipe) for axis in remaining),
+        ],
+        grid_size=GRID_M,
+    )
 
 
 def _fixed_treads(layout, head_centre, flange_centre, outline):
@@ -176,10 +214,7 @@ def plan_switch_hardware(
         flangeways.buffer(4 * GRID_M), grid_size=GRID_M
     )
     if layout.diamonds:
-        sleepers = shapely.union_all(
-            [sleeper_footprints((axis,), outline, recipe) for axis in fitted_axes],
-            grid_size=GRID_M,
-        )
+        sleepers = _diamond_sleepers(layout.diamonds, fitted_axes, outline, recipe)
     else:
         sleepers = sleeper_footprints(fitted_axes, outline, recipe)
     if (

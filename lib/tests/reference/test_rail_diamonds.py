@@ -1,6 +1,6 @@
 import unittest
 from dataclasses import replace
-from math import radians, tan
+from math import cos, radians, sin, tan
 from types import SimpleNamespace
 
 import numpy as np
@@ -20,6 +20,8 @@ from outshine.architecture.transport.rail_deck_crossing import (
     fit_deck_crossing,
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
+from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import (
     ground_rail_extensions,
@@ -348,6 +350,19 @@ class RailDiamondTest(unittest.TestCase):
         hardware = plan_switch_hardware(TrackLayout((), (), (diamond,)), axes, outline)
         self.assertIsNotNone(hardware)
         self.assertEqual(hardware.tread.intersection(hardware.flangeways).area, 0)
+        mean = radians(13)
+        direction = np.array([cos(mean), sin(mean)])
+        central_sleepers = [
+            part
+            for part in shapely.get_parts(hardware.sleepers)
+            if part.centroid.distance(shapely.Point(0, 0)) < 4
+        ]
+        self.assertGreaterEqual(len(central_sleepers), 8)
+        for sleeper in central_sleepers:
+            station = shapely.get_coordinates(sleeper) @ direction
+            self.assertAlmostEqual(
+                np.ptp(station), RailRecipe().sleeper_width_m, places=5
+            )
         machined_zone = hardware.flangeways.buffer(8e-6)
         for axis in axes:
             for offset in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
@@ -358,6 +373,56 @@ class RailDiamondTest(unittest.TestCase):
                 gaps = [gap for gap in gaps if gap.length > 1e-5]
                 self.assertEqual(len(gaps), 2)
                 self.assertTrue(all(machined_zone.covers(gap) for gap in gaps))
+
+    def test_local_diamond_preserves_the_stock_profile_at_both_seats(self):
+        stock = shapely.LineString([(-45, 0), (45, 0)])
+        branch = shapely.LineString([(-30, -5), (30, 5)])
+        diamond = RailDiamond(frozenset(range(4)), (stock, branch))
+        extent = shapely.box(-50, -10, 50, 10)
+
+        def ground(xy):
+            return 0.015 * xy[:, 0]
+
+        ordinary = plan_surface_rail((), extent, ground, blocked=(), routes=(stock,))
+        formations = ordinary.copy()
+        seat_ground_diamonds(
+            formations,
+            (diamond,),
+            extent,
+            ground,
+            shapely.Polygon(),
+            (),
+            (),
+            default_rail_design,
+        )
+        left, right, seated = formations
+        profile = seated[0].surface.partition_heights
+        original = ordinary[0][0].surface.partition_heights
+        for tail, terminal in zip((left, right), seated[0].open_ends, strict=True):
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    terminal, np.linspace(0, terminal.length, 17)
+                )
+            )
+            np.testing.assert_allclose(profile(points), original(points), atol=2e-7)
+            self.assertLess(
+                tail[0].footprint.intersection(seated[0].footprint).area, 1e-6
+            )
+        self.assertTrue(seated[0].layout.diamonds[0].axes[0].crosses(branch))
+
+        covered = ordinary.copy()
+        seat_ground_diamonds(
+            covered,
+            (diamond,),
+            extent,
+            ground,
+            shapely.box(1, -2, 3, 2),
+            (),
+            (),
+            default_rail_design,
+        )
+        self.assertIs(covered[0], ordinary[0])
+        self.assertEqual(len(covered), 1)
 
     def test_four_arms_with_no_through_path_evidence_do_not_become_a_diamond(self):
         graph, courses, _, _ = self._fixture(segmented=True)
@@ -373,6 +438,7 @@ class RailDiamondTest(unittest.TestCase):
         middle=True,
         near_stock_end=False,
         connected=False,
+        connected_both=False,
         split_mapped_track=False,
         stock_start=8,
     ):
@@ -387,10 +453,13 @@ class RailDiamondTest(unittest.TestCase):
                 [(8, 60), (124, 60)],
                 [(34, 47), (117, 59)],
             ]
-        if connected:
+        if connected or connected_both:
             tracks[0][0] = (stock_start, 48)
             tracks[0].insert(1, (30, 48))
             tracks[-1][0] = (30, 48)
+        if connected_both:
+            tracks[-2].insert(1, (96, 64))
+            tracks[-1][-1] = (96, 64)
         if split_mapped_track:
             first, joint, last = tracks[0]
             tracks[:1] = [[first, joint], [joint, last]]
@@ -430,6 +499,31 @@ class RailDiamondTest(unittest.TestCase):
         graph, _, _, _ = self._crossover_fixture(ambiguous=True)
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
+
+    def test_connected_crossover_recovers_the_unnoded_crossing(self):
+        fixture = self._crossover_fixture(connected_both=True)
+        graph, courses, _, _ = fixture
+        (crossing,) = graph.rail_geometry.crossovers
+        (pivot,) = crossing.crossings
+        source = next(path for path in graph.paths if path.source == crossing.source)
+        self.assertEqual(crossing.turnouts, (source.nodes[0], source.nodes[-1]))
+        self.assertEqual(sum(pivot in path.nodes for path in graph.rail_paths), 2)
+        self.assertTrue(all(pivot not in edge for edge in graph.connections("rail")))
+        (diamond,) = track_layout(
+            courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
+        ).diamonds
+        world = self._world(fixture, lambda xy: 0.01 * xy[:, 0])
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for axis in diamond.axes:
+            stations = np.linspace(0.2, axis.length - 0.2, 101)
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(axis, stations)
+            )
+            elevations = ballast(points)
+            self.assertTrue(np.isfinite(elevations).all())
+            self.assertLessEqual(
+                abs(np.diff(elevations) / np.diff(stations)).max(), 0.030001
+            )
 
     def test_overshooting_yard_branch_fits_a_turnout_on_the_stock_axis(self):
         rail = {"class": "rail", "subclass": "rail"}
