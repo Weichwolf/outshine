@@ -1,0 +1,28 @@
+{
+  "seed": 2226,
+  "utc": "2011-05-26T10:49:28Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 47,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "imperatore-sources.json",
+  "places": [
+    {
+      "id": "Imperatore-Pietranzoni",
+      "latitude": 42.427534,
+      "longitude": 13.62451,
+      "heading_deg": 339,
+      "pitch_deg": -6,
+      "offset_east_north_m": [10.5, -27]
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Imperatore-PastureMargin",
+      "origin": "Imperatore-Pietranzoni",
+      "heading_deg": 353,
+      "pitch_deg": -25,
+      "eye_height_m": 1.15
+    }
+  ]
+}

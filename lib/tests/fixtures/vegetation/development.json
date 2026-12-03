@@ -6706,6 +6706,372 @@
         "verdict": "open",
         "finding": "Both renderers show the bay and its distant land masses. The photographic foreground has dense strap-leaved plants and varied shrub cover. The replay still has bare soil at the camera and an unresolved sand-to-surf transition."
       }
+    },
+    {
+      "id": "za-namaqua-skilpad-blomveld",
+      "continent": "Africa",
+      "name": "Skilpad Blomveld, Namaqua",
+      "stratum": "Managed spring-flowering annuals, exposed sandy ground and woody islands in the Upland Succulent Karoo",
+      "latitude": -30.165278,
+      "longitude": 17.796361,
+      "partition": "development",
+      "capture": "development/skilpad.json",
+      "views": [
+        "Skilpad-SpringHillside",
+        "Skilpad-AnnualFlowerCover"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-08-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Namaqua_NP3.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e4/Namaqua_NP3.jpg",
+          "sha256": "b459143f856f9793d5b2b76f2979fcd3b11b036765cffce1cf2455faad0c6599",
+          "author": "Winfried Bruenken (Amrum)",
+          "license": "CC BY 3.0",
+          "camera": {
+            "latitude": -30.165278,
+            "longitude": 17.796361
+          },
+          "use": "Compare the height of the annual carpet, gaps of dark soil and the interruptions from scattered shrubs."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sanparks.org/parks/namaqua/explore/fauna-flora/vegetation",
+        "https://www.sanparks.org/wp-content/uploads/2024/02/Namaqua-National-Park-Management-Plan.pdf#page=24"
+      ],
+      "checks": [
+        "Compare low seasonal flowers and exposed ground at eye level without treating persistent woody cover as bloom.",
+        "Compare contiguous flowering slopes with the isolation and scale of woody plants."
+      ],
+      "evidence_gaps": [
+        "Published coordinates set the hillside station. Heading, pitch and framing are estimated.",
+        "Skilpad annuals are influenced by seasonal rainfall and management. The photo constrains one August flowering state and does not locate individual species."
+      ]
+    },
+    {
+      "id": "ph-pulag-summit-grassland",
+      "continent": "Asia",
+      "name": "Mount Pulag Summit Grassland",
+      "stratum": "High tropical Cordillera summit grassland with dwarf bamboo, open crests and a worn pedestrian track",
+      "latitude": 16.597448,
+      "longitude": 120.898922,
+      "partition": "development",
+      "capture": "development/pulag.json",
+      "views": [
+        "Pulag-SummitRidge",
+        "Pulag-DwarfGrass",
+        "Pulag-SummitPath"
+      ],
+      "walk": "Pulag-SummitWalk",
+      "reference_photos": [
+        {
+          "date": "2014-12-29",
+          "url": "https://commons.wikimedia.org/wiki/File:At-Pulag-Summit.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4e/At-Pulag-Summit.jpg",
+          "sha256": "3f0d462808ba5c872ed408d2edcfdb3712b68ab9901d1bfc0cd2d7142893a216",
+          "author": "Ervin Malicdem",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 16.597448,
+            "longitude": 120.898922,
+            "heading_deg": 182
+          },
+          "use": "Compare the orange backlit clumps, the open summit ridge and exposed ground beside the subject."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/tentativelists/5030",
+        "https://faspselib.denr.gov.ph/uploads/materials/289ed13f-742d-4b76-aeb2-e0a3234acca4/d77c2db4-b131-4c11-b9f5-a038a13ee7b1.pdf#page=151"
+      ],
+      "checks": [
+        "Compare narrow grass and dwarf bamboo stature on the exposed summit and the absence of tall trees.",
+        "Check continuity between low cover and the worn pedestrian corridor."
+      ],
+      "evidence_gaps": [
+        "The photo supplies a station and nominal heading. Pitch, standing height and field of view are inferred.",
+        "The reported image does not identify individual clumps. The visible low cloud bank is an independent weather comparison."
+      ]
+    },
+    {
+      "id": "it-campo-imperatore-pietranzoni",
+      "continent": "Europe",
+      "name": "Campo Imperatore, Laghetto Pietranzoni",
+      "stratum": "Grazed Apennine pasture, open limestone slopes and a shallow seasonal pond in the Gran Sasso basin",
+      "latitude": 42.427534,
+      "longitude": 13.62451,
+      "partition": "development",
+      "capture": "development/imperatore.json",
+      "views": [
+        "Imperatore-Pietranzoni",
+        "Imperatore-PastureMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-05-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Campo_Imperatore,_Abruzzo.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5e/Campo_Imperatore,_Abruzzo.jpg",
+          "sha256": "1d83d502b0fdb9348ea803a1c1113ba0f93c6f446c8d50910a6430221c12e919",
+          "author": "A Passerini",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 42.427534,
+            "longitude": 13.62451
+          },
+          "use": "Compare the low grazed sward, spring yellow flowers, pond margin and the curving pale cuts on the slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://gransassolagapark.it/pagina.php?id=285",
+        "https://www.artaabruzzo.it/download/aree/carta_della_natura/doc_utile/5_Rapporto_274_17.pdf",
+        "https://abruzzoofficial.it/laghetto-pietranzoni/"
+      ],
+      "checks": [
+        "Check the lake edge against the low spring pasture and distinguish rock, grass and the photographed late spring snow streaks on the higher slopes.",
+        "Compare the bank at its landscape and close scales."
+      ],
+      "evidence_gaps": [
+        "The geotag falls inside the fitted pond. The replay moves 29 m onto the adjacent southern bank and uses an inferred bearing toward the massif. Grazing animals are outside these checks.",
+        "Historical water height, plant distribution and the pond bed are unsurveyed in the supplied sources."
+      ]
+    },
+    {
+      "id": "us-mount-st-helens-johnston-recovery",
+      "continent": "North America",
+      "name": "Johnston Ridge, Mount St Helens",
+      "stratum": "Succession after volcanic disturbance, patchy young conifers, exposed pumice deposits and surviving snags",
+      "latitude": 46.27678,
+      "longitude": -122.21613,
+      "partition": "development",
+      "capture": "development/johnston.json",
+      "views": [
+        "Johnston-RecoveringSlope",
+        "Johnston-PumicePlain",
+        "Johnston-NAIPNear",
+        "Johnston-NAIPWide"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-07-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Mount-St-Helens-Johnston-Ridge-36-years-later.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/91/Mount-St-Helens-Johnston-Ridge-36-years-later.JPG",
+          "sha256": "12de9e46cddccc71942f648bcdf57138c9c913913233beb9ec15e3877002108c",
+          "author": "Veggies",
+          "license": "Attribution required (author's permission)",
+          "camera": {
+            "latitude": 46.27678,
+            "longitude": -122.21613
+          },
+          "use": "Compare scattered young conifers and patchy lower cover around exposed woody remains."
+        },
+        {
+          "date": "2020-06-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Mount_St._Helens,_taken_from_the_Johnston_Ridge_Observatory.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3b/Mount_St._Helens,_taken_from_the_Johnston_Ridge_Observatory.jpg",
+          "sha256": "b95c2afacfd8edd505b51755c8f66e982e01b856308ab0e7d198bd1c974bf6d2",
+          "author": "Washington Our Home",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.275167,
+            "longitude": -122.216714,
+            "heading_deg": 159.1702728
+          },
+          "use": "Compare bare channels, pale deposits and contrasting vegetation mosaics on the plain and surrounding slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.usgs.gov/geology-and-ecology-of-national-parks/ecology-mount-st-helens-national-monument",
+        "https://pubs.usgs.gov/publication/70217353",
+        "https://www.usgs.gov/data/high-resolution-digital-elevation-model-mount-st-helens-and-upper-north-fork-toutle-river"
+      ],
+      "checks": [
+        "Check variation in conifer stature, low succession cover and retained exposed ground around dead wood.",
+        "Compare the regionally continuous pale deposits and locally established plant patches at landscape scale.",
+        "Compare the extent and spatial scale of vegetation patches against the same NAIP mosaic at two overlapping footprints registered to the solved surface."
+      ],
+      "evidence_gaps": [
+        "The two photographs show different years, parts of the ridge and views. The first heading and both pitches are inferred.",
+        "The survey documents regional volcanic deposits and succession. It does not fix the position and age of every plant at the two cameras.",
+        "The orthophoto date is fixed. The exact local collection time, temporary vehicles and seasonal cover may differ from the replay. Register to the solved elevation at each sample."
+      ],
+      "aerial_references": [
+        {
+          "view": "Johnston-NAIPNear",
+          "date": "2019-08-26",
+          "author": "USDA Farm Service Agency, NAIP",
+          "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/wa_m_4612247_sw_10_060_20190826_20191217",
+          "image_url": "https://naipeuwest.blob.core.windows.net/naip/v002/wa/2019/wa_60cm_2019/46122/m_4612247_sw_10_060_20190826.tif",
+          "license": "US public domain",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.6,
+          "crs": 26910,
+          "ground_plane_m": 1280,
+          "span_m": [
+            192.0,
+            108.0
+          ],
+          "raster_overview": 1,
+          "raster_window": [
+            4589,
+            6898,
+            320,
+            180
+          ],
+          "bounds": [
+            560297.4,
+            5125045.2,
+            560489.4,
+            5125153.2
+          ],
+          "size_px": [
+            320,
+            180
+          ],
+          "sha256": "e235d94baec9beda74a23db8bc7c522f86b4230a91e42b964a2b9179d4126de2"
+        },
+        {
+          "view": "Johnston-NAIPWide",
+          "date": "2019-08-26",
+          "author": "USDA Farm Service Agency, NAIP",
+          "url": "https://planetarycomputer.microsoft.com/api/stac/v1/collections/naip/items/wa_m_4612247_sw_10_060_20190826_20191217",
+          "image_url": "https://naipeuwest.blob.core.windows.net/naip/v002/wa/2019/wa_60cm_2019/46122/m_4612247_sw_10_060_20190826.tif",
+          "license": "US public domain",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.6,
+          "crs": 26910,
+          "ground_plane_m": 1280,
+          "span_m": [
+            384.0,
+            216.0
+          ],
+          "raster_overview": 2,
+          "raster_window": [
+            4428,
+            6808,
+            640,
+            360
+          ],
+          "bounds": [
+            560200.8,
+            5124991.2,
+            560584.8,
+            5125207.2
+          ],
+          "size_px": [
+            320,
+            180
+          ],
+          "sha256": "163f90a75a8dc795218fbe3cdcf9fdbe76c759533b3be29f95f02c021f1f941b"
+        }
+      ]
+    },
+    {
+      "id": "au-kalbarri-island-rock-heath",
+      "continent": "Oceania",
+      "name": "Island Rock Clifftop, Kalbarri",
+      "stratum": "Wind-exposed Western Australian coastal heath above stratified sandstone cliffs and ocean",
+      "latitude": -27.8275,
+      "longitude": 114.111111,
+      "partition": "development",
+      "capture": "development/kalbarri.json",
+      "views": [
+        "Kalbarri-IslandRock",
+        "Kalbarri-SandstoneFace",
+        "Kalbarri-ClifftopCover"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-11-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Kalbarri_NP_Coastal.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/90/Kalbarri_NP_Coastal.jpg",
+          "sha256": "30e207047ae1881793ae93012af2d42e96010744db1f36bc9402beb9cc16bc12",
+          "author": "Bjørn Christian Tørrissen",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -27.8275,
+            "longitude": 114.111111
+          },
+          "use": "Compare the Island Rock silhouette, bedding and sparse clifftop cover in the cliff panorama."
+        },
+        {
+          "date": "2011-07-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Cliffs_at_Kalbarri_-_Falaise_rose_(6101275955).jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Cliffs_at_Kalbarri_-_Falaise_rose_(6101275955).jpg",
+          "sha256": "081388a8a90ed06fc06ba23143bce42c519a86b35ea458b5361661c220b39710",
+          "author": "Julien Carnot",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -27.824806,
+            "longitude": 114.113177
+          },
+          "use": "Compare plants retained in pockets of exposed rock above the wave-washed cliff."
+        }
+      ],
+      "habitat_references": [
+        "https://exploreparks.dbca.wa.gov.au/park/kalbarri-national-park",
+        "https://exploreparks.dbca.wa.gov.au/site/natural-bridge-castle-cove"
+      ],
+      "checks": [
+        "Compare the continuity of low clifftop vegetation and sparse bare sandstone near the rim.",
+        "Compare the cliff bedding and water contact independently from near-ground vegetation."
+      ],
+      "evidence_gaps": [
+        "The 2008 geotag resolves below the clifftop on the coarse elevation. Move the diagnostic 76 m inland onto higher ground and use a nominal midday UTC. Both headings and pitches are inferred.",
+        "There is no surveyed bed or historical wave state at these camera positions."
+      ]
+    },
+    {
+      "id": "br-jurubatiba-restinga-mosaic",
+      "continent": "South America",
+      "name": "Lagoon and Restinga of Jurubatiba",
+      "stratum": "Brazilian coastal restinga on pale sand with shrub islands, bromeliads and a shallow coastal lagoon",
+      "latitude": -22.201389,
+      "longitude": -41.4925,
+      "partition": "development",
+      "capture": "development/jurubatiba.json",
+      "views": [
+        "Jurubatiba-LagoonMargin",
+        "Jurubatiba-BromeliadSand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-01-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/75/Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg",
+          "sha256": "d6d64763af1fdc7d0c7e1153cbdb2a2b2c2be922757df9ce019ef4d7892f8ed7",
+          "author": "Danielsouza.1988",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -22.201389,
+            "longitude": -41.4925
+          },
+          "use": "Compare the wet sand strip, brown shallow water, and the low plants overlapping the lagoon edge."
+        },
+        {
+          "date": "2014-02-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_da_Restinga_de_Jurubatiba_18.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/15/Parque_Nacional_da_Restinga_de_Jurubatiba_18.jpg",
+          "sha256": "5d12dd2fab89ef20fa2b421c7ab26ad83975a004633eb8e9285032db7a32d072",
+          "author": "Halley Pacheco de Oliveira",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -22.297014,
+            "longitude": -41.685307
+          },
+          "use": "Compare the scale and spacing of leathery bromeliad rosettes in exposed pale sand."
+        }
+      ],
+      "habitat_references": [
+        "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-da-restinga-de-jurubatiba/arquivos/plano_de_manejo_parna_restinga_de_jurubatiba_encarte_3_analise_uc_revisao_2020.pdf#page=67",
+        "https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-da-restinga-de-jurubatiba/biodiversidade"
+      ],
+      "checks": [
+        "Compare the width and continuity of exposed, damp and vegetated bands beside the lagoon.",
+        "Compare isolated rosettes, bare interspaces and substrate at the separate restinga ground control."
+      ],
+      "evidence_gaps": [
+        "The lagoon geotag lies 831 m from mapped water. Use a diagnostic station on the nearest fitted lagoon bank and the original close photo geotag for the separate restinga control. Both headings, pitches and eye heights are inferred.",
+        "The visible photostation constrains only the water surface and exposed shore. Lagoon level, bed and optical measurements are unavailable."
+      ]
     }
   ]
 }

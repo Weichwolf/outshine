@@ -7,6 +7,52 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Use `lib.tests.compare_colours` for a first comparison of display images.
+It applies embedded ICC profiles and assumes sRGB for untagged files.
+Whole-frame results also reflect composition. Pair areas of comparable
+cover with normalized coordinates, and mark a surface as neutral only
+where its colour is known. The report reads EXIF and Outshine PNG settings.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.compare_colours \
+  reference.jpg scene-eevee.png scene-glsl.png \
+  --region grass 0.6,0.85,0.9,0.98 0.4,0.9,0.8,0.98 --json build/colour-report.json
+```
+
+Initial screening flags median differences of 8 `L*` or 5 `C*` units,
+an `a*b*` shift of 5 units, histogram overlap below 0.55 or a clipping
+difference of 5 percentage points. Review the light, time, frame and source
+processing before adjusting recipes. These thresholds flag differences and
+do not determine acceptance.
+
+Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba
+sample low cover over exposed ground. Their close and landscape cameras
+compare spring annuals, summit grass and dwarf bamboo, grazed limestone
+pasture, volcanic succession, coastal heath and sandy restinga. Use the
+Campo Imperatore reference for the late spring snow streaks above the
+pasture. The lake camera moves off the geotag to the fitted south bank.
+The Jurubatiba lagoon view uses a fitted bank as a habitat comparison.
+The Pulag walk follows the fitted summit path for 7.2 m with 0.45 m
+between camera stations.
+
+Johnston Ridge uses a native 1 m USGS bare-earth window in NAVD88 and
+preserves the mapped route support. Register the two 2019 NAIP windows
+to the solved ground before comparing vegetation extent and bare deposits.
+The two footprints describe the same ridge at different scales. The
+orthophoto includes temporary vehicles and the published acquisition date
+provides no precise local capture time.
+[USGS 3DEP lidar metadata](https://rockyweb.usgs.gov/vdelivery/Datasets/Staged/Elevation/metadata/WA_FEMAHQ_2018_D18/USGS_WA_FEMAHQ_2018_D18_WP_Report.pdf) ·
+[USDA NAIP imagery](https://www.usgs.gov/centers/eros/science/usgs-eros-archive-aerial-photography-national-agriculture-imagery-program-naip)
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site za-namaqua-skilpad-blomveld --site ph-pulag-summit-grassland \
+  --site it-campo-imperatore-pietranzoni --site us-mount-st-helens-johnston-recovery \
+  --site au-kalbarri-island-rock-heath --site br-jurubatiba-restinga-mosaic \
+  --check-pins lib/tests/fixtures/vegetation/atlas-low-cover-pins.json \
+  --output build/vegetation-atlas/low-cover
+```
+
 Jozani, Gaomei, Bastei, Hopewell Rocks, Punakaiki and Puñihuil add
 development checks for creek-root contact, shallow estuarine flats,
 vegetated sandstone towers, macrotidal exposure, coastal limestone ledges
