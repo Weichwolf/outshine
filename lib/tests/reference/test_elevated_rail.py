@@ -71,6 +71,36 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_parallel_tracks_share_ballast_without_losing_sleepers(self):
+        extent = shapely.box(-35, -10, 35, 10)
+        tracks = (
+            shapely.LineString([(-25, 0), (25, 0)]),
+            shapely.LineString([(-20, 2.9), (20, 2.9)]),
+        )
+
+        def height(xy):
+            return 0.01 * xy[:, 0]
+
+        [(formation, products)] = plan_surface_rail(
+            (), extent, height, blocked=(), routes=tracks
+        )
+        self.assertEqual(formation.running_axes, tracks)
+        sample = _rail_head_sampler(((formation, products),))
+        stations = np.linspace(-19.9, 19.9, 401)
+        for ordinate in (0, 2.9):
+            for offset in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+                sites = np.c_[stations, np.full_like(stations, ordinate + offset)]
+                np.testing.assert_allclose(
+                    sample(sites),
+                    height(sites) + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                    atol=1e-6,
+                )
+        sleepers = next(
+            pts for material, pts, _ in products if material == "rail sleeper"
+        )
+        self.assertTrue(np.any(sleepers[:, 1] < -1.29))
+        self.assertTrue(np.any(sleepers[:, 1] > 4.19))
+
     def test_join_at_bank_requires_a_shared_course_and_a_clear_grade(self):
         extent = shapely.box(-30, -8, 30, 8)
         route = shapely.LineString([(-20, 0), (20, 0)])
