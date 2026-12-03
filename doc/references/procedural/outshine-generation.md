@@ -949,6 +949,14 @@ Mix the classified substrates' reflectance and roughness on the same
 world grid. Where the terrain resolves broad recesses, use the same
 exposure and bedding weights to infer bounded incision on the fitted
 surface. Fade the incision at transport, foundation and water contacts.
+For documented badlands beyond the local support, route upslope area on
+the regional elevation grid. Increase the depth and width of inferred
+cuts with contributing area and attenuate them by substrate exposure and
+erodibility. Apply the field to the shared terrain vertices before
+material partition and rooting. Keep the local and tile-edge ties at
+their fitted heights. Reserve adjacent roads, earthworks, buildings and
+water by at least the diagonal of a parent terrain cell so triangles
+crossing those contacts preserve their original planes.
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,

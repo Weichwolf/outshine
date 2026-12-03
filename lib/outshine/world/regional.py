@@ -427,6 +427,7 @@ def tile_surface(
     woodland_openings=None,
     floodplain_forest=None,
     sandstone_cliffs=None,
+    regional_incision=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -485,11 +486,16 @@ def tile_surface(
     footprints = {REGIONAL_CODES["regional water"]: water}
     graded = {}
     protected = shapely.Polygon()
+    has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
+    neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
+    routes = route_footprints(
+        data.get("transportation", {}), nw, se, neighborhood, focal
+    ) if detail or has_incision else {}
+    shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
+    buildings = ()
+    if shore_contacts or has_incision:
+        buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
     if detail:
-        neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2)
-        routes = route_footprints(
-            data.get("transportation", {}), nw, se, neighborhood, focal
-        )
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
         earthworks = [(a, "road") for a in adjoining] + [
             (cut, "regional soil")
@@ -507,10 +513,7 @@ def tile_surface(
                 for i, name in enumerate(ROUTE_MATERIALS, len(REGIONAL_LAND))
             }
         )
-        if any(body.footprint.intersects(neighborhood) for body in water_plan):
-            buildings, _ = metric_polygons(
-                data.get("building", {}), nw, se, lambda _: 1
-            )
+        if shore_contacts:
             protected = shapely.union_all(
                 [
                     *routes.values(),
@@ -519,6 +522,17 @@ def tile_surface(
                 ],
                 grid_size=1e-6,
             )
+    if has_incision:
+        # A parent triangle crossing a reservation must keep the entire
+        # fitted plane, even if the feature falls between its grid vertices.
+        diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
+        reserve = shapely.union_all((
+            water, *routes.values(), *shapely.make_valid(buildings),
+            *(work.footprint for work, _ in graded.values()),
+        )).buffer(diagonal, quad_segs=2)
+        ground[:, 2] += regional_incision.displacement(
+            ground[:, :2], tile.bounds, radius, reserve,
+        )
     near_bank = (
         (local_shore, local.boundary) if use_seam and local_shore is not None else None
     )
@@ -896,6 +910,7 @@ def regional_meshes(
     boreal=None,
     inventory=None,
     sandstone_cliffs=None,
+    regional_incision=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -934,6 +949,7 @@ def regional_meshes(
                 woodland_openings=woodland_openings,
                 floodplain_forest=floodplain_forest,
                 sandstone_cliffs=sandstone_cliffs,
+                regional_incision=regional_incision,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

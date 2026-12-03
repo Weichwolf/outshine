@@ -1726,6 +1726,10 @@ class SceneView:
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
             sandstone_cliffs=self.sandstone_cliffs,
+            regional_incision=(
+                self.sedimentary_cover.regional_incision
+                if self.natural_terrain_relief and self.sedimentary_cover is not None else None
+            ),
         ):
             if scrub is not None and not tile.is_empty:
                 crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))

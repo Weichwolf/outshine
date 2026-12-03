@@ -1,0 +1,112 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.terrain.clay_badland import contributing_area, drainage_guide
+from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.regional_incision import RegionalIncision, regional_channels
+from outshine.world.regional import tile_surface
+
+
+class RegionalIncisionTest(unittest.TestCase):
+    def test_scales_depth_with_contributing_area_and_preserves_interfluves(self):
+        x, y = np.meshgrid(np.arange(-25, 26), np.arange(48))
+        height = 0.14 * x**2 - 0.27 * y
+        pitch = np.full(2, 5.0)
+        area = contributing_area(drainage_guide(height), pitch)
+        depth = regional_channels(
+            area,
+            pitch,
+            {
+                "minimum_catchment_m2": 600,
+                "maximum_depth_m": 12,
+                "half_width_m": (4, 20),
+            },
+        )
+        self.assertGreater(depth[40, 25], depth[8, 25])
+        self.assertEqual(depth[40, 2], 0)
+        self.assertLessEqual(depth.max(), 12)
+
+    def test_regional_grid_keeps_the_road_and_joins_on_the_fitted_surface(self):
+        data = {
+            "transportation": {
+                "extent": 100,
+                "features": [
+                    {
+                        "geometry": {
+                            "type": "LineString",
+                            "coordinates": [(50, 0), (50, 100)],
+                        },
+                        "properties": {"class": "tertiary"},
+                    }
+                ],
+            }
+        }
+        field = TerrainExposure(
+            np.full((151, 151), -5.0), np.array((-20, -75)), np.ones(2)
+        )
+        relief = RegionalIncision(field, 5)
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 0.03 * lon - 0.01 * lat)
+        variants = []
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[0, 50], [100, -50]]),
+        ):
+            for incision in (None, relief):
+                products, _ = tile_surface(
+                    source,
+                    {"tile": (14, 0, 0)},
+                    dem,
+                    700,
+                    25,
+                    data,
+                    (),
+                    (),
+                    water_plan=(),
+                    regional_incision=incision,
+                )
+                variants.append(products)
+        before, after = variants
+        roads = ([row[1:] for row in batch if row[0] == "road"] for batch in variants)
+        for (first, a), (second, b) in zip(*roads, strict=True):
+            np.testing.assert_array_equal(a, b)
+            np.testing.assert_array_equal(first[a], second[b])
+        probes = np.array(((25.00001, 0), (36, 0), (80, 0), (99.99999, 0)))
+        heights = [
+            np.maximum.reduce(
+                [
+                    indexed_surface_elevations((v, f))(probes)
+                    for name, v, f in batch
+                    if name == "regional soil"
+                ]
+            )
+            for batch in (before, after)
+        ]
+        self.assertTrue(np.isfinite(heights).all())
+        np.testing.assert_allclose(heights[1] - heights[0], [0, -5, -5, 0], atol=1e-5)
+
+    def test_contact_fade_handles_a_water_footprint_and_a_shifted_origin(self):
+        xy = np.array(((55, 0), (60, 0), (64, 0), (65, 0), (69, 0), (78, 0)))
+        reserve = shapely.box(60, -7, 65, 7)
+        field = np.full((160, 160), -5.0)
+        prior = RegionalIncision(
+            TerrainExposure(field, np.array((-20, -75)), np.ones(2)), 8
+        )
+        shifted = RegionalIncision(
+            TerrainExposure(field, np.array((-20, -77)), np.ones(2)), 8
+        )
+        first = prior.displacement(xy, (0, -50, 100, 50), 25, reserve)
+        second = shifted.displacement(
+            xy - (0, 2),
+            (0, -52, 100, 48),
+            25,
+            shapely.affinity.translate(reserve, yoff=-2),
+        )
+        np.testing.assert_allclose(first, second)
+        np.testing.assert_allclose(first[1:4], 0)
+        self.assertEqual(first[-1], -5)
+        self.assertGreater(first[-2], first[-1])
