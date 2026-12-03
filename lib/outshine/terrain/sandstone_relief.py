@@ -33,7 +33,6 @@ CONTACT_M = 1.10
 MIN_EXPOSURE = 0.28
 CLIFF_REACH_M = 1550.0
 CLIFF_LIMIT_M = 10.0
-CLIFF_GRID_M = 8.4
 CLIFF_CONTACT_M = 6.0
 CLIFF_MATERIALS = frozenset(WADI_SANDSTONE_SURFACES) - {WADI_REGOLITH}
 
@@ -93,39 +92,49 @@ def cliff_marks(stations, seed):
     return (code ^ (code >> 15)) / 2**32
 
 
-def bed_phase(elevation, spacing, seed):
+def bed_recess(elevation, lateral_wear, spacing, depth_ratio, seed):
     cell = np.floor(elevation / spacing).astype(np.int64)
     planes = cell[:, None] + [-1, 0, 1, 2]
     heights = spacing * (planes + 0.62 * (cliff_marks(planes, seed) - 0.5))
     interval = np.count_nonzero(heights <= elevation[:, None], axis=1) - 1
     lo = np.take_along_axis(heights, interval[:, None], axis=1)[:, 0]
     hi = np.take_along_axis(heights, interval[:, None] + 1, axis=1)[:, 0]
-    return (elevation - lo) / (hi - lo)
+    bed = cell + interval - 1
+    thickness = hi - lo
+    phase = (elevation - lo) / thickness
+    mark = cliff_marks(bed, seed ^ 0x1547)
+    centre = 0.27 + 0.44 * cliff_marks(bed, seed ^ 0xA053)
+    width = 0.13 + 0.11 * mark
+    inside = 0.22 * width
+    recess = 1 - smooth_ramp(abs(phase - centre), inside, width)
+    wear = smooth_ramp(lateral_wear + 0.18 * (mark - 0.5), 0.43, 0.79)
+    # Scale the cut with the width of its sloping sides. Its maximum vertical
+    # derivative is 1.5 times depth_ratio, even in the thinnest bed.
+    return -depth_ratio * thickness * (width - inside) * wear * recess
 
 
 def cliff_displacement(points, source, frame, seed):
-    """Model metre-scale bedding benches and joint-guided recesses."""
+    """Model metre-scale bedding and joint recesses."""
     xy = points[:, :2]
     broad = patch_density(source, xy, seed ^ 0x6F13, scale=11.7)
     fine = patch_density(source, xy, seed ^ 0x27A1, scale=4.3)
     elevation = points[:, 2] + source.datum
-    bed = elevation + 3.7 * (broad - 0.5) + 1.2 * (fine - 0.5)
-    primary = bed_phase(bed, 22.4, seed ^ 0x4B6D)
-    secondary = bed_phase(bed + 0.7 * fine, 7.1, seed ^ 0x5E26)
-    benches = (9.0 + 3.0 * broad) * (smooth_ramp(primary, 0.43, 0.70) - primary)
-    benches += (0.45 + 3.0 * fine) * (smooth_ramp(secondary, 0.38, 0.78) - secondary)
+    bed = elevation + 4.8 * (broad - 0.5) + 4.1 * (fine - 0.5)
+    bedding = bed_recess(bed, 0.46 * broad + 0.54 * fine, 22.4, 0.30, seed ^ 0x4B6D)
+    bedding += bed_recess(bed + 0.7 * fine, fine, 7.1, 0.12, seed ^ 0x5E26)
 
     east, north = (frame.origin[:2] + xy * frame.scale[:2]).T
     # Keep the main joints near-planar and vary spacing, width and depth by fracture.
     spacing = 56.0
-    across = 0.927 * east + 0.375 * north + 6.5 * broad + 0.027 * elevation
+    across = 0.927 * east + 0.375 * north + 6.5 * broad + 4.8 * fine + 0.027 * elevation
     cell = np.floor(across / spacing).astype(np.int64)
     joint = spacing * (cell + 0.17 + 0.66 * cliff_marks(cell, seed ^ 0x152E))
     width = 3.8 + 4.6 * cliff_marks(cell, seed ^ 0x73D2)
     distance = abs(across - joint)
     cut = 1 - smooth_ramp(distance, 0.35 * width, width)
-    depth = (4.8 + 5.7 * cliff_marks(cell, seed ^ 0x97C4)) * (0.5 + 0.65 * broad)
-    return np.clip(benches - depth * cut, -CLIFF_LIMIT_M, CLIFF_LIMIT_M)
+    strength = smooth_ramp(0.57 * broad + 0.43 * cliff_marks(cell, seed ^ 0x97C4), 0.22, 0.75)
+    depth = (4.8 + 5.7 * strength) * (0.38 + 0.62 * broad)
+    return np.maximum(bedding - depth * cut, -CLIFF_LIMIT_M)
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +165,7 @@ class SandstoneCliffs:
         habitat = shapely.union_all(cells, grid_size=1e-4).buffer(1.5 * pitch.max(), quad_segs=2)
         return cls(source, TerrainExposure(weights, points[0, 0], pitch), habitat, seed)
 
-    def refine(self, meshes, domain, focal, *, reserve=None, exclusion=None):
+    def refine(self, meshes, domain, *, reserve=None, exclusion=None):
         habitat = self.habitat.intersection(domain)
         if not meshes or habitat.is_empty:
             return meshes
@@ -178,18 +187,17 @@ class SandstoneCliffs:
         }
         refined = refine_surface_reliefs(
             triangles, centre, displacement, reach_m=float(max(hi - lo)) / 2,
-            step_m=CLIFF_GRID_M, clearance_m=0.25, reserve=reserve, exclusion=exclusion,
-            habitat=habitat, frame=frame, adaptive_projection=(focal, 0.0, 0.75, 1),
-            height_error_m=0.68,
+            step_m=None, clearance_m=0.25, reserve=reserve, exclusion=exclusion,
+            habitat=habitat, retain_coarse=True, coarse_error_m=0.53, coarse_levels=2,
         )
         return {
             name: meshes[name] if mesh is triangles[name] else index_triangles(*mesh)
             for name, mesh in refined.items()
         }
 
-    def regional(self, products, tile, focal, exclusion):
+    def regional(self, products, tile, exclusion):
         meshes = {i: (v, f) for i, (name, v, f) in enumerate(products) if name in CLIFF_MATERIALS}
-        refined = self.refine(meshes, tile, focal, exclusion=exclusion)
+        refined = self.refine(meshes, tile, exclusion=exclusion)
         return [
             (name, *refined[i]) if i in refined else (name, v, f)
             for i, (name, v, f) in enumerate(products)

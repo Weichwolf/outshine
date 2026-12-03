@@ -852,12 +852,15 @@ Keep fitted route, water and building contacts fixed. Apply the relief
 before placing rocks and vegetation on the ground.
 
 On the mapped Wadi Rum sandstone flanks, combine slope evidence with
-two scales of bedding benches and joint recesses. Use geodetic positions
-and absolute elevation for both patterns. Refine the fitted surface on
-both sides of the local and regional terrain join. Taper the inferred
-displacement to the fitted heights at protected contacts and patch edges.
-The elevation input controls the massif and valley envelope. The mapped
-interpretation and photographs constrain the kind of relief within it.
+intermittent bedding recesses at two scales and deeper joint recesses.
+Anchor them in geodetic position and absolute elevation. Scale each
+bedding cut to its width to preserve the fitted slope through the cut.
+Subdivide fitted faces in two passes where midpoint or face-centre
+samples exceed the relief error tolerance. Taper the inferred cuts to
+the fitted heights at protected contacts and patch edges. Use the same
+field on both sides of the local and regional join. The elevation input
+controls the massif and valley envelope. The mapped interpretation and
+photographs constrain the kind of relief within it.
 
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
