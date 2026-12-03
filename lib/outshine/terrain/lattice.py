@@ -99,3 +99,37 @@ def overlap_indices(wider, local):
     ):
         return None
     return (row[:, None] * len(east) + column).ravel()
+
+
+def _context_axis(samples, minimum, maximum, outer_step):
+    first = max(0, np.searchsorted(samples, minimum, side="right") - 1)
+    last = min(len(samples) - 1, np.searchsorted(samples, maximum))
+    step = min(outer_step, np.median(np.diff(samples)))
+    before = max(0, int(np.ceil((samples[first] - minimum) / step)))
+    after = max(0, int(np.ceil((maximum - samples[last]) / step)))
+    return np.r_[
+        samples[first] - step * np.arange(before, 0, -1),
+        samples[first : last + 1],
+        samples[last] + step * np.arange(1, after + 1),
+    ]
+
+
+def context_terrain(corridor, vertices, outside_height, outer_step):
+    west, south, east, north = corridor.bounds
+    local_x, local_y = axes(vertices)
+    local = shapely.box(local_x[0], local_y[0], local_x[-1], local_y[-1])
+
+    def heights(points):
+        inside = shapely.intersects_xy(local, *points.T)
+        z = np.empty(len(points))
+        z[inside] = terrain_height(vertices, points[inside])
+        if not inside.all():
+            z[~inside] = outside_height(points[~inside])
+        return z
+
+    return corridor_lattice(
+        _context_axis(local_x, west, east, outer_step),
+        _context_axis(local_y, south, north, outer_step),
+        corridor,
+        heights,
+    )

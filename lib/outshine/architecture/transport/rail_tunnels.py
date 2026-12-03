@@ -18,7 +18,7 @@ from outshine.geometry.sampling import (
     SurfaceSampler,
 )
 from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
-from outshine.terrain.lattice import axes, corridor_lattice, terrain_height
+from outshine.terrain.lattice import context_terrain
 
 from .bridge_passages import PROFILE_SPACING_M
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
@@ -695,38 +695,8 @@ def _rail_tunnel_products(alignments, bores, covers):
     return tuple(products)
 
 
-def _context_axis(samples, minimum, maximum):
-    first = max(0, np.searchsorted(samples, minimum, side="right") - 1)
-    last = min(len(samples) - 1, np.searchsorted(samples, maximum))
-    step = min(RAIL_BORE_WIDTH_M / 2, np.median(np.diff(samples)))
-    before = max(0, int(np.ceil((samples[first] - minimum) / step)))
-    after = max(0, int(np.ceil((maximum - samples[last]) / step)))
-    return np.r_[
-        samples[first] - step * np.arange(before, 0, -1),
-        samples[first : last + 1],
-        samples[last] + step * np.arange(1, after + 1),
-    ]
-
-
 def _context_terrain(corridor, vertices, outside_height):
-    west, south, east, north = corridor.bounds
-    local_x, local_y = axes(vertices)
-    local = shapely.box(local_x[0], local_y[0], local_x[-1], local_y[-1])
-
-    def heights(points):
-        inside = shapely.intersects_xy(local, *points.T)
-        z = np.empty(len(points))
-        z[inside] = terrain_height(vertices, points[inside])
-        if not inside.all():
-            z[~inside] = outside_height(points[~inside])
-        return z
-
-    return corridor_lattice(
-        _context_axis(local_x, west, east),
-        _context_axis(local_y, south, north),
-        corridor,
-        heights,
-    )
+    return context_terrain(corridor, vertices, outside_height, RAIL_BORE_WIDTH_M / 2)
 
 
 def _context_tie(
