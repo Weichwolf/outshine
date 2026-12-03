@@ -952,7 +952,8 @@ def detail_texture(ctx, textures, detail):
 
 
 def cover_texture(ctx, cover):
-    texture = ctx.texture(cover.pixels.shape[1::-1], 4, cover.pixels.tobytes())
+    dtype = "f4" if cover.pixels.dtype == np.float32 else "f1"
+    texture = ctx.texture(cover.pixels.shape[1::-1], 4, cover.pixels.tobytes(), dtype=dtype)
     texture.repeat_x = texture.repeat_y = False
     texture.build_mipmaps()
     return texture, cover.transform

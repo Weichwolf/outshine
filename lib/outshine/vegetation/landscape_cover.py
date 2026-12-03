@@ -47,7 +47,11 @@ from outshine.vegetation.eurasian_steppe import (
 )
 from outshine.vegetation.grass_season import STRAW_BLADES, dry_herb_fields, sward_fields
 from outshine.vegetation.japanese_open_ground import open_ground_colour
-from outshine.vegetation.observed_low import FORB_LEAVES
+from outshine.vegetation.observed_low import (
+    CURED_GROUND_FORB,
+    DRY_GROUND_FORB,
+    FORB_LEAVES,
+)
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.cinnagrostis import intermedia
@@ -310,15 +314,27 @@ def seasonal_grass_raster(
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + dry[:, None] * (litter - green)
-    leaf += np.asarray(forbs)[..., None] * (np.asarray(SURFACES[FORB_LEAVES][0]) - leaf)
+    herb = np.asarray(SURFACES[FORB_LEAVES][0])
+    if dry_herb_view is not None:
+        green_herb = np.asarray(SURFACES[DRY_GROUND_FORB][0])
+        cured_herb = np.asarray(SURFACES[CURED_GROUND_FORB][0])
+        herb = green_herb + dry[:, None] * (cured_herb - green_herb)
+        # Effective plant footprint areas include the low leaves and standing residue.
+        graminoid_area = (1 - forbs) * 0.002
+        herb_area = forbs * 0.008
+        optical_area = graminoid_area + herb_area
+        forbs = herb_area / optical_area
+    leaf += np.asarray(forbs)[..., None] * (herb - leaf)
     alpha = weight.ravel()[selected]
     if dry_herb_view is not None:
         distance = ground_detail_distance(xy[selected], *dry_herb_view)
         probability = open_grass_probability(land[selected], abundance)
         unresolved = fraction * probability * (1 - ground_geometry_share(distance))
-        # Approximate horizontal optical area per rooted herb in square metres.
-        alpha *= -np.expm1(-0.025 * CANDIDATE_ROOTS_M2 * unresolved)
-        colour = leaf
+        alpha *= -np.expm1(-optical_area * CANDIDATE_ROOTS_M2 * unresolved)
+        # The premultiplied colour for very sparse patches is often below 1/255.
+        pixels = np.zeros((*shape, 4), dtype=np.float32)
+        pixels.reshape(-1, 4)[selected] = np.column_stack((leaf * alpha[:, None], alpha))
+        return pixels, transform
     elif abundance is None:
         soil = np.asarray(SURFACES["ground"][0])
         colour = soil + fraction[:, None] * (leaf - soil)

@@ -800,6 +800,13 @@ def apply_coastal_surf(surf):
 
 
 def cover_image(name, cover):
+    if cover.pixels.dtype == np.float32:
+        height, width = cover.pixels.shape[:2]
+        image = bpy.data.images.new(name, width, height, alpha=True, float_buffer=True)
+        image.colorspace_settings.name = "Non-Color"
+        image.alpha_mode = "CHANNEL_PACKED"
+        image.pixels.foreach_set(cover.pixels.ravel())
+        return image
     return packed_cover_image(name, cover.pixels)
 
 

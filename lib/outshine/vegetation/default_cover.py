@@ -12,7 +12,12 @@ from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import dry_herb_fields
-from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
+from outshine.vegetation.observed_low import (
+    CURED_GROUND_FORB,
+    DRY_GROUND_FORB,
+    FORB_LEAVES,
+    forb_clump,
+)
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.water.shore_grade import smoothstep
 
@@ -182,20 +187,27 @@ def grass_batches(
     anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
     forbs = np.mod(31 * marks[:, 0], 1) < forb_share
+    graminoids = (
+        ("grass blades", ~(straw | forbs)),
+        ("steppe straw blades", straw & ~forbs),
+    )
+    herbs = (
+        ((DRY_GROUND_FORB, forbs & ~straw), (CURED_GROUND_FORB, forbs & straw))
+        if dry_herbs else ((FORB_LEAVES, forbs),)
+    )
     for short_form in (True, False):
         for variant in np.unique(variants[short == short_form]):
             variant_sites = (short == short_form) & (variants == variant)
-            for name, colour, prototype in (
-                ("grass blades", ~(straw | forbs), default_tuft),
-                ("steppe straw blades", straw & ~forbs, default_tuft),
-                (FORB_LEAVES, forbs, forb_clump),
-            ):
+            tuft = default_tuft(short_form, int(variant))
+            if dry_herbs:
+                tuft = tuft[0] * (1.22, 1.22, 0.48), tuft[1]
+            forb = forb_clump(short_form, int(variant), dry_ground=dry_herbs)
+            forms = [(name, mask, tuft) for name, mask in graminoids]
+            forms += [(name, mask, forb) for name, mask in herbs]
+            for name, colour, shape in forms:
                 group = variant_sites & colour
                 if not group.any():
                     continue
-                shape = prototype(short_form, int(variant))
-                if dry_herbs:
-                    shape = shape[0] * (1.22, 1.22, 0.48), shape[1]
                 vertices, _ = shape
                 reach = np.linalg.norm(vertices[:, :2], axis=1).max()
                 group &= (vertices[:, 2].max() * scale > snow_depth_m) & (room > reach * scale)

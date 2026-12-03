@@ -63,4 +63,4 @@ def dry_herb_fields(source, xy, seed, straw):
     patch = smoothstep(np.clip((mixture - 0.43) / 0.29, 0, 1))
     density = 0.02 + 0.98 * patch
     dry = np.clip(straw + 0.29 * (1 - patch), 0, 1)
-    return density, dry, 0.38 + 0.29 * patch
+    return density, dry, 0.22 + 0.27 * patch

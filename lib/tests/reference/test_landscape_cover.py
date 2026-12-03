@@ -237,8 +237,11 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertNotIn("road", nearby.materials)
         near_alpha = nearby.detail.pixels[..., 3]
         far_alpha = distant.detail.pixels[..., 3]
-        self.assertGreater(far_alpha.max(), 5)
-        self.assertLess(far_alpha.max(), 26)
+        self.assertGreater(far_alpha.max(), 0.005)
+        self.assertLess(far_alpha.max(), 0.025)
+        self.assertEqual(distant.detail.pixels.dtype, np.float32)
+        self.assertTrue(np.any((distant.detail.pixels[..., :3] > 0) &
+                               (distant.detail.pixels[..., :3] < 1 / 255)))
         self.assertTrue(np.all(near_alpha <= far_alpha))
         np.testing.assert_array_equal(sample_pixel(nearby.detail, (73, 8)), 0)
         np.testing.assert_array_equal(sample_pixel(distant.detail, (-35, 38)), 0)
