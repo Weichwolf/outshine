@@ -33,6 +33,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_rail_landings import (
+    connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
 from outshine.architecture.transport.viaduct_road_landings import (
@@ -652,6 +653,89 @@ class ViaductTest(unittest.TestCase):
         source.surface_rail_courses = (((), approach),)
         source.transport_graph.portals = ()
         self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
+
+    def test_bridge_approach_hands_off_to_a_mapped_ground_turnout(self):
+        domain = ("rail", 0, "", "", False)
+        portal, switch, stem, branch = [
+            RouteNode((x, y), domain) for x, y in ((0, 0), (140, 0), (190, 0), (85, 7))
+        ]
+        layout = (
+            ((portal, switch), shapely.LineString([(0, 0), (140, 0)])),
+            ((switch, stem), shapely.LineString([(140, 0), (190, 0)])),
+            ((switch, branch), shapely.LineString([(140, 0), (85, 7)])),
+        )
+        stock = ViaductTrack(shapely.LineString([(-40, 0), (0, 0)]), RailRecipe())
+        level = lambda xy: np.zeros(len(xy))
+        deck = SimpleNamespace(
+            footprint=shapely.box(-41, -3, 0, 3),
+            outline_layer=1,
+            tracks=(stock,),
+            lane_space=shapely.Polygon(),
+            walks=(),
+            height=level,
+        )
+        graph = SimpleNamespace(
+            rail_paths=(),
+            portals=(
+                RoutePortal(
+                    portal,
+                    RouteNode((0, 0), ("rail", 1, "bridge", "", False)),
+                    (1, 0),
+                    (-1, 0),
+                    frozenset({"rail"}),
+                    frozenset({"rail"}),
+                ),
+            ),
+        )
+        source = SimpleNamespace(
+            transport_graph=graph,
+            metric=lambda *_: np.array([[0.0, 0.0]]),
+            viaduct_rail_courses={1: (stock,)},
+            surface_rail_courses=layout,
+            rail_design_for=lambda _: SimpleNamespace(track=stock.recipe),
+            viaduct_context=(),
+            covered_height=level,
+        )
+        extent = shapely.box(-60, -12, 210, 12)
+        free = shapely.Polygon()
+        landings = plan_viaduct_rail_landings(source, (deck,), extent, free)
+        ((approach,), ((junction, hardware),)) = connect_viaduct_turnouts(
+            source, landings, layout, graph, extent, free, level, (), ()
+        )
+        self.assertEqual(len(junction.layout.turnouts), 1)
+        self.assertLess(junction.footprint.intersection(approach.land_bed).area, 1e-6)
+        seam = approach.formation.open_ends[-1]
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                seam, np.linspace(0.1, 0.9, 17), normalized=True
+            )
+        )
+        np.testing.assert_allclose(
+            approach.formation.surface.partition_heights(xy),
+            junction.surface.partition_heights(xy),
+            atol=1e-6,
+        )
+        x = np.array([seam.centroid.x - 0.01, seam.centroid.x + 0.01])
+        y = (stock.recipe.gauge_m + 0.072) / 2
+        for lateral in (-y, y):
+            deck_heads = indexed_surface_elevations(approach.products[0][1:])
+            self.assertTrue(np.isfinite(deck_heads([[x[0], lateral]])).all())
+            self.assertTrue(
+                any(
+                    np.isclose(
+                        indexed_surface_elevations((p, f))([[x[1], lateral]]),
+                        BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                    ).any()
+                    for material, p, f in hardware
+                    if material == "rail head" and len(f)
+                )
+            )
+        barrier = shapely.box(138, -3, 144, 3)
+        retained, rejected = connect_viaduct_turnouts(
+            source, landings, layout, graph, extent, barrier, level, (), ()
+        )
+        self.assertFalse(rejected)
+        self.assertIs(retained[0], landings[0])
 
     def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
         track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())

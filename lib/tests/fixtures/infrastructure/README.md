@@ -456,9 +456,14 @@ the approach at the original endpoint elevation. The ground outside the axis
 has a separate cross-slope. At the steepest shoulder, the cut down to the top
 of the ballast reaches 1.12 m. The northwestern track follows 10.59 m of mapped
 bridge axis beyond the slab and then 214.40 m of mapped ground approach. It
-meets the mapped portal and stays within 3.00% centreline grade. The other
-rail terminals and the onward turnout connections still need fitted profiles
-under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+meets the mapped portal and stays within 3.00% centreline grade. In the 250 m
+reference crop the western turnout uses the last 49 m of that approach and
+adds the shared bed to the western stem and the second mapped arm. The
+3.30 m transfer section inherits both elevation and longitudinal grade. Both
+rendered running rails were present at all 601 samples on the selected 60.19 m
+path through the turnout. The next connection from the branch and the
+remaining deck terminals stay open under
+[#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
