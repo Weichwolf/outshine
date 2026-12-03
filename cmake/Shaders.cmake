@@ -2,6 +2,12 @@ find_program(OUTSHINE_GLSLANG NAMES glslang glslangValidator
   HINTS "${PROJECT_SOURCE_DIR}/build/deps/install/bin" REQUIRED)
 set(shader_directory "${PROJECT_BINARY_DIR}/shaders")
 file(MAKE_DIRECTORY "${shader_directory}")
+set(display_lut_source
+  "${PROJECT_SOURCE_DIR}/lib/outshine/rendering/data/agx-medium-high-1.rgba16f")
+set(display_lut "${shader_directory}/agx-medium-high-1.rgba16f")
+add_custom_command(OUTPUT "${display_lut}"
+  COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${display_lut_source}" "${display_lut}"
+  DEPENDS "${display_lut_source}" VERBATIM)
 add_executable(shader-tables EXCLUDE_FROM_ALL "${PROJECT_SOURCE_DIR}/test/scripts/shader-tables.cpp")
 target_link_libraries(shader-tables PRIVATE outshine_compiler SDL3::SDL3)
 target_include_directories(shader-tables PRIVATE "${PROJECT_SOURCE_DIR}/src/base/scene"
@@ -99,7 +105,7 @@ foreach(layout 000 010 100 110 200 210 101 111 201 211)
 endforeach()
 outshine_shader(prism-colour.vert prismVertex.glsl vert -DPRISM_DEPTH=0)
 outshine_shader(prism-depth.vert prismVertex.glsl vert -DPRISM_DEPTH=1)
-add_custom_target(outshine_shaders DEPENDS ${OUTSHINE_SHADER_ARTIFACTS})
+add_custom_target(outshine_shaders DEPENDS ${OUTSHINE_SHADER_ARTIFACTS} "${display_lut}")
 set(shader_names ${OUTSHINE_SHADER_ARTIFACTS})
 list(TRANSFORM shader_names REPLACE "^.*/" "")
 file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/shader-artifacts.txt"

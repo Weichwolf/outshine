@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #define DISPLAY_BINDING 1
+#define DISPLAY_LUT_BINDING 4
 #include "display.glsl"
 #include "temporalReprojection.glsl"
 #include "temporalHistory.glsl"

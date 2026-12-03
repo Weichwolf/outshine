@@ -1,7 +1,8 @@
 # Scenarios
 
-Native shaders live in `shaders/` next to the executable. Move the shader
-package with the program. Loading requires that package at the executable path.
+Native shaders and the AgX display lookup live in `shaders/` next to the
+executable. Move the whole package with the program. Loading requires that
+package at the executable path.
 
 `outshine run [options] <scenario> [name]`
 

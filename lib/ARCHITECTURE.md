@@ -208,6 +208,18 @@ the prepared view for an automatic sky capture and the image.
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 
+The SDR display uses AgX Medium High Contrast with a shared +1 EV offset
+after camera compensation. Python GLSL applies the versioned lookup to the
+finished scene-linear Rec. 709 frame after supersampling. Native Metal and
+Vulkan apply the same lookup after scene composition and temporal resolve.
+Blender comparisons use the corresponding OCIO look and preserve
+scene-linear arrays for lighting measurements.
+The lookup is generated from Blender 5.3.1 RC's OCIO configuration. Its AgX
+formation is credited to Troy Sobotka, Zijun Eary Zhou, Mark Faderbauer and
+Sakari Kapanen.
+[Blender OCIO source](https://github.com/blender/blender/tree/33688328bb23/release/datafiles/colormanagement) ·
+[LUT bake](../test/scripts/bake_agx_display.py) · [Display calibration #2909](https://github.com/Weichwolf/outshine/issues/2909)
+
 `pipeline.py` is an in-memory harness for experiments with typed footprint
 adjustments and reservations. Those contracts can be tested without loading
 tiles or starting a renderer. Camera requests use the composition above.

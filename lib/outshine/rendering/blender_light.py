@@ -4,13 +4,20 @@ from math import cos, pi, radians, sin
 
 import numpy as np
 
+from outshine.rendering.display import DISPLAY_EXPOSURE_EV, DISPLAY_LOOK, DISPLAY_VIEW
 from outshine.rendering.sky_environment import REFERENCE_SOLAR_IRRADIANCE
 
 
 def configure_research_view(scene):
     """Use the same view for rendered and imported scene-linear pixels."""
-    settings = {"view_transform": "AgX", "exposure": 1.5}
+    settings = {
+        "view_transform": DISPLAY_VIEW,
+        "look": DISPLAY_LOOK,
+        "exposure": DISPLAY_EXPOSURE_EV,
+    }
+    scene.display_settings.display_device = "sRGB"
     scene.view_settings.view_transform = settings["view_transform"]
+    scene.view_settings.look = settings["look"]
     scene.view_settings.exposure = settings["exposure"]
     return settings
 

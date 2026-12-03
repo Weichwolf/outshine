@@ -105,7 +105,6 @@ class SkyEnvironmentTest(unittest.TestCase):
                 ("sun", (0, 0, 1)),
                 ("glassIor", 1.5),
                 ("surface", (0.0, 0.0, 0.0, 0.2)),
-                ("linearOutput", True),
                 ("veil", 1),
                 ("skySpecularMap", 7),
                 ("skyBrdf", 8),
@@ -372,7 +371,6 @@ void main() {
                     world,
                     (1, 0, 0),
                     (0, -0.8, 0.6),
-                    linear=True,
                     archive=archive,
                     solar_cloud_transmission=transmission,
                 )
@@ -443,7 +441,6 @@ void main() {
                 (scale, 0, 0),
                 (0, -sun[2] * scale, sun[1] * scale),
                 archive=archive,
-                linear=True,
             )
             pixels = np.frombuffer(image.read(components=3, dtype="f4"), dtype="f4")
             disk = pixels.reshape((64, 64, 3))

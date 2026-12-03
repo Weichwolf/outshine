@@ -93,6 +93,7 @@ from outshine.rendering.diffuse_bounce import (
     reflection_index,
     street_receivers,
 )
+from outshine.rendering.display import DISPLAY_EXPOSURE_EV, display_parameters
 from outshine.rendering.lunar import (
     direct_moonlight,
     lunar_irradiance,
@@ -1644,10 +1645,7 @@ def render(world, place, config, args):
         sky_path=sky_path,
     )
     if not linear:
-        parameters["display"] = {
-            "view_transform": scene.view_settings.view_transform,
-            "exposure_ev": scene.view_settings.exposure,
-        }
+        parameters["display"] = display_parameters(scene.view_settings.exposure)
     record_render(image, parameters, linear=linear)
     road_gaps = len(world.local.architecture.road_crossing_gaps)
     deck_end_gaps = len(world.local.architecture.road_deck_end_gaps)
@@ -1747,6 +1745,9 @@ def display_linear(paths, output):
                 f"Expected finite scene-linear float32 RGB pixels in {path}"
             )
         height, width, _ = rgb.shape
+        camera = (parameters or {}).get("resolved", {}).get("camera", {})
+        exposure_ev = DISPLAY_EXPOSURE_EV + camera.get("exposure_ev", 0.0)
+        scene.view_settings.exposure = exposure_ev
         rgba = np.ones((height, width, 4), dtype="f4")
         rgba[:, :, :3] = rgb[::-1]
         image = bpy.data.images.new(
@@ -1760,13 +1761,12 @@ def display_linear(paths, output):
         finally:
             bpy.data.images.remove(image)
         if parameters is not None:
-            parameters["display"] = {
-                "view_transform": view["view_transform"],
-                "exposure_ev": view["exposure"],
-            }
+            parameters["display"] = display_parameters(exposure_ev)
             write_png_parameters(destination, parameters)
         print(
-            json.dumps({"linear": str(path), "png": str(destination), **view}),
+            json.dumps(
+                {"linear": str(path), "png": str(destination), **view, "exposure": exposure_ev}
+            ),
             flush=True,
         )
 

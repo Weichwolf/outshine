@@ -11,6 +11,7 @@ from time import perf_counter
 import moderngl
 import numpy as np
 from PIL import Image
+from PIL.PngImagePlugin import PngInfo
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
@@ -59,6 +60,12 @@ from outshine.materials.palette import (
 from outshine.materials.pavement_rain import PAVEMENT_DRY, WET_ROUGHNESS
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.rendering.aurora import visible_aurora
+from outshine.rendering.display import (
+    DISPLAY_EXPOSURE_EV,
+    DISPLAY_LUT,
+    DISPLAY_LUT_SIDE,
+    display_parameters,
+)
 from outshine.rendering.lunar import (
     direct_moonlight,
     lunar_irradiance,
@@ -223,10 +230,6 @@ def shader(path):
         src = src.replace(
             version, version + waves + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
-    if path.name == "display.glsl":
-        src = src.replace(
-            "layout(std140, set = 3, binding = DISPLAY_BINDING)", "layout(std140)"
-        )
     # GLSL 4.10 requires constant initializers for local const declarations.
     if path.name == "AtmosphereCore.h":
         src = re.sub(r"(?m)^(\s+)const (float|bool) ", r"\1\2 ", src)
@@ -260,7 +263,6 @@ def atmosphere(
     up,
     *,
     environment=False,
-    linear=False,
     archive=None,
     lighting_target=None,
     solar_cloud_transmission=0.0,
@@ -275,8 +277,6 @@ def atmosphere(
         vertex_shader=SCREEN, fragment_shader=shader(HERE / "atmosphere.frag")
     )
     quad = ctx.vertex_array(prog, [])
-    prog["linearOutput"].value = linear
-    prog["cameraExposure"].value = world.exposure_ev
     if fog_airlight is not None:
         eye_m = world.eye[2] + world.frame.datum
         prog["fogLayer"].value = world.ground_fog.parameters(eye_m)
@@ -1288,22 +1288,40 @@ out vec4 fragColor;
     return image
 
 
-def save_view(target, path, *, linear):
+def save_view(ctx, target, path, *, linear, exposure_ev):
     path.parent.mkdir(parents=True, exist_ok=True)
+    width, height = target.size
     if linear:
-        width, height = target.size
         data = target.read(components=3, dtype="f4", alignment=1)
         rgb = np.frombuffer(data, dtype="f4").reshape(height // 2, 2, width // 2, 2, 3)
         with path.open("wb") as file:
             np.save(file, rgb.mean(axis=(1, 3))[::-1])
         return
-    image = Image.frombytes(
-        "RGB", target.size, target.read(components=3, alignment=1)
-    ).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
-    image.resize((1280, 720), Image.Resampling.BOX).save(path)
+    display = ctx.simple_framebuffer((width // 2, height // 2), components=4)
+    lut = ctx.texture(
+        (DISPLAY_LUT_SIDE, DISPLAY_LUT_SIDE), 4, DISPLAY_LUT.read_bytes(), dtype="f2"
+    )
+    program = ctx.program(vertex_shader=SCREEN, fragment_shader=shader(HERE / "display.frag"))
+    quad = ctx.vertex_array(program, [])
+    try:
+        display.use()
+        ctx.disable(moderngl.DEPTH_TEST)
+        target.color_attachments[0].use(0)
+        lut.use(1)
+        program["sceneColour"].value = 0
+        program["displayLut"].value = 1
+        program["exposure"].value = 2.0**exposure_ev
+        quad.render(moderngl.TRIANGLES, vertices=3)
+        image = Image.frombytes("RGB", display.size, display.read(components=3, alignment=1))
+        profile = PngInfo()
+        profile.add(b"sRGB", b"\x00")
+        image.transpose(Image.Transpose.FLIP_TOP_BOTTOM).save(path, pnginfo=profile)
+    finally:
+        for resource in (quad, program, lut, display):
+            resource.release()
 
 
-def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
+def draw_snow(ctx, world, matrix, radiance, seed):
     mesh = visible_snow(world, seed)
     if mesh is None:
         return 0
@@ -1314,8 +1332,6 @@ def draw_snow(ctx, world, matrix, radiance, seed, *, linear):
     )
     program["viewProjection"].write(matrix.T.astype("f4").tobytes())
     program["snowRadiance"].value = snow_radiance(cloud_veil_radiance(radiance))
-    program["cameraExposure"].value = world.exposure_ev
-    program["linearOutput"].value = linear
     vertices = ctx.buffer(points.astype("f4").tobytes())
     triangles = ctx.buffer(faces[:, (0, 1, 2, 0, 2, 3)].astype("i4").tobytes())
     geometry = ctx.vertex_array(program, [(vertices, "3f", "snowPosition")], triangles)
@@ -1352,9 +1368,9 @@ def render(
     sky_floor = sky_brightness_radiance(config.get("sky_brightness_mag_arcsec2"))
     radiance = scene_sky_radiance(environment, world, config) if environment else None
     source = sky_radiance_texture(ctx, radiance) if radiance is not None else None
-    target = ctx.simple_framebuffer(
-        (2560, 1440), components=4, dtype="f4" if linear else "f1"
-    )
+    scene_colour = ctx.texture((2560, 1440), 4, dtype="f4")
+    scene_depth = ctx.depth_renderbuffer(scene_colour.size)
+    target = ctx.framebuffer(color_attachments=[scene_colour], depth_attachment=scene_depth)
     target.use()
     target.clear(depth=1)
     ctx.disable(moderngl.DEPTH_TEST)
@@ -1375,7 +1391,6 @@ def render(
         world,
         right,
         up,
-        linear=linear,
         archive=source
         if world.clouds
         or (
@@ -1478,8 +1493,6 @@ def render(
         sun_map_texture.filter = (moderngl.LINEAR, moderngl.LINEAR)
         sun_map_texture.repeat_x = sun_map_texture.repeat_y = False
     (sun_map_texture or sky).use(11)
-    prog["linearOutput"].value = linear
-    prog["cameraExposure"].value = world.exposure_ev
     prog["skyIrradiance"].write(diffuse_coefficients(radiance).tobytes())
     atlas, brdf = sky_specular_atlas(ctx, source)
     atlas.use(7)
@@ -1723,7 +1736,7 @@ def render(
         bed_map=bed_map,
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
     )
-    snowflakes = draw_snow(ctx, world, m, radiance, config["seed"], linear=linear)
+    snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
     for batch in draws:
         batch.release()
     for texture in textures.values():
@@ -1740,8 +1753,10 @@ def render(
         texture.release()
     if sun_map_texture is not None:
         sun_map_texture.release()
-    save_view(target, Path(output), linear=linear)
+    save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev)
     target.release()
+    scene_depth.release()
+    scene_colour.release()
     prog.release()
     veil.release()
     sky.release()
@@ -1760,11 +1775,9 @@ def render(
         sky_path=sky_path,
     )
     if not linear:
-        parameters["display"] = {
-            "view_transform": "Outshine filmic",
-            "exposure_ev": world.exposure_ev,
-            "gamma": 2.2,
-        }
+        parameters["display"] = display_parameters(
+            world.exposure_ev + DISPLAY_EXPOSURE_EV, lookup=True
+        )
     record_render(output, parameters, linear=linear)
     print(
         json.dumps(

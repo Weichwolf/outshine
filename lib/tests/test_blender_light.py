@@ -41,7 +41,8 @@ class BlenderDaylight(unittest.TestCase):
         self.assertAlmostEqual(record["sun_angle_radians"], 0.0093084, places=8)
         self.assertAlmostEqual(sun.data.angle, record["sun_angle_radians"], places=8)
         self.assertEqual(self.scene.view_settings.view_transform, "AgX")
-        self.assertEqual(self.scene.view_settings.exposure, 1.5)
+        self.assertEqual(self.scene.view_settings.look, "AgX - Medium High Contrast")
+        self.assertEqual(self.scene.view_settings.exposure, 1.0)
         background = self.scene.world.node_tree.nodes["Background"]
         np.testing.assert_allclose(
             background.inputs["Color"].default_value[:3], [0.35, 0.45, 0.6], atol=1e-7

@@ -441,8 +441,9 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 Use `--paired` for a comparison under the common research AgX view. It
 retains scene-linear arrays in `linear/`, display PNGs in `agx/` and camera
 sky archives in `sky/` when generated. Each camera and walk keyframe sends
-the same sky archive to both renderers. The AgX comparison uses a fixed
-+1.5 EV for all frames. Use the scene-linear arrays to measure lighting.
+the same sky archive to both renderers. The AgX comparison uses Medium High
+Contrast and adds the shared +1 EV to the camera compensation. Use the
+scene-linear arrays to measure lighting.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
