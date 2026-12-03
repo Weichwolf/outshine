@@ -1,0 +1,79 @@
+{
+  "seed": 2226,
+  "utc": "2016-07-17T01:25:13Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 47,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "johnston-sources.json",
+  "places": [
+    {
+      "id": "Johnston-RecoveringSlope",
+      "latitude": 46.27678,
+      "longitude": -122.21613,
+      "heading_deg": 75,
+      "pitch_deg": 4,
+      "vertical_fov_deg": 48
+    },
+    {
+      "id": "Johnston-PumicePlain",
+      "latitude": 46.275167,
+      "longitude": -122.216714,
+      "heading_deg": 159.1702728,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 32,
+      "utc": "2020-06-26T16:56:36Z"
+    },
+    {
+      "id": "Johnston-NAIPNear",
+      "latitude": 46.27678211702427,
+      "longitude": -122.21613037589495,
+      "utc": "2019-08-26T19:30:00Z",
+      "absolute_eye_m": 1440,
+      "vertical_fov_deg": 56,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    },
+    {
+      "id": "Johnston-NAIPWide",
+      "latitude": 46.27678217041245,
+      "longitude": -122.2161381627899,
+      "utc": "2019-08-26T19:30:00Z",
+      "absolute_eye_m": 1570,
+      "vertical_fov_deg": 56,
+      "heading_deg": 0,
+      "pitch_deg": -90
+    }
+  ],
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 32,
+    "preserve_surveyed_banks": true,
+    "max_native_relief_m": 15,
+    "route_protection": {
+      "margin_m": 1,
+      "feather_m": 8
+    },
+    "elevation": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_FEMAHQ_2018_D18/TIFF/USGS_1M_10_x56y513_WA_FEMAHQ_2018_D18.tif",
+      "sha256": "0cfe9a8864b1041a521008b31631478b434a83aba1b19191063286736769fd25",
+      "crs": 26910,
+      "window": [
+        140,
+        4705,
+        512,
+        512
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        560133.9999914377,
+        0.0,
+        -1.0,
+        5125301.000015613
+      ],
+      "vertical_datum": "NAVD88",
+      "attribution": "USGS 3DEP, Washington FEMA HQ Lidar Project"
+    }
+  }
+}

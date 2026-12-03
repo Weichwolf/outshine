@@ -1,0 +1,41 @@
+{
+  "seed": 2226,
+  "utc": "2014-12-28T22:41:26Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 47,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "pulag-sources.json",
+  "places": [
+    {
+      "id": "Pulag-SummitRidge",
+      "latitude": 16.597448,
+      "longitude": 120.898922,
+      "heading_deg": 182,
+      "pitch_deg": -8
+    },
+    {
+      "id": "Pulag-SummitPath",
+      "latitude": 16.597448,
+      "longitude": 120.898922,
+      "heading_deg": 338.74,
+      "pitch_deg": -10,
+      "offset_east_north_m": [-1.8719305717701333, -0.7063216829089214]
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Pulag-DwarfGrass",
+      "origin": "Pulag-SummitRidge",
+      "eye_height_m": 0.9,
+      "pitch_deg": -27
+    }
+  ],
+  "walks": {
+    "Pulag-SummitWalk": {
+      "origin": "Pulag-SummitPath",
+      "station_offsets_m": [0, -7.2],
+      "step_m": 0.45
+    }
+  }
+}
