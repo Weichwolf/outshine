@@ -109,7 +109,7 @@ def fit_rail_bed(
     )
 
 
-def _retained_bed_ends(formation, connections):
+def _retained_bed_ends(formation, connections, *, crop=None):
     tolerance = RAIL_CONTACT_TOLERANCE_M
     rim = formation.footprint.boundary.buffer(tolerance)
     joined = shapely.points([s.continuation.coords[0] for s in connections])
@@ -121,6 +121,7 @@ def _retained_bed_ends(formation, connections):
             if (
                 not rim.covers(position)
                 or shapely.dwithin(joined, position, tolerance).any()
+                or (crop is not None and crop.dwithin(position, tolerance))
             ):
                 continue
             direction = points[1] - points[0]
@@ -130,6 +131,9 @@ def _retained_bed_ends(formation, connections):
                 points[0] + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
             )
             if not rim.covers(section):
+                if crop is not None:
+                    # A truncated shoulder cannot supply a full external join.
+                    continue
                 raise ValueError("existing rail bed has an incomplete terminal section")
             point = tuple(points[0])
             if point in anchors and not anchors[point].section.equals_exact(
@@ -168,6 +172,37 @@ def refit_rail_bed(formation, connections, height, tunnels, overpasses):
         return None
     bed = _TrackBed(layout, replace(formation, surface=surface), hardware)
     return bed.product(), bores
+
+
+def seat_bridge_approaches(formation, connections, extent, height, tunnels, overpasses):
+    crop = extent.buffer(-BALLAST_WIDTH / 2).boundary
+    try:
+        pins = _retained_bed_ends(formation, connections, crop=crop)
+    except ValueError:
+        return None
+    points = np.asarray([anchor.continuation.coords[0] for anchor in connections])
+    heights = np.asarray(
+        [
+            a.retained.partition_heights(p[None, :])[0]
+            for a, p in zip(connections, points, strict=True)
+        ]
+    )
+    adjustment = np.max(np.abs(heights - height(points) - BALLAST_DEPTH))
+    if not np.isfinite(adjustment):
+        return None
+    outline, layout = formation.footprint, formation.layout
+    return fit_rail_bed(
+        outline,
+        layout,
+        layout.axes,
+        height,
+        tuple(
+            t for t in tunnels if outline.intersects(t.footprint.difference(t.openings))
+        ),
+        tuple(d for d in overpasses if outline.intersects(d.footprint)),
+        anchors=(*connections, *pins),
+        approach_adjustment_m=float(adjustment),
+    )
 
 
 def _contains_switch(axes):

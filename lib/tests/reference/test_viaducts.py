@@ -35,6 +35,7 @@ from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_rail_landings import (
+    _trim_landing_profile,
     connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
@@ -67,6 +68,34 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_rail_landing_trim_keeps_exact_portal_without_duplicate_station(self):
+        axis = np.array([[0, 0], [8, 0], [12, 0.8], [18, 2]])
+        portal = (12.00000003, 0.800000006)
+        continuation = shapely.LineString([portal, (18, 2)])
+        clipped = _trim_landing_profile(
+            (axis, axis[1:], None, shapely.box(0, -2, 18, 3.5), None), continuation
+        )
+        self.assertIsNotNone(clipped)
+        rail, ground, _, _, _ = clipped
+        np.testing.assert_array_equal(rail, [axis[0], axis[1], portal])
+        np.testing.assert_array_equal(ground, [axis[1], portal])
+
+        turn = shapely.LineString([portal, (18, 2.3)])
+        aligned = _trim_landing_profile(
+            (axis, axis[1:], None, shapely.box(0, -2, 18, 3.5), None),
+            turn,
+            match_heading=True,
+        )
+        self.assertIsNotNone(aligned)
+        rail, _, terminal, _, _ = aligned
+        np.testing.assert_array_equal(rail[-1], portal)
+        heading = rail[-1] - rail[-2]
+        outward = np.subtract(turn.coords[1], turn.coords[0])
+        np.testing.assert_allclose(
+            heading / np.linalg.norm(heading), outward / np.linalg.norm(outward)
+        )
+        np.testing.assert_allclose(terminal.mean(axis=0), portal)
+
     def test_vertical_transition_is_shared_by_road_ballast_and_rails(self):
         controls = deck_grade_control(
             {
