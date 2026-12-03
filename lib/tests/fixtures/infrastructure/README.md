@@ -560,19 +560,26 @@ probes, including 5 mm before and after each seat. The peak sampled grade
 is 2.44%. The floor-to-soffit distance is 4.70 m within 3 mm at 470
 centerline stations.
 
-The east approach now reaches terrain after 184.98 m in both 250 m
-crops. The crop origins differ by about 40 m. Both heads are present at
-all 3,699 samples in the crop containing the entire ramp. The peak
-sampled grade across both crops is 5.71%. The 3.95 m body sweep above
-the running rails stays clear.
-
 The dense mapped knots at the east street bend now fit a continuous
-horizontal alignment. For a 315 m source window measured from the eastern
+horizontal alignment. In a 315 m source window measured from the eastern
 deck seat, the 314.35 m fit has a minimum 14.00 m curve radius and stays
 within 1.15 m of the source in both directions. It retains both end
 tangents. The graph records a shared street contact at source station
-229.47 m. The joint vertical profile and the ground mesh for the
-footways, cycleway and carriageway remain open at that contact.
+229.47 m.
+
+The east approach now crosses the street and reaches terrain after 308.80 m.
+The solver fits the running heights and the adjoining road and path mesh
+together. The narrow strip around the rail heads meets the crossing paving,
+and the ballast shoulders retain their own grade. The interior grades stay
+within 8.5% on the road and 8% on the paths. The apron meets the native
+terrain at the sampled exterior to within 0.1 mm.
+
+At `-33.88099, 151.20596` and `-33.88074, 151.20635`, both heads are
+present at all 3,101 and 3,073 probes in each crop, and peak sampled rail
+grade is 6.00%. The fitted course lengths agree within 1 mm. At the 241
+probes on the paved crossing in the first crop, the head rise above the
+paving ranges from 7.0 to 11.6 mm and both flangeways are present. The
+remaining connection follows the source beyond the far ground tie.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
