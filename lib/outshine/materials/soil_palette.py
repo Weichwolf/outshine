@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from dataclasses import dataclass
 
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation.open_cover import (
     ACACIA_COMMIPHORA_BUSHLANDS,
     MOJAVE_DESERT,
@@ -35,6 +36,7 @@ SONORAN_SURFACES = {
     "scrub": SONORAN_SOIL,
     "unpaved path": SONORAN_PATH,
 }
+ACACIA_ARGANIA_WOODLAND = 796
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +51,15 @@ def soil_palette(sample, time):
     soil = sample.soil
     if soil is None or soil.sand_g_kg is None:
         return SoilPalette({})
+    if (
+        sample.ecoregion_id == ACACIA_ARGANIA_WOODLAND
+        and soil.clay_g_kg is not None
+        and soil.coarse_fragments_pct is not None
+        and 340 <= soil.sand_g_kg <= 500
+        and 230 <= soil.clay_g_kg <= 350
+        and soil.coarse_fragments_pct >= 8
+    ):
+        return SoilPalette({"ground": OCHRE_CLAY_LOAM_SURFACE})
     if (
         sample.ecoregion_id == ACACIA_COMMIPHORA_BUSHLANDS
         and dry_savanna_season(time)

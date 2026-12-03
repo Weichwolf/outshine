@@ -33,6 +33,7 @@ from outshine.terrain.shingle import SHINGLE
 from outshine.terrain.stone_cover import COLONIZATION_MATERIALS
 from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import SCHIST
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -60,6 +61,7 @@ VARIED_DETAILS = frozenset(
     (
         "soil",
         "sandy clay loam",
+        OCHRE_CLAY_LOAM_SURFACE,
         "gravelly soil",
         FINE_GRAVEL,
         ROCKY_FOOTPATH,

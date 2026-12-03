@@ -153,6 +153,7 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST,
     SCHIST_SURFACES,
 )
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -230,6 +231,7 @@ DETAIL_SCALES = {
     NEEDLE_LITTER: (NEEDLE_LITTER_SPAN_M, 7.3, 0.014),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
+    OCHRE_CLAY_LOAM_SURFACE: (DETAIL_SPAN_M, 21.7, 0.034),
     ROCKY_FOOTPATH: (DETAIL_SPAN_M, 14.8, 0.035),
     SCREE_DETAIL: (4.72, 37.9, 0.043),
     SALT_ROAD: (5.83, 49.2, 0.072),
@@ -358,6 +360,7 @@ SURFACE_DETAIL = {
     "portal stone": "concrete",
     "window sill": "concrete",
     "ground": "soil",
+    OCHRE_CLAY_LOAM_SURFACE: OCHRE_CLAY_LOAM_SURFACE,
     WEATHERED_CLAY_ROCK: "soil",
     "regional soil": "soil",
     CHANNEL_BANK: "soil",
@@ -830,6 +833,21 @@ def rocky_footpath(rng, fine, grain, patches):
     return tint, roughness, height, 0.50 + 0.21 * deposits
 
 
+def gravelly_clay_loam(rng, fine, grain, patches):
+    chips, brightness, relief, tilt, face, _ = angular_chips(rng, 34)
+    grit, grit_brightness, grit_relief, *_ = angular_chips(rng, 104)
+    deposits = np.tanh(0.74 * noise(rng, 19) + 0.52 * patches)
+    chips *= np.clip(3.6 * (relief + 0.26 * deposits - 0.64), 0, 1)
+    grit *= np.clip(0.34 + 0.20 * deposits, 0.1, 0.63) * (1 - chips)
+    clods = soil_aggregate_relief(rng, grain)
+    tint = 0.95 + 0.15 * deposits + 0.04 * fine + 6 * clods
+    tint += chips * (0.18 + 0.54 * brightness) + grit * (0.08 + 0.30 * grit_brightness)
+    roughness = 0.93 + 0.022 * deposits - 0.085 * chips - 0.043 * grit
+    height = clods + chips * (0.004 + 0.008 * relief + 0.005 * tilt * face)
+    height += grit * (0.001 + 0.003 * grit_relief) + 0.00035 * fine
+    return tint, roughness, height, 0.50 + 0.21 * deposits
+
+
 def scree_gravel(rng, fine, grain, patches):
     coarse, coarse_colour, relief, tilt, face, facet = angular_chips(rng, 49)
     chips, chip_colour, chip_relief, *_ = angular_chips(rng, 89)
@@ -1201,6 +1219,7 @@ def ground_detail(name):
         SHINGLE,
         SCHIST,
         EVAPORITE_MAT,
+        OCHRE_CLAY_LOAM_SURFACE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1352,6 +1371,8 @@ def ground_detail(name):
         height = 0.0018 * crust + 0.0058 * stones + 0.00062 * grain
         height += soil_aggregate_relief(rng, grain)
         macro = 0.5 + 0.24 * dust
+    elif name == OCHRE_CLAY_LOAM_SURFACE:
+        tint, roughness, height, macro = gravelly_clay_loam(rng, fine, grain, patches)
     elif name == EVAPORITE_GROUND:
         chips = np.clip(noise(rng, 2.3) + 0.35 * grain - 0.84, 0, 1.55)
         silt = np.tanh(0.67 * noise(rng, 19) + 0.32 * patches)
