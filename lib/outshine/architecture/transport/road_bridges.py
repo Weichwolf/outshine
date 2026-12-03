@@ -33,7 +33,7 @@ from .passage_pavement import (
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
 from .tram_routes import TRAM_BED_WIDTH_M
-from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE, SLAB_DEPTH
 
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
 APPROACH_SLOPE_SAMPLE_M = 2.0
@@ -213,7 +213,8 @@ def _lower_routes(
             support_width = max(width, ROAD_WIDTH.get(kind, width))
             yield (
                 overlap,
-                LOWER_CLEARANCE.get(kind, 4.8) + (rise.get(kind, 0.0) if rise else 0.0),
+                LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
+                + (rise.get(kind, 0.0) if rise else 0.0),
                 route_area(axis, support_width),
             )
 

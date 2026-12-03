@@ -187,7 +187,7 @@ def _directed_circulation(site, ports):
     return aisles.issubset(access & egress)
 
 
-def _park_layout(site, hosts, approaches, layer):
+def _park_layout(site, hosts, approaches, layer, tie_reaches):
     aisles = [line for line, tags in site if tags.get("service") == "parking_aisle"]
     if len(aisles) < 3:
         return None
@@ -210,7 +210,7 @@ def _park_layout(site, hosts, approaches, layer):
     inferred = _fit_ports(ports, host, host_vertices, hosts)
     if inferred is None:
         return None
-    anchored = extend_carriageway(host, width, contacts)
+    anchored = extend_carriageway(host, width, contacts, tie_reaches=tie_reaches)
     if anchored is None:
         return None
     axis, anchors, mouths, extensions = anchored
@@ -248,14 +248,14 @@ def _park_layout(site, hosts, approaches, layer):
     )
 
 
-def parking_deck_layouts(roads, approaches):
+def parking_deck_layouts(roads, approaches, *, tie_reaches=None):
     groups, hosts = defaultdict(list), defaultdict(list)
     for line, tags in roads:
         bucket = groups if tags.get("service") in PARKING_SERVICE else hosts
         bucket[tags["layer"]].append((line, tags))
     for layer, lanes in sorted(groups.items()):
         for site in _components(lanes):
-            layout = _park_layout(site, hosts[layer], approaches, layer)
+            layout = _park_layout(site, hosts[layer], approaches, layer, tie_reaches)
             if layout is not None:
                 yield layout
 

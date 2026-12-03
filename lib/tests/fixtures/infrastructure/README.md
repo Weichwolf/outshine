@@ -86,6 +86,15 @@ Overlays against the fitted ground give 4.95 m and 4.33 m minimum modelled
 clearance above the road and footway. The corresponding recipe bounds are
 4.80 m and 2.70 m. Lane widths follow the busway default when width and
 lane count are absent.
+
+At Johannesburg Park Station (`af-johannesburg-park-1`), the mapped busway
+branches and parking access share an inferred slab with separate route axes.
+Both southern bridgeheads use a common ground contact. The selected contacts
+lie 113.00 m and 108.68 m along their mapped ground approaches. The other
+three contacts retain their 65.00 m reach. The model retains 4.95 m minimum
+clearance over each of the two lower roads and 3.20 m over the footway.
+The restricted busways retain their access rules.
+
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 The Rabat Bouregreg context extends the existing approach crop to both river

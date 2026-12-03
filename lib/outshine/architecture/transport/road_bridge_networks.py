@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import chain
 from types import SimpleNamespace
+from typing import NamedTuple
 
 import clarabel
 import numpy as np
@@ -46,6 +47,12 @@ from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
 from .route_class import route_directions
+from .shared_carriageway_decks import (
+    BridgeLayout,
+    extended_bridgehead_reaches,
+    shared_bridgeheads,
+    shared_carriageway_deck,
+)
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -58,6 +65,17 @@ SMOOTHING_LENGTH_M = 12.0
 EDGE_PAINT_WIDTH_M = 0.12
 EDGE_PAINT_INSET_M = 3 * EDGE_PAINT_WIDTH_M
 MARKED_ROAD_CLASSES = frozenset({"motorway", "trunk", "primary"})
+
+
+class _BridgeInput(NamedTuple):
+    layer: int
+    carried: frozenset
+    outline: shapely.Geometry | None
+    layout: BridgeLayout
+    elevated: shapely.Geometry
+    parking_cells: tuple
+    inferred_connections: tuple
+    paths: tuple
 
 
 @dataclass(frozen=True)
@@ -94,7 +112,7 @@ class RoadBridgeNetwork:
         return self.footprint.intersection(pads).difference(self.lower_routes)
 
 
-def _layout(carriageways, layer, approaches):
+def _layout(carriageways, layer, approaches, *, tie_reaches=None):
     busway = all(tags["class"] == "busway" for _, tags in carriageways)
     incidence = defaultdict(list)
     for road in carriageways:
@@ -135,7 +153,10 @@ def _layout(carriageways, layer, approaches):
     for line, tags in carriageways:
         width = carriageway_width(tags)
         extended = extend_carriageway(
-            line, width, [links.get((id(line), end)) for end in (0, 1)]
+            line,
+            width,
+            [links.get((id(line), end)) for end in (0, 1)],
+            tie_reaches=tie_reaches,
         )
         if extended is None:
             return None
@@ -158,7 +179,7 @@ def _layout(carriageways, layer, approaches):
     boundary = footprint.boundary.buffer(5e-6)
     if any(anchor.difference(boundary).length > 1e-4 for anchor in anchors):
         return None
-    return (
+    return BridgeLayout(
         footprint,
         tuple(axes),
         np.asarray(limits),
@@ -579,7 +600,7 @@ def _network_top(footprint, axes, limits, anchors, lower, water, ground, source,
     return None
 
 
-def _network_inputs(roads, outlines, approaches, buildings):
+def _network_inputs(roads, outlines, approaches, buildings, *, tie_reaches=None):
     for outline in outlines:
         paths = [
             (line, tags)
@@ -591,7 +612,7 @@ def _network_inputs(roads, outlines, approaches, buildings):
             continue
         layout = _layout(paths, outline.outline_layer, approaches)
         if layout is not None:
-            yield (
+            yield _BridgeInput(
                 outline.outline_layer,
                 outline.carriageways,
                 outline.footprint,
@@ -601,10 +622,10 @@ def _network_inputs(roads, outlines, approaches, buildings):
                 (),
                 paths,
             )
-    for park in parking_deck_layouts(roads, approaches):
+    for park in parking_deck_layouts(roads, approaches, tie_reaches=tie_reaches):
         if len(buildings.query(park.footprint, "intersects")):
             continue
-        layout = (
+        layout = BridgeLayout(
             park.footprint,
             park.axes,
             park.limits,
@@ -612,7 +633,7 @@ def _network_inputs(roads, outlines, approaches, buildings):
             park.mouths,
             park.extensions,
         )
-        yield (
+        yield _BridgeInput(
             park.layer,
             park.sources,
             None,
@@ -665,7 +686,63 @@ def _context_network_inputs(source, roads, extent, approaches):
         )
         layout = _layout(rows, layer, portals)
         if layout is not None:
-            yield layer, owned, None, layout, layout[0], (), (), rows
+            yield _BridgeInput(
+                layer, owned, None, layout, layout.footprint, (), (), rows
+            )
+
+
+def _join_busway(park, bus, pairs):
+    joined = shared_carriageway_deck(park.layout, bus.layout, pairs)
+    if joined is None:
+        return None
+    layout, bus_footprint = joined
+    return bus._replace(
+        carried=park.carried | bus.carried,
+        layout=layout,
+        elevated=park.elevated.union(bus_footprint),
+        parking_cells=park.parking_cells,
+        inferred_connections=park.inferred_connections,
+    )
+
+
+def _shared_busway_inputs(
+    regular, contextual, roads, approaches, busway_contacts, buildings
+):
+    parking = [candidate for candidate in regular if candidate.parking_cells]
+    for bus in contextual:
+        if bus.paths[0][1]["class"] != "busway":
+            continue
+        neighbors = [
+            (park, pairs)
+            for park in parking
+            if park.layer == bus.layer
+            and park.carried.isdisjoint(bus.carried)
+            and (pairs := shared_bridgeheads(park.layout, bus.layout))
+        ]
+        if len(neighbors) != 1:
+            continue
+        ((park, pairs),) = neighbors
+        if joined := _join_busway(park, bus, pairs):
+            yield joined
+
+        reaches = extended_bridgehead_reaches(park.layout, bus.layout, pairs)
+        alternatives = _network_inputs(
+            [(line, tags) for line, tags in roads if id(line) in park.carried],
+            (),
+            approaches,
+            buildings,
+            tie_reaches=reaches,
+        )
+        for revised in alternatives:
+            if revised.carried != park.carried:
+                continue
+            extended = _layout(
+                bus.paths, bus.layer, busway_contacts, tie_reaches=reaches
+            )
+            if extended is not None and (
+                joined := _join_busway(revised, bus._replace(layout=extended), pairs)
+            ):
+                yield joined
 
 
 def _fit_network(
@@ -830,19 +907,23 @@ def plan_road_bridge_networks(
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
     fixed = occupied
     road_properties = {id(line): tags for line, tags in roads}
-    regular = (
-        (False, item)
-        for item in _network_inputs(roads, outlines, approaches, buildings)
-    )
+    regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
     contextual = (
-        (
-            (True, item)
-            for item in _context_network_inputs(source, roads, extent, approaches)
-        )
+        tuple(_context_network_inputs(source, roads, extent, approaches))
         if extent is not None
         else ()
     )
-    for from_context, candidate in chain(regular, contextual):
+    busway_contacts = getattr(source, "busway_bridge_approaches", {})
+    shared = _shared_busway_inputs(
+        regular, contextual, roads, approaches, busway_contacts, buildings
+    )
+    candidates = chain(
+        ((False, item) for item in regular if item.outline is not None),
+        ((True, item) for item in shared),
+        ((False, item) for item in regular if item.outline is None),
+        ((True, item) for item in contextual),
+    )
+    for from_context, candidate in candidates:
         layer, owned, outline, layout, elevated, bays, inferred, paths = candidate
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
@@ -854,9 +935,9 @@ def plan_road_bridge_networks(
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
         busway = bool(paths and paths[0][1]["class"] == "busway")
-        contacts = (
-            getattr(source, "busway_bridge_approaches", {}) if busway else approaches
-        )
+        contacts = busway_contacts if busway else approaches
+        if busway and bays:
+            contacts = {**approaches, **contacts}
         landings = tuple(
             ground_merge_landings(layer, anchors, mouths, extensions, contacts)
         )
@@ -918,9 +999,10 @@ def plan_road_bridge_networks(
             network_lane_paint(
                 [
                     (axis, tags, carriageway_width(tags))
-                    for axis, (_, tags) in zip(axes, paths, strict=True)
+                    for axis, (_, tags) in zip(axes[-len(paths) :], paths, strict=True)
                 ],
                 footprint,
+                edge_lines=busway and bool(bays),
             )
             if paths
             else None

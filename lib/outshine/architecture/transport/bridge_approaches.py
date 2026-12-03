@@ -69,28 +69,32 @@ class BridgeFeeder:
     lane_sections: tuple[MappedLaneSection, ...] = ()
 
 
-def _tie_in(approach, width):
+def _tie_in(approach, width, reach_m):
     points = np.asarray(approach.coords)
     stations = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
     start = np.maximum(4.0, stations[:-1] + 0.75 * width)
     stop = np.minimum(stations[-1] - 4, stations[1:])
-    stop = np.minimum(stop, DESIGN_TIE_IN_M + width)
+    stop = np.minimum(stop, reach_m + width)
     valid = stop > start + 1e-3
     if not valid.any():
         return None
-    choice = np.clip(DESIGN_TIE_IN_M, start[valid], stop[valid] - 1e-3)
-    return substring(
-        approach, 0, float(choice[np.argmin(abs(choice - DESIGN_TIE_IN_M))])
-    )
+    choice = np.clip(reach_m, start[valid], stop[valid] - 1e-3)
+    return substring(approach, 0, float(choice[np.argmin(abs(choice - reach_m))]))
 
 
-def extend_carriageway(line, width, approaches):
+def extend_carriageway(line, width, approaches, *, tie_reaches=None):
     anchors, mouths, extensions = [], [], []
     coords = np.asarray(line.coords)
     for end, approach in enumerate(approaches):
         if approach is None:
             continue
-        tied = _tie_in(shapely.LineString(approach.points), width)
+        path = shapely.LineString(approach.points)
+        if tie_reaches:
+            key = tuple(np.round(approach.points[0], 6))
+            reach = tie_reaches.get(key, DESIGN_TIE_IN_M)
+        else:
+            reach = DESIGN_TIE_IN_M
+        tied = _tie_in(path, width, reach)
         if tied is None:
             return None
         route = np.asarray(tied.coords)
@@ -185,10 +189,12 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
                 and required.issubset(modes)
                 and (next_point is None or peer.point == next_point)
             ]
-            if len(choices) != 1 or choices[0].cut is not None:
+            if len(choices) != 1:
                 break
             ground = choices[0]
             points.append(ground)
+            if ground.cut is not None:
+                break
             explored.add(ground)
             next_point = None
         if len(points) >= 2:

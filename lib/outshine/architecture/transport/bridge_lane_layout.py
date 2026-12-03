@@ -19,7 +19,7 @@ from outshine.terrain.ground_surface import (
 
 from .balanced_cantilever import deck_band
 from .bridge_approach import APPROACH_REACH
-from .route_class import route_class
+from .route_class import route_class, route_directions
 
 MINIMUM_LANE_WIDTH_M = 2.75
 EDGE_PAINT_INSET_M = 0.20
@@ -49,13 +49,16 @@ def _lane_travel(tags):
 
 def _lane_count(rows, kind, width):
     if not rows or any(
-        not _lane_travel(tags) or not _marked_pavement(tags) for tags in rows
+        not _marked_pavement(tags) or (kind != "busway" and not _lane_travel(tags))
+        for tags in rows
     ):
         return 0
     counts = {count for tags in rows if (count := mapped_lane_count(tags))}
     count = 1
     if len(counts) == 1:
         (count,) = counts
+    elif not counts and kind == "busway":
+        count = len(route_directions(rows[0]))
     elif not counts:
         nominal = MARKED_GROUND_LANE_WIDTH_M.get(kind)
         if nominal is None:

@@ -65,6 +65,7 @@ from outshine.terrain.ground_surface import (
 )
 
 SLAB_DEPTH = 1.0
+DEFAULT_ROAD_CLEARANCE_M = 4.8
 PIER_DECK_CONTACT_M = 0.03
 PIER_TERRAIN_EMBED_M = 0.20
 LOWER_CLEARANCE = {"path": 2.7, "track": 2.7, "rail": 5.4, "transit": 5.4}
@@ -189,7 +190,7 @@ def clearance_surfaces(footprint, along, ends, lower, road_classes):
         )
         if kind in road_classes and near_mouth:
             continue
-        yield overlap, points, LOWER_CLEARANCE.get(kind, 4.8)
+        yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
 
 
 def fit_viaduct(
