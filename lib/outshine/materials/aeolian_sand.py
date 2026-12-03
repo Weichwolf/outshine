@@ -14,6 +14,7 @@ SAND_TRAIL_SHOULDER_M = 0.70
 WADI_VALLEY_SAND = "wadi valley sand"
 WADI_REGOLITH = "wadi sandstone regolith"
 COASTAL_IRONSAND = "coastal ironsand"
+RESTINGA_SAND = "restinga dune sand"
 SAND_PARENT_MATERIALS = ("ground", "regional soil", "sand", "bare rock", "scree")
 
 
@@ -45,6 +46,7 @@ class SandProfile:
     transition_variation_m: float = 0.0
     wet_span_m: tuple[float, float] | None = None
     tread_reflectance_scale: float = 0.93
+    margin_surfaces: tuple[str, ...] = ("grass", "meadow", "scrub")
 
     @property
     def parent_surfaces(self):
@@ -69,7 +71,7 @@ class SandProfile:
         if not self.vegetation_margin_m:
             return {}
         return {
-            name: f"{name} with {self.sand}" for name in ("grass", "meadow", "scrub")
+            name: f"{name} with {self.sand}" for name in self.margin_surfaces
         }
 
     @property
@@ -90,10 +92,16 @@ SAND_PROFILES = {
         "namib dune sand", "namib sand tread", (0.52, 0.220, 0.093)
     ),
     "restinga-dune": SandProfile(
-        "restinga dune sand",
+        RESTINGA_SAND,
         "restinga sand tread",
         (0.67, 0.602, 0.485),
         (0.35, 0.285, 0.216),
+        transition_m=4.5,
+        vegetation_margin_m=5.0,
+        margin_surfaces=("ground", "regional soil", "grass", "meadow", "scrub"),
+        detail=BEACH_DETAIL,
+        tread_detail=BEACH_TREAD_DETAIL,
+        transition_variation_m=1.2,
     ),
     "jalapao-dune": SandProfile(
         "Jalapão dune sand",

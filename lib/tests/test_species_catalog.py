@@ -173,13 +173,17 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 110)
-        self.assertEqual(len(catalog.aliases), 129)
+        self.assertEqual(len(catalog.records), 111)
+        self.assertEqual(len(catalog.aliases), 130)
         fern = catalog.aliases["Asplenium africanum"]
         self.assertEqual(fern, "outshine:taxon:wcvp:3145672")
         self.assertEqual(catalog.aliases["Asplenium guineense"], fern)
         self.assertIn(fern, catalog.candidate_ids(("GHA",)))
         self.assertNotIn(fern, catalog.candidate_ids(("FLO",)))
+        bromeliad = catalog.aliases["Neoregelia cruenta"]
+        self.assertEqual(bromeliad, "outshine:taxon:wcvp:255337")
+        self.assertIn(bromeliad, catalog.candidate_ids(("BZL",)))
+        self.assertNotIn(bromeliad, catalog.candidate_ids(("FLO",)))
         hyacinth = catalog.aliases["Pontederia crassipes"]
         self.assertEqual(hyacinth, catalog.aliases["Eichhornia crassipes"])
         self.assertNotIn(hyacinth, catalog.candidate_ids(("KEN",)))
@@ -303,6 +307,7 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
+                "Neoregelia cruenta": "neoregelia-cruenta-1",
                 "Scaevola taccada": "scaevola-taccada-1",
                 "Spinifex sericeus": "spinifex-sericeus-1",
             },

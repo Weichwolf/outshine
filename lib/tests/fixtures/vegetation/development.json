@@ -7084,7 +7084,8 @@
       ],
       "habitat_references": [
         "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-da-restinga-de-jurubatiba/arquivos/plano_de_manejo_parna_restinga_de_jurubatiba_encarte_3_analise_uc_revisao_2020.pdf#page=67",
-        "https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-da-restinga-de-jurubatiba/biodiversidade"
+        "https://www.gov.br/icmbio/pt-br/assuntos/unidade-de-conservacao/unidades-de-biomas/marinho/lista-de-ucs/parna-da-restinga-de-jurubatiba/biodiversidade",
+        "https://www.scielo.br/j/abb/a/LYfhqhX99mbvb7PBcWB85wz/"
       ],
       "checks": [
         "Compare the width and continuity of exposed, damp and vegetated bands beside the lagoon.",
@@ -7092,7 +7093,8 @@
       ],
       "evidence_gaps": [
         "The lagoon geotag lies 831 m from mapped water. Use a diagnostic station on the nearest fitted lagoon bank and the original close photo geotag for the separate restinga control. Both headings, pitches and eye heights are inferred.",
-        "The visible photostation constrains only the water surface and exposed shore. Lagoon level, bed and optical measurements are unavailable."
+        "The visible lagoon photostation constrains the water surface and exposed shore. Lagoon level, bed and optical measurements are unavailable.",
+        "The close photograph supports pale sand and leathery red-tipped rosettes. The local sand window and individual roots are inferred. The nearby quadrats support Neoregelia cruenta in open restinga and do not identify every plant in the photograph."
       ]
     },
     {

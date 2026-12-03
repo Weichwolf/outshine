@@ -33,9 +33,34 @@
           ]
         ]
       }
+    },
+    {
+      "profile": "restinga-dune",
+      "source": "jurubatiba-restinga-ground-2014",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-41.685720, -22.297015],
+          [-41.685625, -22.296768],
+          [-41.685287, -22.296770],
+          [-41.685089, -22.296963],
+          [-41.685141, -22.297254],
+          [-41.685457, -22.297374],
+          [-41.685690, -22.297247],
+          [-41.685720, -22.297015]
+        ]]
+      }
     }
   ],
   "sources": {
+    "jurubatiba-restinga-ground-2014": {
+      "author": "Halley Pacheco de Oliveira",
+      "license": "CC BY-SA 3.0",
+      "capture_interval_utc": ["2014-02-13T12:51:08Z", "2014-02-13T12:51:08Z"],
+      "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_da_Restinga_de_Jurubatiba_18.jpg",
+      "sha256": "5d12dd2fab89ef20fa2b421c7ab26ad83975a004633eb8e9285032db7a32d072",
+      "interpretation": "Pale exposed sand among leathery rosettes at the geotag. This is an inferred local support window for the observation. Its edges and surrounding cover are unresolved."
+    },
     "waitaki-koekohe-2021": {
       "author": "Environment Canterbury and LINZ Data Service",
       "license": "CC BY 4.0",
