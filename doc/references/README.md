@@ -868,6 +868,14 @@ Code, surface assets and training datasets follow separate decisions.
   [LINZ 1 m DEM](https://data.linz.govt.nz/layer/121859-new-zealand-lidar-1m-dem/) ·
   [Bernard Spragg photo](https://commons.wikimedia.org/wiki/File:Pancake_Rocks_New_Zealand._%2810096566285%29.jpg)
 
+- **Bastei sandstone relief**. The GeoSN 1 m DGM1 reconstructs tower and
+  gully heights on the ETRS89/UTM33 grid in DHHN2016. Use both adjacent
+  windows for the natural support. The dated photograph guides crown
+  cover and the visible profile of ledges. The terrain model leaves
+  overhangs and the masonry deck to other observations.
+  [GeoSN DGM1, Datenlizenz Deutschland – Namensnennung 2.0](https://www.geodaten.sachsen.de/downloadbereich-digitale-hoehenmodelle-4851.html) ·
+  [J.-H. Janßen photograph](https://commons.wikimedia.org/wiki/File:Nationalpark_Saechsische_Schweiz_Bastei_31.jpg)
+
 - **Koekohe coastal scrub**. The matching 2021 surface model supplies the
   canopy height above bare earth. The Waitaki orthophoto helps delineate the
   coastal belt and check exposed slumps and canopy patches. The district

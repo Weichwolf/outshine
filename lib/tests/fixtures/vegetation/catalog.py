@@ -64,6 +64,11 @@ def site_views(site, vienna):
             path.with_name(config["source_pins"]).read_text()
         )
         config["source_cache"] = str(SOURCE_CACHE)
+        if terrain := config.get("terrain_detail_raster"):
+            elevation = terrain["elevation"]
+            for window in elevation.get("windows", (elevation,)):
+                if snapshot := window.get("window_snapshot"):
+                    window["window_snapshot"] = str(path.parent / snapshot)
     if site.get("partition") == "development":
         open_water = [
             read_open_water_observation(record, reference)

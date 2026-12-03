@@ -729,7 +729,9 @@ and apply the same 2 m fade at protected contacts. Subdivide shared edges
 when the midpoint or face interpolation error exceeds 0.04 m. Use the same
 result for three-dimensional support and the two renderers. Regional relief
 recipes add their landform detail on this surface. Keep the reconstruction
-fixed for the source origin of a walk.
+fixed for the source origin of a walk. Join adjacent native raster windows
+on their common sample grid before interpolation. Feather the coverage at
+the outer boundary and at gaps in the survey.
 
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional

@@ -24,6 +24,14 @@ fine limestone bedding remain unresolved.
 [LINZ 1 m DEM, CC BY 4.0](https://data.linz.govt.nz/layer/121859-new-zealand-lidar-1m-dem/) ·
 [DOC route description](https://www.doc.govt.nz/parks-and-recreation/places-to-go/west-coast/places/paparoa-national-park/things-to-do/tracks/pancake-rocks-and-blowholes-walk/)
 
+The Bastei high-resolution terrain joins GeoSN DGM1 tiles 4345646 and
+4345644 on their native 1 m grid. The two compressed windows retain
+the decoded float32 samples, source addresses and checksums for replay.
+GeoSN gives 9 February 2025 as the currency date for both tiles. Use the
+bare-earth relief for the sandstone and the dated view to assess ledge
+cover. The masonry deck, small ledges and overhangs need separate evidence.
+[GeoSN DGM1, Datenlizenz Deutschland – Namensnennung 2.0](https://www.geodaten.sachsen.de/downloadbereich-digitale-hoehenmodelle-4851.html)
+
 Postberg, the Frenchman River valley, Gjende, Bekol, Parnka Point and El
 Cuzco add six development sites. The ground cameras compare spring flower
 cover, autumn prairie, sparse late-summer alpine cover, seasonal savanna,
