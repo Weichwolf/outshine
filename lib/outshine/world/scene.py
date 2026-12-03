@@ -3083,6 +3083,11 @@ class SceneView:
                 self.source, self.local, self.root_trails, self.trail_roots,
                 self.eye, self.canopy_seed, exclusion=self.plant_exclusion,
             )
+        if self.open_cover is not None and self.sand is not None and self.sand.sand == RESTINGA_SAND:
+            yield from restinga.litter_batches(
+                self.open_cover, self.local, self.sand_area, self.eye[:2],
+                self.canopy_seed, self.restinga_plants,
+            )
         if "forest floor" in self.local:
             if self.open_cover is not None:
                 yield from broadleaf_litter(
@@ -3539,6 +3544,14 @@ class SceneView:
             include_saplings=False, exclude=exclude,
         )
 
+    @cached_property
+    def restinga_plants(self):
+        if self.open_cover is None or self.sand is None or self.sand.sand != RESTINGA_SAND:
+            return ()
+        return tuple(restinga.plant_batches(
+            self.open_cover, self.local, self.sand_area, self.eye[:2], self.canopy_seed
+        ))
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
         if self.deadwood:
@@ -3632,10 +3645,7 @@ class SceneView:
                 yield from wadi_shrubs(
                     self.open_cover, self.local, self.sand_area, self.eye[:2], seed
                 )
-            if self.sand is not None and self.sand.sand == RESTINGA_SAND:
-                yield from restinga.bromeliad_batches(
-                    self.open_cover, self.local, self.sand_area, self.eye[:2], seed
-                )
+            yield from self.restinga_plants
         yield from summit_shrubs(self.summit_sites)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:
