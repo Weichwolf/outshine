@@ -1,22 +1,38 @@
 """Size cohorts for moist Guinean forests, calibrated against Kakum plots."""
 
 from dataclasses import replace
+from functools import cache
 
 import numpy as np
+import shapely
+from scipy.spatial import cKDTree
 
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.borneo_trees import borneo_plan
+from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.woodland_shrubs import shrub_mesh, shrub_plan
+from outshine.vegetation.woodland_sites import spaced_sites, woodland_footholds
 
 GUINEAN_FORESTS = (11, 30)
 GUINEAN_TREE = "guinean broadleaf"
 BARK = f"{GUINEAN_TREE} bark"
 HEIGHTS_M = (7.7, 13.4, 20.2, 25.8, 34.4)
 CROWN_WIDTHS_M = (5.0, 7.3, 12.8, 15.4, 18.0)
+SAPLING_REACH_M = 45.0
+SAPLING_DENSITY_M2 = 1.50
+SAPLING_SPACING_M = 0.68
+SAPLING_LEAF_GROUPS = (0, 8, 32)
 
 
 def forest_evidence(cover, xy):
     lon, lat = cover.coordinates(xy)
     observed, region = cover.atlas.land_cells(lat, lon)
     return np.isin(region, GUINEAN_FORESTS) & (observed == 10)
+
+
+def saplings_available(cover, centre):
+    lon, lat = cover.coordinates(np.array([centre - SAPLING_REACH_M, centre + SAPLING_REACH_M]))
+    return cover.atlas.contains_ecoregions((lon[0], lat[0], lon[1], lat[1]), GUINEAN_FORESTS)
 
 
 def guinean_forms(family, canopy):
@@ -57,3 +73,69 @@ def guinean_plan(form):
     return replace(
         base, seed=74071 + 43 * form, levels=(stem, limbs, twigs, sprays), blades=leaves
     )
+
+
+@cache
+def sapling_prototypes(form):
+    plan = shrub_plan(True, form)
+    stem, limbs, shoots = plan.levels
+    stem = replace(stem, length=(1.45, 2.10, 2.94)[form], base_radius=(0.022, 0.028, 0.035)[form])
+    limbs = replace(
+        limbs, length=(0.52, 0.70, 0.92)[form], first=(0.29, 0.37, 0.43)[form],
+        angle=(1.04, 0.93, 1.12)[form], angle_variation=0.28,
+    )
+    plan = replace(plan, seed=74183 + 31 * form, levels=(stem, limbs, shoots))
+    return tuple(
+        shrub_mesh(
+            plan, "shrub wood", "sapling leaves", leaf_group=group,
+            wood_orders=2 if group else None,
+        )
+        for group in SAPLING_LEAF_GROUPS
+    )
+
+
+def sapling_batches(mesh, source, domain, eye, seed, evidence, *, mature):
+    """Place shaded sapling patches on exposed forest floor between adult stems."""
+    if domain is None or domain.is_empty:
+        return
+    candidates = list(tile_sites(
+        source, eye[:2], SAPLING_REACH_M + SAPLING_SPACING_M, seed ^ 0x68D2,
+        density=SAPLING_DENSITY_M2, cell_size=4, footprint=domain,
+    ))
+    if not candidates:
+        return
+    xy, marks = (np.concatenate(columns) for columns in zip(*candidates, strict=True))
+    suitable = evidence(xy) & woodland_footholds(source, xy, seed)
+    if len(mature):
+        distance, _ = cKDTree(mature).query(xy, distance_upper_bound=1.15)
+        suitable &= distance >= 1.15
+    patch = patch_density(source, xy, seed ^ 0x261B, scale=1.35)
+    selected = suitable & (marks[:, 2] < 0.33 + 0.65 * patch)
+    xy, marks = xy[selected], marks[selected]
+    if not len(xy):
+        return
+    spaced = spaced_sites(xy, marks[:, 0], SAPLING_SPACING_M)
+    xy, marks = xy[spaced], marks[spaced]
+    ground = indexed_surface_elevations(mesh)(xy)
+    rooted = np.isfinite(ground)
+    xy, marks, ground = xy[rooted], marks[rooted], ground[rooted]
+    if not len(xy):
+        return
+    anchors = np.column_stack((xy, ground - 0.025))
+    distance = np.linalg.norm(anchors - eye, axis=1)
+    fade = np.clip((SAPLING_REACH_M - distance) / 10.0, 0, 1)
+    visible = patch_density(source, xy, seed ^ 0x4541, scale=0.13) < fade
+    clearance = shapely.distance(domain.boundary, shapely.points(xy))
+    forms = np.searchsorted((0.46, 0.83), marks[:, 0])
+    scale = 0.79 + 0.45 * marks[:, 1]
+    angle = 2 * np.pi * np.mod(17 * marks[:, 0], 1)
+    lods = np.searchsorted((11.0, 24.0), distance)
+    for form in np.unique(forms[visible]):
+        variants = sapling_prototypes(int(form))
+        radius = max(reach for _, reach in variants)
+        near = visible & (forms == form) & (clearance > radius * scale)
+        for lod, (parts, _) in enumerate(variants):
+            keep = near & (lods == lod)
+            if keep.any():
+                poses = np.column_stack((anchors[keep], angle[keep], scale[keep]))
+                yield "guinean sapling", len(variants) * int(form) + lod, parts, poses

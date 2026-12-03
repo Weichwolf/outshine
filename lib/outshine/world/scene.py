@@ -3690,6 +3690,18 @@ class SceneView:
             shrub_domain = self.woodland_floor
             if (scrub := self.coastal_scrub) is not None:
                 shrub_domain = shrub_domain.difference(scrub.footprint)
+            projection = self.regional_terrain_projection
+            detail_eye = self.eye if projection is None else projection.eye
+            sapling_evidence = None
+            if self.guinean_forest is not None and guinean_forest.saplings_available(
+                self.open_cover, detail_eye[:2],
+            ):
+                sapling_evidence = self.guinean_forest
+                yield from guinean_forest.sapling_batches(
+                    self.local["forest floor"], self.source, shrub_domain, detail_eye,
+                    seed, sapling_evidence,
+                    mature=self.stands.woodland[0],
+                )
             yield from woodland_shrubs(
                 self.local["forest floor"],
                 self.source,
@@ -3697,4 +3709,5 @@ class SceneView:
                 self.eye,
                 seed,
                 exclude=exclude,
+                sapling_exclude=sapling_evidence,
             )

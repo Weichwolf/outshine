@@ -121,13 +121,17 @@ def shrub_mesh(
     return products, reach
 
 
-def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None):
+def woodland_shrubs(mesh, source, domain, eye, seed, *, exclude=None, sapling_exclude=None):
     yield from shrub_batches(
-        partial(surface_elevations, mesh), source, domain, eye, seed, exclude=exclude,
+        partial(surface_elevations, mesh), source, domain, eye, seed,
+        exclude=exclude, sapling_exclude=sapling_exclude,
     )
 
 
-def shrub_batches(heights_at, source, domain, eye, seed, *, include_saplings=True, exclude=None):
+def shrub_batches(
+    heights_at, source, domain, eye, seed, *, include_saplings=True, exclude=None,
+    sapling_exclude=None,
+):
     if domain is None or domain.is_empty:
         return
     centre = eye[:2]
@@ -157,6 +161,8 @@ def shrub_batches(heights_at, source, domain, eye, seed, *, include_saplings=Tru
     saplings = (marks[:, 0] >= 0.71) & include_saplings
     keep = np.ones(len(xy), dtype=bool)
     keep[saplings] = woodland_footholds(source, xy[saplings], seed)
+    if sapling_exclude is not None and saplings.any():
+        keep[saplings] &= ~sapling_exclude(xy[saplings])
     xy, marks, saplings = xy[keep], marks[keep], saplings[keep]
     elevations = heights_at(xy)
     anchors = np.column_stack((xy, elevations - 0.025))

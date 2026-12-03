@@ -616,6 +616,14 @@ support the regional recipes. Modulate the continuous moss and litter response
 with the same shelter field and fade the moss at the fitted trail edge.
 [Oulanka boreal field plots](../vegetation/ecography/2021-vaisanen-oulanka-boreal-floor.pdf)
 
+In moist Guinean forest, add a patchy layer of young broadleaf stems between
+the low ground layer and the mature canopy. Use mapped forest cover and the
+ecoregion to limit the profile. The Kakum plots constrain candidate abundance
+and size classes. Terrain support, adult stem clearance and reservations
+determine which candidates can root. Keep the entire juvenile crown clear
+of the route and reuse the same stem positions as leaf detail changes.
+[Kakum stand inventory](https://ir.ucc.edu.gh/xmlui/bitstream/handle/123456789/5237/composition%20and%20stand%20structure%20of%20a%20tropical%20moist.pdf?sequence=1)
+
 Where wetland inventories distinguish open fens and wooded swamps, preserve
 both classes. Combine them with the native range of black spruce and leatherleaf.
 Keep fens sparse in trees, use more and taller spruce in suitable swamp
