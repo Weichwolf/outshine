@@ -21,7 +21,7 @@ from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
 
 if TYPE_CHECKING:
-    from outshine.water.bed_soundings import BedSoundings
+    from outshine.water.bed_soundings import BedSoundings, PointBedSoundings
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,7 +48,7 @@ class WaterBody:
     control: RiverControl | None = None
     water_class: str = ""
     source_id: str = ""
-    bed_soundings: "BedSoundings | None" = None
+    bed_soundings: "BedSoundings | PointBedSoundings | None" = None
     bed_profile: StillWaterBed | None = None
 
     def level_at(self, lonlat):

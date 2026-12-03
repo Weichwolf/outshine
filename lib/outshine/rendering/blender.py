@@ -175,6 +175,7 @@ from outshine.water.shore_substrate import (
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.swash import FOAM_SURFACE
 from outshine.water.waves import filter_water_sky
+from outshine.world.view import CAMERA_CLIP_FAR_M
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
 CYCLES_REFERENCE_SAMPLES = 128
@@ -1435,8 +1436,8 @@ def render(world, place, config, args):
             "target": eye + look,
             "projection": "perspective",
             "vertical_fov_deg": world.fov,
-            "clip_near_m": 0.05,
-            "clip_far_m": 240000,
+            "clip_near_m": world.clip_near_m,
+            "clip_far_m": CAMERA_CLIP_FAR_M,
         }
     )
     scene.render.resolution_x, scene.render.resolution_y = 1280, 720
