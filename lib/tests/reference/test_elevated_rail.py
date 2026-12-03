@@ -2,11 +2,13 @@ import unittest
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.architecture.buildings.platform_canopies import platform_canopies
 from outshine.architecture.buildings.rail_station import StationHall
+from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -30,6 +32,7 @@ from outshine.architecture.transport.rail_fork_handoffs import (
     fit_rail_fork_handoff,
 )
 from outshine.architecture.transport.rail_hardware import (
+    RAIL_TOP_ABOVE_BED,
     RailRecipe,
     build_rail_hardware,
 )
@@ -44,6 +47,7 @@ from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import _shared_turnout_seed
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
+from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -57,6 +61,58 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_surface_rail_uses_fitted_bank_and_respects_its_pavement(self):
+        def raised_bank(*args, **kwargs):
+            site = fit_water_crossing_site(*args, **kwargs)
+            bank = args[1].intersection(shapely.box(-40, -5, 40, 20))
+            rim = np.asarray(bank.exterior.coords)[:4]
+            mesh = Mesh(np.c_[rim, np.full(4, 1.0)], [[0, 1, 2], [0, 2, 3]])
+            return replace(
+                site, junctions=(BridgeJunction(bank, mesh),), junction_area=bank
+            )
+
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-30, y), (30, y)]),
+                    {"class": "rail"},
+                )
+                for y in (-10, 0, 10)
+            ]
+            + [
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 10), (30, 10)]),
+                    {"class": "primary"},
+                )
+            ],
+        )
+        with patch(
+            "outshine.world.ground_contacts.fit_water_crossing_site", raised_bank
+        ):
+            world = assemble(source, 40)
+        rail = indexed_surface_elevations(world["rail head"])
+        stations = np.linspace(-29, 29, 59)
+        offset = RAIL_HEAD_SPACING_M / 2
+        for head in (-offset, offset):
+            np.testing.assert_allclose(
+                rail(np.c_[stations, np.full_like(stations, head)]),
+                1 + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                atol=1e-6,
+            )
+            np.testing.assert_allclose(
+                rail(np.c_[stations, np.full_like(stations, -10 + head)]),
+                BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                atol=1e-6,
+            )
+            self.assertFalse(
+                np.isfinite(
+                    rail(np.c_[stations, np.full_like(stations, 10 + head)])
+                ).any()
+            )
+
     def test_compound_seed_claims_each_intersecting_source_course(self):
         courses = tuple(
             shapely.LineString(coords)

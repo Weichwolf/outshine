@@ -535,8 +535,18 @@ adjacent track keep separate hardware and share a boundary where an
 overlapping ballast shoulder was trimmed. Both heads are present at all
 2,430 samples over the 242.84 m adjacent track. The lowest measured roof
 clearance over its rail heads is 5.40 m. The small cross-track building
-and the Melbourne Southern Cross junction remain unresolved under
-[#2219](https://github.com/Weichwolf/outshine/issues/2219).
+remains unresolved under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+
+On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
+the 250 m crop fits surface rails to the solved bank elevation. Existing
+pavement and bridge accesses retain their footprints. Eleven additional
+formations cover 463.78 m of mapped courses on the bank. Both heads are
+present at all 4,650 bank stations sampled at approximately 0.10 m, with a
+peak mean head grade of 3.00%. All 3,489 probes on the previous formations
+retain both heads. The elevated compound remains open under #2219.
+The bridge ballast sits at 6.96 m above the scene datum, while the
+blocking bank patch peaks at 2.50 m. The turnout requires a separate
+support and more than one mapped deck contact.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
