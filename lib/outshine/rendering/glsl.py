@@ -1096,6 +1096,7 @@ def draw_surfaces(
             detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_TEXTURE_UNIT)
         prog["woodlandReliefLayers"].value = woodland_relief
         prog["hasDetail"].value = detail is not None
+        prog["smoothBedRelief"].value = (detail == BED_MATERIAL, overlay == BED_MATERIAL)
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
         prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (

@@ -38,6 +38,51 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_magnified_sediment_height_has_continuous_slopes_at_a_repeated_texel(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+        with context as ctx:
+            fragment = glsl.shader(glsl.HERE / "reference.frag").rsplit("void main()", 1)[0]
+            fragment += """
+              uniform float uvStep;
+              void main() {
+                vec2 uv = vec2(.125 + (gl_FragCoord.x - 8.) * uvStep, .5);
+                float height = smoothDetailHeight(detailMap, uv, texture(detailMap, uv).b);
+                colour = vec4(height);
+              }
+            """
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            strip = ctx.vertex_array(program, [])
+            target = ctx.simple_framebuffer((16, 1), components=1, dtype="f4")
+            texels = np.zeros((4, 4, 4), "f4")
+            texels[:, 0, 2] = 1
+            detail = ctx.texture((4, 4), 4, texels.tobytes(), dtype="f4")
+            try:
+                detail.build_mipmaps()
+                detail.use(0)
+                program["detailMap"].value = 0
+                target.use()
+                program["uvStep"].value = 1 / 128
+                strip.render(vertices=3)
+                height = np.frombuffer(target.read(components=1, dtype="f4"), "f4")
+                np.testing.assert_allclose(height, height[::-1], atol=1e-6)
+                self.assertAlmostEqual(float(height[7]), 2 / 3, delta=0.0003)
+                self.assertLess(abs(float(height[6] - 2 * height[7] + height[8])), 0.003)
+                program["uvStep"].value = 1
+                strip.render(vertices=3)
+                np.testing.assert_allclose(
+                    np.frombuffer(target.read(components=1, dtype="f4"), "f4"), 0.25,
+                )
+            finally:
+                detail.release()
+                target.release()
+                strip.release()
+                program.release()
+
     def test_coloured_water_profile_is_local_to_the_mapped_body(self):
         body = WaterBody(box(0, 0, 2, 3), 0, water_class="lake", source_id="42")
         recipe = {
