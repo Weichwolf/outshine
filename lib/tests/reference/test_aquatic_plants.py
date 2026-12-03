@@ -23,6 +23,7 @@ from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.pontederia import azurea, crassipes
+from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WaterlineStand,
@@ -453,6 +454,25 @@ class WaterlinePlantsTest(TestCase):
         self.assertTrue(
             np.all(lower[:, 2] < self.body.heights(self.source, lower[:, :2]))
         )
+
+    def test_junco_culms_keep_full_bed_to_air_contact_across_the_split(self):
+        above, below = self.plants(californicus.TAXON_ID, np.array([1.0, 0.0]))
+        dry = np.asarray(above[californicus.CULM][0]).reshape(-1, 7, 6, 3)
+        wet = np.asarray(below[californicus.CULM][0]).reshape(-1, 5, 6, 3)
+        self.assertGreater(len(wet), 20)
+        self.assertTrue(above[californicus.PANICLE][1])
+        self.assertNotIn(californicus.PANICLE, below)
+        roots = wet[:, 0].mean(axis=1)
+        np.testing.assert_allclose(
+            roots[:, 2], indexed_surface_elevations(self.bed)(roots[:, :2]), atol=1e-10
+        )
+        np.testing.assert_array_equal(dry[:, 0], wet[:, -1])
+        collars = dry[:, 0].mean(axis=1)
+        np.testing.assert_allclose(
+            collars[:, 2], self.body.heights(self.source, collars[:, :2]), atol=1e-5
+        )
+        height = dry[:, -1, :, 2].mean(axis=1) - roots[:, 2]
+        self.assertTrue(np.all((height >= 1.1) & (height < 2.0)))
 
     def test_shallow_refraction_keeps_stems_and_uses_the_surface_leaf_silhouette(self):
         triangle = np.array(

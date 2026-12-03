@@ -173,8 +173,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 108)
-        self.assertEqual(len(catalog.aliases), 123)
+        self.assertEqual(len(catalog.records), 109)
+        self.assertEqual(len(catalog.aliases), 125)
         hyacinth = catalog.aliases["Pontederia crassipes"]
         self.assertEqual(hyacinth, catalog.aliases["Eichhornia crassipes"])
         self.assertNotIn(hyacinth, catalog.candidate_ids(("KEN",)))
@@ -182,6 +182,9 @@ class SpeciesCatalogTests(unittest.TestCase):
         camalote = catalog.aliases["Pontederia azurea"]
         self.assertEqual(camalote, catalog.aliases["Eichhornia azurea"])
         self.assertIn(camalote, catalog.candidate_ids(("AGE",)))
+        junco = catalog.aliases["Schoenoplectus californicus"]
+        self.assertEqual(junco, catalog.aliases["Scirpus californicus"])
+        self.assertIn(junco, catalog.candidate_ids(("AGE",)))
         japanese_conifers = {
             catalog.aliases["Chamaecyparis obtusa"], catalog.aliases["Tsuga sieboldii"],
         }

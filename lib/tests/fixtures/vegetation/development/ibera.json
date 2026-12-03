@@ -37,6 +37,26 @@
             [-57.17824371, -28.54100523],
             [-57.17842763, -28.54098718]
           ]
+        },
+        {
+          "form": "outshine:taxon:wcvp:262943",
+          "depth_m": [0.30, 1.50],
+          "shoots_per_m2": 17,
+          "reference": "Neiff and Casco, section 2.1.5 and figure 11, describe Schoenoplectus californicus at 0.3–1.5 m on sandy or sandy-silty beds at Iberá and other large lagoons. The local envelope, density and bed composition remain inferred.",
+          "lon_lat": [
+            [-57.17801482, -28.54092583],
+            [-57.17791673, -28.54089786],
+            [-57.17766128, -28.54100523],
+            [-57.17751823, -28.54114058],
+            [-57.17754888, -28.54120193],
+            [-57.17766128, -28.54116765],
+            [-57.17777368, -28.54108464],
+            [-57.17783499, -28.54106749],
+            [-57.17791673, -28.54102689],
+            [-57.17796782, -28.54098358],
+            [-57.17800767, -28.54097004],
+            [-57.17801482, -28.54094839]
+          ]
         }
       ]
     }
@@ -81,6 +101,22 @@
       "heading_deg": 112,
       "pitch_deg": -10,
       "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "Ibera-JuncoAbove",
+      "latitude": -28.54099350,
+      "longitude": -57.17798826,
+      "heading_deg": 62,
+      "pitch_deg": -6,
+      "water_eye_offset_m": 0.80
+    },
+    {
+      "id": "Ibera-JuncoBelow",
+      "latitude": -28.54099350,
+      "longitude": -57.17798826,
+      "heading_deg": 62,
+      "pitch_deg": -3,
+      "water_eye_offset_m": -0.34
     }
   ]
 }

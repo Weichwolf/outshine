@@ -10,6 +10,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.pontederia import azurea
+from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.water.shore_grade import smoothstep
 
 LEAF_HEIGHT_M = 0.003
@@ -251,4 +252,5 @@ WATERLINE_SHOOTS = {
     "water lily": lily,
     "lake bulrush": bulrush,
     azurea.TAXON_ID: azurea.shoot,
+    californicus.TAXON_ID: californicus.shoot,
 }

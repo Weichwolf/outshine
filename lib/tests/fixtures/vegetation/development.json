@@ -2496,7 +2496,9 @@
         "Ibera-Stand",
         "Ibera-Camalote",
         "Ibera-CamaloteBelow",
-        "Ibera-CamaloteStep"
+        "Ibera-CamaloteStep",
+        "Ibera-JuncoAbove",
+        "Ibera-JuncoBelow"
       ],
       "reference_photos": [
         {
@@ -2521,15 +2523,17 @@
         "https://www.argentina.gob.ar/parquesnacionales/nea/parque-nacional-ibera/ficha-del-area-protegida",
         "https://doi.org/10.1007/s10661-006-1078-5",
         "https://doi.org/10.1590/0001-3765202220210965",
-        "https://doi.org/10.1590/0102-33062020abb0278"
+        "https://doi.org/10.1590/0102-33062020abb0278",
+        "https://repositorio.unne.edu.ar/bitstream/handle/123456789/28242/RIUNNE_FACENA_CL_Neiff-Casco.pdf?isAllowed=y&sequence=1#page=10"
       ],
       "checks": [
         "Keep open fresh water distinct from vegetation mats, emergent vegetation and wet ground",
         "Check the road margin and retain gaps in woody cover beside the wetland",
-        "Compare the rooted camalote stand, waterline contacts and open gaps over an above/below pair and an approximately 2.83 m advance"
+        "Compare the rooted camalote stand, waterline contacts and open gaps over an above/below pair and an approximately 2.83 m advance",
+        "Check the emergent Schoenoplectus belt from the near above/below pair and retain a view of the adjoining camalote and open water"
       ],
       "evidence_gaps": [
-        "The lake study supports Pontederia azurea presence. Stand distribution, depth, density, bed and water level at the virtual stations are inferred.",
+        "Lake studies support Pontederia azurea and Schoenoplectus californicus presence. The published junco depth band is a habitat prior. Stand distribution, density, bed and water level at the virtual stations are inferred.",
         "The first photo has no geodetic pose and the second is nearby lagoon-margin evidence. The water poses use the mapped western contact. There is no co-located underwater photograph.",
         "The Secchi prior comes from the nearby Datilcito study. Local water optics and the annual flood extent remain unresolved."
       ]
