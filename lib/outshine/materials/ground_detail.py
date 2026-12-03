@@ -121,6 +121,8 @@ from outshine.terrain.sandstone import (
     SANDSTONE_DETAIL,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_DETAIL,
+    TAMALA_DETAIL,
+    TUMBLAGOODA_DETAIL,
     WADI_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
@@ -244,6 +246,8 @@ DETAIL_SCALES = {
     QUARTZ_TREAD: (0.71, 4.85, 0.026),
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
+    TUMBLAGOODA_DETAIL: (28.7, 148.0, 0.100),
+    TAMALA_DETAIL: (2.73, 17.4, 0.047),
     PARACAS_AMBO_DETAIL: (22.7, 147.1, 0.17),
     PARACAS_YUMAQUE_DETAIL: (13.7, 183.3, 0.092),
     WADI_FRACTURE_DETAIL: (4.79, 16.13, 0.065),
@@ -414,6 +418,8 @@ SURFACE_DETAIL = {
     SANDSTONE_BLOCK: FRACTURED_SANDSTONE_DETAIL,
     QUARTZ_TREAD: QUARTZ_TREAD,
     PENINSULA_SANDSTONE_DETAIL: PENINSULA_SANDSTONE_DETAIL,
+    TAMALA_DETAIL: TAMALA_DETAIL,
+    TUMBLAGOODA_DETAIL: TUMBLAGOODA_DETAIL,
     FRONT_RANGE_SANDSTONE_DETAIL: FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
@@ -1135,6 +1141,8 @@ def ground_detail(name):
         FRONT_RANGE_SANDSTONE_DETAIL,
         MANGROVE_SEDIMENT,
         WALL_WATERLINE_FILM,
+        TAMALA_DETAIL,
+        TUMBLAGOODA_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1385,6 +1393,18 @@ def ground_detail(name):
         stain = np.clip(0.72 * patches + 0.30 * noise(rng, (26, 55)) - 0.38, 0, 1)
         tint = 1.05 * tint - 0.17 * stain
         height += 0.006 * noise(rng, (4.5, 24))
+    elif name == TUMBLAGOODA_DETAIL:
+        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+        oxide = np.tanh(0.81 * noise(rng, (6.5, 2.8)) + 0.37 * noise(rng, (17.0, 4.5)))
+        tint = 0.46 + 0.54 * tint - 0.24 * oxide
+        macro = 0.72 * macro + 0.28 * (0.5 + 0.42 * oxide)
+    elif name == TAMALA_DETAIL:
+        pits = np.clip(-0.68 * grain - 0.31 * fine - 0.52, 0, 1)
+        crust = np.tanh(0.89 * patches + 0.28 * noise(rng, 9))
+        tint = 0.92 + 0.12 * crust - 0.31 * pits + 0.031 * fine
+        roughness = 0.91 + 0.059 * pits
+        height = 0.017 * crust - 0.009 * pits + 0.00047 * fine
+        macro = 0.51 + 0.19 * crust
     elif name == QUARTZ_TREAD:
         ridges = np.tanh(0.60 * noise(rng, (10, 4.8)) + 0.45 * noise(rng, 21))
         quartz = np.clip(0.67 * grain + 0.33 * fine - 0.60, 0, 1.3)

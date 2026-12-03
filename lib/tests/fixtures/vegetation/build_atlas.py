@@ -33,6 +33,7 @@ from outshine.terrain.moraine import MORAINE_PROFILE
 from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE_FORM
 from outshine.terrain.sandstone import (
+    COASTAL_STRATA_UNITS,
     KORBOUS_SANDSTONE_UNIT,
     PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_UNIT,
@@ -408,6 +409,15 @@ KAKADU_GEOLOGY = {
     "license": "CC-BY-4.0",
     "sha256": "d2e72e43ef21fe8a19915ed88cb6cbf8a13f2778c76ecaa0d1dc942c940d94b1",
     "bounds_wgs84": KAKADU_GEOLOGY_EXTENT.bounds,
+}
+KALBARRI_GEOLOGY_EXTENT = box(114.085, -27.85, 114.145, -27.79)
+KALBARRI_GEOLOGY = {
+    **KAKADU_GEOLOGY,
+    "url": KAKADU_GEOLOGY["url"].replace(
+        "132.90%2C-12.47%2C133.04%2C-12.35", "114.085%2C-27.85%2C114.145%2C-27.79",
+    ),
+    "sha256": "5af9932431e68fbafddb861db22530dc37f39ead757b86cf21420f81d638649d",
+    "bounds_wgs84": KALBARRI_GEOLOGY_EXTENT.bounds,
 }
 GARIWERD_EXTENT = box(142.495, -37.175, 142.535, -37.145)
 BALDIM_EXTENT = box(-43.65, -19.45, -43.52, -19.34)
@@ -1918,31 +1928,34 @@ def pinacate_geology(cache, keys, fetch, offset):
 
 
 def kakadu_geology(cache, keys, fetch, offset):
+    return australian_sedimentary_geology(
+        cache, keys, fetch, offset, "kakadu", KAKADU_GEOLOGY, (SANDSTONE_UNIT,),
+    )
+
+
+def australian_sedimentary_geology(cache, keys, fetch, offset, site, metadata, units):
+    extent = box(*metadata["bounds_wgs84"])
     region = shapely.union_all(
-        [box(*tile_bounds(key)).intersection(KAKADU_GEOLOGY_EXTENT) for key in keys]
+        [box(*tile_bounds(key)).intersection(extent) for key in keys]
     )
     if not region.area:
         return [], [], {}
-    source = pinned_source(cache, "kakadu-geology.geojson", KAKADU_GEOLOGY, fetch)
+    source = pinned_source(cache, f"{site}-geology.geojson", metadata, fetch)
     polygons = []
-    record = None
+    records = {}
     for feature in json.loads(source.read_text())["features"]:
         row = feature["properties"]
-        if f"GA-1M:{row['mapsymbol']}" != SANDSTONE_UNIT:
+        unit = f"GA-1M:{row['mapsymbol']}"
+        if unit not in units:
             continue
         polygon = shapely.make_valid(shape(feature["geometry"])).intersection(region)
         if polygon.area:
-            polygons.append((polygon, offset + 1))
-            record = {
-                "map_unit": SANDSTONE_UNIT,
-                "label": row["name"],
-                "lithology": row["lithology"],
-            }
-    return (
-        [] if record is None else [record],
-        polygons,
-        {"kakadu_geology": KAKADU_GEOLOGY},
-    )
+            if unit not in records:
+                records[unit] = (offset + len(records) + 1, {
+                    "map_unit": unit, "label": row["name"], "lithology": row["lithology"],
+                })
+            polygons.append((polygon, records[unit][0]))
+    return [record for _, record in records.values()], polygons, {f"{site}_geology": metadata}
 
 
 def normalized_wfs_features(response):
@@ -2739,6 +2752,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     geology_records.extend(kakadu_records)
     geology.extend(kakadu_shapes)
     geology_sources.update(kakadu_sources)
+    coast_records, coast_shapes, coast_sources = australian_sedimentary_geology(
+        cache, keys, fetch, len(geology_records), "kalbarri", KALBARRI_GEOLOGY, COASTAL_STRATA_UNITS,
+    )
+    geology_records.extend(coast_records)
+    geology.extend(coast_shapes)
+    geology_sources.update(coast_sources)
     chile_records, chile_shapes, chile_sources = chile_evaporite_geology(
         cache, keys, fetch, len(geology_records)
     )

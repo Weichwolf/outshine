@@ -6998,6 +6998,7 @@
       "views": [
         "Kalbarri-IslandRock",
         "Kalbarri-SandstoneFace",
+        "Kalbarri-BeddedCliff",
         "Kalbarri-ClifftopCover"
       ],
       "reference_photos": [
@@ -7037,7 +7038,8 @@
         "Compare the cliff bedding and water contact independently from near-ground vegetation."
       ],
       "evidence_gaps": [
-        "The 2008 geotag resolves below the clifftop on the coarse elevation. Move the diagnostic 76 m inland onto higher ground and use a nominal midday UTC. Both headings and pitches are inferred.",
+        "The 2008 geotag resolves below the clifftop on the coarse elevation. The Island Rock view uses a nearby path station and a nominal midday UTC. The offshore bedding view and the other headings and pitches are inferred.",
+        "The coarse elevation underresolves the detached stack. Individual ledges and the limestone contact are inferred.",
         "There is no surveyed bed or historical wave state at these camera positions."
       ]
     },
