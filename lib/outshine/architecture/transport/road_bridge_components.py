@@ -23,11 +23,14 @@ def _components(graph):
             or layer <= 0
             or indoor
             or path.attributes.kind not in GRADE_LIMITS
-            or "motor" not in path.attributes.public_modes
+            or (
+                path.attributes.kind != "busway"
+                and "motor" not in path.attributes.public_modes
+            )
         ):
             continue
         for node in (path.nodes[0], path.nodes[-1]):
-            incidence[node].append(index)
+            incidence[node, path.attributes.kind == "busway"].append(index)
         paths[index] = path
     pending = set(paths)
     for seed in paths:
@@ -39,11 +42,11 @@ def _components(graph):
             path = paths[todo.pop()]
             members.append(path)
             for node in (path.nodes[0], path.nodes[-1]):
-                for neighbor in incidence[node]:
+                for neighbor in incidence[node, path.attributes.kind == "busway"]:
                     if neighbor in pending:
                         pending.remove(neighbor)
                         todo.append(neighbor)
-        if len(members) >= 3:
+        if len(members) >= 3 or members[0].attributes.kind == "busway":
             yield members
 
 
@@ -51,6 +54,7 @@ def contextual_bridge_roads(graph, project, local, extent):
     index = shapely.STRtree([line for line, _ in local])
     for paths in _components(graph):
         layer = paths[0].attributes.domain[1]
+        busway = paths[0].attributes.kind == "busway"
         roads = [
             (
                 shapely.LineString(
@@ -72,6 +76,7 @@ def contextual_bridge_roads(graph, project, local, extent):
             segment = line.intersection(extent)
             if (
                 tags["layer"] == layer
+                and (tags.get("class") == "busway") == busway
                 and segment.length > 0
                 and segment.difference(match).length < 1e-4
             ):

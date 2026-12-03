@@ -4,7 +4,10 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_approaches import BridgeApproach
+from outshine.architecture.transport.bridge_approaches import (
+    BridgeApproach,
+    mapped_busway_approaches,
+)
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.architecture.transport.passage_pavement import triangle_weights
@@ -22,9 +25,11 @@ from outshine.architecture.transport.road_bridge_networks import (
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
+    RouteGraph,
     RouteNode,
     RoutePath,
 )
+from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
@@ -440,6 +445,78 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertFalse(model.architecture.road_crossing_gaps)
         rendered = np.asarray(model["bridge deck"][0])
         self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
+
+    def test_restricted_busway_fits_a_bidirectional_deck_and_opposing_one_way_branches(
+        self,
+    ):
+        ground = ("land", 0, "", "", False)
+        bridge = ("land", 1, "bridge", "", False)
+        tags = {"class": "busway", "access": "no", "surface": "paved"}
+        ways = (
+            (bridge, (-106, 0), (0, 0), (1, -1)),
+            (bridge, (0, 0), (92, -23), (1,)),
+            (bridge, (96, 24), (0, 0), (1,)),
+            (ground, (-184, 0), (-106, 0), (1, -1)),
+            (ground, (92, -23), (172, -43), (1,)),
+            (ground, (176, 44), (96, 24), (1,)),
+        )
+        paths, features, xy = [], [], {}
+        for number, (domain, start, end, travel) in enumerate(ways):
+            pair = []
+            for point in (start, end):
+                x, y = point
+                node = RouteNode(
+                    (WORLD_CELLS // 2 + 100 * x, WORLD_CELLS // 2 - 100 * y), domain
+                )
+                pair.append(node)
+                xy[geography(node.point)] = point
+            props = tags.copy()
+            if domain == bridge:
+                props.update(brunnel="bridge", layer=1)
+            if len(travel) == 1:
+                props["oneway"] = 1
+            attrs = RouteAttributes(
+                "busway", domain, travel, frozenset(), tuple(props.items())
+            )
+            paths.append(RoutePath(((14, 8192, 8192), number), attrs, tuple(pair)))
+            features.append(("transportation", shapely.LineString([start, end]), props))
+        graph = RouteGraph(tuple(paths), (), (), (), route_portals(paths))
+        crossing = shapely.LineString([(-51, -25), (-51, 25)])
+        road = {"class": "minor"}
+
+        def project(lon, lat):
+            return np.asarray([xy[point] for point in zip(lon, lat, strict=True)])
+
+        portals = mapped_busway_approaches(graph, project)
+        self.assertEqual(
+            {point: (port.entry, port.exit) for (_, point), port in portals.items()},
+            {
+                (-106, 0): (True, True),
+                (92, -23): (False, True),
+                (96, 24): (True, False),
+            },
+        )
+        self.assertEqual(tuple(graph.connections("bus")), ())
+        source = SimpleNamespace(
+            features=[*features, ("transportation", crossing, road)],
+            road_bridge_graph=graph,
+            road_bridge_context=({}, [(crossing, road)]),
+            busway_bridge_approaches=portals,
+            height=lambda xy: np.zeros(len(xy)),
+            metric=project,
+        )
+        world = assemble(source, 180)
+        [deck] = world.architecture.bridge_networks
+        for axis in deck.axes:
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    axis, np.linspace(0.001, axis.length - 0.001, 81)
+                )
+            )
+            self.assertTrue(np.isfinite(deck.height(points)).all())
+        over_road = [[-51, -3.0], [-51, 0], [-51, 3.0]]
+        self.assertGreaterEqual(min(deck.height(over_road)) - SLAB_DEPTH, 4.8)
+        self.assertFalse(world.architecture.road_crossing_gaps)
 
     def test_curved_single_lane_deck_connects_both_ends_above_surface_tram(self):
         start, finish = (-95.0, -8.0), (98.0, 12.0)

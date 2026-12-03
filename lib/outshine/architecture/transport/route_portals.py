@@ -48,12 +48,16 @@ def _structure_end(node):
     return (role == "bridge" and level >= 0) or (role == "tunnel" and level <= 0)
 
 
-def _spokes(paths, ends):
+def _public_modes_in(attributes, direction):
+    return attributes.modes_in(direction)
+
+
+def _spokes(paths, ends, modes_in=_public_modes_in):
     spokes = defaultdict(dict)
     points = {node.point for node in ends}
     for path in paths:
-        forward = path.attributes.modes_in(1)
-        backward = path.attributes.modes_in(-1)
+        forward = modes_in(path.attributes, 1)
+        backward = modes_in(path.attributes, -1)
         for a, b in zip(path.nodes[:-1], path.nodes[1:], strict=True):
             for node, peer, incoming, outgoing in (
                 (a, b, backward, forward),
@@ -79,7 +83,7 @@ def _lower_path(path):
     )
 
 
-def route_portals(paths):
+def route_portals(paths, *, modes_in=_public_modes_in):
     """Link the source topology at clear mouths. Grade and clearance belong to the surface fit."""
     ends = {
         node
@@ -89,7 +93,7 @@ def route_portals(paths):
     }
     if not ends:
         return ()
-    spokes = _spokes(paths, ends)
+    spokes = _spokes(paths, ends, modes_in)
     ground = {
         (node.point, node.domain[0]): node
         for node in spokes

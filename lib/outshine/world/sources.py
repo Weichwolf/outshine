@@ -12,6 +12,7 @@ from outshine.architecture.transport.bridge_approaches import (
     mapped_approaches,
     mapped_bridge_feeders,
     mapped_bridge_ramps,
+    mapped_busway_approaches,
 )
 from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.architecture.transport.rail_design import (
@@ -333,6 +334,10 @@ class LocalScene:
         return approaches, features
 
     @cached_property
+    def busway_bridge_approaches(self):
+        return mapped_busway_approaches(self._road_route_graph, self.metric)
+
+    @cached_property
     def road_bridge_ramps(self):
         return mapped_bridge_ramps(
             self._road_route_graph, self.metric, self.road_bridge_context[0]
@@ -502,7 +507,8 @@ class LocalScene:
         if self.dry_intermittent_ids and "water" in data:
             water = data["water"]
             water["features"] = [
-                feature for feature in water["features"]
+                feature
+                for feature in water["features"]
                 if not dry_still_water(feature, self.dry_intermittent_ids)
             ]
         return data
