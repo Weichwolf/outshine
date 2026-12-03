@@ -16,6 +16,14 @@
       "vertical_fov_deg": 48
     },
     {
+      "id": "Johnston-RegrowthOblique",
+      "latitude": 46.27678,
+      "longitude": -122.21613,
+      "heading_deg": 30,
+      "pitch_deg": -2,
+      "vertical_fov_deg": 48
+    },
+    {
       "id": "Johnston-PumicePlain",
       "latitude": 46.275167,
       "longitude": -122.216714,

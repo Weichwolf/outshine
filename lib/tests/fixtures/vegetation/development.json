@@ -6845,6 +6845,7 @@
       "capture": "development/johnston.json",
       "views": [
         "Johnston-RecoveringSlope",
+        "Johnston-RegrowthOblique",
         "Johnston-PumicePlain",
         "Johnston-NAIPNear",
         "Johnston-NAIPWide"
@@ -6882,6 +6883,7 @@
         "https://www.usgs.gov/geology-and-ecology-of-national-parks/ecology-mount-st-helens-national-monument",
         "https://pubs.usgs.gov/publication/70217353",
         "https://www.usgs.gov/data/high-resolution-digital-elevation-model-mount-st-helens-and-upper-north-fork-toutle-river",
+        "https://hdl.handle.net/2376/102531",
         "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
       ],
       "checks": [
