@@ -773,8 +773,8 @@ def shore_shingle(rng, grain, patches):
     sorting = np.tanh(0.85 * noise(rng, 22) + 0.37 * patches)
     grit *= 1 - pebbles
     fines = np.tanh(grain)
-    tint = 0.79 + 0.085 * sorting + 0.038 * fines
-    tint += pebbles * (0.03 + 0.35 * colour) + grit * (0.06 + 0.22 * grit_colour)
+    tint = 0.71 + 0.088 * sorting + 0.034 * fines
+    tint += pebbles * (0.06 + 0.51 * colour) + grit * (0.05 + 0.31 * grit_colour)
     roughness = 0.93 - 0.091 * pebbles - 0.047 * grit
     height = pebbles * (0.004 + 0.009 * pebbles) + grit * 0.0034 + 0.00043 * fines
     return tint, roughness, height, 0.51 + 0.14 * sorting

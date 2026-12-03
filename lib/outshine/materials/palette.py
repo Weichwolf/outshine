@@ -418,7 +418,7 @@ SURFACES[MORAINE_GRAVEL] = ((0.126, 0.131, 0.136), 0.94)
 SURFACES[MORAINE_CLAST] = ((0.173, 0.176, 0.181), 0.93)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in MORAINE_SURFACES.items()})
 SURFACES[SHINGLE] = ROUNDED_GRAVEL.optical
-SURFACES[SHINGLE_CLAST] = ((0.268, 0.260, 0.240), 0.84)
+SURFACES[SHINGLE_CLAST] = ((0.358, 0.345, 0.321), 0.84)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in SHINGLE_SURFACES.items()})
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
