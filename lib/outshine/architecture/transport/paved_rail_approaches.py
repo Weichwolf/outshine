@@ -32,6 +32,7 @@ from .rail_approaches import (
 )
 from .rail_hardware import RAIL_SECTION_HEIGHT, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_plaza_tracks import pedestrian_plazas
 from .rail_tunnels import _deck_aligned_approach
 from .route_tiles import geography
 from .tram_rails import (
@@ -399,16 +400,8 @@ def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
 
 def _plaza_span(guide, paved, start):
     tail = substring(guide, start, guide.length)
-    plazas = shapely.union_all(
-        [
-            shapely.make_valid(shape)
-            for shape, tags in paved
-            if tags.get("class") == "path"
-            and tags.get("subclass") == "pedestrian"
-            and at_grade_width(tags) is not None
-            and shape.geom_type.endswith("Polygon")
-            and shape.intersects(tail)
-        ]
+    plazas = pedestrian_plazas(
+        (shape, tags) for shape, tags in paved if shape.intersects(tail)
     )
     spans = []
     for part in shapely.get_parts(tail.intersection(plazas)):

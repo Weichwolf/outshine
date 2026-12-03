@@ -603,9 +603,14 @@ and both flangeways at all nine samples on each rail. The heads rise
 7.0–7.5 mm above the pavement.
 
 The fit ends at source station 909.83 m. The next independent cycleway
-contact at 919.83 m is beyond it. At `-33.87984, 151.20335`, the crop
-lies beyond the source deck and lacks the embedded rails. Ground-only
-crops still need to resolve the same plaza course from their local routes.
+contact at 919.83 m is beyond it. The ground-only crop at
+`-33.87984, 151.20335` now builds embedded rails from the mapped light-rail
+paths and pedestrian outlines. It uses the shared tile pavement solver.
+Across the 122 m overlap with the deck-connected crop, its meshes hit both
+rail heads at all 2,441 matching horizontal probes. The two fits still
+differ in absolute height by up to 0.17 m. They need a common vertical
+profile through the overlap. Some nearby routes also exceed the current
+6% grade limit locally, with one sampled grade of 6.66%.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

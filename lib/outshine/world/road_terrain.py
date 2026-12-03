@@ -7,6 +7,10 @@ import shapely
 
 from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
+from outshine.architecture.transport.rail_plaza_tracks import (
+    pedestrian_plazas,
+    plaza_grading_axes,
+)
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnouts import track_layout
 from outshine.architecture.transport.road_crossfall import (
@@ -126,7 +130,7 @@ def _shifted_lattice(tiles, project):
     return lattice(axes[:, 0], axes[:, 1], np.vstack((south[:-1], north)))
 
 
-def _reservations(features, *, mercator=False, fit_tram=False):
+def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
     for name, geometry, tags in features:
         if name == "building":
             yield from building_footprints(geometry)[0]
@@ -151,6 +155,15 @@ def _reservations(features, *, mercator=False, fit_tram=False):
             )
             if fit_tram and (street_tram or road_tunnel):
                 continue
+            if (
+                plazas is not None
+                and tags.get("class") == "transit"
+                and tags.get("subclass") == "light_rail"
+                and not any(
+                    tags.get(key) for key in ("brunnel", "layer", "indoor", "level")
+                )
+            ):
+                geometry = geometry.difference(plazas)
             width = ROAD_WIDTH.get(tags.get("class"), BALLAST_WIDTH)
             if mercator and not geometry.is_empty:
                 _, lo, _, hi = geometry.bounds
@@ -167,7 +180,7 @@ class RoadTerrain:
             key
             for key, data in vectors.items()
             if any(
-                feature["properties"].get("subclass") == "tram"
+                feature["properties"].get("subclass") in {"tram", "light_rail"}
                 for feature in data.get("transportation", {}).get("features", ())
             )
         }
@@ -253,6 +266,20 @@ class RoadTerrain:
 
     def tram_lines(self, graph, project):
         return self.tram_formation(graph, project).axes
+
+    def _embedded_rail(self, graph, project, features):
+        plazas = pedestrian_plazas(
+            (geometry, tags)
+            for name, geometry, tags in features
+            if name == "transportation"
+        )
+        return (
+            (
+                *self.tram_lines(graph, project),
+                *plaza_grading_axes(graph, project, plazas),
+            ),
+            plazas,
+        )
 
     def _crossfall_reservations(self, parent, tile):
         frame = MercatorTile(parent)
@@ -347,7 +374,7 @@ class RoadTerrain:
             transport,
             bounds=(x * stride, y * stride, (x + 1) * stride, (y + 1) * stride),
         )
-        trams = self.tram_lines(graph, project)
+        trams, plazas = self._embedded_rail(graph, project, local)
         carriageways = tuple(carriageway_axes(graph.paths, project, bounds))
         roads = ground_carriageways(carriageways, bounds, local)
         if roads or trams:
@@ -362,7 +389,7 @@ class RoadTerrain:
                     quads,
                     trams,
                     carriageways,
-                    tuple(_reservations(local, fit_tram=True)),
+                    tuple(_reservations(local, fit_tram=True, plazas=plazas)),
                 )
             heights = vertices[:, 2].reshape(heights.shape)
         return TerrainTile(longitude, latitude, heights)
@@ -415,7 +442,7 @@ class RoadTerrain:
         margin = 2 * max(ROAD_WIDTH.values())
         if not any(
             name == "transportation"
-            and tags.get("subclass") == "tram"
+            and tags.get("subclass") in {"tram", "light_rail"}
             and shapely.dwithin(geometry, seams, margin)
             for name, geometry, tags in local
         ):
@@ -431,7 +458,7 @@ class RoadTerrain:
             transport,
             bounds=(west, north, (west + stride) % WORLD_CELLS, north + stride),
         )
-        trams = self.tram_lines(graph, project)
+        trams, plazas = self._embedded_rail(graph, project, local)
         if not trams:
             return None
         surfaces = tuple(self._grade_tile(key) for key in keys)
@@ -449,7 +476,7 @@ class RoadTerrain:
             quads,
             trams,
             roads,
-            tuple(_reservations(local, fit_tram=True)),
+            tuple(_reservations(local, fit_tram=True, plazas=plazas)),
             focus=focus,
             smooth_length=max(ROAD_WIDTH.values()) / 2,
         )
