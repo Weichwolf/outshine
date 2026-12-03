@@ -7334,7 +7334,7 @@
         "Compare the direction and contrast of eroded sediment bands at the landscape scale."
       ],
       "evidence_gaps": [
-        "The pinned file is the 1280-pixel Wikimedia rendition. Camera orientation is inferred from the landform and the lower view is a diagnostic.",
+        "The pinned file is the 1280-pixel Wikimedia rendition. The 172 mm equivalent EXIF focal length sets the landscape field of view. Camera direction and pitch are inferred from relief. The lower view keeps a wider field of view.",
         "No mapped grain-scale mineral colours or stratigraphic interfaces are pinned."
       ]
     }

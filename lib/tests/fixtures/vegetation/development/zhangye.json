@@ -11,8 +11,9 @@
       "id": "Zhangye-DanxiaRidges",
       "latitude": 38.960727,
       "longitude": 100.062772,
-      "heading_deg": 182,
-      "pitch_deg": -4
+      "heading_deg": 205,
+      "pitch_deg": 1.6,
+      "vertical_fov_deg": 8
     }
   ],
   "comparison_views": [
@@ -20,6 +21,7 @@
       "id": "Zhangye-DanxiaFootslope",
       "origin": "Zhangye-DanxiaRidges",
       "eye_height_m": 1.15,
+      "vertical_fov_deg": 35,
       "pitch_deg": -21
     }
   ]
