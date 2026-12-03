@@ -5,9 +5,12 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.water.geodetic import curvature_radii
 from outshine.water.waves import REFLECTION_WARP
 
 REFLECTION_RANGE_M = 650
+MAX_LEVEL_REFLECTION_RANGE_M = 6000
+MIN_RECEIVER_DEPRESSION = 0.005
 LEVEL_TOLERANCE_M = 0.10
 MAX_REFLECTIONS = 2
 
@@ -17,12 +20,25 @@ class ReflectionPlane:
     height: float
     normal: np.ndarray
     offset: float
+    reach_m: float = REFLECTION_RANGE_M
+    curvature: tuple[float, float] = (0.0, 0.0)
 
     @classmethod
-    def through(cls, eye_xy, height, gradient, *, facing=1):
+    def through(
+        cls,
+        eye_xy,
+        height,
+        gradient,
+        *,
+        facing=1,
+        reach_m=REFLECTION_RANGE_M,
+        curvature=(0.0, 0.0),
+    ):
         normal = facing * np.array([-gradient[0], -gradient[1], 1.0])
         normal /= np.linalg.norm(normal)
-        return cls(height, normal, -float(normal @ [*eye_xy, height]))
+        return cls(
+            height, normal, -float(normal @ [*eye_xy, height]), reach_m, curvature
+        )
 
     def coefficients(self):
         return (*self.normal, self.offset)
@@ -66,16 +82,52 @@ def fit_plane(world, body, xy, level):
     return ReflectionPlane.through(world.eye[:2], level, gradient)
 
 
+def level_reflection_plane(world, body):
+    """A local tangent capture for still water with a distant curved receiver."""
+    height = float(body.heights(world.frame, np.zeros((1, 2)))[0])
+    reach = np.clip(
+        (world.eye[2] - height) / MIN_RECEIVER_DEPRESSION,
+        REFLECTION_RANGE_M,
+        MAX_LEVEL_REFLECTION_RANGE_M,
+    )
+    # Match the receiver against the ellipsoidal stage in the local XY frame.
+    latitude = getattr(world.frame, "lat", None)
+    curvature = (
+        (0.0, 0.0)
+        if latitude is None
+        else tuple(0.5 / radius for radius in curvature_radii(latitude))
+    )
+    return ReflectionPlane.through(
+        (0, 0), height, (0, 0), reach_m=float(reach), curvature=curvature
+    )
+
+
+def receiver_distances(eye, rays, plane):
+    """Intersect rays with the local parabolic water receiver."""
+    curvature = np.asarray(plane.curvature)
+    height = float(eye @ plane.normal + plane.offset + eye[:2] ** 2 @ curvature)
+    slope = rays @ plane.normal + 2 * (rays[:, :2] @ (eye[:2] * curvature))
+    bend = rays[:, :2] ** 2 @ curvature
+    discriminant = slope**2 - 4 * bend * height
+    valid = (height > 0) & (slope < 0) & (discriminant >= 0)
+    root = np.sqrt(np.maximum(discriminant, 0))
+    # The conjugate form preserves the nearer root as curvature tends to zero.
+    return np.divide(
+        2 * height, -slope + root, out=np.full(len(rays), np.inf), where=valid
+    )
+
+
 def reflection_planes(world):
     right, up = camera_axes(world.look)
     if water := getattr(world, "submerged", None):
+        reach = reflection_range(world)
         plane = ReflectionPlane.through(
             world.eye[:2],
             world.eye[2] + water.depth,
             water.surface_slope,
             facing=-1,
+            reach_m=reach,
         )
-        reach = reflection_range(world)
         half_tangent = 360 / world.focal
         cosine = -world.look @ plane.normal + half_tangent * (
             abs(up @ plane.normal) + (1280 / 720) * abs(right @ plane.normal)
@@ -90,22 +142,36 @@ def reflection_planes(world):
     rays = rays[rays[:, 2] < -1e-6]
     if not len(rays):
         return ()
-    distances = np.full(len(rays), REFLECTION_RANGE_M)
+    distances = np.full(len(rays), np.inf)
+    horizontal = np.linalg.norm(rays[:, :2], axis=1)
     owners = np.full(len(rays), -1, dtype=int)
     planes = []
     viewpoint = shapely.Point(world.eye[:2])
     for body in world.water_plan:
-        if body.footprint.distance(viewpoint) >= REFLECTION_RANGE_M:
+        profiled = getattr(body, "profile", None) is not None
+        limit = REFLECTION_RANGE_M if profiled else MAX_LEVEL_REFLECTION_RANGE_M
+        shoreline_distance = body.footprint.distance(viewpoint)
+        if shoreline_distance >= limit:
             continue
-        level = float(body.heights(world.frame, world.eye[None, :2])[0])
-        distance = (level - world.eye[2]) / rays[:, 2]
-        hit = (0 < distance) & (distance < distances)
+        if profiled:
+            level = float(body.heights(world.frame, world.eye[None, :2])[0])
+            plane = ReflectionPlane.through(world.eye[:2], level, (0, 0))
+        else:
+            plane = level_reflection_plane(world, body)
+        if shoreline_distance >= plane.reach_m:
+            continue
+        distance = receiver_distances(world.eye, rays, plane)
+        # Convert the horizontal fade range to ray distances for the sampled rays.
+        reach = plane.reach_m / np.maximum(horizontal, 1e-12)
+        hit = (distance < distances) & (distance < reach)
         xy = world.eye[:2] + distance[hit, None] * rays[hit, :2]
         inside = shapely.contains_xy(body.footprint, *xy.T)
         index = np.flatnonzero(hit)[inside]
         if len(index):
             owners[index] = len(planes)
-            planes.append(fit_plane(world, body, xy[inside], level))
+            planes.append(
+                fit_plane(world, body, xy[inside], level) if profiled else plane
+            )
             distances[index] = distance[index]
     if not planes:
         return ()

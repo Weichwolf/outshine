@@ -101,7 +101,6 @@ from outshine.rendering.water_reflection import (
     camera_axes,
     reflection_axes,
     reflection_planes,
-    reflection_range,
 )
 from outshine.rendering.water_transmission import (
     CAPTURE_FRAGMENT,
@@ -1134,11 +1133,15 @@ def capture_reflections(
 ):
     prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
     prog["reflectionMap"].value = REFLECTION_TEXTURE_UNIT
-    prog["reflectionRange"].value = reflection_range(world)
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
+    reaches = np.zeros(2)
     for i in range(2):
-        coefficients = planes[i].coefficients() if i < len(planes) else (0.0,) * 4
-        prog[f"reflectionPlane{i}"].value = coefficients
+        plane = planes[i] if i < len(planes) else None
+        prog[f"reflectionPlane{i}"].value = plane.coefficients() if plane else (0.0,) * 4
+        prog[f"reflectionCurvature{i}"].value = plane.curvature if plane else (0.0, 0.0)
+        if plane is not None:
+            reaches[i] = plane.reach_m
+    prog["reflectionRanges"].value = tuple(reaches)
     prog["reflectionCount"].value = len(planes)
     placeholder = ctx.texture((1, 1), 4, data=b"\0" * 4)
     placeholder.use(REFLECTION_TEXTURE_UNIT)

@@ -125,7 +125,9 @@ uniform sampler2D surfaceAuxiliaryMap;
 uniform sampler2D reflectionMap;
 uniform int reflectionCount;
 uniform mat4 viewProjection;
-uniform float reflectionRange;
+uniform vec2 reflectionRanges;
+uniform vec2 reflectionCurvature0;
+uniform vec2 reflectionCurvature1;
 uniform float reflectionTolerance;
 uniform mat4 shadowMatrix;
 uniform mat4 localShadowMatrix;
@@ -333,14 +335,17 @@ float sunVisibility(vec3 position, vec3 normal) {
 
 vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   float distance = length(point.xy - eye.xy);
-  if (reflectionCount == 0 || distance >= reflectionRange)
+  if (reflectionCount == 0)
     return fallback;
   vec4 worldPoint = vec4(point,1.);
   vec2 signedError = vec2(dot(reflectionPlane0,worldPoint),dot(reflectionPlane1,worldPoint));
-  vec2 error = abs(signedError);
+  vec2 squared = point.xy * point.xy;
+  vec2 sag = vec2(dot(reflectionCurvature0,squared),dot(reflectionCurvature1,squared));
+  vec2 error = abs(signedError + sag);
   int layer = reflectionCount > 1 && error.y < error.x ? 1 : 0;
   float tolerance = waterSurface ? reflectionTolerance : swashReflectionTolerance;
-  if (error[layer] > tolerance)
+  float reach = reflectionRanges[layer];
+  if (error[layer] > tolerance || distance >= reach)
     return fallback;
   vec3 normal = layer == 0 ? reflectionPlane0.xyz : reflectionPlane1.xyz;
   // The shallow sheet uses the nearby sea-plane capture as a local image-space approximation.
@@ -366,7 +371,7 @@ vec3 reflectedSurface(vec3 ray, vec3 flatRay, vec3 fallback) {
   scene += .15 * texture(reflectionMap,clamp(centre-vec2(blur,0.),lo,hi)/extent);
   scene += .15 * texture(reflectionMap,clamp(centre+vec2(0.,blur),lo,hi)/extent);
   scene += .15 * texture(reflectionMap,clamp(centre-vec2(0.,blur),lo,hi)/extent);
-  float weight = (1.-smoothstep(.8*reflectionRange,reflectionRange,distance)) *
+  float weight = (1.-smoothstep(.8*reach,reach,distance)) *
                  (1.-smoothstep(.75*tolerance,tolerance,error[layer]));
   return weight*scene.rgb + fallback * (1.-weight*scene.a);
 }
