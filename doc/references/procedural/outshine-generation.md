@@ -939,6 +939,13 @@ Blend clay and inferred plant fractions from WorldCover cells. Keep the
 fine local colour samples on the same geographic grid and taper the regional
 field at the evidence boundary. Limit incision to the detailed terrain bounds.
 
+For a documented sedimentary exposure, sample the fitted elevation along
+the bedding direction. Use an ordered section of lithologies with finite
+thicknesses and softer transitions where weathering exposes loose material.
+Estimate exposure from local grade and cover evidence. Retain talus and
+protected surfaces at the foot of the slopes. Keep the geographic section
+fixed across cameras and treat unmapped bed positions as inferred.
+
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
 stones and other features that affect silhouette, contact or cast shadows
