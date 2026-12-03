@@ -578,8 +578,20 @@ At `-33.88099, 151.20596` and `-33.88074, 151.20635`, both heads are
 present at all 3,101 and 3,073 probes in each crop, and peak sampled rail
 grade is 6.00%. The fitted course lengths agree within 1 mm. At the 241
 probes on the paved crossing in the first crop, the head rise above the
-paving ranges from 7.0 to 11.6 mm and both flangeways are present. The
-remaining connection follows the source beyond the far ground tie.
+paving ranges from 7.0 to 11.6 mm and both flangeways are present.
+
+A second fit retains that approach and extends its rail bed by 141.13 m
+through a service road, two footways and a tertiary road. It shares the
+previous end section and grade, and sets the rail, flangeways and crossing
+pavement together. The four contacts occur at 327.04, 348.85, 360.35 and
+370.61 m on the source axis. At nine probes around each contact on each
+rail, the head rises 7 mm above the pavement and the flangeway floor is
+36 mm below the head. Seven probes on each head, from 20 mm before to
+20 mm after the old end section, span 0.82 mm in elevation.
+
+Both crops fit 449.94 m of continuous approach. Sampled rail grade still
+peaks at 6.00%. The next eastern plaza and the farther source alignment
+remain open.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
@@ -606,8 +618,7 @@ The full crop contains both heads at all 2,406 and 2,405 probes at about
 4.06%. Six additional probes on each head bracket the ground join, as close
 as 5 mm. At 728 probes per head in the embedded section, the median head
 rise above the paving is 7 mm and the median flangeway depth is 29 mm.
-The onward connection past the plaza and the east ground continuation
-remain open.
+The onward connection past the west plaza remains open.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

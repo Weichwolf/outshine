@@ -20,7 +20,12 @@ from .bridge_passages import route_sections
 from .elevated_rail import track_centreline
 from .passage_pavement import profile_triangles
 from .paved_rail_profile import fit_paved_rail_profile
-from .rail_approaches import RailFormation, _light_rail_curve, rail_neighbors
+from .rail_approaches import (
+    RAIL_CONTACT_TOLERANCE_M,
+    RailFormation,
+    _light_rail_curve,
+    rail_neighbors,
+)
 from .rail_hardware import RAIL_SECTION_HEIGHT, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .route_tiles import geography
@@ -33,6 +38,7 @@ NEXT_CONTACT_GAP_M = 12.0
 PAVEMENT_GRID_M = 1.8
 MAXIMUM_APPROACH_CUT_M = 1.3
 FOUNDATION_MARGIN_M = 0.05
+MAXIMUM_CROSSING_TANGENT_DOT = np.sqrt(3) / 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,8 +46,15 @@ class PavedRailApproach:
     formation: RailFormation
     earthwork: RailFormation
     terrain_patch: Mesh
-    footprint: shapely.Polygon
+    footprint: shapely.Geometry
     grooves: shapely.Geometry
+
+
+@dataclass(frozen=True, slots=True)
+class RailApproachSeat:
+    elevation: float
+    grade: float = 0.0
+    edge: np.ndarray | None = None
 
 
 def _pavement_masks(paved, guide, scope):
@@ -96,7 +109,7 @@ def _pavement_patch(area, zone, sections, roads, paths, height, origin, terrain,
 
 def _fit_course(
     guide,
-    contact,
+    contacts,
     stop,
     seat,
     vertices,
@@ -106,6 +119,7 @@ def _fit_course(
     paths,
     aliases,
     recipe,
+    reserved_apron=None,
 ):
     course = _light_rail_curve(substring(guide, 0, stop), BALLAST_WIDTH)
     if (
@@ -114,13 +128,27 @@ def _fit_course(
     ):
         return None
     station, sections, _, footprint = layout
+    if seat.edge is not None:
+        if (
+            np.linalg.norm(sections[0] - seat.edge, axis=1).max()
+            > RAIL_CONTACT_TOLERANCE_M
+        ):
+            return None
+        sections[0] = seat.edge
+        footprint = shapely.union_all(
+            shapely.polygons(
+                np.concatenate((sections[:-1], sections[1:, ::-1]), axis=1)
+            )
+        )
     if footprint.intersection(protected).area > 1e-6:
         return None
     centre = sections.mean(axis=1)
     axis = shapely.LineString(centre)
     contact_axis = substring(
-        guide, contact - CONTACT_HALF_LENGTH_M, contact + CONTACT_HALF_LENGTH_M
+        guide, contacts[0] - CONTACT_HALF_LENGTH_M, contacts[-1] + CONTACT_HALF_LENGTH_M
     )
+    if reserved_apron is not None:
+        protected = protected.union(reserved_apron)
     clear = contact_axis.buffer(PAVEMENT_TIE_REACH_M).difference(
         protected.buffer(FOUNDATION_MARGIN_M)
     )
@@ -155,14 +183,14 @@ def _fit_course(
     rise = recipe.sleeper_height_m + RAIL_SECTION_HEIGHT
     prior = ground + BALLAST_DEPTH + rise
     requested = np.where(
-        guide.project(shapely.points(centre)) < contact - CONTACT_HALF_LENGTH_M,
+        guide.project(shapely.points(centre)) < contacts[0] - CONTACT_HALF_LENGTH_M,
         prior - MAXIMUM_APPROACH_CUT_M,
         -np.inf,
     )
     stop_grade = (end_ground[1] - end_ground[0]) / 6
     ends = (
-        seat + rise,
-        seat + rise,
+        seat.elevation + rise,
+        seat.elevation + rise + seat.grade * station[1],
         prior[-1] - stop_grade * (station[-1] - station[-2]),
         prior[-1],
     )
@@ -173,7 +201,7 @@ def _fit_course(
         roads,
         paths,
         height,
-        guide.interpolate(contact).coords[0],
+        guide.interpolate(contacts[0]).coords[0],
         terrain,
         quads,
     )
@@ -208,6 +236,133 @@ def _fit_course(
         area,
         grooves,
     )
+
+
+def _line_tangent(axis, distance):
+    xy = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, distance + np.array([-1.0, 1.0]))
+    )
+    return xy[1] - xy[0]
+
+
+def _transverse_contacts(guide, paved, start, stop):
+    local = substring(guide, start, stop)
+    stations = set()
+    for geometry, tags in paved:
+        width = at_grade_width(tags)
+        if (
+            width is None
+            or tags.get("subclass") == "steps"
+            or tags.get("motor_vehicle", tags.get("access")) == "no"
+            or not geometry.intersects(local)
+        ):
+            continue
+        for way in shapely.get_parts(geometry):
+            if way.geom_type != "LineString":
+                continue
+            for point in shapely.get_parts(local.intersection(way)):
+                if point.geom_type != "Point" or point.is_empty:
+                    continue
+                at = way.project(point)
+                if min(at, way.length - at) < width / 2:
+                    continue
+                along = guide.project(point)
+                a = _line_tangent(guide, along)
+                b = _line_tangent(way, at)
+                norm = np.linalg.norm(a) * np.linalg.norm(b)
+                if norm > 0 and abs(a @ b) < MAXIMUM_CROSSING_TANGENT_DOT * norm:
+                    stations.add(along)
+    return np.sort(list(stations))
+
+
+def _append_course(first, last):
+    a = first.formation.surface.mesh
+    b = last.formation.surface.mesh
+    footprint = first.formation.footprint.union(last.formation.footprint)
+    mesh = Mesh(
+        np.vstack((a.vertices, b.vertices[2:])),
+        np.vstack((a.triangles, b.triangles + len(a.vertices) - 2)),
+    )
+    formation = replace(
+        first.formation,
+        footprint=footprint,
+        centreline=np.vstack(
+            (first.formation.centreline, last.formation.centreline[1:])
+        ),
+        surface=SurfaceSampler(mesh, xy_tolerance_m=4e-6),
+        open_ends=(first.formation.open_ends[0], last.formation.open_ends[-1]),
+        replaced_road=first.formation.replaced_road.union(last.formation.replaced_road),
+    )
+    a, b = first.terrain_patch, last.terrain_patch
+    return PavedRailApproach(
+        formation,
+        replace(
+            formation,
+            footprint=first.earthwork.footprint.union(last.earthwork.footprint),
+        ),
+        Mesh(
+            np.vstack((a.vertices, b.vertices)),
+            np.vstack((a.triangles, b.triangles + len(a.vertices))),
+        ),
+        first.footprint.union(last.footprint),
+        first.grooves.union(last.grooves),
+    )
+
+
+def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
+    tip = first.formation.centreline[-1]
+    start = guide.project(shapely.Point(tip))
+    end = min(guide.length - 6, start + 2 * POST_CROSSING_REACH_M)
+    if end <= start:
+        return first
+    contacts = _transverse_contacts(guide, paved, start, end)
+    if not len(contacts):
+        return first
+    cut = contacts[0] + POST_CROSSING_REACH_M
+    following = contacts[contacts > cut]
+    contacts = contacts[contacts <= cut]
+    stop = min(end, contacts[-1] + POST_CROSSING_REACH_M)
+    if len(following):
+        stop = min(stop, following[0] - NEXT_CONTACT_GAP_M)
+    if stop <= contacts[-1] + CONTACT_HALF_LENGTH_M:
+        return first
+    lead = substring(guide, start, end)
+    scope = lead.buffer(PAVEMENT_TIE_REACH_M)
+    roads, paths, aliases, _ = _pavement_masks(paved, guide, scope)
+    before, edge = first.formation.surface.mesh.vertices[-4:].reshape(2, 2, 3)
+    delta = (edge - before).mean(axis=0)
+    seat = RailApproachSeat(
+        edge[:, 2].mean(), delta[2] / np.linalg.norm(delta[:2]), edge[:, :2]
+    )
+    for trial in (stop, stop - 5, stop - 10):
+        if trial <= contacts[-1] + CONTACT_HALF_LENGTH_M:
+            break
+        extension = _fit_course(
+            lead,
+            contacts - start,
+            trial - start,
+            seat,
+            vertices,
+            outside,
+            protected,
+            roads,
+            paths,
+            aliases,
+            recipe,
+            reserved_apron=first.footprint,
+        )
+        if extension is not None:
+            return _append_course(first, extension)
+    return first
+
+
+def _has_rail_hardware(candidate, track, end, approaches, elevation, recipe):
+    start_fit = candidate.formation if end == 0 else approaches.get((track, 0))
+    end_fit = candidate.formation if end == -1 else approaches.get((track, -1))
+    hardware, _ = build_rail_hardware(
+        track_centreline(track, start_fit, end_fit), elevation, recipe
+    )
+    return hardware is not None
 
 
 def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, blocked):
@@ -267,7 +422,19 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
                         occupied,
                         occupied_sites,
                         *shapely.make_valid(
-                            structures.geometries[structures.query(scope, "intersects")]
+                            structures.geometries[
+                                structures.query(
+                                    substring(
+                                        guide,
+                                        0,
+                                        min(
+                                            guide.length,
+                                            stop + 2 * POST_CROSSING_REACH_M,
+                                        ),
+                                    ).buffer(PAVEMENT_TIE_REACH_M),
+                                    "intersects",
+                                )
+                            ]
                         ),
                     ]
                 )
@@ -276,9 +443,9 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
                         break
                     joined = _fit_course(
                         guide,
-                        contact,
+                        (contact,),
                         trial,
-                        deck.elevation + BALLAST_DEPTH,
+                        RailApproachSeat(deck.elevation + BALLAST_DEPTH),
                         vertices,
                         outside,
                         protected,
@@ -289,19 +456,30 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
                     )
                     if joined is None:
                         continue
-                    start_fit = (
-                        joined.formation if end == 0 else approaches.get((track, 0))
-                    )
-                    end_fit = (
-                        joined.formation if end == -1 else approaches.get((track, -1))
-                    )
-                    hardware, _ = build_rail_hardware(
-                        track_centreline(track, start_fit, end_fit),
-                        deck.elevation + BALLAST_DEPTH,
+                    continued = _continue_course(
+                        joined,
+                        guide,
+                        paved,
+                        vertices,
+                        outside,
+                        protected,
                         recipe,
                     )
-                    if hardware is not None:
-                        result[(track, end)] = joined
-                        occupied_sites = occupied_sites.union(joined.footprint)
+                    candidates = (
+                        (joined,) if continued is joined else (continued, joined)
+                    )
+                    for candidate in candidates:
+                        if _has_rail_hardware(
+                            candidate,
+                            track,
+                            end,
+                            approaches,
+                            deck.elevation + BALLAST_DEPTH,
+                            recipe,
+                        ):
+                            result[(track, end)] = candidate
+                            occupied_sites = occupied_sites.union(candidate.footprint)
+                            break
+                    if (track, end) in result:
                         break
     return result

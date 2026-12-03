@@ -25,7 +25,10 @@ from outshine.architecture.transport.elevated_rail_forks import (
     connect_elevated_rail_forks,
     preserves_ground_rail_routes,
 )
-from outshine.architecture.transport.paved_rail_approaches import _pavement_masks
+from outshine.architecture.transport.paved_rail_approaches import (
+    _pavement_masks,
+    _transverse_contacts,
+)
 from outshine.architecture.transport.paved_rail_profile import fit_paved_rail_profile
 from outshine.architecture.transport.rail_approaches import (
     RailFormation,
@@ -95,6 +98,26 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_paved_rail_continuation_selects_at_grade_through_crossings(self):
+        guide = shapely.LineString([(0, 0), (100, 0)])
+        path = {"class": "path", "subclass": "footway"}
+        street = {"class": "tertiary"}
+        ways = [
+            ([(15, -8), (15, 8)], path),
+            ([(25, -8), (25, 8)], path),
+            ([(37, -8), (53, 8)], street),
+            ([(55, -8), (55, 8)], {**street, "brunnel": "bridge"}),
+            ([(60, -8), (60, 8)], {**street, "layer": -1}),
+            ([(65, -8), (65, 8)], {**path, "subclass": "steps"}),
+            ([(70, 0), (70, 8)], path),
+            ([(71, 0), (75, 0)], street),
+            ([(80, -0.8), (90, 0.8)], street),
+            ([(93, -8), (93, 8)], {**street, "access": "no"}),
+            ([(98, -8), (98, 8)], path),
+        ]
+        paved = [(shapely.LineString(xy), tags) for xy, tags in ways]
+        np.testing.assert_allclose(_transverse_contacts(guide, paved, 20, 95), [25, 45])
+
     def test_only_the_coincident_part_of_a_service_way_belongs_to_the_track(self):
         guide = shapely.LineString([(0, 0), (50, 0)])
         service = shapely.LineString([(5, 0), (23, 0), (33, 7), (40, 7)])
