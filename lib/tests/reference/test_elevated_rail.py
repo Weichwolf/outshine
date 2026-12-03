@@ -6,7 +6,11 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.buildings.platform_canopies import platform_canopies
+from outshine.architecture.buildings.platform_canopies import (
+    PlatformCanopy,
+    fit_platform_annexes,
+    platform_canopies,
+)
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.bridges import WaterCrossing
@@ -1249,6 +1253,47 @@ class ElevatedRailTest(unittest.TestCase):
         unproven = assemble(source, 50)
         self.assertEqual(support_height(unproven["rail ballast"], (0, 3)).size, 0)
 
+    def test_short_cross_track_building_keeps_station_tracks_and_end_supports(self):
+        outline = shapely.box(-2, -7, 2, 7)
+        rails = tuple(
+            (
+                "transportation",
+                shapely.LineString([(-32, y), (32, y)]),
+                {"class": "rail", "subclass": "rail"},
+            )
+            for y in (-1.9, 1.9)
+        )
+        platform = (
+            "transportation",
+            shapely.box(8, -0.55, 24, 0.55),
+            {"class": "path", "subclass": "platform", "layer": 1},
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[("building", outline, {"render_height": 5}), *rails, platform],
+        )
+        world = assemble(source, 40)
+        deck = indexed_surface_elevations(world["bridge deck"])
+        heads = indexed_surface_elevations(world["rail head"])
+        for y in (-1.9, 1.9):
+            x = np.linspace(-8, 8, 81)
+            z = heads(np.c_[x, np.full(len(x), y + 0.75)])
+            self.assertTrue(np.isfinite(z).all())
+            crossing = abs(x) < 2
+            soffit = deck(np.c_[x[crossing], np.full(crossing.sum(), y)])
+            self.assertGreaterEqual(np.min(soffit - z[crossing]), 5.4)
+        edge = []
+        for vertices, faces in world.values():
+            triangles = np.asarray(vertices)[faces]
+            front = triangles[(abs(triangles[:, :, 0] - 2) < 1e-6).all(axis=1)]
+            edge.extend(shapely.polygons(front[:, :, 1:]))
+        facade = shapely.union_all([panel for panel in edge if panel.area > 1e-8])
+        for y in (-6, 6):
+            self.assertTrue(facade.covers(shapely.Point(y, 1)))
+        source.features.pop()
+        closed = assemble(source, 40)
+        self.assertEqual(support_height(closed["rail head"], (0, 2.65)).size, 0)
+
     def test_mapped_ground_axis_reaches_a_verified_cover_beyond_the_deck(self):
         land = shapely.LineString([(0, 0), (30, 0)])
         deck_axis = shapely.LineString([(-15, 0), (0, 0)])
@@ -1276,6 +1321,21 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertFalse(surviving.intersects(deck.footprint))
         self.assertEqual(surviving.coords[-1], land.coords[-1])
         self.assertAlmostEqual(surviving.length, 27, places=3)
+
+    def test_platform_annex_moves_only_its_unattributed_trackside_wall(self):
+        annex = shapely.box(0, 1.3, 3, 4)
+        platform = shapely.box(-20, 1.3, 0, 4)
+        axis = shapely.LineString([(-25, 0), (25, 0)])
+        plan = PlatformCanopy(platform, platform, (1, 0), 5, axis.buffer(2.2), 1)
+        tags = {"render_height": 5, "render_min_height": 0}
+        [(fitted, _)] = fit_platform_annexes((), ((annex, tags),), (plan,), (axis,))
+        self.assertAlmostEqual(fitted.distance(axis), 2.2)
+        self.assertEqual(fitted.bounds[2:], annex.bounds[2:])
+        explicit = tags | {"building": "station"}
+        self.assertEqual(
+            fit_platform_annexes((), ((annex, explicit),), (plan,), (axis,)),
+            ((annex, explicit),),
+        )
 
     def test_open_air_platform_keeps_its_crop_edges_open(self):
         source = SimpleNamespace(
