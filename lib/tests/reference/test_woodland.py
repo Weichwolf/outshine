@@ -82,6 +82,25 @@ class WoodlandTest(unittest.TestCase):
         np.testing.assert_allclose(poses[:, 2], height(candidates[:2]) - 0.025)
         self.assertTrue(all(np.isfinite(v).all() for v, _ in products.values()))
 
+    def test_guinean_saplings_keep_individual_leaves_along_the_camera_path(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.full(2, 111_000.))
+        domain = shapely.box(-8, -8, 65, 12)
+        vertices, quads = lattice([-8, 65], [-8, 12], lambda xy: np.zeros(len(xy)))
+        view_path = np.array([[0., 0., 1.7], [53., 0., 2.7]])
+        candidates = np.array([[26., 4.], [54., 4.]])
+        marks = np.tile([0.2, 0.5, 0.01], (len(candidates), 1))
+        with patch(
+            "outshine.vegetation.guinean_forest.tile_sites", return_value=[(candidates, marks)],
+        ) as sites:
+            batches = list(sapling_batches(
+                (vertices, terrain_triangles(quads)), source, domain, view_path, 1702,
+                lambda xy: np.ones(len(xy), dtype=bool), mature=np.empty((0, 2)),
+            ))
+        self.assertTrue(shapely.covers(sites.call_args.kwargs["footprint"], shapely.points(candidates)).all())
+        [(_, detail, _, poses)] = batches
+        self.assertEqual(detail, 0)
+        np.testing.assert_array_equal(poses[:, :2], candidates)
+
     def test_guinean_canopy_crowns_cover_their_stand_width(self):
         form = 2
         width = CROWN_WIDTHS_M[form]

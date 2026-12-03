@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from functools import cache
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -30,8 +31,10 @@ def forest_evidence(cover, xy):
     return np.isin(region, GUINEAN_FORESTS) & (observed == 10)
 
 
-def saplings_available(cover, centre):
-    lon, lat = cover.coordinates(np.array([centre - SAPLING_REACH_M, centre + SAPLING_REACH_M]))
+def saplings_available(cover, view_path):
+    xy = np.atleast_2d(view_path)[:, :2]
+    bounds = np.array([xy.min(axis=0) - SAPLING_REACH_M, xy.max(axis=0) + SAPLING_REACH_M])
+    lon, lat = cover.coordinates(bounds)
     return cover.atlas.contains_ecoregions((lon[0], lat[0], lon[1], lat[1]), GUINEAN_FORESTS)
 
 
@@ -94,13 +97,40 @@ def sapling_prototypes(form):
     )
 
 
-def sapling_batches(mesh, source, domain, eye, seed, evidence, *, mature):
+def distance_to_view_path(points, view_path):
+    """Measure the closest approach to the sampled camera path in metric 3D."""
+    nearest = np.square(points - view_path[0]).sum(axis=1)
+    for start, end in pairwise(view_path):
+        segment = end - start
+        length_squared = segment @ segment
+        if length_squared == 0:
+            continue
+        relative = points - start
+        along = np.clip((relative @ segment) / length_squared, 0, 1)
+        offset = relative - along[:, None] * segment
+        np.minimum(nearest, np.square(offset).sum(axis=1), out=nearest)
+    return np.sqrt(nearest)
+
+
+def sapling_batches(mesh, source, domain, view_path, seed, evidence, *, mature):
     """Place shaded sapling patches on exposed forest floor between adult stems."""
     if domain is None or domain.is_empty:
         return
+    view_path = np.atleast_2d(view_path)
+    radius = SAPLING_REACH_M + SAPLING_SPACING_M
+    centre = view_path[0, :2]
+    footprint = domain
+    if len(view_path) > 1:
+        corridor = shapely.LineString(view_path[:, :2]).buffer(radius)
+        footprint = domain.intersection(corridor)
+        if footprint.is_empty:
+            return
+        lower, upper = np.asarray(footprint.bounds).reshape(2, 2)
+        centre = (lower + upper) / 2
+        radius = np.linalg.norm(upper - centre)
     candidates = list(tile_sites(
-        source, eye[:2], SAPLING_REACH_M + SAPLING_SPACING_M, seed ^ 0x68D2,
-        density=SAPLING_DENSITY_M2, cell_size=4, footprint=domain,
+        source, centre, radius, seed ^ 0x68D2,
+        density=SAPLING_DENSITY_M2, cell_size=4, footprint=footprint,
     ))
     if not candidates:
         return
@@ -122,7 +152,7 @@ def sapling_batches(mesh, source, domain, eye, seed, evidence, *, mature):
     if not len(xy):
         return
     anchors = np.column_stack((xy, ground - 0.025))
-    distance = np.linalg.norm(anchors - eye, axis=1)
+    distance = distance_to_view_path(anchors, view_path)
     fade = np.clip((SAPLING_REACH_M - distance) / 10.0, 0, 1)
     visible = patch_density(source, xy, seed ^ 0x4541, scale=0.13) < fade
     clearance = shapely.distance(domain.boundary, shapely.points(xy))
