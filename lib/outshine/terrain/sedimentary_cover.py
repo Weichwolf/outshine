@@ -100,7 +100,8 @@ def sedimentary_cover(source, atlas, recipe, seed):
     colour *= (0.86 + 0.16 * broad + 0.15 * fine - 0.30 * gullies)[:, None]
 
     distance = np.minimum(xy - lo, hi - xy)
-    opacity = valid.ravel() * smooth_ramp(distance.min(axis=1), 0, recipe["feather_m"])
+    coverage = valid.ravel() * smooth_ramp(distance.min(axis=1), 0, recipe["feather_m"])
+    opacity = coverage.copy()
     if atlas is not None:
         longitude, latitude = (origin + xy / source.metres).T
         land, _ = atlas.land_cells(latitude, longitude)
@@ -109,7 +110,15 @@ def sedimentary_cover(source, atlas, recipe, seed):
             (0.89, 0.76, 0.55),
             default=np.maximum(0.42, 0.85 * exposure),
         )
-        opacity[np.isin(land, (50, 70, 80, 90, 95))] = 0
+        excluded = np.isin(land, (50, 70, 80, 90, 95))
+        opacity[excluded] = 0
+        # Treat forest and managed soil as more resistant to incision. The
+        # mineral colour mixture and the erosion strength have different roles.
+        coverage *= np.select(
+            (excluded, land == 10, land == 40),
+            (0.0, 0.30, 0.20),
+            default=1.0,
+        )
     pixels = np.column_stack((colour * opacity[:, None], opacity))
     packed = np.rint(np.clip(pixels, 0, 1) * 255).astype("u1")
     roughness = incision = regional_incision = None
@@ -118,7 +127,7 @@ def sedimentary_cover(source, atlas, recipe, seed):
         roughness = np.rint(255 * rough * opacity).astype("u1").reshape(height.shape)
         retreat = strata[:, 4] * (0.36 * gullies + 0.42 * exposure * fine**2)
         incision = TerrainExposure(
-            (-retreat * opacity).reshape(height.shape),
+            (-retreat * coverage).reshape(height.shape),
             points[0, 0],
             pitch,
         )
@@ -128,7 +137,7 @@ def sedimentary_cover(source, atlas, recipe, seed):
             depth = regional_channels(area, pitch, regional)
             erodibility = np.minimum(strata[:, 4] / 0.75, 1)
             runoff_exposure = smooth_ramp(grade, *regional["exposure_grades"])
-            strength = runoff_exposure * erodibility * opacity
+            strength = runoff_exposure * erodibility * coverage
             depth = depth.ravel() * strength
             if ledges := regional.get("bedding_ledge"):
                 ledge = bedding_recession(section, stops[:, 0], stops[:, 4], **ledges)
@@ -136,7 +145,7 @@ def sedimentary_cover(source, atlas, recipe, seed):
                 interfluve = 1 - smooth_ramp(
                     depth, 0.12 * channel_depth_limit, 0.42 * channel_depth_limit,
                 )
-                depth += ledge * runoff_exposure * opacity * interfluve
+                depth += ledge * runoff_exposure * coverage * interfluve
             field = TerrainExposure(
                 -depth.reshape(height.shape),
                 points[0, 0],

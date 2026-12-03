@@ -72,3 +72,11 @@ class SedimentaryCoverTest(unittest.TestCase):
         np.testing.assert_allclose(regional, recentered.regional_incision.field.weights)
         self.assertFalse(regional[:20].any())
         self.assertLess(regional[20:].min(), -0.5)
+
+        shrub_atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (np.where(lat < 0, 80, 20), None)
+        )
+        shrub = sedimentary_cover(source(0, 100), shrub_atlas, recipe, 19)
+        self.assertLess(shrub.pixels[30, 30, 3], classified.pixels[30, 30, 3])
+        np.testing.assert_array_equal(shrub.incision.weights, classified.incision.weights)
+        np.testing.assert_array_equal(shrub.regional_incision.field.weights, regional)

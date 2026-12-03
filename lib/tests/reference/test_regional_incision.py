@@ -24,6 +24,7 @@ class RegionalIncisionTest(unittest.TestCase):
         area[5:31, 10] = np.geomspace(150.0, 700.0, 26)
         area[30, 10:31] = 700.0
         area[25:, 30] = 14_000.0
+        area[8:30, 18] = np.geomspace(45.0, 145.0, 22)
         pitch = np.full(2, 5.0)
         main = {
             "minimum_catchment_m2": 1400,
@@ -43,6 +44,17 @@ class RegionalIncisionTest(unittest.TestCase):
         self.assertGreater(refined[25, 10], 1.0)
         self.assertGreater(refined[30, 18], 2.0)
         self.assertLess(refined[25, 10], base[33, 30])
+        rills = {
+            "minimum_catchment_m2": 45,
+            "maximum_depth_m": 3.0,
+            "half_width_m": (6.0, 9.0),
+            "v_section": True,
+        }
+        fine = regional_channels(area, pitch, main | {"tributaries": tributaries, "rills": rills})
+        self.assertEqual(fine[33, 30], base[33, 30])
+        self.assertEqual(fine[20, 22], 0)
+        self.assertGreater(fine[22, 18], refined[22, 18] + 0.30)
+        self.assertGreater(fine[22, 18], fine[22, 19])
 
     def test_bedding_ledge_recesses_the_softer_side_of_each_contact(self):
         height = np.array([14., 20., 23., 29., 37., 40., 44., 57., 61., 63.])

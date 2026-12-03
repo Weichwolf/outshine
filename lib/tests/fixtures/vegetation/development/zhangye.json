@@ -22,7 +22,14 @@
       "tributaries": {
         "minimum_catchment_m2": 170,
         "maximum_depth_m": 10.0,
-        "half_width_m": [9.5, 18.5]
+        "half_width_m": [9.5, 18.5],
+        "v_section": true
+      },
+      "rills": {
+        "minimum_catchment_m2": 82,
+        "maximum_depth_m": 8.0,
+        "half_width_m": [7.0, 13.0],
+        "v_section": true
       },
       "bedding_ledge": {
         "reach_m": 8.0,

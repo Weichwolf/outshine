@@ -70,13 +70,13 @@ def regional_hillslope_relief(source, xy, gradient, spacing_m):
 
 def regional_channels(area, pitch, recipe):
     """Carve connected channel scales on the same downhill flow network."""
-    trunk = _channel_section(area, pitch, recipe)
-    tributaries = recipe.get("tributaries")
-    if tributaries is None:
-        return trunk
-    branches = _channel_section(area, pitch, tributaries, feather_heads=True)
-    # A finer branch joins the trunk at its existing depth.
-    return np.maximum(trunk, branches)
+    depth = _channel_section(area, pitch, recipe)
+    for name in ("tributaries", "rills"):
+        if profile := recipe.get(name):
+            branches = _channel_section(area, pitch, profile, feather_heads=True)
+            # Take the deeper channel where the footprints overlap.
+            np.maximum(depth, branches, out=depth)
+    return depth
 
 
 def _channel_section(area, pitch, profile, *, feather_heads=False):
@@ -92,7 +92,11 @@ def _channel_section(area, pitch, profile, *, feather_heads=False):
     narrow, wide = profile["half_width_m"]
     width = narrow + (wide - narrow) * discharge
     depth = profile["maximum_depth_m"] * (0.15 + 0.85 * discharge)
-    bank = 1 - smoothstep(np.clip(distance / width, 0, 1))
+    section = np.clip(distance / width, 0, 1)
+    bank = 1 - smoothstep(section)
+    if profile.get("v_section", False):
+        # Preserve a steep inner bank and a smooth join to the interfluve.
+        bank = (1 - section) * (1 - smoothstep(np.clip((section - 0.6) / 0.4, 0, 1)))
     if feather_heads:
         head = smoothstep(np.clip(np.log(upslope / minimum) / np.log(3.0), 0, 1))
         # Remove stair steps at the scale of the routing raster.
