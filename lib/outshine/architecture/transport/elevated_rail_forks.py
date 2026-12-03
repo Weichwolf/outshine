@@ -2,8 +2,12 @@
 
 from dataclasses import replace
 
+import numpy as np
 import shapely
 from shapely.ops import substring
+
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
@@ -12,8 +16,9 @@ from .rail_bridge_forks import (
     matches_fork_legs,
     seat_rail_bridge_fork,
 )
-from .rail_parameters import BALLAST_WIDTH
+from .rail_parameters import BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
+from .tram_rails import RAIL_HEAD_WIDTH_M
 
 
 def _coincident_deck_tracks(deck, track, approaches, mouths):
@@ -109,6 +114,7 @@ def connect_elevated_rail_forks(
                     overpasses,
                     support=deck.footprint,
                     protected=protected,
+                    recover_group=True,
                 )
                 if product is not None:
                     if aliases:
@@ -123,3 +129,72 @@ def connect_elevated_rail_forks(
                     found.append(product)
                     occupied = occupied.union(product.land_bed, grid_size=1e-6)
     return tuple(found)
+
+
+def _rail_head_sampler(beds):
+    meshes = MeshBuffers()
+    for _, products in beds:
+        for material, points, faces in products:
+            if material == "rail head":
+                meshes.add(material, points, faces)
+    return (
+        indexed_surface_elevations(meshes["rail head"])
+        if "rail head" in meshes
+        else None
+    )
+
+
+def _continuous_rail_samples(axis, gauge, before, after, rebuilt):
+    margin = min(RAIL_CONTACT_TOLERANCE_M, axis.length / 4)
+    count = max(2, int(np.ceil(axis.length / RAIL_HEAD_WIDTH_M)) + 1)
+    stations = np.linspace(margin, axis.length - margin, count)
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+    ahead = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, stations + margin)
+    )
+    behind = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, stations - margin)
+    )
+    direction = ahead - behind
+    lateral = direction[:, ::-1] * [-1, 1] / np.linalg.norm(direction, axis=1)[:, None]
+    heads = xy[:, None, :] + lateral[:, None, :] * (
+        np.array([-1, 1])[None, :, None] * (gauge + RAIL_HEAD_WIDTH_M) / 2
+    )
+    old = before(heads.reshape(-1, 2)).reshape(count, 2)
+    new = after(heads.reshape(-1, 2)).reshape(count, 2)
+    covered = np.isfinite(old).all(axis=1)
+    if not np.isfinite(new[covered]).all():
+        return False
+    inside = shapely.intersects_xy(rebuilt, *xy.T)
+    adjacent = np.flatnonzero(covered[:-1] & covered[1:] & ~(inside[:-1] & inside[1:]))
+    rise = (
+        MAXIMUM_RAIL_GRADE * np.diff(stations)[adjacent] + 8 * RAIL_CONTACT_TOLERANCE_M
+    )
+    old_grade = np.abs((old[adjacent + 1] - old[adjacent]).mean(axis=1))
+    new_grade = np.abs((new[adjacent + 1] - new[adjacent]).mean(axis=1))
+    return bool(np.all(new_grade[old_grade <= rise] <= rise[old_grade <= rise]))
+
+
+def preserves_ground_rail_routes(fork, previous, proposed):
+    influence = fork.land_bed.buffer(BALLAST_WIDTH)
+    rebuilt = fork.land_bed.union(fork.deck_bed)
+    shapely.prepare(rebuilt)
+    affected = tuple(
+        (f, products) for f, products in previous if f.footprint.intersects(influence)
+    )
+    before = _rail_head_sampler(affected)
+    if before is None:
+        return True
+    scope = shapely.union_all([influence, *(f.footprint for f, _ in affected)])
+    after = _rail_head_sampler(
+        fits for fits in proposed if fits[0].footprint.intersects(scope)
+    )
+    if after is None:
+        return False
+    return all(
+        _continuous_rail_samples(axis, formation.gauge_m, before, after, rebuilt)
+        for formation, _ in affected
+        for axis in (
+            formation.running_axes or (shapely.LineString(formation.centreline),)
+        )
+    )

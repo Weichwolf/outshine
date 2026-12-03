@@ -13,6 +13,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import (
+    MAXIMUM_RAIL_BED_COURSES,
     RailBallastAnchor,
     fit_connected_rail_ballast,
     fit_shared_ballast,
@@ -40,6 +41,7 @@ class _TrackBed:
     layout: TrackLayout
     formation: RailFormation
     hardware: SwitchHardware
+    recovered_group: bool = False
 
     def product(self):
         return self.formation, switch_meshes(
@@ -463,12 +465,8 @@ def _fit_turnout_group(
             return None
     if overlaps_tunnel_lead(outline, tunnel_leads):
         return None
-    band = shapely.union_all(layout.axes).buffer(
-        ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
-    )
-    for axis in tracks.geometries[tracks.query(outline, "intersects")]:
-        if axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M:
-            return None
+    if any(_turnout_rail_conflicts(outline, layout.axes, tracks)):
+        return None
     for axis in layout.axes:
         design = design_for(axis)
         if design is None or design.track != DEFAULT_RECIPE:
@@ -496,6 +494,48 @@ def _fit_turnout_group(
     )
 
 
+def _turnout_rail_conflicts(outline, axes, tracks):
+    band = shapely.union_all(axes).buffer(ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M)
+    for index in tracks.query(outline, "intersects"):
+        outside = tracks.geometries[index].intersection(outline).difference(band)
+        if outside.length > STEM_TOLERANCE_M:
+            yield index, outside
+
+
+def _shared_turnout_seed(patches, seed, memberships, tracks):
+    course_patches = defaultdict(list)
+    for index, members in enumerate(memberships):
+        for member in members:
+            course_patches[member].append(index)
+    covered = tuple(
+        shapely.union_all(layout.axes).buffer(ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M)
+        for layout, _ in patches
+    )
+    group = [seed]
+    selected = {seed}
+    while True:
+        outline = shapely.union_all([patches[i][1] for i in group], grid_size=1e-6)
+        axes = tuple(axis for i in group for axis in patches[i][0].axes)
+        if outline.geom_type != "Polygon" or len(axes) > MAXIMUM_RAIL_BED_COURSES:
+            return ()
+        conflicts = tuple(_turnout_rail_conflicts(outline, axes, tracks))
+        if not conflicts:
+            return tuple(group) if len(group) > 1 else ()
+        additions = set()
+        for source, section in conflicts:
+            covering = [
+                index
+                for index in course_patches[source]
+                if index not in selected
+                and covered[index].intersection(section).length > STEM_TOLERANCE_M
+            ]
+            if not covering:
+                return ()
+            additions.update(covering)
+        group.extend(sorted(additions))
+        selected.update(additions)
+
+
 def fit_anchored_ground_turnouts(
     courses,
     graph,
@@ -508,6 +548,7 @@ def fit_anchored_ground_turnouts(
     design_for,
     *,
     fixed_deck=None,
+    recover_group=False,
 ):
     terminal = anchor.continuation.coords[0]
     mapped = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
@@ -560,11 +601,18 @@ def fit_anchored_ground_turnouts(
 
     selected = [seed]
     bed = fit(selected)
+    recovered = False
+    if bed is None and recover_group:
+        group = _shared_turnout_seed(patches, seed, memberships, tracks)
+        if group:
+            selected = list(group)
+            bed = fit(selected)
+            recovered = bed is not None
     if bed is None:
         return None
     neighbours = _adjoining_track_patches(patches, memberships)
-    visited = {seed}
-    pending = [seed]
+    visited = set(selected)
+    pending = selected.copy()
     while pending:
         for i, contact in neighbours[pending.pop()]:
             if i in visited:
@@ -596,7 +644,7 @@ def fit_anchored_ground_turnouts(
                     ]
                 pending.append(i)
                 bed = candidate
-    return bed.product()
+    return replace(bed, recovered_group=True) if recovered else bed
 
 
 def rail_tunnel_leads(courses, graph):

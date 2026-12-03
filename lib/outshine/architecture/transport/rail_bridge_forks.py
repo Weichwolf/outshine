@@ -33,6 +33,7 @@ class DeckRailFork:
     products: tuple
     stem: shapely.LineString
     aliases: tuple[shapely.LineString, ...] = ()
+    recovered_group: bool = False
 
 
 def matches_fork_legs(fork, courses, source, recipe):
@@ -77,6 +78,7 @@ def seat_rail_bridge_fork(
     *,
     support,
     protected=None,
+    recover_group=False,
 ):
     start, neighbour = np.asarray(stem.coords[:2])
     tangent = neighbour - start
@@ -113,10 +115,11 @@ def seat_rail_bridge_fork(
         anchor,
         source.rail_design_for,
         fixed_deck=(deck.footprint, carried_height),
+        recover_group=recover_group,
     )
     if product is None:
         return None
-    formation, hardware = product
+    formation, hardware = product.product()
     deck_bed = formation.footprint.intersection(deck.footprint, grid_size=1e-6)
     if not support.covers(deck_bed):
         return None
@@ -133,7 +136,16 @@ def seat_rail_bridge_fork(
         layout=None,
         deck_hardware=((id(deck), track),),
     )
-    return DeckRailFork(deck, track, deck_bed, ground, formation, hardware, stem)
+    return DeckRailFork(
+        deck,
+        track,
+        deck_bed,
+        ground,
+        formation,
+        hardware,
+        stem,
+        recovered_group=product.recovered_group,
+    )
 
 
 def bridge_fork_mouths(source, graph):

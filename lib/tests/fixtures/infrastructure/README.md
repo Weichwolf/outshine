@@ -524,10 +524,16 @@ over the 198.76 m yard path in the 250 m crop. At Washington Union
 the 45.60 m stem and stays within the 0.20 m alignment band. The fork uses one
 set of rails there. Both heads are present at all 2,428 stations on its
 242.69 m selected path. Both sites keep the deck seam in the 160 m and 250 m
-crops and stay within 3.00% grade. Additional independent tracks at the
-Melbourne Southern Cross and Sydney Central mouths intersect the proposed
-switch formations. Those junctions need a shared fit under
-[#2219](https://github.com/Weichwolf/outshine/issues/2219).
+crops and stay within 3.00% grade.
+
+The Sydney Central fork shares its formation with a neighboring track in
+the 160 m verification crop. Both heads are present at 667 stations over
+the 66.55 m selected bridge route and at 214 stations over the 21.29 m
+neighboring route. Both stay within 3.00% grade. The 250 m candidate cuts
+18 samples of a previous route near its ground handoff and is rolled back.
+The Melbourne Southern Cross candidate also removes existing running
+surface. Its prior rail-head mesh is retained exactly. The affected longer
+connections remain open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
