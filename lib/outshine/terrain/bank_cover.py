@@ -1,5 +1,6 @@
 """Retain mapped cover on fitted banks and expose soil on steep faces."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -14,33 +15,26 @@ GRASS_BANK = "grass bank"
 
 @dataclass(frozen=True, slots=True)
 class GrassBank:
-    faces: slice
-    first_vertex: int
-    soil: np.ndarray
+    sample: Callable[[np.ndarray], np.ndarray]
 
     def surfaces(self, vertices, faces):
-        faces = np.asarray(faces)
-        bank = self.faces
-        yield GRASS_BANK, vertices, faces[bank]
-        if bank.stop - bank.start < len(faces):
-            yield (
-                "grass",
-                vertices,
-                np.concatenate((faces[: bank.start], faces[bank.stop :])),
-            )
+        faces = np.asarray(faces, dtype=np.intp).reshape(-1, 3)
+        if not len(faces):
+            return
+        centres = np.asarray(vertices)[faces, :2].mean(axis=1)
+        bank = np.isfinite(self.sample(centres))
+        if bank.any():
+            yield GRASS_BANK, vertices, faces[bank]
+        if not bank.all():
+            yield "grass", vertices, faces[~bank]
 
-    def weights(self, vertex_count):
-        field = np.zeros(vertex_count, dtype=np.float32)
-        field[self.first_vertex : self.first_vertex + len(self.soil)] = self.soil
-        return field
+    def weights(self, vertices):
+        return np.maximum(self.sample(np.asarray(vertices)[:, :2]), 0).astype(
+            np.float32
+        )
 
-    def density(self, mesh):
-        vertices, triangles = mesh
-        first = self.first_vertex
-        points = np.asarray(vertices[first : first + len(self.soil)])
-        faces = np.asarray(triangles[self.faces]) - first
-        sample = indexed_surface_elevations((np.c_[points[:, :2], self.soil], faces))
-        return lambda xy: 1 - np.maximum(sample(xy), 0)
+    def density(self, xy):
+        return 1 - np.maximum(self.sample(xy), 0)
 
 
 def cover_bank(bank, cover):
@@ -101,6 +95,9 @@ def draw_bank_cover(meshes, banks, cover):
                 exposure.append(bank_soil(bank, vertices, faces))
             meshes.add(material, vertices, faces)
     if exposure:
+        vertices, faces = meshes["grass"]
+        soil = np.concatenate(exposure)
+        points = np.c_[np.asarray(vertices[first:])[:, :2], soil]
         return GrassBank(
-            slice(start, len(meshes["grass"][1])), first, np.concatenate(exposure)
+            indexed_surface_elevations((points, np.asarray(faces[start:]) - first))
         )
