@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2005-08-26T11:26:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "whitley-oaks-sources.json",
+  "places": [
+    {
+      "id": "WhitleyOaks-WoodPasture",
+      "latitude": 50.846,
+      "longitude": -1.576,
+      "heading_deg": 0,
+      "pitch_deg": 0
+    },
+    {
+      "id": "WhitleyOaks-ForestFloor",
+      "latitude": 50.846037,
+      "longitude": -1.575958,
+      "heading_deg": 337,
+      "pitch_deg": -11,
+      "eye_height_m": 1.25
+    }
+  ]
+}

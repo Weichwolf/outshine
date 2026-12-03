@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2015-11-04T14:07:30Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "essaouira-argan-sources.json",
+  "places": [
+    {
+      "id": "EssaouiraArgan-Stand",
+      "latitude": 31.54896,
+      "longitude": -9.376861,
+      "heading_deg": 112,
+      "pitch_deg": 0
+    },
+    {
+      "id": "EssaouiraArgan-SoilEdge",
+      "latitude": 31.548908,
+      "longitude": -9.376774,
+      "heading_deg": 148,
+      "pitch_deg": -10,
+      "eye_height_m": 1.3
+    }
+  ]
+}

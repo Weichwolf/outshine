@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2017-05-17T20:58:02Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cades-cove-sources.json",
+  "places": [
+    {
+      "id": "CadesCove-Meadow",
+      "latitude": 35.606728,
+      "longitude": -83.779097,
+      "heading_deg": 160.48,
+      "pitch_deg": -2
+    },
+    {
+      "id": "CadesCove-MeadowVerge",
+      "latitude": 35.606668,
+      "longitude": -83.779071,
+      "heading_deg": 163,
+      "pitch_deg": -11,
+      "eye_height_m": 1.4
+    }
+  ]
+}
