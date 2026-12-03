@@ -829,6 +829,14 @@ Keep the regular regional grid beyond the join to the detailed local support.
 Insert the local height samples along the shared edge into its incident
 triangles. This confines the denser edge subdivisions to the join.
 
+Use nested grids of 64, 128 or 256 cells per side for regional terrain
+worldwide. Adjacent grids differ by at most one level. Determine the shared
+edge from the finer grid. Both sides sample the same elevation and Earth
+curvature at those stations. Connect the stations around each affected coarse
+cell's centre to keep its triangles compact. Additional vertices at local
+cuts interpolate the shared edge until the fitted local seam takes over.
+Measure heights and triangle angles across the join in the displaced mesh.
+
 The Python reference resamples fitted natural ground worldwide. Apply the
 difference between the pinned elevation sampler and its interpolation on the
 original support lattice to the fitted heights. Limit this correction to

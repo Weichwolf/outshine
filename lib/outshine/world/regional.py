@@ -54,7 +54,10 @@ from outshine.terrain.regional_incision import (
     protect_regional_relief,
     regional_hillslope_relief,
 )
-from outshine.terrain.regional_tessellation import refine_regional_triangles
+from outshine.terrain.regional_tessellation import (
+    refine_regional_triangles,
+    stitch_tile_edges,
+)
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -143,6 +146,46 @@ REGIONAL_GROUND = set(REGIONAL_LAND) - {"regional water", "regional deck"}
 def tile_rect(source, tile):
     lat, lon = tile_geography([[0, 0], [1, 1]], 1, tile)
     return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
+
+
+def regional_grid_size(bounds, focal):
+    # Nested grids let the coarser side inherit the fine boundary exactly.
+    west, south, east, north = bounds
+    distance = np.hypot(max(west, -east, 0), max(south, -north, 0))
+    desired = (east - west) * focal / (2 * max(distance, 500))
+    return 64 * 2 ** np.searchsorted((96, 192), desired, side="right").item()
+
+
+def regional_tile_grid(source, tile_id, bounds, focal):
+    zoom, x, y = tile_id
+    directions = ((-1, 0), (0, 1), (1, 0), (0, -1))
+    raw = {(x, y): regional_grid_size(bounds, focal)}
+
+    def grid_size(i, j):
+        if not (0 <= i < 1 << zoom and 0 <= j < 1 << zoom):
+            return 0
+        if (i, j) not in raw:
+            nw, se = tile_rect(source, (zoom, i, j))
+            raw[i, j] = regional_grid_size((nw[0], se[1], se[0], nw[1]), focal)
+        return raw[i, j]
+
+    def balanced_size(i, j):
+        own = grid_size(i, j)
+        if own != 64:
+            return own
+        # A 64-cell tile alongside a 256-cell tile needs the intermediate level.
+        return max(own, max(grid_size(i + dx, j + dy) for dx, dy in directions) // 2)
+
+    size = balanced_size(x, y)
+    edges = []
+    for column, (dx, dy) in enumerate(directions):
+        axis = column % 2
+        side = bounds[column]
+        along = 1 - axis
+        edge_size = max(size, balanced_size(x + dx, y + dy))
+        stations = np.linspace(bounds[along], bounds[along + 2], edge_size + 1)
+        edges.append((column, axis, side, stations))
+    return size, edges
 
 
 def regional_marsh_features(source, transport, reach):
@@ -482,10 +525,11 @@ def tile_surface(
     natural_terrain_relief=False,
     terrain_projection=None,
 ):
-    nw, se = tile_rect(source, receipt["tile"])
+    tile_id = receipt["tile"]
+    nw, se = tile_rect(source, tile_id)
     tile = box(nw[0], se[1], se[0], nw[1])
     d = tile.distance(shapely.Point(0, 0))
-    size = int(np.clip((se[0] - nw[0]) * focal / (max(d, 500) * 2), 72, 256))
+    size, shared_edges = regional_tile_grid(source, tile_id, tile.bounds, focal)
     detail = d < 2.5 * focal
     land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
     x = np.linspace(nw[0], se[0], size + 1)
@@ -525,8 +569,18 @@ def tile_surface(
             - (points * points).sum(axis=1) / (2 * 6371000.0)
         )
 
-    # Shared DEM vertices preserve tile-edge elevations and account for Earth curvature.
+    # Sample one edge profile on both sides, including at two different grid levels.
     z = terrain_height_at(xy.reshape(-1, 2)).reshape(gx.shape)
+    tile_edges = []
+    for column, axis, side, stations in shared_edges:
+        along = 1 - axis
+        edge_points = np.full((len(stations), 2), side)
+        edge_points[:, along] = stations
+        heights = terrain_height_at(edge_points)
+        on_edge = xy[..., axis] == side
+        z[on_edge] = np.interp(xy[on_edge, along], stations, heights)
+        if len(stations) > size + 1:
+            tile_edges.append((column, axis, side, stations, heights))
     if use_seam:
         boundary = (np.abs(gx) <= radius) & (np.abs(gy) <= radius)
         boundary &= (np.abs(gx) == radius) | (np.abs(gy) == radius)
@@ -638,7 +692,10 @@ def tile_surface(
         else:
             footprints.update(cover)
     terrain, cells, labels = ground, faces[outside], land[outside]
-    if tessellate or use_seam:
+    use_triangles = tessellate or use_seam or bool(tile_edges)
+    if tile_edges:
+        terrain, cells, labels = stitch_tile_edges(terrain, cells, labels, tile_edges)
+    elif use_triangles:
         cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
     if tessellate:
         gradients_at = RegularGridInterpolator((yy, xx), gradient)
@@ -670,7 +727,7 @@ def tile_surface(
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
-        partition = partition_triangles if tessellate or use_seam else partition_ground
+        partition = partition_triangles if use_triangles else partition_ground
         parts = partition(
             terrain,
             cells,
