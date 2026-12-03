@@ -70,7 +70,7 @@ def trail_litter_weights(edge, vertices, source, seed):
 
 def woodland_floor_relief(
     mesh, source, eye_xy, seed, *, reserve=None, prior=None, exclusion=None,
-    focal=None, altitude_m=0.0, coarse_contacts=None, trail_edges=None, edge_projection=None,
+    focal=None, altitude_m=0.0, coarse_contacts=None, trail_edges=None,
 ):
     shoulder = (
         trail_shoulder_relief(trail_edges, source, seed)
@@ -91,7 +91,6 @@ def woodland_floor_relief(
             prior=prior,
             organic=organic,
             coarse_contacts=coarse_contacts,
-            edge_projection=edge_projection,
         )
 
     def displacement(points, distance_to_boundary, sample):

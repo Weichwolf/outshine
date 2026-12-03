@@ -238,7 +238,6 @@ def natural_surface_reliefs(
     field=relief_field,
     reference_ground=None,
     coarse_contacts=None,
-    edge_projection=None,
 ):
     habitat_edge = habitat.boundary if habitat is not None else None
     clearance_reach = max(
@@ -291,7 +290,6 @@ def natural_surface_reliefs(
         coarse_error_m=recipe.coarse_error_m,
         coarse_levels=recipe.coarse_levels,
         lod_residual_m=recipe.lod_residual_m,
-        edge_projection=edge_projection,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)
