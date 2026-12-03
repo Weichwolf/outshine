@@ -22,7 +22,7 @@ from .rail_hardware import bake_rail_sleepers, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_profiles import fit_ballast
 from .route_tiles import geography
-from .shared_rail import fit_anchored_ground_turnout
+from .shared_rail import fit_anchored_ground_turnouts
 from .viaduct_tracks import rail_hardware_is_supported, seat_rail_ends
 from .viaducts import Viaduct
 
@@ -383,7 +383,7 @@ def connect_viaduct_turnouts(
                 )
             else:
                 nearby[index] = ((replace(nodes[0], cut=()), *nodes[1:]), continuation)
-            junction = fit_anchored_ground_turnout(
+            junction = fit_anchored_ground_turnouts(
                 nearby,
                 graph,
                 extent,
