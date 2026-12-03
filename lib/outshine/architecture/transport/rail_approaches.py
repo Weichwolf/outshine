@@ -128,20 +128,45 @@ def maximum_cut(mesh, terrain, height):
 
 
 def _light_rail_curve(course, width):
+    xy = np.asarray(course.coords)
+    reach = width / 2
+    recipe = {
+        "model": "clothoid",
+        "radius_m": 2 * MINIMUM_TURN_RADIUS_M,
+        "error_m": 0.01,
+        "end_guard_m": RailRecipe().sleeper_width_m,
+        "maximum_shift_m": reach,
+    }
     try:
-        curve, _ = plan_horizontal_axis(
-            np.asarray(course.coords),
-            {
-                "model": "clothoid",
-                "radius_m": 2 * MINIMUM_TURN_RADIUS_M,
-                "error_m": 0.01,
-                "end_guard_m": RailRecipe().sleeper_width_m,
-                "maximum_shift_m": width / 2,
-            },
-        )
+        curve, _ = plan_horizontal_axis(xy, recipe)
     except ValueError:
-        return None
-    return shapely.LineString(curve)
+        pass
+    else:
+        return shapely.LineString(curve)
+
+    corridor = course.buffer(reach)
+    candidates = [xy]
+    if len(xy) > 4:
+        interior = shapely.LineString(xy[1:-1])
+        for tolerance in reach * np.array([0.25, 0.5, 0.75]):
+            simplified = shapely.get_coordinates(interior.simplify(tolerance))
+            if len(simplified) < len(candidates[-1]) - 2:
+                candidates.append(np.vstack((xy[0], simplified, xy[-1])))
+    for radius in MINIMUM_TURN_RADIUS_M * np.array([2, 5 / 3, 4 / 3, 7 / 6, 1]):
+        recipe["radius_m"] = radius
+        if radius == 2 * MINIMUM_TURN_RADIUS_M:
+            knots = candidates[1:]
+        else:
+            knots = candidates
+        for candidate in knots:
+            try:
+                curve, _ = plan_horizontal_axis(candidate, recipe)
+            except ValueError:
+                continue
+            line = shapely.LineString(curve)
+            if corridor.covers(line) and line.buffer(reach).covers(course):
+                return line
+    return None
 
 
 def _grade_for_section(stations, sections, grade):
