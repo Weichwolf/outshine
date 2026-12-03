@@ -473,9 +473,19 @@ Both rail heads are present at 2,272 samples spaced about 0.10 m apart, and the
 sampled centreline grade stays within 3.00%. At the closest parallel track,
 the two axes are 2.43 m apart. Trimming only the turnout's ballast shoulder
 keeps the adjacent sleeper envelope. All 458 sampled positions on that track
-retain both rail heads at their previous elevations. Both service ramps retain
-their original footprints and heights. The fourth yard turnout and remaining
-deck terminals stay open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+retain both rail heads at their previous elevations in that comparison.
+The next fit recovers an overshot yard end in tile `14/8849/5550`. Feature
+`81028980` ends 2.34 m beyond its unique intersection with through feature
+`46295320`. The crossing angle is 3.30° and the end is 0.14 m off the stock
+axis, within the source quantization. Seating that end as a turnout gives
+the fourth switch a connected stock route. Its connecting course and the
+preceding branch carry both heads at 1,385 samples on 138.45 m. The fifth
+turnout retains its through route and a shortened divergent path. Both rail
+heads are present at 2,289 samples on the 228.86 m through course. The
+remaining yard alignment approaches a separate rail axis within 0.38 m.
+Both service ramps retain their footprints and heights. The yard continuation
+and remaining deck terminals stay open under
+[#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

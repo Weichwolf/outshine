@@ -270,19 +270,19 @@ def _ground_patches(layout, allowed, blocked):
     yield from _plain_ground_patches(_clip_axes(layout.ordinary, allowed))
 
 
-def _is_track_junction(layout, crossover_turnouts):
+def _is_track_junction(layout, recovered_turnouts):
     return bool(layout.diamonds) or any(
-        frozenset(switch.members) in crossover_turnouts for switch in layout.turnouts
+        frozenset(switch.members) in recovered_turnouts for switch in layout.turnouts
     )
 
 
-def _junction_components(patches, crossover_turnouts, deck_terminals=()):
+def _junction_components(patches, recovered_turnouts, deck_terminals=()):
     outlines = shapely.STRtree([outline for _, outline in patches])
     assigned = set()
     for index, (layout, _) in enumerate(patches):
         if index in assigned:
             continue
-        if not _is_track_junction(layout, crossover_turnouts) and not any(
+        if not _is_track_junction(layout, recovered_turnouts) and not any(
             axis.coords[0] in deck_terminals or axis.coords[-1] in deck_terminals
             for axis in layout.axes
         ):
@@ -328,7 +328,7 @@ def _adjoining_track_patches(patches, memberships):
             tangent /= np.linalg.norm(tangent)
             contacts[point].append((i, tangent, members))
     neighbours = defaultdict(list)
-    for ends in contacts.values():
+    for point, ends in contacts.items():
         if len(ends) != 2:
             continue
         (a, u, first), (b, v, second) = ends
@@ -337,23 +337,26 @@ def _adjoining_track_patches(patches, memberships):
             and first & second
             and np.linalg.norm(u + v) * BALLAST_WIDTH <= RAIL_CONTACT_TOLERANCE_M
         ):
-            neighbours[a].append(b)
-            neighbours[b].append(a)
+            neighbours[a].append((b, point))
+            neighbours[b].append((a, point))
     return neighbours
+
+
+def _independent_sleeper_envelopes(area, tracks, members):
+    reach = DEFAULT_RECIPE.sleeper_length_m / 2 + 2 * RAIL_CONTACT_TOLERANCE_M
+    neighbours = [
+        tracks.geometries[i]
+        for i in tracks.query(area, "dwithin", reach)
+        if i not in members
+    ]
+    seats = shapely.buffer(neighbours, reach, cap_style="flat", join_style="mitre")
+    return shapely.union_all(seats)
 
 
 def _trim_turnout_shoulders(outline, original, axes, tracks, members):
     extension = outline.difference(original, grid_size=1e-6)
-    reach = DEFAULT_RECIPE.sleeper_length_m / 2 + 2 * RAIL_CONTACT_TOLERANCE_M
-    neighbours = [
-        tracks.geometries[i]
-        for i in tracks.query(extension, "dwithin", reach)
-        if i not in members
-    ]
-    if not neighbours:
-        return outline
-    seats = shapely.buffer(neighbours, reach, cap_style="flat", join_style="mitre")
-    trim = extension.intersection(shapely.union_all(seats), grid_size=1e-6)
+    seats = _independent_sleeper_envelopes(extension, tracks, members)
+    trim = extension.intersection(seats, grid_size=1e-6)
     if trim.area <= 1e-6:
         return outline
     bearing = shapely.buffer(
@@ -366,6 +369,36 @@ def _trim_turnout_shoulders(outline, original, axes, tracks, members):
         return None
     clipped = outline.difference(trim, grid_size=1e-6)
     return clipped if clipped.geom_type == "Polygon" else None
+
+
+def _turnout_before_obstruction(patch, tracks, members, contact):
+    layout, outline = patch
+    if not layout.turnouts:
+        return None
+    seats = _independent_sleeper_envelopes(outline, tracks, members)
+    if seats.is_empty:
+        return None
+    reach = rail_foot_reach(DEFAULT_RECIPE.gauge_m) + 2 * RAIL_CONTACT_TOLERANCE_M
+    allowed = outline.difference(seats.buffer(reach, join_style="mitre"))
+    if shapely.covers(allowed.buffer(RAIL_CONTACT_TOLERANCE_M), layout.axes).all():
+        return None
+    switches = tuple(_local_switch_outlines(layout.turnouts, allowed, seats, allowed))
+    if len(switches) != 1:
+        return None
+    ((switch, area),) = switches
+    if (
+        switch.main.hausdorff_distance(layout.turnouts[0].main)
+        > RAIL_CONTACT_TOLERANCE_M
+    ):
+        return None
+    ends = shapely.points(
+        (switch.main.coords[0], switch.main.coords[-1], switch.branch.coords[-1])
+    )
+    if not shapely.dwithin(
+        ends, shapely.Point(contact), RAIL_CONTACT_TOLERANCE_M
+    ).any():
+        return None
+    return TrackLayout((), (switch,)), area
 
 
 def _fit_turnout_group(
@@ -473,8 +506,10 @@ def fit_anchored_ground_turnouts(
 
     memberships = [_patch_courses(layout, tracks) for layout, _ in patches]
 
+    def members_of(group):
+        return frozenset().union(*(memberships[i] for i in group))
+
     def fit(group):
-        members = frozenset().union(*(memberships[i] for i in group))
         return _fit_turnout_group(
             [patches[i] for i in group],
             blocked,
@@ -485,7 +520,7 @@ def fit_anchored_ground_turnouts(
             overpasses,
             anchor,
             design_for,
-            members,
+            members_of(group),
         )
 
     selected = [seed]
@@ -496,14 +531,27 @@ def fit_anchored_ground_turnouts(
     visited = {seed}
     pending = [seed]
     while pending:
-        for i in neighbours[pending.pop()]:
+        for i, contact in neighbours[pending.pop()]:
             if i in visited:
                 continue
             visited.add(i)
-            candidate = fit([*selected, i])
+            group = [*selected, i]
+            candidate = fit(group)
+            local = None
+            if candidate is None:
+                original = patches[i]
+                local = _turnout_before_obstruction(
+                    original, tracks, members_of(group), contact
+                )
+                if local is not None:
+                    patches[i] = local
+                    candidate = fit(group)
+                    if candidate is None:
+                        patches[i] = original
             if candidate is not None:
                 selected.append(i)
-                pending.append(i)
+                if local is None:
+                    pending.append(i)
                 bed = candidate
     return bed.product()
 
@@ -528,10 +576,11 @@ def overlaps_tunnel_lead(outline, tunnel_leads):
     )
 
 
-def _crossover_turnouts(courses, geometry):
+def _recovered_turnouts(courses, geometry):
     if geometry is None:
         return set()
     ends = {node: set() for route in geometry.crossovers for node in route.turnouts}
+    ends.update((node, set()) for node in geometry.terminal_joins)
     for i, (nodes, _) in enumerate(courses):
         for node in (nodes[0], nodes[-1]):
             if node in ends:
@@ -609,7 +658,7 @@ def _rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
             stations = [
                 course.project(shapely.Point(end))
                 for part in parts
-                if part.geom_type == "LineString"
+                if part.geom_type == "LineString" and not part.is_empty
                 for end in (part.coords[0], part.coords[-1])
             ]
             if not stations:
@@ -645,8 +694,8 @@ def ground_junction_rails(
     joint_deck_layout=None,
 ):
     network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
-    crossover_turnouts = _crossover_turnouts(courses, graph.rail_geometry)
-    if not decks and not _is_track_junction(network, crossover_turnouts):
+    recovered_turnouts = _recovered_turnouts(courses, graph.rail_geometry)
+    if not decks and not _is_track_junction(network, recovered_turnouts):
         return ()
     tracks = shapely.STRtree([line for _, line in courses])
     tunnel_leads = rail_tunnel_leads(courses, graph)
@@ -667,7 +716,7 @@ def ground_junction_rails(
         network.axes, allowed, blocked, extent, deck_terminals
     )
     patches = tuple(_ground_patches(network, allowed, blocked))
-    for component in _junction_components(patches, crossover_turnouts, deck_terminals):
+    for component in _junction_components(patches, recovered_turnouts, deck_terminals):
         outline = shapely.union_all([area for _, area in component], grid_size=1e-6)
         if (
             outline.geom_type != "Polygon"
@@ -710,7 +759,7 @@ def ground_junction_rails(
             continue
         anchors = _deck_ballast_anchors(layout.axes, outline, decks, terminal_modes)
         if not anchors and (
-            deck_contact_required or not _is_track_junction(layout, crossover_turnouts)
+            deck_contact_required or not _is_track_junction(layout, recovered_turnouts)
         ):
             continue
         anchored = {anchor.continuation.coords[0] for anchor in anchors}
