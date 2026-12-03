@@ -14,16 +14,27 @@ from outshine.architecture.transport.elevated_rail import (
     plan_elevated_rail,
 )
 from outshine.architecture.transport.elevated_rail_forks import (
+    _rail_head_sampler,
     connect_elevated_rail_forks,
     preserves_ground_rail_routes,
 )
+from outshine.architecture.transport.rail_approaches import RailFormation
+from outshine.architecture.transport.rail_ballast import RailBallastAnchor
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.rail_fork_handoffs import (
+    RailForkHandoff,
+    fit_rail_fork_handoff,
+)
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     build_rail_hardware,
+)
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
 )
 from outshine.architecture.transport.rail_turnouts import TrackLayout
 from outshine.architecture.transport.route_graph import RouteNode
@@ -33,7 +44,9 @@ from outshine.architecture.transport.shared_rail import _shared_turnout_seed
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
@@ -69,7 +82,9 @@ class ElevatedRailTest(unittest.TestCase):
             footprint=footprint, running_axes=(line,), gauge_m=RailRecipe().gauge_m
         )
         rebuild = SimpleNamespace(
-            land_bed=shapely.box(0, -2, 9, 2), deck_bed=shapely.Polygon()
+            land_bed=shapely.box(0, -2, 9, 2),
+            deck_bed=shapely.Polygon(),
+            continuation=None,
         )
 
         def rail(start, end, elevation):
@@ -83,6 +98,82 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertTrue(preserves_ground_rail_routes(rebuild, previous, connected))
         self.assertFalse(preserves_ground_rail_routes(rebuild, previous, stepped))
         self.assertFalse(preserves_ground_rail_routes(rebuild, previous, gap))
+
+    def test_refitted_handoff_keeps_both_rails_at_a_skewed_terminal(self):
+        def formation(line, z):
+            footprint = route_area(line, BALLAST_WIDTH)
+            rim = np.asarray(footprint.exterior.coords[:-1])
+            surface = SurfaceSampler(
+                Mesh(np.c_[rim, np.full(len(rim), z)], [[0, 1, 2], [0, 2, 3]])
+            )
+            return RailFormation(footprint, np.asarray(line.coords), surface)
+
+        axis = shapely.LineString([(-25, 0), (0, 0)])
+        prior = shapely.LineString([(-10, -0.5), (36, 1.8)])
+        retained = formation(prior, BALLAST_DEPTH)
+        hardware, _ = build_rail_hardware(retained.centreline, BALLAST_DEPTH)
+        previous = (
+            (
+                retained,
+                (("rail head", hardware.rails.vertices, hardware.rails.triangles),),
+            ),
+        )
+        provisional = replace(formation(axis, 0.38), layout=TrackLayout((axis,), ()))
+        deck = shapely.box(-30, -4, -25, 4)
+        carried = formation(shapely.LineString([(-29, 0), (-25, 0)]), 0.38)
+        pin = RailBallastAnchor(
+            axis, shapely.LineString([(-25, -1.65), (-25, 1.65)]), carried.surface
+        )
+        plan = RailForkHandoff(
+            provisional, pin, shapely.Polygon(), shapely.box(-40, -8, 45, 8), deck
+        )
+
+        def ground_height(xy):
+            return np.zeros(len(xy))
+
+        def deck_height(xy):
+            return np.full(len(xy), 0.2)
+
+        result = fit_rail_fork_handoff(
+            plan,
+            previous,
+            ground_height,
+            (),
+            (),
+            deck=deck,
+            deck_height=deck_height,
+        )
+        self.assertIsNotNone(result)
+        bed, tail = result
+        handoff, after = tail[0].centreline[:2]
+        heading = after - handoff
+        heading /= np.linalg.norm(heading)
+        lateral = heading[::-1] * [-1, 1] * RAIL_HEAD_SPACING_M / 2
+        stations = np.array([-0.02, 0.02, 0.2])
+        xy = handoff + stations[:, None, None] * heading + np.stack((-lateral, lateral))
+        actual = _rail_head_sampler((bed.product(), tail))(xy.reshape(-1, 2)).reshape(
+            -1, 2
+        )
+        expected = _rail_head_sampler(previous)(xy.reshape(-1, 2)).reshape(-1, 2)
+        self.assertTrue(np.isfinite(actual).all())
+        np.testing.assert_allclose(actual[1:], expected[1:], atol=4e-6)
+        self.assertLess(
+            np.max(np.abs(actual[1] - actual[0])), 0.04 * MAXIMUM_RAIL_GRADE
+        )
+        self.assertLess(
+            bed.formation.footprint.intersection(tail[0].footprint).area, 1e-6
+        )
+        self.assertIsNone(
+            fit_rail_fork_handoff(
+                replace(plan, blocked=shapely.box(1, -4, 12, 4)),
+                previous,
+                ground_height,
+                (),
+                (),
+                deck=deck,
+                deck_height=deck_height,
+            )
+        )
 
     def test_ground_fork_replaces_only_the_end_of_the_carried_rail(self):
         ground = ("rail", 0, "", "", False)

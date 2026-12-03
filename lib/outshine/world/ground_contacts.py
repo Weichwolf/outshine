@@ -76,6 +76,7 @@ from outshine.architecture.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.architecture.transport.rail_approaches import plan_rail_approaches
+from outshine.architecture.transport.rail_bridge_forks import extend_fork_approach
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
@@ -873,7 +874,8 @@ def fit_ground_contacts(
     }
 
     def rail_surfaces(forks):
-        return plan_surface_rail(
+        continuations = tuple(fork.continuation for fork in forks if fork.continuation)
+        fitted = plan_surface_rail(
             rail_features,
             extent,
             height,
@@ -887,6 +889,7 @@ def fit_ground_contacts(
             reserved_beds=(
                 *(formation.footprint for formation, _ in turnouts),
                 *(fork.land_bed for fork in forks),
+                *(formation.footprint for formation, _ in continuations),
             ),
             platforms=platforms,
             tunnels=covered_tunnels,
@@ -909,9 +912,10 @@ def fit_ground_contacts(
             ),
             design_for=rail_design_for,
         )
+        return [*fitted, *continuations]
 
     forks = architecture.elevated_rail_forks
-    retained = tuple(fork for fork in forks if not fork.recovered_group)
+    retained = tuple(fork for fork in forks if fork.handoff is None)
     baseline = rail_surfaces(retained) if len(retained) != len(forks) else None
     surface_rails = rail_surfaces(forks)
     while len(retained) != len(forks):
@@ -919,15 +923,41 @@ def fit_ground_contacts(
             *surface_rails,
             *((fork.formation, fork.products) for fork in forks),
         )
-        approved = tuple(
-            fork
-            for fork in forks
-            if not fork.recovered_group
-            or preserves_ground_rail_routes(fork, baseline, products)
-        )
-        if len(approved) == len(forks):
+        approved = []
+        changed = False
+        for fork in forks:
+            if fork.handoff is None or preserves_ground_rail_routes(
+                fork, baseline, products
+            ):
+                approved.append(fork)
+                continue
+            changed = True
+            if fork.continuation:
+                continue
+            extended = extend_fork_approach(
+                fork, baseline, height, covered_tunnels, rail_overpasses
+            )
+            if extended is not None:
+                occupied = shapely.union_all(
+                    [
+                        *(
+                            other.land_bed
+                            for other in (*forks, *approved)
+                            if other is not fork
+                        ),
+                        *(
+                            other.continuation[0].footprint
+                            for other in approved
+                            if other.continuation
+                        ),
+                    ]
+                )
+                region = extended.land_bed.union(extended.continuation[0].footprint)
+                if region.intersection(occupied).area <= 1e-6:
+                    approved.append(extended)
+        if not changed:
             break
-        forks = approved
+        forks = tuple(approved)
         surface_rails = (
             baseline if len(retained) == len(forks) else rail_surfaces(forks)
         )
