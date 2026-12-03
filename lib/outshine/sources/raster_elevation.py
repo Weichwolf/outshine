@@ -1,8 +1,10 @@
-"""Blend a pinned projected DEM into the shared terrain elevation sampler."""
+"""Blend a pinned native DEM window into the shared terrain elevation sampler."""
 
 import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt, map_coordinates
+
+from outshine.geometry.geodesy import ecef
 
 from .raster import pinned_raster_window
 
@@ -87,14 +89,20 @@ class RasterElevationDetail:
         self.fallback = fallback
         self.elevation = RasterSamples(elevation, cache)
         self.geoid = RasterSamples(geoid, cache) if geoid is not None else None
-        if self.elevation.crs.linear_units != "metre":
-            raise ValueError(
-                "terrain detail requires a projected raster grid in metres"
-            )
         affine = self.elevation.affine
-        self.spacing = np.array(
-            (np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d))
-        )
+        self.geographic_scale = None
+        if self.elevation.crs.linear_units == "metre":
+            self.spacing = np.array((np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d)))
+        elif self.elevation.crs.to_epsg() == 4326 and affine.b == affine.d == 0:
+            # Preserve native cell coordinates and measure the bounded window's
+            # feather and route distances at its centre.
+            rows, columns = self.elevation.shape
+            lon, lat = affine * (columns / 2, rows / 2)
+            stations = ecef([lat, lat + affine.e, lat], [lon, lon, lon + affine.a], 0)
+            self.spacing = np.linalg.norm(stations[1:] - stations[0], axis=1)
+            self.geographic_scale = self.spacing[::-1] / np.abs([affine.a, affine.e])
+        else:
+            raise ValueError("terrain detail requires a metre grid or an axis-aligned WGS84 grid")
         distance = distance_transform_edt(
             np.pad(self.elevation.valid, 1), sampling=self.spacing
         )[1:-1, 1:-1]
@@ -120,7 +128,13 @@ class RasterElevationDetail:
             footprint, self.elevation.project, interleaved=False
         )
         if margin_m:
-            projected = projected.buffer(margin_m)
+            if self.geographic_scale is None:
+                projected = projected.buffer(margin_m)
+            else:
+                origin = np.asarray(self.elevation.affine * (0, 0))
+                scale = self.geographic_scale
+                metric = shapely.transform(projected, lambda xy: (xy - origin) * scale)
+                projected = shapely.transform(metric.buffer(margin_m), lambda xy: origin + xy / scale)
         reserved = rasterize(
             [(projected, 1)],
             out_shape=self.elevation.shape,

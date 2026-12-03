@@ -1840,10 +1840,15 @@ Code, surface assets and training datasets follow separate decisions.
   das Gefälle im Höhenmodell begrenzen Schichtstufen und Klüfte auf den
   Flanken. Das Gefälle zum Hangfuß begrenzt die Verteilung modellierter
   Blöcke. Die Aufnahmen liefern Form und Maßstab für diese Ergänzungen.
+  Das native Copernicus-Raster liefert den Höhenverlauf des Felsrückens
+  über Lawrence Spring. EXIF-Brennweite und Sensorgröße bestimmen den
+  Bildwinkel für den Vergleich der Ansicht mit dem Foto.
   [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
   [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
   [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
   [Schutzgebietskartierung](https://whc.unesco.org/document/167434) ·
+  [Copernicus DEM GLO-30 und Nutzungsbedingungen](https://doi.org/10.5270/ESA-c5d3d65) ·
+  [Pentax K10D Sensordaten](https://www.ricoh-imaging.co.jp/english/products/digital/k10d/spec.html) ·
   [Felswand und Hangschutt, 11. November 2009](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_15.JPG) ·
   [Block und Bruchstücke am Felsfuß, 11. April 2009](https://commons.wikimedia.org/wiki/File:Large_rock_at_Lawrence_Spring,_Wadi_Rum,_Jordan.jpg) ·
   [Sentinel-2 vom 10. November 2024](https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_36RYT_20241110_0_L2A) ·

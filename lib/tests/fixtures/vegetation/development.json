@@ -2776,7 +2776,7 @@
         "The Near camera is on the nearest unpaved line about 16 m from the geotagged photograph. Camera heading and pitch at the photo coordinates are estimates.",
         "The snapshot maps one route line at the Near view. The dated photographs show overlapping lines that cannot be associated individually with that route.",
         "The terrain and mapped substrate do not resolve tyre depth, individual shrubs, steep bedding profiles or vehicle activity on the photo date.",
-        "The Cliff heading uses the bearing to the mapped spring from the photo position. The two RockFoot views are nearby pedestrian comparisons. Individual block locations are procedural."
+        "The Cliff angle of view uses the 16 mm EXIF focal length, K10D sensor and image crop. Heading and pitch are estimated from the skyline at the geotag using the pinned Copernicus DEM. The two RockFoot views are nearby pedestrian comparisons. Individual block locations are procedural."
       ]
     },
     {

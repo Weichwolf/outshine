@@ -19,9 +19,9 @@
       "id": "WadiRum-Cliff",
       "latitude": 29.552833,
       "longitude": 35.415172,
-      "heading_deg": 328.1,
-      "pitch_deg": 2,
-      "vertical_fov_deg": 45,
+      "heading_deg": 322.1,
+      "pitch_deg": 6.4,
+      "vertical_fov_deg": 50.54,
       "utc": "2009-11-11T08:12:50Z",
       "support": "ground"
     },
@@ -82,5 +82,32 @@
       4901,
       3391
     ]
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 13,
+    "feather_m": 650.0,
+    "elevation": {
+      "url": "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N29_00_E035_00_DEM/Copernicus_DSM_COG_10_N29_00_E035_00_DEM.tif",
+      "sha256": "799a525bc742838e87e5e0719fd3265a022bce724406cc8833985b0d53d8ccf9",
+      "crs": 4326,
+      "window": [
+        1231,
+        1339,
+        512,
+        512
+      ],
+      "transform": [
+        0.0002777777777777778,
+        0.0,
+        35.34180555555555,
+        0.0,
+        -0.0002777777777777778,
+        29.628194444444443
+      ],
+      "vertical_datum": "EGM2008",
+      "source": "Copernicus DEM GLO-30 N29E035 native raster samples",
+      "metadata_url": "https://doi.org/10.5270/ESA-c5d3d65",
+      "attribution": "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved."
+    }
+  }
 }

@@ -1,4 +1,5 @@
 {
+  "https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N29_00_E035_00_DEM/Copernicus_DSM_COG_10_N29_00_E035_00_DEM.tif": "799a525bc742838e87e5e0719fd3265a022bce724406cc8833985b0d53d8ccf9",
   "https://tiles.mapterhorn.com/10/611/423.webp": "b0af80c1fe978aac1f375137ed84b45ff5689f14d78ff1c202dea7bf9d27cd29",
   "https://tiles.mapterhorn.com/10/611/424.webp": "f96d7e6c433a42aaafbbeb284677cdc53697520e0dfd288f776c034cf4bc49d4",
   "https://tiles.mapterhorn.com/10/612/423.webp": "b2c545afc4d16529b8db1e1d88d564137dea765ac557a37c04962768b2fd2063",
