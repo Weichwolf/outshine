@@ -2228,7 +2228,11 @@
         "View angles, eye height and weather are estimates. The beach photo and upper views were taken in different years.",
         "WorldCover supplies land cover at the four stations. The atlas has no local ecoregion or SoilGrids values there.",
         "These shore photographs do not establish a joint water level, bathymetry or submerged flora."
-      ]
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Matched GLSL and Vulkan EEVEE views retain the steep coast and fitted water edge across the two beach stations. The face reads as soil or grass. Pale chalk, flint bedding, loose pebbles and the rockfall at the stair approach remain unresolved. The clifftop turf is coarse and the dense evergreen screen is sparse. The fitted stair geometry falls outside the pinned stair camera."
+      }
     },
     {
       "id": "whc-99",
@@ -3870,7 +3874,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "Both pinned GLSL and Vulkan EEVEE views show the inlet and narrow spit. The bluff reads as broad brown-green ground with isolated grass, while the photographed light substrate has distinct low patches of scrub and grass. The pale gravel, rippled intertidal bed and tidal channels are poorly resolved. The panorama has a wider projection, and the fitted ocean height, bed and water appearance remain uncertain at photo time."
+        "summary": "Both pinned GLSL and Vulkan EEVEE views show the inlet and narrow spit. The bluff reads as broad brown-green ground with isolated grass. The photographed light substrate has distinct low patches of scrub and grass. The pale gravel, rippled intertidal bed and tidal channels are poorly resolved. The panorama has a wider projection, and the fitted ocean height, bed and water appearance remain uncertain at photo time."
       }
     },
     {
