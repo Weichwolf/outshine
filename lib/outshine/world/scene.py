@@ -961,6 +961,11 @@ class SceneView:
                 self.eye_height_m, self.source, self.water_plan,
             )
         relief_centre = np.asarray(relief_anchor.xy)
+        self.local_terrain_projection = None
+        if self.natural_terrain_relief and config.get("regional_terrain_tessellation", True):
+            self.local_terrain_projection = projection.terrain_projection(
+                place, np.array([*relief_anchor.xy, relief_anchor.provisional_height]),
+            )
         self.slab_lava = None
         if atlas is not None and SLAB_LAVA_FORM in atlas.geology_forms:
             lava = coherent_lava_footprint(atlas, self.source, LOCAL_RADIUS_M, form=SLAB_LAVA_FORM)
@@ -1028,7 +1033,9 @@ class SceneView:
             self.canopy_seed,
         )
         if self.coastal_schist is not None and self.natural_terrain_relief:
-            self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
+            self.local.geometry.update(self.coastal_schist.refine(
+                self.local, domain, edge_projection=self.local_terrain_projection,
+            ))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1659,6 +1666,7 @@ class SceneView:
             altitude_m=altitude_m if altitude_m is not None else 0.0,
             coarse_contacts=coarse_contacts,
             trail_edges=trail_edges,
+            edge_projection=self.local_terrain_projection,
         )
 
     def refine_conifer_terrain(self, atlas, centre, altitude_m, *, exclusion=None):

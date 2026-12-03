@@ -20,6 +20,18 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_projected_edge_spans_clip_at_image_and_near_plane(self):
+        view = TerrainProjection(np.zeros(3), np.eye(3), 320)
+        edges = np.array([
+            [[0, 0, 10], [1, 0, 10]],
+            [[-100, 0, 10], [100, 0, 10]],
+            [[-1, 0, -1], [1, 0, 1]],
+            [[0, 14, 10], [1, 15, 10]],
+            [[0, 0, -2], [1, 0, -1]],
+            [[0, 0, -1], [1, 0, 1]],
+        ])
+        np.testing.assert_allclose(view.edge_spans(edges), (32, 1280, 0, 0, 0, 320))
+
     def test_pinned_projection_keeps_regional_height_mesh_identical_during_replay(self):
         pin = {
             "eye_m": [0.0, 0.0, 80.0], "heading_deg": 0.0,

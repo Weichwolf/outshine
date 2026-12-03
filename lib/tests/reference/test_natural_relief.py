@@ -26,6 +26,7 @@ from outshine.terrain.natural_relief import (
     relief_reaches,
     resample_fitted_ground,
 )
+from outshine.terrain.regional_tessellation import EDGE_TARGET_PX, TerrainProjection
 from outshine.terrain.slab_lava import (
     SLAB_LAVA_RELIEF,
     SlabLavaExposure,
@@ -50,6 +51,38 @@ def plane(left, bottom, right, top):
 
 
 class NaturalReliefTest(TestCase):
+    def test_projection_refines_flat_near_edges_without_moving_the_support(self):
+        view = TerrainProjection.from_view(np.array([0, 0, 1.3]), np.array([0, 1, 0]), 480)
+        meshes = {}
+        for name, start in (("ground", 8), ("sand", 40)):
+            vertices, quads = lattice(np.arange(-3., 4.), np.arange(start, start + 5.),
+                                      lambda xy: np.zeros(len(xy)))
+            meshes[name] = vertices, terrain_triangles(quads)
+
+        def no_relief(points, _boundary, _sample):
+            return np.zeros(len(points))
+
+        for step in (None, 1.5):
+            with self.subTest(step=step):
+                refined = refine_surface_reliefs(
+                    meshes, np.array([0., 26.]), no_relief, reach_m=25, clearance_m=0, step_m=step,
+                    retain_coarse=True, coarse_error_m=0.02, coarse_levels=4,
+                    adaptive_projection=(480, 1.3, 0.75, 2), edge_projection=view,
+                )
+                vertices, faces = refined["ground"]
+                self.assertGreater(len(faces), len(meshes["ground"][1]))
+                self.assertEqual(len(refined["sand"][1]), len(meshes["sand"][1]))
+                self.assertTrue((vertices[faces, 2] == 0).all())
+                xy = vertices[faces, :2]
+                interior = (
+                    (abs(xy[..., 0]) < 3).all(axis=1)
+                    & (xy[..., 1] > 8).all(axis=1)
+                    & (xy[..., 1] < 12).all(axis=1)
+                )
+                edges = faces[interior][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+                self.assertGreater(len(edges), 0)
+                self.assertLessEqual(view.edge_spans(vertices[edges]).max(), EDGE_TARGET_PX)
+
     def setUp(self):
         self.source = SimpleNamespace(
             lon=55.827, lat=-4.37, datum=6.0, metres=np.array([110999.0, 110585.0])
