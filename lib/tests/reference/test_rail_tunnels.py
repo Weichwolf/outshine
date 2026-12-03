@@ -27,6 +27,10 @@ from outshine.architecture.transport.rail_ballast import (
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
+from outshine.architecture.transport.rail_crossing_approaches import (
+    draw_crossing_approach,
+    fit_crossing_approach,
+)
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
@@ -70,6 +74,51 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_light_rail_descent_carries_its_span_above_road_and_walk(self):
+        route = shapely.LineString([(0, 0), (300, 0)])
+        road = shapely.LineString([(70, -20), (70, 20)])
+        walk = shapely.LineString([(103, -20), (103, 20)])
+        along = shapely.LineString([(103, 0), (174, 0)])
+        port = RailDeckPort(
+            RailRecipe(), np.zeros(2), np.array([1.0, 0.0]), 4.6, 0.0, owner=1
+        )
+        height = lambda xy: np.zeros(len(xy))
+        vertices, _ = terrain_grid(SimpleNamespace(height=height), 135)
+        paved = (
+            (road, {"class": "tertiary"}),
+            (walk, {"class": "path", "subclass": "footway"}),
+            (along, {"class": "path", "subclass": "footway"}),
+            (route, {"class": "service", "access": "no"}),
+        )
+        fit = fit_crossing_approach(
+            route, port, vertices, height, 290, paved, shapely.Polygon()
+        )
+        self.assertIsNotNone(fit)
+        self.assertAlmostEqual(fit.formation.surface.mesh.vertices[0, 2], 4.6)
+        self.assertAlmostEqual(fit.landing.surface.mesh.vertices[-1, 2], BALLAST_DEPTH)
+        obstructions = shapely.union_all([shape for shape, _ in fit.crossings])
+        self.assertFalse(
+            fit.formation.replaced_road.intersects(obstructions.buffer(-0.01))
+        )
+        self.assertTrue(any(bent.crosshead is not None for bent in fit.supports))
+        self.assertTrue(
+            all(
+                not pier.intersects(obstructions)
+                for bent in fit.supports
+                for pier in bent.columns
+            )
+        )
+        meshes = MeshBuffers()
+        draw_crossing_approach(meshes, fit, shapely.box(-10, -30, 290, 30))
+        for x, clearance in ((70, 4.8), (103, 2.7)):
+            self.assertGreaterEqual(
+                support_height(meshes["bridge deck"], (x, 0)).min(), clearance - 1e-5
+            )
+        blocked = shapely.box(45, -5, 55, 5)
+        self.assertIsNone(
+            fit_crossing_approach(route, port, vertices, height, 290, paved, blocked)
+        )
+
     def test_light_rail_gallery_matches_both_decks_and_clears_its_plinth(self):
         start = RailDeckPort(
             RailRecipe(),

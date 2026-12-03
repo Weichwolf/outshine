@@ -9,14 +9,6 @@ from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    at_grade_width,
-    path_material,
-    route_area,
-)
 from outshine.architecture.transport.bridge_junctions import (
     bank_walk_openings,
     bridge_bank_fitter,
@@ -37,6 +29,14 @@ from outshine.architecture.transport.passage_pavement import (
 )
 from outshine.architecture.transport.stepped_bridge import fit_stepped_bridge
 from outshine.architecture.transport.water_span import DECK_PROFILE_ERROR_M
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    path_material,
+    route_area,
+)
 
 CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
@@ -126,6 +126,7 @@ def route_sections(
     spread_miters=False,
     width_profile=None,
     linear_edges=(),
+    fixed_stations=(),
 ):
     source_edges = np.diff(np.asarray(line.coords), axis=0)
     source_lengths = np.linalg.norm(source_edges, axis=1)
@@ -147,7 +148,10 @@ def route_sections(
             keep &= (knots[slot] - regular) > reach[slot]
         station = np.sort(np.r_[knots, regular[keep]])
     else:
-        station = np.r_[0, regular, knots[-1]]
+        fixed = np.r_[0, fixed_stations, knots[-1]]
+        if fixed_stations:
+            regular = regular[np.min(abs(regular[:, None] - fixed), axis=1) > 0.025]
+        station = np.sort(np.r_[fixed, regular])
     xy = shapely.get_coordinates(shapely.line_interpolate_point(line, station))
     delta = np.diff(xy, axis=0)
     distances = np.linalg.norm(delta, axis=1)

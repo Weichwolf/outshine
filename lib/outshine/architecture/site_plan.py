@@ -20,6 +20,7 @@ class ArchitecturePlan:
     road_deck_end_gaps: tuple = ()
     viaduct_stairs: tuple = ()
     viaduct_rail_landings: tuple = ()
+    viaduct_rail_approaches: tuple = ()
     elevated_rail_forks: tuple = ()
     ramp_rail_conflicts: tuple = ()
     covered_waterways: tuple = ()
