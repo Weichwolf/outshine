@@ -6,6 +6,41 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "ibera-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "1231921",
+      "secchi_depth_m": 1.65,
+      "reference": "Regional comparison value within the Datilcito Secchi observations in Sabater et al. (2022), Table I. Water optics at Laguna Iberá and at the virtual station are inferred."
+    }
+  ],
+  "water_vegetation": [
+    {
+      "water_class": "lake",
+      "source_id": "1231921",
+      "source": "https://doi.org/10.1007/s10661-006-1078-5",
+      "reference": "Momo et al. (2006), section 3.1, record rooted camalote under Eichhornia azurea among the macrophytes of Laguna Iberá. The stand envelope follows the mapped shore near Colonia Carlos Pellegrini. Its location, depth range and density are procedural comparison settings.",
+      "waterline_stands": [
+        {
+          "form": "outshine:taxon:wcvp:259444",
+          "depth_m": [0.19, 1.38],
+          "shoots_per_m2": 22,
+          "lon_lat": [
+            [-57.17842763, -28.54094207],
+            [-57.17831523, -28.54084282],
+            [-57.17814153, -28.54084282],
+            [-57.17791673, -28.54088793],
+            [-57.17769193, -28.54114960],
+            [-57.17767150, -28.54125787],
+            [-57.17783498, -28.54121276],
+            [-57.17802913, -28.54109546],
+            [-57.17824371, -28.54100523],
+            [-57.17842763, -28.54098718]
+          ]
+        }
+      ]
+    }
+  ],
   "places": [
     {
       "id": "Ibera-Near",
@@ -22,6 +57,30 @@
       "heading_deg": 181,
       "pitch_deg": -3,
       "support": "unpaved road"
+    },
+    {
+      "id": "Ibera-Camalote",
+      "latitude": -28.54093305,
+      "longitude": -57.17807000,
+      "heading_deg": 112,
+      "pitch_deg": -10,
+      "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "Ibera-CamaloteBelow",
+      "latitude": -28.54093305,
+      "longitude": -57.17807000,
+      "heading_deg": 112,
+      "pitch_deg": -5,
+      "water_eye_offset_m": -0.25
+    },
+    {
+      "id": "Ibera-CamaloteStep",
+      "latitude": -28.54094658,
+      "longitude": -57.17804548,
+      "heading_deg": 112,
+      "pitch_deg": -10,
+      "water_eye_offset_m": 0.68
     }
   ]
 }

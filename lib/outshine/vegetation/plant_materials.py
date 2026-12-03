@@ -46,7 +46,7 @@ from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
-from outshine.vegetation.plants.pontederia import crassipes
+from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.plants.posidonia import oceanica
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.purshia import tridentata
@@ -125,6 +125,7 @@ def _collect_materials():
         incana,
         reticulata,
         munitum,
+        azurea,
         crassipes,
         oceanica,
         menziesii,

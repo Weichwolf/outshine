@@ -1337,6 +1337,7 @@ def render(world, place, config, args):
             or name in SAND_RUT_BASES
             or name in BEACH_SAND_SURFACES
             or name in SANDSTONE_BLENDS
+            or name in SMOOTH_PLANT_SURFACES
             or name.endswith(" rock")
             or name.startswith("giant kelp "),
             ground_blend=blend,

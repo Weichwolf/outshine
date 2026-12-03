@@ -9,6 +9,7 @@ import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.pontederia import azurea
 from outshine.water.shore_grade import smoothstep
 
 LEAF_HEIGHT_M = 0.003
@@ -25,7 +26,7 @@ class WaterlineStand:
     shoots_per_m2: float
 
     def __post_init__(self):
-        if self.form not in ("water lily", "lake bulrush"):
+        if self.form not in WATERLINE_SHOOTS:
             raise ValueError(f"unknown waterline growth form {self.form}")
         if not (0 <= self.depth[0] < self.depth[1] < np.inf):
             raise ValueError("waterline stands require ordered finite depths")
@@ -79,15 +80,13 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
         density *= smoothstep(np.clip(edge / 1.6, 0, 1))
         density *= smoothstep(np.clip(depth_margin / 0.23, 0, 1))
         keep = marks[:, 2] < density
+        shoot = WATERLINE_SHOOTS[stand.form]
         for root, base, water_depth, mark, free in zip(
             xy[keep], bed[keep], depth[keep], marks[keep], clearance[keep], strict=True
         ):
             yaw = 2 * np.pi * mark[0]
             direction = np.array([np.cos(yaw), np.sin(yaw)])
-            if stand.form == "water lily":
-                lily(above, below, root, base, water_depth, mark[1], direction, free)
-            else:
-                bulrush(above, below, root, base, water_depth, mark[1], direction, free)
+            shoot(above, below, root, base, water_depth, mark[1], direction, free)
     return above, below
 
 
@@ -246,3 +245,10 @@ def spikelets(meshes, centre, height, direction, size):
             np.array([0.0008, 0.0036, 0.0029, 0.0006]),
             sides=5,
         )
+
+
+WATERLINE_SHOOTS = {
+    "water lily": lily,
+    "lake bulrush": bulrush,
+    azurea.TAXON_ID: azurea.shoot,
+}

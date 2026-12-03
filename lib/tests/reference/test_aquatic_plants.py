@@ -22,7 +22,7 @@ from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
-from outshine.vegetation.plants.pontederia import crassipes
+from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WaterlineStand,
@@ -427,6 +427,31 @@ class WaterlinePlantsTest(TestCase):
         surface = set(map(tuple, np.round(wet[:, -1].reshape(-1, 3), 10)))
         self.assertLessEqual(
             set(map(tuple, np.round(dry[:, 0].reshape(-1, 3), 10))), surface
+        )
+
+    def test_camalote_roots_in_the_bed_and_joins_petioles_at_the_surface(self):
+        above, below = self.plants(azurea.TAXON_ID, np.array([1.0, 0.0]))
+        stems = np.asarray(below[azurea.STEM][0]).reshape(-1, 5, 5, 3)
+        dry = np.asarray(above[azurea.PETIOLE][0]).reshape(-1, 3, 5, 3)
+        wet = np.asarray(below[azurea.PETIOLE][0]).reshape(-1, 2, 5, 3)
+        self.assertGreater(len(stems), 20)
+        self.assertEqual(len(dry), 2 * len(stems))
+        roots = stems[:, 0].mean(axis=1)
+        np.testing.assert_allclose(
+            roots[:, 2], indexed_surface_elevations(self.bed)(roots[:, :2]), atol=1e-10
+        )
+        np.testing.assert_array_equal(dry[:, 0], wet[:, -1])
+        collars = dry[:, 0].mean(axis=1)
+        np.testing.assert_allclose(
+            collars[:, 2], self.body.heights(self.source, collars[:, :2]), atol=1e-5
+        )
+        upper = np.concatenate((above[azurea.LEAF][0], above[azurea.YOUNG_LEAF][0]))
+        lower = np.asarray(below[azurea.SUBMERGED_LEAF][0])
+        self.assertTrue(
+            np.all(upper[:, 2] > self.body.heights(self.source, upper[:, :2]))
+        )
+        self.assertTrue(
+            np.all(lower[:, 2] < self.body.heights(self.source, lower[:, :2]))
         )
 
     def test_shallow_refraction_keeps_stems_and_uses_the_surface_leaf_silhouette(self):

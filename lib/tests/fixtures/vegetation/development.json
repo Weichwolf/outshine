@@ -2493,7 +2493,10 @@
       "capture": "development/ibera.json",
       "views": [
         "Ibera-Near",
-        "Ibera-Stand"
+        "Ibera-Stand",
+        "Ibera-Camalote",
+        "Ibera-CamaloteBelow",
+        "Ibera-CamaloteStep"
       ],
       "reference_photos": [
         {
@@ -2515,15 +2518,20 @@
       ],
       "habitat_references": [
         "https://parqueibera.gob.ar/portales/portal-laguna-ibera/",
-        "https://www.argentina.gob.ar/parquesnacionales/nea/parque-nacional-ibera/ficha-del-area-protegida"
+        "https://www.argentina.gob.ar/parquesnacionales/nea/parque-nacional-ibera/ficha-del-area-protegida",
+        "https://doi.org/10.1007/s10661-006-1078-5",
+        "https://doi.org/10.1590/0001-3765202220210965",
+        "https://doi.org/10.1590/0102-33062020abb0278"
       ],
       "checks": [
         "Keep open fresh water distinct from vegetation mats, emergent vegetation and wet ground",
-        "Check the road margin and retain gaps in woody cover beside the wetland"
+        "Check the road margin and retain gaps in woody cover beside the wetland",
+        "Compare the rooted camalote stand, waterline contacts and open gaps over an above/below pair and an approximately 2.83 m advance"
       ],
       "evidence_gaps": [
-        "Floating species, water level and annual flood extent are unresolved",
-        "The first photo has no geodetic pose and the second is nearby lagoon-margin evidence"
+        "The lake study supports Pontederia azurea presence. Stand distribution, depth, density, bed and water level at the virtual stations are inferred.",
+        "The first photo has no geodetic pose and the second is nearby lagoon-margin evidence. The water poses use the mapped western contact. There is no co-located underwater photograph.",
+        "The Secchi prior comes from the nearby Datilcito study. Local water optics and the annual flood extent remain unresolved."
       ]
     },
     {
