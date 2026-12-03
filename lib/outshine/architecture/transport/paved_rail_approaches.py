@@ -19,7 +19,11 @@ from .bridge_junctions import patch_mesh
 from .bridge_passages import route_sections
 from .elevated_rail import track_centreline
 from .passage_pavement import profile_triangles
-from .paved_rail_profile import fit_paved_rail_profile
+from .paved_rail_profile import (
+    MAXIMUM_WALK_GRADE,
+    PAVEMENT_EDGE_BLEND_M,
+    fit_paved_rail_profile,
+)
 from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M,
     RailFormation,
@@ -28,8 +32,14 @@ from .rail_approaches import (
 )
 from .rail_hardware import RAIL_SECTION_HEIGHT, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_tunnels import _deck_aligned_approach
 from .route_tiles import geography
-from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
+from .tram_rails import (
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_WIDTH_M,
+    track_strips,
+)
 
 CONTACT_HALF_LENGTH_M = 10.0
 PAVEMENT_TIE_REACH_M = 42.0
@@ -107,6 +117,28 @@ def _pavement_patch(area, zone, sections, roads, paths, height, origin, terrain,
     )
 
 
+def _seated_sections(course, edge, recipe):
+    layout = route_sections(course, BALLAST_WIDTH, keep_knots=False)
+    if layout is None or edge is None:
+        return layout
+    if np.linalg.norm(layout[1][0] - edge, axis=1).max() <= RAIL_CONTACT_TOLERANCE_M:
+        return layout
+    side = edge[0] - edge[1]
+    tangent = np.array([-side[1], side[0]]) / np.linalg.norm(side)
+    axis = np.asarray(course.coords).copy()
+    axis[0] = edge.mean(axis=0)
+    reverse = _deck_aligned_approach(shapely.LineString(axis[::-1]), -tangent)
+    if reverse is None:
+        return None
+    aligned = shapely.reverse(reverse)
+    straight = min(
+        shapely.LineString(aligned.coords[:2]).length, recipe.sleeper_width_m
+    )
+    return route_sections(
+        aligned, BALLAST_WIDTH, keep_knots=False, fixed_stations=(straight,)
+    )
+
+
 def _fit_course(
     guide,
     contacts,
@@ -120,11 +152,13 @@ def _fit_course(
     aliases,
     recipe,
     reserved_apron=None,
+    plazas=None,
+    apron_reach=PAVEMENT_TIE_REACH_M,
 ):
     course = _light_rail_curve(substring(guide, 0, stop), BALLAST_WIDTH)
     if (
         course is None
-        or (layout := route_sections(course, BALLAST_WIDTH, keep_knots=False)) is None
+        or (layout := _seated_sections(course, seat.edge, recipe)) is None
     ):
         return None
     station, sections, _, footprint = layout
@@ -149,7 +183,7 @@ def _fit_course(
     )
     if reserved_apron is not None:
         protected = protected.union(reserved_apron)
-    clear = contact_axis.buffer(PAVEMENT_TIE_REACH_M).difference(
+    clear = contact_axis.buffer(apron_reach).difference(
         protected.buffer(FOUNDATION_MARGIN_M)
     )
     pavement = roads.union(paths)
@@ -182,6 +216,9 @@ def _fit_course(
         return None
     rise = recipe.sleeper_height_m + RAIL_SECTION_HEIGHT
     prior = ground + BALLAST_DEPTH + rise
+    if plazas is not None:
+        embedded = shapely.intersects(plazas, shapely.points(centre))
+        prior[embedded] = ground[embedded] + RAIL_HEAD_RISE_M
     requested = np.where(
         guide.project(shapely.points(centre)) < contacts[0] - CONTACT_HALF_LENGTH_M,
         prior - MAXIMUM_APPROACH_CUT_M,
@@ -309,6 +346,14 @@ def _append_course(first, last):
     )
 
 
+def _end_seat(approach):
+    before, edge = approach.formation.surface.mesh.vertices[-4:].reshape(2, 2, 3)
+    delta = (edge - before).mean(axis=0)
+    return RailApproachSeat(
+        edge[:, 2].mean(), delta[2] / np.linalg.norm(delta[:2]), edge[:, :2]
+    )
+
+
 def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
     tip = first.formation.centreline[-1]
     start = guide.project(shapely.Point(tip))
@@ -329,11 +374,7 @@ def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
     lead = substring(guide, start, end)
     scope = lead.buffer(PAVEMENT_TIE_REACH_M)
     roads, paths, aliases, _ = _pavement_masks(paved, guide, scope)
-    before, edge = first.formation.surface.mesh.vertices[-4:].reshape(2, 2, 3)
-    delta = (edge - before).mean(axis=0)
-    seat = RailApproachSeat(
-        edge[:, 2].mean(), delta[2] / np.linalg.norm(delta[:2]), edge[:, :2]
-    )
+    seat = _end_seat(first)
     for trial in (stop, stop - 5, stop - 10):
         if trial <= contacts[-1] + CONTACT_HALF_LENGTH_M:
             break
@@ -354,6 +395,74 @@ def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
         if extension is not None:
             return _append_course(first, extension)
     return first
+
+
+def _plaza_span(guide, paved, start):
+    tail = substring(guide, start, guide.length)
+    plazas = shapely.union_all(
+        [
+            shapely.make_valid(shape)
+            for shape, tags in paved
+            if tags.get("class") == "path"
+            and tags.get("subclass") == "pedestrian"
+            and at_grade_width(tags) is not None
+            and shape.geom_type.endswith("Polygon")
+            and shape.intersects(tail)
+        ]
+    )
+    spans = []
+    for part in shapely.get_parts(tail.intersection(plazas)):
+        if part.geom_type == "LineString" and part.length >= 2 * CONTACT_HALF_LENGTH_M:
+            a, b = sorted(
+                guide.project(shapely.points([part.coords[0], part.coords[-1]]))
+            )
+            if start <= a <= start + POST_CROSSING_REACH_M:
+                spans.append((a, b))
+    return (min(spans), plazas) if spans else None
+
+
+def _site_protection(structures, scope, occupied):
+    hits = structures.query(scope, "intersects")
+    return occupied.union(
+        shapely.union_all(shapely.make_valid(structures.geometries[hits]))
+    )
+
+
+def _continue_plaza(
+    first, guide, paved, vertices, outside, occupied, structures, recipe
+):
+    start = guide.project(shapely.Point(first.formation.centreline[-1]))
+    if start >= guide.length - 6 or (site := _plaza_span(guide, paved, start)) is None:
+        return first
+    (entry, exit), plazas = site
+    end = min(guide.length - 6, exit + NEXT_CONTACT_GAP_M + CONTACT_HALF_LENGTH_M)
+    contacts = _transverse_contacts(guide, paved, exit, end)
+    if len(contacts):
+        end = min(end, contacts[0] - CONTACT_HALF_LENGTH_M)
+    if end - exit < 2 * BALLAST_WIDTH:
+        return first
+    lead = substring(guide, start, end)
+    ballast_step = BALLAST_DEPTH + recipe.sleeper_height_m + RAIL_SECTION_HEIGHT
+    reach = 2 * (PAVEMENT_EDGE_BLEND_M + ballast_step / MAXIMUM_WALK_GRADE)
+    scope = lead.buffer(reach + BALLAST_WIDTH)
+    roads, paths, aliases, _ = _pavement_masks(paved, guide, scope)
+    extension = _fit_course(
+        lead,
+        (entry - start, exit - start),
+        end - start,
+        _end_seat(first),
+        vertices,
+        outside,
+        _site_protection(structures, scope, occupied),
+        roads,
+        paths,
+        aliases,
+        recipe,
+        reserved_apron=first.footprint,
+        plazas=plazas,
+        apron_reach=reach,
+    )
+    return first if extension is None else _append_course(first, extension)
 
 
 def _has_rail_hardware(candidate, track, end, approaches, elevation, recipe):
@@ -417,26 +526,13 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
                 if len(next_contact):
                     stop = min(stop, next_contact[0] - NEXT_CONTACT_GAP_M)
                 recipe = deck.track_recipe(track)
-                protected = shapely.union_all(
-                    [
-                        occupied,
-                        occupied_sites,
-                        *shapely.make_valid(
-                            structures.geometries[
-                                structures.query(
-                                    substring(
-                                        guide,
-                                        0,
-                                        min(
-                                            guide.length,
-                                            stop + 2 * POST_CROSSING_REACH_M,
-                                        ),
-                                    ).buffer(PAVEMENT_TIE_REACH_M),
-                                    "intersects",
-                                )
-                            ]
-                        ),
-                    ]
+                reservations = occupied.union(occupied_sites)
+                protected = _site_protection(
+                    structures,
+                    substring(
+                        guide, 0, min(guide.length, stop + 2 * POST_CROSSING_REACH_M)
+                    ).buffer(PAVEMENT_TIE_REACH_M),
+                    reservations,
                 )
                 for trial in (stop, stop - 5, stop - 10):
                     if trial <= contact + CONTACT_HALF_LENGTH_M:
@@ -465,9 +561,21 @@ def plan_paved_rail_approaches(source, decks, approaches, paved, vertices, block
                         protected,
                         recipe,
                     )
-                    candidates = (
-                        (joined,) if continued is joined else (continued, joined)
+                    extended = _continue_plaza(
+                        continued,
+                        guide,
+                        paved,
+                        vertices,
+                        outside,
+                        reservations,
+                        structures,
+                        recipe,
                     )
+                    candidates = [extended]
+                    if continued is not extended:
+                        candidates.append(continued)
+                    if joined is not continued:
+                        candidates.append(joined)
                     for candidate in candidates:
                         if _has_rail_hardware(
                             candidate,

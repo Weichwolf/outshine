@@ -27,6 +27,8 @@ from outshine.architecture.transport.elevated_rail_forks import (
 )
 from outshine.architecture.transport.paved_rail_approaches import (
     _pavement_masks,
+    _plaza_span,
+    _seated_sections,
     _transverse_contacts,
 )
 from outshine.architecture.transport.paved_rail_profile import fit_paved_rail_profile
@@ -98,6 +100,31 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_pedestrian_plaza_continuation_joins_touching_ground_areas(self):
+        guide = shapely.LineString([(0, 0), (420, 0)])
+        plaza = {"class": "path", "subclass": "pedestrian"}
+        paved = [
+            (shapely.box(5, -8, 36, 8), {**plaza, "brunnel": "bridge"}),
+            (shapely.box(20, -8, 100, 8), plaza),
+            (shapely.box(100, -8, 340, 8), plaza),
+            (shapely.box(350, -8, 400, 8), plaza),
+        ]
+        span, area = _plaza_span(guide, paved, 0)
+        np.testing.assert_allclose(span, (20, 340))
+        self.assertTrue(area.covers(shapely.Point(100, 0)))
+        self.assertFalse(area.covers(shapely.Point(345, 0)))
+
+    def test_rail_continuation_seats_on_the_previous_cap_before_a_near_turn(self):
+        course = _light_rail_curve(
+            shapely.LineString([(0, 0), (1.9, 0), (22, 1.6), (80, 2)]),
+            BALLAST_WIDTH,
+        )
+        edge = np.array([[0, -BALLAST_WIDTH / 2], [0, BALLAST_WIDTH / 2]])
+        layout = _seated_sections(course, edge, RailRecipe())
+        self.assertIsNotNone(layout)
+        np.testing.assert_allclose(layout[1][0], edge, atol=4e-6)
+        self.assertTrue(layout[3].is_valid)
+
     def test_paved_rail_continuation_selects_at_grade_through_crossings(self):
         guide = shapely.LineString([(0, 0), (100, 0)])
         path = {"class": "path", "subclass": "footway"}

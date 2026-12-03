@@ -589,9 +589,23 @@ rail, the head rises 7 mm above the pavement and the flangeway floor is
 36 mm below the head. Seven probes on each head, from 20 mm before to
 20 mm after the old end section, span 0.82 mm in elevation.
 
-Both crops fit 449.94 m of continuous approach. Sampled rail grade still
-peaks at 6.00%. The next eastern plaza and the farther source alignment
-remain open.
+Both crops fit 449.94 m of continuous approach through those crossings.
+
+The next fit extends the approach another 459.20 m. It lowers the rails
+into the pedestrian plaza between source stations 476.60 and 899.40 m,
+keeps the mapped footways attached to the plaza, and returns to ballast
+beyond it. The curve at the previous fit's end takes the same transverse
+section and grade. The complete fit is 909.14 m in both crops, within 2 mm,
+and sampled head grade peaks at 6.00%. Both uncropped rail heads are
+present at 9,105 and 9,076 probes in the shifted crop at about 0.10 m.
+At six interior footway contacts, the local render meshes have pavement
+and both flangeways at all nine samples on each rail. The heads rise
+7.0–7.5 mm above the pavement.
+
+The fit ends at source station 909.83 m. The next independent cycleway
+contact at 919.83 m is beyond it. At `-33.87984, 151.20335`, the crop
+lies beyond the source deck and lacks the embedded rails. Ground-only
+crops still need to resolve the same plaza course from their local routes.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
