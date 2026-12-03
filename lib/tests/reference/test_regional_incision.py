@@ -8,6 +8,7 @@ from outshine.terrain.clay_badland import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.regional_incision import RegionalIncision, regional_channels
+from outshine.water.water_surface import WaterBody
 from outshine.world.regional import tile_surface
 
 
@@ -110,3 +111,51 @@ class RegionalIncisionTest(unittest.TestCase):
         np.testing.assert_allclose(first[1:4], 0)
         self.assertEqual(first[-1], -5)
         self.assertGreater(first[-2], first[-1])
+
+    def test_regional_incision_retains_the_actual_water_plane_and_bank_contact(self):
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 8 + 0.025 * lon - 0.02 * lat)
+        water = WaterBody(shapely.box(80, -52, 130, 51), 0)
+        field = TerrainExposure(
+            np.full((151, 151), -5.0), np.array((-20, -75)), np.ones(2)
+        )
+        relief = RegionalIncision(field, 5)
+        variants = []
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[0, 50], [100, -50]]),
+        ):
+            for incision in (None, relief):
+                products, _ = tile_surface(
+                    source,
+                    {"tile": (14, 0, 0)},
+                    dem,
+                    700,
+                    25,
+                    {},
+                    (),
+                    (),
+                    water_plan=(water,),
+                    regional_incision=incision,
+                )
+                variants.append(products)
+        planes = (
+            [row[1:] for row in batch if row[0] == "regional water"]
+            for batch in variants
+        )
+        for (first, a), (second, b) in zip(*planes, strict=True):
+            np.testing.assert_array_equal(a, b)
+            np.testing.assert_array_equal(first[a], second[b])
+        probes = np.array(((45.0, 0), (79.4, 0)))
+        elevations = [
+            np.maximum.reduce(
+                [
+                    indexed_surface_elevations((v, f))(probes)
+                    for name, v, f in batch
+                    if name == "regional soil"
+                ]
+            )
+            for batch in variants
+        ]
+        self.assertTrue(np.isfinite(elevations).all())
+        np.testing.assert_allclose(elevations[1] - elevations[0], [-5, 0], atol=1e-8)
