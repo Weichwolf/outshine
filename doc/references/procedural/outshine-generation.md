@@ -493,6 +493,13 @@ vertical runoff from the crest of the same connected column. Use the
 retaining face's own water contact so elevated masonry stays outside the
 waterline bands.
 
+Fit thicker bryophyte cushions to dry, stable ledges on humid inland rock
+banks. Use the same geographic patch field on the soil and nearby block
+tops. Sample each mat on its own emitted support and let its irregular rim
+sink into it. Reserve the full plan footprint outside fitted water, paths
+and structures. Use mapped basalt banks to select the first regional
+profile and leave the positions and species inferred.
+
 Use sheltered, exposed mats as a rooting proxy for small rock ferns.
 Cast toward the emitted support from outside the stone and project the
 individual stalks onto the nearby faces. Keep the whole frond clear of

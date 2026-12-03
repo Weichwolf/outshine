@@ -241,9 +241,11 @@ from outshine.vegetation.aquatic_plants import (
 )
 from outshine.vegetation.atlantic_bog import BLANKET_PEAT, AtlanticBlanketBog
 from outshine.vegetation.atlas import DESERT_BIOME, VegetationAtlas
+from outshine.vegetation.bank_moss import bank_moss_mats
 from outshine.vegetation.bank_vegetation import bank_plants
 from outshine.vegetation.boreal_floor import BorealFloor
 from outshine.vegetation.bryophytes import (
+    BANK_MOSS,
     BOREAL_MOSS_FLOOR,
     MAT_REACH_M,
     MOSS_MAT,
@@ -1597,6 +1599,8 @@ class SceneView:
             yield QUARTZ_TREAD, *self.stone_treads.mesh
         if (mats := self.forest_floor_moss) is not None:
             yield MOSS_MAT, mats.vertices, mats.faces
+        if self.bank_moss:
+            yield BANK_MOSS, *self.bank_moss[BANK_MOSS]
         if self.submerged is not None:
             for _, (vertices, faces) in self.aquatic.water_beds:
                 yield self.aquatic.bed_material(vertices)[0], vertices, faces
@@ -2806,6 +2810,18 @@ class SceneView:
                 yield from fern_contacts(
                     field, moss, self.stone_soil_height, woodland, protected, self.eye[:2], seed,
                 )
+
+    @cached_property
+    def bank_moss(self):
+        meshes = MeshBuffers()
+        atlas = self.open_cover.atlas if self.open_cover is not None else None
+        for _, mats in bank_moss_mats(
+            atlas, self.source, self.local, self.eye[:2], self.canopy_seed,
+            self.ground_vegetation_prior.stone_moisture,
+            exclusion=self.plant_exclusion, blocks=self.basalt_blocks,
+        ):
+            meshes.add(BANK_MOSS, mats.vertices, mats.faces)
+        return meshes
 
     def grass_and_understory(self, seed):
         ferns = MeshBuffers()

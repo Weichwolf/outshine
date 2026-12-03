@@ -124,6 +124,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder
+from outshine.vegetation.bank_moss import fit_bank_mats
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
@@ -481,6 +482,26 @@ class NaturalMaterialsTest(unittest.TestCase):
         texture = ground_detail(CRUST_COVER)
         np.testing.assert_array_equal(texture[..., 1], 0)
         self.assertGreater(texture[..., 3].max(), 0.7)
+
+    def test_bank_moss_cushions_use_dry_ledges_with_room_for_the_whole_mat(self):
+        xy = np.array([(0.0, 0.0), (1.0, 0.0), (2.0, 0.0), (3.0, 0.0), (3.85, 0.0)])
+        marks = np.tile((0.3, 0.8, 0.05), (len(xy), 1))
+        radii = np.full(len(xy), 0.23)
+        water = np.array([1.0, 1.70, 1.0, 1.0, 1.0])
+        domain = box(-0.5, -0.5, 4.0, 0.5).difference(box(1.92, -0.3, 2.08, 0.3))
+
+        def bank(xy):
+            x, y = xy.T
+            return 1.55 + np.where((x > 2.6) & (x < 3.4), 1.4, 0.2) * y
+
+        sites = (xy, marks, radii, np.ones(len(xy)), water)
+        mats = fit_bank_mats(sites, bank, domain, np.zeros(2), 1.0)
+        np.testing.assert_array_equal(mats.anchors, xy[:1])
+        self.assertTrue(np.all(shapely.contains_xy(domain, *mats.vertices[:, :2].T)))
+        relief = mats.vertices[:, 2] - bank(mats.vertices[:, :2])
+        self.assertGreater(relief[0], 0.05)
+        np.testing.assert_allclose(relief[-bryophytes.RING_CORNERS:], -bryophytes.RIM_EMBED_M)
+        self.assertIsNone(fit_bank_mats(sites, bank, domain, np.zeros(2), 0.0))
 
     def test_wall_colonies_vary_vertically_and_survive_recentering(self):
         metres = np.array([67200.0, 111132.0])

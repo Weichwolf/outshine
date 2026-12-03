@@ -159,7 +159,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
-from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
@@ -1338,6 +1338,7 @@ def render(world, place, config, args):
                 BED_MATERIAL,
                 MATTE_BED,
                 OUTCROP_BED_MATERIAL,
+                BANK_MOSS,
                 MOSS_MAT,
                 nitida.ROOT,
                 *REEF_BED_MATERIALS,

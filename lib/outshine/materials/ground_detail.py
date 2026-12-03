@@ -152,7 +152,12 @@ from outshine.terrain.volcanic import (
     VOLCANIC_BASES,
     VOLCANIC_GRAVEL_DETAIL,
 )
-from outshine.vegetation.bryophytes import BARK_MOSS, BOREAL_MOSS_FLOOR, MOSS_MAT
+from outshine.vegetation.bryophytes import (
+    BANK_MOSS,
+    BARK_MOSS,
+    BOREAL_MOSS_FLOOR,
+    MOSS_MAT,
+)
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.fitzroya import cupressoides
@@ -397,6 +402,7 @@ SURFACE_DETAIL = {
     WALL_WATERLINE_FILM: WALL_WATERLINE_FILM,
     MOSS_MAT: MOSS_MAT,
     BARK_MOSS: MOSS_MAT,
+    BANK_MOSS: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
     LIMESTONE_GLADES: LIMESTONE_GLADES,
     SANDSTONE_DETAIL: SANDSTONE_DETAIL,
