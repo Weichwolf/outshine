@@ -53,3 +53,14 @@ def sward_fields(source, xy, seed, straw):
     cover = 0.24 + 0.70 * smoothstep(patch)
     dry = np.clip(straw + 0.31 * (0.5 - patch), 0, 1)
     return cover, dry
+
+
+def dry_herb_fields(source, xy, seed, straw):
+    """Sparse herb patches, their dry grass fraction and their broadleaf share."""
+    stand = patch_density(source, xy, seed ^ 0x8AE9, scale=2.4)
+    clumps = patch_density(source, xy, seed ^ 0x4F6A, scale=0.48)
+    mixture = 0.64 * stand + 0.36 * clumps
+    patch = smoothstep(np.clip((mixture - 0.43) / 0.29, 0, 1))
+    density = 0.02 + 0.98 * patch
+    dry = np.clip(straw + 0.29 * (1 - patch), 0, 1)
+    return density, dry, 0.38 + 0.29 * patch

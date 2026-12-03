@@ -11,15 +11,38 @@ from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
+from outshine.vegetation.grass_season import dry_herb_fields
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.plant_sites import patch_density, scatter_mesh, tile_sites
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 54.0
+CANDIDATE_ROOTS_M2 = 6.0
 GROUND_MATERIALS = ("ground", "scrub")
 DRY_BIOMES = (2, 7, 12, DESERT_BIOME)
 MESIC_BIOMES = (1, 4, 5, 6, 9, 11, 14)
 OPEN_CODES = {"grass": 30, "meadow": 30, "scrub": 20}
+
+
+def ground_detail_route(path):
+    if path is None:
+        return None
+    xy = path[:, :2]
+    return shapely.LineString(xy) if len(xy) > 1 else shapely.Point(xy[0])
+
+
+def ground_detail_distance(xy, eye_xy, route):
+    if route is None:
+        return np.linalg.norm(xy - eye_xy, axis=1)
+    return shapely.distance(shapely.points(xy), route)
+
+
+def ground_geometry_share(distance):
+    return smoothstep(np.clip((REACH_M - distance) / 31, 0, 1))
+
+
+def open_grass_probability(codes, abundance):
+    return abundance * np.select([codes == 30, codes == 20], [0.92, 0.51])
 
 
 @dataclass(frozen=True)
@@ -91,24 +114,28 @@ def default_tuft(short, variant):
 
 def grass_batches(
     source, surfaces, eye, seed, prior, regional, blocked, exclude, *,
-    snow_depth_m=0.0, woodland_openings=None,
+    snow_depth_m=0.0, woodland_openings=None, dry_herbs=False, detail_path=None,
 ):
-    support = rock_support(surfaces, eye[:2], REACH_M, blocked, materials=GROUND_MATERIALS)
+    centre, reach = eye[:2], REACH_M
+    route = ground_detail_route(detail_path) if dry_herbs else None
+    if route is not None:
+        path = detail_path[:, :2]
+        centre = path.mean(axis=0)
+        reach += np.linalg.norm(path - centre, axis=1).max()
+    support = rock_support(surfaces, centre, reach, blocked, materials=GROUND_MATERIALS)
     if support is None:
         return
     heights_at, domain = support
     sites = list(tile_sites(
-        source, eye[:2], REACH_M, seed ^ 0xC773, density=6.0, cell_size=3,
+        source, centre, reach, seed ^ 0xC773, density=CANDIDATE_ROOTS_M2, cell_size=3,
         footprint=domain,
     ))
     if not sites:
         return
     xy, marks = (np.concatenate(parts) for parts in zip(*sites, strict=True))
     codes = ground_codes(source, regional, xy, domain, woodland_openings=woodland_openings)
-    probability = np.select(
-        [codes == 30, codes == 20, codes == 0],
-        [0.92 * prior.grass, 0.51 * prior.grass, prior.unknown_grass],
-    )
+    probability = open_grass_probability(codes, prior.grass)
+    probability[codes == 0] = prior.unknown_grass
     if regional is not None and (observation := regional.observed_green(xy)) is not None:
         green, confidence = observation
         probability += confidence * (0.92 * green - probability)
@@ -117,9 +144,13 @@ def grass_batches(
     xy, marks, probability = xy[allowed], marks[allowed], probability[allowed]
     if not len(xy):
         return
-    patch = patch_density(source, xy, seed ^ 0x6C2D, scale=1.25)
-    distance = np.linalg.norm(xy - eye[:2], axis=1)
-    fade = smoothstep(np.clip((REACH_M - distance) / 31, 0, 1))
+    if dry_herbs:
+        coverage, dry_share, forb_share = dry_herb_fields(source, xy, seed, prior.straw)
+    else:
+        patch = patch_density(source, xy, seed ^ 0x6C2D, scale=1.25)
+        coverage = 0.14 + 0.86 * patch**1.6
+    distance = ground_detail_distance(xy, eye[:2], route)
+    fade = ground_geometry_share(distance)
     height = heights_at(xy)
     east = heights_at(xy + [0.24, 0])
     north = heights_at(xy + [0, 0.24])
@@ -130,7 +161,7 @@ def grass_batches(
         observed_steep = 1 - smoothstep(np.clip((slope - 0.93) / 1.12, 0, 1))
         rooting += confidence * (observed_steep - rooting)
     room = shapely.distance(domain.boundary, shapely.points(xy))
-    kept = (marks[:, 2] < probability * fade * rooting * (0.14 + 0.86 * patch**1.6))
+    kept = marks[:, 2] < probability * fade * rooting * coverage
     kept &= np.isfinite(height) & (room > 0.10)
     if not kept.any():
         return
@@ -140,13 +171,17 @@ def grass_batches(
     short = (marks[:, 0] < 0.38) | (distance > 24)
     variants = np.floor(marks[:, 1] * 3).astype(int)
     scale = 0.62 + 0.68 * np.mod(marks[:, 0] * 11, 1)
-    straw = np.mod(marks[:, 1] * 17, 1) < prior.straw
+    if dry_herbs:
+        dry_share, forb_share = dry_share[kept], forb_share[kept]
+    else:
+        dry_share = prior.straw
+        forb_share = (
+            regional.forb_share(xy, seed) if regional is not None and regional.low_mixture else 0
+        )
+    straw = np.mod(marks[:, 1] * 17, 1) < dry_share
     anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
-    forbs = (
-        np.mod(31 * marks[:, 0], 1) < regional.forb_share(xy, seed)
-        if regional is not None and regional.low_mixture else np.zeros(len(xy), dtype=bool)
-    )
+    forbs = np.mod(31 * marks[:, 0], 1) < forb_share
     for short_form in (True, False):
         for variant in np.unique(variants[short == short_form]):
             variant_sites = (short == short_form) & (variants == variant)
@@ -159,6 +194,8 @@ def grass_batches(
                 if not group.any():
                     continue
                 shape = prototype(short_form, int(variant))
+                if dry_herbs:
+                    shape = shape[0] * (1.22, 1.22, 0.48), shape[1]
                 vertices, _ = shape
                 reach = np.linalg.norm(vertices[:, :2], axis=1).max()
                 group &= (vertices[:, 2].max() * scale > snow_depth_m) & (room > reach * scale)

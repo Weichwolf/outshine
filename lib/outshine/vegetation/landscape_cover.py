@@ -27,17 +27,25 @@ from outshine.terrain.quartzite import (
     quartzite_cover,
 )
 from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT, SANDSTONE_RECIPES
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation import cerrado, fynbos, paramo
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.coastal_scrub import SCRUB_LANDSCAPE_REACH_M, scrub_patch
+from outshine.vegetation.default_cover import (
+    CANDIDATE_ROOTS_M2,
+    ground_codes,
+    ground_detail_distance,
+    ground_geometry_share,
+    open_grass_probability,
+)
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
     STEPPE_ECOREGIONS,
     grass_fraction,
     sward_fraction,
 )
-from outshine.vegetation.grass_season import STRAW_BLADES, sward_fields
+from outshine.vegetation.grass_season import STRAW_BLADES, dry_herb_fields, sward_fields
 from outshine.vegetation.japanese_open_ground import open_ground_colour
 from outshine.vegetation.observed_low import FORB_LEAVES
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
@@ -234,23 +242,30 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
     return LandscapeCover(pixels, transform)
 
 
-def seasonal_grass_landscape(cover, seed, straw, *, abundance=None):
+def seasonal_grass_landscape(cover, seed, straw, *, abundance=None, dry_herb_view=None):
     coarse = seasonal_grass_raster(
-        cover, seed, straw, LANDSCAPE_REACH_M, CELLS_PER_DEGREE, abundance=abundance
+        cover, seed, straw, LANDSCAPE_REACH_M, CELLS_PER_DEGREE,
+        abundance=abundance, dry_herb_view=dry_herb_view,
     )
     if coarse is None:
         return None
-    fine = seasonal_grass_raster(cover, seed, straw, 142, 120_000, abundance=abundance)
+    fine = seasonal_grass_raster(
+        cover, seed, straw, 142, 120_000, abundance=abundance, dry_herb_view=dry_herb_view,
+    )
     materials = frozenset(("grass", "ground", "distant terrain"))
     if cover.low_mixture:
         materials |= frozenset(("scrub", "regional soil", "meadow"))
+    if dry_herb_view is not None:
+        materials |= frozenset(("scrub", "regional soil", OCHRE_CLAY_LOAM_SURFACE))
     return LandscapeCover(
         *coarse, materials,
         CoverDetail(*fine, (90, 130)) if fine is not None else None,
     )
 
 
-def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=None):
+def seasonal_grass_raster(
+    cover, seed, straw, reach_m, resolution, *, abundance=None, dry_herb_view=None,
+):
     window = raster_window(
         cover, "worldcover", reach_m=reach_m, cells_per_degree=resolution
     )
@@ -261,14 +276,18 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
     if min(shape) < 3:
         return None
     xy = points.reshape(-1, 2)
-    land, _ = cover.land_cells(xy, include_wood=True, include_wetland=True)
-    eligible = land == 30
+    bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    if dry_herb_view is None:
+        land, _ = cover.land_cells(xy, include_wood=True, include_wetland=True)
+        eligible = land == 30
+    else:
+        land = ground_codes(cover.source, cover, xy, shapely.box(*bounds))
+        eligible = np.isin(land, (20, 30))
     observation = cover.observed_green(xy) if abundance is not None else None
     if observation is not None:
         observed, confidence = observation
         eligible |= (observed > 0) & (confidence > 0)
-    if cover.low_mixture:
-        bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+    if cover.low_mixture or dry_herb_view is not None:
         eligible &= ~reserved_routes(cover.source, xy, pitch, bounds)
         for name, geometry in cover.overrides:
             if name in (None, "settlement", "water"):
@@ -283,15 +302,24 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
     weight[[0, -1], :] = 0
     weight[:, [0, -1]] = 0
     selected = weight.ravel() > 0
-    fraction, dry = sward_fields(cover.source, xy[selected], seed, straw)
+    if dry_herb_view is not None:
+        fraction, dry, forbs = dry_herb_fields(cover.source, xy[selected], seed, straw)
+    else:
+        fraction, dry = sward_fields(cover.source, xy[selected], seed, straw)
+        forbs = cover.forb_share(xy[selected], seed) if observation is not None and cover.low_mixture else 0
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + dry[:, None] * (litter - green)
-    if abundance is not None and cover.low_mixture:
-        forbs = cover.forb_share(xy[selected], seed)
-        leaf += forbs[:, None] * (np.asarray(SURFACES[FORB_LEAVES][0]) - leaf)
+    leaf += np.asarray(forbs)[..., None] * (np.asarray(SURFACES[FORB_LEAVES][0]) - leaf)
     alpha = weight.ravel()[selected]
-    if abundance is None:
+    if dry_herb_view is not None:
+        distance = ground_detail_distance(xy[selected], *dry_herb_view)
+        probability = open_grass_probability(land[selected], abundance)
+        unresolved = fraction * probability * (1 - ground_geometry_share(distance))
+        # Approximate horizontal optical area per rooted herb in square metres.
+        alpha *= -np.expm1(-0.025 * CANDIDATE_ROOTS_M2 * unresolved)
+        colour = leaf
+    elif abundance is None:
         soil = np.asarray(SURFACES["ground"][0])
         colour = soil + fraction[:, None] * (leaf - soil)
     else:
