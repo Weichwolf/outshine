@@ -33,6 +33,7 @@ from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.haloxylon import persicum
 from outshine.vegetation.plants.howea import forsteriana
 from outshine.vegetation.plants.hymenophyllum import umbratile
+from outshine.vegetation.plants.ipomoea import imperati
 from outshine.vegetation.plants.juniperus import virginiana
 from outshine.vegetation.plants.lavandula import pedunculata
 from outshine.vegetation.plants.macrocystis import pyrifera
@@ -45,6 +46,7 @@ from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.picea import abies, mariana
+from outshine.vegetation.plants.pilosocereus import arrabidae
 from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
@@ -77,6 +79,7 @@ def _collect_materials():
     for recipe in (
         _mangrove,
         manniana,
+        arrabidae,
         deltoidea,
         africanum,
         canescens,
@@ -113,6 +116,7 @@ def _collect_materials():
         persicum,
         forsteriana,
         umbratile,
+        imperati,
         virginiana,
         pedunculata,
         pyrifera,

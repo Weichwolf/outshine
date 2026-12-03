@@ -1,0 +1,1 @@
+"""Species recipes for Ipomoea."""

@@ -62,9 +62,11 @@ class SpeciesCatalogTests(unittest.TestCase):
             "outshine:taxon:wcvp:18435", "outshine:taxon:wcvp:18454",
             "outshine:taxon:wcvp:2522859", "outshine:taxon:wcvp:2523209",
         }
+        beach_bindweed = {current.aliases["Ipomoea imperati"]}
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
-            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe | indo_west_pacific,
+            set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe
+            | indo_west_pacific | beach_bindweed,
         )
         previous_mangroves = load_species_catalog(
             "cd07b3a395a133ea12373a15b0539672e0f0d7226a05a0b6e137fbb81a65b133"
@@ -173,8 +175,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 111)
-        self.assertEqual(len(catalog.aliases), 130)
+        self.assertEqual(len(catalog.records), 113)
+        self.assertEqual(len(catalog.aliases), 132)
         fern = catalog.aliases["Asplenium africanum"]
         self.assertEqual(fern, "outshine:taxon:wcvp:3145672")
         self.assertEqual(catalog.aliases["Asplenium guineense"], fern)
@@ -184,6 +186,8 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertEqual(bromeliad, "outshine:taxon:wcvp:255337")
         self.assertIn(bromeliad, catalog.candidate_ids(("BZL",)))
         self.assertNotIn(bromeliad, catalog.candidate_ids(("FLO",)))
+        self.assertIn(catalog.aliases["Pilosocereus arrabidae"], catalog.candidate_ids(("BZL",)))
+        self.assertIn(catalog.aliases["Ipomoea imperati"], catalog.candidate_ids(("BZL",)))
         hyacinth = catalog.aliases["Pontederia crassipes"]
         self.assertEqual(hyacinth, catalog.aliases["Eichhornia crassipes"])
         self.assertNotIn(hyacinth, catalog.candidate_ids(("KEN",)))
@@ -307,7 +311,9 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Curatella americana": "curatella-americana-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
+                "Ipomoea imperati": "ipomoea-imperati-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
+                "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
                 "Scaevola taccada": "scaevola-taccada-1",
                 "Spinifex sericeus": "spinifex-sericeus-1",
             },
