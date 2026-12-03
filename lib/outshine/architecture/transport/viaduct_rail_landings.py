@@ -188,8 +188,21 @@ def _landing_products(landings, recipe, extent):
         )
     support = shapely.union_all(
         [area for landing in landings for area in (landing.deck_bed, landing.land_bed)]
-    ).buffer(RAIL_CONTACT_TOLERANCE_M)
+    )
     clip = shapely.union_all([extent, *(landing.sweep_bounds for landing in landings)])
+    return _sweep_products(
+        axis,
+        deck,
+        recipe,
+        extent,
+        support,
+        clip,
+        tuple((a.land_bed, a.formation.surface) for a in landings),
+    )
+
+
+def _sweep_products(axis, deck, recipe, extent, support, clip, ground=()):
+    support = support.buffer(RAIL_CONTACT_TOLERANCE_M)
     axis = np.asarray(axis.coords)
     hardware, _ = build_rail_hardware(axis, 0.0, recipe)
     if not rail_hardware_is_supported(hardware, clip, support):
@@ -202,7 +215,9 @@ def _landing_products(landings, recipe, extent):
     products = []
     deck_zone = deck.footprint.buffer(RAIL_CONTACT_TOLERANCE_M)
     shapely.prepare(deck_zone)
-    first_land = first.land_bed.buffer(RAIL_CONTACT_TOLERANCE_M)
+    first_land = (
+        ground[0][0].buffer(RAIL_CONTACT_TOLERANCE_M) if len(ground) > 1 else None
+    )
     for material, mesh in (
         ("rail head", hardware.rails),
         ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
@@ -212,10 +227,12 @@ def _landing_products(landings, recipe, extent):
         xy = points[:, :2]
         on_deck = shapely.intersects_xy(deck_zone, *xy.T)
         on_ground = ~on_deck
-        if len(landings) == 2:
+        if first_land is not None:
             on_ground &= shapely.intersects_xy(first_land, *xy.T)
-        for landing, mask in zip(landings, (on_ground, ~(on_deck | on_ground))):
-            land_z = landing.formation.surface.partition_heights(xy[mask])
+        if not ground and np.any(on_ground):
+            return None
+        for (_, surface), mask in zip(ground, (on_ground, ~(on_deck | on_ground))):
+            land_z = surface.partition_heights(xy[mask])
             if not np.isfinite(land_z).all():
                 return None
             points[mask, 2] += land_z

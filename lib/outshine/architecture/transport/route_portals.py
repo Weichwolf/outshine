@@ -23,6 +23,13 @@ class RoutePortal:
 
 
 @dataclass(frozen=True, slots=True)
+class RouteRailBridgeFork:
+    ground: RouteNode
+    structure: RouteNode
+    ground_spokes: tuple[tuple[int, int], tuple[int, int]]
+
+
+@dataclass(frozen=True, slots=True)
 class RouteBridgeJoint:
     lower: RouteNode
     upper: RouteNode
@@ -83,7 +90,7 @@ def _lower_path(path):
     )
 
 
-def route_portals(paths, *, modes_in=_public_modes_in):
+def route_mouths(paths, *, modes_in=_public_modes_in):
     """Link the source topology at clear mouths. Grade and clearance belong to the surface fit."""
     ends = {
         node
@@ -92,14 +99,14 @@ def route_portals(paths, *, modes_in=_public_modes_in):
         if _structure_end(node) or (node.cut is None and _lower_path(path))
     }
     if not ends:
-        return ()
+        return (), ()
     spokes = _spokes(paths, ends, modes_in)
     ground = {
         (node.point, node.domain[0]): node
         for node in spokes
         if node.domain[1:] == (0, "", "", False)
     }
-    candidates = []
+    candidates, forks = [], defaultdict(list)
     for structure in sorted(ends, key=lambda node: (node.point, node.domain)):
         approaches = spokes[structure]
         land = ground.get((structure.point, structure.domain[0]))
@@ -124,8 +131,27 @@ def route_portals(paths, *, modes_in=_public_modes_in):
                 )
         if len(choices) == 1:
             candidates.extend(choices)
+        elif (
+            structure.domain[0] == "rail"
+            and structure.domain[1] > 0
+            and structure.domain[2] == "bridge"
+            and len(choices) == len(spokes[land]) == 2
+            and all("rail" in link.enter_modes & link.exit_modes for link in choices)
+        ):
+            a, b = sorted(link.ground_next for link in choices)
+            forks[land].append(RouteRailBridgeFork(land, structure, (a, b)))
     counts = Counter(portal.ground for portal in candidates)
-    return tuple(portal for portal in candidates if counts[portal.ground] == 1)
+    portals = tuple(portal for portal in candidates if counts[portal.ground] == 1)
+    switches = tuple(
+        choices[0]
+        for node, choices in forks.items()
+        if len(choices) == 1 and not counts[node]
+    )
+    return portals, switches
+
+
+def route_portals(paths, *, modes_in=_public_modes_in):
+    return route_mouths(paths, modes_in=modes_in)[0]
 
 
 def route_bridge_joints(paths, *, mode="motor"):
