@@ -7,8 +7,9 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import cut_terrain, route_area
 from outshine.water.bed_outcrops import outcrop_depths
 from outshine.water.navigation import navigation_axes
 from outshine.water.optics import BED_MATERIAL, body_optics
@@ -231,12 +232,18 @@ def inferred_beds(
             and not channels
             and sediment.applies(body, lagoon)
         ) else None
+        shared_grid = (
+            regions is None and lagoon is None and relief is None
+            and not channels and body.bed_soundings is None
+        )
         step, phase = (
-            geographic_bed_grid(source, grid) if relief is not None else (grid, 0.0)
+            geographic_bed_grid(source, grid)
+            if shared_grid or relief is not None else (grid, 0.0)
         )
         clip = extent
         if (
-            regions is not None
+            shared_grid
+            or regions is not None
             or reef is not None
             or relief is not None
             or body.bed_soundings is not None
@@ -249,27 +256,35 @@ def inferred_beds(
             min(body_optics(body, optics or {}).diffuse_extinction)
             if relief is not None and lagoon is None else None
         )
+        crop_planes = shared_grid and reef is None
         for _, footprint in clipped_water((body,), clip):
-            yield (
-                body,
-                bed_surface(
-                    source,
-                    body,
-                    footprint,
-                    coast,
-                    step,
-                    regions,
-                    reef,
-                    survey,
-                    seed,
-                    channels=channels,
-                    water=water,
-                    lagoon=lagoon,
-                    sediment=relief,
-                    phase=phase,
-                    diffuse_extinction=diffuse_extinction,
-                ),
+            if crop_planes and not footprint.intersects(extent):
+                continue
+            outside = (
+                clip.difference(extent)
+                if crop_planes and not extent.covers(footprint) else None
             )
+            mesh = bed_surface(
+                source,
+                body,
+                footprint,
+                coast,
+                step,
+                regions,
+                reef,
+                survey,
+                seed,
+                channels=channels,
+                water=water,
+                lagoon=lagoon,
+                sediment=relief,
+                phase=phase,
+                diffuse_extinction=diffuse_extinction,
+                fixed_diagonal=shared_grid,
+                outside=outside,
+            )
+            if len(mesh[1]):
+                yield body, mesh
 
 
 def bed_surface(
@@ -289,6 +304,8 @@ def bed_surface(
     sediment=None,
     phase=0.0,
     diffuse_extinction=None,
+    fixed_diagonal=False,
+    outside=None,
 ):
     lo, hi = (np.asarray(footprint.bounds).reshape(2, 2) - phase) / step
     indices = np.stack((np.floor(lo), np.ceil(hi))).astype(int)
@@ -304,7 +321,7 @@ def bed_surface(
     # rectangle is sensitive to small coordinate changes when recentering.
     full = (
         shapely.covered_by(cells, footprint)
-        if sediment is not None or body.bed_soundings is not None
+        if fixed_diagonal or sediment is not None or body.bed_soundings is not None
         else np.zeros(len(cells), dtype=bool)
     )
     pieces = shapely.intersection(footprint, cells[~full])
@@ -344,6 +361,13 @@ def bed_surface(
         depth, weight = blend_surveyed_depth(source, survey, xy, distance, depth)
         if reef is not None:
             depth = np.maximum(0, depth - reef.relief(source, xy, survey, weight, seed))
+    if outside is not None:
+        # Keep the solved planes at a crop edge. Interpolating depth retains
+        # zero at the wet contact when the level is evaluated in this frame.
+        clipped, faces = index_triangles(
+            *cut_terrain(np.column_stack((xy, depth)), faces, outside)
+        )
+        xy, depth = clipped[:, :2], np.maximum(clipped[:, 2], 0)
     vertices = np.column_stack((xy, body.heights(source, xy) - depth))
     if channels and survey is None:
         surface = water if water is not None else Mesh(*body.mesh(source, footprint))

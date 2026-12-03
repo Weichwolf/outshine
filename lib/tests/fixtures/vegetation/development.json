@@ -2498,7 +2498,10 @@
         "Ibera-CamaloteBelow",
         "Ibera-CamaloteStep",
         "Ibera-JuncoAbove",
-        "Ibera-JuncoBelow"
+        "Ibera-JuncoBelow",
+        "Ibera-CamaloteAdvanceMiddle",
+        "Ibera-CamaloteAdvanceEnd",
+        "Ibera-CamaloteAdvanceEndBelow"
       ],
       "reference_photos": [
         {
@@ -2533,6 +2536,7 @@
         "Check the road margin and retain gaps in woody cover beside the wetland",
         "Compare the rooted camalote stand, waterline contacts and open gaps over an above/below pair and an approximately 2.83 m advance",
         "Check the emergent Schoenoplectus belt from the near above/below pair and retain a view of the adjoining camalote and open water",
+        "Follow the 8.4 m water-relative advance from Ibera-Camalote to its middle and end views. Check the bank and shared roots in motion and compare the end above and below water.",
         "Compare the dry bank profile and plant attachments at the pinned gauge-based comparison level"
       ],
       "evidence_gaps": [
