@@ -902,7 +902,9 @@ edge target or the sampled midpoint differs by more than 0.75 pixels from
 its linear interpolation. If another split can follow, also probe the
 shorter edges between eligible pairs. This detects narrow relief that
 crosses those edges while leaving the first split's midpoint unchanged.
-Use the shared elevation and relief functions at the inserted points.
+Retain the parent height at a split made for its children and give direct
+spacing and height errors first claim on the budget. Sample the shared
+elevation and relief functions when inserting a displaced point.
 Check the shapes of both child pairs in metric 3D and
 leave the tile and local boundaries, reserved supports and wetted banks on
 their fitted geometry. Limit refinement to four bisection levels and
