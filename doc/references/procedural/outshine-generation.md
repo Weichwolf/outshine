@@ -168,6 +168,13 @@ width that varies over the beach. Derive the wet sand band from the fitted
 water contact and reserve engineered surfaces. Keep the band visible in
 aerial comparisons by covering a larger area as the view rises.
 
+On a surveyed sandy restinga lagoon margin, place native creepers and
+rhizomatous sedges in patchy cover above the highest fitted runup. Follow
+the solved support along the full length of each runner. Keep exposed
+sand between patches and reduce the density landward of the shore.
+Use botanical records for eligible species and the dated shore photograph
+for visible scale and cover.
+
 Use photo-constrained coastal growth bands to refine the coarse woodland
 edge when beach vegetation occupies narrow pockets between rock and sand.
 Trace shrub and palm rooting areas separately. Fit roots to dry solved

@@ -22,6 +22,7 @@ from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.cocos import nucifera
 from outshine.vegetation.plants.coleogyne import ramosissima
 from outshine.vegetation.plants.curatella import americana
+from outshine.vegetation.plants.cyperus import pedunculatus
 from outshine.vegetation.plants.davilla import elliptica
 from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.dimorphotheca import pluvialis
@@ -33,7 +34,7 @@ from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.haloxylon import persicum
 from outshine.vegetation.plants.howea import forsteriana
 from outshine.vegetation.plants.hymenophyllum import umbratile
-from outshine.vegetation.plants.ipomoea import imperati
+from outshine.vegetation.plants.ipomoea import imperati, pes_caprae
 from outshine.vegetation.plants.juniperus import virginiana
 from outshine.vegetation.plants.lavandula import pedunculata
 from outshine.vegetation.plants.macrocystis import pyrifera
@@ -117,6 +118,8 @@ def _collect_materials():
         forsteriana,
         umbratile,
         imperati,
+        pes_caprae,
+        pedunculatus,
         virginiana,
         pedunculata,
         pyrifera,

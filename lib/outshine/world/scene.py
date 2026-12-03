@@ -242,6 +242,7 @@ from outshine.vegetation import (
     guinean_forest,
     paramo,
     restinga,
+    restinga_shore,
 )
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
@@ -3547,6 +3548,12 @@ class SceneView:
             self.open_cover, self.local, self.sand_area, self.eye[:2], self.canopy_seed
         ))
 
+    @cached_property
+    def restinga_shore_plants(self):
+        return tuple(restinga_shore.plant_batches(
+            self.open_cover, self.swashes, self.local, self.eye[:2], self.canopy_seed,
+        ))
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
         if self.deadwood:
@@ -3641,6 +3648,8 @@ class SceneView:
                     self.open_cover, self.local, self.sand_area, self.eye[:2], seed
                 )
             yield from self.restinga_plants
+            if self.sand == SAND_PROFILES["restinga-lagoon"] and self.swashes:
+                yield from self.restinga_shore_plants
         yield from summit_shrubs(self.summit_sites)
         root_domain = shapely.union_all((self.woodland_floor, self.stands.verges))
         if self.plant_exclusion is not None:

@@ -7,6 +7,7 @@ import numpy as np
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.vegetation.open_cover import RegionalOpenCover
+from outshine.vegetation.restinga_shore import fitted_meshes
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
 from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
@@ -25,6 +26,37 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_sandy_shore_runners_conform_above_maximum_runup(self):
+        lake = WaterBody(box(-20, -20, 20, 0), 0, water_class="lake")
+        sand = box(-20, 0, 20, 10)
+        source = SimpleNamespace(
+            lon=-41.49, lat=-22.21, metres=np.array([103110, 110733]), datum=0,
+        )
+
+        def height(xy):
+            x, y = xy.T
+            return 0.10 * y + 0.02 * x**2
+
+        swash = ShoreSwash(
+            SwashProfile(0.19, 3.2, 1.8), lake, lake.footprint.boundary.intersection(sand),
+            sand, height, 0,
+        )
+        # The first runner's anchor is dry, but its leading leaf reaches into runup.
+        vertices = np.array([[0, 0, 0], [0, -0.55, 0.02], [0.40, 0, 0.08]])
+        roots = np.array([[0, 1.6], [0, 2.8]])
+        geometry = {"leaves": (vertices, [[0, 1, 2]])}
+        for seconds in (0, 0.9):
+            meshes = dict(fitted_meshes(
+                geometry, roots, np.zeros(2), np.ones(2), height,
+                replace(swash, seconds=seconds), source, 0.004,
+            ))
+            points, faces = meshes["leaves"]
+            np.testing.assert_allclose(points[:, :2], vertices[:, :2] + roots[1])
+            np.testing.assert_allclose(
+                points[:, 2], height(points[:, :2]) + vertices[:, 2] - 0.004, atol=1e-7,
+            )
+            np.testing.assert_array_equal(faces, [[0, 1, 2]])
+
     def test_grazing_view_keeps_local_lagoon_sand_over_a_distant_dune(self):
         dune = box(-410, -700, -375, -650)
         bank = box(-4, -20, 18, 8)
