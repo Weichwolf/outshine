@@ -21,8 +21,10 @@ from outshine.architecture.transport.rail_deck_crossing import (
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_diamond_beds import _anchor, ballast_area
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_routes import (
     ground_rail_extensions,
     surface_rail_courses,
@@ -37,7 +39,10 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import geography
-from outshine.architecture.transport.shared_rail import _rail_terminal_clearance
+from outshine.architecture.transport.shared_rail import (
+    _rail_terminal_clearance,
+    fit_rail_bed,
+)
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
@@ -46,6 +51,7 @@ from outshine.architecture.transport.tram_rails import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from shapely.affinity import rotate
+from shapely.ops import substring
 
 from lib.tests.reference.test_pedestrian_tunnels import metric
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -473,6 +479,114 @@ class RailDiamondTest(unittest.TestCase):
                 ]
             )
             np.testing.assert_allclose(np.nanmax(profiles, axis=0), expected, atol=2e-7)
+
+    def test_linked_diamonds_replace_fragmented_stock_and_keep_the_seats(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(4, 64), (46, 64), (82, 64), (124, 64)], rail),
+                    way(2, [(17, 74), (46, 64), (75, 54)], rail),
+                    way(3, [(53, 74), (82, 64), (111, 54)], rail),
+                    extent=128,
+                )
+            }
+        )
+        courses = tuple(surface_rail_courses(graph, metric))
+        network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        second = next(
+            d
+            for d in network.diamonds
+            if d.axes[0].dwithin(shapely.Point(18, 0), 1e-6)
+            and d.axes[1].dwithin(shapely.Point(18, 0), 1e-6)
+        )
+        other = next(
+            axis for axis in second.axes if not axis.covers(shapely.Point(0, 0))
+        )
+        stock = substring(other, 11, other.length - 11)
+        through = shapely.LineString([(-3, 0), (60, 0)])
+        layout = TrackLayout((), (), (replace(second, axes=(stock, through)),))
+        extent = shapely.box(-60, -15, 60, 15)
+
+        def height(xy):
+            return 0.005 * xy[:, 0]
+
+        bed = fit_rail_bed(
+            ballast_area(layout.axes), layout, layout.axes, height, (), ()
+        )
+        existing, hardware = bed.product()
+        existing = replace(
+            existing,
+            open_ends=tuple(
+                _anchor(axis, existing.surface).section
+                for axis in (stock, stock.reverse())
+            ),
+        )
+        ordinary = [
+            bed
+            for axis in (
+                substring(other, 0, 11),
+                substring(other, other.length - 11, other.length),
+                shapely.LineString([(-45, 0), (-23, 0)]),
+                shapely.LineString([(-23, 0), (-3, 0)]),
+            )
+            for bed in plan_surface_rail((), extent, height, blocked=(), routes=(axis,))
+        ]
+        original = [*ordinary, (existing, hardware)]
+        result = join_linked_diamonds(
+            original,
+            courses,
+            graph.rail_paths,
+            extent,
+            height,
+            shapely.Polygon(),
+            (),
+            (),
+            default_rail_design,
+        )
+        (joined,) = [f for f, _ in result if f.layout and len(f.layout.diamonds) == 2]
+        self.assertEqual(len(result), 4)
+        self.assertEqual(len(joined.open_ends), 3)
+        for axis in joined.running_axes:
+            stations = np.linspace(0, axis.length, 61)
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(axis, stations)
+            )
+            elevations = joined.surface.partition_heights(points)
+            self.assertTrue(np.isfinite(elevations).all())
+            self.assertLessEqual(
+                abs(np.diff(elevations) / np.diff(stations)).max(),
+                MAXIMUM_RAIL_GRADE + 1e-6,
+            )
+        for terminal in joined.open_ends:
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    terminal, np.linspace(0, terminal.length, 17)
+                )
+            )
+            (previous,) = [
+                f for f, _ in ordinary if f.footprint.buffer(4e-6).covers(terminal)
+            ]
+            np.testing.assert_allclose(
+                joined.surface.partition_heights(points),
+                previous.surface.partition_heights(points),
+                atol=3e-6,
+            )
+        blocked = shapely.box(-22, -1, -20, 1)
+        self.assertIs(
+            join_linked_diamonds(
+                original,
+                courses,
+                graph.rail_paths,
+                extent,
+                height,
+                blocked,
+                (),
+                (),
+                default_rail_design,
+            ),
+            original,
+        )
 
     def test_four_arms_with_no_through_path_evidence_do_not_become_a_diamond(self):
         graph, courses, _, _ = self._fixture(segmented=True)

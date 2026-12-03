@@ -82,6 +82,7 @@ from outshine.architecture.transport.rail_bridge_forks import (
     retune_fork_to_ground_routes,
 )
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
@@ -965,21 +966,27 @@ def fit_ground_contacts(
                 if bed[0].footprint.intersection(junction_area).area > 1e-6
             ]
             if fitted and bank:
+                bank_clearance = surface_rail_blockers(
+                    (*bank_obstacles, *reserved, platforms), rail_overpasses
+                )
                 fitted = join_bank_rail(
                     fitted,
                     bank,
                     surface_rail_axes(
                         rail_features, extent, rail_decks, surface_routes
                     ),
-                    surface_rail_blockers(
-                        (*bank_obstacles, *reserved, platforms), rail_overpasses
-                    ),
+                    bank_clearance,
                     extent,
                     bank_height,
                     covered_tunnels,
                     rail_overpasses,
                     rail_design_for,
                 )
+                if rail_courses and graph is not None:
+                    fitted = join_linked_diamonds(
+                        fitted, rail_courses, graph.rail_paths, extent, bank_height,
+                        bank_clearance, covered_tunnels, rail_overpasses, rail_design_for,
+                    )
             else:
                 fitted = [*fitted, *bank]
         return [*fitted, *retained]
