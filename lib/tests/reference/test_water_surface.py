@@ -12,8 +12,10 @@ from outshine.architecture.transport.bridge_passages import (
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.water_span import WaterBridgeProfile, WaterSpan
 from outshine.contracts import Mesh
+from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import face_height, surface_overlay
+from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.bed_soundings import with_bed_soundings
 from outshine.water.inventory_footprints import inventory_water_features
@@ -45,6 +47,15 @@ from outshine.water.water_surface import (
     water_bodies,
     with_still_water_beds,
 )
+from outshine.water.waves import (
+    GRAVITY,
+    WaveFetch,
+    fetch_modes,
+    fetch_wave_energy,
+    fitted_fetch,
+    water_waves,
+    whitecap_parameters,
+)
 from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
 from outshine.world.sources import LocalScene
@@ -61,6 +72,60 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_upwind_fetch_stops_at_an_island_and_ignores_other_bodies(self):
+        metres = metres_at(0)
+        source = SimpleNamespace(
+            metres=metres, metric=lambda lon, lat: local_metric(lon, lat, (0, 0), metres),
+        )
+        lake = shapely.box(0, 0, 60, 50).difference(shapely.box(26, 14, 34, 22))
+        bodies = (
+            WaterBody(shapely.box(0, 0, 90, 90), 0, water_class="lake", source_id="other"),
+            WaterBody(lake, 0, water_class="lake", source_id="target"),
+        )
+        recipe = {
+            "water_class": "lake", "source_id": "target",
+            "station_lon_lat": np.array([30, 35]) / metres, "mean_depth_m": 1.05,
+        }
+        self.assertEqual(fitted_fetch(source, bodies, recipe, 0), WaveFetch(13, 1.05, 35 / metres[1]))
+        self.assertEqual(fitted_fetch(source, bodies, recipe, 180).length_m, 15)
+        self.assertIsNone(fitted_fetch(source, bodies[:1], recipe, 0))
+
+    def test_finite_depth_growth_and_shared_wave_phase(self):
+        fetch = WaveFetch(478, 1.05, -22.2)
+        variance, peak = fetch_wave_energy(6.2, fetch)
+        self.assertAlmostEqual(4 * np.sqrt(variance), 0.0664741, places=7)
+        self.assertAlmostEqual(1 / peak, 1.0559989, places=7)
+        short = fetch_wave_energy(6.2, replace(fetch, length_m=30))
+        shallow = fetch_wave_energy(6.2, replace(fetch, mean_depth_m=0.08))
+        self.assertLess(short[0], variance)
+        self.assertGreater(short[1], peak)
+        self.assertLess(shallow[0], variance)
+        self.assertGreater(shallow[1], peak)
+        vectors, omega, amplitudes = fetch_modes(fetch, 6.2, 353, 36)
+        k = np.linalg.norm(vectors, axis=1)
+        np.testing.assert_allclose(omega**2, GRAVITY * k * np.tanh(k * fetch.mean_depth_m))
+        self.assertAlmostEqual(np.sum(amplitudes**2) / 2, variance)
+
+        a = DetailFrame(np.array([100., -200., 0.]), np.ones(3))
+        b = DetailFrame(np.array([150., -280., 0.]), np.ones(3))
+        wind = {"speed_m_s": 6.2, "towards_deg": 353}
+        first, moved = (
+            water_waves(frame, 1484759293, 12, "clear", wind, fetch=fetch)
+            for frame in (a, b)
+        )
+        self.assertEqual(first.shape, (60, 4))
+        coverage, threshold, width = whitecap_parameters(first, 6.2)
+        self.assertAlmostEqual(coverage, 0.00193369, places=8)
+        self.assertGreater(threshold, width)
+        np.testing.assert_array_equal(first[:, :2], moved[:, :2])
+        np.testing.assert_allclose(
+            np.sin(first[:, 2] + first[:, :2] @ (b.origin - a.origin)[:2]),
+            np.sin(moved[:, 2]), atol=1e-11,
+        )
+        calm = water_waves(a, 1484759293, 12, "clear", {"speed_m_s": 0}, fetch=fetch)
+        self.assertFalse(calm[:, 3].any())
+        self.assertEqual(whitecap_parameters(calm, 0), (0.0, 0.0, 0.0))
+
     def test_shallow_lake_profile_keeps_water_contact_and_other_basins(self):
         main = WaterBody(box(0, 0, 80, 80), 1.5, water_class="lake", source_id="1")
         other = replace(main, source_id="2")

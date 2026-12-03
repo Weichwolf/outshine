@@ -111,6 +111,7 @@ uniform vec2 waterSurfaceSlope;
 uniform float waterEyeDepth;
 uniform vec4 waterWaves[WATER_WAVE_COUNT];
 uniform vec4 waterWaveFilter;  // Phase footprint fade start/end, grazing floor, inverse focal length.
+uniform vec3 waterWhitecaps;    // Mean coverage, crest threshold, transition width.
 uniform vec3 reflectionRight, reflectionUp;
 uniform float maxReflectionShift;
 uniform bool shadowPass;
@@ -411,25 +412,40 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
-vec3 waveNormal(vec3 base, vec3 view, float amplitude, out float unresolved) {
+vec3 waveNormal(vec3 base, vec3 view, float amplitude, out float unresolved, out float foam) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   vec3 normalOverIncidence = base / incidence;
   float pixelWidth = length(point-eye) * waterWaveFilter.w;
   vec2 gradient = vec2(0.);
   float variance = 0.;
   float lostVariance = 0.;
+  float crest = 0., crestVariance = 0., crestResolved = 0.;
+  bool whitecaps = !submergedView && waterWhitecaps.x > 0.;
   for (int i=0; i<waterWaves.length(); ++i) {
     vec4 wave = waterWaves[i];
     // Project the phase gradient onto the viewing plane along the water contact.
     vec3 projected = vec3(wave.xy, 0.) - normalOverIncidence * dot(wave.xy, view.xy);
     float pixelPhase = length(projected) * pixelWidth;
     float weight = 1. - smoothstep(waterWaveFilter.x, waterWaveFilter.y, pixelPhase);
-    gradient += wave.xy * (wave.w * weight * cos(dot(wave.xy, point.xy) + wave.z));
+    float phase = dot(wave.xy, point.xy) + wave.z;
+    gradient += wave.xy * (wave.w * weight * cos(phase));
     float slopeVariance = dot(wave.xy, wave.xy) * wave.w * wave.w;
     variance += slopeVariance;
     lostVariance += (1. - weight * weight) * slopeVariance;
+    if (whitecaps && i >= GRAVITY_WAVE_START) {
+      crest += sqrt(slopeVariance) * weight * sin(phase);
+      crestVariance += slopeVariance;
+      crestResolved += slopeVariance * weight * weight;
+    }
   }
   unresolved = variance > 0. ? amplitude * amplitude * lostVariance / variance : 0.;
+  foam = 0.;
+  if (crestVariance > 0.) {
+    float resolved = crestResolved / crestVariance;
+    float threshold = waterWhitecaps.y, width = waterWhitecaps.z;
+    float bright = smoothstep(threshold-width, threshold+width, crest * amplitude);
+    foam = mix(waterWhitecaps.x, bright, resolved) * amplitude * amplitude;
+  }
   return normalize(base - sign(base.z) * amplitude * vec3(gradient, 0.));
 }
 
@@ -474,11 +490,12 @@ void main(){
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   float unresolvedWater = 0.;
+  float whitecap = 0.;
   vec4 bedSample = vec4(0.);
   if (waterSurface) {
     vec2 uv = (point.xy - waterBedTransform.xy) * waterBedTransform.zw;
     bedSample = texture(detailMap, uv);
-    n = waveNormal(n, view, 1. - bedSample.a, unresolvedWater);
+    n = waveNormal(n, view, 1. - bedSample.a, unresolvedWater, whitecap);
   }
   vec4 material=surface;
   if (!gl_FrontFacing)
@@ -749,6 +766,12 @@ void main(){
     vec3 flatRay = reflect(-view, geometricNormal);
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility, unresolvedWater),
                 waterFresnel(dot(n, view), waterIor));
+    if (whitecap > 0.) {
+      vec3 foamLight = swashFoam.rgb * (diffuseSky(geometricNormal) +
+          (directSun * max(dot(geometricNormal, sun), 0.) *
+           (shadowMoon ? 1. : visibility) + moonIrradiance) / kPi);
+      light = mix(light, foamLight, whitecap);
+    }
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;
 #endif

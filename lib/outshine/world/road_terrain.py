@@ -25,7 +25,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS
 from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
-from outshine.geometry.geodesy import local_metric
+from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.sources.tiles import covering_tiles, tile_geography
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
@@ -36,16 +36,6 @@ TERRAIN_ZOOM = 16
 VECTOR_ZOOM = 14
 CELLS_PER_TILE = 128
 ROAD_LAYERS = ("building", "transportation", "water")
-
-
-def metres_at(latitude):
-    latitude = np.deg2rad(latitude)
-    return np.array(
-        [
-            111412.84 * np.cos(latitude) - 93.5 * np.cos(3 * latitude),
-            111132.92 - 559.82 * np.cos(2 * latitude),
-        ]
-    )
 
 
 def dem_longitude(longitude):

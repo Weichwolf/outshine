@@ -67,6 +67,10 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "look_enu": terrain.basis[2].tolist(),
             "focal_pixels": terrain.focal,
         }
+    if (fetch := getattr(world, "water_wave_fetch", None)) is not None:
+        parameters["resolved"]["water_wave_fetch"] = asdict(fetch) | {
+            "mean_whitecap_coverage": world.water_whitecaps[0],
+        }
     if (atlas := config.get("vegetation_atlas")) is not None:
         parameters["sources"]["vegetation_atlas"] = file_receipt(Path(atlas) / "atlas.json")
     if sky_path is not None:

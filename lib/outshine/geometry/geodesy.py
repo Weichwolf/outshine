@@ -44,6 +44,16 @@ def local_metric(longitude, latitude, origin, metres):
     return np.column_stack((east, latitude - origin[1])) * metres
 
 
+def metres_at(latitude):
+    latitude = np.deg2rad(latitude)
+    return np.array(
+        [
+            111412.84 * np.cos(latitude) - 93.5 * np.cos(3 * latitude),
+            111132.92 - 559.82 * np.cos(2 * latitude),
+        ]
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class LocalMetricFrame:
     lat: float

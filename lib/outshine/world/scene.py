@@ -447,7 +447,12 @@ from outshine.water.swash import fitted_swashes
 from outshine.water.water_bed import (
     nearshore_bed,
 )
-from outshine.water.waves import water_waves
+from outshine.water.waves import (
+    fitted_fetch,
+    water_waves,
+    whitecap_parameters,
+    wind_parameters,
+)
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
@@ -1305,17 +1310,28 @@ class SceneView:
         weather = view_weather(place, config, utc, xy)
         self.weather = weather.preset
         self.weather_state = weather.observed
-        weather_state = weather.observed
+        wind = place.get("water_wind", config.get("water_wind"))
+        observed_wind = (
+            (weather.observed.wind_east_m_s, weather.observed.wind_north_m_s)
+            if weather.observed is not None else None
+        )
+        fetch = place.get("water_wave_fetch", config.get("water_wave_fetch"))
+        self.water_wave_fetch = None
+        self.water_whitecaps = (0.0, 0.0, 0.0)
+        if fetch is not None:
+            speed, bearing = wind_parameters(self.weather, wind, observed_wind)
+            self.water_wave_fetch = fitted_fetch(self.source, self.water_plan, fetch, bearing)
         self.water_waves = water_waves(
             self.detail_frame,
             utc.timestamp(),
             self.canopy_seed,
             self.weather,
-            place.get("water_wind", config.get("water_wind")),
-            observed_wind=(weather_state.wind_east_m_s, weather_state.wind_north_m_s)
-            if weather_state is not None
-            else None,
+            wind,
+            observed_wind=observed_wind,
+            fetch=self.water_wave_fetch,
         )
+        if self.water_wave_fetch is not None:
+            self.water_whitecaps = whitecap_parameters(self.water_waves, speed)
         self.aerosol_extinction = weather.aerosol_extinction
         z, self.support = camera_support(
             anchor, place, self.eye_height_m, self.local

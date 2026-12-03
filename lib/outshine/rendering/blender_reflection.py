@@ -16,10 +16,11 @@ from outshine.rendering.water_reflection import (
 )
 from outshine.rendering.water_transmission import MAX_WARP_UV, transmission_axes
 from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
-from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M
+from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M, FOAM_SURFACE
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
+    GRAVITY_WAVE_START,
     GRAZING_COSINE,
     MAX_REFLECTION_SHIFT,
 )
@@ -64,7 +65,7 @@ def fade_out(tree, source, start, end):
     return node.outputs[0]
 
 
-def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None):
+def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None, whitecaps=False):
     position = geometry.outputs["Position"]
     view = geometry.outputs["Incoming"]
     base = geometry.outputs["True Normal"]
@@ -82,7 +83,9 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None):
     )
     gradient = (0.0, 0.0, 0.0)
     resolved_variance = total_variance = 0.0
-    for east, north, phase, amplitude in world.water_waves:
+    crest = crest_variance = crest_resolved = 0.0
+    coverage, threshold, width = world.water_whitecaps if whitecaps else (0.0, 0.0, 0.0)
+    for index, (east, north, phase, amplitude) in enumerate(world.water_waves):
         wave = (east, north, 0.0)
         projected = vector(tree, "DOT_PRODUCT", position, wave)
         argument = scalar(tree, "ADD", projected, phase)
@@ -109,15 +112,21 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None):
         gradient = vector(
             tree, "ADD", gradient, vector(tree, "SCALE", wave, scale=strength)
         )
-        if filter_sky:
+        cap = coverage > 0 and index >= GRAVITY_WAVE_START
+        if filter_sky or cap:
             variance = float((amplitude * frequency) ** 2)
-            total_variance += variance
             weight_squared = scalar(tree, "MULTIPLY", weight, weight)
-            resolved_variance = scalar(
-                tree,
-                "ADD",
-                resolved_variance,
-                scalar(tree, "MULTIPLY", variance, weight_squared),
+            resolved = scalar(tree, "MULTIPLY", variance, weight_squared)
+        if filter_sky:
+            total_variance += variance
+            resolved_variance = scalar(tree, "ADD", resolved_variance, resolved)
+        if cap:
+            crest_variance += variance
+            crest_resolved = scalar(tree, "ADD", crest_resolved, resolved)
+            crest = scalar(
+                tree, "ADD", crest,
+                scalar(tree, "MULTIPLY", scalar(tree, "SINE", argument, 0),
+                       scalar(tree, "MULTIPLY", amplitude * frequency, weight)),
             )
     z = vector(tree, "DOT_PRODUCT", base, (0.0, 0.0, 1.0))
     side = scalar(tree, "SIGN", z, 0)
@@ -126,12 +135,24 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None):
     if total_variance > 0:
         fraction = scalar(tree, "MULTIPLY", resolved_variance, 1 / total_variance)
         unresolved = scalar(tree, "SUBTRACT", 1, fraction)
+    retained = scalar(tree, "SUBTRACT", 1, ripple_loss) if ripple_loss is not None else 1.0
+    retained_variance = 1.0
     if ripple_loss is not None:
-        amplitude = scalar(tree, "SUBTRACT", 1, ripple_loss)
-        change = vector(tree, "SCALE", change, scale=amplitude)
-        unresolved = scalar(tree, "MULTIPLY", unresolved, scalar(tree, "MULTIPLY", amplitude, amplitude))
+        retained_variance = scalar(tree, "MULTIPLY", retained, retained)
+        change = vector(tree, "SCALE", change, scale=retained)
+        unresolved = scalar(tree, "MULTIPLY", unresolved, retained_variance)
+    foam = None
+    if crest_variance > 0:
+        strength = scalar(tree, "MULTIPLY", crest, retained)
+        resolved = scalar(tree, "MULTIPLY", crest_resolved, 1 / crest_variance)
+        bright = scalar(tree, "SUBTRACT", 1, fade_out(tree, strength, threshold - width,
+                                                      threshold + width))
+        mix = scalar(tree, "ADD", coverage, scalar(
+            tree, "MULTIPLY", resolved, scalar(tree, "SUBTRACT", bright, coverage)
+        ))
+        foam = scalar(tree, "MULTIPLY", mix, retained_variance)
     normal = vector(tree, "NORMALIZE", vector(tree, "SUBTRACT", base, change))
-    return base, normal, unresolved
+    return base, normal, unresolved, foam
 
 
 def warped_window(tree, window, delta, plane, axes):
@@ -337,7 +358,7 @@ def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None,
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    base, normal, _ = ripple_normal(tree, geometry, world, ripple_loss=ripple_loss)
+    base, normal, _, _ = ripple_normal(tree, geometry, world, ripple_loss=ripple_loss)
     ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
     exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
     axes = nodes.new("ShaderNodeSeparateXYZ")
@@ -541,11 +562,12 @@ def apply_reflection(
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    base, ripple, unresolved = ripple_normal(
-        tree, geometry, world, filter_sky=filtered_sky is not None, ripple_loss=ripple_loss,
+    base, ripple, unresolved, foam = ripple_normal(
+        tree, geometry, world, filter_sky=filtered_sky is not None,
+        ripple_loss=ripple_loss, whitecaps=True,
     )
     link(ripple, nodes["Principled BSDF"].inputs["Normal"])
-    if not planes and sky_image is None and transmission is None:
+    if not planes and sky_image is None and transmission is None and foam is None:
         return
     coordinates = nodes.new("ShaderNodeTexCoord")
     window = reflection_window(tree, coordinates.outputs["Window"])
@@ -599,4 +621,13 @@ def apply_reflection(
             shaded,
             weight,
         )
+    if foam is not None:
+        diffuse = nodes.new("ShaderNodeBsdfDiffuse")
+        diffuse.inputs["Color"].default_value = (*FOAM_SURFACE[0], 1)
+        link(base, diffuse.inputs["Normal"])
+        mix = nodes.new("ShaderNodeMixShader")
+        link(foam, mix.inputs[0])
+        link(shaded, mix.inputs[1])
+        link(diffuse.outputs[0], mix.inputs[2])
+        shaded = mix.outputs[0]
     link(shaded, target)
