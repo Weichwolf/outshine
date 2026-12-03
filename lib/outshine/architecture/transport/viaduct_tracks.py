@@ -90,11 +90,13 @@ def viaduct_tracks(footprint, layer, direction, upper, courses=None):
     return tuple(accepted)
 
 
-def _seated_ends(stations, shape, recipe, deck):
+def seat_rail_ends(stations, shape, recipe, surface_gradient=None):
     adjusted = stations.copy()
     reach = rail_foot_reach(recipe.gauge_m)
     for end, other in ((0, 1), (-1, -2)):
-        gradient = deck.surface_gradient(stations[end])
+        gradient = (
+            np.zeros(2) if surface_gradient is None else surface_gradient(stations[end])
+        )
         normal = np.r_[-gradient, 1.0]
         normal /= np.linalg.norm(normal)
         rail_top = normal[:2] * (recipe.sleeper_height_m + RAIL_SECTION_HEIGHT)
@@ -124,14 +126,14 @@ def _hardware_on_bed(stations, deck, recipe, clip, bed):
         hardware, _ = build_planar_rail_hardware(stations, plane, recipe)
     else:
         hardware, _ = build_rail_hardware(stations, 0.0, recipe)
+    return hardware if rail_hardware_is_supported(hardware, clip, bed) else None
+
+
+def rail_hardware_is_supported(hardware, clip, bed):
     if hardware is None:
-        return None
+        return False
     local = shapely.intersection(np.asarray(hardware.footprints, dtype=object), clip)
-    return (
-        hardware
-        if np.all(shapely.area(shapely.difference(local, bed)) <= 1e-7)
-        else None
-    )
+    return bool(np.all(shapely.area(shapely.difference(local, bed)) <= 1e-7))
 
 
 def _track_parts(track, deck, clip, occupied):
@@ -146,7 +148,9 @@ def _track_parts(track, deck, clip, occupied):
         allowed = bed.buffer(4e-6)
         hardware = _hardware_on_bed(stations, deck, track.recipe, clip, allowed)
         if hardware is None:
-            seated = _seated_ends(stations, allowed, track.recipe, deck)
+            seated = seat_rail_ends(
+                stations, allowed, track.recipe, deck.surface_gradient
+            )
             if seated is not None and not np.array_equal(seated, stations):
                 hardware = _hardware_on_bed(seated, deck, track.recipe, clip, allowed)
         if hardware is not None:

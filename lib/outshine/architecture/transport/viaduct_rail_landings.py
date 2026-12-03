@@ -20,6 +20,7 @@ from .rail_hardware import bake_rail_sleepers, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_profiles import fit_ballast
 from .route_tiles import geography
+from .viaduct_tracks import rail_hardware_is_supported, seat_rail_ends
 from .viaducts import Viaduct
 
 
@@ -116,9 +117,6 @@ def _fit_landing(source, deck, track, carried, ground, extent, blocked):
     local = land.intersection(extent)
     if local.geom_type != "Polygon" or local.is_empty:
         return None
-    hardware, _ = build_rail_hardware(axis, 0.0, track.recipe)
-    if hardware is None:
-        return None
     deck_bed = (
         route_area(shapely.LineString(axis), BALLAST_WIDTH)
         .intersection(deck.footprint)
@@ -127,9 +125,15 @@ def _fit_landing(source, deck, track, carried, ground, extent, blocked):
         )
     )
     support = deck_bed.union(land).buffer(RAIL_CONTACT_TOLERANCE_M)
-    printed = shapely.intersection(hardware.footprints, extent.union(corridor.envelope))
-    if np.any(shapely.area(shapely.difference(printed, support)) > 1e-7):
-        return None
+    clip = extent.union(corridor.envelope)
+    hardware, _ = build_rail_hardware(axis, 0.0, track.recipe)
+    if not rail_hardware_is_supported(hardware, clip, support):
+        seated = seat_rail_ends(axis, support, track.recipe)
+        if seated is None:
+            return None
+        hardware, _ = build_rail_hardware(seated, 0.0, track.recipe)
+        if not rail_hardware_is_supported(hardware, clip, support):
+            return None
     openings = local.boundary.intersection(
         shapely.union_all(
             [deck.footprint.boundary, extent.boundary, shapely.LineString(tail)]
