@@ -18,6 +18,7 @@ from outshine.vegetation.woodland_prior import (
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_sites import (
+    cohort_sites,
     spaced_sites,
     stem_spacing,
     woodland_sites,
@@ -26,6 +27,28 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_canopy_seeds_keep_a_one_sided_bench_and_reject_an_exposed_face(self):
+        positions = np.array([[0., 0.], [8., 0.], [16., 0.]])
+        marks = np.full((3, 3), 0.5)
+
+        def surveyed_height(xy):
+            east, north = xy.T
+            return np.where(east < 4, 2.6 * north, 3 * np.maximum(east - 8, 0))
+
+        source = SimpleNamespace(
+            lon=0., lat=0., metres=np.full(2, 120_000.),
+            terrain_detail=SimpleNamespace(spacing=(1., 1.)),
+            covered_height=surveyed_height,
+            raster_coverage=lambda xy: (xy[:, 0] < 14).astype(float),
+        )
+        with patch(
+            "outshine.vegetation.woodland_sites.tile_sites", return_value=[(positions, marks)],
+        ):
+            xy, _ = cohort_sites(
+                source, shapely.box(-4, -5, 24, 5), np.zeros(2), 24, 2083, canopy=True,
+            )
+        np.testing.assert_array_equal(xy, positions[1:])
+
     def test_mapped_woodland_preserves_coherent_openings_across_scene_origins(self):
         metres = np.full(2, 120_000.0)
 

@@ -876,6 +876,14 @@ Code, surface assets and training datasets follow separate decisions.
   [GeoSN DGM1, Datenlizenz Deutschland – Namensnennung 2.0](https://www.geodaten.sachsen.de/downloadbereich-digitale-hoehenmodelle-4851.html) ·
   [J.-H. Janßen photograph](https://commons.wikimedia.org/wiki/File:Nationalpark_Saechsische_Schweiz_Bastei_31.jpg)
 
+- **Sandstone forest and exposed rock in the Saxon Switzerland National
+  Park**. The habitat descriptions distinguish open silicate faces, rock
+  crevices and pine woodland at forest margins. Use them to constrain
+  which growth forms can occupy faces and ledges. Individual plants and
+  rooting depths require site observations.
+  [National park habitats](https://nationalpark-saechsische-schweiz.de/lebensraeume) ·
+  [LfULG silicate rock habitat](https://www.natura2000.sachsen.de/silikatfelsen-mit-felsspaltenvegetation-24124.html)
+
 - **Koekohe coastal scrub**. The matching 2021 surface model supplies the
   canopy height above bare earth. The Waitaki orthophoto helps delineate the
   coastal belt and check exposed slumps and canopy patches. The district

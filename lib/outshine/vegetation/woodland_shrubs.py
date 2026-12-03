@@ -11,6 +11,7 @@ from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland_leaves import grouped_blades
+from outshine.vegetation.woodland_sites import woodland_footholds
 
 SHRUB_REACH_M = 42.0
 
@@ -153,10 +154,13 @@ def shrub_batches(heights_at, source, domain, eye, seed, *, include_saplings=Tru
     if exclude is not None:
         active &= ~exclude(xy)
     xy, marks = xy[active], marks[active]
+    saplings = (marks[:, 0] >= 0.71) & include_saplings
+    keep = np.ones(len(xy), dtype=bool)
+    keep[saplings] = woodland_footholds(source, xy[saplings], seed)
+    xy, marks, saplings = xy[keep], marks[keep], saplings[keep]
     elevations = heights_at(xy)
     anchors = np.column_stack((xy, elevations - 0.025))
     clearance = shapely.distance(habitat.boundary, shapely.points(xy))
-    saplings = (marks[:, 0] >= 0.71) & include_saplings
     forms = marks[:, 1] >= 0.5
     scales = 0.66 + 0.75 * np.mod(2 * marks[:, 1], 1)
     headings = 2 * np.pi * np.mod(17 * marks[:, 0], 1)
