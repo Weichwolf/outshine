@@ -46,6 +46,7 @@ from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
+from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.basalt_relief import BANK_REACH_M, basalt_bank_relief
 from outshine.terrain.clay_badland import ClayBadland
@@ -1161,10 +1162,21 @@ class SceneView:
         if has_verge_rock:
             self.refine_woodland_floor(atlas, relief_centre, exclusion=occupied)
         self.plant_exclusion = occupied
+        green_cover = None
+        self.green_cover_receipts = ()
+        if recipe := config.get("observed_green_cover"):
+            url, digest = recipe["url"], recipe["sha256"]
+            pins = config.get("source_pins")
+            if pins is not None and pins.get(url) != digest:
+                raise ValueError("observed green cover must match the capture source pins")
+            green_cover = RasterSamples(recipe, config["source_cache"])
+            if np.any((green_cover.values < 0) | (green_cover.values > 1)):
+                raise ValueError("green cover samples must be fractions")
+            self.green_cover_receipts = ({"kind": "green cover", "url": url, "sha256": digest},)
         self.open_cover = (
             RegionalOpenCover(
                 atlas, self.source, utc, exclusion=self.plant_exclusion,
-                woodland_openings=self.woodland_openings,
+                woodland_openings=self.woodland_openings, green_cover=green_cover,
             )
             if atlas is not None
             else None
@@ -2588,6 +2600,7 @@ class SceneView:
             (
                 *self.source.receipts,
                 *self.region.base_receipts,
+                *self.green_cover_receipts,
                 *self.transport.receipts,
                 *self.terrain_cover.receipts,
             ),

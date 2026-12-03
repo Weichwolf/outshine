@@ -258,6 +258,10 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
     xy = points.reshape(-1, 2)
     land, _ = cover.land_cells(xy, include_wood=True, include_wetland=True)
     eligible = land == 30
+    observation = cover.observed_green(xy) if abundance is not None else None
+    if observation is not None:
+        observed, confidence = observation
+        eligible |= (observed > 0) & (confidence > 0)
     if not eligible.any():
         return None
     border = distance_transform_edt(
@@ -280,6 +284,8 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
         # Let the uncovered fraction retain the fitted substrate colour.
         colour = leaf
         alpha *= fraction * abundance
+        if observation is not None:
+            alpha += confidence[selected] * (observed[selected] - alpha)
     pixels = np.zeros((*shape, 4), dtype=np.uint8)
     pixels.reshape(-1, 4)[selected] = np.rint(
         255 * np.column_stack((colour * alpha[:, None], alpha))

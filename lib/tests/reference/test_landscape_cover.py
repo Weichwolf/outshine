@@ -185,6 +185,19 @@ class LandscapeCoverTest(unittest.TestCase):
         np.testing.assert_array_equal(sample_pixel(fallback, (100, 286)), 0)
         self.assertNotIn("regional wood", dry.materials)
 
+    def test_local_observation_can_add_positive_cover_and_keep_clearings(self):
+        cover = fixture_cover()
+        cover.atlas.evidence_windows = lambda bounds, field: cover.atlas.community_windows(bounds)
+
+        def observation(xy):
+            confidence = (np.abs(xy[:, 0]) < 100) & (np.abs(xy[:, 1]) < 75)
+            return np.where(xy[:, 0] < 0, 0.70, 0), confidence
+
+        cover.observed_green = observation
+        result = seasonal_grass_landscape(cover, 2226, 0.18, abundance=0.64)
+        self.assertAlmostEqual(sample_pixel(result.detail, (-35, 38))[3] / 255, 0.70, places=2)
+        np.testing.assert_array_equal(sample_pixel(result.detail, (73.2, 43.4)), 0)
+
     def test_fynbos_cover_resolves_habitat_without_occupying_rock_and_trail(self):
         source = SimpleNamespace(
             lon=LONGITUDE, lat=LATITUDE, metres=METRES,

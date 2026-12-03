@@ -527,8 +527,10 @@ geometry and the filtered mixture of soil and grass reflectance. Phase the
 temperate default by hemisphere and use regional green-up and curing when
 supported. Where no regional landscape recipe applies, use classified grass
 cover with climate-based density and curing, and retain the fitted substrate
-in the uncovered share. Rain, grazing and disturbance can shift actual
-timing and coverage.
+in the uncovered share. A registered vegetation fraction can refine local
+placement and material coverage, including openings within coarse built-up
+cells. Reserve fitted travel surfaces and buildings. Rain, grazing and
+disturbance can shift actual timing and coverage.
 [Seasonal open grass references](../README.md#starting-points)
 
 Seat the outer vertices of a moss mat below the sampled support. Vary both

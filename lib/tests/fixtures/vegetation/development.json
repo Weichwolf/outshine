@@ -6894,6 +6894,7 @@
         "The two photographs show different years, parts of the ridge and views. The first heading and both pitches are inferred.",
         "The survey documents regional volcanic deposits and succession. It does not fix the position and age of every plant at the two cameras.",
         "The CHMv2 window estimates the top of cover. A zero return is ambiguous, and a positive return does not identify a species or individual stem.",
+        "The NAIP-derived local green fraction is an interpretation of four image bands, with limits under shadow and on cured plants. It guides coverage while recipes supply the near and distant appearance.",
         "The orthophoto date is fixed. The exact local collection time, temporary vehicles and seasonal cover may differ from the replay. Register to the solved elevation at each sample."
       ],
       "aerial_references": [
