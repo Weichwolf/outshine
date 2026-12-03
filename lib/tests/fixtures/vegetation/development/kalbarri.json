@@ -21,7 +21,22 @@
       "heading_deg": 8,
       "pitch_deg": -13,
       "vertical_fov_deg": 32,
-      "offset_east_north_m": [40, -43]
+      "offset_east_north_m": [
+        40,
+        -43
+      ],
+      "coastal_wave_state": {
+        "source_id": "378433648494141702",
+        "station_lon_lat": [
+          114.0,
+          -28.0
+        ],
+        "source": "Copernicus ERA5-Ocean via Open-Meteo",
+        "significant_height_m": 2.12,
+        "peak_period_s": 8.25,
+        "from_deg": 174,
+        "phase_utc": "2008-11-14T04:00:00Z"
+      }
     },
     {
       "id": "Kalbarri-SandstoneFace",
@@ -30,19 +45,72 @@
       "heading_deg": 333,
       "pitch_deg": -28,
       "vertical_fov_deg": 25,
-      "utc": "2011-07-23T06:35:34Z"
+      "utc": "2011-07-23T06:35:34Z",
+      "coastal_wave_state": {
+        "source_id": "378433648494141702",
+        "station_lon_lat": [
+          114.0,
+          -28.0
+        ],
+        "source": "Copernicus ERA5-Ocean via Open-Meteo",
+        "significant_height_m": 1.91,
+        "peak_period_s": 13.28,
+        "from_deg": 236,
+        "phase_utc": "2011-07-23T06:35:34Z"
+      }
+    },
+    {
+      "id": "Kalbarri-BreakerSurface",
+      "latitude": -27.8275,
+      "longitude": 114.111111,
+      "offset_east_north_m": [
+        -64.0,
+        10.5
+      ],
+      "water_eye_offset_m": 1.15,
+      "heading_deg": 159,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 64,
+      "utc": "2011-07-23T06:35:34Z",
+      "coastal_wave_state": {
+        "source_id": "378433648494141702",
+        "station_lon_lat": [
+          114.0,
+          -28.0
+        ],
+        "source": "Copernicus ERA5-Ocean via Open-Meteo",
+        "significant_height_m": 1.91,
+        "peak_period_s": 13.28,
+        "from_deg": 236,
+        "phase_utc": "2011-07-23T06:35:34Z"
+      }
     }
   ],
   "comparison_views": [
     {
       "id": "Kalbarri-BeddedCliff",
       "origin": "Kalbarri-IslandRock",
-      "offset_east_north_m": [-145, 90],
+      "offset_east_north_m": [
+        -145,
+        90
+      ],
       "water_eye_offset_m": 37,
       "heading_deg": 61,
       "pitch_deg": -4,
       "vertical_fov_deg": 30,
-      "utc": "2011-07-23T06:35:34Z"
+      "utc": "2011-07-23T06:35:34Z",
+      "coastal_wave_state": {
+        "source_id": "378433648494141702",
+        "station_lon_lat": [
+          114.0,
+          -28.0
+        ],
+        "source": "Copernicus ERA5-Ocean via Open-Meteo",
+        "significant_height_m": 1.91,
+        "peak_period_s": 13.28,
+        "from_deg": 236,
+        "phase_utc": "2011-07-23T06:35:34Z"
+      }
     },
     {
       "id": "Kalbarri-ClifftopCover",
@@ -50,8 +118,17 @@
       "heading_deg": 22,
       "pitch_deg": -21,
       "vertical_fov_deg": 47,
-      "offset_east_north_m": [70, -30],
+      "offset_east_north_m": [
+        70,
+        -30
+      ],
       "eye_height_m": 1.1
+    },
+    {
+      "id": "Kalbarri-BreakerUnderside",
+      "origin": "Kalbarri-BreakerSurface",
+      "water_eye_offset_m": -0.68,
+      "pitch_deg": 27
     }
   ]
 }

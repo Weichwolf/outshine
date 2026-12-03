@@ -148,6 +148,7 @@ from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
+from outshine.water.coastal_surf import FOAM_UNDERSIDE
 from outshine.water.optics import (
     BED_ALBEDO,
     BED_MATERIAL,
@@ -206,6 +207,7 @@ HABITAT_COVER_TEXTURE_UNIT = 25
 HABITAT_COVER_DETAIL_UNIT = 26
 WALL_RUNOFF_TEXTURE_UNIT = 27
 HABITAT_ROUGHNESS_TEXTURE_UNIT = 28
+COASTAL_SURF_TEXTURE_UNIT = 29
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -1553,6 +1555,18 @@ def render(
         transmission.shape[1::-1], 4, transmission.astype("f2").tobytes(), dtype="f2"
     )
     bed_map.repeat_x = bed_map.repeat_y = False
+    surf = world.coastal_surf
+    surf_pixels = surf.pixels if surf is not None else np.zeros((1, 1, 3))
+    surf_map = ctx.texture(
+        surf_pixels.shape[1::-1], 3, surf_pixels.astype("f2").tobytes(), dtype="f2"
+    )
+    surf_map.repeat_x = surf_map.repeat_y = False
+    if surf is not None:
+        surf_map.build_mipmaps()
+    surf_map.use(COASTAL_SURF_TEXTURE_UNIT)
+    prog["coastalSurfMap"].value = COASTAL_SURF_TEXTURE_UNIT
+    prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
+    prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
@@ -1756,6 +1770,7 @@ def render(
     if caustics is not None:
         caustics.release()
     bed_map.release()
+    surf_map.release()
     for texture in dict.fromkeys(row[0] for row in terrain_maps.values()):
         texture.release()
     if sun_map_texture is not None:

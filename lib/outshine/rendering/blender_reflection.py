@@ -15,6 +15,7 @@ from outshine.rendering.water_reflection import (
     reflection_axes,
 )
 from outshine.rendering.water_transmission import MAX_WARP_UV, transmission_axes
+from outshine.water.coastal_surf import FOAM_UNDERSIDE
 from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
 from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M, FOAM_SURFACE
 from outshine.water.waves import (
@@ -65,7 +66,8 @@ def fade_out(tree, source, start, end):
     return node.outputs[0]
 
 
-def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None, whitecaps=False):
+def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None, whitecaps=False,
+                  swell=None):
     position = geometry.outputs["Position"]
     view = geometry.outputs["Incoming"]
     base = geometry.outputs["True Normal"]
@@ -141,6 +143,8 @@ def ripple_normal(tree, geometry, world, *, filter_sky=False, ripple_loss=None, 
         retained_variance = scalar(tree, "MULTIPLY", retained, retained)
         change = vector(tree, "SCALE", change, scale=retained)
         unresolved = scalar(tree, "MULTIPLY", unresolved, retained_variance)
+    if swell is not None:
+        change = vector(tree, "ADD", change, vector(tree, "SCALE", swell, scale=side))
     foam = None
     if crest_variance > 0:
         strength = scalar(tree, "MULTIPLY", crest, retained)
@@ -354,11 +358,13 @@ def submerged_reflection_colour(
     return vector(tree, "ADD", reflected, background)
 
 
-def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None, ripple_loss=None):
+def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None, ripple_loss=None,
+                              surf=(None, None)):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
-    base, normal, _, _ = ripple_normal(tree, geometry, world, ripple_loss=ripple_loss)
+    coastal_foam, swell = surf
+    base, normal, _, _ = ripple_normal(tree, geometry, world, ripple_loss=ripple_loss, swell=swell)
     ray = vector(tree, "SCALE", geometry.outputs["Incoming"], scale=-1)
     exit_ray = vector(tree, "REFRACT", ray, normal, scale=WATER_IOR)
     axes = nodes.new("ShaderNodeSeparateXYZ")
@@ -399,7 +405,14 @@ def apply_submerged_interface(material, world, light_scale=1.0, *, capture=None,
         )
     emission = nodes.new("ShaderNodeEmission")
     emission.inputs["Strength"].default_value = light_scale
-    link(colour.outputs[0], emission.inputs["Color"])
+    interface = colour.outputs[0]
+    if coastal_foam is not None:
+        foam_mix = nodes.new("ShaderNodeMixRGB")
+        link(coastal_foam, foam_mix.inputs[0])
+        link(interface, foam_mix.inputs[1])
+        foam_mix.inputs[2].default_value = (*(amount * c for c in FOAM_UNDERSIDE), 1)
+        interface = foam_mix.outputs[0]
+    link(interface, emission.inputs["Color"])
     light_path = nodes.new("ShaderNodeLightPath")
     transparent = nodes.new("ShaderNodeBsdfTransparent")
     shadow = nodes.new("ShaderNodeMixShader")
@@ -558,14 +571,18 @@ def apply_reflection(
     transmission=None,
     moonlight=None,
     ripple_loss=None,
+    surf=(None, None),
 ):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
+    coastal_foam, swell = surf
     base, ripple, unresolved, foam = ripple_normal(
         tree, geometry, world, filter_sky=filtered_sky is not None,
-        ripple_loss=ripple_loss, whitecaps=True,
+        ripple_loss=ripple_loss, whitecaps=True, swell=swell,
     )
+    if coastal_foam is not None:
+        foam = coastal_foam if foam is None else scalar(tree, "MAXIMUM", foam, coastal_foam)
     link(ripple, nodes["Principled BSDF"].inputs["Normal"])
     if not planes and sky_image is None and transmission is None and foam is None:
         return

@@ -756,6 +756,32 @@ def apply_water_bed(bed, *, shade_bed):
     return losses
 
 
+def apply_coastal_surf(surf):
+    height, width = surf.pixels.shape[:2]
+    image = bpy.data.images.new(
+        "Coastal breakers", width, height, alpha=True, float_buffer=True,
+    )
+    image.colorspace_settings.name = "Non-Color"
+    image.alpha_mode = "CHANNEL_PACKED"
+    channels = np.ones((height, width, 4), dtype="f4")
+    channels[..., :3] = surf.pixels
+    image.pixels.foreach_set(channels.ravel())
+    relief = {}
+    for name in WATER_MATERIALS:
+        material = bpy.data.materials.get(name)
+        if material is None:
+            continue
+        texture = cover_texture(material, surf.transform, image, extension="CLIP")
+        tree = material.node_tree
+        split = tree.nodes.new("ShaderNodeSeparateColor")
+        tree.links.new(texture["Color"], split.inputs["Color"])
+        slope = tree.nodes.new("ShaderNodeCombineXYZ")
+        tree.links.new(split.outputs["Green"], slope.inputs["X"])
+        tree.links.new(split.outputs["Blue"], slope.inputs["Y"])
+        relief[name] = (split.outputs["Red"], slope.outputs[0])
+    return relief
+
+
 def cover_image(name, cover):
     return packed_cover_image(name, cover.pixels)
 
@@ -1457,6 +1483,7 @@ def render(world, place, config, args):
         apply_water_bed(world.water_bed, shade_bed=world.submerged is None)
         if world.water_bed is not None else {}
     )
+    surf = apply_coastal_surf(world.coastal_surf) if world.coastal_surf is not None else {}
     scene.eevee.taa_render_samples = 6
     receiver_start = perf_counter()
     below_deck = (trace_sky or bounce) and near_lower_deck(
@@ -1548,6 +1575,7 @@ def render(world, place, config, args):
                 apply_submerged_interface(
                     material, world, light_scale, capture=capture,
                     ripple_loss=water_ripple_loss.get(name),
+                    surf=surf.get(name, (None, None)),
                 )
     else:
         filtered_sky = None
@@ -1569,6 +1597,7 @@ def render(world, place, config, args):
                     transmission=refraction,
                     moonlight=moonlight,
                     ripple_loss=water_ripple_loss.get(name),
+                    surf=surf.get(name, (None, None)),
                 )
         for material, weight in shore_film:
             apply_swash_reflection(
