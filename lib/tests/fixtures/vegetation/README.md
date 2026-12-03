@@ -42,6 +42,14 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/open-cover-world
 ```
 
+Build Lindis Pass with `--site nz-lindis-pass-tussock` and
+`--check-pins lib/tests/fixtures/vegetation/atlas-lindis-pins.json`.
+The compiler adds mapped tall tussock cover from LCDB v5 (2012/13).
+The source bounds the grassland community. WCVP supplies the South Island
+range evidence for narrow-leaved snow tussock. Compare the rooted crowns,
+the distant slopes and the cleared verge in the two existing views.
+[LCDB v5 source](https://lris.scinfo.org.nz/layer/104400-lcdb-v50-land-cover-database-version-50-mainland-new-zealand-deprecated/)
+
 Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba
 sample low cover over exposed ground. Their close and landscape cameras
 compare spring annuals, summit grass and dwarf bamboo, grazed limestone
