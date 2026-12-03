@@ -424,6 +424,56 @@ class RailDiamondTest(unittest.TestCase):
         self.assertIs(covered[0], ordinary[0])
         self.assertEqual(len(covered), 1)
 
+    def test_local_diamond_seats_both_mapped_crossover_approaches(self):
+        stock = shapely.LineString([(-48, 0), (48, 0)])
+        crossing = shapely.LineString([(-40, -8), (40, 8)])
+        left = shapely.LineString([(-43, -8.6), (-18, -3.6)])
+        right = shapely.LineString([(18, 3.6), (43, 8.6)])
+        extent = shapely.box(-50, -13, 50, 13)
+        low, high = [shapely.LineString((end, (0, 0))) for end in crossing.coords]
+        members = tuple(((), axis) for axis in (stock, low, high))
+        diamond = RailDiamond(frozenset(range(len(members))), (stock, crossing))
+
+        def height(xy):
+            return 0.01 * xy[:, 0]
+
+        formations = plan_surface_rail(
+            (), extent, height, blocked=(), routes=(stock, left, right)
+        )
+        originals = tuple(f for f, _ in formations)
+        seat_ground_diamonds(
+            formations,
+            (diamond,),
+            extent,
+            height,
+            shapely.Polygon(),
+            (),
+            (),
+            default_rail_design,
+            courses=members,
+        )
+        (seated,) = [f for f, _ in formations if f.layout and f.layout.diamonds]
+        self.assertEqual(len(seated.open_ends), 4)
+        self.assertEqual(len(formations), 5)
+        for old in originals:
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    shapely.LineString(old.centreline), [0.1, 0.5, 0.9], normalized=True
+                )
+            )
+            expected = old.surface.partition_heights(points)
+            profiles = np.asarray(
+                [
+                    np.where(
+                        shapely.intersects_xy(f.footprint, *points.T),
+                        f.surface.partition_heights(points),
+                        np.nan,
+                    )
+                    for f, _ in formations
+                ]
+            )
+            np.testing.assert_allclose(np.nanmax(profiles, axis=0), expected, atol=2e-7)
+
     def test_four_arms_with_no_through_path_evidence_do_not_become_a_diamond(self):
         graph, courses, _, _ = self._fixture(segmented=True)
         self.assertEqual(len(courses), 4)
