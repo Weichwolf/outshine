@@ -113,7 +113,7 @@ def fit_rail_bed(
     )
 
 
-def _retained_bed_ends(formation, connections, *, crop=None):
+def retained_bed_ends(formation, connections, *, crop=None):
     tolerance = RAIL_CONTACT_TOLERANCE_M
     rim = formation.footprint.boundary.buffer(tolerance)
     joined = shapely.points([s.continuation.coords[0] for s in connections])
@@ -169,7 +169,7 @@ def refit_rail_bed(formation, connections, height, tunnels, overpasses):
             below,
             connections,
             overpasses=overpasses,
-            anchors=_retained_bed_ends(formation, connections),
+            anchors=retained_bed_ends(formation, connections),
         )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:
@@ -181,7 +181,7 @@ def refit_rail_bed(formation, connections, height, tunnels, overpasses):
 def seat_bridge_approaches(formation, connections, extent, height, tunnels, overpasses):
     crop = extent.buffer(-BALLAST_WIDTH / 2).boundary
     try:
-        pins = _retained_bed_ends(formation, connections, crop=crop)
+        pins = retained_bed_ends(formation, connections, crop=crop)
     except ValueError:
         return None
     points = np.asarray([anchor.continuation.coords[0] for anchor in connections])

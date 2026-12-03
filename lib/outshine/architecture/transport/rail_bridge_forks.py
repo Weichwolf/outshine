@@ -13,6 +13,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
+from .rail_fork_handoffs import RailForkHandoff, fit_rail_fork_handoff
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from .route_tiles import geography
@@ -33,7 +34,36 @@ class DeckRailFork:
     products: tuple
     stem: shapely.LineString
     aliases: tuple[shapely.LineString, ...] = ()
-    recovered_group: bool = False
+    handoff: RailForkHandoff | None = None
+    continuation: tuple[RailFormation, tuple] | None = None
+
+
+def extend_fork_approach(fork, previous, height, tunnels, overpasses):
+    result = fit_rail_fork_handoff(
+        fork.handoff,
+        previous,
+        height,
+        tunnels,
+        tuple(above for above in overpasses if above is not fork.deck),
+        deck=fork.deck.footprint,
+        deck_height=fork.deck.height,
+    )
+    if result is None:
+        return None
+    bed, continuation = result
+    seated = _seated_formation(bed.formation, fork.deck.footprint, fork.handoff.support)
+    if seated is None:
+        return None
+    deck_bed, land = seated
+    _, hardware = bed.product()
+    return replace(
+        fork,
+        deck_bed=deck_bed,
+        land_bed=land.footprint,
+        formation=replace(land, deck_hardware=fork.formation.deck_hardware),
+        products=hardware,
+        continuation=continuation,
+    )
 
 
 def matches_fork_legs(fork, courses, source, recipe):
@@ -119,32 +149,38 @@ def seat_rail_bridge_fork(
     )
     if product is None:
         return None
-    formation, hardware = product.product()
-    deck_bed = formation.footprint.intersection(deck.footprint, grid_size=1e-6)
-    if not support.covers(deck_bed):
+    seated = _seated_formation(product.formation, deck.footprint, support)
+    if seated is None:
         return None
-    ground = formation.footprint.difference(deck.footprint, grid_size=1e-6)
-    if ground.geom_type != "Polygon" or ground.is_empty:
-        return None
-    seam = ground.boundary.intersection(
-        deck.footprint.boundary.buffer(RAIL_CONTACT_TOLERANCE_M)
-    )
-    formation = replace(
-        formation,
-        footprint=ground,
-        open_ends=tuple(shapely.get_parts(seam)),
-        layout=None,
-        deck_hardware=((id(deck), track),),
-    )
+    deck_bed, land = seated
+    _, hardware = product.product()
     return DeckRailFork(
         deck,
         track,
         deck_bed,
-        ground,
-        formation,
+        land.footprint,
+        replace(land, deck_hardware=((id(deck), track),)),
         hardware,
         stem,
-        recovered_group=product.recovered_group,
+        handoff=RailForkHandoff(product.formation, anchor, free, extent, support)
+        if product.recovered_group
+        else None,
+    )
+
+
+def _seated_formation(formation, deck, support):
+    deck_bed = formation.footprint.intersection(deck, grid_size=1e-6)
+    if not support.covers(deck_bed):
+        return None
+    ground = formation.footprint.difference(deck, grid_size=1e-6)
+    if ground.geom_type != "Polygon" or ground.is_empty:
+        return None
+    seam = ground.boundary.intersection(deck.boundary.buffer(RAIL_CONTACT_TOLERANCE_M))
+    return deck_bed, replace(
+        formation,
+        footprint=ground,
+        open_ends=(*shapely.get_parts(seam), *formation.open_ends[1:]),
+        layout=None,
     )
 
 
