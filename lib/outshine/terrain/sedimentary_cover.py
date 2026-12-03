@@ -123,7 +123,8 @@ def sedimentary_cover(source, atlas, recipe, seed):
             area = contributing_area(drainage_guide(guide), pitch)
             depth = regional_channels(area, pitch, regional)
             erodibility = np.minimum(strata[:, 4] / 0.75, 1)
-            strength = exposure * erodibility * opacity
+            runoff_exposure = smooth_ramp(grade, *regional["exposure_grades"])
+            strength = runoff_exposure * erodibility * opacity
             field = TerrainExposure(
                 -depth * strength.reshape(height.shape),
                 points[0, 0],
