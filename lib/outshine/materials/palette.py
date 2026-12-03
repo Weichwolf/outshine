@@ -179,6 +179,7 @@ from outshine.vegetation.bryophytes import (
 )
 from outshine.vegetation.floodplain_forest import BARK as FLOODPLAIN_BARK
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.observed_low import CURED_GROUND_FORB, DRY_GROUND_FORB
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.rock_ferns import ROCK_FERN
@@ -285,6 +286,8 @@ SURFACES = {
     ROCK_FERN: ((0.106, 0.235, 0.047), 0.71),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "woodland low leaves": ((0.073, 0.146, 0.030), 0.73),
+    DRY_GROUND_FORB: ((0.106, 0.131, 0.058), 0.83),
+    CURED_GROUND_FORB: ((0.193, 0.168, 0.091), 0.89),
     "borneo aroid": ((0.044, 0.141, 0.026), 0.55),
     "lomas herb leaves": ((0.079, 0.187, 0.032), 0.71),
     "lomas vine leaves": ((0.050, 0.145, 0.021), 0.62),
@@ -649,6 +652,8 @@ DIFFUSE_TRANSMISSION = {
     ROCK_FERN: 0.41,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
+    DRY_GROUND_FORB: 0.23,
+    CURED_GROUND_FORB: 0.13,
     "borneo aroid": 0.35,
     "lomas herb leaves": 0.28,
     "lomas vine leaves": 0.34,

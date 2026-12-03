@@ -45,6 +45,8 @@ asphalt edge and mineral shoulder along the N8. The synthetic roadside
 camera checks the fitted contacts. Shoulder width and local wear are inferred.
 The authored walk follows fitted soil outside the RN8. Replay its adjacent
 stations to check the shoulder and surveyed crowns while the camera moves.
+Compare low herb and grass patches with the exposed soil in the field photo.
+The near geometry and distant reflectance share the same procedural patches.
 [Dataset](https://registry.opendata.aws/dataforgood-fb-forestsv2/) ·
 [Acquisition metadata](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0331300103.geojson) ·
 [Capture and window](development/essaouira-argan.json)

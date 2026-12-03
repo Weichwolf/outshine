@@ -13,6 +13,7 @@ from outshine.terrain.cover_transition import (
     transition_pixels,
 )
 from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite_cover
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
 from outshine.vegetation.grass_season import (
@@ -112,7 +113,7 @@ class LandscapeCoverTest(unittest.TestCase):
             1: np.array([0.05, 0.14, 0.04], dtype="f4"),
         }
         pitch = np.array([5, 5])
-        scale = dict(sigma_m=TRANSITION_SIGMA_M, warp_m=TRANSITION_WARP_M, edge_fade=(5950, 6200))
+        scale = {"sigma_m": TRANSITION_SIGMA_M, "warp_m": TRANSITION_WARP_M, "edge_fade": (5950, 6200)}
         first = transition_pixels(fixture_cover().source, labels, colours, x, y, pitch, 2229, **scale)
         shift = np.array([40, -20])
         second = transition_pixels(
@@ -221,6 +222,30 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertEqual(grass[3], forbs[3])
         self.assertFalse(np.array_equal(forbs[:3], grass[:3]))
         np.testing.assert_array_equal(sample_pixel(mixed.detail, (73.2, 43.4)), 0)
+
+    def test_dry_herbs_fill_only_the_unresolved_part_of_open_ground(self):
+        cover = fixture_cover()
+        cover.atlas.evidence_windows = lambda bounds, field: cover.atlas.community_windows(bounds)
+        path = LineString([(60, 0), (100, 0)])
+        nearby = seasonal_grass_landscape(
+            cover, 2226, 0.54, abundance=0.64, dry_herb_view=(np.zeros(2), path),
+        )
+        distant = seasonal_grass_landscape(
+            cover, 2226, 0.54, abundance=0.64, dry_herb_view=(np.array([400, 400]), None),
+        )
+        self.assertIn(OCHRE_CLAY_LOAM_SURFACE, nearby.materials)
+        self.assertNotIn("road", nearby.materials)
+        near_alpha = nearby.detail.pixels[..., 3]
+        far_alpha = distant.detail.pixels[..., 3]
+        self.assertGreater(far_alpha.max(), 0.005)
+        self.assertLess(far_alpha.max(), 0.025)
+        self.assertEqual(distant.detail.pixels.dtype, np.float32)
+        self.assertTrue(np.any((distant.detail.pixels[..., :3] > 0) &
+                               (distant.detail.pixels[..., :3] < 1 / 255)))
+        self.assertTrue(np.all(near_alpha <= far_alpha))
+        np.testing.assert_array_equal(sample_pixel(nearby.detail, (73, 8)), 0)
+        np.testing.assert_array_equal(sample_pixel(distant.detail, (-35, 38)), 0)
+        np.testing.assert_array_equal(sample_pixel(distant, (100, 225)), 0)
 
     def test_screened_low_cover_preserves_unassessed_gaps_in_openings(self):
         valid = np.ones((18, 18), dtype=bool)

@@ -298,7 +298,11 @@ from outshine.vegetation.coastal_scrub import (
 from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.deadwood import deadwood_batches
-from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
+from outshine.vegetation.default_cover import (
+    GroundVegetationPrior,
+    grass_batches,
+    ground_detail_route,
+)
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
     EUCALYPT_TAXA,
@@ -1320,6 +1324,8 @@ class SceneView:
             if atlas is not None
             else None
         )
+        argan_loam = self.soil_surfaces.get("ground") == OCHRE_CLAY_LOAM_SURFACE
+        self.dry_herbs = argan_loam and green_cover is None
         ground_centre = np.asarray(xy)
         self.vereda = vereda_banks(self.open_cover, self.water_plan)
         self.fynbos = fynbos.available(self.open_cover, ground_centre, fynbos.REACH_M)
@@ -2863,6 +2869,8 @@ class SceneView:
                 self.open_cover, self.canopy_seed,
                 self.seasonal_straw if self.seasonal_straw is not None else prior.straw,
                 abundance=prior.grass,
+                dry_herb_view=(self.eye[:2], ground_detail_route(self.vegetation_detail_path))
+                if self.dry_herbs else None,
             )
         return cover
 
@@ -3209,6 +3217,8 @@ class SceneView:
             self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
             snow_depth_m=snow_depth,
             woodland_openings=self.woodland_openings,
+            dry_herbs=self.dry_herbs,
+            detail_path=self.vegetation_detail_path,
         )
         if "grass" in self.local:
             grass = self.local["grass"]

@@ -177,6 +177,7 @@ from outshine.vegetation.bryophytes import (
     MOSS_MAT,
 )
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
+from outshine.vegetation.observed_low import CURED_GROUND_FORB, DRY_GROUND_FORB
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
@@ -516,6 +517,8 @@ SURFACE_DETAIL = {
     "foliage": "leaf",
     ROCK_FERN: "leaf",
     "woodland low leaves": "leaf",
+    DRY_GROUND_FORB: "leaf",
+    CURED_GROUND_FORB: "leaf",
     "weir overflow": "weir overflow",
 }
 for soil, road in DRY_ROAD_MATERIALS.items():
