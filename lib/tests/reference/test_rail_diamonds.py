@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -29,7 +30,7 @@ from outshine.architecture.transport.rail_diamond_geometry import (
 )
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_formation_contacts import retain_rail_tail
-from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_linked_diamonds import (
     _full_crossing,
     join_linked_diamonds,
@@ -42,6 +43,7 @@ from outshine.architecture.transport.rail_routes import (
 from outshine.architecture.transport.rail_switch_hardware import (
     plan_switch_hardware,
     rail_frogs,
+    switch_meshes,
 )
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -61,10 +63,12 @@ from outshine.architecture.transport.shared_rail import (
 )
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
@@ -562,6 +566,35 @@ class RailDiamondTest(unittest.TestCase):
                 gaps = [gap for gap in gaps if gap.length > 1e-5]
                 self.assertEqual(len(gaps), 2)
                 self.assertTrue(all(machined_zone.covers(gap) for gap in gaps))
+
+    def test_graded_diamond_mesh_keeps_full_flange_depth(self):
+        axes = (
+            shapely.LineString([(-24, 0), (24, 0)]),
+            shapely.LineString([(-24, -2), (24, 2)]),
+        )
+        layout = TrackLayout((), (), (RailDiamond(frozenset(range(4)), axes),))
+        outline = ballast_area(axes)
+
+        def grade(xy):
+            return 0.02 * xy[:, 0]
+
+        bed = patch_mesh(outline, grade, np.zeros(2), 1)
+        hardware = plan_switch_hardware(layout, axes, outline)
+        self.assertIsNotNone(hardware)
+        products = switch_meshes(hardware, layout, outline, bed)
+        room = hardware.flangeways.buffer(-1e-4).intersection(
+            shapely.box(-14, -3, 14, 3)
+        )
+        sections = shapely.constrained_delaunay_triangles(room)
+        xy = shapely.get_coordinates(sections).reshape(-1, 4, 2)[:, :3]
+        z = grade(xy.reshape(-1, 2)).reshape(xy.shape[:2]) + RAIL_TOP_ABOVE_BED
+        floor = np.dstack((xy, z - FLANGEWAY_DEPTH_M))
+        clearance = ClearanceCut(floor, FLANGEWAY_DEPTH_M + 1e-4)
+        self.assertFalse(
+            any(clearance.intersects_surface(v, f) for _, v, f in products)
+        )
+        deeper = ClearanceCut(floor - [0, 0, 0.02], FLANGEWAY_DEPTH_M + 0.02)
+        self.assertTrue(any(deeper.intersects_surface(v, f) for _, v, f in products))
 
     def test_local_diamond_preserves_the_stock_profile_at_both_seats(self):
         stock = shapely.LineString([(-45, 0), (45, 0)])
