@@ -33,6 +33,7 @@ from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.rail_deck_turnouts import DeckRailTurnout
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_fork_handoffs import (
@@ -378,6 +379,18 @@ class ElevatedRailTest(unittest.TestCase):
         short = shapely.LineString([(16, 18 / 22), (17, 21 / 22)])
         self.assertIsNone(retune_fork_to_ground_routes(fork, (short,)))
         self.assertIsNone(retune_fork_to_ground_routes(fork, (gap, main)))
+
+        crossover = DeckRailTurnout(main, -1, area, layout.turnouts[0], fitted.hardware)
+        fork = replace(fork, crossover=crossover)
+        ground_axis = shapely.LineString([(32, 3), (44, 4.64)])
+        ground = replace(formation, running_axes=(ground_axis,))
+        previous = ((ground, ()),)
+        alternate = retune_fork_to_ground_routes(fork, (), previous=previous)
+        self.assertIsNotNone(alternate)
+        self.assertEqual(alternate.formation.running_axes, (diverging,))
+        self.assertIsNone(
+            retune_fork_to_ground_routes(alternate, (), previous=previous)
+        )
 
     def test_refitted_handoff_keeps_both_rails_at_a_skewed_terminal(self):
         def formation(line, z):
