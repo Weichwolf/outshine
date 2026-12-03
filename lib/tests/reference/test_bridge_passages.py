@@ -26,6 +26,11 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
 )
 from outshine.architecture.transport.rail_approaches import RailFormation
+from outshine.architecture.transport.rail_ballast import fit_shared_ballast
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    MAXIMUM_RAIL_GRADE,
+)
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -166,6 +171,19 @@ class BridgePassageTest(unittest.TestCase):
         )
         toe = np.asarray([[0, bank.footprint.bounds[3], 0]])
         np.testing.assert_allclose(bank.heights(toe), [0], atol=3e-6)
+
+    def test_shared_rail_bed_limits_grade_at_the_ballast_shoulder(self):
+        axis = LineString([(-14, 0.4), (14, 0.4)])
+        outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat")
+
+        def terrain(xy):
+            return 0.6 * np.clip((xy[:, 1] - 1.78) / 0.25, 0, 1)
+
+        bed, _ = fit_shared_ballast(outline, (axis,), terrain, ())
+        a, b, c = bed.vertices[bed.triangles].transpose(1, 0, 2)
+        normal = np.cross(b - a, c - a)
+        crossfall = abs(normal[:, 1] / normal[:, 2])
+        self.assertLessEqual(crossfall.max(), MAXIMUM_RAIL_GRADE + 1e-6)
 
     def test_surface_rail_crossing_a_hollow_terraces_the_open_side(self):
         source = SimpleNamespace(
