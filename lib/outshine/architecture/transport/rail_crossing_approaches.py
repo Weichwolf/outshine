@@ -40,6 +40,7 @@ from .rail_approaches import (
     rail_neighbors,
 )
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_plazas import RailPlaza, fit_rail_plaza
 from .rail_profiles import ballast_profile
 from .rail_tunnels import _deck_aligned_approach, _track_hardware
 from .rail_turnouts import MINIMUM_TURN_RADIUS_M
@@ -73,6 +74,7 @@ class RailCrossingApproach:
     hardware: tuple
     crossings: tuple
     bearing: Callable[[np.ndarray], np.ndarray]
+    plaza: RailPlaza | None = None
 
 
 def _smooth(line, port):
@@ -183,6 +185,18 @@ def _pedestal(xy):
     return shapely.Point(xy).buffer(PIER_RADIUS_M, quad_segs=2)
 
 
+def _hardware(footprint, xyz, recipe):
+    bore = TerrainTunnel(
+        footprint,
+        shapely.Polygon(),
+        xyz,
+        profile_triangles(len(xyz), width=2),
+        (0, len(xyz) - 1),
+        0,
+    )
+    return _track_hardware(bore, recipe)
+
+
 def _crosshead(index, sections, xyz, exclusions, terrain, height, zones, blocked):
     centre = sections[index].mean(axis=0)
     beyond = sections[index, 1] - centre
@@ -280,15 +294,7 @@ def _finish(
         xyz[: finish + 1], sections[: finish + 1], centre[: finish + 1]
     )
     landing = _formation(xyz[finish:], sections[finish:], centre[finish:])
-    bore = TerrainTunnel(
-        footprint,
-        shapely.Polygon(),
-        xyz,
-        profile_triangles(len(xyz), width=2),
-        (0, len(xyz) - 1),
-        0,
-    )
-    hardware = _track_hardware(bore, port.track)
+    hardware = _hardware(footprint, xyz, port.track)
     if hardware is None:
         return None
     opening = shapely.LineString(
@@ -307,6 +313,43 @@ def _finish(
         zones,
         height,
     )
+
+
+def _join_plaza(fit, line, run, xyz, paved, blocked, height, recipe, reach):
+    toe = line.interpolate(run)
+    plazas = shapely.union_all(
+        [
+            shapely.make_valid(shape)
+            for shape, tags in paved
+            if shape.geom_type.endswith("Polygon")
+            and tags.get("class") == "path"
+            and tags.get("subclass") == "pedestrian"
+            and at_grade_width(tags) is not None
+            and shape.covers(toe)
+        ]
+    )
+    if plazas.is_empty:
+        return fit
+    tail = substring(line, run, min(line.length, run + reach))
+    roads, _ = light_rail_road_rows(paved, line, tail.buffer(2 * BALLAST_WIDTH))
+    occupied = blocked.union(
+        shapely.union_all(
+            [
+                route_area(axis, at_grade_width(tags))
+                for axis, tags in roads
+                if tags.get("class") != "path"
+            ]
+        )
+    )
+    plaza = fit_rail_plaza(line, run, xyz, plazas, occupied, height, recipe, reach)
+    if plaza is None:
+        return fit
+    hardware = _hardware(
+        shapely.union_all([fit.formation.footprint, plaza.pavement.footprint]),
+        np.concatenate((xyz, plaza.trackbed[1:])),
+        recipe,
+    )
+    return replace(fit, plaza=plaza, hardware=hardware) if hardware is not None else fit
 
 
 def fit_crossing_approach(
@@ -399,7 +442,17 @@ def fit_crossing_approach(
             )
             is not None
         ):
-            return fit
+            return _join_plaza(
+                fit,
+                line,
+                run,
+                xyz,
+                paved,
+                blocked,
+                outside_height,
+                port.track,
+                width_m,
+            )
     return None
 
 
@@ -428,6 +481,7 @@ def plan_crossing_approaches(source, decks, extent, vertices, paved, blocked):
     )
     fits = []
     for deck, track in candidates:
+        deck_extent = deck.footprint.envelope
         for axis in (track.axis, shapely.reverse(track.axis)):
             point = np.asarray(axis.coords[-1])
             level = track.terminal_layer(point, deck.outline_layer)
@@ -436,14 +490,16 @@ def plan_crossing_approaches(source, decks, extent, vertices, paved, blocked):
             line = neighbours[tuple(point)][0]
             tangent = point - axis.coords[-2]
             tangent /= np.linalg.norm(tangent)
-            contacts = tuple(outlined_deck_ports(deck, track, point, tangent, extent))
+            contacts = tuple(
+                outlined_deck_ports(deck, track, point, tangent, deck_extent)
+            )
             if len(contacts) != 1:
                 continue
             (port,) = contacts
             seam = shapely.LineString(
                 point + np.array([[port.seat_offset_m], [0]]) * tangent
             ).buffer(BALLAST_WIDTH)
-            scope = substring(line, 0, min(line.length, width)).buffer(
+            scope = substring(line, 0, min(line.length, 2 * width)).buffer(
                 2 * BALLAST_WIDTH
             )
             fit = fit_crossing_approach(
@@ -469,6 +525,8 @@ def plan_crossing_approaches(source, decks, extent, vertices, paved, blocked):
             if fit is not None:
                 fits.append(fit)
                 blocked = blocked.union(fit.formation.footprint)
+                if fit.plaza is not None:
+                    blocked = blocked.union(fit.plaza.pavement.footprint)
     return tuple(fits)
 
 

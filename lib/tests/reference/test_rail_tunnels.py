@@ -37,6 +37,7 @@ from outshine.architecture.transport.rail_design import (
 )
 from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
 from outshine.architecture.transport.rail_tunnels import (
@@ -55,7 +56,13 @@ from outshine.architecture.transport.road_tunnels import (
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
+from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_SPACING_M,
+    RAIL_HEAD_WIDTH_M,
+)
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct, fit_viaduct
 from outshine.contracts import Mesh
@@ -75,8 +82,9 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 class RailTunnelTest(unittest.TestCase):
     def test_light_rail_descent_carries_its_span_above_road_and_walk(self):
-        route = shapely.LineString([(0, 0), (300, 0)])
+        route = shapely.LineString([(0, 0), (460, 0)])
         road = shapely.LineString([(70, -20), (70, 20)])
+        after_plaza = shapely.LineString([(410, -20), (410, 20)])
         walk = shapely.LineString([(103, -20), (103, 20)])
         along = shapely.LineString([(103, 0), (174, 0)])
         port = RailDeckPort(
@@ -89,6 +97,13 @@ class RailTunnelTest(unittest.TestCase):
             (walk, {"class": "path", "subclass": "footway"}),
             (along, {"class": "path", "subclass": "footway"}),
             (route, {"class": "service", "access": "no"}),
+            (
+                shapely.box(175, -10, 450, 10).difference(
+                    shapely.box(310, 0.65, 330, 11)
+                ),
+                {"class": "path", "subclass": "pedestrian"},
+            ),
+            (after_plaza, {"class": "tertiary"}),
         )
         fit = fit_crossing_approach(
             route, port, vertices, height, 290, paved, shapely.Polygon()
@@ -109,11 +124,33 @@ class RailTunnelTest(unittest.TestCase):
             )
         )
         meshes = MeshBuffers()
-        draw_crossing_approach(meshes, fit, shapely.box(-10, -30, 290, 30))
+        draw_crossing_approach(meshes, fit, shapely.box(-10, -30, 460, 30))
         for x, clearance in ((70, 4.8), (103, 2.7)):
             self.assertGreaterEqual(
                 support_height(meshes["bridge deck"], (x, 0)).min(), clearance - 1e-5
             )
+        self.assertIsNotNone(fit.plaza)
+        plaza = fit.plaza
+        self.assertFalse(plaza.pavement.footprint.intersects(after_plaza))
+        np.testing.assert_array_equal(
+            plaza.trackbed[0], fit.landing.surface.mesh.vertices[-2:]
+        )
+        pavement = plaza.pavement.surface.mesh
+        ground = pavement.vertices.copy()
+        ground[:, 2] = 0
+        draw_rail_plaza(meshes, ground, pavement.triangles, plaza)
+        for sign in (-1, 1):
+            head_y = sign * RAIL_HEAD_SPACING_M / 2
+            x = plaza.pavement.centreline[0, 0]
+            rail = indexed_surface_elevations(meshes["rail head"])
+            cuts = rail(np.array([[x - 0.005, head_y], [x + 0.005, head_y]]))
+            self.assertTrue(np.isfinite(cuts).all())
+            paving = support_height(meshes["paving"], (350, 1.2)).max()
+            head = rail(np.array([[350, head_y]]))[0]
+            groove_y = sign * (RailRecipe().gauge_m - FLANGEWAY_WIDTH_M) / 2
+            groove = support_height(meshes["tram flangeway"], (350, groove_y)).max()
+            self.assertAlmostEqual(head - paving, RAIL_HEAD_RISE_M)
+            self.assertAlmostEqual(paving - groove, FLANGEWAY_DEPTH_M)
         blocked = shapely.box(45, -5, 55, 5)
         self.assertIsNone(
             fit_crossing_approach(route, port, vertices, height, 290, paved, blocked)
