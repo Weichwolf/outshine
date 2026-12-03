@@ -1,0 +1,36 @@
+"""Stable identifiers for the physical substrate recipes."""
+
+from .bedrock.igneous.basalt import BASALT
+from .bedrock.igneous.granodiorite import GRANODIORITE
+from .bedrock.metamorphic.slate import SLATE
+from .bedrock.sedimentary.limestone import LIMESTONE
+from .bedrock.sedimentary.marl import MARL
+from .bedrock.sedimentary.mudstone import MUDSTONE, RED_MUDSTONE
+from .bedrock.sedimentary.sandstone import FERRUGINOUS_SANDSTONE, SANDSTONE
+from .bedrock.sedimentary.siltstone import GREY_GREEN_SILTSTONE, SILTSTONE
+from .sediment.gravel import ANGULAR_GRAVEL, GRAVEL
+from .sediment.mud import MUD
+from .sediment.sand import COLLUVIAL_SAND, SAND
+from .soil.mineral import MINERAL
+from .soil.organic import ORGANIC
+
+SUBSTRATES = {
+    "bedrock.igneous.basalt": BASALT,
+    "bedrock.igneous.granodiorite": GRANODIORITE,
+    "bedrock.metamorphic.slate": SLATE,
+    "bedrock.sedimentary.limestone": LIMESTONE,
+    "bedrock.sedimentary.marl": MARL,
+    "bedrock.sedimentary.mudstone": MUDSTONE,
+    "bedrock.sedimentary.mudstone.red": RED_MUDSTONE,
+    "bedrock.sedimentary.sandstone": SANDSTONE,
+    "bedrock.sedimentary.sandstone.ferruginous": FERRUGINOUS_SANDSTONE,
+    "bedrock.sedimentary.siltstone": SILTSTONE,
+    "bedrock.sedimentary.siltstone.grey_green": GREY_GREEN_SILTSTONE,
+    "sediment.gravel": GRAVEL,
+    "sediment.gravel.angular": ANGULAR_GRAVEL,
+    "sediment.mud": MUD,
+    "sediment.sand": SAND,
+    "sediment.sand.colluvial": COLLUVIAL_SAND,
+    "soil.mineral": MINERAL,
+    "soil.organic": ORGANIC,
+}

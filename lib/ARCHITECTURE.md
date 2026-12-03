@@ -126,6 +126,17 @@ Both backends still resolve the same IDs through the shared palette and detail
 tables. Common procedural detail, habitat-level litter and substrate mixtures
 are shared independently of botanical identity.
 
+Natural substrate recipes live under `outshine/terrain/substrates/` by
+family and type. Each entry has a stable identifier in `substrates/catalog.py`.
+Use geological lithology for bedrock, grain-size classes for loose sediment
+and observable horizons or properties for soil. Use a WRB class where the
+source identifies it. Record weathering, erosion, moisture and immersion
+as properties of the local support. A sedimentary section references a
+sequence of substrate IDs and may override reflectance where the site
+evidence supports it. It shares the mixture weights between the colour and
+roughness fields. The terrain stage uses the metric recession profile while
+preserving fitted route, foundation and water contacts.
+
 The stage sequence is explicit. These names describe the target boundaries.
 
 ```text

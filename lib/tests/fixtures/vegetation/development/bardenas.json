@@ -14,18 +14,18 @@
     "exposure_grades": [0.12, 0.64],
     "erosion_detail_m": 3.5,
     "interface_variation_m": 1.4,
-    "talus_reflectance": [0.38, 0.30, 0.19],
-    "reflectance_stops": [
-      [269, 0.36, 0.27, 0.15],
-      [287, 0.49, 0.39, 0.22],
-      [291, 0.53, 0.44, 0.27],
-      [295, 0.52, 0.42, 0.24],
-      [298, 0.38, 0.28, 0.15],
-      [301, 0.48, 0.36, 0.19],
-      [306, 0.46, 0.33, 0.16],
-      [309, 0.28, 0.19, 0.09],
-      [312, 0.20, 0.15, 0.10],
-      [319, 0.24, 0.18, 0.13]
+    "talus": "sediment.gravel.angular",
+    "beds": [
+      [269, "bedrock.sedimentary.marl", [0.36, 0.27, 0.15]],
+      [287, "bedrock.sedimentary.marl", [0.49, 0.39, 0.22]],
+      [291, "bedrock.sedimentary.marl", [0.53, 0.44, 0.27]],
+      [295, "bedrock.sedimentary.marl", [0.52, 0.42, 0.24]],
+      [298, "bedrock.sedimentary.mudstone", [0.38, 0.28, 0.15]],
+      [301, "bedrock.sedimentary.marl", [0.48, 0.36, 0.19]],
+      [306, "bedrock.sedimentary.sandstone", [0.46, 0.33, 0.16]],
+      [309, "bedrock.sedimentary.sandstone", [0.28, 0.19, 0.09]],
+      [312, "bedrock.sedimentary.sandstone", [0.2, 0.15, 0.1]],
+      [319, "bedrock.sedimentary.sandstone", [0.24, 0.18, 0.13]]
     ]
   },
   "places": [
@@ -48,6 +48,7 @@
   "terrain_detail_raster": {
     "zoom": 17,
     "feather_m": 48,
+    "max_native_relief_m": 3.0,
     "elevation": {
       "url": "https://idena.navarra.es/ogc/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=IDENA.WCS__ELEVAC_Ras_MDT_2M_VE2017&SUBSET=E(622050,622950)&SUBSET=N(4673800,4674700)&FORMAT=image/tiff",
       "sha256": "9d92f37e0b7b563359370782d560dde3a99930a590ca10e623a4f34c2dff5423",

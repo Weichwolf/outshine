@@ -1,8 +1,12 @@
 """World-anchored mineral mixtures for documented sedimentary exposures."""
 
+from dataclasses import dataclass
+
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.substrates.catalog import SUBSTRATES
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
     geographic_cover_grid,
@@ -22,6 +26,30 @@ EXPOSED_SURFACES = frozenset(
         "distant terrain",
     )
 )
+
+
+@dataclass(frozen=True)
+class SedimentaryCover(LandscapeCover):
+    incision: TerrainExposure | None = None
+
+
+def section_stops(recipe):
+    if "beds" not in recipe:
+        legacy = np.asarray(recipe["reflectance_stops"], dtype=float)
+        return np.column_stack(
+            (legacy, np.full(len(legacy), 0.9), np.zeros(len(legacy)))
+        )
+    rows = []
+    for elevation, name, *overrides in recipe["beds"]:
+        substrate = SUBSTRATES[name]
+        reflectance = overrides[0] if overrides else substrate.reflectance
+        rows.append(
+            (elevation, *reflectance, substrate.roughness, substrate.recession_m)
+        )
+    stops = np.asarray(rows)
+    if len(stops) < 2 or np.any(np.diff(stops[:, 0]) <= 0):
+        raise ValueError("sedimentary beds require increasing section heights")
+    return stops
 
 
 def sedimentary_cover(source, atlas, recipe, seed):
@@ -48,7 +76,7 @@ def sedimentary_cover(source, atlas, recipe, seed):
     fine = patch_density(source, xy, seed ^ 0x8CA52, scale=0.28)
     section = height.ravel() + (xy - centre) @ bedding_gradient
     section += recipe["interface_variation_m"] * (broad - 0.5)
-    stops = np.asarray(recipe["reflectance_stops"], dtype=float)
+    stops = section_stops(recipe)
     strata = np.column_stack(
         [np.interp(section, stops[:, 0], channel) for channel in stops[:, 1:].T]
     )
@@ -56,8 +84,9 @@ def sedimentary_cover(source, atlas, recipe, seed):
     # Loose sediment softens the contacts on gentle ground. Steep faces retain
     # the parent beds and finer tonal variation that follows the rock exposure.
     exposure = smooth_ramp(grade + 0.22 * (broad - 0.5), *recipe["exposure_grades"])
-    talus = np.asarray(recipe["talus_reflectance"])
-    colour = talus + exposure[:, None] * (strata - talus)
+    debris = SUBSTRATES[recipe["talus"]] if "talus" in recipe else None
+    talus = np.asarray(debris.reflectance if debris else recipe["talus_reflectance"])
+    colour = talus + exposure[:, None] * (strata[:, :3] - talus)
     span = recipe["erosion_detail_m"]
     channel_depth = gaussian_filter(height, sigma=(span / pitch)[::-1]) - height
     gullies = exposure * smooth_ramp(channel_depth.ravel(), 0.06 * span, 0.7 * span)
@@ -76,6 +105,20 @@ def sedimentary_cover(source, atlas, recipe, seed):
         opacity[np.isin(land, (50, 70, 80, 90, 95))] = 0
     pixels = np.column_stack((colour * opacity[:, None], opacity))
     packed = np.rint(np.clip(pixels, 0, 1) * 255).astype("u1")
-    return LandscapeCover(
-        packed.reshape(*points.shape[:2], 4), transform, EXPOSED_SURFACES
+    roughness = incision = None
+    if debris is not None:
+        rough = debris.roughness + exposure * (strata[:, 3] - debris.roughness)
+        roughness = np.rint(255 * rough * opacity).astype("u1").reshape(height.shape)
+        retreat = strata[:, 4] * (0.36 * gullies + 0.42 * exposure * fine**2)
+        incision = TerrainExposure(
+            (-retreat * opacity).reshape(height.shape),
+            points[0, 0],
+            pitch,
+        )
+    return SedimentaryCover(
+        packed.reshape(*points.shape[:2], 4),
+        transform,
+        EXPOSED_SURFACES,
+        roughness=roughness,
+        incision=incision,
     )

@@ -197,6 +197,7 @@ GROUND_TRANSITION_DETAIL_UNIT = 24
 HABITAT_COVER_TEXTURE_UNIT = 25
 HABITAT_COVER_DETAIL_UNIT = 26
 WALL_RUNOFF_TEXTURE_UNIT = 27
+HABITAT_ROUGHNESS_TEXTURE_UNIT = 28
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -206,6 +207,7 @@ GROUND_TRANSITION = 5
 GROUND_TRANSITION_DETAIL = 6
 HABITAT_COVER = 7
 HABITAT_DETAIL = 8
+HABITAT_ROUGHNESS = 9
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -1538,11 +1540,21 @@ def render(
         GROUND_TRANSITION_TEXTURE_UNIT, GROUND_TRANSITION_DETAIL_UNIT,
     ):
         terrain_maps[GROUND_TRANSITION], terrain_maps[GROUND_TRANSITION_DETAIL] = pair
+    habitat = world.habitat_cover
     if pair := cover_pair(
-        ctx, prog, world.habitat_cover, "habitatCover",
+        ctx, prog, habitat, "habitatCover",
         HABITAT_COVER_TEXTURE_UNIT, HABITAT_COVER_DETAIL_UNIT,
     ):
         terrain_maps[HABITAT_COVER], terrain_maps[HABITAT_DETAIL] = pair
+    roughness = habitat.roughness if habitat is not None else None
+    prog["hasHabitatRoughness"].value = roughness is not None
+    prog["habitatRoughnessMap"].value = HABITAT_ROUGHNESS_TEXTURE_UNIT
+    if roughness is not None:
+        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
+        texture.repeat_x = texture.repeat_y = False
+        texture.build_mipmaps()
+        texture.use(HABITAT_ROUGHNESS_TEXTURE_UNIT)
+        terrain_maps[HABITAT_ROUGHNESS] = (texture,)
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
         if "distant terrain" in cover.materials:

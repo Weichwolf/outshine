@@ -76,6 +76,7 @@ class LandscapeCover:
     transform: tuple[float, float, float, float]
     materials: frozenset[str] = LANDSCAPE_MATERIALS
     detail: CoverDetail | None = None
+    roughness: np.ndarray | None = None
 
 
 def raster_window(
