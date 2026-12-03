@@ -72,12 +72,13 @@ class BankSlope:
                 raise ValueError("Bank grade does not cover the assigned ground")
             return z
         points = shapely.points(ground[:, :2])
-        inside = shapely.distance(points, self.contact)
-        outside = shapely.distance(points, self.exterior)
-        span = inside + outside
-        blend = np.divide(outside, span, out=np.zeros_like(span), where=span > 1e-6)
-        blend = blend * blend * (3 - 2 * blend)
-        blend *= self.taper(points)
+        blend = self.taper(points)
+        if not self.exterior.is_empty:
+            inside = shapely.distance(points, self.contact)
+            outside = shapely.distance(points, self.exterior)
+            span = inside + outside
+            rim = np.divide(outside, span, out=np.zeros_like(span), where=span > 1e-6)
+            blend *= rim * rim * (3 - 2 * rim)
         nearest = shapely.get_coordinates(
             shapely.get_point(shapely.shortest_line(points, self.contact), -1)
         )

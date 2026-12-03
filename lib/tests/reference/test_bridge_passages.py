@@ -214,6 +214,31 @@ class BridgePassageTest(unittest.TestCase):
         banks = approach_banks([rail], ground, occupied, domain, rail=True)
         self.assertTrue(all(bank.footprint.disjoint(road) for bank in banks))
 
+    def test_enclosed_rail_bank_follows_the_surrounding_bed(self):
+        ground_height = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=ground_height), 12)
+        ground = GroundSections(vertices, quads, ground_height, ())
+        pocket = box(-5, -0.75, 5, 0.75)
+        footprint = box(-8, -4, 8, 4).difference(pocket)
+        axes = tuple(LineString([(-7, y), (7, y)]) for y in (-2, 2))
+        height = lambda xy: 2 + 0.02 * xy[:, 0]
+        mesh = patch_mesh(footprint, height, np.zeros(2), 1)
+        rail = RailFormation(
+            footprint,
+            np.asarray(axes[0].coords),
+            SurfaceSampler(mesh, xy_tolerance_m=4e-6, height_tolerance_m=4e-6),
+            running_axes=axes,
+        )
+        banks = approach_banks(
+            [rail], ground, footprint, box(-12, -12, 12, 12), rail=True
+        )
+        [pocket_bank] = [bank for bank in banks if bank.footprint.covers(Point(0, 0))]
+        self.assertTrue(pocket_bank.exterior.is_empty)
+        probes = np.array([[-3, 0, 0], [0, 0, 0], [3, 0, 0]])
+        np.testing.assert_allclose(
+            pocket_bank.heights(probes), height(probes), atol=0.02
+        )
+
     def test_shared_rail_bed_limits_grade_at_the_ballast_shoulder(self):
         axis = LineString([(-14, 0.4), (14, 0.4)])
         outline = axis.buffer(BALLAST_WIDTH / 2, cap_style="flat")
