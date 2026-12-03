@@ -63,10 +63,13 @@ class SpeciesCatalogTests(unittest.TestCase):
             "outshine:taxon:wcvp:2522859", "outshine:taxon:wcvp:2523209",
         }
         beach_bindweed = {current.aliases["Ipomoea imperati"]}
+        strand_plants = {
+            current.aliases["Ipomoea pes-caprae"], current.aliases["Cyperus pedunculatus"],
+        }
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
             set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe
-            | indo_west_pacific | beach_bindweed,
+            | indo_west_pacific | beach_bindweed | strand_plants,
         )
         previous_mangroves = load_species_catalog(
             "cd07b3a395a133ea12373a15b0539672e0f0d7226a05a0b6e137fbb81a65b133"
@@ -175,8 +178,8 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 113)
-        self.assertEqual(len(catalog.aliases), 132)
+        self.assertEqual(len(catalog.records), 115)
+        self.assertEqual(len(catalog.aliases), 136)
         fern = catalog.aliases["Asplenium africanum"]
         self.assertEqual(fern, "outshine:taxon:wcvp:3145672")
         self.assertEqual(catalog.aliases["Asplenium guineense"], fern)
@@ -188,6 +191,14 @@ class SpeciesCatalogTests(unittest.TestCase):
         self.assertNotIn(bromeliad, catalog.candidate_ids(("FLO",)))
         self.assertIn(catalog.aliases["Pilosocereus arrabidae"], catalog.candidate_ids(("BZL",)))
         self.assertIn(catalog.aliases["Ipomoea imperati"], catalog.candidate_ids(("BZL",)))
+        self.assertEqual(catalog.aliases["Remirea maritima"], catalog.aliases["Cyperus pedunculatus"])
+        self.assertEqual(
+            catalog.aliases["Ipomoea pes-caprae subsp. brasiliensis"],
+            catalog.aliases["Ipomoea pes-caprae"],
+        )
+        self.assertTrue({
+            catalog.aliases["Ipomoea pes-caprae"], catalog.aliases["Cyperus pedunculatus"],
+        } <= set(catalog.candidate_ids(("BZL",))))
         hyacinth = catalog.aliases["Pontederia crassipes"]
         self.assertEqual(hyacinth, catalog.aliases["Eichhornia crassipes"])
         self.assertNotIn(hyacinth, catalog.candidate_ids(("KEN",)))
@@ -309,9 +320,11 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Cinnagrostis intermedia": "cinnagrostis-intermedia-1",
                 "Cocos nucifera": "coconut-palm-1",
                 "Curatella americana": "curatella-americana-1",
+                "Cyperus pedunculatus": "cyperus-pedunculatus-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
                 "Ipomoea imperati": "ipomoea-imperati-1",
+                "Ipomoea pes-caprae": "ipomoea-pes-caprae-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
                 "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
                 "Scaevola taccada": "scaevola-taccada-1",
