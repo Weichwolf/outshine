@@ -131,6 +131,7 @@ from outshine.terrain.stone_cover import (
     RUNOFF_WARP_M,
     RUNOFF_WAVE_M,
     RUNOFF_WIDTH_M,
+    WALL_DEPOSIT_RGB,
     WALL_RUNOFF,
     wall_runoff_drop,
 )
@@ -195,6 +196,7 @@ GROUND_TRANSITION_TEXTURE_UNIT = 23
 GROUND_TRANSITION_DETAIL_UNIT = 24
 HABITAT_COVER_TEXTURE_UNIT = 25
 HABITAT_COVER_DETAIL_UNIT = 26
+WALL_RUNOFF_TEXTURE_UNIT = 27
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -652,7 +654,7 @@ def upload(
     if ground_blend is not None:
         ground_blend = np.asarray(ground_blend, dtype="f4")
         blend = ctx.buffer(ground_blend.tobytes())
-        layout = "1f" if ground_blend.ndim == 1 else "2f"
+        layout = "1f" if ground_blend.ndim == 1 else f"{ground_blend.shape[1]}f"
         content.append((blend, layout, "groundBlend"))
         buffers.append(blend)
     if name == RETAINING_RUNOFF_SURFACE:
@@ -1044,7 +1046,7 @@ def draw_surfaces(
             )
             prog["secondaryFineOffset"].value = tuple(frame.offset(fine))
             prog["secondaryBroadOffset"].value = tuple(frame.offset(broad))
-            # A blended trail and a wet shore use separate draws.
+            # Secondary blends and shore substrate use separate draws.
             detail_texture(ctx, textures, secondary_detail).use(SHORE_TEXTURE_UNIT)
         prog["beddedDetail"].value = detail in BEDDED_SANDSTONE_DETAILS
         prog["beddedOverlay"].value = overlay in BEDDED_SANDSTONE_DETAILS
@@ -1069,7 +1071,7 @@ def draw_surfaces(
         prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
         prog["hasWallRunoff"].value = runoff
         if runoff:
-            detail_texture(ctx, textures, WALL_RUNOFF).use(SHORE_TEXTURE_UNIT)
+            detail_texture(ctx, textures, WALL_RUNOFF).use(WALL_RUNOFF_TEXTURE_UNIT)
         woodland_relief = tuple(
             float(recipe == LEAF_LITTER_DETAIL)
             for recipe in (detail, overlay, secondary_detail)
@@ -1501,6 +1503,8 @@ def render(
     prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
     prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
     prog["woodlandReliefMap"].value = WOODLAND_RELIEF_TEXTURE_UNIT
+    prog["wallRunoffMap"].value = WALL_RUNOFF_TEXTURE_UNIT
+    prog["wallDepositColour"].value = WALL_DEPOSIT_RGB
     prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
     prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])
     prog["wallRunoffWave"].value = (RUNOFF_WAVE_M, RUNOFF_WARP_M)

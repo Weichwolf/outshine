@@ -4,6 +4,32 @@ import numpy as np
 
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
 
+WALL_WATERLINE_STATIONS_M = (0.0, 0.045, 0.10, 0.18, 0.27, 0.39, 0.54, 0.72, 0.95, 1.3, 2.0)
+
+
+def retaining_faces(meshes, tops, levels):
+    """Sample the fitted vertical face near its own waterline without moving it."""
+    for top, level in zip(tops, levels, strict=True):
+        length = np.linalg.norm(top[1, :2] - top[0, :2])
+        if length <= 1e-7:
+            continue
+        columns = np.linspace(0.0, 1.0, int(np.ceil(length / 0.55)) + 1)
+        crest = top[0] + columns[:, None] * (top[1] - top[0])
+        bottom = level[0] + columns * (level[1] - level[0])
+        rows = np.minimum(bottom[:, None] + WALL_WATERLINE_STATIONS_M, crest[:, 2:3])
+        z = np.column_stack((rows, crest[:, 2]))
+        points = np.concatenate(
+            (np.broadcast_to(crest[:, None, :2], (*z.shape, 2)), z[..., None]), axis=2,
+        )
+        indices = np.arange(z.size).reshape(z.shape)
+        a, b = indices[:-1, :-1], indices[1:, :-1]
+        panels = np.stack((a + 1, a, b + 1, b + 1, a, b), axis=-1).reshape(-1, 3)
+        unique, inverse = np.unique(points.reshape(-1, 3), axis=0, return_inverse=True)
+        panels = inverse[panels]
+        valid = np.all(np.diff(np.sort(panels, axis=1), axis=1) != 0, axis=1)
+        if valid.any():
+            meshes.add("retaining wall", unique, panels[valid])
+
 
 def retained_wall_edges(body, source, edges):
     if body.control is None or body.control.retaining_limits_m is None:
@@ -37,7 +63,7 @@ def shore_walls(meshes, material, source, shore, banks=None, *, dry_banks=None):
         retained = retained_wall_edges(body, source, top) | shore.revetment_edges(top)
         top, level = clip_wall_to_water(top, level)
         vertical_faces(meshes, material, top[~retained], level[~retained])
-        vertical_faces(meshes, "retaining wall", top[retained], level[retained])
+        retaining_faces(meshes, top[retained], level[retained])
 
 
 def clip_wall_to_water(top, level):

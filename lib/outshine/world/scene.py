@@ -189,9 +189,11 @@ from outshine.terrain.stone_cover import (
     CRUST_SUSCEPTIBILITY,
     DAMP_STONE_SURFACES,
     MOSS_STONE_MOISTURE,
+    RETAINING_RUNOFF_SURFACE,
     SHORE_STONE_SURFACES,
     SHORE_STONE_SUSCEPTIBILITY,
     STONE_BLEND_BASES,
+    retaining_wall_wash,
     shore_stone_weights,
     stone_cover_weights,
     stone_moss_weights,
@@ -2222,11 +2224,11 @@ class SceneView:
         trail = self.local.support.trail_litter_edges
         return indexed_boundary_distance(trail) if trail is not None and not trail.is_empty else None
 
-    def stone_moss_on(self, name, points, faces, *, detached):
+    def stone_moss_on(self, name, points, faces, *, detached, wet_margin=None):
         moisture = self.ground_vegetation_prior.stone_moisture
         contact = self.local.support.shore
         xy = points[:, :2]
-        shelter = soil_contact = wet_margin = 0.0
+        shelter = soil_contact = 0.0
         disturbance = 1.0
         if moisture >= 0.18 and self.stone_woodland_edge is not None:
             wooded = shapely.intersects_xy(self.woodland_canopy_domain, *xy.T)
@@ -2237,9 +2239,10 @@ class SceneView:
         if moisture >= 0.35 and detached and self.stone_soil_height is not None:
             rise = points[:, 2] - self.stone_soil_height(xy)
             soil_contact = smooth_ramp(rise, -0.05, 0.12) * (1 - smooth_ramp(rise, 0.20, 0.95))
-        if contact.contacts:
-            wet_margin = shore_stone_weights(
-                contact, self.source, points, 1.0, inland_only=True
+        if wet_margin is None:
+            wet_margin = (
+                shore_stone_weights(contact, self.source, points, 1.0, inland_only=True)
+                if contact.contacts else 0.0
             )
         if self.stone_trail_edge is not None:
             disturbance = smooth_ramp(self.stone_trail_edge(xy, 0.60), 0.07, 0.60)
@@ -2255,14 +2258,21 @@ class SceneView:
             yield name, vertices, faces
             return
         points = np.asarray(vertices)
+        contact = self.local.support.shore
+        if name == "retaining wall" and contact.contacts:
+            film, deposit, splash = retaining_wall_wash(contact, self.source, points, faces)
+            if film.any() or deposit.any():
+                moss = self.stone_moss_on(name, points, faces, detached=False, wet_margin=splash)
+                self.substrate_blends[id(points)] = np.column_stack((film, moss, deposit))
+                yield RETAINING_RUNOFF_SURFACE, points, faces
+                return
         moisture = self.ground_vegetation_prior.stone_moisture
         susceptibility = CRUST_SUSCEPTIBILITY[name]
         weights = stone_cover_weights(
             self.source, points, faces, self.water_plan, susceptibility, self.canopy_seed, moisture
         )
         material = CRUST_SURFACES[name]
-        contact = self.local.support.shore
-        if name in SHORE_STONE_SURFACES and contact.contacts:
+        if name != "retaining wall" and name in SHORE_STONE_SURFACES and contact.contacts:
             shore = shore_stone_weights(
                 contact, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
             )

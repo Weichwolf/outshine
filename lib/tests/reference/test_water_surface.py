@@ -759,8 +759,13 @@ class WaterSurfaceTests(TestCase):
         meshes = MeshBuffers()
         shore_walls(meshes, "ground", source, shore, wet, dry_banks=dry)
         wall_points, faces = meshes["retaining wall"]
-        np.testing.assert_allclose(wall_points[:2], dry[0])
-        self.assertEqual(len(faces), 2)
+        wall_points = np.asarray(wall_points)
+        base = water[0].heights(source, dry[0, :, :2]) - 0.005
+        for top, level in zip(dry[0], base, strict=True):
+            z = wall_points[np.all(wall_points[:, :2] == top[:2], axis=1), 2]
+            self.assertAlmostEqual(z.max(), top[2])
+            self.assertAlmostEqual(z.min(), level)
+        self.assertGreater(len(faces), 2)
 
     def test_line_fragments_do_not_disable_paved_shore_protection(self):
         source = SimpleNamespace(
