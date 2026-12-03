@@ -725,9 +725,11 @@ class SceneView:
             else None
         )
         substrate_breaks = []
-        self.shingle = mapped_shingle(
-            self.source, config.get("observed_shingle_beaches", ()), self.canopy_seed
-        )
+        shingle_evidence = tuple(config.get("observed_shingle_beaches", ()))
+        if atlas is not None:
+            bounds = np.asarray(domain.bounds).reshape(2, 2) / self.source.metres + origin
+            shingle_evidence += tuple(atlas.shingle_beaches(bounds.ravel()))
+        self.shingle = mapped_shingle(self.source, shingle_evidence, self.canopy_seed)
         if self.shingle is not None:
             substrate_breaks.append(self.shingle.breaks(domain))
         self.moraine_deposit = mapped_moraine(

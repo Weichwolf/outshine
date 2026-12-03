@@ -137,6 +137,11 @@ evidence supports it. It shares the mixture weights between the colour and
 roughness fields. The terrain stage uses the metric recession profile while
 preserving fitted route, foundation and water contacts.
 
+The vegetation atlas stores evidence for rounded gravel beaches as geographic
+interior points with source records. Each point selects its enclosing mapped
+beach. The fitted ground and water still determine its contacts and the
+support for individual stones.
+
 The stage sequence is explicit. These names describe the target boundaries.
 
 ```text
