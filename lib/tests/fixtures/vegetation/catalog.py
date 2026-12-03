@@ -62,8 +62,9 @@ def read_capture(path):
         if terrain := capture.get("terrain_detail_raster"):
             elevation = terrain["elevation"]
             windows.extend(elevation.get("windows", (elevation,)))
-    if green_cover := config.get("observed_green_cover"):
-        windows.append(green_cover)
+        for key in ("observed_green_cover", "canopy_height_raster"):
+            if observation := capture.get(key):
+                windows.append(observation)
     for window in windows:
         if snapshot := window.get("window_snapshot"):
             window["window_snapshot"] = str((path.parent / snapshot).resolve())

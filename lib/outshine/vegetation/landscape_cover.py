@@ -39,6 +39,7 @@ from outshine.vegetation.eurasian_steppe import (
 )
 from outshine.vegetation.grass_season import STRAW_BLADES, sward_fields
 from outshine.vegetation.japanese_open_ground import open_ground_colour
+from outshine.vegetation.observed_low import FORB_LEAVES
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.cinnagrostis import intermedia
@@ -239,8 +240,11 @@ def seasonal_grass_landscape(cover, seed, straw, *, abundance=None):
     if coarse is None:
         return None
     fine = seasonal_grass_raster(cover, seed, straw, 142, 120_000, abundance=abundance)
+    materials = frozenset(("grass", "ground", "distant terrain"))
+    if cover.low_mixture:
+        materials |= frozenset(("scrub", "regional soil", "meadow"))
     return LandscapeCover(
-        *coarse, frozenset(("grass", "ground", "distant terrain")),
+        *coarse, materials,
         CoverDetail(*fine, (90, 130)) if fine is not None else None,
     )
 
@@ -262,6 +266,12 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
     if observation is not None:
         observed, confidence = observation
         eligible |= (observed > 0) & (confidence > 0)
+    if cover.low_mixture:
+        bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+        eligible &= ~reserved_routes(cover.source, xy, pitch, bounds)
+        for name, geometry in cover.overrides:
+            if name in (None, "settlement", "water"):
+                eligible &= ~shapely.intersects_xy(geometry, *xy.T)
     if not eligible.any():
         return None
     border = distance_transform_edt(
@@ -276,6 +286,9 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + dry[:, None] * (litter - green)
+    if abundance is not None and cover.low_mixture:
+        forbs = cover.forb_share(xy[selected], seed)
+        leaf += forbs[:, None] * (np.asarray(SURFACES[FORB_LEAVES][0]) - leaf)
     alpha = weight.ravel()[selected]
     if abundance is None:
         soil = np.asarray(SURFACES["ground"][0])

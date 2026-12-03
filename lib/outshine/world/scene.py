@@ -357,6 +357,7 @@ from outshine.vegetation.mountain_birch import (
     birch_mask,
 )
 from outshine.vegetation.nz_ferns import kiokio_batches
+from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import (
     RegionalOpenCover,
     cerrado_turf,
@@ -721,6 +722,19 @@ class SceneView:
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
         self.woodland_prior = None
+        green_cover = None
+        self.green_cover_receipts = ()
+        green_recipe = place.get("observed_green_cover", config.get("observed_green_cover"))
+        low_mixture = green_recipe is not None and green_recipe.get("low_mixture", False)
+        if green_recipe is not None:
+            url, digest = green_recipe["url"], green_recipe["sha256"]
+            pins = config.get("source_pins")
+            if pins is not None and pins.get(url) != digest:
+                raise ValueError("observed green cover must match the capture source pins")
+            green_cover = RasterSamples(green_recipe, config["source_cache"])
+            if np.any((green_cover.values < 0) | (green_cover.values > 1)):
+                raise ValueError("green cover samples must be fractions")
+            self.green_cover_receipts = ({"kind": "green cover", "url": url, "sha256": digest},)
         openings = shapely.union_all([
             change.wet.buffer(WOODLAND_WATER_SETBACK_M)
             for change in region.shoreline_changes
@@ -756,6 +770,8 @@ class SceneView:
                 () if self.forest_inventory is None else self.forest_inventory.footprints.geometries
             )
             protected = shapely.union_all([observed_woodland, *inventoried])
+            if low_mixture:
+                openings = openings.union(opening_footprint(green_cover, self.source).difference(protected))
             openings = openings.union(mapped_woodland_openings(
                 atlas, self.source, self.stand_reach, self.stand_sources.features,
                 protected=(observed_woodland, *inventoried),
@@ -1164,21 +1180,11 @@ class SceneView:
         if has_verge_rock:
             self.refine_woodland_floor(atlas, relief_centre, exclusion=occupied)
         self.plant_exclusion = occupied
-        green_cover = None
-        self.green_cover_receipts = ()
-        if recipe := config.get("observed_green_cover"):
-            url, digest = recipe["url"], recipe["sha256"]
-            pins = config.get("source_pins")
-            if pins is not None and pins.get(url) != digest:
-                raise ValueError("observed green cover must match the capture source pins")
-            green_cover = RasterSamples(recipe, config["source_cache"])
-            if np.any((green_cover.values < 0) | (green_cover.values > 1)):
-                raise ValueError("green cover samples must be fractions")
-            self.green_cover_receipts = ({"kind": "green cover", "url": url, "sha256": digest},)
         self.open_cover = (
             RegionalOpenCover(
                 atlas, self.source, utc, exclusion=self.plant_exclusion,
                 woodland_openings=self.woodland_openings, green_cover=green_cover,
+                low_mixture=low_mixture,
             )
             if atlas is not None
             else None
@@ -2540,13 +2546,15 @@ class SceneView:
             woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
             cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
         if cover is None and self.open_cover is not None:
-            if self.seasonal_straw is not None:
+            if self.seasonal_straw is not None and not self.open_cover.low_mixture:
                 return seasonal_grass_landscape(
                     self.open_cover, self.canopy_seed, self.seasonal_straw
                 )
             prior = self.ground_vegetation_prior
             cover = seasonal_grass_landscape(
-                self.open_cover, self.canopy_seed, prior.straw, abundance=prior.grass
+                self.open_cover, self.canopy_seed,
+                self.seasonal_straw if self.seasonal_straw is not None else prior.straw,
+                abundance=prior.grass,
             )
         return cover
 

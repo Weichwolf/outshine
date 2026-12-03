@@ -1,6 +1,8 @@
 {
   "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif": "2e9dc5103c7dc342001b81bc5193fee83914791fcbed9cd63a9ea82bdca9aaf1",
+  "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif#window=9311,5213,512,512": "ad7e23847d1f6afd115118782aec8e9cb9fdf3a1f44dda998bc52310733e9209",
   "https://naipeuwest.blob.core.windows.net/naip/v002/wa/2019/wa_60cm_2019/46122/m_4612247_sw_10_060_20190826.tif": "e202191518aa424eb0894469b6cb942d24b81839bcb0edc11bbcf6245f68e6d4",
+  "https://naipeuwest.blob.core.windows.net/naip/v002/wa/2019/wa_60cm_2019/46122/m_4612247_sw_10_060_20190826.tif#window=1288,6900,512,512": "caea17b1e1f98f7f09b3300e04652154dd5704dc68d7d1ddb121d74d0b1508a8",
   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_FEMAHQ_2018_D18/TIFF/USGS_1M_10_x55y513_WA_FEMAHQ_2018_D18.tif": "3fa155c286889914458625c7aa64b9e77a727ca46208f0a139a3382e62352480",
   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_FEMAHQ_2018_D18/TIFF/USGS_1M_10_x56y513_WA_FEMAHQ_2018_D18.tif": "0cfe9a8864b1041a521008b31631478b434a83aba1b19191063286736769fd25",
   "https://tiles.mapterhorn.com/10/163/362.webp": "48e78aba9097f760d193723a78d1d017cd0c89ef105c802b3a5eadb281587ba4",

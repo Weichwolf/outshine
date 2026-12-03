@@ -174,7 +174,7 @@ def prepare_region(place, config, fov, focal):
     )
     canopy_survey = None
     canopy = config.get("canopy_surface_raster")
-    height_raster = config.get("canopy_height_raster")
+    height_raster = place.get("canopy_height_raster", config.get("canopy_height_raster"))
     refinement_recipe = config.get("canopy_height_refinement")
     if canopy is not None and height_raster is not None:
         raise ValueError("select one canopy observation raster")

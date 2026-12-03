@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+from affine import Affine
 from outshine.terrain.cover_transition import (
     DETAIL_SIGMA_M,
     DETAIL_WARP_M,
@@ -25,8 +26,9 @@ from outshine.vegetation.landscape_cover import (
     paramo_ground_detail,
     seasonal_grass_landscape,
 )
+from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import RegionalOpenCover
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Point, box
 
 LATITUDE = -50.98
 LONGITUDE = -72.8
@@ -197,6 +199,28 @@ class LandscapeCoverTest(unittest.TestCase):
         result = seasonal_grass_landscape(cover, 2226, 0.18, abundance=0.64)
         self.assertAlmostEqual(sample_pixel(result.detail, (-35, 38))[3] / 255, 0.70, places=2)
         np.testing.assert_array_equal(sample_pixel(result.detail, (73.2, 43.4)), 0)
+
+        cover.low_mixture = True
+        mixed = seasonal_grass_landscape(cover, 2226, 0.18, abundance=0.64)
+        self.assertIn("scrub", mixed.materials)
+        grass = sample_pixel(result.detail, (-35, 38))
+        forbs = sample_pixel(mixed.detail, (-35, 38))
+        self.assertEqual(grass[3], forbs[3])
+        self.assertFalse(np.array_equal(forbs[:3], grass[:3]))
+        np.testing.assert_array_equal(sample_pixel(mixed.detail, (73.2, 43.4)), 0)
+
+    def test_screened_low_cover_preserves_unassessed_gaps_in_openings(self):
+        valid = np.ones((18, 18), dtype=bool)
+        valid[6:12, 6:12] = False
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111319.49))
+        grid = SimpleNamespace(
+            crs=3857, affine=Affine(1, 0, -9, 0, -1, 9),
+            valid=valid, mask=valid.astype("u1"),
+        )
+        opening = opening_footprint(grid, source)
+        self.assertTrue(opening.covers(Point(-6, 0)))
+        self.assertFalse(opening.covers(Point(0, 0)))
+        self.assertFalse(opening.covers(Point(10, 0)))
 
     def test_fynbos_cover_resolves_habitat_without_occupying_rock_and_trail(self):
         source = SimpleNamespace(

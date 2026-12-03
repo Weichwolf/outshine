@@ -314,6 +314,14 @@ Check the full trunk footprint against the fitted paths and other
 reserved supports. Compare overlapping camera stations to check that
 the same supported trunks carry through the scene.
 
+Combine optically visible ground with geometrically aligned canopy
+height evidence to bound low-cover openings. Retain the unassessed
+shadow and taller-canopy areas and protect field inventories. Use the
+assessed fractions for a mix of grasses and low broadleaf herbs on solved
+ground. Carry that same mixture into filtered reflectance and reserve
+paths, buildings and water. Exact species and the location of individual
+plants remain inferred.
+
 For both mapped and inferred woodland, exclude stem anchors from the
 full at-grade road and path footprints plus a 0.6 m root-collar margin.
 Use the route width resolver shared with the terrain. Keep the woodland
