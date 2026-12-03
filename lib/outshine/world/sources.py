@@ -318,7 +318,8 @@ class LocalScene:
 
     @cached_property
     def road_bridge_context(self):
-        approaches = mapped_approaches(self._road_route_graph, self.metric)
+        graph = self._road_route_graph
+        approaches = mapped_approaches(graph, self.metric)
         features = [
             (line, tags)
             for tile, layer in self._road_transport.items()
@@ -327,9 +328,21 @@ class LocalScene:
             )
             if not tags.get("brunnel")
             and not tags.get("layer", 0)
+            and tags.get("class") != "busway"
             and tags.get("class") in (*ROAD_WIDTH, "rail", "transit")
             and "LineString" in line.geom_type
         ]
+        features.extend(
+            (
+                shapely.LineString(
+                    self.metric(*np.asarray([geography(n.point) for n in path.nodes]).T)
+                ),
+                dict(path.attributes.tags),
+            )
+            for path in graph.paths
+            if path.attributes.kind == "busway"
+            and path.attributes.domain == ("land", 0, "", "", False)
+        )
         features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
         return approaches, features
 

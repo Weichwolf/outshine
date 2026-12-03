@@ -31,6 +31,11 @@ from outshine.architecture.transport.route_graph import (
 )
 from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.shared_carriageway_decks import (
+    BridgeLayout,
+    shared_bridgeheads,
+    shared_carriageway_deck,
+)
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import (
@@ -446,7 +451,7 @@ class RoadBridgeTest(unittest.TestCase):
         rendered = np.asarray(model["bridge deck"][0])
         self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
 
-    def test_restricted_busway_fits_a_bidirectional_deck_and_opposing_one_way_branches(
+    def test_restricted_busway_fits_opposing_one_way_branches_with_clipped_approaches(
         self,
     ):
         ground = ("land", 0, "", "", False)
@@ -465,9 +470,9 @@ class RoadBridgeTest(unittest.TestCase):
             pair = []
             for point in (start, end):
                 x, y = point
-                node = RouteNode(
-                    (WORLD_CELLS // 2 + 100 * x, WORLD_CELLS // 2 - 100 * y), domain
-                )
+                grid = WORLD_CELLS // 2 + 100 * x, WORLD_CELLS // 2 - 100 * y
+                cut = ("tile-edge", grid) if x < -150 or x > 150 else None
+                node = RouteNode(grid, domain, cut)
                 pair.append(node)
                 xy[geography(node.point)] = point
             props = tags.copy()
@@ -517,6 +522,34 @@ class RoadBridgeTest(unittest.TestCase):
         over_road = [[-51, -3.0], [-51, 0], [-51, 3.0]]
         self.assertGreaterEqual(min(deck.height(over_road)) - SLAB_DEPTH, 4.8)
         self.assertFalse(world.architecture.road_crossing_gaps)
+
+    def test_parallel_bridgeheads_share_a_grade_tie_without_joining_their_axes(self):
+        def corridor(y, end):
+            axis = shapely.LineString([(0, y), (end, y)])
+            pads = (
+                shapely.LineString([(30, y), (0, y)]),
+                shapely.LineString([(70, y), (end, y)]),
+            )
+            anchors = tuple(
+                shapely.LineString([(x, y - 2), (x, y + 2)]) for x in (0, end)
+            )
+            return BridgeLayout(
+                shapely.box(0, y - 2, end, y + 2),
+                (axis,),
+                np.array([0.10]),
+                anchors,
+                tuple(shapely.Point(x, y) for x in (30, 70)),
+                pads,
+            )
+
+        road = corridor(0, 100)
+        busway = corridor(3.6, 104)
+        pairs = shared_bridgeheads(road, busway)
+        self.assertEqual(pairs, ((0, 0), (1, 1)))
+        deck, _ = shared_carriageway_deck(road, busway, pairs)
+        self.assertEqual(deck.footprint.bounds, (0.0, -2.0, 100.0, 5.6))
+        self.assertTrue(deck.axes[0].disjoint(deck.axes[1]))
+        self.assertTrue(deck.footprint.boundary.covers(shapely.union_all(deck.anchors)))
 
     def test_curved_single_lane_deck_connects_both_ends_above_surface_tram(self):
         start, finish = (-95.0, -8.0), (98.0, 12.0)
