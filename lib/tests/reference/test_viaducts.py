@@ -633,6 +633,23 @@ class ViaductTest(unittest.TestCase):
             np.max(np.abs(np.diff(bed)) / np.linalg.norm(np.diff(xy, axis=0), axis=1)),
             MAXIMUM_RAIL_GRADE + 1e-6,
         )
+
+        outside = shapely.LineString([(-65, 0), (10, 0), (20, 1)])
+        approach = shapely.LineString([(20, 1), (245, 1)])
+        source.covered_height = lambda xy: np.zeros(len(xy))
+        source.metric = lambda lon, lat: np.array([[20.0, 1.0]])
+        source.viaduct_rail_courses = {1: (ViaductTrack(outside, recipe),)}
+        source.surface_rail_courses = (((), approach),)
+        (extended,) = plan_viaduct_rail_landings(source, (deck,), extent, free)
+        centre = shapely.LineString(extended.formation.centreline)
+        self.assertTrue(centre.dwithin(shapely.Point(10, 0), 2e-6))
+        self.assertTrue(centre.dwithin(shapely.Point(20, 1), 2e-6))
+        self.assertFalse(centre.dwithin(shapely.Point(10, 0.5), 0.1))
+
+        alternate = shapely.LineString([(20, 1), (150, 15)])
+        source.surface_rail_courses = (((), approach), ((), alternate))
+        self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
+        source.surface_rail_courses = (((), approach),)
         source.transport_graph.portals = ()
         self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
 

@@ -454,8 +454,11 @@ overlap with the deck. The centreline stays within 3.00% grade. Allowing 0.26 m
 of cut below the terrain-derived axis target fits it through the upper part of
 the approach at the original endpoint elevation. The ground outside the axis
 has a separate cross-slope. At the steepest shoulder, the cut down to the top
-of the ballast reaches 1.12 m. The remaining rail terminals still need fitted
-profiles under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+of the ballast reaches 1.12 m. The northwestern track follows 10.59 m of mapped
+bridge axis beyond the slab and then 214.40 m of mapped ground approach. It
+meets the mapped portal and stays within 3.00% centreline grade. The other
+rail terminals and the onward turnout connections still need fitted profiles
+under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

@@ -1,5 +1,6 @@
 """Join a viaduct track to its mapped rail formation on land."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
@@ -38,35 +39,53 @@ class ViaductRailLanding:
 
 
 def _end_candidates(source, deck, track, extent, ports):
-    observed = {
-        xy
-        for mapped in source.viaduct_rail_courses.get(deck.outline_layer, ())
-        if mapped.recipe == track.recipe
-        and track.axis.difference(mapped.axis.buffer(RAIL_CONTACT_TOLERANCE_M)).length
-        <= RAIL_CONTACT_TOLERANCE_M
-        for xy in (mapped.axis.coords[0], mapped.axis.coords[-1])
-        if (deck.outline_layer, xy) in ports and extent.covers(shapely.Point(xy))
-    }
-    if not observed:
+    exits = defaultdict(list)
+    for mapped in source.viaduct_rail_courses.get(deck.outline_layer, ()):
+        if mapped.recipe != track.recipe or (
+            track.axis.difference(mapped.axis.buffer(RAIL_CONTACT_TOLERANCE_M)).length
+            > RAIL_CONTACT_TOLERANCE_M
+        ):
+            continue
+        axis = track.axis
+        a, b = shapely.line_locate_point(
+            mapped.axis, shapely.points([axis.coords[0], axis.coords[-1]])
+        )
+        if a > b:
+            axis = axis.reverse()
+        for carried, course in (
+            (axis, mapped.axis),
+            (axis.reverse(), mapped.axis.reverse()),
+        ):
+            portal = course.coords[-1]
+            if (deck.outline_layer, portal) not in ports or not extent.covers(
+                shapely.Point(portal)
+            ):
+                continue
+            cap = shapely.Point(carried.coords[-1])
+            tail = substring(course, course.project(cap), course.length)
+            if tail.intersection(deck.footprint).length <= RAIL_CONTACT_TOLERANCE_M:
+                exits[portal].append((carried, tail))
+    if not exits:
         return
+    ends = defaultdict(set)
     for _, course in source.surface_rail_courses:
-        if course.coords[0] not in observed and course.coords[-1] not in observed:
+        if course.coords[0] not in exits and course.coords[-1] not in exits:
             continue
         design = source.rail_design_for(course)
         if design is None or design.track != track.recipe:
             continue
         for axis in (course, shapely.reverse(course)):
-            contact = shapely.Point(axis.coords[0])
-            if axis.coords[0] not in observed:
-                continue
-            for carried in (track.axis, shapely.reverse(track.axis)):
-                cap = np.asarray(carried.coords[-1])
-                if contact.distance(shapely.Point(cap)) > BALLAST_WIDTH / 2:
-                    continue
-                incoming = cap - carried.coords[-2]
+            for carried, tail in exits.get(axis.coords[0], ()):
+                previous = tail if tail.length > RAIL_CONTACT_TOLERANCE_M else carried
+                incoming = np.subtract(previous.coords[-1], previous.coords[-2])
                 outgoing = np.subtract(axis.coords[1], axis.coords[0])
                 if incoming @ outgoing > 0:
-                    yield carried, axis
+                    ground = shapely.LineString([*tail.coords, *axis.coords[1:]])
+                    if ground.is_simple:
+                        ends[carried.coords[-1]].add((tail.length, carried, ground))
+    for options in ends.values():
+        if len(options) == 1:
+            yield next(iter(options))
 
 
 def _land_profile(
@@ -75,7 +94,8 @@ def _land_profile(
     split = max(0, carried.length - BALLAST_WIDTH)
     overlap = substring(carried, split, carried.length)
     lead = shapely.remove_repeated_points(
-        shapely.LineString([*overlap.coords, *ground.coords]), tolerance=1e-7
+        shapely.LineString([*overlap.coords, *ground.coords]),
+        tolerance=RAIL_CONTACT_TOLERANCE_M,
     )
     layout = route_sections(lead, BALLAST_WIDTH)
     if layout is None:
@@ -192,13 +212,20 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
     candidates = []
     for deck in decks:
         for track in deck.tracks:
-            ends = tuple(_end_candidates(source, deck, track, extent, ports))
-            if len(ends) == 1:
-                candidates.append((deck, track, *ends[0]))
+            for reach, carried, ground in _end_candidates(
+                source, deck, track, extent, ports
+            ):
+                candidates.append((reach, deck, track, carried, ground))
+    candidates.sort(key=lambda candidate: candidate[0] > BALLAST_WIDTH / 2)
     landings = []
+    fitted_tracks = set()
     for maximum_axis_cut in (MAXIMUM_BALLAST_CUT, MAXIMUM_LANDING_AXIS_CUT_M):
         rejected = []
-        for deck, track, carried, ground in candidates:
+        for candidate in candidates:
+            _, deck, track, carried, ground = candidate
+            key = id(deck), track.axis
+            if key in fitted_tracks:
+                continue
             fit = _fit_landing(
                 source,
                 deck,
@@ -210,9 +237,10 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
                 maximum_axis_cut=maximum_axis_cut,
             )
             if fit is None:
-                rejected.append((deck, track, carried, ground))
+                rejected.append(candidate)
                 continue
             landings.append(fit)
+            fitted_tracks.add(key)
             blocked = blocked.union(fit.formation.footprint)
         candidates = rejected
     return tuple(landings)
