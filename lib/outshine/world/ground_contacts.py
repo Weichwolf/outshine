@@ -88,6 +88,7 @@ from outshine.architecture.transport.rail_crossing_approaches import (
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
+from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
@@ -758,6 +759,12 @@ def fit_ground_contacts(
             (span.landing, "rail ballast")
             for span in architecture.viaduct_rail_approaches
         )
+    rail_plazas = {
+        id(span.plaza.pavement): span.plaza
+        for span in architecture.viaduct_rail_approaches
+        if span.plaza is not None
+    }
+    earthworks.extend((plaza.pavement, "paving") for plaza in rail_plazas.values())
     station_rails = shapely.union_all(
         [
             *(canopy.rail_space for canopy in platform_canopies),
@@ -1996,6 +2003,9 @@ def fit_ground_contacts(
             continue
         if name in graded:
             earthwork, ground_material = graded[name]
+            if (plaza := rail_plazas.get(id(earthwork))) is not None:
+                draw_rail_plaza(meshes, points, faces, plaza)
+                continue
             if isinstance(earthwork, DeckWalkLink) or (
                 isinstance(earthwork, BankSlope) and earthwork.surface is not None
             ):

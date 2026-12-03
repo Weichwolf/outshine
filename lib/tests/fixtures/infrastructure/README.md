@@ -577,7 +577,23 @@ side of the viaduct contact, as close as 5 mm. The sampled head grade
 peaks at 5.30%. The surveyed mesh probes give at least 4.95 m over roads
 and 2.85 m over paths. The two crops fit the same course length to within
 0.01 m. The approach meets the terrain at the ballast depth of 0.18 m.
-Ground track beyond this tie is still open.
+
+The mapped pedestrian plaza now carries a continuous west extension. The
+ballasted section descends into the paving. The same running rails continue
+through the transition, and the paving has two cut flangeways. The mapped
+axis stays within the plaza. The pavement shoulder can extend up to half the
+trackbed width beyond the mapped outline and keeps clear of independently
+mapped roads and reserved structures.
+
+At `-33.88020, 151.20383`, the crop contains the whole 224.80 m extension.
+The other crop, about 80.49 m east, fits 225.67 m and clips the far end.
+The full crop contains both heads at all 2,406 and 2,405 probes at about
+0.10 m, including a short approach segment. The peak sampled grade is
+4.06%. Six additional probes on each head bracket the ground join, as close
+as 5 mm. At 728 probes per head in the embedded section, the median head
+rise above the paving is 7 mm and the median flangeway depth is 29 mm.
+The onward connection past the plaza and the east ground continuation
+remain open.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
