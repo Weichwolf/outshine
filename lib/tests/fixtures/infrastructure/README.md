@@ -548,6 +548,15 @@ centerline crossings the measured vertical gaps to the slab soffit are
 93.63 m mapped bore and the open ground tie still need continuous profiles.
 The overview and underpass views expose both remaining ends. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
+The western road viaduct in the same crop carries a 147.08 m light-rail
+course on one side of the independent carriageway. Both heads are present
+at 1,461 and 1,481 samples at roughly 0.10 m. The peak sampled grade is
+3.46%. The 93.62 m station passage now has two fitted rail-deck contacts,
+at 6.59 m and 5.22 m above the scene datum. Its midpoint needs a floor at
+least 14.30 m above what the buried bore recipe allows. The source axis
+lies inside the mapped station footprint for 93.05 m. The deck and cab
+views show the remaining closed station portal. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
+
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
 the original 250 m bank fit seated surface rails at the solved elevation. Existing
 pavement and bridge accesses retain their footprints. Eleven additional
