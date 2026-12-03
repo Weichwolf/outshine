@@ -32,6 +32,7 @@ from outshine.water.caustics import (
 from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M
 from outshine.water.optics import body_optics, caustic_decay, daylight, water_path_terms
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
+from outshine.water.shingle_bed import SHINGLE_BED
 from outshine.water.shore_grade import smoothstep
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
@@ -186,7 +187,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         triangles = subdivide(triangles)
         if material not in REEF_BED_MATERIALS:
             triangles = subdivide(triangles)
-        if material not in (OUTCROP_BED_MATERIAL, *REEF_BED_MATERIALS):
+        if material not in (OUTCROP_BED_MATERIAL, SHINGLE_BED, *REEF_BED_MATERIALS):
             triangles = subdivide(triangles)
         points = triangles.reshape(-1, payload.shape[1])
         vertices, rows, faces = np.unique(
@@ -325,7 +326,8 @@ def aperture_geometry(world, direct_sun):
         reach = LAGOON_CAPTURE_M if lagoon is not None else CAPTURE_RANGE_M
         full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
-        if weight <= 0 and not fords:
+        local_shingle = key in getattr(world.aquatic, "shingle_beds", {})
+        if weight <= 0 and not local_shingle and not fords:
             continue
         level = float(body.heights(world.frame, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
@@ -333,7 +335,7 @@ def aperture_geometry(world, direct_sun):
         optics = body_optics(body, world.water_optics)
         decay = caustic_decay(optics, sun_inside[2])
         surroundings = ()
-        if bed is not None and weight > 0:
+        if bed is not None and (weight > 0 or local_shingle):
             bed_weight = None if configured else weight
             surroundings = (
                 (*mesh, bed_weight)
@@ -356,9 +358,12 @@ def aperture_geometry(world, direct_sun):
             if shallow_weight is not None:
                 start, stop = SHALLOW_STILL_WATER_DEPTH_M
                 depth = level - vertices[:, 2]
-                opacity *= shallow_weight * (
+                bed_opacity = shallow_weight * (
                     1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
                 )
+                if name == SHINGLE_BED and blend is not None:
+                    bed_opacity = np.maximum(bed_opacity, blend)
+                opacity *= bed_opacity
             visible = (forward > 0.05) & (opacity > 0)
             if not visible.any():
                 continue

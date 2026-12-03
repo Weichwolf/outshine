@@ -5,9 +5,14 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
+from outshine.materials.ground_detail import surface_detail_scale
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
+from outshine.rendering.refracted_bed import bed_appearance
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.shingle import SHINGLE
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.restinga_shore import fitted_meshes
+from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
 from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
@@ -26,6 +31,36 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_shingle_uses_only_the_evidenced_shallow_natural_contact(self):
+        ocean = WaterBody(box(-30, -30, 30, 0), 0, water_class="ocean", source_id="shore")
+        pond = WaterBody(box(12, 10, 20, 15), 0, water_class="pond", source_id="pool")
+        grade = shore_grade((ocean, pond), box(-35, -35, 35, 25), box(-1, -2, 1, 1))
+        source = SimpleNamespace(lon=-68., lat=-54., metres=np.array([64000, 111000]), datum=0)
+        deposit = SimpleNamespace(apron=box(-7, -1, 7, 2))
+        self.assertEqual(shingle_beds(grade, None), {})
+        beds = shingle_beds(grade, deposit)
+        self.assertEqual(set(beds), {("ocean", "shore")})
+        bed = beds["ocean", "shore"]
+        weights = bed.sample(source, ocean, np.array([
+            (-4, -0.4, -0.2), (-4, -3, -0.2), (-4, -0.4, -1.0),
+            (-4, -0.4, -1.8), (0, -0.4, -0.2), (14, -0.4, -0.2),
+        ]), 17)
+        self.assertGreater(weights[0], max(weights[1:3]))
+        self.assertGreater(weights[1], 0)
+        self.assertGreater(weights[2], 0)
+        np.testing.assert_array_equal(weights[3:], 0)
+        wet = bed_appearance(SHINGLE_BED, 0.0, True).cover
+        self.assertEqual(wet.recipe, SHINGLE)
+        self.assertEqual(wet.scale, surface_detail_scale(SHINGLE, SHINGLE))
+        vertices = np.array([[-8, 0, 0], [-4, -4, -1], [-4, 0, 0]], dtype=float)
+        faces = np.array([[0, 1, 2]])
+        refined = bed.refine(vertices, faces)
+        self.assertGreater(len(refined[1]), len(faces))
+        np.testing.assert_allclose(refined[0][:, 2], refined[0][:, 1] / 4)
+        np.testing.assert_allclose(
+            indexed_surface_elevations((vertices, faces))(refined[0][:, :2]), refined[0][:, 2],
+        )
+
     def test_sandy_shore_runners_conform_above_maximum_runup(self):
         lake = WaterBody(box(-20, -20, 20, 0), 0, water_class="lake")
         sand = box(-20, 0, 20, 10)

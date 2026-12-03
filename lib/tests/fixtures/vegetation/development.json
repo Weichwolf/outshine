@@ -3268,7 +3268,9 @@
         "Zaratiegui-CoastalTrail",
         "Zaratiegui-ForestEdge",
         "Zaratiegui-Shingle",
-        "Zaratiegui-ShingleStep"
+        "Zaratiegui-ShingleStep",
+        "Zaratiegui-ShingleAbove",
+        "Zaratiegui-ShingleBelow"
       ],
       "walk": "Zaratiegui-CoastalTrail-Walk",
       "reference_photos": [
@@ -3299,12 +3301,14 @@
       "checks": [
         "Compare low crowns, irregular stem profiles and the transition from forest floor to exposed shore.",
         "Check the pebble to cobble mixture and fit along the mapped gravel strand from both beach-level stations.",
-        "Check foot clearance and uninterrupted terrain support along the sloping coastal trail."
+        "Check foot clearance and uninterrupted terrain support along the sloping coastal trail.",
+        "Check the gravel colour and grain scale above and below the same fitted shore contact."
       ],
       "evidence_gaps": [
         "The photos are attributed to the local trail and beach. Their camera poses and times of day are unavailable.",
         "WorldCover classifies the ForestEdge camera cell as water. The mapped shoreline and solved footpath place the camera on land.",
-        "The protected-area inventory gives regional species. Local species proportions, beach grain-size distribution and tidal wetting are unresolved."
+        "The protected-area inventory gives regional species. Local species proportions, beach grain-size distribution and tidal wetting are unresolved.",
+        "The paired waterline replay uses nominal water level and an inferred bed. The photograph gives sediment and visibility cues, with tide, depth and clarity unknown."
       ]
     },
     {

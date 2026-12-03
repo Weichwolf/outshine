@@ -208,6 +208,7 @@ def inferred_beds(
     optics=None,
     seed=0,
     water_surface=None,
+    shingle=None,
 ):
     if extent.is_empty:
         return
@@ -287,6 +288,11 @@ def inferred_beds(
                 outside=outside,
             )
             if len(mesh[1]):
+                if (
+                    shingle and survey is None and regions is None and lagoon is None
+                    and (gravel := shingle.get(key)) is not None
+                ):
+                    mesh = gravel.refine(*mesh)
                 yield body, mesh
 
 

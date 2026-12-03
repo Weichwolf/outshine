@@ -22,6 +22,7 @@ from .bed_outcrops import OUTCROP_BED_MATERIAL, outcrop_regions, outcrop_weights
 from .mapped_lagoon import LAGOON_CAPTURE_M
 from .optics import BED_MATERIAL, body_optics
 from .rock_bed import ROCK_REACH_M, rock_beds
+from .shingle_bed import SHINGLE_BED
 from .surveyed_reef import LAGOON_BED, SurveyedReef
 from .water_bed import inferred_beds, shallow_still_water_weight
 
@@ -48,6 +49,7 @@ class AquaticView:
         canopy_seed,
         sediment=None,
         sandy_beds=None,
+        shingle_beds=None,
     ):
         self.source = source
         self.domain = domain
@@ -67,6 +69,7 @@ class AquaticView:
         self.canopy_seed = canopy_seed
         self.sediment = sediment
         self.sandy_beds = {} if sandy_beds is None else sandy_beds
+        self.shingle_beds = {} if shingle_beds is None else shingle_beds
 
     @cached_property
     def water_beds(self):
@@ -85,6 +88,8 @@ class AquaticView:
             "water_surface": self.surface,
             "sediment": self.sediment,
             "optics": self.water_optics,
+            "shingle": {key: bed for key, bed in self.shingle_beds.items()
+                        if key not in self.sandy_beds},
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
@@ -94,6 +99,10 @@ class AquaticView:
             if profile.waterline_stands or profile.habitat is not None
         } | self.sandy_beds.keys()
         nearby = shapely.Point(self.eye[:2])
+        rooted |= {
+            key for key, bed in self.shingle_beds.items()
+            if nearby.dwithin(bed.contact, REACH_M)
+        }
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
         mapped = tuple(
@@ -200,6 +209,7 @@ class AquaticView:
             and not self.bed_outcrops
             and not self.mapped_lagoons
             and not self.sandy_beds
+            and not self.shingle_beds
             and (survey is None or survey.substrate is None)
         ):
             return {}
@@ -238,6 +248,11 @@ class AquaticView:
                 blend = sandy_bed.blend(self.source, vertices[:, :2])
                 if blend.any():
                     result[id(vertices)] = sandy_bed.material, blend
+                    continue
+            if shingle := self.shingle_beds.get(key):
+                blend = shingle.sample(self.source, body, vertices, self.canopy_seed)
+                if blend.any():
+                    result[id(vertices)] = SHINGLE_BED, blend
                     continue
             if sand is not None:
                 blend = shore.submerged_sand(body, vertices)

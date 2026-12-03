@@ -453,6 +453,7 @@ from outshine.water.rock_bed import (
 )
 from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
+from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore, sandy_beds
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.swash import fitted_swashes
@@ -1441,6 +1442,7 @@ class SceneView:
             canopy_seed=self.canopy_seed,
             sediment=self.sediment,
             sandy_beds=self.sandy_beds,
+            shingle_beds=shingle_beds(self.local.support.shore, self.shingle),
         )
 
     def refine_sand_scarp(self, domain):
@@ -3559,7 +3561,7 @@ class SceneView:
                 return None
             return 0.82 * (1 - margin_weights(edge, vertices, MINERAL_TRAIL_SHOULDER_M))
         if (
-            name in (OUTCROP_BED_MATERIAL, MATTE_BED, *REEF_BED_MATERIALS)
+            name in (OUTCROP_BED_MATERIAL, MATTE_BED, SHINGLE_BED, *REEF_BED_MATERIALS)
             or name in SAND_BED_BLENDS
         ):
             return self.aquatic.bed_material_blends[id(vertices)][1]
