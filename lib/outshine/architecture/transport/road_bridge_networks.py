@@ -45,6 +45,7 @@ from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
+from .route_class import route_directions
 from .surface import _sorted_boundary, close_surface
 from .viaducts import SLAB_DEPTH
 
@@ -94,32 +95,38 @@ class RoadBridgeNetwork:
 
 
 def _layout(carriageways, layer, approaches):
+    busway = all(tags["class"] == "busway" for _, tags in carriageways)
     incidence = defaultdict(list)
     for road in carriageways:
         line, tags = road
-        direction = tags.get("oneway")
-        if direction in (1, "1", "yes", "true"):
-            forward = True
-        elif direction in (-1, "-1", "reverse"):
-            forward = False
-        else:
-            return None
+        directions = route_directions(tags)
+        forward, backward = 1 in directions, -1 in directions
         for terminal, point in enumerate(np.round(np.asarray(line.coords)[[0, -1]], 6)):
-            incidence[tuple(point)].append(
-                (id(line), terminal, forward != bool(terminal))
-            )
-    if not any(len(arms) == 3 for arms in incidence.values()):
+            inbound, outbound = (backward, forward) if terminal else (forward, backward)
+            incidence[tuple(point)].append((id(line), terminal, inbound, outbound))
+    if not busway and not any(len(arms) == 3 for arms in incidence.values()):
         return None
 
     links = {}
     for point, arms in incidence.items():
         if len(arms) > 1:
-            if len(arms) > 3 or len({arm[2] for arm in arms}) != 2:
+            if len(arms) > 3:
+                return None
+            inbound = sum(arm[2] for arm in arms)
+            outbound = sum(arm[3] for arm in arms)
+            if any(
+                (enter and outbound == leave) or (leave and inbound == enter)
+                for _, _, enter, leave in arms
+            ):
                 return None
             continue
-        way, index, enters = arms[0]
+        way, index, enters, leaves = arms[0]
         approach = approaches.get((layer, point))
-        if approach is None or not (approach.entry if enters else approach.exit):
+        if (
+            approach is None
+            or (enters and not approach.entry)
+            or (leaves and not approach.exit)
+        ):
             return None
         links[way, index] = approach
 
@@ -139,7 +146,7 @@ def _layout(carriageways, layer, approaches):
         axes.append(axis)
         limits.append(GRADE_LIMITS[tags["class"]])
         areas.append(route_area(axis, width))
-    if len(anchors) < 3:
+    if len(anchors) < (2 if busway else 3):
         return None
     footprint = shapely.union_all(areas, grid_size=1e-6)
     switches = [
@@ -510,6 +517,7 @@ def fit_bridge_surface(
     bounded_corridors=(),
     crossfall_contacts=(),
     tie_adjustment_m=0.0,
+    limit_grade_change=False,
 ):
     problem = _bridge_surface_problem(
         surface,
@@ -525,11 +533,11 @@ def fit_bridge_surface(
         bounded_corridors=bounded_corridors,
         crossfall_contacts=crossfall_contacts,
     )
-    return (
-        _solve_bridge_surface(problem, tie_adjustment_m)
-        if problem is not None
-        else None
-    )
+    if problem is None:
+        return None
+    if limit_grade_change:
+        problem = _longitudinal_profile(problem, axes)
+    return _solve_bridge_surface(problem, tie_adjustment_m)
 
 
 def _solve_bridge_surface(problem, tie_adjustment_m):
@@ -650,12 +658,27 @@ def _context_network_inputs(source, roads, extent, approaches):
     for layer, rows, owned in contextual_bridge_roads(
         graph, source.metric, roads, extent
     ):
-        layout = _layout(rows, layer, approaches)
+        portals = (
+            getattr(source, "busway_bridge_approaches", {})
+            if rows[0][1]["class"] == "busway"
+            else approaches
+        )
+        layout = _layout(rows, layer, portals)
         if layout is not None:
             yield layer, owned, None, layout, layout[0], (), (), rows
 
 
-def _fit_network(layout, lower, water, ground, source, protected, *, contextual):
+def _fit_network(
+    layout,
+    lower,
+    water,
+    ground,
+    source,
+    protected,
+    *,
+    contextual,
+    limit_grade_change=False,
+):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
     for adjustment in fits:
@@ -669,6 +692,7 @@ def _fit_network(layout, lower, water, ground, source, protected, *, contextual)
             ground,
             source,
             tie_adjustment_m=adjustment,
+            limit_grade_change=limit_grade_change,
         )
         if fitted is None:
             continue
@@ -792,7 +816,7 @@ def plan_road_bridge_networks(
     ):
         return ()
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
-    if not approaches:
+    if not approaches and not getattr(source, "busway_bridge_approaches", {}):
         return ()
     buildings = shapely.STRtree(
         [
@@ -829,8 +853,12 @@ def plan_road_bridge_networks(
             continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
+        busway = bool(paths and paths[0][1]["class"] == "busway")
+        contacts = (
+            getattr(source, "busway_bridge_approaches", {}) if busway else approaches
+        )
         landings = tuple(
-            ground_merge_landings(layer, anchors, mouths, extensions, approaches)
+            ground_merge_landings(layer, anchors, mouths, extensions, contacts)
         )
         lower = tuple(
             _lower_routes(elevated, mouths, extensions, context, landings=landings)
@@ -862,7 +890,14 @@ def plan_road_bridge_networks(
         result = None
         if footprint.intersection(existing_aprons).area <= 1e-6:
             result = _fit_network(
-                layout, lower, water, ground, source, protected, contextual=from_context
+                layout,
+                lower,
+                water,
+                ground,
+                source,
+                protected,
+                contextual=from_context,
+                limit_grade_change=busway,
             )
         if from_context:
             data = _BridgeApproaches(layout, lower, tuple(water))

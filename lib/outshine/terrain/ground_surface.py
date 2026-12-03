@@ -7,9 +7,10 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from outshine.architecture.transport.route_class import route_class
+from outshine.architecture.transport.route_class import route_class, route_directions
 from outshine.materials.channel_bank import CHANNEL_BANK
 
+BUS_LANE_WIDTH_M = 3.4
 ROAD_WIDTH = {
     "motorway": 7.5,
     "trunk": 7.0,
@@ -18,7 +19,7 @@ ROAD_WIDTH = {
     "tertiary": 6.0,
     "minor": 5.5,
     "service": 3.4,
-    "busway": 3.4,
+    "busway": BUS_LANE_WIDTH_M,
     "raceway": 5.5,
     "track": 2.5,
     "path": 1.8,
@@ -50,8 +51,6 @@ UNPAVED_SURFACES = {
 _TRACK_SURFACE_PRIORS = {"grade1": None, "grade2": "compacted"}
 
 
-
-
 def route_area(geom, width):
     if geom.is_empty:
         return geom
@@ -80,6 +79,12 @@ def path_width(props):
     return _mapped_width(props) or ROAD_WIDTH["path"]
 
 
+def default_road_width(props):
+    kind = route_class(props)
+    width = ROAD_WIDTH.get(kind)
+    return width * len(route_directions(props)) if kind == "busway" else width
+
+
 def mapped_carriageway_width(props):
     kind = route_class(props)
     if kind == "path" or kind not in ROAD_WIDTH:
@@ -87,6 +92,8 @@ def mapped_carriageway_width(props):
     if (width := _mapped_width(props)) is not None:
         return width
     count = mapped_lane_count(props)
+    if count and kind == "busway":
+        return BUS_LANE_WIDTH_M * count
     if not count or kind not in {"primary", "secondary", "tertiary", "minor"}:
         return None
     if (
@@ -127,7 +134,7 @@ def at_grade_width(props):
         return (
             mapped_carriageway_width(props)
             or marked_ground_carriageway_width(props)
-            or ROAD_WIDTH.get(kind)
+            or default_road_width(props)
         )
     return None
 

@@ -79,6 +79,13 @@ The paved Denver ford preserves its at-grade walking and cycling connections.
 Its pinned crossing has no overlap with a mapped water surface.
 The wet Kyoto case uses a crossing split across two tiles and checks both bank
 joins, the submerged paved width and the independent river surface.
+The Brisbane Roma Street development tile `14/15155/9492` includes the
+33.18 m bus bridge under feature ID `236312062`. Its `access=no` applies to
+public route queries. The physical fit follows both mapped paved approaches.
+Overlays against the fitted ground give 4.95 m and 4.33 m minimum modelled
+clearance above the road and footway. The corresponding recipe bounds are
+4.80 m and 2.70 m. Lane widths follow the busway default when width and
+lane count are absent.
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 The Rabat Bouregreg context extends the existing approach crop to both river

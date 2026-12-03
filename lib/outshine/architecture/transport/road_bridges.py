@@ -426,13 +426,15 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
     if not candidates:
         return ()
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
-    if not contacts:
+    busway_contacts = getattr(source, "busway_bridge_approaches", {})
+    if not contacts and not busway_contacts:
         return ()
     ground = None
     bridges = []
     for line, tags in candidates:
         keys = tuple(map(tuple, np.round(np.asarray(line.coords)[[0, -1]], 6)))
-        approaches = tuple(contacts.get((tags["layer"], key)) for key in keys)
+        portals = busway_contacts if tags["class"] == "busway" else contacts
+        approaches = tuple(portals.get((tags["layer"], key)) for key in keys)
         if all(approach is not None for approach in approaches):
             if ground is None:
                 ground = BridgeGround(source, vertices, quads)
@@ -491,8 +493,14 @@ def unresolved_road_crossings(transport, carried, extent):
 def draw_road_bridge(meshes, bridge, height, extent):
     body = close_surface(bridge.top, SLAB_DEPTH)
     count = len(bridge.top.triangles)
-    meshes.add(default_surface(ROAD_BRIDGE_TYPE, "wearing_course"), body.vertices, body.triangles[:count])
-    meshes.add(default_surface(ROAD_BRIDGE_TYPE, "deck"), body.vertices, body.triangles[count:])
+    meshes.add(
+        default_surface(ROAD_BRIDGE_TYPE, "wearing_course"),
+        body.vertices,
+        body.triangles[:count],
+    )
+    meshes.add(
+        default_surface(ROAD_BRIDGE_TYPE, "deck"), body.vertices, body.triangles[count:]
+    )
     grid = bridge.top.vertices.reshape(len(bridge.station), -1, 3)[bridge.deck_range]
     for side in (0, 1):
         rows = grid if side == 0 else grid[:, ::-1]
@@ -509,7 +517,9 @@ def draw_road_bridge(meshes, bridge, height, extent):
         vertices[:, 2] += 0.95
         faces = profile_triangles(len(stations), width=2)
         rail = close_surface(Mesh(vertices, faces if side else faces[:, ::-1]), 0.95)
-        meshes.add(default_surface(ROAD_BRIDGE_TYPE, "parapet"), rail.vertices, rail.triangles)
+        meshes.add(
+            default_surface(ROAD_BRIDGE_TYPE, "parapet"), rail.vertices, rail.triangles
+        )
     for _, xy, post in _pier_candidates(
         bridge.station, bridge.sections, bridge.footprint, bridge.pier_exclusions
     ):

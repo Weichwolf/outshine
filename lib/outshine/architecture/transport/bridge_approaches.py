@@ -19,6 +19,7 @@ from outshine.terrain.ground_surface import (
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import ROADS
+from .route_portals import _public_modes_in, route_portals
 from .route_tiles import geography
 
 DESIGN_TIE_IN_M = 65.0
@@ -106,9 +107,11 @@ def extend_carriageway(line, width, approaches):
     return shapely.LineString(coords), anchors, mouths, extensions
 
 
-def _mode_spokes(paths, on_domain, mode="motor", *, road_tags=None):
+def _mode_spokes(
+    paths, on_domain, mode="motor", *, road_tags=None, modes_in=_public_modes_in
+):
     outward = defaultdict(dict)
-    kinds = ROADS if mode == "motor" else {"path"}
+    kinds = ROADS if mode == "motor" else {"busway"} if mode == "bus" else {"path"}
     for path in paths:
         tags = path.attributes
         if tags.kind not in kinds or not on_domain(tags.domain):
@@ -119,23 +122,40 @@ def _mode_spokes(paths, on_domain, mode="motor", *, road_tags=None):
                 road_tags[a, b] = road_tags[b, a] = properties
             for terminal, peer, direction in ((a, b, 1), (b, a, -1)):
                 modes = outward[terminal].setdefault(peer, set())
-                if mode in tags.modes_in(direction):
+                if mode in modes_in(tags, direction):
                     modes.add(1)
-                if mode in tags.modes_in(-direction):
+                if mode in modes_in(tags, -direction):
                     modes.add(-1)
     return outward
 
 
 def mapped_approaches(graph, project, *, mode="motor"):
-    road_tags = {} if mode == "motor" else None
+    return _mapped_approaches(
+        graph.paths, graph.portals, project, mode, _public_modes_in
+    )
+
+
+def _busway_directions(attributes, direction):
+    return ("bus",) if direction in attributes.directions else ()
+
+
+def mapped_busway_approaches(graph, project):
+    paths = tuple(path for path in graph.paths if path.attributes.kind == "busway")
+    portals = route_portals(paths, modes_in=_busway_directions)
+    return _mapped_approaches(paths, portals, project, "bus", _busway_directions)
+
+
+def _mapped_approaches(paths, portals, project, mode, modes_in):
+    road_tags = {} if mode in {"motor", "bus"} else None
     outward = _mode_spokes(
-        graph.paths,
+        paths,
         lambda domain: domain == ("land", 0, "", "", False),
         mode,
         road_tags=road_tags,
+        modes_in=modes_in,
     )
     result = {}
-    for portal in graph.portals:
+    for portal in portals:
         _, layer, role, _, _ = portal.structure.domain
         enter = mode in portal.enter_modes
         exit = mode in portal.exit_modes

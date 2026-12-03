@@ -6,7 +6,7 @@ from functools import cache
 
 from .rail_crossovers import RailGeometry, recover_rail_crossovers
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
-from .route_class import route_class
+from .route_class import route_class, route_directions
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
@@ -195,15 +195,7 @@ def _attributes(tags):
     raw_layer = str(properties.get("layer", 0))
     level = int(raw_layer) if raw_layer.removeprefix("-").isdecimal() else None
     domain = mode, level, brunnel, floor, indoor
-    direction = properties.get("oneway")
-    if direction is None and kind == "motorway":
-        direction = 1
-    if direction in (1, "1", "yes", "true"):
-        directions = (1,)
-    elif direction in (-1, "-1", "reverse"):
-        directions = (-1,)
-    else:
-        directions = (1, -1)
+    directions = route_directions(properties)
 
     modes = _mode_defaults(kind, subclass)
     if properties.get("access") in NON_PUBLIC:
