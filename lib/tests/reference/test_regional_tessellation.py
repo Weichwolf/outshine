@@ -112,6 +112,23 @@ class RegionalTessellationTest(unittest.TestCase):
         self.assertGreater(samples[1][-1, 2], 0)
         self.assertLess(samples[1][-1, 2], 0.0001)
 
+    def test_channel_across_shorter_edges_is_resolved_with_compact_triangles(self):
+        def channel(xy):
+            east, north = xy.T
+            return -1.25 * np.exp(-((north - 290) / 1.5) ** 2) * np.sin(np.pi * east / 10) ** 2
+
+        vertices, quads = lattice(np.arange(-20, 21, 10), np.arange(270, 311, 10), channel)
+        faces = terrain_triangles(quads)
+        view = TerrainProjection.from_view(np.array([0, 0, 20]), direction(0, -4), 480)
+        refined, cells, _ = refine_regional_triangles(
+            vertices, faces, np.zeros(len(faces), dtype=int), np.ones(len(faces), dtype=bool),
+            channel, view,
+        )
+        points = np.column_stack((np.arange(-15, 16, 10), np.full(4, 290.0)))
+        heights = indexed_surface_elevations((refined, cells))(points)
+        np.testing.assert_allclose(heights, channel(points), atol=1e-8)
+        self.assertGreaterEqual(minimum_angle(refined[cells]).min(), np.deg2rad(30))
+
     def test_tile_refinement_retains_water_banks_and_road_contacts(self):
         source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.full(2, 111132.0))
         dem = SimpleNamespace(sample=lambda lat, lon: 18 + 1.8 * np.sin(lon * 9000))
