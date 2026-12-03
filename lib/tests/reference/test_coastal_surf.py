@@ -5,12 +5,11 @@ from unittest import TestCase
 
 import numpy as np
 import shapely
-from shapely.affinity import translate
-
 from outshine.geometry.geodesy import metres_at
 from outshine.water.coastal_surf import CoastalWaveState, coastal_surf, ray_exposure
 from outshine.water.shore_grade import shore_grade
 from outshine.water.water_surface import StillWaterBed, WaterBody
+from shapely.affinity import translate
 
 
 class CoastalSurfTests(TestCase):
