@@ -8,19 +8,17 @@ import numpy as np
 import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
+from shapely.ops import substring
 
-from outshine.terrain.ground_surface import (
-    CARRIAGEWAY_MATERIALS,
-    at_grade_width,
-    route_area,
-    terrain_triangles,
-)
 from outshine.architecture.transport.bridges import edge_guards, slab
 from outshine.architecture.transport.rail_arch import (
     RailArch,
     draw_rail_arch,
 )
-from outshine.architecture.transport.rail_deck_supports import FRAME_SPAN_M, support_footprints
+from outshine.architecture.transport.rail_deck_supports import (
+    FRAME_SPAN_M,
+    support_footprints,
+)
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
@@ -31,6 +29,12 @@ from outshine.architecture.transport.rail_hardware import (
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    at_grade_width,
+    route_area,
+    terrain_triangles,
+)
 
 TRACK_HALF_WIDTH = 2.2
 MAX_TRACK_SPACING = 10.0
@@ -664,11 +668,27 @@ def draw_track_hardware(meshes, line, elevation, approaches, station, recipe):
         meshes.add(material, vertices, product.triangles)
 
 
+def track_without_fork_stems(track, stems):
+    first, last = 0.0, track.length
+    for stem in stems:
+        station = track.project(shapely.Point(stem.coords[0]))
+        if stem.coords[-1] == track.coords[0]:
+            first = station
+        else:
+            last = station
+    return substring(track, first, last) if first < last else None
+
+
 def draw_elevated_rail(
-    meshes, deck, height, approaches, station_tracks, shared_hardware=()
+    meshes, deck, height, approaches, station_tracks, shared_hardware=(), *, forks=()
 ):
     slab(meshes, "bridge deck", deck.superstructure, deck.height, SLAB_DEPTH)
-    edge_guards(meshes, shapely.orient_polygons(deck.footprint), deck)
+    edge_guards(
+        meshes,
+        shapely.orient_polygons(deck.footprint),
+        deck,
+        tuple(edge for fork in forks for edge in fork.formation.open_ends),
+    )
     if deck.arch is not None:
         draw_rail_arch(
             meshes, deck.arch, deck.elevation, BALLAST_DEPTH + STATION_CLEARANCE
@@ -685,10 +705,18 @@ def draw_elevated_rail(
                 lambda xy, z=top: np.full(len(xy), z),
                 depth,
             )
+    aliases = {line for fork in forks for line in fork.aliases}
     for line in deck.tracks:
+        if line in aliases:
+            continue
+        owned = tuple(fork for fork in forks if fork.track == line)
         bed = line.buffer(
             BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
         ).intersection(deck.footprint)
+        if owned:
+            bed = shapely.union_all(
+                [bed, *(fork.deck_bed for fork in owned)], grid_size=1e-6
+            )
         top = deck.elevation + BALLAST_DEPTH
         for polygon in shapely.get_parts(bed):
             if polygon.geom_type == "Polygon" and not polygon.is_empty:
@@ -699,12 +727,27 @@ def draw_elevated_rail(
                     lambda xy, z=top: np.full(len(xy), z),
                     BALLAST_DEPTH,
                 )
-        if (id(deck), line) not in shared_hardware:
+        if owned or (id(deck), line) not in shared_hardware:
+            stems = tuple(fork.stem for fork in owned)
+            remainder = track_without_fork_stems(line, stems) if stems else line
+            if remainder is None:
+                continue
+            ends = {stem.coords[-1] for stem in stems}
             draw_track_hardware(
                 meshes,
-                line,
+                remainder,
                 top,
-                (approaches.get((line, 0)), approaches.get((line, -1))),
-                (station_tracks.get((line, 0)), station_tracks.get((line, -1))),
+                tuple(
+                    approaches.get((line, end))
+                    if line.coords[end] not in ends
+                    else None
+                    for end in (0, -1)
+                ),
+                tuple(
+                    station_tracks.get((line, end))
+                    if line.coords[end] not in ends
+                    else None
+                    for end in (0, -1)
+                ),
                 deck.track_recipe(line),
             )

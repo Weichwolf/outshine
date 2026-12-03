@@ -8,17 +8,26 @@ import shapely
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.elevated_rail import (
+    BALLAST_DEPTH,
+    ElevatedRailDeck,
     draw_elevated_rail,
     plan_elevated_rail,
+)
+from outshine.architecture.transport.elevated_rail_forks import (
+    connect_elevated_rail_forks,
 )
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.route_portals import RouteRailBridgeFork
+from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -27,6 +36,111 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_ground_fork_replaces_only_the_end_of_the_carried_rail(self):
+        ground = ("rail", 0, "", "", False)
+        mouth, stock, spur = (RouteNode((n << 35, 0), ground) for n in range(3))
+        locations = {
+            geography(mouth.point): (0, 0),
+            geography(stock.point): (145, 0),
+            geography(spur.point): (145, 12),
+        }
+        courses = tuple(
+            (
+                (mouth, node),
+                shapely.LineString([(0, 0), locations[geography(node.point)]]),
+            )
+            for node in (stock, spur)
+        )
+        line = shapely.LineString([(-44, 0), (0, 0)])
+        footprint = shapely.box(-44, -4, 0, 4)
+        deck = ElevatedRailDeck(
+            footprint,
+            (line,),
+            (line,),
+            (),
+            np.array([1.0, 0.0]),
+            3.0,
+            "rail",
+            ((1, footprint),),
+        )
+        graph = SimpleNamespace(
+            portals=(),
+            rail_paths=(),
+            rail_bridge_forks=(
+                RouteRailBridgeFork(
+                    mouth,
+                    replace(mouth, domain=("rail", 1, "bridge", "", False)),
+                    (stock.point, spur.point),
+                ),
+            ),
+        )
+        source = SimpleNamespace(
+            metric=lambda lon, lat: np.asarray(
+                [locations[x, y] for x, y in np.broadcast(lon, lat)]
+            ),
+            rail_design_for=lambda _: SimpleNamespace(track=deck.track_recipe(line)),
+        )
+        height = lambda xy: np.zeros(len(xy))
+        extent = shapely.box(-60, -8, 130, 24)
+        empty = shapely.Polygon()
+        (fork,) = connect_elevated_rail_forks(
+            source, (deck,), {}, courses, graph, extent, empty, height, (), ()
+        )
+        west = np.array([[-44.0, 0], [-57.0, 0]])
+        approach = SimpleNamespace(
+            centreline=west,
+            footprint=route_area(shapely.LineString(west), 3.3),
+            heights=lambda xy: np.full(len(xy), deck.elevation + BALLAST_DEPTH),
+        )
+        meshes = MeshBuffers()
+        draw_elevated_rail(
+            meshes,
+            deck,
+            height,
+            {(line, 0): approach},
+            {},
+            fork.formation.deck_hardware,
+            forks=(fork,),
+        )
+        for material, vertices, faces in fork.products:
+            meshes.add(material, vertices, faces)
+        rail = indexed_surface_elevations(meshes["rail head"])
+        x = np.linspace(-56, 115, 1711)
+        for y in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+            self.assertTrue(np.isfinite(rail(np.c_[x, np.full_like(x, y)])).all())
+        self.assertLess(fork.land_bed.intersection(deck.footprint).area, 1e-6)
+
+        coincident = shapely.LineString([(-44, 0), (-1, 0.15)])
+        duplicate = replace(deck, tracks=(line, coincident))
+        (merged,) = connect_elevated_rail_forks(
+            source, (duplicate,), {}, courses, graph, extent, empty, height, (), ()
+        )
+        self.assertEqual(merged.aliases, (coincident,))
+        deduplicated = MeshBuffers()
+        draw_elevated_rail(
+            deduplicated,
+            duplicate,
+            height,
+            {(line, 0): approach},
+            {},
+            merged.formation.deck_hardware,
+            forks=(merged,),
+        )
+        for material, vertices, faces in merged.products:
+            deduplicated.add(material, vertices, faces)
+        for expected, actual in zip(
+            meshes["rail head"], deduplicated["rail head"], strict=True
+        ):
+            np.testing.assert_array_equal(expected, actual)
+
+        separate = shapely.LineString([(-44, 1), (-1, 1)])
+        blocked = replace(deck, tracks=(line, separate))
+        self.assertFalse(
+            connect_elevated_rail_forks(
+                source, (blocked,), {}, courses, graph, extent, empty, height, (), ()
+            )
+        )
+
     def test_portal_frames_can_be_offset_without_increasing_their_span(self):
         line = shapely.LineString([(-50, 0), (50, 0)])
         floor = line.buffer(2.2, cap_style="flat")

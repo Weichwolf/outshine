@@ -59,6 +59,9 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_WIDTH,
     plan_elevated_rail,
 )
+from outshine.architecture.transport.elevated_rail_forks import (
+    connect_elevated_rail_forks,
+)
 from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.architecture.transport.funicular import (
     draw_funicular,
@@ -812,7 +815,9 @@ def fit_ground_contacts(
         crossing_cuts,
     )
     turnouts = []
-    has_forks = bool(landing_decks and getattr(graph, "rail_bridge_forks", ()))
+    has_forks = bool(
+        (landing_decks or rail_decks) and getattr(graph, "rail_bridge_forks", ())
+    )
     if architecture.viaduct_rail_landings or has_forks:
         rail_blockers = surface_rail_blockers(
             (*ground_rail_blockers, platforms), rail_overpasses
@@ -829,7 +834,7 @@ def fit_ground_contacts(
             covered_tunnels,
             rail_overpasses,
         )
-    if has_forks:
+    if has_forks and landing_decks:
         architecture.viaduct_rail_landings = connect_viaduct_forks(
             source,
             landing_decks,
@@ -839,6 +844,25 @@ def fit_ground_contacts(
             graph,
             extent,
             rail_blockers,
+            height,
+            covered_tunnels,
+            rail_overpasses,
+        )
+    if has_forks and rail_decks:
+        architecture.elevated_rail_forks = connect_elevated_rail_forks(
+            source,
+            rail_decks,
+            rail_approaches,
+            rail_courses,
+            graph,
+            extent,
+            shapely.union_all(
+                [
+                    rail_blockers,
+                    *(entry.land_bed for entry in architecture.viaduct_rail_landings),
+                    *(formation.footprint for formation, _ in turnouts),
+                ]
+            ),
             height,
             covered_tunnels,
             rail_overpasses,
@@ -857,7 +881,10 @@ def fit_ground_contacts(
                 for entry in architecture.viaduct_rail_landings
             ),
         ],
-        reserved_beds=tuple(formation.footprint for formation, _ in turnouts),
+        reserved_beds=(
+            *(formation.footprint for formation, _ in turnouts),
+            *(fork.land_bed for fork in architecture.elevated_rail_forks),
+        ),
         platforms=platforms,
         tunnels=covered_tunnels,
         decks=rail_decks,
@@ -869,16 +896,26 @@ def fit_ground_contacts(
         overpasses=rail_overpasses,
         project=source.metric if graph is not None else None,
         bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
-        reserved_deck_tracks=rail_approaches.keys(),
+        reserved_deck_tracks=(
+            *rail_approaches,
+            *(
+                (track, 0)
+                for fork in architecture.elevated_rail_forks
+                for _, track in fork.formation.deck_hardware
+            ),
+        ),
         design_for=rail_design_for,
     )
-    if architecture.viaduct_rail_landings:
+    if architecture.viaduct_rail_landings or architecture.elevated_rail_forks:
         surface_rails = [
             *surface_rails,
             *turnouts,
             *(
                 (entry.formation, entry.products)
-                for entry in architecture.viaduct_rail_landings
+                for entry in (
+                    *architecture.viaduct_rail_landings,
+                    *architecture.elevated_rail_forks,
+                )
             ),
         ]
     tunnel_context = (
