@@ -23,10 +23,12 @@ from outshine.architecture.transport.elevated_rail_forks import (
 )
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_ballast import RailBallastAnchor
+from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_fork_handoffs import (
     RailForkHandoff,
     fit_rail_fork_handoff,
@@ -45,6 +47,7 @@ from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.route_portals import RouteRailBridgeFork
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import _shared_turnout_seed
+from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
@@ -61,6 +64,59 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_join_at_bank_requires_a_shared_course_and_a_clear_grade(self):
+        extent = shapely.box(-30, -8, 30, 8)
+        route = shapely.LineString([(-20, 0), (20, 0)])
+        empty = shapely.Polygon()
+
+        def height(xy):
+            return 0.01 * xy[:, 0]
+
+        def fit(x0, x1):
+            axis = shapely.LineString([(x0, 0), (x1, 0)])
+            return plan_surface_rail((), extent, height, blocked=(), routes=(axis,))
+
+        ground, bank = fit(-20, 0), fit(1.3, 20)
+
+        def join(courses, blocked=empty):
+            return join_bank_rail(
+                ground,
+                bank,
+                courses,
+                blocked,
+                extent,
+                height,
+                (),
+                (),
+                default_rail_design,
+            )
+
+        accepted = join((route,))
+        self.assertEqual(len(accepted), 3)
+        self.assertIs(accepted[0][1], ground[0][1])
+        self.assertLess(
+            sum(
+                first[0].footprint.intersection(second[0].footprint).area
+                for i, first in enumerate(accepted)
+                for second in accepted[i + 1 :]
+            ),
+            1e-6,
+        )
+        sample = _rail_head_sampler(accepted)
+        stations = np.arange(-0.049, 1.45, 0.05)
+        for rail in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+            z = sample(np.c_[stations, np.full_like(stations, rail)])
+            self.assertTrue(np.isfinite(z).all())
+            np.testing.assert_allclose(
+                z,
+                height(np.c_[stations, np.zeros_like(stations)])
+                + BALLAST_DEPTH
+                + RAIL_TOP_ABOVE_BED,
+                atol=1e-6,
+            )
+        self.assertEqual(len(join((route,), shapely.box(0.2, -3, 1.1, 3))), 2)
+        self.assertEqual(len(join((shapely.LineString([(-20, 0), (0, 0)]),))), 2)
+
     def test_surface_rail_uses_fitted_bank_and_respects_its_pavement(self):
         def raised_bank(*args, **kwargs):
             site = fit_water_crossing_site(*args, **kwargs)

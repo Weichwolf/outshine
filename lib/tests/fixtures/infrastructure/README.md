@@ -543,7 +543,11 @@ pavement and bridge accesses retain their footprints. Eleven additional
 formations cover 463.78 m of mapped courses on the bank. Both heads are
 present at all 4,650 bank stations sampled at approximately 0.10 m, with a
 peak mean head grade of 3.00%. All 3,489 probes on the previous formations
-retain both heads. The elevated compound remains open under #2219.
+retain both heads. Four 1.30 m gaps between bank and adjacent formations
+close on their common mapped courses. Both heads are present at all 1,318
+probes on the fitted transition windows and at each probe 2 mm before and
+after the stock contacts. The peak mean head grade is 3.00% across these
+windows. The elevated compound remains open under #2219.
 The bridge ballast sits at 6.96 m above the scene datum, while the
 blocking bank patch peaks at 2.50 m. The turnout requires a separate
 support and more than one mapped deck contact.
