@@ -4,16 +4,16 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
-from shapely.ops import substring
 
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
+from .rail_diamond_geometry import ballast_area
 from .rail_formation_contacts import retain_rail_tail
 from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_WIDTH
-from .rail_switch_hardware import plan_switch_hardware, rail_frogs
+from .rail_switch_hardware import plan_switch_hardware
 from .shared_rail import fit_rail_bed
-from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
+from .tram_rails import track_strips
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,47 +21,6 @@ class DiamondContact:
     owner: int
     continuation: shapely.LineString
     tail: shapely.LineString
-
-
-def axis_range(axis, area):
-    return shapely.line_locate_point(
-        axis, shapely.points(shapely.get_coordinates(area))
-    )
-
-
-def ballast_area(axes):
-    return shapely.union_all(
-        shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"),
-        grid_size=1e-6,
-    )
-
-
-def crossing_span(stock, crossing, recipe):
-    axes = (stock, crossing)
-    heads = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
-    if rail_frogs(axes, heads) is None:
-        return None
-    flange = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
-    # Include both running rails and the full flangeway through each frog.
-    tread = [
-        shapely.union_all(track_strips((axis,), heads, RAIL_HEAD_WIDTH_M))
-        for axis in axes
-    ]
-    channels = [
-        shapely.union_all(track_strips((axis,), flange, FLANGEWAY_WIDTH_M))
-        for axis in axes
-    ]
-    grooves = (
-        tread[0].intersection(channels[1]).union(tread[1].intersection(channels[0]))
-    )
-    stations = axis_range(crossing, grooves)
-    if not len(stations):
-        return None
-    margin = recipe.sleeper_width_m / 2
-    start, stop = stations.min() - margin, stations.max() + margin
-    return (
-        substring(crossing, start, stop) if 0 < start < stop < crossing.length else None
-    )
 
 
 def _anchor(axis, surface):

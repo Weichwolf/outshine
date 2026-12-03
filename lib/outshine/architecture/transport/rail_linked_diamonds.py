@@ -10,11 +10,9 @@ from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_diamond_beds import (
     DiamondContact,
-    axis_range,
-    ballast_area,
-    crossing_span,
     fit_diamond_bed,
 )
+from .rail_diamond_geometry import axis_range, ballast_area, crossing_span
 from .rail_parameters import BALLAST_WIDTH
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
