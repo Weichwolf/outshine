@@ -240,18 +240,17 @@ def refine_surface_reliefs(
     distance_to_boundary = indexed_boundary_distance(footprint.boundary)
     sample = indexed_surface_elevations(support)
 
+    if retain_coarse and adaptive_projection is not None:
+        return refine_fine_faces(
+            details, refined, area, displacement, distance_to_boundary, sample,
+            centre if projection_origin is None else projection_origin,
+            step_m, adaptive_projection, height_error_m, taper, lod_residual_m,
+        )
+
     bounds = np.stack((lo, hi))
     if adaptive_projection is None:
         cuts = relief_cuts(area, centre, bounds, step_m, frame, refinement_reaches_m)
     else:
-        coarse_height = None
-        if lod_residual_m is not None and retain_coarse:
-            coarse_support = relief_support([
-                (refined[name][0], faces, near)
-                for name, (_, faces, near) in details.items() if near.any()
-            ])
-            coarse_height = indexed_surface_elevations(coarse_support)
-
         def measure(xy):
             heights = sample(xy)
             used = np.isfinite(heights) & shapely.intersects_xy(area, *xy.T)
@@ -259,10 +258,6 @@ def refine_surface_reliefs(
             relief[used] = displacement(
                 np.column_stack((xy[used], heights[used])), distance_to_boundary, sample,
             )
-            if coarse_height is not None:
-                baseline = coarse_height(xy[used])
-                correction = relief[used] + np.where(np.isfinite(baseline), heights[used] - baseline, 0)
-                relief[used] = bound_correction(correction, lod_residual_m)
             # Measure the visible residual where it fades into a bounded coarse
             # surface. Its full-strength cells still use the same metric test.
             if taper is not None and (height_error_m is None or lod_residual_m is not None):
@@ -329,17 +324,30 @@ def coarse_vertex_relief(vertices, faces, inside, displacement, distance_to_boun
     return np.where(movable, sampled, 0)
 
 
-def balance_coarse_splits(vertices, faces, active, inside):
+def relief_edges(vertices, faces):
+    endpoints = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
+    keys = endpoints[..., 0].astype(np.int64) * len(vertices) + endpoints[..., 1]
+    unique, indices, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    return np.column_stack(np.divmod(unique, len(vertices))), indices.reshape(keys.shape), counts
+
+
+def available_relief_edges(edges, counts, inside, split_fixed_edges):
+    movable = np.ones(len(counts), dtype=bool)
+    movable[edges[~inside]] = False
+    if not split_fixed_edges:
+        return movable, movable
+    available = np.zeros(len(counts), dtype=bool)
+    available[edges[inside]] = True
+    return available & (counts == 2), movable
+
+
+def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=False):
     """Balance a short-side split with the longest available terrain edge."""
-    edge_vertices = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
-    key = edge_vertices[..., 0].astype(np.int64) * len(vertices) + edge_vertices[..., 1]
-    unique, edges = np.unique(key, return_inverse=True)
-    edges = edges.reshape(key.shape)
-    selected = np.zeros(len(unique), dtype=bool)
+    pairs, edges, counts = relief_edges(vertices, faces)
+    selected = np.zeros(len(pairs), dtype=bool)
     selected[edges[active]] = True
-    available = np.ones(len(unique), dtype=bool)
-    available[edges[~inside]] = False
-    a, b = np.divmod(unique, len(vertices))
+    available, _ = available_relief_edges(edges, counts, inside, split_fixed_edges)
+    a, b = pairs.T
     length2 = ((vertices[b, :2] - vertices[a, :2]) ** 2).sum(axis=1)
     longest = edges[np.arange(len(faces)), length2[edges].argmax(axis=1)]
     eligible = inside & available[longest]
@@ -369,7 +377,7 @@ def coarse_reliefs(
     parents = np.arange(len(faces))
     if error is not None:
         for _ in range(levels):
-            active = coarse_edge_splits(
+            active = relief_edge_splits(
                 fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
                 defer_centres=split_contacts,
             )
@@ -382,7 +390,7 @@ def coarse_reliefs(
             if not active.any():
                 break
             old_size = len(fitted)
-            active = balance_coarse_splits(fitted, faces, active, inside)
+            active = balance_relief_splits(fitted, faces, active, inside)
             fitted, faces, ancestors = split_edges(
                 fitted, faces, active, return_parents=True, prefer_compact=True,
             )
@@ -419,26 +427,27 @@ def coarse_reliefs(
     return details
 
 
-def coarse_edge_splits(
+def relief_edge_splits(
     vertices, faces, dz, inside, displacement, distance_to_boundary, sample, error,
-    *, defer_centres=False,
+    *, defer_centres=False, minimum_edge=COARSE_MIN_EDGE_M, maximum_edge=None,
+    split_fixed_edges=False,
 ):
-    edges = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
-    edge_ids = len(vertices) * edges[..., 0].astype(np.int64) + edges[..., 1]
-    unique, inverse = np.unique(edge_ids, return_inverse=True)
-    inverse = inverse.reshape(edge_ids.shape)
-    eligible = np.ones(len(unique), dtype=bool)
-    eligible[inverse[~inside]] = False
-    pairs = np.column_stack(np.divmod(unique, len(vertices)))
+    pairs, inverse, counts = relief_edges(vertices, faces)
+    eligible, movable = available_relief_edges(inverse, counts, inside, split_fixed_edges)
     points = vertices[pairs]
     delta = points[:, 1, :2] - points[:, 0, :2]
     length_squared = np.sum(delta**2, axis=1)
-    long = eligible & (length_squared >= COARSE_MIN_EDGE_M**2)
+    long = eligible & (length_squared >= minimum_edge**2)
     if not long.any():
         return np.zeros(inverse.shape, dtype=bool)
-    measured = displacement(points[long].mean(axis=1), distance_to_boundary, sample)
+    measured_edges = long & movable
+    middle = points[measured_edges].mean(axis=1)
+    measured = displacement(middle, distance_to_boundary, sample)
+    threshold = error(middle) if callable(error) else error
     selected = np.zeros(len(pairs), dtype=bool)
-    selected[long] = abs(measured - dz[pairs[long]].mean(axis=1)) > error
+    selected[measured_edges] = abs(measured - dz[pairs[measured_edges]].mean(axis=1)) > threshold
+    if maximum_edge is not None:
+        selected |= eligible & (length_squared > maximum_edge**2)
     chosen = selected[inverse]
     eligible_length = np.where(long, length_squared, -1.0)[inverse]
     candidates = (eligible_length >= 0).any(axis=1)
@@ -448,7 +457,8 @@ def coarse_edge_splits(
     centre_error = abs(
         displacement(centres, distance_to_boundary, sample) - dz[faces[candidates]].mean(axis=1)
     )
-    missed_centres = np.flatnonzero(candidates)[centre_error > error]
+    threshold = error(centres) if callable(error) else error
+    missed_centres = np.flatnonzero(candidates)[centre_error > threshold]
     longest = eligible_length[missed_centres].argmax(axis=1)
     chosen[missed_centres, longest] = True
     return chosen
@@ -496,6 +506,92 @@ def displace_mesh(
     if changed:
         return np.concatenate(vertices), np.concatenate(triangles)
     return None
+
+
+def refine_fine_faces(
+    details, refined, area, displacement, distance_to_boundary, sample,
+    origin, step_m, projection, height_error_m, taper, lod_residual_m,
+):
+    """Refine the fitted triangles together, cutting only the fixed boundaries."""
+    batches, labels, interior = [], [], []
+    near_surfaces = [(name, part) for name, part in details.items() if part[2].any()]
+    for label, (name, (original, faces, near)) in enumerate(near_surfaces):
+        planes = np.c_[original, refined[name][0][:, 2]]
+        for inside, points, indices in partition_triangles(
+            planes, faces[near], np.zeros(near.sum(), dtype=int), (False, True), {1: area},
+        ):
+            batches.append(points[indices])
+            labels.append(np.full(len(indices), label, dtype=int))
+            interior.append(np.full(len(indices), inside, dtype=bool))
+    if not batches:
+        return refined
+
+    corners = np.concatenate(batches).reshape(-1, 4)
+    # Both sides of a projected cut can differ by floating-point roundoff.
+    # Keep different height planes separate when they share XY.
+    keys = np.rint(corners / (1e-6, 1e-6, 1e-8, 1e-8)).astype(np.int64)
+    _, stations, nodes = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    fitted, faces = corners[stations], nodes.reshape(-1, 3)
+    labels, inside = np.concatenate(labels), np.concatenate(interior)
+    valid = (np.diff(np.sort(faces, axis=1), axis=1) != 0).all(axis=1)
+    faces, labels, inside = faces[valid], labels[valid], inside[valid]
+    if not inside.any():
+        return refined
+    focal, altitude, tolerance, levels = projection
+
+    def height_tolerance(points):
+        if height_error_m is not None:
+            return max(height_error_m, 0.5 * altitude * tolerance / focal)
+        distance = np.linalg.norm(points[:, :2] - origin, axis=1)
+        return np.maximum(0.7, np.hypot(distance, 0.5 * altitude)) * tolerance / focal
+
+    def correction(points, boundary, parent):
+        result = displacement(points[:, :3], boundary, parent) + points[:, 2] - points[:, 3]
+        if lod_residual_m is not None:
+            result = bound_correction(result, lod_residual_m)
+        if taper is not None:
+            result *= taper(points[:, :2])
+        return result
+
+    edges, _, counts = relief_edges(fitted, faces)
+    movable = np.zeros(len(fitted), dtype=bool)
+    movable[faces[inside]] = True
+    movable[faces[~inside]] = False
+    movable[edges[counts != 2]] = False
+    dz = np.zeros(len(fitted))
+    dz[movable] = correction(fitted[movable], distance_to_boundary, sample)
+    for _ in range(max(1, 2 * levels)):
+        active = relief_edge_splits(
+            fitted, faces, dz, inside, correction, distance_to_boundary, sample, height_tolerance,
+            minimum_edge=step_m / 2**levels, maximum_edge=np.sqrt(2) * step_m,
+            split_fixed_edges=True,
+        )
+        if not active.any():
+            break
+        active = balance_relief_splits(fitted, faces, active, inside, split_fixed_edges=True)
+        count = len(fitted)
+        fitted, faces, parents = split_edges(
+            fitted, faces, active, return_parents=True, prefer_compact=True,
+        )
+        labels, inside = labels[parents], inside[parents]
+        # Subdivide a fitted contact on its existing plane on both sides.
+        fixed = faces[~inside]
+        movable = np.ones(len(fitted) - count, dtype=bool)
+        movable[fixed[fixed >= count] - count] = False
+        added = np.zeros(len(movable))
+        added[movable] = correction(fitted[count:][movable], distance_to_boundary, sample)
+        dz = np.r_[dz, added]
+
+    if not dz.any():
+        return refined
+    points = np.c_[fitted[:, :2], fitted[:, 3] + dz]
+    for label, (name, (_, faces_before, near)) in enumerate(near_surfaces):
+        coarse = refined[name][0]
+        refined[name] = (
+            np.vstack((coarse, points)),
+            np.vstack((faces_before[~near], faces[labels == label] + len(coarse))),
+        )
+    return refined
 
 
 def bound_correction(correction, limit):
