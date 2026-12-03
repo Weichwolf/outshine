@@ -550,5 +550,6 @@ def plan_surface_rail(
             tunnels,
             overpasses,
             design_for,
+            courses=courses,
         )
     return found
