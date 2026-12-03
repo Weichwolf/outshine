@@ -31,6 +31,7 @@ from outshine.architecture.transport.rail_hardware import (
     rail_recipe_from_tags,
 )
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.rail_routes import connected_deck_courses
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M
 from outshine.terrain.ground_surface import (
@@ -126,42 +127,6 @@ def deck_rail_mode(tags):
     ):
         return mode
     return None
-
-
-def connected_deck_courses(parts, minimum_alignment):
-    ends = defaultdict(list)
-    for i, (line, _) in enumerate(parts):
-        for endpoint, neighbor in ((0, 1), (-1, -2)):
-            point = line.coords[endpoint]
-            tangent = np.subtract(line.coords[neighbor], point)
-            ends[point].append((i, tangent / np.linalg.norm(tangent)))
-    links = [
-        (a, b)
-        for contacts in ends.values()
-        if len(contacts) == 2
-        for (a, incoming), (b, outgoing) in [contacts]
-        if parts[a][1] != parts[b][1] and incoming @ outgoing < -minimum_alignment
-    ]
-    start, stop = np.asarray(links, dtype=int).reshape(-1, 2).T
-    graph = coo_matrix(
-        (np.ones(len(links)), (start, stop)), shape=(len(parts), len(parts))
-    )
-    _, labels = connected_components(graph, directed=False)
-    components = defaultdict(list)
-    for label, part in zip(labels, parts, strict=True):
-        components[label].append(part)
-    for members in components.values():
-        if len(members) == 1:
-            yield members[0][0], tuple(members)
-            continue
-        course = shapely.line_merge(
-            shapely.MultiLineString([line for line, _ in members])
-        )
-        if course.geom_type == "LineString" and course.is_simple and not course.is_ring:
-            yield shapely.normalize(course), tuple(members)
-        else:
-            for part in members:
-                yield part[0], (part,)
 
 
 def deck_footprint(tracks):
@@ -397,10 +362,7 @@ def deck_groups(features, extent, water, *, allow_wet):
         if not routes:
             continue
         by_level = defaultdict(dict)
-        alignment = 0.94
-        if mode in {"light_rail", "tram"}:
-            alignment = np.cos(np.deg2rad(RailRecipe().maximum_turn_deg))
-        for course, parts in connected_deck_courses(routes, alignment):
+        for course, parts in connected_deck_courses(routes, mode):
             levels = tuple(sorted({level for _, level in parts}))
             by_level[levels][course] = parts
         for levels, courses in by_level.items():

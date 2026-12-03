@@ -1,12 +1,57 @@
-"""Trace ground rail chains through proven graph nodes and tile joins."""
+"""Trace rail courses through mapped contacts and tile joins."""
 
 from collections import defaultdict
 from itertools import pairwise
 
 import numpy as np
+import shapely
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 from shapely import LineString
 
+from .rail_hardware import RailRecipe
 from .route_tiles import geography, opposing_spokes
+
+
+def connected_deck_courses(parts, mode):
+    minimum_alignment = (
+        np.cos(np.deg2rad(RailRecipe().maximum_turn_deg))
+        if mode in {"light_rail", "tram"}
+        else 0.94
+    )
+    ends = defaultdict(list)
+    for i, (line, _) in enumerate(parts):
+        for endpoint, neighbor in ((0, 1), (-1, -2)):
+            point = line.coords[endpoint]
+            tangent = np.subtract(line.coords[neighbor], point)
+            ends[point].append((i, tangent / np.linalg.norm(tangent)))
+    links = [
+        (a, b)
+        for contacts in ends.values()
+        if len(contacts) == 2
+        for (a, incoming), (b, outgoing) in [contacts]
+        if parts[a][1] != parts[b][1] and incoming @ outgoing < -minimum_alignment
+    ]
+    start, stop = np.asarray(links, dtype=int).reshape(-1, 2).T
+    graph = coo_matrix(
+        (np.ones(len(links)), (start, stop)), shape=(len(parts), len(parts))
+    )
+    _, labels = connected_components(graph, directed=False)
+    components = defaultdict(list)
+    for label, part in zip(labels, parts, strict=True):
+        components[label].append(part)
+    for members in components.values():
+        if len(members) == 1:
+            yield members[0][0], tuple(members)
+            continue
+        course = shapely.line_merge(
+            shapely.MultiLineString([line for line, _ in members])
+        )
+        if course.geom_type == "LineString" and course.is_simple and not course.is_ring:
+            yield shapely.normalize(course), tuple(members)
+        else:
+            for part in members:
+                yield part[0], (part,)
 
 
 def _node_key(node):
