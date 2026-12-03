@@ -711,9 +711,8 @@ def fit_ground_contacts(
             *(hall.rail_space for hall in surface_stations.values()),
         ]
     )
-    rail_obstacles = [
+    rail_bed_obstacles = [
         bodies,
-        junction_area,
         *(
             surface_stations[structure].solid_below(structure)
             if structure in surface_stations
@@ -724,6 +723,7 @@ def fit_ground_contacts(
         *(stair.footprint for stair in stairs),
         *(pier for deck in rail_decks for pier in deck.supports),
     ]
+    rail_obstacles = [junction_area, *rail_bed_obstacles]
     rail_reservations = [reserved_decks, *rail_obstacles]
     rail_courses = getattr(source, "surface_rail_courses", ())
     if architecture.funiculars:
@@ -809,7 +809,7 @@ def fit_ground_contacts(
             ),
         )
     ground_rail_blockers = (
-        *rail_obstacles,
+        *rail_bed_obstacles,
         cuts,
         *(deck.footprint for deck in crossings),
         *(
@@ -826,7 +826,7 @@ def fit_ground_contacts(
     )
     if architecture.viaduct_rail_landings or has_forks:
         rail_blockers = surface_rail_blockers(
-            (*ground_rail_blockers, platforms), rail_overpasses
+            (junction_area, *ground_rail_blockers, platforms), rail_overpasses
         )
     if architecture.viaduct_rail_landings:
         architecture.viaduct_rail_landings, turnouts = connect_viaduct_turnouts(
@@ -876,46 +876,89 @@ def fit_ground_contacts(
     landing_formations = {
         id(entry.formation) for entry in architecture.viaduct_rail_landings
     }
+    surface_routes = (
+        surface_rail_routes
+        if surface_rail_routes is not None
+        else getattr(source, "surface_rail_lines", None)
+    )
+    rail_on_bank = bool(junctions) and (
+        any(junction_area.intersects(route) for route in surface_routes)
+        if surface_routes is not None
+        else any(
+            name == "transportation"
+            and tags.get("class") == "rail"
+            and not (tags.get("layer") or tags.get("brunnel"))
+            and junction_area.intersects(geometry)
+            for name, geometry, tags in rail_features
+        )
+    )
 
     def rail_surfaces(forks):
         retained = tuple(bed for fork in forks for bed in fork.retained_ground)
-        fitted = plan_surface_rail(
-            rail_features,
-            extent,
-            height,
-            blocked=[
-                *ground_rail_blockers,
-                *(
-                    entry.formation.footprint
-                    for entry in architecture.viaduct_rail_landings
-                ),
-            ],
-            reserved_beds=(
-                *(formation.footprint for formation, _ in turnouts),
-                *(fork.land_bed for fork in forks),
-                *(formation.footprint for formation, _ in retained),
+        obstacles = (
+            *ground_rail_blockers,
+            *(
+                entry.formation.footprint
+                for entry in architecture.viaduct_rail_landings
             ),
-            platforms=platforms,
-            tunnels=covered_tunnels,
-            decks=rail_decks,
-            routes=surface_rail_routes
-            if surface_rail_routes is not None
-            else getattr(source, "surface_rail_lines", None),
-            courses=rail_courses,
-            graph=graph,
-            overpasses=rail_overpasses,
-            project=source.metric if graph is not None else None,
-            bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
-            reserved_deck_tracks=(
-                *rail_approaches,
-                *(
-                    (track, 0)
-                    for fork in forks
-                    for _, track in fork.formation.deck_hardware
-                ),
-            ),
-            design_for=rail_design_for,
         )
+        reserved = (
+            *(formation.footprint for formation, _ in turnouts),
+            *(fork.land_bed for fork in forks),
+            *(formation.footprint for formation, _ in retained),
+        )
+
+        def fit(surface_height, blocked, reserved_beds):
+            return plan_surface_rail(
+                rail_features,
+                extent,
+                surface_height,
+                blocked=blocked,
+                reserved_beds=reserved_beds,
+                platforms=platforms,
+                tunnels=covered_tunnels,
+                decks=rail_decks,
+                routes=surface_routes,
+                courses=rail_courses,
+                graph=graph,
+                overpasses=rail_overpasses,
+                project=source.metric if graph is not None else None,
+                bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
+                reserved_deck_tracks=(
+                    *rail_approaches,
+                    *(
+                        (track, 0)
+                        for fork in forks
+                        for _, track in fork.formation.deck_hardware
+                    ),
+                ),
+                design_for=rail_design_for,
+            )
+
+        fitted = fit(height, (junction_area, *obstacles), reserved)
+        if rail_on_bank:
+            bank_obstacles = (
+                *obstacles,
+                *(head.lower_pavement for head in architecture.water_bridgeheads),
+                *(
+                    walk.ground_apron
+                    for head in architecture.water_bridgeheads
+                    for walk in head.walks
+                ),
+            )
+            bank = fit(
+                bridge_ground().heights,
+                bank_obstacles,
+                (*reserved, *(formation.footprint for formation, _ in fitted)),
+            )
+            fitted = [
+                *fitted,
+                *(
+                    bed
+                    for bed in bank
+                    if bed[0].footprint.intersection(junction_area).area > 1e-6
+                ),
+            ]
         return [*fitted, *retained]
 
     forks = architecture.elevated_rail_forks
