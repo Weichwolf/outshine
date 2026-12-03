@@ -7,12 +7,33 @@ import shapely
 from outshine.terrain.clay_badland import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.terrain.regional_incision import RegionalIncision, regional_channels
+from outshine.terrain.regional_incision import (
+    RegionalIncision,
+    regional_channels,
+    regional_hillslope_relief,
+)
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import tile_surface
 
 
 class RegionalIncisionTest(unittest.TestCase):
+    def test_default_hillslope_bands_filter_unresolved_detail_and_follow_world_coordinates(self):
+        metres = np.array((77800.0, 111132.0))
+        source = SimpleNamespace(lon=100.0, lat=39.0, metres=metres)
+        shifted = SimpleNamespace(lon=source.lon, lat=source.lat + 800 / metres[1], metres=metres)
+        x, y = np.meshgrid(np.linspace(0, 400, 26), np.linspace(0, 400, 26))
+        xy = np.column_stack((x.ravel(), y.ravel()))
+        gradient = np.broadcast_to([0.48, 0.0], xy.shape)
+        detail = regional_hillslope_relief(source, xy, gradient, 7)
+        match = regional_hillslope_relief(shifted, xy - (0, 800), gradient, 7)
+        planar = regional_hillslope_relief(source, xy, np.zeros_like(gradient), 7)
+        unresolved = regional_hillslope_relief(source, xy, gradient, 1000)
+        self.assertGreater(np.ptp(detail), 0.5)
+        self.assertLess(np.abs(detail).max(), 3.07)
+        np.testing.assert_allclose(match, detail, atol=1e-10)
+        np.testing.assert_array_equal(planar, 0)
+        np.testing.assert_array_equal(unresolved, 0)
+
     def test_scales_depth_with_contributing_area_and_preserves_interfluves(self):
         x, y = np.meshgrid(np.arange(-25, 26), np.arange(48))
         height = 0.14 * x**2 - 0.27 * y
@@ -50,14 +71,15 @@ class RegionalIncisionTest(unittest.TestCase):
             np.full((151, 151), -5.0), np.array((-20, -75)), np.ones(2)
         )
         relief = RegionalIncision(field, 5)
-        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=np.ones(2))
-        dem = SimpleNamespace(sample=lambda lat, lon: 0.03 * lon - 0.01 * lat)
+        metres = np.array((111319.0, 111132.0))
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=metres)
+        dem = SimpleNamespace(sample=lambda lat, lon: 0.53 * metres[0] * lon - 0.02 * metres[1] * lat)
         variants = []
         with patch(
             "outshine.world.regional.tile_rect",
             return_value=np.array([[0, 50], [100, -50]]),
         ):
-            for incision in (None, relief):
+            for incision, default in ((None, False), (relief, False), (None, True)):
                 products, _ = tile_surface(
                     source,
                     {"tile": (14, 0, 0)},
@@ -69,13 +91,15 @@ class RegionalIncisionTest(unittest.TestCase):
                     (),
                     water_plan=(),
                     regional_incision=incision,
+                    natural_terrain_relief=default,
                 )
                 variants.append(products)
-        before, after = variants
         roads = ([row[1:] for row in batch if row[0] == "road"] for batch in variants)
-        for (first, a), (second, b) in zip(*roads, strict=True):
+        for (first, a), (second, b), (third, c) in zip(*roads, strict=True):
             np.testing.assert_array_equal(a, b)
+            np.testing.assert_array_equal(a, c)
             np.testing.assert_array_equal(first[a], second[b])
+            np.testing.assert_array_equal(first[a], third[c])
         probes = np.array(((25.00001, 0), (36, 0), (80, 0), (99.99999, 0)))
         heights = [
             np.maximum.reduce(
@@ -85,10 +109,12 @@ class RegionalIncisionTest(unittest.TestCase):
                     if name == "regional soil"
                 ]
             )
-            for batch in (before, after)
+            for batch in variants
         ]
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(heights[1] - heights[0], [0, -5, -5, 0], atol=1e-5)
+        np.testing.assert_allclose((heights[2] - heights[0])[[0, 3]], 0, atol=1e-5)
+        self.assertGreater(abs(heights[2][2] - heights[0][2]), 0.05)
 
     def test_contact_fade_handles_a_water_footprint_and_a_shifted_origin(self):
         xy = np.array(((55, 0), (60, 0), (64, 0), (65, 0), (69, 0), (78, 0)))

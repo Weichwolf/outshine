@@ -49,6 +49,10 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
+from outshine.terrain.regional_incision import (
+    protect_regional_relief,
+    regional_hillslope_relief,
+)
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -428,6 +432,7 @@ def tile_surface(
     floodplain_forest=None,
     sandstone_cliffs=None,
     regional_incision=None,
+    natural_terrain_relief=False,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -487,13 +492,14 @@ def tile_surface(
     graded = {}
     protected = shapely.Polygon()
     has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
+    has_hillslope_relief = natural_terrain_relief and detail
     neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
     routes = route_footprints(
         data.get("transportation", {}), nw, se, neighborhood, focal
     ) if detail or has_incision else {}
     shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
     buildings = ()
-    if shore_contacts or has_incision:
+    if shore_contacts or has_incision or has_hillslope_relief:
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
@@ -522,7 +528,7 @@ def tile_surface(
                 ],
                 grid_size=1e-6,
             )
-    if has_incision:
+    if has_incision or has_hillslope_relief:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
@@ -530,9 +536,19 @@ def tile_surface(
             water, *routes.values(), *shapely.make_valid(buildings),
             *(work.footprint for work, _ in graded.values()),
         )).buffer(diagonal, quad_segs=2)
-        ground[:, 2] += regional_incision.displacement(
-            ground[:, :2], tile.bounds, radius, reserve,
-        )
+        if has_hillslope_relief:
+            north, east = np.gradient(z, yy, xx)
+            gradient = np.column_stack((east.ravel(), north.ravel()))
+            spacing = max(x[1] - x[0], y[0] - y[1])
+            points = ground[:, :2]
+            relief = regional_hillslope_relief(source, points, gradient, spacing)
+            ground[:, 2] += protect_regional_relief(
+                points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
+            )
+        if has_incision:
+            ground[:, 2] += regional_incision.displacement(
+                ground[:, :2], tile.bounds, radius, reserve,
+            )
     near_bank = (
         (local_shore, local.boundary) if use_seam and local_shore is not None else None
     )
@@ -911,6 +927,7 @@ def regional_meshes(
     inventory=None,
     sandstone_cliffs=None,
     regional_incision=None,
+    natural_terrain_relief=False,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -950,6 +967,7 @@ def regional_meshes(
                 floodplain_forest=floodplain_forest,
                 sandstone_cliffs=sandstone_cliffs,
                 regional_incision=regional_incision,
+                natural_terrain_relief=natural_terrain_relief,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

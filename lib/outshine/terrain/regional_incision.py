@@ -1,4 +1,4 @@
-"""Inferred drainage relief for exposed sedimentary slopes."""
+"""Inferred hillslope structure on fitted regional terrain."""
 
 from dataclasses import dataclass
 
@@ -8,6 +8,7 @@ from scipy.ndimage import distance_transform_edt
 
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.surface_relief import indexed_boundary_distance
+from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 
@@ -23,23 +24,48 @@ class RegionalIncision:
 
     def displacement(self, xy, bounds, local_radius, reserve):
         """Tie to the fitted grid at tile joins and around reserved surfaces."""
-        xy = np.asarray(xy)
-        lo, hi = np.asarray(bounds).reshape(2, 2)
-        tile_distance = np.minimum(xy - lo, hi - xy).min(axis=-1)
-        local_distance = np.abs(xy).max(axis=-1) - local_radius
-        edge = np.minimum(tile_distance, local_distance)
-        weight = smoothstep(np.clip(edge / self.contact_fade_m, 0, 1))
-        displacement = self.field.sample(xy) * weight
-        if not reserve.is_empty:
-            active = np.flatnonzero(displacement)
-            points = xy[active]
-            distance = indexed_boundary_distance(reserve.boundary)(
-                points, self.contact_fade_m
-            )
-            inside = shapely.intersects_xy(reserve, *points.T)
-            contact = smoothstep(np.clip(distance / self.contact_fade_m, 0, 1))
-            displacement[active] *= np.where(inside, 0.0, contact)
-        return displacement
+        xy = np.asarray(xy, dtype=float)
+        return protect_regional_relief(
+            xy, self.field.sample(xy), bounds, local_radius, reserve, self.contact_fade_m,
+        )
+
+
+def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
+    lo, hi = np.asarray(bounds).reshape(2, 2)
+    tile_distance = np.minimum(xy - lo, hi - xy).min(axis=-1)
+    local_distance = np.abs(xy).max(axis=-1) - local_radius
+    edge = np.minimum(tile_distance, local_distance)
+    displacement = relief * smoothstep(np.clip(edge / fade_m, 0, 1))
+    if not reserve.is_empty:
+        active = np.flatnonzero(displacement)
+        points = xy[active]
+        distance = indexed_boundary_distance(reserve.boundary)(points, fade_m)
+        inside = shapely.intersects_xy(reserve, *points.T)
+        contact = smoothstep(np.clip(distance / fade_m, 0, 1))
+        displacement[active] *= np.where(inside, 0.0, contact)
+    return displacement
+
+
+def regional_hillslope_relief(source, xy, gradient, spacing_m):
+    """Add small slope-aligned relief at wavelengths the grid can resolve."""
+    slope = np.linalg.norm(gradient, axis=1)
+    strength = smoothstep(np.clip((slope - 0.025) / 0.42, 0, 1))
+    fall_line = gradient / np.maximum(slope[:, None], 0.025)
+    relief = np.zeros(len(xy))
+    # patch_density's geographic cells have two different metric side lengths.
+    # Use the smaller one for filtering and the downslope sampling distance.
+    metres_per_cell = np.min(source.metres / np.array((11600.0, 20000.0)))
+    for scale, amplitude, seed in ((26, 1.8, 0x4189), (11, 0.9, 0x81F1), (5, 0.37, 0xD432)):
+        wavelength = scale * metres_per_cell
+        visible = smoothstep(np.clip((wavelength / spacing_m - 2.0) / 2.0, 0, 1))
+        if visible <= 0:
+            continue
+        offset = 0.40 * wavelength * fall_line
+        broad = patch_density(source, xy - offset, seed, scale=scale)
+        middle = patch_density(source, xy, seed, scale=scale)
+        end = patch_density(source, xy + offset, seed, scale=scale)
+        relief += (0.5 * (broad + end) + middle - 1) * (amplitude * visible)
+    return strength * relief
 
 
 def regional_channels(area, pitch, recipe):

@@ -1726,6 +1726,7 @@ class SceneView:
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
             sandstone_cliffs=self.sandstone_cliffs,
+            natural_terrain_relief=self.natural_terrain_relief,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None
