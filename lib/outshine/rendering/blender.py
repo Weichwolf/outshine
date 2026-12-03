@@ -1024,8 +1024,12 @@ def upload(
     mesh = bpy.data.meshes.new(name)
     array_mesh = isinstance(vertices, np.ndarray) and isinstance(faces, np.ndarray)
     if array_mesh:
+        positions = np.asarray(vertices, dtype="f4")
+        if faces.shape[1] == 3:
+            a, b, c = positions[faces].transpose(1, 0, 2)
+            faces = faces[np.any(np.cross(b - a, c - a) != 0, axis=1)]
         used, indices = np.unique(faces, return_inverse=True)
-        coordinates = np.asarray(vertices[used], dtype="f4")
+        coordinates = positions[used]
         topology = np.asarray(indices, dtype="i4").reshape(faces.shape)
         mesh.vertices.add(len(used))
         mesh.vertices.foreach_set("co", coordinates.ravel())
