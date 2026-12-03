@@ -1,6 +1,7 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
+from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
 from typing import NamedTuple
@@ -1462,13 +1463,24 @@ class SceneView:
         origin = np.asarray(cover.transform[:2])
         extent = 1 / np.asarray(cover.transform[2:])
         habitat = shapely.box(*origin, *(origin + extent))
+        recipe = SEDIMENTARY_RELIEF
+        regional = cover.regional_incision
+        if regional is not None:
+            radius = LOCAL_RADIUS_M
+            if regional.intersects((-radius, -radius, radius, radius)):
+                recipe = replace(recipe, contact_fade_m=regional.contact_fade_m, coarse_levels=2)
+            else:
+                regional = None
 
         def incision(_source, xy, _grade, _recipe, _seed):
-            return cover.incision.sample(xy)
+            depth = cover.incision.sample(xy)
+            if regional is not None:
+                depth += regional.local_displacement(xy, LOCAL_RADIUS_M)
+            return depth
 
         self.local.geometry.update(natural_surface_reliefs(
             substrates, self.source, centre, self.focal, altitude_m,
-            self.canopy_seed, SEDIMENTARY_RELIEF, reserve=reserve, exclusion=exclusion,
+            self.canopy_seed, recipe, reserve=reserve, exclusion=exclusion,
             habitat=habitat, field=incision,
         ))
 
