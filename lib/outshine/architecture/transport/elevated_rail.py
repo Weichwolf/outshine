@@ -128,7 +128,7 @@ def deck_rail_mode(tags):
     return None
 
 
-def connected_deck_courses(parts):
+def connected_deck_courses(parts, minimum_alignment):
     ends = defaultdict(list)
     for i, (line, _) in enumerate(parts):
         for endpoint, neighbor in ((0, 1), (-1, -2)):
@@ -140,7 +140,7 @@ def connected_deck_courses(parts):
         for contacts in ends.values()
         if len(contacts) == 2
         for (a, incoming), (b, outgoing) in [contacts]
-        if parts[a][1] != parts[b][1] and incoming @ outgoing < -0.94
+        if parts[a][1] != parts[b][1] and incoming @ outgoing < -minimum_alignment
     ]
     start, stop = np.asarray(links, dtype=int).reshape(-1, 2).T
     graph = coo_matrix(
@@ -397,7 +397,10 @@ def deck_groups(features, extent, water, *, allow_wet):
         if not routes:
             continue
         by_level = defaultdict(dict)
-        for course, parts in connected_deck_courses(routes):
+        alignment = 0.94
+        if mode in {"light_rail", "tram"}:
+            alignment = np.cos(np.deg2rad(RailRecipe().maximum_turn_deg))
+        for course, parts in connected_deck_courses(routes, alignment):
             levels = tuple(sorted({level for _, level in parts}))
             by_level[levels][course] = parts
         for levels, courses in by_level.items():

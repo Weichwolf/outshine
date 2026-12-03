@@ -1686,6 +1686,10 @@ def render(world, place, config, args):
         parameters["display"] = display_parameters(scene.view_settings.exposure)
     record_render(image, parameters, linear=linear)
     road_gaps = len(world.local.architecture.road_crossing_gaps)
+    shared_rail_gaps = sum(
+        gap.shared_with_light_rail
+        for gap in world.local.architecture.road_crossing_gaps
+    )
     deck_end_gaps = len(world.local.architecture.road_deck_end_gaps)
     print(
         json.dumps(
@@ -1711,6 +1715,11 @@ def render(world, place, config, args):
                 "surface": world.support,
                 **(
                     {"unresolved_road_bridge_fragments": road_gaps} if road_gaps else {}
+                ),
+                **(
+                    {"unresolved_shared_light_rail_fragments": shared_rail_gaps}
+                    if shared_rail_gaps
+                    else {}
                 ),
                 **({"unjoined_road_deck_ends": deck_end_gaps} if deck_end_gaps else {}),
                 "woody_instances": woody_instances,

@@ -765,6 +765,43 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertGreater(support_height(ballast, (-70, 3)).size, 0)
         self.assertEqual(support_height(ballast, (0, 3)).size, 0)
 
+    def test_light_rail_bend_uses_one_deck_across_the_mapped_layer_change(self):
+        first = shapely.LineString([(-40, 0), (0, 0)])
+        second = shapely.LineString([(0, 0), (30, 15)])
+        crossing = shapely.LineString([(-20, -22), (-20, 20)])
+        transit = {"class": "transit", "subclass": "light_rail", "brunnel": "bridge"}
+        features = [
+            ("transportation", first, transit | {"layer": 1}),
+            ("transportation", second, transit | {"layer": 2}),
+            ("transportation", crossing, {"class": "secondary"}),
+        ]
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)))
+        vertices, quads = terrain_grid(source, 60)
+        empty = shapely.Polygon()
+        extent = shapely.box(-60, -60, 60, 60)
+        [deck] = plan_elevated_rail(
+            features, extent, empty, (), empty, vertices, quads, source.height
+        )
+        [course] = deck.tracks
+        self.assertAlmostEqual(course.length, first.length + second.length)
+        self.assertEqual([level for level, _ in deck.layer_footprints], [1, 2])
+        self.assertTrue(deck.footprint.covers(shapely.Point(0, 0)))
+        self.assertGreaterEqual(deck.elevation - SLAB_DEPTH, 4.8)
+
+        meshes = MeshBuffers()
+        draw_elevated_rail(meshes, deck, source.height, {}, {})
+        half_gauge = deck.track_recipe(course).gauge_m / 2
+        for side in (-1, 1):
+            rail = course.offset_curve(side * half_gauge, join_style="mitre")
+            corner = shapely.Point(rail.coords[1])
+            station = rail.project(corner)
+            for distance in (station - 0.1, station, station + 0.1):
+                self.assertTrue(
+                    support_height(
+                        meshes["rail head"], rail.interpolate(distance).coords[0]
+                    ).size
+                )
+
     def test_subway_continues_across_a_layer_change_inside_its_station(self):
         low_roof = shapely.box(-49, -12, -31, 12)
         station = shapely.box(10, -11, 50, 11)

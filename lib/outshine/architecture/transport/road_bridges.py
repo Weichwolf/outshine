@@ -1,5 +1,6 @@
 """Construct road bridges from connected elevated centerlines."""
 
+from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
 from types import SimpleNamespace
@@ -77,6 +78,7 @@ class RoadCrossingGap:
     layer: int
     axis: shapely.LineString
     crossings: shapely.Geometry
+    shared_with_light_rail: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -486,21 +488,26 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
 
 def unresolved_road_crossings(transport, carried, extent):
     upper, lower = [], []
+    light_rail = defaultdict(list)
     for geometry, tags in transport:
         kind = tags.get("class")
-        if kind not in GRADE_LIMITS or not geometry.geom_type.endswith("LineString"):
+        if not geometry.geom_type.endswith("LineString"):
             continue
         layer = tags.get("layer", 1)
         if tags.get("brunnel") == "bridge" and layer > 0:
-            upper.append((geometry, layer))
-        elif at_grade_width(tags) is not None:
+            if kind in GRADE_LIMITS:
+                upper.append((geometry, layer, bridge_contact_kind(tags)))
+            elif kind == "transit" and tags.get("subclass") == "light_rail":
+                light_rail[layer].extend(shapely.get_parts(geometry))
+        elif kind in GRADE_LIMITS and at_grade_width(tags) is not None:
             lower.extend(shapely.get_parts(geometry))
     if not upper or not lower:
         return {}
     index = shapely.STRtree(lower)
+    light_rail = {layer: shapely.STRtree(axes) for layer, axes in light_rail.items()}
     areas = {}
     unresolved = {}
-    for geometry, layer in upper:
+    for geometry, layer, contact in upper:
         if layer not in areas:
             areas[layer] = shapely.union_all(
                 [area for level, area in carried if level == layer]
@@ -516,8 +523,15 @@ def unresolved_road_crossings(transport, carried, extent):
             )
             missing = joints.difference(areas[layer])
             if not missing.is_empty:
+                shared = False
+                if contact == "service" and (rail := light_rail.get(layer)) is not None:
+                    candidates = rail.query(local, "dwithin", distance=DECK_END_SNAP_M)
+                    coverage = shapely.union_all(
+                        shapely.buffer(rail.geometries[candidates], DECK_END_SNAP_M)
+                    )
+                    shared = coverage.covers(local)
                 unresolved.setdefault(id(geometry), []).append(
-                    RoadCrossingGap(layer, line, missing)
+                    RoadCrossingGap(layer, line, missing, shared)
                 )
     return unresolved
 

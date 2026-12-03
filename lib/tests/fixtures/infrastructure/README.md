@@ -540,6 +540,14 @@ over 32 m each, with measured soffit clearances of 5.754 m and 5.706 m.
 The surveyed rail approaches, nearby platform evidence and support width
 govern the inference. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
+The Eddy Avenue light-rail crossing in the same crop now uses one 59.12 m
+deck through the bend between mapped layers 1 and 2. The emitted rail heads
+cover all 600 and 584 samples at approximately 0.10 m. At the two road
+centerline crossings the measured vertical gaps to the slab soffit are
+7.41 m and 7.04 m. The restricted service way shares this trace. The
+93.63 m mapped bore and the open ground tie still need continuous profiles.
+The overview and underpass views expose both remaining ends. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
+
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
 the original 250 m bank fit seated surface rails at the solved elevation. Existing
 pavement and bridge accesses retain their footprints. Eleven additional
