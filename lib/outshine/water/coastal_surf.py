@@ -174,6 +174,8 @@ def coastal_surf(source, shore, extent, state, utc, *, sediment=None, survey=Non
     (rows, segments), distance = index.query_nearest(
         points, max_distance=SURF_REACH_M, all_matches=False, return_distance=True,
     )
+    if not len(rows):
+        return None
     xy, points = xy[rows], points[rows]
     feet = coast_feet(index.geometries[segments], points)
     foot = shapely.get_coordinates(feet)
