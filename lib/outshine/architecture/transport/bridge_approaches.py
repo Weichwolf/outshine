@@ -41,6 +41,7 @@ class GroundRoadArm:
     width: float
     grade: float
     paint_lanes: int = 0
+    inferred_service_width: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,7 +70,7 @@ class BridgeFeeder:
     lane_sections: tuple[MappedLaneSection, ...] = ()
 
 
-def _tie_in(approach, width, reach_m):
+def road_tie_in(approach, width, reach_m):
     points = np.asarray(approach.coords)
     stations = np.r_[0.0, np.linalg.norm(np.diff(points, axis=0), axis=1).cumsum()]
     start = np.maximum(4.0, stations[:-1] + 0.75 * width)
@@ -94,7 +95,7 @@ def extend_carriageway(line, width, approaches, *, tie_reaches=None):
             reach = tie_reaches.get(key, DESIGN_TIE_IN_M)
         else:
             reach = DESIGN_TIE_IN_M
-        tied = _tie_in(path, width, reach)
+        tied = road_tie_in(path, width, reach)
         if tied is None:
             return None
         route = np.asarray(tied.coords)
@@ -230,15 +231,24 @@ def _ground_road(nodes, xy, road_tags):
     if road_tags is None:
         return None
     design = set()
+    inferred_service_width = True
     for edge in pairwise(nodes):
         tags = road_tags.get(edge)
         if tags is None:
             return None
         design.add((carriageway_width(tags), GRADE_LIMITS[tags["class"]]))
+        inferred_service_width &= (
+            tags["class"] == "service" and "width" not in tags and "lanes" not in tags
+        )
     if len(design) != 1:
         return None
     ((width, grade),) = design
-    return GroundRoadArm(shapely.LineString(xy), width, grade)
+    return GroundRoadArm(
+        shapely.LineString(xy),
+        width,
+        grade,
+        inferred_service_width=inferred_service_width,
+    )
 
 
 def _marked_ground_arm(nodes, points, road_tags):

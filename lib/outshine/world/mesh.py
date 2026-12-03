@@ -802,6 +802,16 @@ def assemble(
                     geometry = geometry.difference(ramp_links[level])
             deck = road_decks.get(id(geom))
             if deck is not None and geom.geom_type == "LineString":
+                joined = shapely.union_all(
+                    [
+                        axis.buffer(DECK_END_SNAP_M)
+                        for approach in deck.shore_approaches
+                        for approach_level, axis in approach.owned_axes
+                        if approach_level == level
+                    ]
+                )
+                if not joined.is_empty:
+                    geometry = geometry.difference(joined)
                 gaps = tuple(
                     unjoined_road_deck_ends(
                         geom,
