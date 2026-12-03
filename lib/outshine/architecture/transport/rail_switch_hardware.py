@@ -157,6 +157,16 @@ def _diamond_sleepers(diamonds, axes, outline, recipe):
     )
 
 
+def rail_frogs(axes, head_centre):
+    first, second = shapely.offset_curve(
+        np.asarray(axes, dtype=object)[:, None], [-head_centre, head_centre]
+    )
+    frogs = shapely.intersection(first[:, None], second)
+    if not np.all(shapely.get_type_id(frogs) == shapely.GeometryType.POINT):
+        return None
+    return None if shapely.is_empty(frogs).any() else frogs
+
+
 def _fixed_treads(layout, head_centre, flange_centre, outline):
     ordinary = _band(layout.ordinary, head_centre, TREAD_WIDTH_M, outline)
     if not layout.diamonds:
@@ -164,14 +174,8 @@ def _fixed_treads(layout, head_centre, flange_centre, outline):
     treads = [ordinary]
     for diamond in layout.diamonds:
         a, b = diamond.axes
-        first = shapely.offset_curve(a, [-head_centre, head_centre])
-        second = shapely.offset_curve(b, [-head_centre, head_centre])
-        frogs = shapely.intersection(first[:, None], second)
-        if not np.all(
-            (shapely.get_type_id(frogs) == shapely.GeometryType.POINT)
-            & ~shapely.is_empty(frogs)
-            & shapely.contains(outline, frogs)
-        ):
+        frogs = rail_frogs(diamond.axes, head_centre)
+        if frogs is None or not shapely.contains(outline, frogs).all():
             return None
         for line, crossing in ((a, b), (b, a)):
             running = _band((line,), head_centre, TREAD_WIDTH_M, outline)

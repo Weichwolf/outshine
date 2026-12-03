@@ -11,7 +11,7 @@ from .rail_ballast import RailBallastAnchor
 from .rail_formation_contacts import retain_rail_tail
 from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_WIDTH
-from .rail_switch_hardware import plan_switch_hardware
+from .rail_switch_hardware import plan_switch_hardware, rail_frogs
 from .shared_rail import fit_rail_bed
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M, track_strips
 
@@ -39,6 +39,8 @@ def ballast_area(axes):
 def crossing_span(stock, crossing, recipe):
     axes = (stock, crossing)
     heads = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
+    if rail_frogs(axes, heads) is None:
+        return None
     flange = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
     # Include both running rails and the full flangeway through each frog.
     tread = [

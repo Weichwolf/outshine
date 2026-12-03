@@ -23,8 +23,12 @@ from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_diamond_beds import _anchor, ballast_area
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
+from outshine.architecture.transport.rail_formation_contacts import retain_rail_tail
 from outshine.architecture.transport.rail_hardware import RailRecipe
-from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
+from outshine.architecture.transport.rail_linked_diamonds import (
+    _full_crossing,
+    join_linked_diamonds,
+)
 from outshine.architecture.transport.rail_routes import (
     ground_rail_extensions,
     surface_rail_courses,
@@ -58,6 +62,48 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_short_diamond_arm_uses_the_proven_source_continuation(self):
+        stock = shapely.LineString([(-32, 0), (32, 0)])
+        short = shapely.LineString([(-9, -0.75), (22, 22 / 12)])
+        source = shapely.LineString([(-28, -28 / 12), (22, 22 / 12)])
+        recipe = RailRecipe()
+        self.assertIsNone(_full_crossing(stock, short, (), recipe))
+        crossing = _full_crossing(stock, short, (source,), recipe)
+        self.assertLess(crossing.coords[0][0], -17)
+        self.assertTrue(source.buffer(1e-6).covers(crossing))
+        axes = (stock, crossing)
+        layout = TrackLayout((), (), (RailDiamond(frozenset(range(4)), axes),))
+        self.assertIsNotNone(plan_switch_hardware(layout, axes, ballast_area(axes)))
+
+    def test_seating_a_parallel_rail_keeps_the_end_of_the_other_route(self):
+        primary = shapely.LineString([(-42, 0), (42, 0)])
+        parallel = shapely.LineString([(-41, 2.9), (-12, 2.9)])
+        extent = shapely.box(-45, -5, 45, 8)
+        [(formation, products)] = plan_surface_rail(
+            (),
+            extent,
+            lambda xy: 0.008 * xy[:, 0],
+            blocked=(),
+            routes=(primary, parallel),
+        )
+        tail = shapely.LineString([(0, 0), (-42, 0)])
+        anchor = _anchor(shapely.LineString([(0, 0), (5, 0)]), formation.surface)
+        retained, _ = retain_rail_tail(formation, products, tail, anchor)
+        self.assertEqual(retained.running_axes, (tail, parallel))
+        self.assertEqual(retained.layout.ordinary, (tail, parallel))
+        self.assertTrue(retained.footprint.covers(parallel))
+        through_parallel = _anchor(
+            shapely.LineString([(-15, 0), (0, 0)]), formation.surface
+        )
+        self.assertIsNone(
+            retain_rail_tail(
+                formation,
+                products,
+                shapely.LineString([(-15, 0), (-42, 0)]),
+                through_parallel,
+            )
+        )
+
     def test_deck_terminal_with_no_clear_approach_leaves_the_ground_blocked(self):
         axis = shapely.LineString([(0, 0), (20, 0)])
         extent = shapely.box(-25, -10, 25, 10)

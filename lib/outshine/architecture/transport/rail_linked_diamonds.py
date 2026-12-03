@@ -25,12 +25,16 @@ from .rail_turnouts import (
 
 
 def _ordinary(formations, recipe):
-    return [
-        (i, shapely.LineString(formation.centreline))
-        for i, (formation, _) in enumerate(formations)
-        if not (formation.running_axes or formation.deck_hardware)
-        and formation.gauge_m == recipe.gauge_m
-    ]
+    axes = []
+    for index, (formation, _) in enumerate(formations):
+        if formation.deck_hardware or formation.gauge_m != recipe.gauge_m:
+            continue
+        layout = formation.layout
+        if not formation.running_axes:
+            axes.append((index, shapely.LineString(formation.centreline)))
+        elif layout is not None and layout.ordinary == formation.running_axes:
+            axes.extend((index, axis) for axis in layout.ordinary)
+    return axes
 
 
 def _port_tail(branch, ordinary):
@@ -79,8 +83,8 @@ def _preserve_ports(axis, ordinary, ends):
     )
 
 
-def _shared_lead(shared, other, members, ordinary):
-    probe = substring(shared, 0, min(PROFILE_SPACING_M, shared.length))
+def _source_arm(arm, members):
+    probe = substring(arm, 0, min(PROFILE_SPACING_M, arm.length))
     members = [
         axis for axis in members if axis.buffer(TURN_CHORD_ERROR_M).covers(probe)
     ]
@@ -90,7 +94,31 @@ def _shared_lead(shared, other, members, ordinary):
     if axis.project(shapely.Point(probe.coords[-1])) < axis.project(
         shapely.Point(probe.coords[0])
     ):
-        axis = axis.reverse()
+        return axis.reverse()
+    return axis
+
+
+def _full_crossing(stock, other, members, recipe):
+    local = crossing_span(stock, other, recipe)
+    if local is not None:
+        return local
+    coords = list(other.coords)
+    for reverse in (False, True):
+        arm = other.reverse() if reverse else other
+        source = _source_arm(arm, members)
+        if source is None:
+            continue
+        at = source.project(shapely.Point(arm.coords[0]))
+        if at > TURN_CHORD_ERROR_M:
+            addition = list(substring(source, 0, at).coords)[:-1]
+            coords = [*coords, *addition[::-1]] if reverse else [*addition, *coords]
+    return crossing_span(stock, shapely.LineString(coords), recipe)
+
+
+def _shared_lead(shared, other, members, ordinary):
+    axis = _source_arm(shared, members)
+    if axis is None:
+        return None
     start = float(axis_range(axis, ballast_area((other,))).min()) - BALLAST_WIDTH
     at = axis.project(shapely.Point(shared.coords[0]))
     if not 0 < start < axis.length:
@@ -163,18 +191,15 @@ def _candidate(first, second, fitted, courses, formations, design_for):
     if design is None or design.track.gauge_m != fitted.gauge_m:
         return None
     recipe = design.track
-    if any(
+    members = [courses[i][1] for i in sorted(first.members)]
+    crossing = _full_crossing(shared, other, members, recipe)
+    if crossing is None or any(
         (check := design_for(axis)) is None or check.track != recipe
-        for axis in (other, *fitted.layout.axes)
+        for axis in (crossing, *fitted.layout.axes)
     ):
         return None
-    crossing = crossing_span(shared, other, recipe)
-    if crossing is None:
-        return None
     ordinary = _ordinary(formations, recipe)
-    lead = _shared_lead(
-        shared, crossing, [courses[i][1] for i in sorted(first.members)], ordinary
-    )
+    lead = _shared_lead(shared, crossing, members, ordinary)
     if lead is None:
         return None
     west, incoming = lead
