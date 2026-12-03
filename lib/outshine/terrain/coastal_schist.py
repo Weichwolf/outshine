@@ -75,8 +75,8 @@ class CoastalSchist:
         return refine_surface_reliefs(
             substrates, centre, displacement, reach_m=reach, step_m=None, clearance_m=0,
             reserve=reserve, exclusion=exclusion,
-            habitat=self.exposure.footprint, retain_coarse=True, coarse_error_m=0.012,
-            coarse_levels=5, coarse_edge_bounds_m=(0.12, 0.48),
+            habitat=self.exposure.footprint, retain_coarse=True, coarse_error_m=0.008,
+            coarse_levels=6, coarse_edge_bounds_m=(0.09, 0.48),
         )
 
 
