@@ -4,7 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
 
-from .rail_crossovers import RailGeometry, recover_rail_crossovers
+from .rail_route_contacts import RailGeometry, recover_rail_geometry
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
 from .route_class import route_class, route_directions
 from .route_portals import (
@@ -302,12 +302,17 @@ def route_graph(tiles, *, bounds=None):
     road_bridge_geometry = recover_road_bridge_joins(
         paths, cells, {portal.structure for portal in portals}
     )
-    rail_geometry = recover_rail_crossovers(paths, cells)
     bridge_joints = _rail_bridge_joints(paths) | {
         portal.ground
         for portal in portals
         if portal.structure.domain[2] == "bridge" and portal.ground.domain[0] == "rail"
     }
+    protected_rail_ends = bridge_joints | {
+        portal.ground for portal in portals if portal.ground.domain[0] == "rail"
+    }
+    rail_geometry = recover_rail_geometry(
+        paths, cells, protected_ends=protected_rail_ends
+    )
     moved_joint = (
         bridge_joints
         and rail_geometry is not None
@@ -321,7 +326,11 @@ def route_graph(tiles, *, bounds=None):
         )
     )
     deck_geometry = (
-        recover_rail_crossovers(paths, cells, bridge_joints) if moved_joint else None
+        recover_rail_geometry(
+            paths, cells, bridge_joints, protected_ends=protected_rail_ends
+        )
+        if moved_joint
+        else None
     )
     return RouteGraph(
         tuple(paths),

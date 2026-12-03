@@ -796,6 +796,23 @@ class ViaductTest(unittest.TestCase):
         )
         self.assertEqual(len(protected.layout.turnouts), 1)
 
+        intrusion = shapely.LineString([(117, 13.1), (143, 16)])
+        adjacent = (
+            *linked,
+            (tuple(RouteNode(xy, domain) for xy in intrusion.coords), intrusion),
+        )
+        _, [(trimmed, _)] = connect_viaduct_turnouts(
+            source, landings, adjacent, graph, extent, free, level, (), ()
+        )
+        self.assertEqual(len(trimmed.layout.turnouts), 2)
+        stock_seats = intrusion.buffer(
+            stock.recipe.sleeper_length_m / 2, cap_style="flat"
+        )
+        self.assertLess(stock_seats.intersection(trimmed.footprint).area, 1e-6)
+        clear = trimmed.layout.turnouts[-1]
+        self.assertLess(clear.main.hausdorff_distance(second.main), 1e-6)
+        self.assertLess(clear.branch.length, second.branch.length)
+
         shoulder = shapely.LineString([(43, 12.65), (62, 11.3)])
         adjacent = (
             *linked,

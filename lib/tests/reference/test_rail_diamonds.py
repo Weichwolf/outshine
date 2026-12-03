@@ -421,6 +421,69 @@ class RailDiamondTest(unittest.TestCase):
         self.assertIsNone(graph.rail_geometry)
         self.assertEqual(graph.rail_paths, graph.paths)
 
+    def test_overshooting_yard_branch_fits_a_turnout_on_the_stock_axis(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        stock = [(8, 48), (120, 48)]
+        branch = [(32, 47), (104, 54)]
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, stock, rail),
+                    way(2, branch, rail | {"service": "yard"}),
+                    extent=128,
+                )
+            }
+        )
+        [terminal] = graph.rail_geometry.terminal_joins
+        self.assertEqual(terminal, graph.rail_paths[1].nodes[0])
+        self.assertIn(terminal, graph.rail_paths[0].nodes[1:-1])
+        self.assertNotIn(terminal, graph.paths[0].nodes)
+        courses = tuple(surface_rail_courses(graph, metric))
+        geometry = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        [turnout] = geometry.turnouts
+        self.assertFalse(geometry.diamonds)
+        world = self._world(
+            (graph, courses, rail, (stock, branch)), lambda xy: np.zeros(len(xy))
+        )
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        heads = indexed_surface_elevations(world["rail head"])
+        for axis in (turnout.main, turnout.branch):
+            samples = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    axis, np.linspace(0.1, axis.length - 0.1, 129)
+                )
+            )
+            np.testing.assert_allclose(ballast(samples), BALLAST_DEPTH, atol=1e-6)
+        axis = turnout.main
+        x = np.linspace(axis.bounds[0] + 0.1, axis.bounds[2] - 0.1, 129)
+        for side in (-0.5, 0.5):
+            self.assertTrue(
+                np.isfinite(
+                    heads(np.c_[x, np.full_like(x, 16 + side * RAIL_HEAD_SPACING_M)])
+                ).all()
+            )
+
+    def test_yard_end_needs_one_overshot_stock_axis_on_its_level(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        for branch, tags, extra in (
+            ([(32, 49), (104, 54)], rail, ()),
+            ([(32, 47), (104, 54)], rail | {"brunnel": "bridge", "layer": 1}, ()),
+            ([(32, 47), (104, 54)], rail, (way(3, [(8, 46), (120, 46)], rail),)),
+            ([(8, 44), (121, 53)], rail, ()),
+        ):
+            with self.subTest(branch=branch, tags=tags, extra=extra):
+                graph = route_graph(
+                    {
+                        WEST: layer(
+                            way(1, [(8, 48), (120, 48)], tags),
+                            way(2, branch, rail | {"service": "yard"}),
+                            *extra,
+                            extent=128,
+                        )
+                    }
+                )
+                self.assertIsNone(graph.rail_geometry)
+
     def test_a_tunnel_approach_follows_its_track_through_a_recovered_diamond(self):
         graph, _, _, _ = self._crossover_fixture()
         [crossing] = graph.rail_geometry.crossovers[0].crossings

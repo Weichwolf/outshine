@@ -1,4 +1,4 @@
-"""Derive geometry contacts for tagged rail crossovers with unjoined ends."""
+"""Recover rail geometry contacts from tagged routes and uncertain source ends."""
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
@@ -11,6 +11,7 @@ from shapely.ops import substring
 from .route_geometry import insert_route_nodes, route_axis
 
 _ALIGNED = 0.95
+_BRANCH_SERVICES = frozenset({"yard", "siding", "spur"})
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,6 +25,7 @@ class RailCrossover:
 class RailGeometry:
     paths: tuple
     crossovers: tuple[RailCrossover, ...]
+    terminal_joins: tuple = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -118,7 +120,21 @@ def _derived_node(template, point):
     return replace(template, point=tuple(round(c) for c in point))
 
 
-def recover_rail_crossovers(paths, cells, structure_joints=()):
+def _branch_terminal(
+    path, cell, axis, hosts, cells, tree, maximum, incidence, protected
+):
+    contacts = []
+    for side, station in ((0, 0.0), (-1, axis.length)):
+        end = path.nodes[side]
+        if end.cut is not None or end in protected or len(incidence[end]) != 1:
+            continue
+        contact = _terminal(axis, side, cell, hosts, cells, tree, maximum)
+        if contact is not None and contact.station != station:
+            contacts.append((side, contact))
+    return contacts[0] if len(contacts) == 1 else None
+
+
+def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=()):
     ground = [
         i
         for i, path in enumerate(paths)
@@ -128,7 +144,15 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
     crossovers = [
         i for i in ground if ("service", "crossover") in paths[i].attributes.tags
     ]
-    if not crossovers:
+    branches = {
+        i
+        for i in ground
+        if any(
+            key == "service" and value in _BRANCH_SERVICES
+            for key, value in paths[i].attributes.tags
+        )
+    }
+    if not crossovers and not branches:
         return None
     stock = defaultdict(list)
     crossover_set = set(crossovers)
@@ -204,6 +228,38 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
         )
         report = RailCrossover(path.source, (nodes[0], nodes[-1]), tuple(nodes[1:-1]))
         candidates.append((i, line, staged, revised, report))
+    crossover_hosts = {
+        owner for _, _, staged, _, _ in candidates for owner, _, _ in staged
+    }
+    crossover_axes = shapely.STRtree([line for _, line, _, _, _ in candidates])
+    for i in sorted(branches - crossover_hosts):
+        path = paths[i]
+        domain = path.attributes.domain
+        if domain not in indices or (axis := route_axis(path)) is None:
+            continue
+        hosts, _, tree, largest = indices[domain]
+        maximum = hypot(1, 1) * (cells[i] + largest) / 2
+        terminal = _branch_terminal(
+            path, cells[i], axis, hosts, cells, tree, maximum, incidence, protected_ends
+        )
+        if terminal is None:
+            continue
+        side, contact = terminal
+        [host] = contact.hosts
+        owner = hosts[host]
+        if owner in branches:
+            continue
+        node = _derived_node(path.nodes[side], contact.point.coords[0])
+        if incidence.get(node, set()) - {i, owner}:
+            continue
+        nodes = list(path.nodes)
+        nodes[side] = node
+        revised = replace(path, nodes=tuple(nodes))
+        if (line := route_axis(revised)) is not None and not crossover_axes.query(
+            line, "intersects"
+        ).size:
+            staged = [(owner, tree.geometries[host].project(contact.point), node)]
+            candidates.append((i, line, staged, revised, node))
     if not candidates:
         return None
     claims = Counter(n for _, _, staged, _, _ in candidates for _, _, n in staged)
@@ -212,18 +268,21 @@ def recover_rail_crossovers(paths, cells, structure_joints=()):
     conflicts = set(left[left != right])
     geometry = list(paths)
     additions = defaultdict(list)
-    reports = []
+    reports, terminal_joins = [], []
     for index, (i, _, staged, revised, report) in enumerate(candidates):
         if index in conflicts or any(claims[n] != 1 for _, _, n in staged):
             continue
         for owner, station, n in staged:
             additions[owner].append((station, n))
         geometry[i] = revised
-        reports.append(report)
-    if not reports:
+        reports_for_type = (
+            reports if isinstance(report, RailCrossover) else terminal_joins
+        )
+        reports_for_type.append(report)
+    if not reports and not terminal_joins:
         return None
     for owner, nodes in additions.items():
         geometry[owner] = insert_route_nodes(
             paths[owner], route_axis(paths[owner]), nodes
         )
-    return RailGeometry(tuple(geometry), tuple(reports))
+    return RailGeometry(tuple(geometry), tuple(reports), tuple(terminal_joins))
