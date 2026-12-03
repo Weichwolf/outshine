@@ -4245,7 +4245,7 @@
       "longitude": 130.5736025242,
       "partition": "development",
       "capture": "development/shiratani.json",
-      "views": ["Shiratani-Trail", "Shiratani-Stand", "Shiratani-RavineBank"],
+      "views": ["Shiratani-Trail", "Shiratani-Stand", "Shiratani-RavineBank", "Shiratani-RockFernDetail"],
       "reference_photos": [
         {
           "date": "2016-10-17",
@@ -4277,6 +4277,7 @@
       ],
       "checks": [
         "Compare damp granite relief, moss continuity between blocks and roots, and natural gaps in the low vegetation",
+        "Inspect the visible attachment and frond scale of low ferns in moss on the nearer rock",
         "Check cedar and evergreen stand layering from a mapped path while reserving its walkable surface"
       ],
       "evidence_gaps": [

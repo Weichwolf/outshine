@@ -1445,6 +1445,12 @@ Code, surface assets and training datasets follow separate decisions.
   [Geological Survey of Japan, AIST](https://gbank.gsj.jp/seamless/use_en.html) ·
   [Japan Forestry Agency, Shiratani](https://www.rinya.maff.go.jp/e/national_forest/recreation_forest/yakushima_shiratani.html)
 
+- **Small ferns on humid stone**. The dated Shiratani close-up shows small,
+  pinnate fronds hanging from moss-covered rock. It guides the stature
+  and orientation of the inferred rock fern layer. Species, root
+  microsites and cover at the render camera remain unresolved.
+  [David Stanley, Shiratani, 2016](https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg)
+
 - **Astform in Küsten-Douglasien**. Ishii und Wilson vermessen lebende und
   abgestorbene Äste alter Küsten-Douglasien in den westlichen Kaskaden.
   Die starke Streuung der Astgrößen in der unteren Krone dient als Vorlage
