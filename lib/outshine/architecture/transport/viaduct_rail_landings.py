@@ -613,7 +613,7 @@ def connect_viaduct_turnouts(
                 resolved[a], resolved[b] = pair
             else:
                 resolved[i] = shortened
-            junctions.append(junction)
+            junctions.append(junction.product())
             break
     if not junctions:
         return tuple(resolved), junctions

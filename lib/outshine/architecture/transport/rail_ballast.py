@@ -30,6 +30,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 
 SPACING_M = 1.8
+MAXIMUM_RAIL_BED_COURSES = 64
 MAXIMUM_BED_ADJUSTMENT_M = 1.0
 CONTACT_M = 4e-6
 ANCHOR_HEIGHT_TOLERANCE_M = CONTACT_M * MAXIMUM_RAIL_GRADE * np.sqrt(2)
@@ -274,7 +275,7 @@ def _ballast_system(
 ):
     minimum, maximum = np.asarray(outline.bounds).reshape(2, 2)
     if (
-        len(courses) > 64
+        len(courses) > MAXIMUM_RAIL_BED_COURSES
         or np.prod(np.ceil((maximum - minimum) / SPACING_M) + 2) > 40000
     ):
         raise ValueError("rail bed window exceeds the formation fit budget")

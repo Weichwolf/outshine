@@ -61,6 +61,7 @@ from outshine.architecture.transport.elevated_rail import (
 )
 from outshine.architecture.transport.elevated_rail_forks import (
     connect_elevated_rail_forks,
+    preserves_ground_rail_routes,
 )
 from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.architecture.transport.funicular import (
@@ -870,42 +871,67 @@ def fit_ground_contacts(
     landing_formations = {
         id(entry.formation) for entry in architecture.viaduct_rail_landings
     }
-    surface_rails = plan_surface_rail(
-        rail_features,
-        extent,
-        height,
-        blocked=[
-            *ground_rail_blockers,
-            *(
-                entry.formation.footprint
-                for entry in architecture.viaduct_rail_landings
+
+    def rail_surfaces(forks):
+        return plan_surface_rail(
+            rail_features,
+            extent,
+            height,
+            blocked=[
+                *ground_rail_blockers,
+                *(
+                    entry.formation.footprint
+                    for entry in architecture.viaduct_rail_landings
+                ),
+            ],
+            reserved_beds=(
+                *(formation.footprint for formation, _ in turnouts),
+                *(fork.land_bed for fork in forks),
             ),
-        ],
-        reserved_beds=(
-            *(formation.footprint for formation, _ in turnouts),
-            *(fork.land_bed for fork in architecture.elevated_rail_forks),
-        ),
-        platforms=platforms,
-        tunnels=covered_tunnels,
-        decks=rail_decks,
-        routes=surface_rail_routes
-        if surface_rail_routes is not None
-        else getattr(source, "surface_rail_lines", None),
-        courses=rail_courses,
-        graph=graph,
-        overpasses=rail_overpasses,
-        project=source.metric if graph is not None else None,
-        bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
-        reserved_deck_tracks=(
-            *rail_approaches,
-            *(
-                (track, 0)
-                for fork in architecture.elevated_rail_forks
-                for _, track in fork.formation.deck_hardware
+            platforms=platforms,
+            tunnels=covered_tunnels,
+            decks=rail_decks,
+            routes=surface_rail_routes
+            if surface_rail_routes is not None
+            else getattr(source, "surface_rail_lines", None),
+            courses=rail_courses,
+            graph=graph,
+            overpasses=rail_overpasses,
+            project=source.metric if graph is not None else None,
+            bridge_graph=lambda: getattr(source, "rail_context_graph", graph),
+            reserved_deck_tracks=(
+                *rail_approaches,
+                *(
+                    (track, 0)
+                    for fork in forks
+                    for _, track in fork.formation.deck_hardware
+                ),
             ),
-        ),
-        design_for=rail_design_for,
-    )
+            design_for=rail_design_for,
+        )
+
+    forks = architecture.elevated_rail_forks
+    retained = tuple(fork for fork in forks if not fork.recovered_group)
+    baseline = rail_surfaces(retained) if len(retained) != len(forks) else None
+    surface_rails = rail_surfaces(forks)
+    while len(retained) != len(forks):
+        products = (
+            *surface_rails,
+            *((fork.formation, fork.products) for fork in forks),
+        )
+        approved = tuple(
+            fork
+            for fork in forks
+            if not fork.recovered_group
+            or preserves_ground_rail_routes(fork, baseline, products)
+        )
+        if len(approved) == len(forks):
+            break
+        forks = approved
+        surface_rails = (
+            baseline if len(retained) == len(forks) else rail_surfaces(forks)
+        )
+    architecture.elevated_rail_forks = forks
     if architecture.viaduct_rail_landings or architecture.elevated_rail_forks:
         surface_rails = [
             *surface_rails,

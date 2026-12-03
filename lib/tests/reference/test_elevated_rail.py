@@ -15,14 +15,21 @@ from outshine.architecture.transport.elevated_rail import (
 )
 from outshine.architecture.transport.elevated_rail_forks import (
     connect_elevated_rail_forks,
+    preserves_ground_rail_routes,
 )
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
 )
+from outshine.architecture.transport.rail_hardware import (
+    RailRecipe,
+    build_rail_hardware,
+)
+from outshine.architecture.transport.rail_turnouts import TrackLayout
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.route_portals import RouteRailBridgeFork
 from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.shared_rail import _shared_turnout_seed
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_span import WaterSpan
@@ -36,6 +43,47 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_compound_seed_claims_each_intersecting_source_course(self):
+        courses = tuple(
+            shapely.LineString(coords)
+            for coords in (
+                [(0, 0), (4, 0)],
+                [(2, 1.5), (7, 1.5)],
+                [(5, 3), (10, 3)],
+            )
+        )
+        patches = tuple(
+            (TrackLayout((axis,), ()), route_area(axis, 3.3)) for axis in courses
+        )
+        memberships = (frozenset({0}), frozenset({1}), frozenset({2}))
+        tracks = shapely.STRtree(courses)
+        self.assertEqual(
+            _shared_turnout_seed(patches, 0, memberships, tracks), (0, 1, 2)
+        )
+        self.assertFalse(_shared_turnout_seed(patches[:2], 0, memberships[:2], tracks))
+
+    def test_shared_formation_keeps_ground_rails_at_the_handoff(self):
+        line = shapely.LineString([(-9, 0), (9, 0)])
+        footprint = route_area(line, 3.3)
+        formation = SimpleNamespace(
+            footprint=footprint, running_axes=(line,), gauge_m=RailRecipe().gauge_m
+        )
+        rebuild = SimpleNamespace(
+            land_bed=shapely.box(0, -2, 9, 2), deck_bed=shapely.Polygon()
+        )
+
+        def rail(start, end, elevation):
+            hardware, _ = build_rail_hardware([[start, 0], [end, 0]], elevation)
+            return "rail head", hardware.rails.vertices, hardware.rails.triangles
+
+        previous = ((formation, (rail(-9, 9, 0),)),)
+        connected = ((formation, (rail(-9, 0, 0), rail(0, 9, 0))),)
+        stepped = ((formation, (rail(-9, 0, 0), rail(0, 9, 0.1))),)
+        gap = ((formation, (rail(-9, 0, 0), rail(1, 9, 0))),)
+        self.assertTrue(preserves_ground_rail_routes(rebuild, previous, connected))
+        self.assertFalse(preserves_ground_rail_routes(rebuild, previous, stepped))
+        self.assertFalse(preserves_ground_rail_routes(rebuild, previous, gap))
+
     def test_ground_fork_replaces_only_the_end_of_the_carried_rail(self):
         ground = ("rail", 0, "", "", False)
         mouth, stock, spur = (RouteNode((n << 35, 0), ground) for n in range(3))
