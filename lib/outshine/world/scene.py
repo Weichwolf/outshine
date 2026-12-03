@@ -47,6 +47,7 @@ from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
 from outshine.terrain.bank_cover import GRASS_BANK
+from outshine.terrain.basalt_relief import BANK_REACH_M, basalt_bank_relief
 from outshine.terrain.clay_badland import ClayBadland
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
@@ -889,6 +890,7 @@ class SceneView:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
         self.sandstone_cliffs = None
+        self.basalt_parent_height = None
         altitude_m = None
         if self.natural_terrain_relief:
             self.sandstone_cliffs = SandstoneCliffs.from_scene(
@@ -901,6 +903,15 @@ class SceneView:
                 else self.source.height(relief_centre[None])[0]
             )
             altitude_m = max(0.0, relief_anchor.provisional_height - support_z)
+            basalt = basalt_bank_relief(
+                atlas, self.source, self.local, relief_centre, self.focal, altitude_m,
+                self.canopy_seed,
+            )
+            if basalt:
+                parent = planting_surface(self.local, relief_centre, basalt, reach=BANK_REACH_M + 2)
+                if parent is not None:
+                    self.basalt_parent_height = indexed_surface_elevations(parent)
+                self.local.geometry.update(basalt)
             beach = self.beach_relief_area()
             self.refine_dry_terrain(atlas, relief_centre, altitude_m, beach)
             self.refine_beach_terrain(relief_centre, altitude_m, beach)
@@ -1836,7 +1847,9 @@ class SceneView:
             return None, faces
         points, triangles = np.asarray(vertices), np.asarray(faces)
         index, _ = self.local.support.shore.coast_segments
-        weights = basalt_bank_weights(atlas, self.source, points, triangles, index)
+        weights = basalt_bank_weights(
+            atlas, self.source, points, triangles, index, parent_height=self.basalt_parent_height,
+        )
         rock = (weights[triangles] > 0).any(axis=1)
         if not rock.any():
             return None, faces

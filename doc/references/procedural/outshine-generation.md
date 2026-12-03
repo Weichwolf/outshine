@@ -500,6 +500,15 @@ sink into it. Reserve the full plan footprint outside fitted water, paths
 and structures. Use mapped basalt banks to select the first regional
 profile and leave the positions and species inferred.
 
+On mapped basalt banks, keep the surveyed bank profile as the coarse
+support. Redistribute its steep sections into warped lava ledges and
+risers at a finer scale. Use absolute elevation and geographic variation
+to place the ledges. Fade the relief at the shoreline and infrastructure
+contacts. Keep each modified dry point above the fitted water level. Subdivide
+the common support where interpolation misses the ledge shape. Fit
+blocks and vegetation after this stage. Let a new shelf inherit exposed
+basalt where the parent bank is steep, even if the shelf itself is flat.
+
 Use sheltered, exposed mats as a rooting proxy for small rock ferns.
 Cast toward the emitted support from outside the stone and project the
 individual stalks onto the nearby faces. Keep the whole frond clear of

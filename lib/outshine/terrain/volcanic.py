@@ -108,12 +108,12 @@ def volcanic_weights(atlas, source, points):
     return weights
 
 
-def basalt_bank_weights(atlas, source, vertices, faces, coast):
+def basalt_bank_weights(atlas, source, vertices, faces, coast, *, parent_height=None):
     """Expose mapped lava on steep, solved shore faces."""
     weights = np.zeros(len(vertices), dtype="f4")
     up = np.abs(vertex_normals(vertices, faces)[:, 2])
     slope = smoothstep(np.clip((0.95 - up) / 0.25, 0, 1))
-    near = np.flatnonzero(slope > 0)
+    near = np.flatnonzero(slope > 0) if parent_height is None else np.arange(len(vertices))
     if not len(near):
         return weights
     xy = vertices[near, :2]
@@ -128,6 +128,18 @@ def basalt_bank_weights(atlas, source, vertices, faces, coast):
         sites, max_distance=17.0, return_distance=True, all_matches=False
     )
     selected = near[matches[0]]
+    if parent_height is not None and len(selected):
+        xy = vertices[selected, :2]
+        parent_z = parent_height(xy)
+        changed = np.isfinite(parent_z) & (np.abs(parent_z - vertices[selected, 2]) > 0.012)
+        samples = xy[changed, None] + 0.65 * np.array([[1, 0], [-1, 0], [0, 1], [0, -1]])
+        heights = parent_height(samples.reshape(-1, 2)).reshape(-1, 4)
+        valid = np.isfinite(heights).all(axis=1)
+        grade = np.linalg.norm(heights[valid, ::2] - heights[valid, 1::2], axis=1) / 1.3
+        upward = 1 / np.sqrt(1 + grade**2)
+        inherited = smoothstep(np.clip((0.95 - upward) / 0.25, 0, 1))
+        rows = selected[changed][valid]
+        slope[rows] = np.maximum(slope[rows], inherited)
     bank = 1 - smoothstep(np.clip((distance - 4.0) / 13.0, 0, 1))
     weights[selected] = slope[selected] * bank
     return weights

@@ -558,10 +558,10 @@ Code, surface assets and training datasets follow separate decisions.
   relief above water. IceGeoid ties it to ISH2004. The DEM mosaic smooths
   water surfaces, so the shared terrain model supplies the fitted level.
   The Jóhannesson bedrock map establishes regional basic lava. The dated
-  shore photo constrains the scale of partially embedded blocks and the
-  placement of pale lichen and raised moss cushions on ledges and block
-  tops. Individual block positions and species remain inferred. The
-  Icelandic lava-heath description supports low moss and lichen at the
+  shore photo constrains the scale of partially embedded blocks and
+  ledges, and the placement of pale lichen and raised moss cushions.
+  Individual shelf positions, block positions and species remain inferred.
+  The Icelandic lava-heath description supports low moss and lichen at the
   regional scale. Silfra samples from Ólafsdóttir et al. support attached
   diatoms, cyanobacteria and green algae in cold oligotrophic water. The
   samples leave area-wide cover and optical coefficients unresolved.
