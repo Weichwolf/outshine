@@ -3867,7 +3867,11 @@
       "evidence_gaps": [
         "The photographed panorama and perspective render have different fields of view. The second camera samples the nearby bluff.",
         "No synchronized tide, bathymetry or submerged vegetation evidence is available for this view."
-      ]
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Both pinned GLSL and Vulkan EEVEE views show the inlet and narrow spit. The bluff reads as broad brown-green ground with isolated grass, while the photographed light substrate has distinct low patches of scrub and grass. The pale gravel, rippled intertidal bed and tidal channels are poorly resolved. The panorama has a wider projection, and the fitted ocean height, bed and water appearance remain uncertain at photo time."
+      }
     },
     {
       "id": "whc-966",
