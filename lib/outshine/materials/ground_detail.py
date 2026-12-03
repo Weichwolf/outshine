@@ -849,11 +849,13 @@ def gravelly_clay_loam(rng, fine, grain, patches):
     chips *= np.clip(3.6 * (relief + 0.26 * deposits - 0.64), 0, 1)
     grit *= np.clip(0.34 + 0.20 * deposits, 0.1, 0.63) * (1 - chips)
     clods = soil_aggregate_relief(rng, grain)
-    tint = 0.95 + 0.15 * deposits + 0.04 * fine + 6 * clods
-    tint += chips * (0.18 + 0.54 * brightness) + grit * (0.08 + 0.30 * grit_brightness)
+    tint = 0.94 + 0.15 * deposits + 0.04 * fine + 7 * clods
+    tint += chips * (0.21 + 0.65 * brightness) + grit * (0.09 + 0.38 * grit_brightness)
     roughness = 0.93 + 0.022 * deposits - 0.085 * chips - 0.043 * grit
-    height = clods + chips * (0.004 + 0.008 * relief + 0.005 * tilt * face)
-    height += grit * (0.001 + 0.003 * grit_relief) + 0.00035 * fine
+    height = 0.42 * clods + chips * (0.0035 + 0.006 * relief + 0.003 * tilt * face)
+    height += grit * (0.0005 + 0.0016 * grit_relief) + 0.00018 * fine
+    # Ease sub-gravel peaks over about 3 mm while preserving the larger clasts.
+    height = gaussian_filter(height, 0.65, mode="wrap")
     return tint, roughness, height, 0.50 + 0.21 * deposits
 
 

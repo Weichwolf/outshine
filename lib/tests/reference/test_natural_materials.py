@@ -202,9 +202,13 @@ class NaturalMaterialsTest(unittest.TestCase):
 
         detail = SURFACE_DETAIL[OCHRE_CLAY_LOAM_SURFACE]
         self.assertIn(detail, VARIED_DETAILS)
-        height = (ground_detail(detail)[..., 2] - 0.5) * detail_scale(detail)[2]
+        pixels = ground_detail(detail)
+        height = (pixels[..., 2] - 0.5) * detail_scale(detail)[2]
         self.assertGreater(np.ptp(np.quantile(height, (0.05, 0.95))), 0.008)
         self.assertLess(np.max(height), 0.018)
+        fine_height = height - gaussian_filter(height, 1.4, mode="wrap")
+        self.assertLess(fine_height.std(), 0.00065)
+        self.assertGreater(np.ptp(np.quantile(pixels[..., 0], (0.05, 0.95))), 0.30)
 
     def test_mangrove_sediment_blends_on_fitted_ground_and_preserves_the_channel_bank(self):
         scene = object.__new__(SceneView)
