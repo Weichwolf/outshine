@@ -1,0 +1,27 @@
+{
+  "seed": 2226,
+  "utc": "2007-05-01T08:08:03Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "gloucester-karri-sources.json",
+  "places": [
+    {
+      "id": "GloucesterKarri-Trunk",
+      "latitude": -34.447653,
+      "longitude": 116.059522,
+      "heading_deg": 285,
+      "pitch_deg": 12,
+      "vertical_fov_deg": 50
+    },
+    {
+      "id": "GloucesterKarri-Stand",
+      "latitude": -34.447601,
+      "longitude": 116.059364,
+      "heading_deg": 185,
+      "pitch_deg": 12,
+      "vertical_fov_deg": 54
+    }
+  ]
+}

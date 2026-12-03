@@ -7653,6 +7653,275 @@
         "The panoramic photograph constrains visible banks and broad cover. The above- and below-water cameras are synthetic and share Fernández et al.'s MA2 station, where sampling in November 2013 found a mat beneath about 5 cm of water. The photograph and the fitted level describe different evidence.",
         "The published point of view anchors the station. Heading, pitch, field of view and exact eye height are inferred."
       ]
+    },
+    {
+      "id": "ma-essaouira-argan-agroforestry",
+      "continent": "Africa",
+      "name": "Argan country east of Essaouira, Morocco",
+      "stratum": "Dry, open argan agroforestry with low spreading crowns and exposed cultivated soil",
+      "latitude": 31.54896,
+      "longitude": -9.376861,
+      "partition": "development",
+      "capture": "development/essaouira-argan.json",
+      "views": [
+        "EssaouiraArgan-Stand",
+        "EssaouiraArgan-SoilEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-11-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Argan_trees_Morocco.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7e/Argan_trees_Morocco.jpg",
+          "sha256": "a201c3eeb9b6d010a4f1980bec739e683f075581ff29ca2e5ce15399ecee6ec5",
+          "author": "Elena Tatiana Chis",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 31.54896,
+            "longitude": -9.376861
+          },
+          "use": "Compare low broad crowns, the extent of exposed dry soil and the open spaces within the grove."
+        }
+      ],
+      "habitat_references": [
+        "https://www.unesco.org/en/mab/arganeraie",
+        "https://www.ada.gov.ma/sites/default/files/2019-04/ASIMA%20EIES%20arganier%20essaouira.pdf#page=33"
+      ],
+      "checks": [
+        "Keep the open ground visible between low spreading trees.",
+        "Distinguish cultivated topsoil and low weeds from an unbroken grass cover."
+      ],
+      "evidence_gaps": [
+        "Photographer heading and the close diagnostic camera are inferred.",
+        "Tree positions, grazing, cultivation dates and local soil grain size are unresolved."
+      ]
+    },
+    {
+      "id": "jp-kyoto-sagano-bamboo-path",
+      "continent": "Asia",
+      "name": "Sagano Bamboo Grove, Kyoto, Japan",
+      "stratum": "Managed bamboo grove with narrow culms, a shaded footpath and litter behind woven fences",
+      "latitude": 35.017009,
+      "longitude": 135.671808,
+      "partition": "development",
+      "capture": "development/sagano.json",
+      "views": [
+        "SaganoBamboo-Path",
+        "SaganoBamboo-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-06-03",
+          "url": "https://commons.wikimedia.org/wiki/File:2021_Sagano_Bamboo_forest_in_Arashiyama%2C_Kyoto%2C_Japan.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/97/2021_Sagano_Bamboo_forest_in_Arashiyama%2C_Kyoto%2C_Japan.jpg",
+          "sha256": "c710b529f303855db4c6d3a906998031bc8a163de50b1c91d2d9a23459fe801b",
+          "author": "Naokijp",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 35.017009,
+            "longitude": 135.671808
+          },
+          "use": "Compare clustered narrow culms, continuity above the path and the cleared pedestrian corridor."
+        }
+      ],
+      "habitat_references": [
+        "https://www.kyoto.travel/en/areas/saga-arashiyama/",
+        "https://kyoto.travel/en/news/please-do-not-damage-bamboos"
+      ],
+      "checks": [
+        "Make the culm spacing, vertical form and crown permeability legible.",
+        "Preserve the clear width and continuous shade of the fitted footpath."
+      ],
+      "evidence_gaps": [
+        "Photographer heading is inferred. The camera's EXIF GPS record and published capture date disagree by a year. The capture uses the published date.",
+        "Exact culm inventory, dispersal pattern and fence material are unresolved."
+      ]
+    },
+    {
+      "id": "gb-new-forest-whitley-oak-wood",
+      "continent": "Europe",
+      "name": "Whitley Wood, New Forest, England",
+      "stratum": "Open broadleaf wood pasture with spreading mature oak crowns, fallen wood and grazed gaps",
+      "latitude": 50.846,
+      "longitude": -1.576,
+      "partition": "development",
+      "capture": "development/whitley-oaks.json",
+      "views": [
+        "WhitleyOaks-WoodPasture",
+        "WhitleyOaks-ForestFloor"
+      ],
+      "reference_photos": [
+        {
+          "date": "2005-08-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Mature_oaks_in_Whitley_Wood%2C_New_Forest_-_geograph.org.uk_-_43412.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6b/Mature_oaks_in_Whitley_Wood%2C_New_Forest_-_geograph.org.uk_-_43412.jpg",
+          "sha256": "ca15bd224ab1de68aecf02b3697216859d91b7a9deaf676240b92a8ef7bb67be",
+          "author": "Jim Champion",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 50.846,
+            "longitude": -1.576,
+            "heading_deg": 0
+          },
+          "use": "Compare broad branching silhouettes, low lateral limbs, scattered fallen wood and sunlit grazed gaps."
+        }
+      ],
+      "habitat_references": [
+        "https://forestrycommission.blog.gov.uk/2025/03/04/into-the-woods-managing-the-new-forest/"
+      ],
+      "checks": [
+        "Retain openings and low branches characteristic of open-grown mature broadleaf trees.",
+        "Show leaf litter and scattered deadwood without closing the short ground vegetation."
+      ],
+      "evidence_gaps": [
+        "The capture uses the Geograph date and bearing. The EXIF calendar date differs by one day.",
+        "The close diagnostic view is inferred. Individual tree and fallen-wood locations may have changed."
+      ]
+    },
+    {
+      "id": "us-smokies-cades-cove-meadow-edge",
+      "continent": "North America",
+      "name": "East Cades Cove, Great Smoky Mountains, Tennessee",
+      "stratum": "Managed valley-floor meadow opening against deciduous Appalachian woodland",
+      "latitude": 35.606728,
+      "longitude": -83.779097,
+      "partition": "development",
+      "capture": "development/cades-cove.json",
+      "views": [
+        "CadesCove-Meadow",
+        "CadesCove-MeadowVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-05-17",
+          "url": "https://commons.wikimedia.org/wiki/File:2017-05-17_16_58_02_View_south-southeast_from_the_Cades_Cove_Loop_Road_near_the_east_end_of_Cades_Cove_in_Great_Smoky_Mountains_National_Park%2C_within_Blount_County%2C_Tennessee.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/2017-05-17_16_58_02_View_south-southeast_from_the_Cades_Cove_Loop_Road_near_the_east_end_of_Cades_Cove_in_Great_Smoky_Mountains_National_Park%2C_within_Blount_County%2C_Tennessee.jpg",
+          "sha256": "60d8d7fafa9cfa9ffc54d0c8021e8997d733ece18661863b2c9330e360167cf5",
+          "author": "Famartin",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 35.606728,
+            "longitude": -83.779097,
+            "heading_deg": 160.48
+          },
+          "use": "Compare the short open valley floor, the mixed deciduous woodland edge and the ridgeline."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/places/cades-cove-overlook.htm",
+        "https://irma.nps.gov/DataStore/FileSource/Get/2195986?filename=GRSM_Cades_Cove_Valley_Floor_20130626.PDF#page=34"
+      ],
+      "checks": [
+        "Preserve the meadow extent against the wooded slope.",
+        "Check the transition among short grass, the used road margin and taller trees."
+      ],
+      "evidence_gaps": [
+        "The title and EXIF destination bearing agree on the view direction. EXIF image direction is reversed.",
+        "Pitch, the near camera and the mowing or fire history at capture time are inferred or unresolved."
+      ]
+    },
+    {
+      "id": "au-pemberton-gloucester-karri-forest",
+      "continent": "Oceania",
+      "name": "Gloucester National Park, Pemberton, Western Australia",
+      "stratum": "Tall karri forest with an emergent mature trunk, midstorey shrubs and shaded forest floor",
+      "latitude": -34.447653,
+      "longitude": 116.059522,
+      "partition": "development",
+      "capture": "development/gloucester-karri.json",
+      "views": [
+        "GloucesterKarri-Trunk",
+        "GloucesterKarri-Stand"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-05-01",
+          "url": "https://commons.wikimedia.org/wiki/File:00_4501_Australien_-_Gloucester-Nationalpark.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f8/00_4501_Australien_-_Gloucester-Nationalpark.jpg",
+          "sha256": "890c6d54ebc59244be4a57fc9852a79af5a22d0f45d1c426562e1d43cf1e4685",
+          "author": "W. Bulach",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -34.447653,
+            "longitude": 116.059522
+          },
+          "use": "Compare the mature trunk's scale against the climber and the surrounding forest."
+        },
+        {
+          "date": "2008-12-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Pemberton_Gloucester_Tree_Base.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a6/Pemberton_Gloucester_Tree_Base.jpg",
+          "sha256": "e59406683207f92e815f997ec99bd4d690d45a40c22e5fd3c3b4762c4034f210",
+          "author": "Bjørn Christian Tørrissen",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -34.4475,
+            "longitude": 116.057778
+          },
+          "use": "Use the bark shedding and understorey as a second witness. The second published geotag is offset from the first."
+        }
+      ],
+      "habitat_references": [
+        "https://exploreparks.dbca.wa.gov.au/park/gloucester-national-park",
+        "https://exploreparks.dbca.wa.gov.au/site/gloucester-tree"
+      ],
+      "checks": [
+        "Preserve the vertical scale contrast between mature karri and shaded understorey.",
+        "Compare bark shedding, trunk taper and path-side litter in the close view."
+      ],
+      "evidence_gaps": [
+        "The two photos disagree on the base position. The first published geotag is used for the near camera.",
+        "Heading and exact tree positions are inferred. The comparison does not establish the current climbing infrastructure."
+      ]
+    },
+    {
+      "id": "br-vila-velha-araucaria-grassland",
+      "continent": "South America",
+      "name": "Vila Velha State Park, Paraná, Brazil",
+      "stratum": "Campos Gerais grassland and mixed woodland with tall Araucaria above openings",
+      "latitude": -25.238056,
+      "longitude": -50.010833,
+      "partition": "development",
+      "capture": "development/vila-velha-woodland.json",
+      "views": [
+        "VilaVelha-WoodlandEdge",
+        "VilaVelha-Roadside"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-09-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Estadual_de_Vila_Velha_em_Ponta_Grossa.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/10/Parque_Estadual_de_Vila_Velha_em_Ponta_Grossa.jpg",
+          "sha256": "e400ee3fef8f3487f577ffff4b8a5b2b3d5fcac32e70db85a2e2fbf0bfd33f0f",
+          "author": "Guilherme Frederico Gratsch",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -25.238056,
+            "longitude": -50.010833
+          },
+          "use": "Compare the transport corridor, grassy shoulders and irregular woodland opening."
+        },
+        {
+          "date": "2013-05-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Arauc%C3%A1rias_de_Vila_Velha.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Arauc%C3%A1rias_de_Vila_Velha.jpg",
+          "sha256": "ebe0c8c0ca7b0ce5bc61356a7cfddcf96bcc792001be21e036a9ca67d58f3368",
+          "author": "RjasperX",
+          "license": "CC BY-SA 3.0",
+          "use": "Use the stand photograph for Araucaria form and the regional grassland contrast."
+        }
+      ],
+      "habitat_references": [
+        "https://www.iat.pr.gov.br/sites/agua-terra/arquivos_restritos/files/documento/2020-07/museu_botanico_vegetacao_pevv.pdf#page=5"
+      ],
+      "checks": [
+        "Keep the grassy opening and tree edge distinct and compatible with the paved route.",
+        "Compare the high Araucaria crowns with the lower mixed woodland around them."
+      ],
+      "evidence_gaps": [
+        "The roadside view is geotagged. The stand photo has no precise camera position.",
+        "Both render headings and the close camera are inferred. The clear-sky diagnostic retains direct sun. Cloud positions at the photograph time are unknown.",
+        "The pinned transport layer lacks the road near the geotag. The exact extent of Araucaria at the road is unresolved."
+      ]
     }
   ]
 }

@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2015-09-28T18:56:26Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "vila-velha-woodland-sources.json",
+  "places": [
+    {
+      "id": "VilaVelha-WoodlandEdge",
+      "latitude": -25.238056,
+      "longitude": -50.010833,
+      "heading_deg": 270,
+      "pitch_deg": -3
+    },
+    {
+      "id": "VilaVelha-Roadside",
+      "latitude": -25.238016,
+      "longitude": -50.010765,
+      "heading_deg": 215,
+      "pitch_deg": -10,
+      "eye_height_m": 1.4
+    }
+  ]
+}

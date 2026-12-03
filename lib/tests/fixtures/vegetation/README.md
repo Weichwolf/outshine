@@ -27,6 +27,22 @@ difference of 5 percentage points. Review the light, time, frame and source
 processing before adjusting recipes. These thresholds flag differences and
 do not determine acceptance.
 
+Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
+compare open agroforestry, managed bamboo, mature oak wood pasture, a
+managed meadow edge, tall karri forest and mixed Araucaria woodland.
+Use the dated photographs to check crown shape, spacing, visible ground
+and corridor width. Camera gaps identify inferred headings and the
+Gloucester and Vila Velha limits on registration to individual trees.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ma-essaouira-argan-agroforestry --site jp-kyoto-sagano-bamboo-path \
+  --site gb-new-forest-whitley-oak-wood --site us-smokies-cades-cove-meadow-edge \
+  --site au-pemberton-gloucester-karri-forest --site br-vila-velha-araucaria-grassland \
+  --check-pins lib/tests/fixtures/vegetation/atlas-woodland-structure-pins.json \
+  --output build/vegetation-atlas/woodland-structure
+```
+
 Magadi, Xiaoyoukeng, Braies, Mammoth, Waimangu and Tebenquiche add
 development comparisons for evaporite margins, winter lake ice and active
 geothermal ground. Use the dated ground photographs for exposed substrate,
