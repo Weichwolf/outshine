@@ -14,6 +14,7 @@ from outshine.materials.aeolian_sand import (
     SAND_WEAR_MATERIALS,
     SAND_WHEEL_WEAR,
 )
+from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.ground_detail import SURFACE_DETAIL, surface_detail_scale
 from outshine.materials.palette import (
     GROUND_BLENDS,
@@ -21,6 +22,7 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.terrain.bank_cover import GRASS_BANK, draw_bank_cover
+from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
     PAVEMENT_MARGIN,
@@ -66,7 +68,13 @@ from outshine.terrain.open_trails import (
 )
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT
-from outshine.terrain.sandstone_relief import bedding_relief, peninsula_sandstone_relief
+from outshine.terrain.sandstone_relief import (
+    CLIFF_LIMIT_M,
+    SandstoneCliffs,
+    bedding_relief,
+    cliff_displacement,
+    peninsula_sandstone_relief,
+)
 from outshine.terrain.stone_treads import tread_sediment_weight
 from outshine.terrain.support_products import SupportProducts
 from outshine.terrain.volcanic import (
@@ -88,6 +96,45 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_cliff_uses_one_bedded_surface_across_materials_and_pins_contacts(self):
+        source = SimpleNamespace(
+            lon=35.41, lat=29.55, metres=np.array([96800., 110900.]), datum=1035.,
+        )
+        domain = box(-30, -30, 30, 30)
+        weights = np.pad(np.ones((9, 7), dtype="f4"), ((0, 0), (2, 0)))
+        exposure = TerrainExposure(weights, np.array([-40., -40.]), np.full(2, 10.))
+        cliffs = SandstoneCliffs(source, exposure, domain, 2083)
+
+        def build(start, stop):
+            return lattice(
+                np.arange(start, stop + 1, 5), np.arange(-30, 31, 5),
+                lambda xy: xy @ [0.75, 0.03],
+            )
+
+        rock = build(-30, 0)
+        soil = build(0, 30)
+        path = box(12, -28, 16, 28)
+        refined = cliffs.refine({"bare rock": rock, "regional soil": soil}, domain, 760, exclusion=path)
+        left = indexed_surface_elevations(refined["bare rock"])
+        right = indexed_surface_elevations(refined["regional soil"])
+        north = np.linspace(-30, 30, 81)
+        seam = np.c_[np.zeros_like(north), north]
+        np.testing.assert_allclose(left(seam), right(seam), atol=1e-7)
+        self.assertGreater(np.ptp(left(seam) - 0.03 * north), 2)
+        protected_north = north[abs(north) <= 28]
+        for sample, east, along in ((left, -30., north), (right, 14., protected_north), (right, 30., north)):
+            stations = np.c_[np.full_like(along, east), along]
+            np.testing.assert_allclose(sample(stations), stations @ [0.75, 0.03], atol=1e-7)
+
+        points = rock[0]
+        shift = np.array([5.5, -13.3, 32.])
+        origin = np.array([source.lon, source.lat]) + shift[:2] / source.metres
+        moved = SimpleNamespace(lon=origin[0], lat=origin[1], metres=source.metres, datum=1067.)
+        original = cliff_displacement(points, source, DetailFrame.from_source(source), 2083)
+        repeated = cliff_displacement(points - shift, moved, DetailFrame.from_source(moved), 2083)
+        self.assertLessEqual(abs(original).max(), CLIFF_LIMIT_M)
+        np.testing.assert_allclose(original, repeated, atol=1e-8, rtol=0)
+
     def test_sandstone_ledges_follow_steep_bedrock_and_preserve_contacts(self):
         source = SimpleNamespace(lon=18, lat=-34, metres=np.array([92000, 111132]), datum=443)
         atlas = SimpleNamespace(

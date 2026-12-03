@@ -161,13 +161,17 @@ from outshine.terrain.sandstone import (
     SANDSTONE_OUTCROP_SURFACES,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_UNIT,
+    WADI_SANDSTONE_SURFACES,
     mapped_sandstone,
     mapped_serra_outcrop,
     sandstone_outcrop_exposures,
     sandstone_weights,
 )
 from outshine.terrain.sandstone_relief import (
+    CLIFF_LIMIT_M,
+    CLIFF_MATERIALS,
     PENINSULA_RELIEF_REACH_M,
+    SandstoneCliffs,
     peninsula_sandstone_relief,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
@@ -875,8 +879,13 @@ class SceneView:
             if not lava.is_empty:
                 self.slab_lava = SlabLavaExposure(lava, self.source, self.canopy_seed)
         self.refine_peninsula_sandstone(atlas, relief_centre)
+        self.sandstone_cliffs = None
         altitude_m = None
         if self.natural_terrain_relief:
+            self.sandstone_cliffs = SandstoneCliffs.from_scene(
+                atlas, self.source, self.transport.dem, self.canopy_seed,
+            )
+            self.refine_local_cliffs(domain)
             support_z = (
                 relief_anchor.water[0]
                 if relief_anchor.water is not None
@@ -1335,6 +1344,19 @@ class SceneView:
         )
         return self.sand_area.intersection(coastal.buffer(reach_m, quad_segs=2))
 
+    def refine_local_cliffs(self, domain):
+        cliffs = self.sandstone_cliffs
+        if cliffs is None or not cliffs.habitat.intersects(domain):
+            return
+        reserve, exclusion = relief_contacts(
+            self.local, np.zeros(2), LOCAL_RADIUS_M, CLIFF_MATERIALS, CLIFF_LIMIT_M,
+            exclusion=self.local.support.shore.protection.footprint,
+        )
+        ground = {name: self.local[name] for name in CLIFF_MATERIALS if name in self.local}
+        self.local.geometry.update(cliffs.refine(
+            ground, domain, self.focal, reserve=reserve, exclusion=exclusion,
+        ))
+
     def refine_beach_terrain(self, centre, altitude_m, habitat):
         reach = BEACH_RELIEF.reach_m
         if habitat is None or not habitat.intersects(
@@ -1366,6 +1388,8 @@ class SceneView:
         exclusions = [self.local.support.shore.protection.footprint]
         if self.clay_badland is not None:
             exclusions.append(self.clay_badland.habitat)
+        if self.sandstone_cliffs is not None:
+            exclusions.append(self.sandstone_cliffs.habitat)
         if beach is not None:
             # A surveyed wet apron can extend beyond the beach relief band.
             wet_span = self.sand.wet_span_m if self.sand is not None else None
@@ -1510,6 +1534,8 @@ class SceneView:
                 *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain",
             }
+            if getattr(self, "sandstone_cliffs", None) is not None:
+                materials.update(WADI_SANDSTONE_SURFACES.values())
             yield from shade_continuous_ground(draws, materials)
         else:
             yield from draws
@@ -1611,6 +1637,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
+            sandstone_cliffs=self.sandstone_cliffs,
         ):
             if scrub is not None and not tile.is_empty:
                 crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))
