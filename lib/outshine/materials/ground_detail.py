@@ -950,7 +950,7 @@ def summit_granite(rng, fine, grain):
     return tint, roughness, height, macro
 
 
-def bedded_sandstone(rng, fine, grain, *, fractured=False):
+def bedded_sandstone(rng, fine, grain, *, fractured=False, layer_contrast=1.0):
     thickness = rng.uniform(19, 62, 14)
     boundaries = np.r_[0, np.cumsum(thickness / thickness.sum()) * SIZE]
     boundaries[-1] = SIZE
@@ -962,7 +962,7 @@ def bedded_sandstone(rng, fine, grain, *, fractured=False):
     upper = boundaries[bed + 1] - phase
     shoulder = np.exp(-np.minimum(lower, upper) / 6.4)
     parting = np.exp(-np.square(np.minimum(lower, upper) / 1.8))
-    layers = rng.uniform(-0.18, 0.21, len(thickness))[bed]
+    layers = layer_contrast * rng.uniform(-0.18, 0.21, len(thickness))[bed]
     joints = np.clip(-noise(rng, (25, 4)) - 0.9, 0, 0.85)
     exposure = np.tanh(0.53 * noise(rng, 22) + 0.42 * noise(rng, 59))
     quartz = np.maximum(grain + 0.18 * fine - 0.85, 0)
@@ -1394,9 +1394,9 @@ def ground_detail(name):
         tint = 1.05 * tint - 0.17 * stain
         height += 0.006 * noise(rng, (4.5, 24))
     elif name == TUMBLAGOODA_DETAIL:
-        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain)
+        tint, roughness, height, macro = bedded_sandstone(rng, fine, grain, layer_contrast=1.55)
         oxide = np.tanh(0.81 * noise(rng, (6.5, 2.8)) + 0.37 * noise(rng, (17.0, 4.5)))
-        tint = 0.46 + 0.54 * tint - 0.24 * oxide
+        tint = 0.28 + 0.78 * tint - 0.16 * oxide
         macro = 0.72 * macro + 0.28 * (0.5 + 0.42 * oxide)
     elif name == TAMALA_DETAIL:
         pits = np.clip(-0.68 * grain - 0.31 * fine - 0.52, 0, 1)

@@ -177,7 +177,6 @@ from outshine.terrain.sandstone import (
     sandstone_weights,
 )
 from outshine.terrain.sandstone_relief import (
-    CLIFF_LIMIT_M,
     PENINSULA_RELIEF_REACH_M,
     SandstoneCliffs,
     coastal_strata,
@@ -1464,7 +1463,7 @@ class SceneView:
         if cliffs is None or not cliffs.habitat.intersects(domain):
             return
         reserve, exclusion = relief_contacts(
-            self.local, np.zeros(2), LOCAL_RADIUS_M, cliffs.materials, CLIFF_LIMIT_M,
+            self.local, np.zeros(2), LOCAL_RADIUS_M, cliffs.materials, cliffs.maximum_rise,
             exclusion=self.local.support.shore.protection.footprint,
         )
         ground = {name: self.local[name] for name in cliffs.materials if name in self.local}

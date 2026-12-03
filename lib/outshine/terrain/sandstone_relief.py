@@ -27,7 +27,7 @@ from outshine.terrain.surface_relief import (
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import geographic_cover_grid, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
-from outshine.water.shore_grade import smoothstep
+from outshine.water.shore_grade import SHORE_REACH_M, smoothstep
 
 PENINSULA_RELIEF_REACH_M = 214.0
 EXPOSURE_STEP_M = 9.0
@@ -41,6 +41,8 @@ CLIFF_MATERIALS = frozenset(WADI_SANDSTONE_SURFACES) - {WADI_REGOLITH}
 COASTAL_CLIFF_REACH_M = 850.0
 COASTAL_CLIFF_WIDTH_M = 90.0
 COASTAL_PROFILE_LIMIT_M = 9.0
+COASTAL_BLUFF_LIMIT_M = 55.0
+BLUFF_TOE_M = 0.65
 
 
 def bedding_relief(points, source, seed):
@@ -162,14 +164,43 @@ def coastal_cliff_displacement(points, source, frame, seed):
     return recess - joint_depth * split
 
 
+def coastal_bluff_rise(source, shore, ground, fitted, evidence, seed):
+    """Retain measured land elevations closer to the wave-cut toe."""
+    adjustment = np.zeros(len(ground))
+    xy = ground[:, :2]
+    index, owners = shore.coast_segments
+    (rows, segments), distance = index.query_nearest(
+        shapely.points(xy), max_distance=SHORE_REACH_M, all_matches=False, return_distance=True,
+    )
+    bodies = owners[segments]
+    for i in np.unique(bodies):
+        body = shore.bodies[i]
+        if body.water_class != "ocean":
+            continue
+        uses = bodies == i
+        selected = rows[uses]
+        sites = xy[selected]
+        inland = distance[uses]
+        level = body.heights(source, sites)
+        rise = ground[selected, 2] - level
+        variation = patch_density(source, sites, seed ^ 0xB9A7, scale=5.4)
+        width = 4.3 + 3.4 * variation
+        face = level + rise * smoothstep(np.clip((inland - BLUFF_TOE_M) / width, 0, 1))
+        exposed = smooth_ramp(rise, 14.0, 37.0) * smooth_ramp(evidence[selected], 0.035, 0.24)
+        natural = shore.protection.weight(shapely.points(sites), sites, inland)
+        adjustment[selected] = exposed * natural * np.clip(
+            face - fitted[selected], 0, COASTAL_BLUFF_LIMIT_M,
+        )
+    return adjustment
+
+
 def coastal_strata(atlas, source, dem, water_plan):
     """Expose mapped coastal rock on the land side of the fitted shoreline."""
     if not any(mapped_sandstone(atlas, source, unit) for unit in COASTAL_STRATA_UNITS):
         return {}
     window = shapely.box(*([-COASTAL_CLIFF_REACH_M] * 2), *([COASTAL_CLIFF_REACH_M] * 2))
-    ocean = shapely.union_all(
-        [body.footprint for body in water_plan if body.water_class == "ocean"]
-    ).intersection(window)
+    ocean_bodies = tuple(body for body in water_plan if body.water_class == "ocean")
+    ocean = shapely.union_all([body.footprint for body in ocean_bodies]).intersection(window)
     if ocean.is_empty:
         return {}
     origin = np.array([source.lon, source.lat])
@@ -193,9 +224,16 @@ def coastal_strata(atlas, source, dem, water_plan):
     elevation = np.where(valid, height, -1e4)
     gy, gx = np.gradient(height, *pitch[::-1])
     grade = np.hypot(gx, gy)
+    near_rock = ~wet & valid & np.isfinite(grade) & (map_distance <= 26)
+    slope = smooth_ramp(grade, 0.43, 1.13) * (1 - smooth_ramp(distance, 40, COASTAL_CLIFF_WIDTH_M))
+    # A coast cell can already be high above the water even when the DEM
+    # smooths its grade into the headland. Keep rock exposed on the rebuilt toe.
+    sea_level = source.datum + max(body.level for body in ocean_bodies)
+    toe = 0.86 * smooth_ramp(elevation - sea_level, 17, 39)
+    toe *= smooth_ramp(grade, 0.40, 0.67) * (1 - smooth_ramp(distance, 8, 22))
     exposure = np.where(
-        ~wet & valid & np.isfinite(grade) & (map_distance <= 26),
-        smooth_ramp(grade, 0.43, 1.13) * (1 - smooth_ramp(distance, 40, COASTAL_CLIFF_WIDTH_M)),
+        near_rock,
+        np.maximum(slope, toe),
         0,
     )
     # A mapped Tamala surface is a cap over the older cliff beds. The crest
@@ -221,6 +259,10 @@ class SandstoneCliffs:
     @property
     def materials(self):
         return SANDSTONE_SURFACES if self.coastal else CLIFF_MATERIALS
+
+    @property
+    def maximum_rise(self):
+        return COASTAL_BLUFF_LIMIT_M + COASTAL_PROFILE_LIMIT_M if self.coastal else CLIFF_LIMIT_M
 
     @classmethod
     def from_scene(cls, atlas, source, dem, seed, *, strata=None):
@@ -268,11 +310,14 @@ class SandstoneCliffs:
             xy = points[:, :2]
             reach = np.max(abs(xy), axis=1)
             fade = 1 - smooth_ramp(reach, reach_m - 180.0, reach_m)
-            contact = smooth_ramp(distance_to_boundary(xy, CLIFF_CONTACT_M), 0.25, CLIFF_CONTACT_M)
-            rock = smooth_ramp(self.exposure.sample(xy), 0.045, 0.74)
+            clearance = distance_to_boundary(xy, CLIFF_CONTACT_M)
+            contact = smooth_ramp(clearance, 0.25, CLIFF_CONTACT_M)
+            exposure = self.exposure.sample(xy)
+            rock = smooth_ramp(exposure, 0.045, 0.74)
             weight = fade * contact * rock
-            depths = relief(points, self.source, frame, self.seed)
-            active = weight > 0
+            correction = np.zeros(len(points))
+            profile = fade * smooth_ramp(clearance, 0.20, 2.25)
+            active = (profile > 0) & (exposure > 0.035)
             if self.coastal_dem is not None and shore is not None and active.any():
                 # Re-evaluate the fitted bank between the parent DEM vertices.
                 # This retains the waterline while resolving the nonlinear bank profile.
@@ -282,12 +327,17 @@ class SandstoneCliffs:
                 valid = np.isfinite(raw)
                 sites = near[valid]
                 sea_relative = raw[valid] - self.source.datum - np.sum(sites * sites, axis=1) / 12742000.0
-                fitted = shore.heights(self.source, np.column_stack((sites, sea_relative)))
+                ground = np.column_stack((sites, sea_relative))
+                fitted = shore.heights(self.source, ground)
                 indices = np.flatnonzero(active)[valid]
-                depths[indices] += np.clip(
+                correction[indices] += weight[indices] * np.clip(
                     fitted - points[indices, 2], -COASTAL_PROFILE_LIMIT_M, COASTAL_PROFILE_LIMIT_M,
                 )
-            return weight * depths
+                correction[indices] += profile[indices] * coastal_bluff_rise(
+                    self.source, shore, ground, fitted, exposure[indices], self.seed,
+                )
+            bed = np.column_stack((xy, points[:, 2] + correction))
+            return correction + weight * relief(bed, self.source, frame, self.seed)
 
         triangles = {}
         for name, (vertices, faces) in meshes.items():
@@ -297,8 +347,8 @@ class SandstoneCliffs:
         refined = refine_surface_reliefs(
             triangles, centre, displacement, reach_m=float(max(hi - lo)) / 2,
             step_m=None, clearance_m=0.25, reserve=reserve, exclusion=exclusion,
-            habitat=habitat, retain_coarse=True, coarse_error_m=0.22 if self.coastal else 0.53,
-            coarse_levels=3 if self.coastal else 2,
+            habitat=habitat, retain_coarse=True, coarse_error_m=0.14 if self.coastal else 0.53,
+            coarse_levels=4 if self.coastal else 2,
         )
         return meshes | {
             name: meshes[name] if mesh is triangles[name] else index_triangles(*mesh)
