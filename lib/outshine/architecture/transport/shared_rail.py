@@ -20,6 +20,7 @@ from .rail_ballast import (
 )
 from .rail_deck_alignment import align_deck_terminals
 from .rail_deck_crossing import fit_deck_crossing
+from .rail_diamond_geometry import ballast_area, seat_diamonds_at_turnouts
 from .rail_hardware import RailRecipe, rail_foot_reach
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
@@ -27,13 +28,15 @@ from .rail_switch_hardware import (
     plan_switch_hardware,
     switch_meshes,
 )
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout, track_layout
-from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
-
-STEM_TOLERANCE_M = 2e-5
-MINIMUM_SWITCH_STEM_M = (
-    2 * DEFAULT_RECIPE.sleeper_spacing_m + DEFAULT_RECIPE.sleeper_width_m
+from .rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    STEM_TOLERANCE_M,
+    TrackLayout,
+    common_switch_stem,
+    minimum_switch_stem,
+    track_layout,
 )
+from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
 
 
 @dataclass(frozen=True, slots=True)
@@ -218,20 +221,9 @@ def _contains_switch(axes):
     if len(axes) != 2:
         return False
     main, branch = axes
-    start = shapely.Point(main.coords[0])
-    if not shapely.dwithin(start, shapely.Point(branch.coords[0]), STEM_TOLERANCE_M):
-        return False
-    overlap = main.intersection(branch.buffer(STEM_TOLERANCE_M))
-    stem = max(
-        (
-            part.length
-            for part in shapely.get_parts(overlap)
-            if shapely.dwithin(part, start, STEM_TOLERANCE_M)
-        ),
-        default=0.0,
-    )
+    stem = common_switch_stem(main, branch)
     return (
-        stem >= MINIMUM_SWITCH_STEM_M
+        stem >= minimum_switch_stem(DEFAULT_RECIPE)
         and min(main.length, branch.length) - stem >= BALLAST_WIDTH
     )
 
@@ -260,10 +252,7 @@ def _diamond_patch(diamond, allowed):
     axes = tuple(axes[shapely.dwithin(axes, pivot, STEM_TOLERANCE_M)])
     if len(axes) != 2 or not axes[0].crosses(axes[1]):
         return None
-    outline = shapely.union_all(
-        shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"),
-        grid_size=1e-6,
-    )
+    outline = ballast_area(axes)
     if outline.geom_type != "Polygon":
         return None
     return replace(diamond, axes=axes), outline
@@ -515,7 +504,7 @@ def _turnout_rail_conflicts(outline, axes, tracks):
             yield index, outside
 
 
-def _shared_turnout_seed(patches, seed, memberships, tracks):
+def _track_patch_group(patches, seeds, memberships, tracks):
     course_patches = defaultdict(list)
     for index, members in enumerate(memberships):
         for member in members:
@@ -524,8 +513,8 @@ def _shared_turnout_seed(patches, seed, memberships, tracks):
         shapely.union_all(layout.axes).buffer(ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M)
         for layout, _ in patches
     )
-    group = [seed]
-    selected = {seed}
+    group = list(seeds)
+    selected = set(seeds)
     while True:
         outline = shapely.union_all([patches[i][1] for i in group], grid_size=1e-6)
         axes = tuple(axis for i in group for axis in patches[i][0].axes)
@@ -533,7 +522,7 @@ def _shared_turnout_seed(patches, seed, memberships, tracks):
             return ()
         conflicts = tuple(_turnout_rail_conflicts(outline, axes, tracks))
         if not conflicts:
-            return tuple(group) if len(group) > 1 else ()
+            return tuple(group) if len(group) > len(seeds) else ()
         additions = set()
         for source, section in conflicts:
             covering = [
@@ -570,16 +559,13 @@ def fit_anchored_ground_turnouts(
     )
     if not anchored:
         return None
+    mapped = seat_diamonds_at_turnouts(mapped, DEFAULT_RECIPE, fixed_terminal=terminal)
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
     allowed = _rail_terminal_clearance(
         TrackLayout((), anchored).axes, allowed, blocked, extent, {terminal}
     )
-    patches = [
-        (layout, outline)
-        for layout, outline in _ground_patches(mapped, allowed, blocked)
-        if layout.turnouts or layout.ordinary
-    ]
+    patches = list(_ground_patches(mapped, allowed, blocked))
     seeds = [
         i
         for i, (layout, _) in enumerate(patches)
@@ -616,7 +602,7 @@ def fit_anchored_ground_turnouts(
     bed = fit(selected)
     recovered = False
     if bed is None and recover_group:
-        group = _shared_turnout_seed(patches, seed, memberships, tracks)
+        group = _track_patch_group(patches, selected, memberships, tracks)
         if group:
             selected = list(group)
             bed = fit(selected)
@@ -633,6 +619,12 @@ def fit_anchored_ground_turnouts(
             visited.add(i)
             group = [*selected, i]
             candidate = fit(group)
+            if candidate is None and patches[i][0].diamonds:
+                compound = _track_patch_group(patches, group, memberships, tracks)
+                if compound:
+                    candidate = fit(compound)
+                    if candidate is not None:
+                        group = compound
             local = None
             if candidate is None:
                 original = patches[i]
@@ -645,7 +637,6 @@ def fit_anchored_ground_turnouts(
                     if candidate is None:
                         patches[i] = original
             if candidate is not None:
-                selected.append(i)
                 if local is not None:
                     ends = shapely.points(_turnout_ends(local[0].turnouts[0]))
                     neighbours[i] = [
@@ -655,7 +646,10 @@ def fit_anchored_ground_turnouts(
                             ends, shapely.Point(point), RAIL_CONTACT_TOLERANCE_M
                         ).any()
                     ]
-                pending.append(i)
+                additions = group[len(selected) :]
+                visited.update(additions)
+                pending.extend(additions)
+                selected = list(group)
                 bed = candidate
     return replace(bed, recovered_group=True) if recovered else bed
 

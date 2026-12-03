@@ -21,7 +21,12 @@ from outshine.architecture.transport.rail_deck_crossing import (
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
 from outshine.architecture.transport.rail_design import default_rail_design
-from outshine.architecture.transport.rail_diamond_beds import _anchor, ballast_area
+from outshine.architecture.transport.rail_diamond_beds import _anchor
+from outshine.architecture.transport.rail_diamond_geometry import (
+    ballast_area,
+    crossing_span,
+    seat_diamonds_at_turnouts,
+)
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_formation_contacts import retain_rail_tail
 from outshine.architecture.transport.rail_hardware import RailRecipe
@@ -34,17 +39,24 @@ from outshine.architecture.transport.rail_routes import (
     surface_rail_courses,
     surface_rail_lines,
 )
-from outshine.architecture.transport.rail_switch_hardware import plan_switch_hardware
+from outshine.architecture.transport.rail_switch_hardware import (
+    plan_switch_hardware,
+    rail_frogs,
+)
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     RailDiamond,
     TrackLayout,
+    Turnout,
+    common_switch_stem,
+    minimum_switch_stem,
     track_layout,
 )
-from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import (
     _rail_terminal_clearance,
+    fit_anchored_ground_turnouts,
     fit_rail_bed,
 )
 from outshine.architecture.transport.surface_rail import plan_surface_rail
@@ -52,6 +64,8 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
     RAIL_HEAD_WIDTH_M,
 )
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from shapely.affinity import rotate
@@ -62,6 +76,116 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_short_diamond_arm_borrows_only_from_the_shared_switch_stem(self):
+        stock = shapely.LineString([(-32, 0), (32, 0)])
+        short = shapely.LineString([(-22, -22 / 12), (9, 9 / 12)])
+        main = shapely.LineString([(9, 0.75), (22, 22 / 12), (35, 35 / 12)])
+        branch = shapely.LineString([(9, 0.75), (22, 22 / 12), (38, 5)])
+        switch = Turnout((3, 4, 5), main, branch)
+        recipe = RailRecipe()
+        terminal = short.coords[-1]
+        fixed = stock.coords[0]
+        head_centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
+        for arm, end in ((short, -1), (short.reverse(), 0)):
+            with self.subTest(end=end):
+                diamond = RailDiamond(frozenset(range(4)), (stock, arm))
+                layout = TrackLayout((), (switch,), (diamond,))
+                self.assertIsNone(crossing_span(stock, arm, recipe))
+                self.assertEqual(
+                    seat_diamonds_at_turnouts(layout, recipe, fixed_terminal=terminal),
+                    layout,
+                )
+                too_short = replace(
+                    switch, branch=shapely.LineString([terminal, (12, 1), (38, 5)])
+                )
+                unsupported = replace(layout, turnouts=(too_short,))
+                self.assertEqual(
+                    seat_diamonds_at_turnouts(
+                        unsupported, recipe, fixed_terminal=fixed
+                    ),
+                    unsupported,
+                )
+
+                fitted = seat_diamonds_at_turnouts(layout, recipe, fixed_terminal=fixed)
+                (crossing,) = fitted.diamonds
+                (turnout,) = fitted.turnouts
+                seam = crossing.axes[1].coords[end]
+                self.assertEqual(seam, turnout.main.coords[0])
+                self.assertEqual(seam, turnout.branch.coords[0])
+                self.assertEqual(turnout.main.coords[-1], main.coords[-1])
+                self.assertEqual(turnout.branch.coords[-1], branch.coords[-1])
+                self.assertGreaterEqual(
+                    common_switch_stem(turnout.main, turnout.branch),
+                    minimum_switch_stem(recipe),
+                )
+                self.assertEqual(rail_frogs(crossing.axes, head_centre).size, 4)
+                self.assertIsNotNone(
+                    plan_switch_hardware(fitted, fitted.axes, ballast_area(fitted.axes))
+                )
+
+    def test_anchored_approach_fits_a_diamond_and_its_turnouts_together(self):
+        points = (
+            (-70, 0),
+            (-50, 0),
+            (0, 0),
+            (40, 0),
+            (-22, -22 / 12),
+            (26, 26 / 12),
+            (55, 55 / 12),
+            (60, 9),
+            (-12, -8),
+        )
+        ground = ("rail", 0, "", "", False)
+        nodes = tuple(RouteNode((i << 35, 0), ground) for i in range(len(points)))
+        edges = ((0, 1), (1, 2), (2, 3), (4, 2), (2, 5), (5, 6), (5, 7), (1, 8))
+        courses = tuple(
+            ((nodes[a], nodes[b]), shapely.LineString((points[a], points[b])))
+            for a, b in edges
+        )
+        graph = SimpleNamespace(
+            rail_paths=tuple(
+                SimpleNamespace(nodes=tuple(nodes[i] for i in route))
+                for route in ((1, 2, 3), (4, 2, 5))
+            ),
+            portals=(),
+        )
+        ballast_top = BALLAST_DEPTH + 0.4
+        support = SurfaceSampler(
+            Mesh(
+                [
+                    (-80, -3, ballast_top),
+                    (-69, -3, ballast_top),
+                    (-69, 3, ballast_top),
+                    (-80, 3, ballast_top),
+                ],
+                [(0, 1, 2), (0, 2, 3)],
+            )
+        )
+        anchor = _anchor(shapely.LineString((points[0], (-69, 0))), support)
+        bed = fit_anchored_ground_turnouts(
+            courses,
+            graph,
+            shapely.box(-85, -23, 75, 25),
+            shapely.Polygon(),
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (),
+            anchor,
+            lambda _: SimpleNamespace(track=RailRecipe()),
+        )
+        self.assertIsNotNone(bed)
+        [diamond] = bed.layout.diamonds
+        first, last = bed.layout.turnouts
+        self.assertEqual(first.main.coords[0], points[0])
+        self.assertEqual(first.main.coords[-1], diamond.axes[0].coords[0])
+        self.assertEqual(diamond.axes[1].coords[-1], last.main.coords[0])
+        self.assertEqual(last.main.coords[0], last.branch.coords[0])
+        partition = bed.formation.surface.partition_heights
+        np.testing.assert_allclose(
+            partition(np.array([points[0]])), ballast_top, atol=1e-6, rtol=0
+        )
+        self.assertIn("rail head", {name for name, *_ in bed.product()[1]})
+
     def test_short_diamond_arm_uses_the_proven_source_continuation(self):
         stock = shapely.LineString([(-32, 0), (32, 0)])
         short = shapely.LineString([(-9, -0.75), (22, 22 / 12)])

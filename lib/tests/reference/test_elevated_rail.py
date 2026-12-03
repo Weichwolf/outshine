@@ -51,7 +51,7 @@ from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.route_portals import RouteRailBridgeFork
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import (
-    _shared_turnout_seed,
+    _track_patch_group,
     fit_rail_bed,
 )
 from outshine.architecture.transport.surface_rail import plan_surface_rail
@@ -221,9 +221,9 @@ class ElevatedRailTest(unittest.TestCase):
         memberships = (frozenset({0}), frozenset({1}), frozenset({2}))
         tracks = shapely.STRtree(courses)
         self.assertEqual(
-            _shared_turnout_seed(patches, 0, memberships, tracks), (0, 1, 2)
+            _track_patch_group(patches, (0,), memberships, tracks), (0, 1, 2)
         )
-        self.assertFalse(_shared_turnout_seed(patches[:2], 0, memberships[:2], tracks))
+        self.assertFalse(_track_patch_group(patches[:2], (0,), memberships[:2], tracks))
 
     def test_shared_formation_keeps_ground_rails_at_the_handoff(self):
         line = shapely.LineString([(-9, 0), (9, 0)])

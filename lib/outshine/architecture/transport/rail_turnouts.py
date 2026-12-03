@@ -14,6 +14,26 @@ ALIGNMENT_ALLOWANCE_M = 0.20
 PREFERRED_TURN_RADIUS_M = 20.0
 MINIMUM_TURN_RADIUS_M = 12.0
 TURN_CHORD_ERROR_M = 0.002
+STEM_TOLERANCE_M = 2e-5
+
+
+def common_switch_stem(main, branch):
+    start = shapely.Point(main.coords[0])
+    if not shapely.dwithin(start, shapely.Point(branch.coords[0]), STEM_TOLERANCE_M):
+        return 0.0
+    overlap = main.intersection(branch.buffer(STEM_TOLERANCE_M))
+    return max(
+        (
+            part.length
+            for part in shapely.get_parts(overlap)
+            if shapely.dwithin(part, start, STEM_TOLERANCE_M)
+        ),
+        default=0.0,
+    )
+
+
+def minimum_switch_stem(recipe):
+    return 2 * recipe.sleeper_spacing_m + recipe.sleeper_width_m
 
 
 @dataclass(frozen=True, slots=True)
