@@ -99,12 +99,12 @@ def extend_fork_approach(fork, previous, height, tunnels, overpasses):
     )
     if result is None:
         return None
-    bed, continuation = result
+    bed, tails = result
     seated = _seated_formation(bed.formation, fork.deck.footprint, fork.handoff.support)
     if seated is None:
         return None
     deck_bed, land = seated
-    kept = [continuation]
+    kept = list(tails)
     bearing = shapely.union_all(
         [
             bed.hardware.sleepers.buffer(RAIL_CONTACT_TOLERANCE_M),
@@ -126,7 +126,10 @@ def extend_fork_approach(fork, previous, height, tunnels, overpasses):
         if (
             shared.area <= 1e-6
             or bearing.intersects(shared)
-            or formation.footprint.intersection(continuation[0].footprint).area > 1e-6
+            or any(
+                formation.footprint.intersection(tail.footprint).area > 1e-6
+                for tail, _ in kept
+            )
             or formation.footprint.intersection(deck_bed).area > 1e-6
         ):
             continue
