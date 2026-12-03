@@ -549,6 +549,19 @@ void main(){
         ? boxDetail(overlayMap,objectNormal,overlayPoint,overlayScale.x)
         : texture(overlayMap,overlayUv/overlayScale.x);
       overlay = filterFineDetail(overlay, overlayFadeM);
+      vec4 secondarySurface = vec4(0.);
+      float secondaryHeight = 0., secondaryWeight = 0.;
+      if (secondaryGroundMode != 0) {
+        vec3 secondaryFine = variedDetailPosition(1.,fineWavePhase,secondaryFineOffset);
+        vec3 secondaryBroad = variedDetailPosition(broadWaveStretch,broadWavePhase,secondaryBroadOffset);
+        vec4 sediment = texture(shoreMap,detailCoordinates(objectNormal,secondaryFine)/secondaryGroundScale.x);
+        float deposit = texture(shoreMap,detailCoordinates(objectNormal,secondaryBroad)/secondaryGroundScale.y).a;
+        vec3 albedo = secondaryGroundColour * sediment.r * (1.68 + .64 * deposit) *
+                      mix(vec3(1.),secondaryGroundTint,sediment.a);
+        secondarySurface = vec4(albedo, sediment.g);
+        secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z + woodlandHeight.z;
+        secondaryWeight = pow(smoothstep(0.,1.,secondaryBlendWeight),1.35 - .70 * sediment.a);
+      }
       if (surfaceColonization) {
         float weight = smoothstep(0.,1.,blendWeight) * overlay.a;
         vec3 albedo = mix(overlayColour, overlayTint, overlay.g) * (2. * overlay.r);
@@ -565,29 +578,16 @@ void main(){
           albedo = albedo*(1.-coverage.a)+coverage.rgb;
         vec4 exterior = vec4(albedo,overlay.g);
         float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
-        vec4 secondarySurface = vec4(0.);
-        float secondaryHeight = 0., secondaryWeight = 0.;
-        if (secondaryGroundMode != 0) {
-          vec3 secondaryFine = variedDetailPosition(1.,fineWavePhase,secondaryFineOffset);
-          vec3 secondaryBroad = variedDetailPosition(broadWaveStretch,broadWavePhase,secondaryBroadOffset);
-          vec4 sediment = texture(shoreMap,detailCoordinates(objectNormal,secondaryFine)/secondaryGroundScale.x);
-          float deposit = texture(shoreMap,detailCoordinates(objectNormal,secondaryBroad)/secondaryGroundScale.y).a;
-          vec3 albedo = secondaryGroundColour * sediment.r * (1.68 + .64 * deposit) *
-                        mix(vec3(1.),secondaryGroundTint,sediment.a);
-          secondarySurface = vec4(albedo, sediment.g);
-          secondaryHeight = (sediment.b-.5) * secondaryGroundScale.z + woodlandHeight.z;
-          secondaryWeight = pow(smoothstep(0.,1.,secondaryBlendWeight),1.35 - .70 * sediment.a);
-        }
         if (secondaryGroundMode == kBlendShoulderTarget) {
           exterior = mix(exterior,secondarySurface,secondaryWeight);
           exteriorHeight = mix(exteriorHeight,secondaryHeight,secondaryWeight);
         }
         material = mix(material,exterior,weight);
         height = mix(height,exteriorHeight,weight);
-        if (secondaryGroundMode == kBlendTreadEdge) {
-          material = mix(material,secondarySurface,secondaryWeight);
-          height = mix(height,secondaryHeight,secondaryWeight);
-        }
+      }
+      if (secondaryGroundMode == kBlendTreadEdge) {
+        material = mix(material,secondarySurface,secondaryWeight);
+        height = mix(height,secondaryHeight,secondaryWeight);
       }
     }
     n=bumpNormal(n,dx,dy,height);

@@ -473,14 +473,15 @@ construction, erosion and water boundaries where the source supports them.
 
 Use low grass tufts on suitable soil where no detailed grass profile applies.
 Limit unclassified soil to a sparse inferred layer. Use a woodland moss
-default where a regional mat profile is absent. Apply one colony field to
-compatible exposed bedrock, blocks, masonry and structural concrete above
-the solved water level. Estimate recurring moisture conservatively from the
-biome where available, then modulate patch coverage by orientation and
-material susceptibility. Use crustose lichen in dry and unknown habitats and
-include moss relief where the climate or recurring shore contact supports
-it. Keep the field fixed across weather changes and vary it over the height
-of vertical supports. Known bare or mobile substrate, fitted waters and
+default where a regional mat profile is absent. Use the same lichen and
+bryophyte suitability rules on exposed bedrock, fixed blocks, masonry and
+structural concrete. Keep crustose lichen and attached moss as separate
+surface weights. Start from recurring biome moisture and concentrate moss
+in woodland shelter, near fitted inland water and beside the soil contact
+of detached blocks. Modulate coverage by orientation, susceptibility and
+trail clearance. Use the solved water level to fade terrestrial bryophytes.
+Anchor both patterns in world coordinates, including elevation on vertical
+supports. Known bare or mobile substrate, fitted waters and
 active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.

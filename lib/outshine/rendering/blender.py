@@ -522,11 +522,17 @@ def mix_ground_fields(material, factor, interior, exterior):
 
 def blend_ground(material, target, colour, roughness, height, surface):
     edge = ground_blend_mask(material, "ground blend")
+    secondary = SECONDARY_GROUND_BLENDS.get(surface)
     if target in COLONIZATION_MATERIALS:
-        return blend_stone_cover(material, target, edge, colour, roughness, height)
+        *combined, _ = blend_stone_cover(material, target, edge, colour, roughness, height)
+        if secondary is None:
+            return (*combined, edge)
+        target, _ = secondary
+        secondary_edge = ground_blend_mask(material, "ground secondary blend")
+        field, weight_secondary = ground_blend_fields(material, target, secondary_edge)
+        return (*mix_ground_fields(material, weight_secondary, combined, field), edge)
     interior = (colour, roughness, height)
     exterior, weight = ground_blend_fields(material, target, edge)
-    secondary = SECONDARY_GROUND_BLENDS.get(surface)
     if secondary is None:
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
     target, mode = secondary
