@@ -16,9 +16,24 @@ EDGE_SPLITS = (
     ((5, 4, 2), (0, 1, 4), (0, 4, 5)),
     ((0, 3, 5), (3, 1, 4), (5, 4, 2), (3, 4, 5)),
 )
+TWO_EDGE_ALTERNATIVES = {
+    3: ((3, 1, 4), (0, 3, 4), (0, 4, 2)),
+    5: ((0, 3, 5), (3, 1, 5), (1, 2, 5)),
+    6: ((5, 4, 2), (0, 1, 5), (1, 4, 5)),
+}
 
 
-def split_edges(vertices, faces, active, *, return_parents=False):
+def minimum_angle(triangles):
+    """Return the smallest angle of each metric 3D triangle in radians."""
+    first = np.roll(triangles, 1, axis=-2) - triangles
+    second = np.roll(triangles, -1, axis=-2) - triangles
+    return np.arctan2(
+        np.linalg.norm(np.cross(first, second), axis=-1),
+        (first * second).sum(axis=-1),
+    ).min(axis=-1)
+
+
+def split_edges(vertices, faces, active, *, return_parents=False, prefer_compact=False):
     """Bisect marked edges, sharing each new midpoint with adjacent faces."""
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
     length = len(vertices)
@@ -30,13 +45,21 @@ def split_edges(vertices, faces, active, *, return_parents=False):
     present = split[np.minimum(lookup, len(split) - 1)] == ids
     nodes = np.column_stack((faces, length + lookup))
     state = present @ [1, 2, 4]
-    panels = [
-        nodes[state == mask][:, pattern].reshape(-1, 3)
-        for mask, pattern in enumerate(EDGE_SPLITS)
-    ]
     edge_vertices = np.column_stack(divmod(split, length))
     midpoints = vertices[edge_vertices].mean(axis=1)
-    mesh = np.vstack((vertices, midpoints)), np.concatenate(panels)
+    points = np.vstack((vertices, midpoints))
+    panels = []
+    for mask, pattern in enumerate(EDGE_SPLITS):
+        parents = nodes[state == mask]
+        triangles = parents[:, pattern]
+        if prefer_compact and mask in TWO_EDGE_ALTERNATIVES and len(triangles):
+            alternate = parents[:, TWO_EDGE_ALTERNATIVES[mask]]
+            angle = minimum_angle(points[triangles]).min(axis=1)
+            alt_angle = minimum_angle(points[alternate]).min(axis=1)
+            better = alt_angle > angle + 1e-8
+            triangles[better] = alternate[better]
+        panels.append(triangles.reshape(-1, 3))
+    mesh = points, np.concatenate(panels)
     if not return_parents:
         return mesh
     parents = np.concatenate([

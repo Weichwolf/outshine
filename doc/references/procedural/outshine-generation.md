@@ -857,6 +857,13 @@ the native Metal and Vulkan renderers. Carry the geometry, screen-space
 error, triangle size and cost measurements into the
 [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
+Balance a short-side split in the coarse local relief by splitting the
+longest edge where it is free of fitted contacts. Share the midpoint with
+neighbouring faces and propagate the marking inside the allowed ground.
+For a split on two edges, choose the diagonal with the greater minimum
+angle in 3D.
+Measure the final faces after the fine relief and the fitted contact cuts.
+
 Keep the regular regional grid beyond the join to the detailed local support.
 Insert the local height samples along the shared edge into its incident
 triangles. This confines the denser edge subdivisions to the join.

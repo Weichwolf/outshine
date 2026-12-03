@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from outshine.geometry.triangulation import split_edges
+from outshine.geometry.triangulation import minimum_angle, split_edges
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.water.shore_grade import smoothstep
 
@@ -47,16 +47,6 @@ def shared_longest_edges(vertices, faces, eligible):
     _, starts, counts = np.unique(keys[order], return_index=True, return_counts=True)
     pairs = order[starts[counts == 2, None] + np.arange(2)]
     return edges[pairs[:, 0]], rows[pairs], columns[pairs]
-
-
-def minimum_angle(triangles):
-    """Return the smallest angle of each metric 3D triangle in radians."""
-    first = np.roll(triangles, 1, axis=-2) - triangles
-    second = np.roll(triangles, -1, axis=-2) - triangles
-    return np.arctan2(
-        np.linalg.norm(np.cross(first, second), axis=-1),
-        (first * second).sum(axis=-1),
-    ).min(axis=-1)
 
 
 def stitch_tile_edges(vertices, quads, labels, edges):
