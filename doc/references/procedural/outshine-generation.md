@@ -830,23 +830,31 @@ before adding detail. Evaluate a world-anchored metric height function
 region on that support and `r` is the transition width. Use the same sampled
 surface for Blender, GLSL and attachment queries.
 
-Model landforms at several scales before tessellation. Add site-supported
-shelves, ribs, small channels and sediment rolls to the fitted terrain, and
-keep relief that affects silhouettes, shadows or contacts in the height field.
-Set the size of visible triangles in pixels so the typical projected sampling
-stays comparable across distance bands. Refine earlier where the screen-space
-error between the mesh and the refined surface exceeds the tolerance. Evaluate
-0.75 pixels as the initial error threshold. Oblique views compress projected
-areas, so measure the longest projected edge along with area. Track smaller
-triangles where real features or contacts require the extra detail.
+Use the same terrain refinement rules throughout Outshine, including dry
+land, shores and submerged beds. Climate, substrate, slope and drainage
+shape the global defaults. Regional observations can refine the amplitude,
+scale and orientation. Build shelves, ribs, channels and sediment rolls
+into the world-anchored height field where they affect silhouettes, shadows
+or contacts. Use the fitted support for physical queries and attachment.
+Renderers choose their mesh density from that surface within their budgets.
+
+Evaluate 28 pixels for the longest projected edge and 0.75 pixels for the
+projected deviation from the refined surface at 1280 × 720. The first
+guides sampling density across distance and the second resolves stronger
+local relief. Compare the median and 95th percentile of longest edge and
+projected area by depth band on the visible clipped mesh. Oblique views
+compress projected areas. Record where source resolution, protected
+contacts or the mesh budget limit refinement.
 
 Prefer compact triangles, using 45°–45°–90° in the horizontal metric for
 regular square cells. Check the minimum angle after displacement in metric 3D.
 Evaluate 30° as a quality target for unconstrained terrain and record the area
 below that target, including at transitions. Protect measured contact vertices
 and record acute input corners separately. Share edge subdivisions across
-adjacent patches and test transitions in walking and vehicle motion. Carry the
-geometry, screen-space error, triangle size and cost measurements into the
+adjacent patches and test transitions in walking and vehicle motion. Use
+the same relief, contact and acceptance rules in the Python reference and
+the native Metal and Vulkan renderers. Carry the geometry, screen-space
+error, triangle size and cost measurements into the
 [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
 Keep the regular regional grid beyond the join to the detailed local support.
