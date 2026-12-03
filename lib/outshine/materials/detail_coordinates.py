@@ -31,6 +31,7 @@ from outshine.terrain.sandstone import (
 from outshine.terrain.shingle import SHINGLE
 from outshine.terrain.stone_cover import COLONIZATION_MATERIALS
 from outshine.terrain.stone_treads import QUARTZ_TREAD
+from outshine.terrain.substrates.bedrock.metamorphic.greenschist import SCHIST
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -63,6 +64,7 @@ VARIED_DETAILS = frozenset(
         ROCKY_FOOTPATH,
         SCREE_DETAIL,
         SHINGLE,
+        SCHIST,
         SALT_ROAD,
         VOLCANIC_GRAVEL_DETAIL,
         BASALT_BANK,

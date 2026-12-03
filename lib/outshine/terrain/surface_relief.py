@@ -180,6 +180,7 @@ def refine_surface_reliefs(
     coarse_contacts=None,
     coarse_error_m=None,
     coarse_levels=1,
+    coarse_edge_bounds_m=(COARSE_MIN_EDGE_M, None),
     lod_residual_m=None,
 ):
     """Share the relief domain and lattice across materials on one support.
@@ -220,7 +221,7 @@ def refine_surface_reliefs(
         coarse_sample = indexed_surface_elevations(base)
         details = coarse_reliefs(
             targets, refined, base, coarse_area, displacement, coarse_distance,
-            coarse_sample, coarse_error_m, coarse_levels,
+            coarse_sample, coarse_error_m, coarse_levels, coarse_edge_bounds_m,
         )
         if lod_residual_m is not None and adaptive_projection is not None:
             focal, altitude, tolerance, _ = adaptive_projection
@@ -362,6 +363,7 @@ def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=
 
 def coarse_reliefs(
     targets, refined, base, area, displacement, distance_to_boundary, sample, error, levels,
+    edge_bounds,
 ):
     fitted, faces = index_triangles(*base)
     split_contacts = levels > 1
@@ -376,10 +378,11 @@ def coarse_reliefs(
     )
     parents = np.arange(len(faces))
     if error is not None:
+        minimum_edge, maximum_edge = edge_bounds
         for _ in range(levels):
             active = relief_edge_splits(
                 fitted, faces, dz, inside, displacement, distance_to_boundary, sample, error,
-                defer_centres=split_contacts,
+                defer_centres=split_contacts, minimum_edge=minimum_edge, maximum_edge=maximum_edge,
             )
             if contacts is not None and contacts.any():
                 # A long face spanning a contact can hide relief several metres

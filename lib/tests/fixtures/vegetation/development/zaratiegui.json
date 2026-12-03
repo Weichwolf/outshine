@@ -34,6 +34,14 @@
       "support": null
     },
     {
+      "id": "Zaratiegui-SchistShore",
+      "origin": "Zaratiegui-ForestEdge",
+      "offset_east_north_m": [-49, -49],
+      "water_eye_offset_m": 1.45,
+      "heading_deg": 16,
+      "pitch_deg": -9
+    },
+    {
       "id": "Zaratiegui-ShingleAbove",
       "origin": "Zaratiegui-ForestEdge",
       "offset_east_north_m": [76.2, -16.5],

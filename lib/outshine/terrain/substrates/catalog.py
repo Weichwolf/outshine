@@ -2,6 +2,7 @@
 
 from .bedrock.igneous.basalt import BASALT
 from .bedrock.igneous.granodiorite import GRANODIORITE
+from .bedrock.metamorphic.greenschist import GREENSCHIST
 from .bedrock.metamorphic.slate import SLATE
 from .bedrock.sedimentary.limestone import LIMESTONE
 from .bedrock.sedimentary.marl import MARL
@@ -17,6 +18,7 @@ from .soil.organic import ORGANIC
 SUBSTRATES = {
     "bedrock.igneous.basalt": BASALT,
     "bedrock.igneous.granodiorite": GRANODIORITE,
+    "bedrock.metamorphic.greenschist": GREENSCHIST,
     "bedrock.metamorphic.slate": SLATE,
     "bedrock.sedimentary.limestone": LIMESTONE,
     "bedrock.sedimentary.marl": MARL,
