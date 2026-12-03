@@ -58,6 +58,43 @@ def minimum_angle(triangles):
     ).min(axis=-1)
 
 
+def join_tile_edge(vertices, faces, labels, axis, side, stations, heights):
+    """Insert the common height samples into the triangles along one tile edge."""
+    along = 1 - axis
+    xy = vertices[:, :2]
+    on_edge = xy[:, axis] == side
+    border = np.flatnonzero(on_edge[faces].sum(axis=1) == 2)
+    boundary = faces[border]
+    column = on_edge[boundary].argmin(axis=1)
+    order = (column[:, None] + [1, 2, 0]) % 3
+    a, b, opposite = np.take_along_axis(boundary, order, axis=1).T
+    start, end = xy[a, along], xy[b, along]
+    lo = np.searchsorted(stations, np.minimum(start, end) + 1e-8, side="right")
+    hi = np.searchsorted(stations, np.maximum(start, end) - 1e-8, side="left")
+    inserted, replacements, parents = [], [], []
+    keep = np.ones(len(faces), dtype=bool)
+    next_vertex = len(vertices)
+    for i in np.flatnonzero(hi > lo):
+        positions = np.arange(lo[i], hi[i])
+        if start[i] > end[i]:
+            positions = positions[::-1]
+        points = np.full((len(positions), 3), side)
+        points[:, along], points[:, 2] = stations[positions], heights[positions]
+        ids = np.r_[a[i], np.arange(next_vertex, next_vertex + len(points)), b[i]]
+        next_vertex += len(points)
+        inserted.append(points)
+        replacements.append(np.column_stack((ids[:-1], ids[1:], np.full(len(ids) - 1, opposite[i]))))
+        parents.append(np.full(len(ids) - 1, border[i]))
+        keep[border[i]] = False
+    if not inserted:
+        return vertices, faces, labels
+    return (
+        np.vstack((vertices, *inserted)),
+        np.vstack((faces[keep], *replacements)),
+        np.r_[labels[keep], labels[np.concatenate(parents)]],
+    )
+
+
 def refine_regional_triangles(vertices, faces, labels, eligible, surface_height, view):
     """Refine fitted terrain using projected spacing and height residuals."""
     budget = EXTRA_FACES_PER_TILE // 2

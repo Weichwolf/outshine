@@ -152,3 +152,29 @@ class RegionalTessellationTest(unittest.TestCase):
         ]) for row in rows]
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(*heights, atol=2e-6)
+
+    def test_visual_grid_levels_share_the_height_profile_across_a_tile_edge(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 90 + 9 * np.sin(lat / 12 + lon / 60))
+
+        def tile_bounds(source, tile):
+            _, x, y = tile
+            return np.array([[1000.0 * x, 900.0 - 1000.0 * y],
+                             [1000.0 * (x + 1), -100.0 - 1000.0 * y]])
+
+        meshes = []
+        with patch("outshine.world.regional.tile_rect", side_effect=tile_bounds):
+            for x in (0, 1):
+                products, _ = tile_surface(
+                    source, {"tile": (14, x, 0)}, dem, 128, 250, {}, (), (), water_plan=(),
+                )
+                meshes.append(next((v, f) for name, v, f in products if name == "regional soil"))
+        self.assertGreater(len(meshes[0][1]), 2 * len(meshes[1][1]))
+        stations = np.linspace(-100, 900, 129)
+        for vertices, faces in meshes:
+            used = vertices[np.unique(faces)]
+            self.assertTrue(np.isin(stations, used[used[:, 0] == 1000., 1]).all())
+        probes = np.column_stack((np.full(2001, 1000.), np.linspace(-100, 900, 2001)))
+        heights = [indexed_surface_elevations(mesh)(probes) for mesh in meshes]
+        self.assertTrue(np.isfinite(heights).all())
+        np.testing.assert_allclose(*heights, atol=1e-9, rtol=0)

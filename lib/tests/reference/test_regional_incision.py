@@ -98,7 +98,7 @@ class RegionalIncisionTest(unittest.TestCase):
         north = regional[regional[:, :, 1].min(axis=1) > 50]
         east_spacing = np.unique(north[:, :, 0])
         # The regular grid still spans this full tile beyond the join.
-        self.assertEqual(len(east_spacing), 75)
+        np.testing.assert_array_equal(east_spacing, np.sort(np.r_[np.linspace(-100, 100, 65), -15, 15]))
 
     def test_scales_depth_with_contributing_area_and_preserves_interfluves(self):
         x, y = np.meshgrid(np.arange(-25, 26), np.arange(48))
