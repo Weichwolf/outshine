@@ -9,6 +9,7 @@ from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_PROFILE, mapped_moraine
 from outshine.terrain.rock_support import rock_support
+from outshine.terrain.shingle import mapped_shingle, shingle_cobbles
 from outshine.terrain.volcanic import BASALT_BANK_FORM, BLOCK_LAVA_FORM
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from shapely.affinity import translate
@@ -21,6 +22,37 @@ def plane(west, south, east, north):
 
 class MappedScreeTests(unittest.TestCase):
     source = SimpleNamespace(lon=11.387, lat=47.307, metres=np.array([75700, 111132]))
+
+    def test_shingle_only_marks_the_evidenced_beach_and_roots_cobbles(self):
+        beach = shapely.box(-8, -5, 8, 5)
+        other = shapely.box(10, -5, 18, 5)
+        tags = {"class": "sand", "subclass": "beach"}
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.ones(2),
+            metric=lambda lon, lat: np.column_stack((lon, lat)),
+            features=[("landcover", shapely.MultiPolygon((beach, other)), tags)],
+        )
+        self.assertIsNone(mapped_shingle(source, (), 37))
+        deposit = mapped_shingle(source, [(1, 1)], 37)
+        self.assertTrue(deposit.footprint.equals(beach))
+        np.testing.assert_equal(deposit.sample(np.array([[1, 0], [9, 0], [12, 0]])), [1, 0, 0])
+        surfaces = {
+            "ground": plane(-20, -20, 20, 20),
+            "unpaved path": plane(-1, -20, 1, 20),
+        }
+        water = shapely.box(-20, -20, 20, -2)
+        sites = np.array([[-3, 1], [0, 1], [3, -3], [12, 1]])
+        marks = np.array([[0.20, 0.60, 0], [0.31, 0.60, 0],
+                          [0.42, 0.60, 0], [0.53, 0.60, 0]])
+        with patch("outshine.terrain.shingle.tile_sites", return_value=[(sites, marks)]):
+            field = shingle_cobbles(deposit, source, surfaces, np.zeros(2), 37, water)
+        self.assertEqual(len(field.face_offsets), 2)
+        self.assertTrue(field.footprints.disjoint(water))
+        self.assertTrue(field.footprints.disjoint(shapely.box(-1.28, -20, 1.28, 20)))
+        verts, _ = field.mesh
+        residual = verts[:, 2] - verts[:, :2] @ (0.08, -0.04)
+        self.assertLess(residual.min(), 0)
+        self.assertGreater(residual.max(), 0)
 
     def test_mapped_till_continues_beyond_local_support_and_keeps_clearances(self):
         domain = shapely.box(-20, -20, 20, 20)

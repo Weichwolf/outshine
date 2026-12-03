@@ -184,6 +184,13 @@ from outshine.terrain.sandstone_relief import (
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.sedimentary_cover import sedimentary_cover
+from outshine.terrain.shingle import (
+    SHINGLE_BLENDS,
+    SHINGLE_CLAST,
+    SHINGLE_SURFACES,
+    mapped_shingle,
+    shingle_cobbles,
+)
 from outshine.terrain.slab_lava import (
     SLAB_LAVA_BASES,
     SLAB_LAVA_RELIEF,
@@ -718,6 +725,11 @@ class SceneView:
             else None
         )
         substrate_breaks = []
+        self.shingle = mapped_shingle(
+            self.source, config.get("observed_shingle_beaches", ()), self.canopy_seed
+        )
+        if self.shingle is not None:
+            substrate_breaks.append(self.shingle.breaks(domain))
         self.moraine_deposit = mapped_moraine(
             atlas, self.source, domain, self.canopy_seed,
             water_plan=self.water_plan, sand=self.sand_area,
@@ -1146,6 +1158,21 @@ class SceneView:
         if self.local_coastal_granite is not None:
             exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
+        self.shingle_clasts = None
+        if self.shingle is not None:
+            shore = self.local.support.shore
+            exclusion = shapely.union_all((
+                occupied, shore.protection.footprint,
+                *(body.footprint for body in shore.bodies
+                  if body.footprint.intersects(self.shingle.footprint)),
+            ))
+            self.shingle_clasts = shingle_cobbles(
+                self.shingle, self.source, self.local, np.asarray(xy), self.canopy_seed,
+                exclusion,
+            )
+        if self.shingle_clasts is not None:
+            exclusions.append(self.shingle_clasts.footprints)
+            occupied = shapely.union_all(exclusions)
         self.moraine = scree_field(
             self.moraine_deposit, self.source, self.local, np.asarray(xy), self.canopy_seed,
             exclusion=occupied, material=MORAINE_CLAST, weathered=True,
@@ -1700,6 +1727,7 @@ class SceneView:
                 *FITTED_GROUND_SURFACES,
                 *SANDSTONE_OUTCROP_SURFACES,
                 *MORAINE_BLENDS,
+                *SHINGLE_BLENDS,
                 *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain",
             }
@@ -1785,6 +1813,8 @@ class SceneView:
             yield self.scree.material, *self.scree.field.mesh
         if self.moraine is not None:
             yield self.moraine.material, *self.moraine.field.mesh
+        if self.shingle_clasts is not None:
+            yield SHINGLE_CLAST, *self.shingle_clasts.mesh
         if self.lava_blocks is not None:
             yield self.lava_blocks.material, *self.lava_blocks.field.mesh
         if self.basalt_blocks is not None:
@@ -1993,6 +2023,8 @@ class SceneView:
                 candidates = {}
             if (mixed := MORAINE_SURFACES.get(name)) is not None:
                 candidates = {mixed: self.moraine_deposit, **candidates}
+            if self.shingle is not None and (mixed := SHINGLE_SURFACES.get(name)) is not None:
+                candidates = {mixed: self.shingle, **candidates}
             candidates = {
                 mixed: exposure
                 for mixed, exposure in candidates.items()
@@ -3496,6 +3528,7 @@ class SceneView:
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
             or name in MORAINE_BLENDS
+            or name in SHINGLE_BLENDS
             or name in CYPRESS_FLOOR_BLENDS
             or name in MANGROVE_FLOOR_BLENDS
             or name in VOLCANIC_BASES

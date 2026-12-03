@@ -6,6 +6,7 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "zaratiegui-sources.json",
+  "observed_shingle_beaches": [[-68.4799757, -54.8470671]],
   "places": [
     {
       "id": "Zaratiegui-CoastalTrail",
@@ -22,6 +23,16 @@
       "heading_deg": 200,
       "pitch_deg": -5,
       "support": "unpaved path"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Zaratiegui-Shingle",
+      "origin": "Zaratiegui-ForestEdge",
+      "offset_east_north_m": [69, -6],
+      "heading_deg": 119,
+      "pitch_deg": -18,
+      "support": null
     }
   ],
   "walks": {

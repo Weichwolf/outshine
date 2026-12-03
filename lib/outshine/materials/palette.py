@@ -112,6 +112,12 @@ from outshine.terrain.sandstone import (
     WADI_SANDSTONE_BLOCK,
     WADI_SANDSTONE_DETAIL,
 )
+from outshine.terrain.shingle import (
+    SHINGLE,
+    SHINGLE_BLENDS,
+    SHINGLE_CLAST,
+    SHINGLE_SURFACES,
+)
 from outshine.terrain.slab_lava import SLAB_LAVA_BASES, SLAB_LAVA_SURFACES
 from outshine.terrain.stone_cover import (
     CLAST_COVER,
@@ -130,7 +136,7 @@ from outshine.terrain.substrates.bedrock.igneous.basalt import BASALT
 from outshine.terrain.substrates.bedrock.igneous.granodiorite import GRANODIORITE
 from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
 from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
-from outshine.terrain.substrates.sediment.gravel import GRAVEL
+from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
 from outshine.terrain.substrates.sediment.mud import MUD
 from outshine.terrain.substrates.soil.mineral import MINERAL
 from outshine.terrain.substrates.soil.organic import ORGANIC
@@ -411,6 +417,9 @@ SURFACES[SCREE_CLAST] = SURFACES["scree"]
 SURFACES[MORAINE_GRAVEL] = ((0.126, 0.131, 0.136), 0.94)
 SURFACES[MORAINE_CLAST] = ((0.173, 0.176, 0.181), 0.93)
 SURFACES.update({mixed: SURFACES[base] for base, mixed in MORAINE_SURFACES.items()})
+SURFACES[SHINGLE] = ROUNDED_GRAVEL.optical
+SURFACES[SHINGLE_CLAST] = ((0.358, 0.345, 0.321), 0.84)
+SURFACES.update({mixed: SURFACES[base] for base, mixed in SHINGLE_SURFACES.items()})
 SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.items()})
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
@@ -476,6 +485,7 @@ GROUND_BLENDS = {
     **MANGROVE_FLOOR_BLENDS,
     **SCREE_BLENDS,
     **MORAINE_BLENDS,
+    **SHINGLE_BLENDS,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(SLAB_LAVA_BASES, BASALT_BANK),
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),

@@ -3266,7 +3266,8 @@
       "capture": "development/zaratiegui.json",
       "views": [
         "Zaratiegui-CoastalTrail",
-        "Zaratiegui-ForestEdge"
+        "Zaratiegui-ForestEdge",
+        "Zaratiegui-Shingle"
       ],
       "walk": "Zaratiegui-CoastalTrail-Walk",
       "reference_photos": [
@@ -3291,10 +3292,12 @@
       ],
       "habitat_references": [
         "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/ficha-del-area-protegida",
-        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/actividades"
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-tierra-del-fuego/actividades",
+        "https://sib.gob.ar/archivos/PM_TIERRA_DEL_FUEGO.pdf#page=57"
       ],
       "checks": [
         "Compare low crowns, irregular stem profiles and the transition from forest floor to exposed shore.",
+        "Check the pebble to cobble mixture and contacts along the mapped gravel strand at beach level.",
         "Check foot clearance and uninterrupted terrain support along the sloping coastal trail."
       ],
       "evidence_gaps": [
