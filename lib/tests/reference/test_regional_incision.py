@@ -7,13 +7,14 @@ import shapely
 from outshine.terrain.clay_badland import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_incision import (
     RegionalIncision,
     regional_channels,
     regional_hillslope_relief,
 )
 from outshine.water.water_surface import WaterBody
-from outshine.world.regional import tile_surface
+from outshine.world.regional import TerrainSeam, tile_surface
 
 
 class RegionalIncisionTest(unittest.TestCase):
@@ -33,6 +34,35 @@ class RegionalIncisionTest(unittest.TestCase):
         np.testing.assert_allclose(match, detail, atol=1e-10)
         np.testing.assert_array_equal(planar, 0)
         np.testing.assert_array_equal(unresolved, 0)
+
+    def test_the_regional_join_keeps_fine_seam_stations_off_the_rest_of_the_tile(self):
+        def height(xy):
+            return 0.7 * np.sin(xy[:, 0] * 2.0) * np.cos(xy[:, 1] * 2.0)
+
+        radius = 15.0
+        axis = np.linspace(-radius, radius, 27)
+        source = SimpleNamespace(lat=0.0, lon=0.0, datum=0.0, metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 0.1 * lon + 0.03 * lat)
+        seam = TerrainSeam(lattice(axis, axis, height)[0], radius, ())
+        bounds = np.array([[-100.0, 100.0], [100.0, -100.0]])
+        with patch("outshine.world.regional.tile_rect", return_value=bounds):
+            products, _ = tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 300, radius, {}, (), (),
+                seam, water_plan=(),
+            )
+        (_, vertices, faces), = products
+        stations = np.linspace(-radius, radius, 311)
+        boundary = np.concatenate([
+            np.column_stack((stations, np.full_like(stations, side)))[:, order]
+            for side in (-radius, radius) for order in ((0, 1), (1, 0))
+        ])
+        actual = indexed_surface_elevations((vertices, faces))(boundary)
+        np.testing.assert_allclose(actual, seam.height(boundary), atol=1e-10)
+        regional = vertices[faces]
+        north = regional[regional[:, :, 1].min(axis=1) > 50]
+        east_spacing = np.unique(north[:, :, 0])
+        # The regular grid still spans this full tile beyond the join.
+        self.assertEqual(len(east_spacing), 75)
 
     def test_scales_depth_with_contributing_area_and_preserves_interfluves(self):
         x, y = np.meshgrid(np.arange(-25, 26), np.arange(48))

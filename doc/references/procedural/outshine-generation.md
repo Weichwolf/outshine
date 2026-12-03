@@ -825,6 +825,10 @@ adjacent patches and test transitions in walking and vehicle motion. Carry the
 geometry, screen-space error, triangle size and cost measurements into the
 [native terrain package](https://github.com/Weichwolf/outshine/issues/1957).
 
+Keep the regular regional grid beyond the join to the detailed local support.
+Insert the local height samples along the shared edge into its incident
+triangles. This confines the denser edge subdivisions to the join.
+
 The Python reference resamples fitted natural ground worldwide. Apply the
 difference between the pinned elevation sampler and its interpolation on the
 original support lattice to the fitted heights. Limit this correction to

@@ -412,6 +412,51 @@ class TerrainSeam:
             z[keep] = banks[keep]
         return z
 
+    def join(self, vertices, triangles, labels, radius):
+        """Insert fitted seam stations only into triangles that border the local surface."""
+        xy = vertices[:, :2]
+        on_seam = np.abs(xy).max(axis=1) == radius
+        border = np.flatnonzero(np.count_nonzero(on_seam[triangles], axis=1) >= 2)
+        boundary_triangles = triangles[border]
+        replaced = np.zeros(len(triangles), dtype=bool)
+        stations = []
+        new_faces, parents = [], []
+        next_vertex = len(vertices)
+        for order in ((0, 1, 2), (1, 2, 0), (2, 0, 1)):
+            a, b, opposite = boundary_triangles[:, order].T
+            for along, values in enumerate(self.stations):
+                across = 1 - along
+                side = xy[a, across]
+                aligned = (abs(side) == radius) & (side == xy[b, across])
+                eligible = aligned & on_seam[a] & on_seam[b]
+                for index in np.flatnonzero(eligible):
+                    start, end = xy[[a[index], b[index]], along]
+                    low, high = sorted((start, end))
+                    lo = np.searchsorted(values, low + 1e-8, side="right")
+                    hi = np.searchsorted(values, high - 1e-8, side="left")
+                    if lo >= hi:
+                        continue
+                    points = np.full((hi - lo, 2), side[index])
+                    points[:, along] = values[lo:hi] if start < end else values[lo:hi][::-1]
+                    ids = np.r_[a[index], np.arange(next_vertex, next_vertex + len(points)), b[index]]
+                    next_vertex += len(points)
+                    stations.append(points)
+                    new_faces.append(np.column_stack((
+                        ids[:-1], ids[1:], np.full(len(points) + 1, opposite[index]),
+                    )))
+                    parent = border[index]
+                    parents.extend([parent] * (len(points) + 1))
+                    replaced[parent] = True
+        if not stations:
+            return vertices, triangles, labels
+        inserted = np.concatenate(stations)
+        vertices = np.vstack((vertices, np.column_stack((inserted, self.height(inserted)))))
+        return (
+            vertices,
+            np.concatenate([triangles[~replaced], *new_faces]),
+            np.r_[labels[~replaced], labels[parents]],
+        )
+
 
 def tile_surface(
     source,
@@ -442,13 +487,16 @@ def tile_surface(
     land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
     x = np.linspace(nw[0], se[0], size + 1)
     y = np.linspace(nw[1], se[1], size + 1)
-    # Insert the four near-patch edges so the two source domains meet exactly.
+    # Clip at the four local bounds. Insert intermediate stations along the
+    # meeting edges after the regular cells have been built.
     local = box(-radius, -radius, radius, radius)
     use_seam = seam is not None and tile.intersects(local.boundary)
-    inner_x, inner_y = seam.stations if use_seam else ([-radius, radius],) * 2
-    inner_x, inner_y = np.asarray(inner_x), np.asarray(inner_y)
-    xx = np.unique(np.r_[x, inner_x[(x[0] < inner_x) & (inner_x < x[-1])]])
-    yy = np.unique(np.r_[y, inner_y[(y[-1] < inner_y) & (inner_y < y[0])]])[::-1]
+    if tile.intersects(local):
+        edges = np.array([-radius, radius])
+        xx = np.unique(np.r_[x, edges[(x[0] < edges) & (edges < x[-1])]])
+        yy = np.unique(np.r_[y, edges[(y[-1] < edges) & (edges < y[0])]])[::-1]
+    else:
+        xx, yy = x, y
     xc = (xx[1:] + xx[:-1]) / 2
     yc = (yy[1:] + yy[:-1]) / 2
     ix = np.clip(np.searchsorted(x, xc) - 1, 0, size - 1)
@@ -580,14 +628,20 @@ def tile_surface(
             bank_cover = cover
         else:
             footprints.update(cover)
+    terrain, cells, labels = ground, faces[outside], land[outside]
+    if use_seam:
+        terrain, cells, labels = seam.join(
+            ground, terrain_triangles(cells), np.repeat(labels, 2), radius,
+        )
     if detail or tile_water:
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
-        parts = partition_ground(
-            ground,
-            faces[outside],
-            land[outside],
+        partition = partition_triangles if use_seam else partition_ground
+        parts = partition(
+            terrain,
+            cells,
+            labels,
             dict(enumerate(names)) | {i: i for i in graded},
             footprints,
             breaks=shore.breaks(water, seam_band)
@@ -616,9 +670,9 @@ def tile_surface(
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
     else:
         for i, name in enumerate(REGIONAL_LAND):
-            mask = (land == i) & outside
+            mask = labels == i
             if mask.any():
-                products.append((name, ground, faces[mask]))
+                products.append((name, terrain, cells[mask]))
     products.extend(
         ("regional water", *body.mesh(source, part)) for body, part in tile_water
     )
