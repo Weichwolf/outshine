@@ -24,6 +24,7 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
+    unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
 from outshine.architecture.transport.route_graph import (
@@ -58,6 +59,56 @@ from outshine.world.view import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_an_outlined_deck_reports_only_unfitted_end_fragments(self):
+        axis = shapely.LineString([(-30, 0), (30, 0)])
+        outline = shapely.box(-20, -3, 20, 3)
+        extent = shapely.box(-40, -10, 40, 10)
+        deck = SimpleNamespace(
+            footprint=outline,
+            pavement=outline,
+            outline_layer=1,
+            height=lambda xy: np.full(len(xy), 6.0),
+        )
+        ground = lambda xy: np.where(xy[:, 0] < 0, 1.0, 6.0)
+        [gap] = unjoined_road_deck_ends(axis, axis, deck, extent, ground)
+        self.assertEqual(gap.layer, 1)
+        self.assertTrue(gap.fragment.equals(shapely.LineString([(-30, 0), (-20, 0)])))
+        self.assertAlmostEqual(gap.height_step_m, 5.0)
+
+        settled = axis.difference(shapely.box(-26, -3, -19, 3))
+        self.assertFalse(
+            tuple(unjoined_road_deck_ends(axis, settled, deck, extent, ground))
+        )
+
+    def test_unjoined_oblique_deck_keeps_only_its_supported_pavement(self):
+        axis = shapely.LineString([(-30.3, -12.4), (27.1, 9.7)])
+        outline = shapely.box(-20.0, -15.0, 20.0, 11.0)
+        crossing = shapely.LineString([(0, -22), (0, 22)])
+        features = [
+            (
+                "transportation",
+                axis,
+                {"class": "service", "brunnel": "bridge", "layer": 1},
+            ),
+            (
+                "transportation",
+                outline,
+                {"class": "bridge", "brunnel": "bridge", "layer": 1},
+            ),
+            ("transportation", crossing, {"class": "service"}),
+        ]
+        source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+        decks = local_viaducts(features, shapely.box(-40, -40, 40, 40), source.height)
+        [deck] = decks
+        world = assemble(source, 40, decks)
+        self.assertEqual(len(world.architecture.road_deck_end_gaps), 2)
+        self.assertFalse(world.architecture.road_crossing_gaps)
+        z = indexed_surface_elevations(world["road"])
+        self.assertFalse(np.isfinite(z([axis.coords[0], axis.coords[-1]])).any())
+        self.assertAlmostEqual(
+            z([axis.interpolate(0.5, normalized=True).coords[0]])[0], deck.elevation
+        )
+
     def test_restricted_service_crossing_fits_the_lower_cut_and_fixed_road_ties(self):
         upper = shapely.LineString([(-25, 0), (72, 0)])
         lower = shapely.LineString([(0, -70), (0, 70)])

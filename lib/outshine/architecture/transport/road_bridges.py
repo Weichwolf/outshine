@@ -39,6 +39,8 @@ from .viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE, SLAB_DEPTH
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
 APPROACH_SLOPE_SAMPLE_M = 2.0
 PIER_INTERVAL_M = 24.0
+DECK_END_SNAP_M = 2e-6
+DECK_END_STEP_M = 0.15
 
 
 @dataclass(frozen=True)
@@ -75,6 +77,31 @@ class RoadCrossingGap:
     layer: int
     axis: shapely.LineString
     crossings: shapely.Geometry
+
+
+@dataclass(frozen=True, slots=True)
+class RoadDeckEndGap:
+    layer: int
+    fragment: shapely.LineString
+    height_step_m: float
+
+
+def unjoined_road_deck_ends(axis, remaining, deck, extent, ground_height):
+    for fragment in shapely.get_parts(remaining.difference(deck.footprint)):
+        if fragment.geom_type != "LineString" or fragment.is_empty:
+            continue
+        ends = shapely.points(np.asarray(fragment.coords)[[0, -1]])
+        on_deck = shapely.dwithin(ends, deck.pavement, DECK_END_SNAP_M)
+        terminal = shapely.dwithin(ends, axis.boundary, DECK_END_SNAP_M)
+        if on_deck.sum() != 1 or not terminal[~on_deck].all():
+            continue
+        contact = ends[on_deck][0]
+        if not extent.covers(contact):
+            continue
+        xy = shapely.get_coordinates(contact)
+        step = float(abs(deck.height(xy)[0] - ground_height(xy)[0]))
+        if step > DECK_END_STEP_M:
+            yield RoadDeckEndGap(deck.outline_layer, fragment, step)
 
 
 def _sections(line, width):

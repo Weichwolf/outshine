@@ -433,5 +433,12 @@ See OSM ways [220096046](https://www.openstreetmap.org/way/220096046/history/21)
 [220096050](https://www.openstreetmap.org/way/220096050/history/14), and
 [220096061](https://www.openstreetmap.org/way/220096061/history/13).
 
+The Prague main station development tile `14/8849/5550` carries an access-restricted
+service road and three rail tracks on deck `4990971682`. The tagged road extends
+10.178 m west and 0.745 m east beyond the mapped deck. In a 160 m crop the
+fallback pavement would drop 7.734 m at each deck edge. The generator records
+two unjoined ends and retains the shared deck and rail meshes. Both road
+approaches still need fitted profiles under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

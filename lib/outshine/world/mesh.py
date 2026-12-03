@@ -72,9 +72,11 @@ from outshine.architecture.transport.road_bridge_networks import (
     plan_road_bridge_networks,
 )
 from outshine.architecture.transport.road_bridges import (
+    DECK_END_SNAP_M,
     BridgeGround,
     draw_road_bridge,
     plan_road_bridges,
+    unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
 from outshine.architecture.transport.route_class import route_class
@@ -715,6 +717,13 @@ def assemble(
         layer: shapely.union_all(areas) for layer, areas in bridgehead_claims.items()
     }
     replaced.update(funicular_outlines)
+    road_decks = {
+        way: deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        for way in deck.carriageways
+    }
+    deck_end_gaps = []
     for name, geom, prop in source.features:
         if (
             name == "transportation"
@@ -791,6 +800,24 @@ def assemble(
                 owned = geometry.intersection(ramp_links[level])
                 if owned.length > 3.0:
                     geometry = geometry.difference(ramp_links[level])
+            deck = road_decks.get(id(geom))
+            if deck is not None and geom.geom_type == "LineString":
+                gaps = tuple(
+                    unjoined_road_deck_ends(
+                        geom,
+                        geometry,
+                        deck,
+                        extent,
+                        lambda xy: source.height(xy) + 0.035,
+                    )
+                )
+                if gaps:
+                    deck_end_gaps.extend(gaps)
+                    geometry = geometry.difference(
+                        shapely.union_all(
+                            [gap.fragment.buffer(DECK_END_SNAP_M) for gap in gaps]
+                        )
+                    )
             clipped = geometry.intersection(extent)
             if (
                 kind == "pier"
@@ -880,4 +907,5 @@ def assemble(
                 if len(faces):
                     meshes.add(material, points, faces)
     draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
+    architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     return LocalGeometry(meshes, architecture, support)
