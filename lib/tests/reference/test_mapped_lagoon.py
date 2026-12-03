@@ -176,6 +176,7 @@ class MappedLagoonTest(TestCase):
                     self.lagoon.substrate(self.source, v[:, :2], 9),
                 ),
                 bed_plants=lambda *_: (),
+                floating_roots=lambda *_: (),
             ),
         )
         (batch,) = aperture_geometry(world, (1, 1, 1))

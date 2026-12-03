@@ -92,6 +92,7 @@ class RockyBedTest(TestCase):
                 bed_rock_geometry={id(self.body): (field,)},
                 waterline_geometry={},
                 bed_plants=lambda body, bed: (),
+                floating_roots=lambda *_: (),
             ),
         )
         [(name, vertices, faces, _, blend)] = [

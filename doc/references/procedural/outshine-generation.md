@@ -110,7 +110,7 @@ surface colour and plant suitability.
 | Detached rocks and stones | Fit boulders, stones and scree to the refined support using lithology, weathering, slope and transport. Publish exposed faces and clearances for the next layers. |
 | Natural materials | Resolve exposed bedrock and coarse debris, then the gravel, sand and fine mineral matrix. Add organic soil and litter where they can accumulate. Blend deposition, compaction, moisture and wet-to-dry boundaries. |
 | Lichens and mosses | Use the same colonization rules on exposed bedrock, boulders, masonry, concrete and other suitable materials. Lichen crust changes colour, roughness and fine relief. Moss forms mats and cushions with geometry where it contributes visible silhouette or shadow. |
-| Low vegetation | Add low rooted plants and ferns where rooting depth, shade and moisture allow. Add grasses and sedges, then taller herbaceous perennials. Use the refined bed and wetted supports for aquatic roots, holdfasts and floating cover. |
+| Low vegetation | Add low rooted plants and ferns where rooting depth, shade and moisture allow. Add grasses and sedges, then taller herbaceous perennials. Attach submerged roots and holdfasts to the refined bed. Place free-floating cover on the fitted water surface. |
 | Shrubs and trees | Place the larger growth forms on the final support. Establish coarse stand distribution, shade and litter before resolving the smaller forms. |
 
 The first terrain pass establishes the natural setting. The contact pass uses
@@ -118,6 +118,14 @@ the solved infrastructure to finish local terrain. A bridge retains a separate
 deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
+
+For free-floating freshwater plants, use documented local species occurrence
+to select the growth form. Combine mapped open wetland and the fitted still-water
+footprint as a placement prior. Leave unoccupied water between patches and
+subtract the shared infrastructure reservations. Place leaves and hanging roots
+at the same tile-stable waterline anchors in both views. A mapped wetland
+class describes potential habitat. Dated imagery or surveys constrain the
+actual extent of floating mats.
 
 Linux owns natural terrain and bed refinement in Python under
 [#2699](https://github.com/Weichwolf/outshine/issues/2699). The Mac OSM
