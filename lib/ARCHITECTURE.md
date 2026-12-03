@@ -74,6 +74,9 @@ reservoir comparisons. Match by water class and source ID. Supply `level_m`
 in the elevation input's vertical frame and retain the observation, datum
 conversion and uncertainty in the fixture. This stage feeds open-inlet
 fitting, banks, beds and crossings from the same level before rendering.
+Coarse inferred beds and their coastal survey overlays share a geographic
+lattice. A crop clips the resolved depth planes, preserving the bed support
+on both sides of a view boundary.
 
 ## Interface contract
 

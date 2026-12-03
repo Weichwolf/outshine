@@ -692,6 +692,31 @@ class WaterSurfaceTests(TestCase):
             level = bodies[0].heights(source, seam[:, :2])
             np.testing.assert_allclose(level - seam[:, 2], 6, atol=1e-8)
 
+    def test_coarse_bed_keeps_its_planes_at_crops_and_recentered_views(self):
+        metres = np.full(2, 111000.0)
+        origin = SimpleNamespace(lon=0.0, lat=0.0, datum=100.0, metres=metres)
+        delta = np.array([1.73, -2.46])
+        lon, lat = delta / metres
+        recentred = SimpleNamespace(lon=lon, lat=lat, datum=99.0, metres=metres)
+        bank = Polygon([(-13, -12), (30, -14), (39, 1), (26, 22), (-5, 25), (-23, 9)])
+        body = WaterBody(bank, 1.8, water_class="river")
+        b = replace(body, footprint=shapely.transform(bank, lambda xy: xy - delta), level=2.8)
+        extent = box(-10.2, -9.1, 21.9, 20.4)
+        crop = shapely.transform(extent, lambda xy: xy - delta)
+        ((_, full),) = inferred_beds(origin, (body,), box(-17, -15, 29, 26))
+        ((_, submesh),) = inferred_beds(recentred, (b,), crop)
+
+        x, y = np.meshgrid(np.arange(-10, 21.75, 0.25), np.arange(-9, 20.25, 0.25))
+        xy = np.column_stack((x.ravel(), y.ravel()))
+        xy = xy[shapely.contains_xy(bank, *xy.T)]
+        before = indexed_surface_elevations(full)(xy) + origin.datum
+        after = indexed_surface_elevations(submesh)(xy - delta) + recentred.datum
+        self.assertTrue(np.isfinite(after).all())
+        np.testing.assert_allclose(after, before, atol=2e-5, rtol=0)
+        vertices, faces = submesh
+        area = shapely.area(shapely.polygons(vertices[faces, :2])).sum()
+        self.assertAlmostEqual(float(area), b.footprint.intersection(crop).area)
+
     def test_retained_shore_uses_dry_ground_and_ties_into_the_natural_bank(self):
         source = SimpleNamespace(
             lon=16.4,
