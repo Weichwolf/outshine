@@ -3671,6 +3671,8 @@
       ],
       "habitat_references": [
         "https://fc.gov.gh/kakum-national-park-assin/",
+        "https://reddsis.fcghana.org/admin/controller/consultations/2019%20-%20Kakum%20HIA%20-%20Implementation%20and%20Monitoring%20report.pdf#page=43",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:17038780-1/general-information",
         "https://doi.org/10.11648/j.eeb.20160102.12",
         "https://www.researchgate.net/publication/266880269_Composition_and_stand_structure_of_a_tropical_moist_semi-deciduous_forest_in_Ghana",
         "https://doi.org/10.1080/21513732.2015.1041159",
@@ -3678,12 +3680,14 @@
       ],
       "checks": [
         "Compare trunk girth variation, bark relief, visible lianas and the depth of foliage on the steep slope.",
+        "Check the taper and droop of epiphytic strap fronds on the lower bole, their contact with bark and their clearance from the fitted path.",
         "Use the walkway photo for crown layering and compare the projected foliage height distribution with the georeferenced WRI–Meta canopy height grid.",
         "Follow the fitted ground-level trail and compare the compacted tread, litter, roots and the cover at its edge.",
         "Compare the woodland-floor relief beside the fitted trail in a matched renderer pair and check overlapping ground heights as the camera moves."
       ],
       "evidence_gaps": [
         "The ground photograph has an unknown pose. The mapped ground trail is distinct from the photographed suspension route.",
+        "The park inventory records epiphytic ferns and the flora provides native-range and morphological evidence. The generated Asplenium africanum hosts and colonies are inferred.",
         "The satellite canopy heights estimate the top of the stand. They do not resolve individual stems or vegetation below the canopy.",
         "The stone-step photograph gives a qualitative comparison for natural soil relief beside the access route. Its position along the approach is unknown.",
         "The date of each capture follows its photographic reference. Clear daylight is a comparison setting. The plot inventory gives park-scale composition and height classes."

@@ -1,9 +1,63 @@
 """Attach hanging epiphytes to the same tessellated support as the host bark."""
 
+from dataclasses import dataclass
+
 import numpy as np
 import shapely
 
+from outshine.geometry.triangle_contacts import TriangleContacts
 from outshine.vegetation.trunk_climbers import bole_contact
+
+
+@dataclass(frozen=True, slots=True)
+class BoleRosette:
+    anchor: np.ndarray
+    outward: np.ndarray
+    parts: dict
+
+
+def bole_rosettes(stem, domain, soil_height, templates, seed):
+    """Seat free-hanging fronds in bark and reserve their grown footprint."""
+    rings = stem["rings"]
+    heights = np.maximum.accumulate(rings[:, :, 2].mean(axis=1))
+    triangles = stem["vertices"][stem["faces"]]
+    rng = np.random.default_rng(seed ^ 0xAA93)
+    count = int(rng.integers(1, 3))
+    position = heights[0] + rng.uniform(1.04, 3.05, count)
+    valid = position < heights[-1]
+    levels = np.interp(position[valid], heights, np.arange(len(heights)))
+    bearings = rng.uniform(-np.pi, np.pi, count)[valid]
+    anchors, normals = bole_contact(rings, levels, bearings)
+    variants = rng.integers(0, len(templates), count)[valid]
+    for anchor, normal, variant in zip(anchors, normals, variants, strict=True):
+        up = np.array([0.0, 0.0, 1.0])
+        lateral = np.cross(normal, up)
+        frame = np.stack((lateral, normal, up))
+        parts = {
+            name: (anchor - normal * 0.002 + vertices @ frame, faces)
+            for name, (vertices, faces) in templates[variant].items()
+        }
+        points = np.concatenate([vertices for vertices, _ in parts.values()])
+        if not shapely.covers(domain, shapely.MultiPoint(points[:, :2]).convex_hull):
+            continue
+        if np.any(points[:, 2] < soil_height(points[:, :2]) + 0.015):
+            continue
+        lower, upper = points.min(axis=0), points.max(axis=0)
+        tangent = triangles @ lateral
+        along = points @ lateral
+        local = (triangles[:, :, 2].max(axis=1) >= lower[2]) & (
+            triangles[:, :, 2].min(axis=1) <= upper[2]
+        )
+        local &= (tangent.max(axis=1) >= along.min()) & (tangent.min(axis=1) <= along.max())
+        if not local.any():
+            continue
+        bark = TriangleContacts(triangles[local])
+        span = np.ptp(triangles[local] @ normal) + 0.08
+        rows, _, contact, _ = bark.first_hits(points + span * normal, -normal, reach=1.8 * span)
+        # The petiole base enters the bark, while the free ribbon clears it.
+        if ((contact - points[rows]) @ normal > 0.005).any():
+            continue
+        yield BoleRosette(anchor, normal, parts)
 
 
 def hanging_frond(rings, heights, root, bearing, radius, shape, lean):

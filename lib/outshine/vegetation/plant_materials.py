@@ -6,6 +6,7 @@ from outshine.materials import deadwood
 from outshine.vegetation.plants import _mangrove
 from outshine.vegetation.plants.alsophila import manniana
 from outshine.vegetation.plants.ambrosia import deltoidea
+from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.atriplex import canescens, lindleyi, vesicaria
 from outshine.vegetation.plants.avicennia import alba, germinans, marina
 from outshine.vegetation.plants.betula import pubescens
@@ -76,6 +77,7 @@ def _collect_materials():
         _mangrove,
         manniana,
         deltoidea,
+        africanum,
         canescens,
         lindleyi,
         vesicaria,

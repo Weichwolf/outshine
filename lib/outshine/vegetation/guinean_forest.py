@@ -11,6 +11,7 @@ from scipy.spatial import cKDTree
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.borneo_trees import borneo_plan
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.woodland_shrubs import shrub_mesh, shrub_plan
 from outshine.vegetation.woodland_sites import spaced_sites, woodland_footholds
 
@@ -23,12 +24,18 @@ SAPLING_REACH_M = 45.0
 SAPLING_DENSITY_M2 = 1.50
 SAPLING_SPACING_M = 0.68
 SAPLING_LEAF_GROUPS = (0, 8, 32)
+EPIPHYTIC_FERN_REACH_M = 24.0
 
 
 def forest_evidence(cover, xy):
     lon, lat = cover.coordinates(xy)
     observed, region = cover.atlas.land_cells(lat, lon)
     return np.isin(region, GUINEAN_FORESTS) & (observed == 10)
+
+
+def epiphytic_fern_evidence(cover, xy):
+    lon, lat = cover.coordinates(xy)
+    return cover.atlas.native_mask(lat, lon, africanum.TAXON_ID)
 
 
 def saplings_available(cover, view_path):

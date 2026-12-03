@@ -8,12 +8,14 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.triangle_contacts import TriangleContacts
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
+from outshine.vegetation.bole_epiphytes import bole_rosettes
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
 from outshine.vegetation.guinean_forest import (
@@ -23,6 +25,7 @@ from outshine.vegetation.guinean_forest import (
     sapling_batches,
 )
 from outshine.vegetation.montane_trees import conifer_sites
+from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.polylepis import reticulata
@@ -57,6 +60,32 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_epiphytic_strap_ferns_use_solved_bark_and_clear_the_whole_frond(self):
+        domain = shapely.box(-4, -4, 4, 4)
+
+        def ground(xy):
+            return 0.13 * xy[:, 0] - 0.08 * xy[:, 1]
+
+        stem = rooted_stem(guinean_plan(2), domain, ground, np.zeros(3),
+                           0.8, 1.0, oak=False, seed=711, buttresses=True)
+        templates = tuple(africanum.rosette(i) for i in range(africanum.VARIANTS))
+        rosettes = list(bole_rosettes(stem, domain, ground, templates, 117))
+        self.assertTrue(rosettes)
+        bark = TriangleContacts(stem["vertices"][stem["faces"]])
+        for rosette in rosettes:
+            direction = rosette.outward
+            rows, _, contact, _ = bark.first_hits(
+                [rosette.anchor + 4 * direction], -direction, reach=4.1,
+            )
+            np.testing.assert_array_equal(rows, [0])
+            np.testing.assert_allclose(contact[0], rosette.anchor, atol=8e-8)
+            fronds, _ = rosette.parts[africanum.LAMINA]
+            self.assertGreater(((fronds - rosette.anchor) @ direction).max(), 0.25)
+        restricted = shapely.union_all([
+            shapely.Point(fern.anchor[:2]).buffer(0.10) for fern in rosettes
+        ])
+        self.assertEqual(list(bole_rosettes(stem, restricted, ground, templates, 117)), [])
+
     def test_guinean_saplings_root_on_the_finished_floor_and_clear_the_path(self):
         source = SimpleNamespace(lon=0., lat=0., metres=np.full(2, 111_000.))
         domain = shapely.box(-10, -10, 10, 10).difference(shapely.box(-1, -10, 1, 10))

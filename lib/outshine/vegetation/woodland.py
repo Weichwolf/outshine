@@ -17,6 +17,7 @@ from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.axis_surface import axis_mesh
+from outshine.vegetation.bole_epiphytes import bole_rosettes
 from outshine.vegetation.borneo_trees import (
     BORNEO_HEIGHTS,
     BORNEO_TREE,
@@ -30,7 +31,9 @@ from outshine.vegetation.forest_inventory import (
     inventoried_conifer_forms,
 )
 from outshine.vegetation.guinean_forest import (
+    EPIPHYTIC_FERN_REACH_M,
     GUINEAN_TREE,
+    distance_to_view_path,
     guinean_forms,
     guinean_plan,
 )
@@ -39,6 +42,7 @@ from outshine.vegetation.guinean_forest import (
 )
 from outshine.vegetation.montane_trees import conifer_sites
 from outshine.vegetation.park_avenue import avenue_sites
+from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.juniperus.virginiana import (
     REDCEDAR,
     REDCEDAR_SPRAY_WIDTH_M,
@@ -498,6 +502,8 @@ def tree_batches(
     redcedar=None,
     borneo=None,
     guinean=None,
+    guinean_epiphytes=None,
+    epiphyte_path=None,
     floodplain_forest=None,
     coihue=None,
     polylepis=None,
@@ -586,6 +592,12 @@ def tree_batches(
         else np.zeros(stand_count, dtype=bool)
     )
     guinean_cohorts = guinean_forms(marks[:stand_count, 0], canopy)
+    fern_hosts = np.zeros(stand_count, dtype=bool)
+    if guinean_epiphytes is not None:
+        candidates = np.flatnonzero(guineans & canopy)
+        candidates = candidates[guinean_epiphytes(positions[candidates])]
+        anchors = np.column_stack((positions[candidates], heights[candidates]))
+        fern_hosts[candidates] = distance_to_view_path(anchors, epiphyte_path) < EPIPHYTIC_FERN_REACH_M
     floodplain_stand = (
         floodplain_forest.contains(positions[:stand_count])
         if floodplain_forest is not None
@@ -693,11 +705,12 @@ def tree_batches(
             width_px = width * scale * focal_pixels / max(1, leaf_distance)
             group = foliage_step(width_px, compound=species == "chestnut")
         angle = rotation * 2 * np.pi
-        near_stem = distance < ROOTED_STEM_REACH_M
+        stem_seed = int(rotation * 2**32)
+        has_epiphytes = species == GUINEAN_TREE and fern_hosts[index] and stem_seed % 10 < 5
+        near_stem = distance < ROOTED_STEM_REACH_M or has_epiphytes
         if near_stem:
             z = root_height(xy[None])[0]
             position = np.array([*xy, z - 0.08])
-            stem_seed = int(rotation * 2**32)
             stem = rooted_stem(
                 plan,
                 lawn if managed else root_domain,
@@ -731,13 +744,18 @@ def tree_batches(
                     stem["rings"], root_domain, surface_height, distance, stem_seed
                 ):
                     stems.add(BARK_MOSS, *colony)
-            if species == GUINEAN_TREE and stem_seed % 10 < 3:
+            if distance < ROOTED_STEM_REACH_M and species == GUINEAN_TREE and stem_seed % 10 < 3:
                 fraction = min(1.0, (ROOTED_STEM_REACH_M - distance) / CLIMBER_FADE_M)
                 detail = fraction**2 * (3 - 2 * fraction)
                 if detail > 0.02:
                     climbing_bole(
                         stems, stem["rings"], root_domain, stem_seed, detail=detail
                     )
+            if has_epiphytes:
+                fern_templates = tuple(africanum.rosette(form) for form in range(africanum.VARIANTS))
+                for fern in bole_rosettes(stem, root_domain, root_height, fern_templates, stem_seed):
+                    for name, mesh in fern.parts.items():
+                        stems.add(name, *mesh)
             if (
                 sampler is not None
                 and not managed
