@@ -79,6 +79,7 @@ from outshine.terrain.sandstone_relief import (
     bed_recess,
     bedding_relief,
     cliff_displacement,
+    coastal_bluff_rise,
     coastal_cliff_displacement,
     coastal_strata,
     peninsula_sandstone_relief,
@@ -93,6 +94,7 @@ from outshine.terrain.volcanic import (
     VOLCANIC_SURFACES,
 )
 from outshine.vegetation.woodland import woodland_surface
+from outshine.water.shore_grade import shore_grade
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
@@ -104,6 +106,33 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_coastal_bluff_only_shortens_the_fitted_face_on_exposed_high_rock(self):
+        source = SimpleNamespace(lon=114.1, lat=-27.8, datum=25., metres=np.array([98000., 111000.]))
+        wet = box(-30, -80, 0, 80)
+        region = box(-25, -55, 40, 55)
+        ocean = WaterBody(wet, -25, water_class="ocean")
+        shore = shore_grade((ocean,), region, Polygon())
+        ground = np.array([[x, 0, 25.] for x in (0, 0.5, 5, 8, 15, 24)])
+        fitted = shore.heights(source, ground)
+        rise = coastal_bluff_rise(source, shore, ground, fitted, np.ones(len(ground)), 2226)
+        np.testing.assert_array_equal(rise[[0, 1, -2, -1]], 0)
+        self.assertGreater(rise[2], 8)
+        self.assertGreater(rise[3], 8)
+        self.assertTrue(np.all(fitted + rise <= ground[:, 2]))
+
+        low = ground.copy()
+        low[:, 2] = -17.
+        np.testing.assert_array_equal(
+            coastal_bluff_rise(source, shore, low, shore.heights(source, low), np.ones(len(low)), 2226), 0,
+        )
+        np.testing.assert_array_equal(
+            coastal_bluff_rise(source, shore, ground, fitted, np.zeros(len(ground)), 2226), 0,
+        )
+        river = shore_grade((WaterBody(wet, -25, water_class="river"),), region, Polygon())
+        np.testing.assert_array_equal(
+            coastal_bluff_rise(source, river, ground, fitted, np.ones(len(ground)), 2226), 0,
+        )
+
     def test_coastal_stack_replaces_land_at_one_height_across_the_tile_seam(self):
         source = SimpleNamespace(
             lon=114.1, lat=-27.8, datum=25., metres=np.array([98000., 111000.]),

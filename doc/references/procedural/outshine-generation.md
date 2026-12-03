@@ -1166,7 +1166,11 @@ hole in the fitted ocean footprint as its rock base. Estimate its summit
 height and setback from photographs, and tessellate the resulting land
 surface in geodetic coordinates. Clip the same surface into local and
 regional terrain. At the mainland cliff, resample the fitted bank profile
-between DEM vertices before applying the small bedding and joint offsets.
+between DEM vertices. Where mapped rock and land elevations support a high
+bluff, use a short toe profile and keep the shoreline level and civil
+contacts fixed. The toe width is inferred from the photographed ledges.
+Subdivide where the fitted profile bends and apply the bedding and joint
+offsets on that support.
 
 For documented low coastal heath, constrain the habitat with the mapped
 community, mainland shoreline, exposure and substrate. Root the shrubs
