@@ -16,6 +16,14 @@
       "vertical_fov_deg": 48
     },
     {
+      "id": "Johnston-RegrowthOblique",
+      "latitude": 46.27678,
+      "longitude": -122.21613,
+      "heading_deg": 30,
+      "pitch_deg": -2,
+      "vertical_fov_deg": 48
+    },
+    {
       "id": "Johnston-PumicePlain",
       "latitude": 46.275167,
       "longitude": -122.216714,
@@ -70,7 +78,11 @@
     ],
     "minimum_return_m": 0.65,
     "smoothing_m": 1.25,
-    "growth_form": "scrub"
+    "growth_form": "scrub",
+    "conifer_regrowth": {
+      "taxon_id": "outshine:taxon:wcvp:379633",
+      "transition_m": [1.45, 3.65]
+    }
   },
   "terrain_detail_raster": {
     "zoom": 17,

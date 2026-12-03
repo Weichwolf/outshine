@@ -7,6 +7,7 @@ from affine import Affine
 from outshine.sources.lidar_canopy import first_return_canopy
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
+from outshine.vegetation.plants.pseudotsuga import menziesii
 from pyproj import Transformer
 from rasterio.crs import CRS
 from shapely.geometry import LineString, box
@@ -151,6 +152,10 @@ class CanopySurveyTest(unittest.TestCase):
             "minimum_return_m": 0.65,
             "habitat_lon_lat": list(box(west, south, east, north).exterior.coords),
             "growth_form": "scrub",
+            "conifer_regrowth": {
+                "taxon_id": menziesii.TAXON_ID,
+                "transition_m": [2.6, 4.7],
+            },
         }
         with patch(
             "outshine.sources.raster_elevation.pinned_raster_window",
@@ -168,6 +173,7 @@ class CanopySurveyTest(unittest.TestCase):
         self.assertAlmostEqual(height[0], 1.45, places=4)
         self.assertTrue(survey.planting_domain(source, None).contains(box(-1, -1, 1, 1)))
         self.assertTrue(survey.scrub)
+        self.assertEqual(survey.conifer, (menziesii.TAXON_ID, 2.6, 4.7))
 
     def test_regrowth_uses_solved_ground_and_leaves_the_route_clear(self):
         def plane(west, south, east, north):
@@ -185,6 +191,7 @@ class CanopySurveyTest(unittest.TestCase):
             sample=lambda source, xy: (np.ones(len(xy)), np.full(len(xy), 4.8)),
             scrub=False,
             direct_height=False,
+            conifer=None,
         )
         positions = np.array([[0, 0], [4, 10], [4.8, 10]])
         marks = np.array([[0.0, 0.2, 0.1], [0.2, 0.2, 0.1], [0.7, 0.2, 0.1]])
@@ -205,3 +212,17 @@ class CanopySurveyTest(unittest.TestCase):
         height = max(vertices[:, 2].max() for vertices, _ in meshes.values())
         self.assertGreater(height * anchors[0, 4], 5.4)
         self.assertLess(height * anchors[0, 4], 6.2)
+
+        # Both cohorts share the same route, spacing and support constraints.
+        survey.conifer = (menziesii.TAXON_ID, 2.6, 4.7)
+        survey.sample = lambda source, xy: (np.ones(len(xy)), np.array([6.0, 1.8, 6.0, 6.0]))
+        positions = np.vstack((positions, [4, 13]))
+        marks = np.vstack((marks, [0.8, 0.2, 0.1]))
+        with patch("outshine.vegetation.canopy_survey.tile_sites", return_value=[(positions, marks)]):
+            shrub, conifer = surveyed_regrowth(
+                survey, source, domain, None, surfaces, np.zeros(2), 2083,
+            )
+        self.assertIn("shrub wood", shrub[2])
+        self.assertIn(f"{menziesii.SPECIES} foliage", conifer[2])
+        np.testing.assert_allclose(shrub[3][:, :3], [[4, 10, 2.774]])
+        np.testing.assert_allclose(conifer[3][:, :3], [[4, 13, 2.774]])
