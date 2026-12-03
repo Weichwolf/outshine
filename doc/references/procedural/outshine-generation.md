@@ -853,6 +853,11 @@ projected area by depth band on the visible clipped mesh. Oblique views
 compress projected areas. Record where source resolution, protected
 contacts or the mesh budget limit refinement.
 
+Local woodland and coastal schist refinement measure shared edges after
+clipping to the sampling frustum. Request extra samples where the visible
+span exceeds the edge target. Replays can pin that sampling camera through
+`regional_terrain_camera`. The PNG records the resolved local sampling view.
+
 Prefer compact triangles, using 45°–45°–90° in the horizontal metric for
 regular square cells. Check the minimum angle after displacement in metric 3D.
 Evaluate 30° as a quality target for unconstrained terrain and record the area

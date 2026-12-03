@@ -33,6 +33,34 @@ class TerrainProjection:
         depth = view[..., 2]
         return view[..., :2] * (self.focal / np.maximum(depth, 0.05))[..., None], depth
 
+    def edge_spans(self, endpoints):
+        """Measure the visible portion of each edge in reference image pixels."""
+        camera = (endpoints - self.eye) @ self.basis.T
+        x, y, depth = np.moveaxis(camera, -1, 0)
+        horizontal = depth * REFERENCE_HALF_FRAME[0]
+        vertical = depth * REFERENCE_HALF_FRAME[1]
+        # Clip in camera space before perspective division, including an edge
+        # that starts behind the near plane or ends outside the image.
+        planes = np.stack((
+            depth - 0.05, horizontal + x * self.focal, horizontal - x * self.focal,
+            vertical + y * self.focal, vertical - y * self.focal,
+        ), axis=-1)
+        start, end = planes.transpose(1, 0, 2)
+        entering = (start < 0) & (end >= 0)
+        leaving = (start >= 0) & (end < 0)
+        crossings = np.divide(start, start - end, out=np.zeros_like(start), where=entering | leaving)
+        first = np.where(entering, crossings, 0).max(axis=1)
+        last = np.where(leaving, crossings, 1).min(axis=1)
+        visible = ((start >= 0) | (end >= 0)).all(axis=1) & (first < last)
+        origin, destination = camera[visible].transpose(1, 0, 2)
+        clipped = origin[:, None] + np.column_stack((first[visible], last[visible]))[..., None] * (
+            destination - origin
+        )[:, None]
+        pixels = self.focal * clipped[..., :2] / clipped[..., 2:]
+        spans = np.zeros(len(endpoints))
+        spans[visible] = np.linalg.norm(pixels[:, 1] - pixels[:, 0], axis=1)
+        return spans
+
 
 def shared_longest_edges(vertices, faces, eligible):
     """Find interior longest-edge pairs so every split has two conforming parents."""

@@ -58,7 +58,7 @@ class CoastalSchist:
         height = 0.065 + joints * (ledges + laminations)
         return height * self.exposure.sample(xy)
 
-    def refine(self, local, domain):
+    def refine(self, local, domain, *, edge_projection=None):
         substrates = {name: local[name] for name in SCHIST_SURFACES if name in local}
         centre = np.asarray(domain.centroid.coords[0])
         reach = (domain.bounds[2] - domain.bounds[0]) / 2
@@ -77,6 +77,7 @@ class CoastalSchist:
             reserve=reserve, exclusion=exclusion,
             habitat=self.exposure.footprint, retain_coarse=True, coarse_error_m=0.028,
             coarse_levels=4, coarse_edge_bounds_m=(0.24, 0.48),
+            edge_projection=edge_projection,
         )
 
 

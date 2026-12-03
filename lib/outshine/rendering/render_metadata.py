@@ -61,12 +61,13 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "receipts": coverage.receipts,
         },
     }
-    if (terrain := getattr(world, "regional_terrain_projection", None)) is not None:
-        parameters["resolved"]["regional_terrain_camera"] = {
-            "eye_m": terrain.eye.tolist(),
-            "look_enu": terrain.basis[2].tolist(),
-            "focal_pixels": terrain.focal,
-        }
+    for layer in ("local", "regional"):
+        if (terrain := getattr(world, f"{layer}_terrain_projection", None)) is not None:
+            parameters["resolved"][f"{layer}_terrain_camera"] = {
+                "eye_m": terrain.eye.tolist(),
+                "look_enu": terrain.basis[2].tolist(),
+                "focal_pixels": terrain.focal,
+            }
     if (fetch := getattr(world, "water_wave_fetch", None)) is not None:
         parameters["resolved"]["water_wave_fetch"] = asdict(fetch) | {
             "mean_whitecap_coverage": world.water_whitecaps[0],
