@@ -53,7 +53,8 @@ def _candidates(deck, roads, contacts, extent):
 
 def _road_tie_candidates(source, deck, approach):
     if approach.junction:
-        yield approach
+        yield approach, False
+        yield approach, True
         return
     arm = approach.road
     look = arm.axis.interpolate(DESIGN_TIE_IN_M)
@@ -66,7 +67,7 @@ def _road_tie_candidates(source, deck, approach):
     for distance in (reach, reach + 6 * arm.width):
         course = road_tie_in(arm.axis, arm.width, distance)
         if course is not None:
-            yield replace(approach, road=replace(arm, axis=course))
+            yield replace(approach, road=replace(arm, axis=course)), False
 
 
 def _anchor(arm):
@@ -148,6 +149,8 @@ def _fit_landing(
     lower,
     vertices,
     quads,
+    *,
+    compact_junction=False,
 ):
     main = approach.road
     deck_entry = carried.intersection(deck.footprint)
@@ -180,7 +183,13 @@ def _fit_landing(
     ):
         return None
     junction = shapely.Point(main.axis.coords[-1])
-    arms = tuple(_landing_arms(main, approach.junction, junction, blocked, lower))
+    if compact_junction:
+        arms = tuple(
+            replace(arm, axis=substring(arm.axis, 0, MINIMUM_PAVED_SERVICE_WIDTH_M / 2))
+            for arm in approach.junction
+        )
+    else:
+        arms = tuple(_landing_arms(main, approach.junction, junction, blocked, lower))
     if len(arms) != len(approach.junction):
         return None
     hub = (
@@ -188,8 +197,11 @@ def _fit_landing(
         if arms
         else shapely.Polygon()
     )
+    junction_pavement = shapely.union_all(
+        [hub, *(route_area(a.axis, a.width) for a in arms)]
+    )
     footprint = (
-        shapely.union_all([strip, hub, *(route_area(a.axis, a.width) for a in arms)])
+        strip.union(junction_pavement)
         .difference(deck.footprint)
         .difference(land_bed.buffer(CONTACT_M))
     )
@@ -233,15 +245,23 @@ def _fit_landing(
         return None
     ground = shore_ground(source, footprint, vertices, quads)
     joins = (*anchors, mouth)
-    run = axis.intersection(footprint) if not arms else axis
+    smooth = not arms or compact_junction
+    run = axis.intersection(footprint) if smooth else axis
     if run.geom_type != "LineString" or run.is_empty:
         return None
     shoulders = ()
     contact_bands = ()
-    if not arms:
-        bands = tuple(edge.buffer(APPROACH_SLOPE_SAMPLE_M) for edge in joins)
+    if smooth:
+        edges = (mouth,) if compact_junction else joins
+        bands = tuple(edge.buffer(APPROACH_SLOPE_SAMPLE_M) for edge in edges)
         contact_bands = tuple(band.intersection(footprint) for band in bands)
         shoulders = tuple(band.boundary.intersection(footprint) for band in bands)
+    pavement_edge = ()
+    if compact_junction:
+        pavement_edge = (
+            footprint.boundary.intersection(junction_pavement.buffer(CONTACT_M)),
+        )
+        shoulders = (*shoulders, *ground.sections.breaks_in(junction_pavement))
     try:
         top = patch_mesh(
             footprint,
@@ -258,13 +278,13 @@ def _fit_landing(
             Mesh(xyz, top.triangles),
             (run, *(a.axis for a in arms)),
             np.array([main.grade, *(a.grade for a in arms)]),
-            (*joins, *contact_bands),
+            (*joins, *contact_bands, *pavement_edge),
             (),
             (),
             ground,
             source,
             slab_depth=SLAB_DEPTH,
-            limit_grade_change=not arms,
+            limit_grade_change=smooth,
         )
         if top is None:
             return None
@@ -337,7 +357,9 @@ def fit_viaduct_road_landings(
         )
         landings, sweeps = [], []
         for axis, width, ground in _candidates(deck, roads, contacts, extent):
-            for candidate in _road_tie_candidates(source, deck, ground):
+            for candidate, compact_junction in _road_tie_candidates(
+                source, deck, ground
+            ):
                 draft = _fit_landing(
                     source,
                     deck,
@@ -350,6 +372,7 @@ def fit_viaduct_road_landings(
                     context,
                     vertices,
                     quads,
+                    compact_junction=compact_junction,
                 )
                 if draft is not None:
                     cap, landing = draft

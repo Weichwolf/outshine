@@ -398,6 +398,25 @@ class ViaductTest(unittest.TestCase):
             fit_viaduct_road_landings(source, (rail,), (deck,), extent, obstacle, *grid)
         )
 
+        junction = tuple(
+            GroundRoadArm(shapely.LineString([(125, 0), end]), 3.4, 0.17)
+            for end in ((133, 0), (125, -7), (125, 5))
+        )
+        source.service_bridge_approaches[1, (0.3, 0)] = replace(
+            approach, junction=junction
+        )
+        constrained = shapely.box(125.3, 3.8, 129, 5)
+        fits = fit_viaduct_road_landings(
+            source, (rail,), (deck,), extent, constrained, *grid
+        )
+        [landing] = fits[id(deck)].shore_approaches
+        self.assertLess(landing.footprint.bounds[2], 127.0)
+        self.assertEqual(len(landing.joins), 4)
+        seam = landing.footprint.boundary.intersection(shapely.box(124.9, -2, 129, 2))
+        boundary = shapely.get_coordinates(shapely.segmentize(seam, 0.25))
+        inside = boundary + 1e-4 * (np.array([125.0, 0.0]) - boundary)
+        np.testing.assert_allclose(landing.heights(inside), 0, atol=2e-4)
+
     def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
         outline = shapely.box(-80, -6, 80, 6)
         tags = {
