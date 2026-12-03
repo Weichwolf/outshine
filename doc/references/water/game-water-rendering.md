@@ -62,6 +62,14 @@ changes with depth and clarity. [Gege, 2012, §2](https://elib.dlr.de/75266/1/Ge
 
 - Makocho and Stauffer map the arrangement of hard substrate near Mitande on Thumbi West. They report a 25 × 5 m strip at 0.5–2 m depth, with boulders of several sizes, sand and isolated macrophytes. The survey constrains the bed and plant pattern at the independent Malawi comparison. Tyers's dated underwater photograph shows stone relief and contrast through the water. Dalton et al. give relative spectra for the same island at different depths, which support comparisons of color attenuation. [Mitande field survey](https://ecosystems.psu.edu/research/labs/stauffer/publications/2010-present/territoriality.pdf/%40%40download/file/territoriality.pdf) · [Tyers, Mitande Rocks, 2010](https://commons.wikimedia.org/wiki/File:Mitande_Rocks_mbuna.jpg) · [Dalton et al., spectral measurements](https://doi.org/10.1242/jeb.037671)
 
+An inferred still-water bed can use a bounded shore-normal depth
+`D tanh(s d / D)`, where `D` is the supported maximum depth, `s` is the
+initial grade and `d` is distance from the fitted waterline. The same
+profile supplies bed meshes, contact heights and the shallow transmission
+texture. Soundings take precedence within their supported area. Optical
+priors attach to the mapped water-body key and can carry separate beam
+extinction, diffuse attenuation and scattering. [Lagoa das Garças depth, chapter 6](https://www.gov.br/cnpq/pt-br/centrais-de-conteudo/publicacoes/Dimensoes_ecologicas_ebook_lowres.pdf#page=148) · [Caliman et al., table 1](2010-caliman-coastal-lagoons.pdf#page=3)
+
 ## Thin film on sandy coasts
 
 An intertidal survey can leave a gap between the fitted waterline and the
