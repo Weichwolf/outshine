@@ -1,0 +1,124 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import lattice
+from outshine.terrain.regional_tessellation import (
+    TerrainProjection,
+    minimum_angle,
+    refine_regional_triangles,
+)
+from outshine.water.water_surface import WaterBody
+from outshine.world.regional import tile_surface
+from outshine.world.view import direction
+
+
+class RegionalTessellationTest(unittest.TestCase):
+    def test_subdivision_uses_projected_size_and_keeps_the_outer_edge_conforming(self):
+        east = np.arange(-70.0, 71.0, 10.0)
+        north = np.arange(260.0, 431.0, 10.0)
+        vertices, quads = lattice(east, north, lambda xy: np.zeros(len(xy)))
+        triangles = terrain_triangles(quads)
+        boundary = (
+            (np.abs(vertices[:, 0]) == 70.0)
+            | np.isin(vertices[:, 1], north[[0, -1]])
+        )
+        eligible = ~boundary[triangles].any(axis=1)
+        far_view = TerrainProjection.from_view(np.array([0, -1600, 80]), direction(0, -5), 2000)
+        actual = refine_regional_triangles(
+            vertices, triangles, np.zeros(len(triangles), dtype=int), eligible,
+            lambda xy: np.zeros(len(xy)), far_view,
+        )
+        np.testing.assert_array_equal(actual[1], triangles)
+        view = TerrainProjection.from_view(np.array([0, 0, 80]), direction(0, -12), 2000)
+        refined, cells, _ = refine_regional_triangles(
+            vertices, triangles, np.zeros(len(triangles), dtype=int), eligible,
+            lambda xy: np.zeros(len(xy)), view,
+        )
+        self.assertGreater(len(cells), 2 * len(triangles))
+        np.testing.assert_allclose(minimum_angle(refined[cells]), np.pi / 4)
+        outer = np.pad(boundary, (0, len(refined) - len(vertices)))
+        np.testing.assert_array_equal(cells[outer[cells].any(axis=1)], triangles[~eligible])
+        added = refined[len(vertices):]
+        self.assertTrue(((added[:, 0] > -70) & (added[:, 0] < 70)).all())
+
+    def test_projected_height_error_recovers_relief_within_small_triangles(self):
+        def target(xy):
+            return 3.5 * np.sin(np.pi * xy[:, 0] / 20) * np.sin(np.pi * (xy[:, 1] - 310) / 20)
+
+        vertices, quads = lattice([-20, 0, 20], [310, 330, 350], target)
+        faces = terrain_triangles(quads)
+        labels = np.zeros(len(faces), dtype=int)
+        view = TerrainProjection.from_view(np.array([0, 0, 80]), direction(0, -13), 320)
+        refined, _, _ = refine_regional_triangles(
+            vertices, faces, labels, np.ones(len(faces), dtype=bool), target, view,
+        )
+        self.assertGreater(len(refined), len(vertices))
+        self.assertGreater(np.abs(refined[:, 2]).max(), 3)
+
+    def test_height_correction_starts_smoothly_at_the_split_threshold(self):
+        vertices, quads = lattice([-4, 4], [100, 108], lambda xy: np.zeros(len(xy)))
+        faces = terrain_triangles(quads)
+        labels = np.zeros(len(faces), dtype=int)
+        focal_at_threshold = 100.0
+        eye = np.array([0, 0, 3])
+        look = direction(0, 0)
+        samples = []
+        for factor in (0.999, 1.001):
+            view = TerrainProjection.from_view(eye, look, focal_at_threshold * factor)
+            refined, _, _ = refine_regional_triangles(
+                vertices, faces, labels, np.ones(len(faces), dtype=bool),
+                lambda xy: np.full(len(xy), 0.78), view,
+            )
+            samples.append(refined)
+        self.assertEqual(len(samples[0]), len(vertices))
+        self.assertEqual(len(samples[1]), len(vertices) + 1)
+        self.assertGreater(samples[1][-1, 2], 0)
+        self.assertLess(samples[1][-1, 2], 0.0001)
+
+    def test_tile_refinement_retains_water_banks_and_road_contacts(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.full(2, 111132.0))
+        dem = SimpleNamespace(sample=lambda lat, lon: 18 + 1.8 * np.sin(lon * 9000))
+        water = WaterBody(shapely.box(74, 198, 103, 302), 0)
+        road = {
+            "extent": 100,
+            "features": [{
+                "geometry": {"type": "LineString", "coordinates": [(50, 0), (50, 100)]},
+                "properties": {"class": "tertiary"},
+            }],
+        }
+        eye = np.array([40., 0., 30.])
+        focal = 24_000
+        view = TerrainProjection.from_view(eye, direction(0, -4), focal)
+        rows = []
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[0., 300.], [100., 200.]]),
+        ):
+            for projection in (None, view):
+                products, _ = tile_surface(
+                    source, {"tile": (14, 0, 0)}, dem, focal, 20,
+                    {"transportation": road}, (), (), water_plan=(water,),
+                    natural_terrain_relief=True, terrain_projection=projection,
+                )
+                rows.append(products)
+        ground = [
+            sum(len(indices) for name, _, indices in row if name == "regional soil")
+            for row in rows
+        ]
+        self.assertGreater(ground[1], ground[0])
+        points = np.column_stack((
+            np.repeat([50., 73.8, 90.], 15), np.tile(np.linspace(204, 296, 15), 3),
+        ))
+        heights = [np.maximum.reduce([
+            indexed_surface_elevations((vertices, faces))(points)
+            for name, vertices, faces in row if name in ("road", "regional soil", "regional water")
+        ]) for row in rows]
+        self.assertTrue(np.isfinite(heights).all())
+        np.testing.assert_allclose(*heights, atol=2e-6)
