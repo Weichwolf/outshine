@@ -154,6 +154,12 @@ same side of intervening land. Meshes and support queries share this field.
 For a view close to a shallow bed, a Place can set `clip_near_m` so both
 renderers retain nearby geometry. The PNG metadata records the resolved clip.
 
+Point observations in `benthic_covers` identify a material by water body
+and geographic station. Document the source and any inferred radius and
+depth range. The appearance tapers on the fitted wet bed and stops at
+intervening land. Direct underwater and refracted views use the same
+material and blend weights. Surveyed coastal substrate takes precedence.
+
 The stage sequence is explicit. These names describe the target boundaries.
 
 ```text

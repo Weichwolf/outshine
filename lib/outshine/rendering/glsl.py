@@ -27,10 +27,12 @@ from outshine.materials.detail_coordinates import (
     WAVE_STRETCH,
     WAVES,
 )
+from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
+    SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
@@ -674,7 +676,7 @@ def upload(
     has_support_normals = shading_normals is not None
     if shading_normals is None and (
         name in (
-            BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
+            BED_MATERIAL, EVAPORITE_MAT_BED, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
             BANK_MOSS, BARK_MOSS, nitida.ROOT, *REEF_BED_MATERIALS,
         )
         or name in NATIVE_SOIL_ROADS
@@ -1096,7 +1098,9 @@ def draw_surfaces(
             detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_TEXTURE_UNIT)
         prog["woodlandReliefLayers"].value = woodland_relief
         prog["hasDetail"].value = detail is not None
-        prog["smoothBedRelief"].value = (detail == BED_MATERIAL, overlay == BED_MATERIAL)
+        prog["smoothBedRelief"].value = (
+            detail in SMOOTH_HEIGHT_DETAILS, overlay in SMOOTH_HEIGHT_DETAILS,
+        )
         prog["detailFadeM"].value = FINE_DETAIL_FADE_M.get(detail, 0.0)
         prog["detailVaried"].value = detail in VARIED_DETAILS
         prog["blendDetailAxes"].value = base.endswith(" bark") or detail in (

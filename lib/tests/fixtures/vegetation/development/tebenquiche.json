@@ -6,6 +6,18 @@
   "vertical_fov_deg": 40,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "tebenquiche-sources.json",
+  "benthic_covers": [
+    {
+      "water_class": "lake",
+      "source_id": "85723945",
+      "material": "evaporite microbial mat",
+      "lon_lat": [-68.248302777778, -23.139844444444],
+      "radius_m": [3.5, 10.0],
+      "depth_m": [0.14, 0.40],
+      "provenance": "https://doi.org/10.3389/fmicb.2016.01284",
+      "interpretation": "The November 2013 MA2 observation and specimen photograph establish a cohesive mat at the station. The local reach and depth taper are inferred for the rendering fixture."
+    }
+  ],
   "bed_soundings": [
     {
       "water_class": "lake",

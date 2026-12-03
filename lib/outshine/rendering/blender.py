@@ -28,10 +28,12 @@ from outshine.materials.detail_coordinates import (
     WAVE_STRETCH,
     WAVES,
 )
+from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     FINE_DETAIL_FADE_M,
     PLANAR_DETAILS,
+    SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
@@ -409,7 +411,7 @@ def detail_nodes(material, name, colour, surface):
     relief.operation = "MULTIPLY_ADD"
     height = surface_detail_scale(name, surface)[2]
     height_channel = channels.outputs["Blue"]
-    if name == BED_MATERIAL:
+    if name in SMOOTH_HEIGHT_DETAILS:
         # The slope of a linearly filtered height jumps at the texel boundaries.
         height_sampler = nodes.new("ShaderNodeTexImage")
         height_sampler.image = detail.image
@@ -685,7 +687,7 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 1.0
     overlay = SURFACE_DETAIL.get(ground_target)
-    if BED_MATERIAL in (name, overlay):
+    if name in SMOOTH_HEIGHT_DETAILS or overlay in SMOOTH_HEIGHT_DETAILS:
         bump.inputs["Filter Width"].default_value = 1.0
     link(height, bump.inputs["Height"])
     if overlay in BEDDED_SANDSTONE_DETAILS:
@@ -1410,6 +1412,7 @@ def render(world, place, config, args):
             collection=geometry,
             smooth=name in (
                 BED_MATERIAL,
+                EVAPORITE_MAT_BED,
                 MATTE_BED,
                 OUTCROP_BED_MATERIAL,
                 BANK_MOSS,

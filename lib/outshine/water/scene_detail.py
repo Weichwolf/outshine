@@ -50,6 +50,7 @@ class AquaticView:
         sediment=None,
         sandy_beds=None,
         shingle_beds=None,
+        benthic_covers=None,
     ):
         self.source = source
         self.domain = domain
@@ -70,6 +71,7 @@ class AquaticView:
         self.sediment = sediment
         self.sandy_beds = {} if sandy_beds is None else sandy_beds
         self.shingle_beds = {} if shingle_beds is None else shingle_beds
+        self.benthic_covers = {} if benthic_covers is None else benthic_covers
 
     @cached_property
     def water_beds(self):
@@ -97,7 +99,7 @@ class AquaticView:
             key
             for key, profile in self.aquatic_profiles.items()
             if profile.waterline_stands or profile.habitat is not None
-        } | self.sandy_beds.keys()
+        } | self.sandy_beds.keys() | self.benthic_covers.keys()
         nearby = shapely.Point(self.eye[:2])
         rooted |= {
             key for key, bed in self.shingle_beds.items()
@@ -210,6 +212,7 @@ class AquaticView:
             and not self.mapped_lagoons
             and not self.sandy_beds
             and not self.shingle_beds
+            and not self.benthic_covers
             and (survey is None or survey.substrate is None)
         ):
             return {}
@@ -243,6 +246,13 @@ class AquaticView:
                 blend = matte.sample(self.source, vertices[:, :2])
                 if blend.any():
                     result[id(vertices)] = MATTE_BED, blend
+                    continue
+            if observed := self.benthic_covers.get(key):
+                blend = np.maximum.reduce([
+                    cover.weights(self.source, body, vertices) for cover in observed
+                ])
+                if blend.any():
+                    result[id(vertices)] = observed[0].material, blend
                     continue
             if sandy_bed := self.sandy_beds.get(key):
                 blend = sandy_bed.blend(self.source, vertices[:, :2])
