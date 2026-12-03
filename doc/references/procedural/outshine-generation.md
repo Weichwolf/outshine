@@ -849,6 +849,13 @@ water levels, fitted roads, earthworks and foundations keep their fitted
 planes. Documented geomorphology can supply additional landform structure
 such as drainage-driven incision in exposed sedimentary beds.
 
+Route main gullies and optional finer tributaries over the same elevation
+field. Taper tributary heads with increasing catchment area and use the
+deeper cross section where a tributary meets a main gully. For an exposed
+bedded profile, estimate shallow setbacks on the softer side of contacts
+using the contrast between the classified rock recipes. Feather these
+setbacks near deep channels, covered beds and fitted support contacts.
+
 Refine visible regional terrain before material partition and rooting.
 Bisect shared longest edges when a fitted triangle exceeds the 28-pixel
 edge target or the sampled midpoint differs by more than 0.75 pixels from

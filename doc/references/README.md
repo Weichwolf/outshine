@@ -886,11 +886,18 @@ Code, surface assets and training datasets follow separate decisions.
   [Bardenas Reales geological guide](https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=24)
 
 - **Zhangye sedimentary exposure**. The nomination describes folded,
-  weathered siltstone, sandstone and mudstone. Use the documented mineral
-  colour range and the dated photograph to constrain the exposed beds. The
-  procedural section estimates local bed orientation and boundaries.
+  weathered siltstone, sandstone and mudstone cut by seasonal runoff. Use
+  the dated photograph to constrain the exposure, channel hierarchy and
+  shallow relief across contacts. The procedural section estimates local
+  bed orientation and boundaries.
   [Zhangye Colorful Hills nomination](https://whc.unesco.org/en/tentativelists/6841/) ·
   [Silva photograph](https://commons.wikimedia.org/wiki/File:Zhangye_Danxia_National_Geopark_-_55358345978.jpg)
+
+- **Ridge and valley spacing**. Perron, Kirchner and Dietrich relate valley
+  spacing to the balance of fluvial incision and hillslope diffusion.
+  This motivates separate channel scales and smoothly graded banks in
+  the regional relief. Site imagery and terrain supply the parameters.
+  [Perron et al. 2009](https://doi.org/10.1038/nature08174)
 
 - **Substrate classification**. Use BGS lithology for bedrock names,
   Udden–Wentworth for loose sediment grain sizes and WRB for supported soil

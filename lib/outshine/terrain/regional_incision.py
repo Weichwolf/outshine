@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
-from scipy.ndimage import distance_transform_edt
+from scipy.ndimage import distance_transform_edt, gaussian_filter
 
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.surface_relief import indexed_boundary_distance
@@ -69,8 +69,18 @@ def regional_hillslope_relief(source, xy, gradient, spacing_m):
 
 
 def regional_channels(area, pitch, recipe):
-    """Estimate a smooth valley section around accumulated flow paths."""
-    minimum = recipe["minimum_catchment_m2"]
+    """Carve connected channel scales on the same downhill flow network."""
+    trunk = _channel_section(area, pitch, recipe)
+    tributaries = recipe.get("tributaries")
+    if tributaries is None:
+        return trunk
+    branches = _channel_section(area, pitch, tributaries, feather_heads=True)
+    # A finer branch joins the trunk at its existing depth.
+    return np.maximum(trunk, branches)
+
+
+def _channel_section(area, pitch, profile, *, feather_heads=False):
+    minimum = profile["minimum_catchment_m2"]
     channels = area >= minimum
     if not channels.any():
         return np.zeros_like(area)
@@ -79,8 +89,33 @@ def regional_channels(area, pitch, recipe):
     )
     upslope = area[tuple(indices)]
     discharge = smoothstep(np.clip(np.log(upslope / minimum) / np.log(32.0), 0, 1))
-    narrow, wide = recipe["half_width_m"]
+    narrow, wide = profile["half_width_m"]
     width = narrow + (wide - narrow) * discharge
-    depth = recipe["maximum_depth_m"] * (0.15 + 0.85 * discharge)
+    depth = profile["maximum_depth_m"] * (0.15 + 0.85 * discharge)
     bank = 1 - smoothstep(np.clip(distance / width, 0, 1))
+    if feather_heads:
+        head = smoothstep(np.clip(np.log(upslope / minimum) / np.log(3.0), 0, 1))
+        # Remove stair steps at the scale of the routing raster.
+        return gaussian_filter(depth * bank * head, sigma=(0.55 * pitch.min() / pitch)[::-1])
     return depth * bank
+
+
+def bedding_recession(section_height, bed_centres, recession, *, reach_m, maximum_depth_m):
+    """Recess soft rock beside estimated contacts with more resistant beds."""
+    section_height = np.asarray(section_height, dtype=float)
+    bed_centres = np.asarray(bed_centres, dtype=float)
+    contacts = (bed_centres[:-1] + bed_centres[1:]) / 2
+    contrast = np.diff(recession)
+    interval = np.diff(bed_centres)
+    reach = np.minimum(reach_m, 0.45 * interval)
+    index = np.searchsorted(contacts, section_height)
+    depth = np.zeros_like(section_height)
+    for neighbour in (index - 1, index):
+        inside = (neighbour >= 0) & (neighbour < len(contacts))
+        contact = neighbour[inside]
+        signed = np.sign(contrast[contact]) * (section_height[inside] - contacts[contact])
+        u = signed / reach[contact]
+        profile = smoothstep(np.clip(u / 0.27, 0, 1))
+        profile *= 1 - smoothstep(np.clip((u - 0.38) / 0.62, 0, 1))
+        depth[inside] = np.maximum(depth[inside], np.abs(contrast[contact]) * profile)
+    return maximum_depth_m * np.minimum(depth, 1.0)

@@ -10,6 +10,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_incision import (
     RegionalIncision,
+    bedding_recession,
     regional_channels,
     regional_hillslope_relief,
 )
@@ -18,6 +19,41 @@ from outshine.world.regional import TerrainSeam, tile_surface
 
 
 class RegionalIncisionTest(unittest.TestCase):
+    def test_tributaries_taper_at_the_head_and_keep_the_main_channel_depth(self):
+        area = np.full((38, 40), 25.0)
+        area[5:31, 10] = np.geomspace(150.0, 700.0, 26)
+        area[30, 10:31] = 700.0
+        area[25:, 30] = 14_000.0
+        pitch = np.full(2, 5.0)
+        main = {
+            "minimum_catchment_m2": 1400,
+            "maximum_depth_m": 20.0,
+            "half_width_m": (11.0, 36.0),
+        }
+        tributaries = {
+            "minimum_catchment_m2": 150,
+            "maximum_depth_m": 6.5,
+            "half_width_m": (8.5, 17.0),
+        }
+        base = regional_channels(area, pitch, main)
+        refined = regional_channels(area, pitch, main | {"tributaries": tributaries})
+        self.assertEqual(refined[33, 30], base[33, 30])
+        self.assertEqual(refined[15, 2], 0)
+        self.assertLess(refined[5, 10], 0.01)
+        self.assertGreater(refined[25, 10], 1.0)
+        self.assertGreater(refined[30, 18], 2.0)
+        self.assertLess(refined[25, 10], base[33, 30])
+
+    def test_bedding_ledge_recesses_the_softer_side_of_each_contact(self):
+        height = np.array([14., 20., 23., 29., 37., 40., 44., 57., 61., 63.])
+        centres = np.array([10., 30., 50., 70.])
+        recession = np.array([0.2, 0.8, 0.2, 0.2])
+        relief = bedding_recession(height, centres, recession, reach_m=8, maximum_depth_m=4)
+        np.testing.assert_array_equal(relief[[0, 1, 3, 5, 6, 7, 8, 9]], 0)
+        self.assertGreater(relief[2], 2.0)
+        self.assertGreater(relief[4], 2.0)
+        self.assertLessEqual(relief.max(), 2.4 + 1e-12)
+
     def test_default_hillslope_bands_filter_unresolved_detail_and_follow_world_coordinates(self):
         metres = np.array((77800.0, 111132.0))
         source = SimpleNamespace(lon=100.0, lat=39.0, metres=metres)
