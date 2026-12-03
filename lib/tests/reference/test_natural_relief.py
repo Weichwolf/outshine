@@ -308,6 +308,28 @@ class NaturalReliefTest(TestCase):
         np.testing.assert_allclose(first(centres), [0.135, 0.12, 0.12, 0.0, 0.0], atol=1e-6)
         np.testing.assert_allclose(moved(centres), [0.135, 0.105, 0.12, 0.0, 0.0], atol=1e-6)
 
+    def test_fine_relief_resolves_the_height_field_with_fewer_faces(self):
+        axis = np.arange(-4, 5, 2, dtype=float)
+        vertices, quads = lattice(axis, axis, lambda xy: np.zeros(len(xy)))
+        mesh = vertices, terrain_triangles(quads)
+
+        def ripple(xy):
+            return 0.14 * np.sin(np.pi * xy / 2).prod(axis=1)
+
+        def displacement(points, _boundary, _sample):
+            return ripple(points[:, :2])
+
+        points, faces = refine_surface_relief(
+            mesh, np.zeros(2), displacement, reach_m=4, step_m=1.7, clearance_m=0,
+            retain_coarse=True, adaptive_projection=(600., 1.6, 0.75, 3),
+            height_error_m=0.012,
+        )
+        grid = np.linspace(-3.9, 3.9, 41)
+        probes = np.column_stack([part.ravel() for part in np.meshgrid(grid, grid)])
+        height = indexed_surface_elevations((points, faces))
+        np.testing.assert_allclose(height(probes), ripple(probes), atol=0.012, rtol=0)
+        self.assertLess(len(faces), 2000)
+
     def test_coarse_relief_splits_an_underresolved_shared_edge(self):
         def patch(east):
             vertices, quads = lattice(
@@ -385,13 +407,13 @@ class NaturalReliefTest(TestCase):
         route = plane(4.4, -14, 5.6, 14)
         settings = (self.source, np.zeros(2), 844, 1.65, 2699, DRY_RELIEF)
         with patch.object(
-            surface_relief, "adaptive_relief_cuts", wraps=adaptive_relief_cuts,
-        ) as cuts:
+            surface_relief, "refine_fine_faces", wraps=surface_relief.refine_fine_faces,
+        ) as detail:
             refined = natural_surface_reliefs(
                 {"sand": left, "grass": right}, *settings,
                 reference_ground=across, reserve=route, field=dry_relief_field,
             )
-        cuts.assert_called_once()
+        detail.assert_called_once()
         west = indexed_surface_elevations(refined["sand"])
         east = indexed_surface_elevations(refined["grass"])
         stations = np.linspace(-12, 12, 57)
@@ -407,7 +429,9 @@ class NaturalReliefTest(TestCase):
         mesh = vertices, terrain_triangles(quads)
         shift = np.array([8.4, -4.])
         cameras = ((np.zeros(2), 1.65), (shift, 1.65), (np.array([27., -30.]), 90.))
-        with patch.object(surface_relief, "adaptive_relief_cuts", wraps=adaptive_relief_cuts) as cuts:
+        with patch.object(
+            surface_relief, "refine_fine_faces", wraps=surface_relief.refine_fine_faces,
+        ) as detail:
             near, moved, aerial = (
                 natural_surface_relief(
                     mesh, self.source, centre, 844, altitude, 2699, DRY_RELIEF,
@@ -415,7 +439,7 @@ class NaturalReliefTest(TestCase):
                 )
                 for centre, altitude in cameras
             )
-        self.assertEqual(cuts.call_count, 2)
+        self.assertEqual(detail.call_count, 2)
         x, y = np.meshgrid(np.linspace(-16, 16, 43), np.linspace(-15, 15, 41))
         xy = np.column_stack((x.ravel(), y.ravel()))
         near_height, moved_height, aerial_height = map(

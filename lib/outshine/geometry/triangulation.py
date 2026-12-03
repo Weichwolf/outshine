@@ -48,14 +48,17 @@ def split_edges(vertices, faces, active, *, return_parents=False, prefer_compact
     edge_vertices = np.column_stack(divmod(split, length))
     midpoints = vertices[edge_vertices].mean(axis=1)
     points = np.vstack((vertices, midpoints))
+    spatial = points[:, :3]
+    if prefer_compact and spatial.shape[1] == 2:
+        spatial = np.column_stack((spatial, np.zeros(len(points))))
     panels = []
     for mask, pattern in enumerate(EDGE_SPLITS):
         parents = nodes[state == mask]
         triangles = parents[:, pattern]
         if prefer_compact and mask in TWO_EDGE_ALTERNATIVES and len(triangles):
             alternate = parents[:, TWO_EDGE_ALTERNATIVES[mask]]
-            angle = minimum_angle(points[triangles]).min(axis=1)
-            alt_angle = minimum_angle(points[alternate]).min(axis=1)
+            angle = minimum_angle(spatial[triangles]).min(axis=1)
+            alt_angle = minimum_angle(spatial[alternate]).min(axis=1)
             better = alt_angle > angle + 1e-8
             triangles[better] = alternate[better]
         panels.append(triangles.reshape(-1, 3))

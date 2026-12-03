@@ -864,6 +864,13 @@ For a split on two edges, choose the diagonal with the greater minimum
 angle in 3D.
 Measure the final faces after the fine relief and the fitted contact cuts.
 
+For adaptive detail on this coarse surface, cut the footprint of the
+allowed ground once. Refine the resulting triangles across material
+seams using edge and interior height-error samples. Split fitted edges
+on their existing planes and apply the fine displacement to the allowed
+interior. Use the same taper and the same coarse height when the
+camera-dependent correction fades.
+
 Keep the regular regional grid beyond the join to the detailed local support.
 Insert the local height samples along the shared edge into its incident
 triangles. This confines the denser edge subdivisions to the join.
