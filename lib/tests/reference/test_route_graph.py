@@ -87,6 +87,29 @@ class RouteGraphTest(unittest.TestCase):
             design = resolve(joined)
             self.assertEqual(None if design is None else design.track.gauge_m, expected)
 
+    def test_rail_bridge_fork_keeps_both_ground_spokes_for_one_carried_stem(self):
+        bridge = RAIL | {"brunnel": "bridge"}
+        stem = way(1, [(3, 8), (8, 8)], bridge | {"layer": 1})
+        stub = way(2, [(6, 8), (8, 8)], bridge)
+        main = way(3, [(8, 8), (14, 8)], RAIL)
+        branch = way(4, [(8, 8), (13, 11)], RAIL)
+        graph = route_graph({WEST: layer(stem, stub, main, branch)})
+        (fork,) = graph.rail_bridge_forks
+        self.assertEqual(fork.structure.domain[1], 1)
+        self.assertEqual(len(set(fork.ground_spokes)), 2)
+        contacts = list(graph.connections("rail"))
+        self.assertEqual(contacts.count((fork.ground, fork.structure)), 1)
+        self.assertEqual(contacts.count((fork.structure, fork.ground)), 1)
+        self.assertEqual(
+            {b.point for a, b in contacts if a == fork.ground and b.domain == a.domain},
+            set(fork.ground_spokes),
+        )
+        self.assertEqual(graph.portals, ())
+
+        other = way(5, [(3, 7), (8, 8)], bridge | {"layer": 2})
+        ambiguous = route_graph({WEST: layer(stem, stub, main, branch, other)})
+        self.assertEqual(ambiguous.rail_bridge_forks, ())
+
     def test_bridge_rail_directly_continues_into_a_tunnel_on_the_same_mode(self):
         subway = {
             "class": "transit",
