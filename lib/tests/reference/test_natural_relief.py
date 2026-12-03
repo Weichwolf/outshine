@@ -363,24 +363,31 @@ class NaturalReliefTest(TestCase):
         axis = np.arange(-36, 37, 3.0)
         vertices, quads = lattice(axis, axis, lambda xy: xy @ [0.09, 0.05])
         mesh = vertices, terrain_triangles(quads)
+        shift = np.array([8.4, -4.])
+        cameras = ((np.zeros(2), 1.65), (shift, 1.65), (np.array([27., -30.]), 90.))
         with patch.object(surface_relief, "adaptive_relief_cuts", wraps=adaptive_relief_cuts) as cuts:
-            near, aerial = (
+            near, moved, aerial = (
                 natural_surface_relief(
                     mesh, self.source, centre, 844, altitude, 2699, DRY_RELIEF,
                     reserve=self.path, field=dry_relief_field,
                 )
-                for centre, altitude in ((np.zeros(2), 1.65), (np.array([27., -30.]), 90.))
+                for centre, altitude in cameras
             )
-        cuts.assert_called_once()
+        self.assertEqual(cuts.call_count, 2)
         x, y = np.meshgrid(np.linspace(-16, 16, 43), np.linspace(-15, 15, 41))
         xy = np.column_stack((x.ravel(), y.ravel()))
-        near_height, aerial_height = map(indexed_surface_elevations, (near, aerial))
+        near_height, moved_height, aerial_height = map(
+            indexed_surface_elevations, (near, moved, aerial),
+        )
         close, far = near_height(xy), aerial_height(xy)
         self.assertGreater(np.ptp(far - xy @ [0.09, 0.05]), 0.10)
+        # Include complete lattice cells in the shared full-strength region.
+        shared = np.linalg.norm(xy - shift, axis=1) < 24
+        np.testing.assert_allclose(close[shared], moved_height(xy[shared]), atol=1e-5, rtol=0)
         np.testing.assert_allclose(close, far, atol=0.035, rtol=0)
         route_y = np.linspace(-13.5, 13.5, 55)
         path = np.column_stack((np.zeros_like(route_y), route_y))
-        for height in (near_height, aerial_height):
+        for height in (near_height, moved_height, aerial_height):
             np.testing.assert_allclose(height(path), 0.05 * route_y, atol=1e-7)
         self.assertLess(len(aerial[1]), len(near[1]))
 
