@@ -232,18 +232,20 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
     return LandscapeCover(pixels, transform)
 
 
-def seasonal_grass_landscape(cover, seed, straw):
-    coarse = seasonal_grass_raster(cover, seed, straw, LANDSCAPE_REACH_M, CELLS_PER_DEGREE)
+def seasonal_grass_landscape(cover, seed, straw, *, abundance=None):
+    coarse = seasonal_grass_raster(
+        cover, seed, straw, LANDSCAPE_REACH_M, CELLS_PER_DEGREE, abundance=abundance
+    )
     if coarse is None:
         return None
-    fine = seasonal_grass_raster(cover, seed, straw, 142, 120_000)
+    fine = seasonal_grass_raster(cover, seed, straw, 142, 120_000, abundance=abundance)
     return LandscapeCover(
         *coarse, frozenset(("grass", "ground", "distant terrain")),
         CoverDetail(*fine, (90, 130)) if fine is not None else None,
     )
 
 
-def seasonal_grass_raster(cover, seed, straw, reach_m, resolution):
+def seasonal_grass_raster(cover, seed, straw, reach_m, resolution, *, abundance=None):
     window = raster_window(
         cover, "worldcover", reach_m=reach_m, cells_per_degree=resolution
     )
@@ -261,17 +263,23 @@ def seasonal_grass_raster(cover, seed, straw, reach_m, resolution):
     border = distance_transform_edt(
         np.pad(eligible.reshape(shape), 1), sampling=pitch[::-1]
     )[1:-1, 1:-1]
-    weight = smooth_ramp(border, 0, 2.8 * max(pitch))
+    edge_cells = 2.8 if abundance is None else 1.25
+    weight = smooth_ramp(border, 0, edge_cells * max(pitch))
     weight[[0, -1], :] = 0
     weight[:, [0, -1]] = 0
     selected = weight.ravel() > 0
     fraction, dry = sward_fields(cover.source, xy[selected], seed, straw)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
-    soil = np.asarray(SURFACES["ground"][0])
     leaf = green + dry[:, None] * (litter - green)
-    colour = soil + fraction[:, None] * (leaf - soil)
     alpha = weight.ravel()[selected]
+    if abundance is None:
+        soil = np.asarray(SURFACES["ground"][0])
+        colour = soil + fraction[:, None] * (leaf - soil)
+    else:
+        # Let the uncovered fraction retain the fitted substrate colour.
+        colour = leaf
+        alpha *= fraction * abundance
     pixels = np.zeros((*shape, 4), dtype=np.uint8)
     pixels.reshape(-1, 4)[selected] = np.rint(
         255 * np.column_stack((colour * alpha[:, None], alpha))

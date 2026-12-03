@@ -1,4 +1,5 @@
 {
+  "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif": "2e9dc5103c7dc342001b81bc5193fee83914791fcbed9cd63a9ea82bdca9aaf1",
   "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_FEMAHQ_2018_D18/TIFF/USGS_1M_10_x56y513_WA_FEMAHQ_2018_D18.tif": "0cfe9a8864b1041a521008b31631478b434a83aba1b19191063286736769fd25",
   "https://tiles.mapterhorn.com/10/163/362.webp": "48e78aba9097f760d193723a78d1d017cd0c89ef105c802b3a5eadb281587ba4",
   "https://tiles.mapterhorn.com/10/163/363.webp": "c57c1147a02964b4691826f41b2327164ecb45a40158085a1bb8e76411e6ff6f",

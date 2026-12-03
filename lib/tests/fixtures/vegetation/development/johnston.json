@@ -45,6 +45,18 @@
       "pitch_deg": -90
     }
   ],
+  "canopy_height_raster": {
+    "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif",
+    "sha256": "2e9dc5103c7dc342001b81bc5193fee83914791fcbed9cd63a9ea82bdca9aaf1",
+    "crs": 3857,
+    "window": [11639, 5251, 512, 512],
+    "transform": [1.1943285669558463, 0.0, -13605343.161548764, 0.0, -1.1943285669558747, 5824956.594514441],
+    "source": "WRI and Meta CHMv2 height estimates, tile 0212302122",
+    "height_band_m": [0.9, 8.1],
+    "minimum_return_m": 0.65,
+    "smoothing_m": 1.25,
+    "growth_form": "scrub"
+  },
   "terrain_detail_raster": {
     "zoom": 17,
     "feather_m": 32,

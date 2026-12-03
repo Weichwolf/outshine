@@ -159,15 +159,16 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertIsNone(straw(4, 0, 1, 10, 8))
 
     def test_filtered_grass_shares_world_coordinates_and_leaves_other_cover_clear(self):
-        def render(shift, straw):
+        def render(shift, straw, *, abundance=None):
             cover = fixture_cover(shift)
             cover.atlas.evidence_windows = lambda bounds, field: cover.atlas.community_windows(bounds)
-            return seasonal_grass_landscape(cover, 2226, straw)
+            return seasonal_grass_landscape(cover, 2226, straw, abundance=abundance)
 
         shift = np.array([16, -28])
         dry = render(np.zeros(2), 0.94)
         green = render(np.zeros(2), 0.18)
         shifted = render(shift, 0.94)
+        fallback = render(np.zeros(2), 0.18, abundance=0.64)
         for a, b, c in ((dry, green, shifted), (dry.detail, green.detail, shifted.detail)):
             point = (73.2, 43.4)
             first, second = sample_pixel(a, point), sample_pixel(b, point)
@@ -178,6 +179,10 @@ class LandscapeCoverTest(unittest.TestCase):
             np.testing.assert_array_equal(sample_pixel(a, (-35, 38)), 0)
         np.testing.assert_array_equal(sample_pixel(dry, (100, 286)), 0)
         self.assertNotIn("road", dry.materials)
+        self.assertGreater(sample_pixel(fallback, (73.2, 43.4))[3], 0)
+        self.assertLess(sample_pixel(fallback, (73.2, 43.4))[3], 164)
+        np.testing.assert_array_equal(sample_pixel(fallback, (-35, 38)), 0)
+        np.testing.assert_array_equal(sample_pixel(fallback, (100, 286)), 0)
         self.assertNotIn("regional wood", dry.materials)
 
     def test_fynbos_cover_resolves_habitat_without_occupying_rock_and_trail(self):
