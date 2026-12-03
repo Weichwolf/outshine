@@ -809,6 +809,29 @@ class ViaductTest(unittest.TestCase):
                 BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
                 atol=1e-6,
             )
+        continuation = (
+            *adjacent,
+            *(
+                (
+                    (siding, RouteNode(point, domain)),
+                    shapely.LineString([siding.point, point]),
+                )
+                for point in ((179, 19), (178, 24))
+            ),
+        )
+        _, [(connected, _)] = connect_viaduct_turnouts(
+            source,
+            landings,
+            continuation,
+            graph,
+            shapely.box(-60, -15, 210, 32),
+            free,
+            level,
+            (),
+            (),
+        )
+        self.assertEqual(len(connected.layout.turnouts), 3)
+        self.assertLess(stock_seats.intersection(connected.footprint).area, 1e-6)
 
         intrusion = shapely.LineString([(117, 13.1), (143, 16)])
         adjacent = (

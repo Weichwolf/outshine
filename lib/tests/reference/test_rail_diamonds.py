@@ -494,6 +494,58 @@ class RailDiamondTest(unittest.TestCase):
                 )
                 self.assertIsNone(graph.rail_geometry)
 
+    def test_diverging_yard_lines_share_a_fork_after_stock_contact_recovery(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        yard = rail | {"service": "yard"}
+        stock = [(8, 48), (120, 48)]
+        through = [(27, 47), (50, 53), (116, 53)]
+        spur = [(63, 54), (106, 61)]
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, stock, rail),
+                    way(2, through, yard),
+                    way(2, spur, yard),
+                    extent=128,
+                )
+            }
+        )
+        first, fork = graph.rail_geometry.terminal_joins
+        self.assertIn(first, graph.rail_paths[0].nodes)
+        paths = [path for path in graph.rail_paths if path.source[1] == 2]
+        self.assertTrue(all(fork in path.nodes for path in paths))
+        self.assertTrue(all(fork not in path.nodes for path in graph.paths))
+        courses = tuple(surface_rail_courses(graph, metric))
+        layout = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+        self.assertEqual(len(layout.turnouts), 2)
+        world = self._world(
+            (graph, courses, rail, (stock, through, spur)), lambda xy: xy[:, 0] * 0.01
+        )
+        ballast = indexed_surface_elevations(world["rail ballast"])
+        for axis in layout.axes:
+            distance = np.linspace(0.1, axis.length - 0.1, 51)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, distance))
+            self.assertTrue(np.isfinite(ballast(xy)).all())
+
+    def test_nearby_yard_ends_require_divergence_on_one_grouped_feature(self):
+        yard = {"class": "rail", "subclass": "rail", "service": "yard"}
+        through = way(1, [(8, 48), (120, 48)], yard)
+        for feature, points in (
+            (1, [(32, 49), (105, 49)]),
+            (2, [(32, 49), (105, 56)]),
+        ):
+            with self.subTest(feature=feature, points=points):
+                graph = route_graph(
+                    {
+                        WEST: layer(
+                            through,
+                            way(feature, points, yard),
+                            extent=128,
+                        )
+                    }
+                )
+                self.assertIsNone(graph.rail_geometry)
+
     def test_a_tunnel_approach_follows_its_track_through_a_recovered_diamond(self):
         graph, _, _, _ = self._crossover_fixture()
         [crossing] = graph.rail_geometry.crossovers[0].crossings
