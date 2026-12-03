@@ -12,9 +12,7 @@ from outshine.materials.palette import WATER_IOR, WATER_MATERIALS
 from outshine.rendering.lunar import reflected_moon_parameters
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
-    REFLECTION_RANGE_M,
     reflection_axes,
-    reflection_range,
 )
 from outshine.rendering.water_transmission import MAX_WARP_UV, transmission_axes
 from outshine.water.optics import SKY_WINDOW_HORIZON, SKY_WINDOW_ZENITH, daylight
@@ -322,7 +320,7 @@ def submerged_reflection_colour(
     match = fade_out(tree, error, 0.75 * LEVEL_TOLERANCE_M, LEVEL_TOLERANCE_M)
     xy = vector(tree, "MULTIPLY", position, (1, 1, 0))
     distance = vector(tree, "DISTANCE", xy, (*world.eye[:2], 0))
-    reach = reflection_range(world)
+    reach = plane.reach_m
     coverage = scalar(
         tree, "MULTIPLY", match, fade_out(tree, distance, 0.8 * reach, reach)
     )
@@ -443,15 +441,18 @@ def planar_reflections(
     nodes, link = tree.nodes, tree.links.new
     position = geometry.outputs["Position"]
     axes = reflection_axes(world.look, world.focal)
-    relative = vector(tree, "SUBTRACT", position, (*world.eye[:2], 0))
-    horizontal = vector(tree, "MULTIPLY", relative, (1, 1, 0))
-    distance = vector(tree, "DISTANCE", horizontal, (0, 0, 0))
-    fade = fade_out(tree, distance, 0.8 * REFLECTION_RANGE_M, REFLECTION_RANGE_M)
-    strength = scalar(tree, "MULTIPLY", strength, fade)
+    horizontal = vector(tree, "MULTIPLY", position, (1, 1, 0))
+    distance = vector(tree, "DISTANCE", horizontal, (*world.eye[:2], 0))
+    squared = vector(tree, "MULTIPLY", horizontal, horizontal) if any(
+        any(plane.curvature) for plane in planes
+    ) else None
     errors = []
     for plane in planes:
         height = vector(tree, "DOT_PRODUCT", position, tuple(plane.normal))
         signed = scalar(tree, "ADD", height, plane.offset)
+        if any(plane.curvature):
+            sag = vector(tree, "DOT_PRODUCT", squared, (*plane.curvature, 0.0))
+            signed = scalar(tree, "ADD", signed, sag)
         errors.append(scalar(tree, "ABSOLUTE", signed, 0))
     selection = [1] * len(errors)
     if len(errors) == 2:
@@ -467,6 +468,8 @@ def planar_reflections(
         link(uv, texture.inputs[0])
         match = fade_out(tree, error, 0.75 * tolerance, tolerance)
         match = scalar(tree, "MULTIPLY", match, belongs)
+        fade = fade_out(tree, distance, 0.8 * plane.reach_m, plane.reach_m)
+        match = scalar(tree, "MULTIPLY", match, fade)
         alpha = texture.outputs["Alpha"]
         opacity = scalar(tree, "MULTIPLY", alpha, match)
         mix = nodes.new("ShaderNodeMixShader")

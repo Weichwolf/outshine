@@ -2,12 +2,15 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import numpy as np
+from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.rendering.water_reflection import (
     ReflectionPlane,
+    receiver_distances,
     reflection_planes,
     reflection_range,
 )
 from outshine.water.optics import SubmergedView, WaterOptics
+from outshine.water.water_surface import WaterBody
 from shapely import box
 
 
@@ -18,6 +21,39 @@ def flat_water(footprint, height):
 
 
 class WaterReflectionTests(TestCase):
+    def test_high_viewpoint_retains_the_distant_lake_receiver(self):
+        frame = LocalMetricFrame(37.18, 9.71, 0.0, (88775.0, 110984.0))
+        lake = WaterBody(box(-2800, 700, 2800, 5900), 0.0, water_class="lake")
+        camera = SimpleNamespace(
+            eye=np.array([0.0, 0.0, 29.0]),
+            look=np.array([0.0, np.cos(0.035), np.sin(0.035)]),
+            focal=938.0,
+            frame=frame,
+            water_plan=(lake,),
+        )
+        (plane,) = reflection_planes(camera)
+        self.assertAlmostEqual(plane.reach_m, 5800.0)
+        xy = np.array([[620.0, 1300.0], [-1500.0, 3500.0], [2100.0, 5100.0]])
+        z = lake.heights(frame, xy)
+        error = np.column_stack((xy, z)) @ plane.normal + plane.offset
+        self.assertLess(error[-1], -2.0)
+        np.testing.assert_allclose(error + xy**2 @ plane.curvature, 0, atol=0.02)
+        camera.eye[2] = 1.0
+        self.assertEqual(reflection_planes(camera), ())
+
+    def test_receiver_uses_the_near_intersection_and_rejects_a_ray_over_the_horizon(
+        self,
+    ):
+        plane = ReflectionPlane.through((0, 0), 0.0, (0.0, 0.0), curvature=(1e-7, 1e-7))
+        eye = np.array([0.0, 0.0, 12.0])
+        point = np.array([0.0, 2000.0, -0.4])
+        ray = point - eye
+        distance = np.linalg.norm(ray)
+        rays = np.array([ray / distance, [0.0, 1.0, -0.001], [0.0, 0.0, -1.0]])
+        np.testing.assert_allclose(
+            receiver_distances(eye, rays, plane), [distance, np.inf, 12.0]
+        )
+
     def test_submerged_camera_reflects_the_wet_side_only_when_visible(self):
         optics = WaterOptics((0.47, 0.145, 0.095), (0.24, 0.071, 0.051))
         camera = SimpleNamespace(
@@ -32,6 +68,7 @@ class WaterReflectionTests(TestCase):
         reflected = (plane.mirror() @ [*camera.eye, 1])[:3]
         self.assertLess(plane.normal @ reflected + plane.offset, 0)
         self.assertAlmostEqual(reflection_range(camera), 41.17919, places=4)
+        self.assertEqual(plane.reach_m, reflection_range(camera))
         camera.look = np.array([0.0, 0.4, -np.sqrt(0.84)])
         self.assertEqual(reflection_planes(camera), ())
 
@@ -69,6 +106,8 @@ class WaterReflectionTests(TestCase):
             water_plan=[body],
         )
         (plane,) = reflection_planes(camera)
+        self.assertEqual(plane.reach_m, 650.0)
+        self.assertEqual(plane.curvature, (0.0, 0.0))
         np.testing.assert_allclose(
             plane.normal[:2] / plane.normal[2], [0.0, 0.0005], atol=1e-8
         )
