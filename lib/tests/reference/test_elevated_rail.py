@@ -924,6 +924,58 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertGreater(len(meshes["rail head"][1]), 0)
         self.assertGreater(len(meshes["rail sleeper"][1]), 0)
 
+    def test_short_mapped_crossover_uses_the_existing_deck(self):
+        stock = shapely.LineString([(-52, 0), (52, 0)])
+        branch = shapely.LineString([(38, -0.016), (52, -0.52)])
+        road = shapely.LineString([(0, -16), (0, 16)])
+        rail = {"class": "rail", "brunnel": "bridge"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            features=[
+                ("transportation", stock, rail),
+                ("transportation", branch, rail | {"service": "crossover"}),
+                ("transportation", road, {"class": "minor"}),
+            ],
+        )
+        terrain, quads = terrain_grid(source, 60)
+        empty = shapely.Polygon()
+        [deck] = plan_elevated_rail(
+            source.features,
+            shapely.box(-60, -60, 60, 60),
+            empty,
+            [],
+            empty,
+            terrain,
+            quads,
+            partial(terrain_height, terrain),
+        )
+        [turnout] = deck.turnouts
+        self.assertEqual(deck.tracks, (stock,))
+        self.assertEqual(turnout.turnout.branch.coords[-1], branch.coords[-1])
+        self.assertTrue(deck.footprint.buffer(1e-6).covers(turnout.footprint))
+        self.assertEqual(turnout.hardware.positions, (False,))
+
+        world = assemble(source, 60)
+        rail_head = indexed_surface_elevations(world["rail head"])
+        x = np.unique(
+            np.r_[np.linspace(-51.99, 51.99, 240), turnout.turnout.main.coords[0][0]]
+        )
+        offset = RAIL_HEAD_SPACING_M / 2
+        expected = deck.elevation + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+        for side in (-offset, offset):
+            np.testing.assert_allclose(
+                rail_head(np.c_[x, np.full_like(x, side)]), expected, atol=2e-6
+            )
+        self.assertTrue(
+            np.isfinite(
+                rail_head(np.array([[51.8, -0.52 + offset], [51.8, -0.52 - offset]]))
+            ).all()
+        )
+
     def test_dry_subway_approach_descends_to_the_matching_track_at_bounded_grade(self):
         subway = {"class": "transit", "subclass": "subway"}
         source = SimpleNamespace(

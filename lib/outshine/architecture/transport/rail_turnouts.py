@@ -98,7 +98,7 @@ class TrackLayout:
         )
 
 
-def _joined_axis(stem, exit, allowance):
+def join_track_axes(stem, exit, allowance):
     knots = np.concatenate((stem[::-1], exit[1:]))
     pivot = len(stem) - 1
     chords = np.diff(knots[pivot - 1 : pivot + 2], axis=0)
@@ -147,7 +147,7 @@ def _turnout(arms, allowance, tracks):
     )
     paths = []
     for index in exits:
-        choice = _joined_axis(outward[stem], outward[index], allowance)
+        choice = join_track_axes(outward[stem], outward[index], allowance)
         if choice is None:
             return None
         path, arc = choice
@@ -183,7 +183,7 @@ def _course_ends(courses):
 def _diamond(arms, pairs_by_course, allowance):
     outward = dict(arms)
     choices = [
-        _joined_axis(outward[a], outward[b], allowance) for a, b in pairs_by_course
+        join_track_axes(outward[a], outward[b], allowance) for a, b in pairs_by_course
     ]
     if any(choice is None for choice in choices):
         return None
