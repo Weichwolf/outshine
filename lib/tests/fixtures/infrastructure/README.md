@@ -461,8 +461,12 @@ reference crop the western turnout uses the last 49 m of that approach and
 adds the shared bed to the western stem and the second mapped arm. The
 3.30 m transfer section inherits both elevation and longitudinal grade. Both
 rendered running rails were present at all 601 samples on the selected 60.19 m
-path through the turnout. The next connection from the branch and the
-remaining deck terminals stay open under
+path through the turnout. The 3.30 m formation also carries the fitted grade
+across the ballast shoulders. At the discontinuity on the north rim, adjacent
+points 0.171 m apart now differ by 5.14 mm in height, down from 146.06 mm
+when the grade constraint covered only the sleeper band. The continuous
+earthwork along that side meets 41.00 m of the fitted formation. The next
+connection from the branch and the remaining deck terminals stay open under
 [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
