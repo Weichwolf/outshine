@@ -73,7 +73,7 @@
     "growth_form": "scrub",
     "conifer_regrowth": {
       "taxon_id": "outshine:taxon:wcvp:379633",
-      "transition_m": [2.6, 4.7]
+      "transition_m": [1.45, 3.65]
     }
   },
   "terrain_detail_raster": {
