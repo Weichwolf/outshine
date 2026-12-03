@@ -95,6 +95,14 @@ three contacts retain their 65.00 m reach. The model retains 4.95 m minimum
 clearance over each of the two lower roads and 3.20 m over the footway.
 The restricted busways retain their access rules.
 
+The same pinned Johannesburg vector tile contains a private service overpass
+east of Park Station under feature ID `15696689402`. Its lower approach shares
+one endpoint with the span and crosses its interior once. Fix both upper ground
+ties and fit the lower pavement inside its mapped width. Overlays between the
+finished pavement and soffit give 4.95 m of clearance. Retaining walls close
+the sides of the inferred cut. The access restriction remains in the route
+graph. The 276 m review crop has full coverage of both upper ties.
+
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. It adds no new acceptance sites.
 The Rabat Bouregreg context extends the existing approach crop to both river

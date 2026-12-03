@@ -18,7 +18,7 @@ from outshine.terrain.ground_surface import (
 
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
-from .route_graph import ROADS
+from .route_graph import NON_PUBLIC, ROADS
 from .route_portals import _public_modes_in, route_portals
 from .route_tiles import geography
 
@@ -139,14 +139,34 @@ def mapped_approaches(graph, project, *, mode="motor"):
     )
 
 
-def _busway_directions(attributes, direction):
-    return ("bus",) if direction in attributes.directions else ()
+def bridge_contact_kind(tags):
+    kind = tags.get("class")
+    if kind == "busway":
+        return kind
+    if kind == "service" and (
+        tags.get("access") in NON_PUBLIC or tags.get("motor_vehicle") in NON_PUBLIC
+    ):
+        return kind
+    return "motor"
 
 
-def mapped_busway_approaches(graph, project):
-    paths = tuple(path for path in graph.paths if path.attributes.kind == "busway")
-    portals = route_portals(paths, modes_in=_busway_directions)
-    return _mapped_approaches(paths, portals, project, "bus", _busway_directions)
+def mapped_carriageway_approaches(graph, project, kind):
+    paths = tuple(path for path in graph.paths if path.attributes.kind == kind)
+    mode = "bus" if kind == "busway" else "motor"
+
+    def construction_modes(attributes, direction):
+        return (mode,) if direction in attributes.directions else ()
+
+    portals = route_portals(paths, modes_in=construction_modes)
+    return _mapped_approaches(paths, portals, project, mode, construction_modes)
+
+
+def bridge_approach_sets(source, motor, roads):
+    kinds = {bridge_contact_kind(tags) for _, tags in roads}
+    return {"motor": motor} | {
+        kind: getattr(source, f"{kind}_bridge_approaches", {})
+        for kind in kinds - {"motor"}
+    }
 
 
 def _mapped_approaches(paths, portals, project, mode, modes_in):

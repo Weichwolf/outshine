@@ -21,6 +21,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import terrain_height
 
+from .bridge_approaches import bridge_approach_sets, bridge_contact_kind
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import slab
 from .horizontal import plan_horizontal_axis
@@ -426,15 +427,15 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
     ]
     if not candidates:
         return ()
-    contacts, context = getattr(source, "road_bridge_context", ({}, ()))
-    busway_contacts = getattr(source, "busway_bridge_approaches", {})
-    if not contacts and not busway_contacts:
+    motor, context = getattr(source, "road_bridge_context", ({}, ()))
+    contacts = bridge_approach_sets(source, motor, candidates)
+    if not any(contacts.values()):
         return ()
     ground = None
     bridges = []
     for line, tags in candidates:
         keys = tuple(map(tuple, np.round(np.asarray(line.coords)[[0, -1]], 6)))
-        portals = busway_contacts if tags["class"] == "busway" else contacts
+        portals = contacts[bridge_contact_kind(tags)]
         approaches = tuple(portals.get((tags["layer"], key)) for key in keys)
         if all(approach is not None for approach in approaches):
             if ground is None:
@@ -482,7 +483,10 @@ def unresolved_road_crossings(transport, carried, extent):
             crossings = index.geometries[index.query(local, "crosses")]
             if not len(crossings):
                 continue
-            joints = shapely.union_all(shapely.intersection(local, crossings))
+            contacts = shapely.intersection(line.boundary, shapely.boundary(crossings))
+            joints = shapely.union_all(
+                shapely.difference(shapely.intersection(local, crossings), contacts)
+            )
             missing = joints.difference(areas[layer])
             if not missing.is_empty:
                 unresolved.setdefault(id(geometry), []).append(

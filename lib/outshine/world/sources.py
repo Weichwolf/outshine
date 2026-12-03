@@ -9,10 +9,11 @@ from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import building_footprints
 from outshine.architecture.transport.bridge_approaches import (
+    bridge_contact_kind,
     mapped_approaches,
     mapped_bridge_feeders,
     mapped_bridge_ramps,
-    mapped_busway_approaches,
+    mapped_carriageway_approaches,
 )
 from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.architecture.transport.rail_design import (
@@ -328,7 +329,7 @@ class LocalScene:
             )
             if not tags.get("brunnel")
             and not tags.get("layer", 0)
-            and tags.get("class") != "busway"
+            and bridge_contact_kind(tags) == "motor"
             and tags.get("class") in (*ROAD_WIDTH, "rail", "transit")
             and "LineString" in line.geom_type
         ]
@@ -340,15 +341,23 @@ class LocalScene:
                 dict(path.attributes.tags),
             )
             for path in graph.paths
-            if path.attributes.kind == "busway"
-            and path.attributes.domain == ("land", 0, "", "", False)
+            if path.attributes.domain == ("land", 0, "", "", False)
+            and bridge_contact_kind(dict(path.attributes.tags)) != "motor"
         )
         features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
         return approaches, features
 
     @cached_property
     def busway_bridge_approaches(self):
-        return mapped_busway_approaches(self._road_route_graph, self.metric)
+        return mapped_carriageway_approaches(
+            self._road_route_graph, self.metric, "busway"
+        )
+
+    @cached_property
+    def service_bridge_approaches(self):
+        return mapped_carriageway_approaches(
+            self._road_route_graph, self.metric, "service"
+        )
 
     @cached_property
     def road_bridge_ramps(self):

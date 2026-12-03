@@ -14,6 +14,7 @@ from scipy.sparse import csc_matrix, diags, triu, vstack
 
 from outshine.architecture.buildings.structures import suppressed
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
@@ -23,7 +24,11 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-from .bridge_approaches import extend_carriageway
+from .bridge_approaches import (
+    bridge_approach_sets,
+    bridge_contact_kind,
+    extend_carriageway,
+)
 from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import bridge_link_paint, network_lane_paint
@@ -97,6 +102,7 @@ class RoadBridgeNetwork:
     edge_markings: bool = False
     lane_dividers: shapely.Geometry | None = None
     ground_paint: shapely.Geometry | None = None
+    retaining_edges: tuple[np.ndarray, np.ndarray] | None = None
 
     @cached_property
     def _elevations(self):
@@ -113,7 +119,7 @@ class RoadBridgeNetwork:
 
 
 def _layout(carriageways, layer, approaches, *, tie_reaches=None):
-    busway = all(tags["class"] == "busway" for _, tags in carriageways)
+    physical = all(bridge_contact_kind(tags) != "motor" for _, tags in carriageways)
     incidence = defaultdict(list)
     for road in carriageways:
         line, tags = road
@@ -122,7 +128,7 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None):
         for terminal, point in enumerate(np.round(np.asarray(line.coords)[[0, -1]], 6)):
             inbound, outbound = (backward, forward) if terminal else (forward, backward)
             incidence[tuple(point)].append((id(line), terminal, inbound, outbound))
-    if not busway and not any(len(arms) == 3 for arms in incidence.values()):
+    if not physical and not any(len(arms) == 3 for arms in incidence.values()):
         return None
 
     links = {}
@@ -167,7 +173,7 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None):
         axes.append(axis)
         limits.append(GRADE_LIMITS[tags["class"]])
         areas.append(route_area(axis, width))
-    if len(anchors) < (2 if busway else 3):
+    if len(anchors) < (2 if physical else 3):
         return None
     footprint = shapely.union_all(areas, grid_size=1e-6)
     switches = [
@@ -672,18 +678,14 @@ def ground_merge_landings(layer, anchors, mouths, extensions, approaches):
             yield from ((node, landing) for node in joins)
 
 
-def _context_network_inputs(source, roads, extent, approaches):
+def _context_network_inputs(source, roads, extent, contacts):
     graph = getattr(source, "road_bridge_graph", None)
     if graph is None or not roads:
         return
     for layer, rows, owned in contextual_bridge_roads(
         graph, source.metric, roads, extent
     ):
-        portals = (
-            getattr(source, "busway_bridge_approaches", {})
-            if rows[0][1]["class"] == "busway"
-            else approaches
-        )
+        portals = contacts[bridge_contact_kind(rows[0][1])]
         layout = _layout(rows, layer, portals)
         if layout is not None:
             yield _BridgeInput(
@@ -893,7 +895,8 @@ def plan_road_bridge_networks(
     ):
         return ()
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
-    if not approaches and not getattr(source, "busway_bridge_approaches", {}):
+    all_contacts = bridge_approach_sets(source, approaches, roads)
+    if not any(all_contacts.values()):
         return ()
     buildings = shapely.STRtree(
         [
@@ -909,13 +912,17 @@ def plan_road_bridge_networks(
     road_properties = {id(line): tags for line, tags in roads}
     regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
     contextual = (
-        tuple(_context_network_inputs(source, roads, extent, approaches))
+        tuple(_context_network_inputs(source, roads, extent, all_contacts))
         if extent is not None
         else ()
     )
-    busway_contacts = getattr(source, "busway_bridge_approaches", {})
     shared = _shared_busway_inputs(
-        regular, contextual, roads, approaches, busway_contacts, buildings
+        regular,
+        contextual,
+        roads,
+        approaches,
+        all_contacts.get("busway", {}),
+        buildings,
     )
     candidates = chain(
         ((False, item) for item in regular if item.outline is not None),
@@ -934,9 +941,9 @@ def plan_road_bridge_networks(
             continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
-        busway = bool(paths and paths[0][1]["class"] == "busway")
-        contacts = busway_contacts if busway else approaches
-        if busway and bays:
+        kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
+        contacts = all_contacts[kind]
+        if kind == "busway" and bays:
             contacts = {**approaches, **contacts}
         landings = tuple(
             ground_merge_landings(layer, anchors, mouths, extensions, contacts)
@@ -968,7 +975,7 @@ def plan_road_bridge_networks(
         protected = shapely.union_all(
             [fixed_terrain, structures, lower_areas, existing_aprons]
         )
-        result = None
+        result, underpass = None, None
         if footprint.intersection(existing_aprons).area <= 1e-6:
             result = _fit_network(
                 layout,
@@ -978,9 +985,27 @@ def plan_road_bridge_networks(
                 source,
                 protected,
                 contextual=from_context,
-                limit_grade_change=busway,
+                limit_grade_change=kind != "motor",
             )
-        if from_context:
+        if result is None and kind == "service" and not water:
+            from .service_underpasses import fit_service_underpass
+
+            underpass = fit_service_underpass(
+                layout,
+                lower,
+                context,
+                ground,
+                source,
+                shapely.union_all((fixed_terrain, structures, existing_aprons)),
+            )
+            if underpass is not None:
+                lower_areas = underpass.pavement.footprint
+                result = (
+                    underpass.deck,
+                    close_surface(underpass.deck, SLAB_DEPTH),
+                    (underpass.pavement,),
+                )
+        if from_context and underpass is None:
             data = _BridgeApproaches(layout, lower, tuple(water))
             if result is None:
                 result = _couple_networks(
@@ -994,6 +1019,9 @@ def plan_road_bridge_networks(
         rail_reservations = (
             _rail_foundation_exclusions(source.features, footprint) if bays else ()
         )
+        pier_reservations = [area for _, _, area in lower]
+        if underpass is not None:
+            pier_reservations.append(underpass.pavement.footprint)
         material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
         dividers = (
             network_lane_paint(
@@ -1002,7 +1030,7 @@ def plan_road_bridge_networks(
                     for axis, (_, tags) in zip(axes[-len(paths) :], paths, strict=True)
                 ],
                 footprint,
-                edge_lines=busway and bool(bays),
+                edge_lines=kind == "busway" and bool(bays),
             )
             if paths
             else None
@@ -1011,9 +1039,7 @@ def plan_road_bridge_networks(
             RoadBridgeNetwork(
                 footprint,
                 lower_areas,
-                shapely.union_all(
-                    [*(area for _, _, area in lower), *rail_reservations]
-                ),
+                shapely.union_all([*pier_reservations, *rail_reservations]),
                 layer,
                 owned,
                 outline,
@@ -1027,6 +1053,9 @@ def plan_road_bridge_networks(
                 road_material=material,
                 edge_markings=mark_edges,
                 lane_dividers=dividers,
+                retaining_edges=underpass.retaining_edges
+                if underpass is not None
+                else None,
             )
         )
         claimed.update(owned)
@@ -1348,6 +1377,8 @@ def draw_road_bridge_network(
     meshes.add(deck.road_material, solid.vertices, solid.triangles[:size])
     meshes.add("bridge deck", solid.vertices, solid.triangles[size:])
     _draw_pavement_paint(meshes, deck, extent)
+    if deck.retaining_edges is not None:
+        vertical_faces(meshes, "retaining wall", *deck.retaining_edges)
     edges = _sorted_boundary(solid.triangles[:size])
     ab = solid.vertices[edges]
     xy = ab[:, :, :2]
