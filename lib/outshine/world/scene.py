@@ -158,6 +158,7 @@ from outshine.terrain.open_trails import (
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE, ravine_blocks
+from outshine.terrain.regional_tessellation import TerrainProjection
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
@@ -1317,6 +1318,11 @@ class SceneView:
             if len(hits):
                 z = max(z, hits.max() + self.eye_height_m)
         self.eye[2] = z
+        self.regional_terrain_projection = (
+            TerrainProjection.from_view(self.eye, self.look, self.focal)
+            if self.natural_terrain_relief and config.get("regional_terrain_tessellation", True)
+            else None
+        )
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
@@ -1727,6 +1733,7 @@ class SceneView:
             inventory=self.forest_inventory,
             sandstone_cliffs=self.sandstone_cliffs,
             natural_terrain_relief=self.natural_terrain_relief,
+            terrain_projection=self.regional_terrain_projection,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None

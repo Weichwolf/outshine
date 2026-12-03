@@ -7,6 +7,7 @@ from functools import partial
 import numpy as np
 import shapely
 from PIL import Image, ImageDraw
+from scipy.interpolate import RegularGridInterpolator
 from shapely.geometry import Polygon, box, shape
 
 from outshine.architecture.buildings.structures import suppressed
@@ -53,6 +54,7 @@ from outshine.terrain.regional_incision import (
     protect_regional_relief,
     regional_hillslope_relief,
 )
+from outshine.terrain.regional_tessellation import refine_regional_triangles
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -478,6 +480,7 @@ def tile_surface(
     sandstone_cliffs=None,
     regional_incision=None,
     natural_terrain_relief=False,
+    terrain_projection=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -514,13 +517,16 @@ def tile_surface(
         land[opening & (land == REGIONAL_CODES["regional wood"])] = REGIONAL_CODES["regional soil"]
     gx, gy = np.meshgrid(xx, yy)
     xy = np.stack((gx, gy), axis=-1)
-    lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+
+    def terrain_height_at(points):
+        lon, lat = (points / source.metres + [source.lon, source.lat]).T
+        return (
+            dem.sample(lat.clip(-85, 85), lon) - source.datum
+            - (points * points).sum(axis=1) / (2 * 6371000.0)
+        )
+
     # Shared DEM vertices preserve tile-edge elevations and account for Earth curvature.
-    z = (
-        dem.sample(lat.T.clip(-85, 85), lon.T)
-        - source.datum
-        - (gx * gx + gy * gy) / (2 * 6371000.0)
-    )
+    z = terrain_height_at(xy.reshape(-1, 2)).reshape(gx.shape)
     if use_seam:
         boundary = (np.abs(gx) <= radius) & (np.abs(gy) <= radius)
         boundary &= (np.abs(gx) == radius) | (np.abs(gy) == radius)
@@ -541,6 +547,7 @@ def tile_surface(
     protected = shapely.Polygon()
     has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
     has_hillslope_relief = natural_terrain_relief and detail
+    tessellate = has_hillslope_relief and terrain_projection is not None
     neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
     routes = route_footprints(
         data.get("transportation", {}), nw, se, neighborhood, focal
@@ -584,15 +591,17 @@ def tile_surface(
             water, *routes.values(), *shapely.make_valid(buildings),
             *(work.footprint for work, _ in graded.values()),
         )).buffer(diagonal, quad_segs=2)
-        if has_hillslope_relief:
-            north, east = np.gradient(z, yy, xx)
-            gradient = np.column_stack((east.ravel(), north.ravel()))
-            spacing = max(x[1] - x[0], y[0] - y[1])
-            points = ground[:, :2]
+        def hillslope_displacement(points, gradient):
             relief = regional_hillslope_relief(source, points, gradient, spacing)
-            ground[:, 2] += protect_regional_relief(
+            return protect_regional_relief(
                 points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
             )
+
+        if has_hillslope_relief:
+            north, east = np.gradient(z, yy, xx)
+            gradient = np.stack((east, north), axis=-1)
+            spacing = max(x[1] - x[0], y[0] - y[1])
+            ground[:, 2] += hillslope_displacement(ground[:, :2], gradient.reshape(-1, 2))
         if has_incision:
             ground[:, 2] += regional_incision.displacement(
                 ground[:, :2], tile.bounds, radius, reserve,
@@ -629,15 +638,39 @@ def tile_surface(
         else:
             footprints.update(cover)
     terrain, cells, labels = ground, faces[outside], land[outside]
-    if use_seam:
-        terrain, cells, labels = seam.join(
-            ground, terrain_triangles(cells), np.repeat(labels, 2), radius,
+    if tessellate or use_seam:
+        cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
+    if tessellate:
+        gradients_at = RegularGridInterpolator((yy, xx), gradient)
+
+        def refined_height(points):
+            height = terrain_height_at(points) + hillslope_displacement(
+                points, gradients_at(points[:, ::-1]),
+            )
+            if has_incision:
+                height += regional_incision.displacement(points, tile.bounds, radius, reserve)
+            return height
+
+        limits = np.array(tile.bounds).reshape(2, 2)
+        points = terrain[:, :2]
+        edge = np.minimum(points - limits[0], limits[1] - points).min(axis=1)
+        movable = (edge > 1e-6) & (np.abs(points).max(axis=1) > radius + 1e-6)
+        movable &= ~shapely.intersects_xy(reserve, *points.T)
+        if shore.contacts:
+            bank = shapely.union_all(shore.contacts).buffer(SHORE_REACH_M + diagonal, quad_segs=2)
+            movable &= ~shapely.intersects_xy(bank, *points.T)
+        eligible = movable[cells].all(axis=1)
+        eligible &= np.isin(labels, [REGIONAL_CODES[name] for name in REGIONAL_GROUND])
+        terrain, cells, labels = refine_regional_triangles(
+            terrain, cells, labels, eligible, refined_height, terrain_projection,
         )
+    if use_seam:
+        terrain, cells, labels = seam.join(terrain, cells, labels, radius)
     if detail or tile_water:
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
-        partition = partition_triangles if use_seam else partition_ground
+        partition = partition_triangles if tessellate or use_seam else partition_ground
         parts = partition(
             terrain,
             cells,
@@ -982,6 +1015,7 @@ def regional_meshes(
     sandstone_cliffs=None,
     regional_incision=None,
     natural_terrain_relief=False,
+    terrain_projection=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -1022,6 +1056,7 @@ def regional_meshes(
                 sandstone_cliffs=sandstone_cliffs,
                 regional_incision=regional_incision,
                 natural_terrain_relief=natural_terrain_relief,
+                terrain_projection=terrain_projection,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

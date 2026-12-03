@@ -849,6 +849,17 @@ water levels, fitted roads, earthworks and foundations keep their fitted
 planes. Documented geomorphology can supply additional landform structure
 such as drainage-driven incision in exposed sedimentary beds.
 
+Refine visible regional terrain before material partition and rooting.
+Bisect shared longest edges when a fitted triangle exceeds the 28-pixel
+edge target or the sampled midpoint differs by more than 0.75 pixels from
+its linear interpolation. Use the shared elevation and relief functions at
+the inserted points. Check the shapes of both child pairs in metric 3D and
+leave the tile and local boundaries, reserved supports and wetted banks on
+their fitted geometry. Limit refinement to four bisection levels and
+48,000 added triangles per tile in the Python reference. Fade the height
+correction near the projected thresholds. Use
+`regional_terrain_tessellation=false` for a matched control.
+
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional
 terrain. Steep faces use their geometric shading. Use identical normals for
