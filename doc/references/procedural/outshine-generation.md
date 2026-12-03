@@ -718,6 +718,18 @@ intersection-over-union for visible classes. For reliably traced contacts,
 also report the 95th percentile of nearest-boundary distances in both
 directions, in metres. Inspect against the image and registration error.
 
+Measure colour on independently identified cover patches as well as the
+whole scene. Compare the 10th, 50th and 90th percentiles of `L*`, `a*` and
+`b*` and the joint chroma overlap where a common class mask is reliable.
+Use separate samples for live or cured plants, litter, mineral ground,
+bare rock, snow and ice where observable. Keep the illumination, exposure
+and display transform fixed between Cycles and GLSL and through the
+distance sweep. Use Cycles as the quality reference for material colour
+and illumination. Record date, lighting and white-balance uncertainty in
+the source.
+Use class coverage and contact checks alongside colour so a similar global
+histogram cannot compensate for the wrong material or a misplaced patch.
+
 **Spatial frequency.** Remove the weighted mean lightness, apply a 2D Hann
 window, take the two-dimensional FFT and sum squared magnitudes by
 wavelength `lambda = 1 / sqrt(k_east^2 + k_north^2)` in metres. Normalize
@@ -761,7 +773,7 @@ before adding detail. Evaluate a world-anchored metric height function
 `h = h_fitted + m * delta_h`. Fade relief at protected contacts with
 `m = smoothstep(clamp(d / r, 0, 1))`, where `d` is distance to the protection
 region on that support and `r` is the transition width. Use the same sampled
-surface for EEVEE, GLSL and attachment queries. Choose subdivision by the
+surface for Blender, GLSL and attachment queries. Choose subdivision by the
 projected error between the mesh and the refined surface. Evaluate 0.75 pixels
 as an initial threshold. Share edge samples across adjacent patches and test
 the transition in walking and vehicle motion. Carry the evidence and cost
@@ -783,7 +795,7 @@ the outer boundary and at gaps in the survey.
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional
 terrain. Steep faces use their geometric shading. Use identical normals for
-the EEVEE and GLSL reference views. Keep infrastructure and water geometry
+the Cycles and GLSL comparison views. Keep infrastructure and water geometry
 in their own supports.
 
 On detailed regional tiles, partition the fitted terrain along its mapped
@@ -807,6 +819,51 @@ Choose the width and variation from the scale of the materials and the
 process that formed the contact. Preserve sharp edges where a fitted
 waterline, construction joint, exposed break or other local evidence calls
 for one. Surface silhouettes and material transitions are separate checks.
+
+#### Vegetation materials across distance
+
+Derive the distant surface from the same geographic cover and seasonal
+state that drive placement. Filter the projected visible fractions of
+canopy, shrubs, herbs, grasses, thin cover, litter, soil and rock over
+each footprint. Estimate overlap and gaps within that footprint so the
+visible fractions sum to one. Preserve protected routes, exposed substrate,
+water, and observed clearings. An atlas cell supplies a prior when no
+finer coverage is available.
+
+Reuse the plant recipes' physical reflectance and roughness response in
+the filtered mixture. For a class with visible fraction `c_i` and
+geometric share `g_i`, the material carries `c_i * (1 - g_i)` and retained
+geometry carries `c_i * g_i`. Transfer the shares through one compatible
+transition to avoid double coverage. Normalize a material sample by the
+total residual visible weight after transferring the geometry shares.
+Filter the weighted scene-linear responses before exposure and retain the
+class weights for each scale.
+Use the same physical inputs in Cycles and GLSL. Keep spatially anchored
+patterns and simulate illumination in the renderer.
+
+Carry tree crowns through local meshes and regional representations into
+the filtered canopy material. Preserve openings, woodland boundaries,
+seasonal crown appearance and unresolved crown shading. Use crown height
+and projected size to retain geometric silhouettes along ridges and exposed
+slopes. Inspect the same world footprints across representation changes,
+including low vegetation without trees and mixed woodland with openings.
+Compare regional cover fractions and colour at matched scales against
+dated aerial imagery, with close photographs for material calibration.
+
+#### Snow and ice on natural surfaces
+
+Keep snow and ice as distinct physical layers over the existing substrate,
+including neutral grey default rock and scree. Use elevation relative to
+the local seasonal snowline, with temperature, recent and persistent
+accumulation, slope, aspect and shelter. Prefer observed snow or ice extent
+and matched weather or survey inputs where available. Infer sparse or
+absent cover where conditions leave steep or dry rock exposed. Persistent
+ice requires its own climate, water or survey evidence. Carry the same
+world-anchored cover into the distant surface and through the transition
+from fine relief to filtered material. Compare exposed and covered slopes
+at several elevations, including dry high ground and repeat seasonal views.
+
+#### Ground contacts and surface relief
 
 At natural contacts of fitted at-grade pavement, mix mineral aggregate
 into the asphalt over a world-anchored 0.18–0.52 m band. Decay the mixture
@@ -948,18 +1005,22 @@ attenuation and water-column scattering independently of the substrate
 detail. Compare the same patch from both sides of the surface, with a
 grazing-light view where feasible.
 
-Use matching EEVEE and GLSL cameras for eye-level, oblique and moving
+Use matching Cycles and GLSL cameras for eye-level, oblique and moving
 views. Include a dry/wet pair and a tile or detail boundary. For water
 cases, add paired above- and below-water views. Look for sliding cover,
 floating plants, repeating motifs and abrupt changes in coverage or
 shadow. Keep the same anchors and physical scale from material detail
-through relief to geometry. Use a targeted Cycles frame when light or
-material response is the disputed cause. Preserve independent holdouts.
+through relief to geometry. Use Cycles to resolve disputed lighting and
+material response. Preserve independent holdouts.
 
 The native device check uses accepted scenes at the selected A18 Pro
 profile. Record the visual verdict, frame-time p50 and p99, and peak
 physical memory for the complete scene during walking, driving and tile
 transitions. State the profile and workloads alongside the results.
+Use EEVEE for the later realtime performance baseline. Compare the same
+scene and comparable workloads and resolution on the same hardware when
+both renderers are available. Evaluate GLSL image quality against Cycles
+and realtime speed against the EEVEE baseline.
 [Visual acceptance #2084](https://github.com/Weichwolf/outshine/issues/2084)
 · [Device acceptance #1960](https://github.com/Weichwolf/outshine/issues/1960)
 

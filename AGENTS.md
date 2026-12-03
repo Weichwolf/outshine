@@ -72,6 +72,10 @@ movement and distant appearance.
 - I render affected Places, open the images and compare them with the previous
   version and dated photos of the location or weather. I vary viewpoints,
   including pedestrian and vehicle views.
+- I use Blender Cycles as the image-quality reference for Python and Outshine
+  GLSL. I aim for Cycles image quality in GLSL at EEVEE-class realtime speed.
+  I use EEVEE for later performance comparisons on comparable scene workloads
+  and hardware.
 - I keep the latest reviewed PNG for each Place in `build/shots/places/`.
   Issues record visible defects and verifiable goals. I publish images on request.
 - I retain validated Python generator recipes, real inputs and useful counterexamples.
