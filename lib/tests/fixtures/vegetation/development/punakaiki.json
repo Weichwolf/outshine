@@ -29,5 +29,36 @@
       "station_offsets_m": [0, 7.2],
       "step_m": 0.45
     }
+  },
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 24,
+    "preserve_surveyed_banks": true,
+    "max_native_relief_m": 8,
+    "route_protection": {
+      "margin_m": 1,
+      "feather_m": 8
+    },
+    "elevation": {
+      "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/new-zealand/new-zealand/dem_1m/2193/BS19.tiff",
+      "sha256": "d42734a4297a7ef85ad53886dec46bc6c41d12ce4720044ce1a5f3690e0fe39b",
+      "crs": 2193,
+      "window": [
+        17392,
+        33607,
+        512,
+        512
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        1461392.0,
+        0.0,
+        -1.0,
+        5336393.0
+      ],
+      "vertical_datum": "NZVD2016",
+      "attribution": "Sourced from the LINZ Data Service and licensed by Toitū Te Whenua Land Information New Zealand, for re-use under CC BY 4.0."
+    }
   }
 }

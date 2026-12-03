@@ -133,7 +133,7 @@ class LocalScene:
             )
             self.detail_receipts.extend(self.terrain_detail.receipts)
             if detail_raster.get("preserve_surveyed_banks", False):
-                self.surveyed_bank_weight = self._bank_raster_coverage
+                self.surveyed_bank_weight = self.raster_coverage
         transport_tiles = {}
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
@@ -201,7 +201,7 @@ class LocalScene:
         detail = self.water_level_detail if for_water_level else self.terrain_detail
         return Elevation(receipts, detail=detail)
 
-    def _bank_raster_coverage(self, xy):
+    def raster_coverage(self, xy):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
         return self.terrain_detail.coverage(dem_longitude(lon), lat)
 

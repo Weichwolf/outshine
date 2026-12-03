@@ -86,6 +86,27 @@ class NaturalReliefTest(TestCase):
         np.testing.assert_allclose(east([[16, 8], [20, 8]]), [16 * 0.14, 20 * 0.14])
         self.assertNotIn("unpaved path", refined)
 
+    def test_native_residual_fades_to_the_default_and_preserves_the_shore(self):
+        def height(xy):
+            return 2 * np.sin(np.pi * xy[:, 1] / 16)
+
+        points, cells = lattice(np.arange(-24, 25, 8), [-16, 0, 16], height)
+        shore = SimpleNamespace(protection=SimpleNamespace(footprint=shapely.box(16, -16, 24, 16)))
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, terrain_triangles(cells))),
+            support=SupportProducts(terrain_lattice=points, shore=shore),
+        )
+        source = SimpleNamespace(
+            height=height,
+            covered_height=height,
+            terrain_detail=SimpleNamespace(max_native_relief_m=1.25),
+            raster_coverage=lambda xy: np.clip(xy[:, 0] / 16, 0, 1),
+        )
+        sample = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        np.testing.assert_allclose(
+            sample([[-8, 8], [8, 8], [8, -8], [16, 8]]), [0.35, 0.8, -0.8, 0], atol=1e-12,
+        )
+
     def test_default_normals_match_across_ground_materials_and_keep_vertical_faces(self):
         left, left_faces = plane(-2, -1, 0, 1)
         right, right_faces = plane(0, -1, 2, 1)

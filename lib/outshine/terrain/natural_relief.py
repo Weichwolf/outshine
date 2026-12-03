@@ -66,8 +66,11 @@ def resample_fitted_ground(local, source, radius):
     if not meshes:
         return meshes
     centre = np.zeros(2)
+    detail = getattr(source, "terrain_detail", None)
+    native_limit = getattr(detail, "max_native_relief_m", None)
+    maximum_rise = max(SOURCE_RELIEF_LIMIT_M, native_limit or 0)
     reserve, exclusion = relief_contacts(
-        local, centre, radius, meshes, SOURCE_RELIEF_LIMIT_M,
+        local, centre, radius, meshes, maximum_rise,
         exclusion=local.support.shore.protection.footprint,
     )
     lattice = local.support.terrain_lattice
@@ -80,9 +83,13 @@ def resample_fitted_ground(local, source, radius):
         xy = points[:, :2]
         height = source.covered_height(xy) - terrain_height(lattice, xy)
         height = np.where(np.isfinite(height), height, 0.0)
+        relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
+        if native_limit is not None:
+            native_relief = np.clip(height, -native_limit, native_limit)
+            relief += source.raster_coverage(xy) * (native_relief - relief)
         clearance = contact_distance(xy, SOURCE_RELIEF_CONTACT_M)
         contact = smoothstep(np.clip(clearance / SOURCE_RELIEF_CONTACT_M, 0, 1))
-        return contact * np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
+        return contact * relief
 
     refined = refine_surface_reliefs(
         meshes, centre, displacement, reach_m=radius, step_m=None, clearance_m=0,

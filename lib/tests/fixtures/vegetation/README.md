@@ -15,6 +15,15 @@ material or vegetation diagnostic. The Hopewell Cape prediction is pinned
 in chart datum. The baseline uses the mapped coast while the local datum
 and intertidal bed are being resolved.
 
+Punakaiki pins a 512 × 512 m native BS19 window from the LINZ 1 m DEM.
+The natural terrain mesh recovers measured limestone relief between fitted
+vertices. A 1 m margin around mapped route footprints and an 8 m terrain
+feather protect the fitted grades. The capture uses the mapped ocean
+contact and the recorded offset on the footway. The historical tide and
+fine limestone bedding remain unresolved.
+[LINZ 1 m DEM, CC BY 4.0](https://data.linz.govt.nz/layer/121859-new-zealand-lidar-1m-dem/) ·
+[DOC route description](https://www.doc.govt.nz/parks-and-recreation/places-to-go/west-coast/places/paparoa-national-park/things-to-do/tracks/pancake-rocks-and-blowholes-walk/)
+
 Postberg, the Frenchman River valley, Gjende, Bekol, Parnka Point and El
 Cuzco add six development sites. The ground cameras compare spring flower
 cover, autumn prairie, sparse late-summer alpine cover, seasonal savanna,
