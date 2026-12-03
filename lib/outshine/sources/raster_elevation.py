@@ -77,6 +77,12 @@ class RasterElevationDetail:
         self.zoom = recipe["zoom"]
         self.feather_m = float(recipe["feather_m"])
         self.coverage_feather_m = float(recipe.get("coverage_feather_m", self.feather_m))
+        limit = recipe.get("max_native_relief_m")
+        self.max_native_relief_m = None if limit is None else float(limit)
+        if self.max_native_relief_m is not None and (
+            not np.isfinite(self.max_native_relief_m) or self.max_native_relief_m <= 0
+        ):
+            raise ValueError("native terrain relief requires a positive finite limit")
         if (
             type(self.zoom) is not int
             or not 13 <= self.zoom <= 22

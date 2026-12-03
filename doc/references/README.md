@@ -860,6 +860,14 @@ Code, surface assets and training datasets follow separate decisions.
   require separate sources.
   [LINZ Data Service, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109627-otago-coastal-catchments-lidar-1m-dem-2021/)
 
+- **Dolomite Point coastal relief**. LINZ's 1 m BS19 terrain raster supplies
+  the exposed heads and channels in NZTM2000 and NZVD2016. Use the measured
+  height variation within the fitted dry supports. The offshore values
+  include a flat surface and require separate bathymetric evidence. The
+  October 2013 photo constrains visible rock form and cover.
+  [LINZ 1 m DEM](https://data.linz.govt.nz/layer/121859-new-zealand-lidar-1m-dem/) ·
+  [Bernard Spragg photo](https://commons.wikimedia.org/wiki/File:Pancake_Rocks_New_Zealand._%2810096566285%29.jpg)
+
 - **Koekohe coastal scrub**. The matching 2021 surface model supplies the
   canopy height above bare earth. The Waitaki orthophoto helps delineate the
   coastal belt and check exposed slumps and canopy patches. The district

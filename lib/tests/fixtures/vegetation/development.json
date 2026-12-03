@@ -6647,12 +6647,12 @@
         "Compare the cliff-to-water contact and keep the exposed rock ledges distinct from vegetated caps."
       ],
       "evidence_gaps": [
-        "The geotag resolves over water on the coarse model. The diagnostic uses a mapped footway 40 m north of the geotag and faces south along the coast. Camera pitch and the cropped field of view are inferred.",
-        "The terrain coverage gives a shoreline baseline. Sub-metre channels, swash stage and the period of blowhole activity remain unresolved."
+        "The geotag falls offshore in the native raster. The diagnostic uses a mapped footway 40 m north of the geotag and faces south along the coast. Camera pitch and the cropped field of view are inferred.",
+        "The 1 m LINZ window resolves metre-scale variations in the exposed terrain. Several surveyed rock heads lie inside the fitted ocean polygon. The fine limestone bedding, historical swash stage and period of blowhole activity remain unresolved."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show the elevated southward coast from the mapped footway. The rocky foreground resolves as a broad smooth headland. Limestone ledges, blowhole channels and wave-washed coastal details remain open."
+        "finding": "Both renderers show separated ridges and cuts in the surveyed foreground. Some seaward rock heads, fine limestone bedding, blowhole channels and the surf visible in the photograph are unresolved."
       }
     },
     {

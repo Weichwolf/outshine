@@ -723,11 +723,13 @@ measurements into the [native terrain package](https://github.com/Weichwolf/outs
 The Python reference resamples fitted natural ground worldwide. Apply the
 difference between the pinned elevation sampler and its interpolation on the
 original support lattice to the fitted heights. Limit this correction to
-0.35 m. Fade it across 2 m at protected contacts, and subdivide shared edges
-when their midpoint or face interpolation error exceeds 0.04 m. Use the
-same result for three-dimensional support and the two renderers. Regional
-relief recipes add their landform detail on this surface. Keep the ground
-reconstruction fixed for the source origin of a walk.
+0.35 m by default. A native raster may specify a larger limit where the
+measurements resolve the relief. Blend toward it with the raster coverage
+and apply the same 2 m fade at protected contacts. Subdivide shared edges
+when the midpoint or face interpolation error exceeds 0.04 m. Use the same
+result for three-dimensional support and the two renderers. Regional relief
+recipes add their landform detail on this surface. Keep the reconstruction
+fixed for the source origin of a walk.
 
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional
