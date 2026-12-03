@@ -426,6 +426,7 @@ def tile_surface(
     woodland_prior=None,
     woodland_openings=None,
     floodplain_forest=None,
+    sandstone_cliffs=None,
 ):
     nw, se = tile_rect(source, receipt["tile"])
     tile = box(nw[0], se[1], se[0], nw[1])
@@ -618,6 +619,10 @@ def tile_surface(
                 -1, 3
             )
             products.append(("regional walls", v, np.arange(len(v)).reshape(-1, 4)))
+    if sandstone_cliffs is not None and sandstone_cliffs.habitat.intersects(tile):
+        buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
+        exclusion = shapely.union_all(shapely.make_valid(buildings))
+        products = sandstone_cliffs.regional(products, tile, focal, exclusion)
     return products, tile
 
 
@@ -890,6 +895,7 @@ def regional_meshes(
     woodland_openings=None,
     boreal=None,
     inventory=None,
+    sandstone_cliffs=None,
 ):
     boundary = box(-radius, -radius, radius, radius).boundary
     align_seam = any(
@@ -927,6 +933,7 @@ def regional_meshes(
                 woodland_prior=woodland_prior,
                 woodland_openings=woodland_openings,
                 floodplain_forest=floodplain_forest,
+                sandstone_cliffs=sandstone_cliffs,
             )
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(

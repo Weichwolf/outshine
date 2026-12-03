@@ -190,7 +190,7 @@ def mapped_serra_outcrop(atlas, source):
 
 
 def sandstone_weights(
-    atlas, source, dem, vertices, unit=SANDSTONE_UNIT, *, outcrop=None
+    atlas, source, dem, vertices, unit=SANDSTONE_UNIT, *, outcrop=None, cliff_grade=None,
 ):
     xy = np.asarray(vertices)[:, :2]
     coordinates = xy / source.metres + [source.lon, source.lat]
@@ -218,7 +218,10 @@ def sandstone_weights(
     heights, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
     grade = np.hypot(heights[:, 1] - heights[:, 0], heights[:, 3] - heights[:, 2])
     grade = np.nan_to_num(grade) / (2 * SLOPE_PROBE_M)
-    if unit == PENINSULA_SANDSTONE_UNIT:
+    if cliff_grade is not None:
+        low, high = cliff_grade
+        exposed_fraction = smoothstep(np.clip((grade - low) / (high - low), 0, 1))
+    elif unit == PENINSULA_SANDSTONE_UNIT:
         steep = np.clip((grade - 0.62) / 0.71, 0, 1)
         exposed_fraction = np.maximum(steep, np.where(cover[exposed] == 60, 0.72, 0))
     elif unit in (PARACAS_AMBO_UNIT, PARACAS_YUMAQUE_UNIT):

@@ -1836,9 +1836,10 @@ Code, surface assets and training datasets follow separate decisions.
   die Abgrenzung von Talfüllung und Felsrücken im Atlas. Die Abgrenzung gilt
   für Geländeformen. Schichtung, Hangschutt und Farbton der Materialien
   lassen sich anhand der Feldfotos prüfen. Vertikale Klüfte und
-  Verwitterungsspuren geben das Materialbild vor. Das Gefälle zum
-  Hangfuß und der kartierte Fels hangaufwärts begrenzen die Verteilung
-  modellierter Blöcke.
+  Verwitterungsspuren prägen Material und Geometrie. Kartierter Fels und
+  das Gefälle im Höhenmodell begrenzen Schichtstufen und Klüfte auf den
+  Flanken. Das Gefälle zum Hangfuß begrenzt die Verteilung modellierter
+  Blöcke. Die Aufnahmen liefern Form und Maßstab für diese Ergänzungen.
   [Paper von Migoń und Goudie](terrain/2014-south-west-jordan-sandstone-geomorphology.pdf) ·
   [Primärquelle](https://doi.org/10.2478/quageo-2014-0035) ·
   [Lizenz CC BY-NC-ND 3.0](https://creativecommons.org/licenses/by-nc-nd/3.0/) ·
