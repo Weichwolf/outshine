@@ -61,6 +61,12 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "receipts": coverage.receipts,
         },
     }
+    if (terrain := getattr(world, "regional_terrain_projection", None)) is not None:
+        parameters["resolved"]["regional_terrain_camera"] = {
+            "eye_m": terrain.eye.tolist(),
+            "look_enu": terrain.basis[2].tolist(),
+            "focal_pixels": terrain.focal,
+        }
     if (atlas := config.get("vegetation_atlas")) is not None:
         parameters["sources"]["vegetation_atlas"] = file_receipt(Path(atlas) / "atlas.json")
     if sky_path is not None:
