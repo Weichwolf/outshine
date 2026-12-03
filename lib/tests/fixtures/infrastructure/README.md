@@ -468,9 +468,14 @@ when the grade constraint covered only the sleeper band. The continuous
 earthwork along that side meets 41.00 m of the fitted formation. The adjoining
 yard turnout now shares a formation with the first turnout across their common
 course. Its selected running path continues onto a 7.71 m stock-rail piece at
-the west edge of the crop, for 89.96 m of continuous rails. The fit preserves the
-neighbouring track's sleeper envelope. The next yard turnout and remaining deck
-terminals stay open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+the west edge of the crop. The third turnout extends this route to 227.22 m.
+Both rail heads are present at 2,272 samples spaced about 0.10 m apart, and the
+sampled centreline grade stays within 3.00%. At the closest parallel track,
+the two axes are 2.43 m apart. Trimming only the turnout's ballast shoulder
+keeps the adjacent sleeper envelope. All 458 sampled positions on that track
+retain both rail heads at their previous elevations. Both service ramps retain
+their original footprints and heights. The fourth yard turnout and remaining
+deck terminals stay open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

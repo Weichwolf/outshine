@@ -31,6 +31,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
 )
 from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaduct_rail_landings import (
     connect_viaduct_turnouts,
@@ -785,15 +786,63 @@ class ViaductTest(unittest.TestCase):
         )
         self.assertEqual(len(fallback.layout.turnouts), 1)
 
-        parallel = shapely.LineString([(43, 12.65), (62, 11.3)])
+        parallel = shapely.LineString([(43, 11.5), (62, 10.15)])
         adjacent = (
             *linked,
-            (tuple(RouteNode(xy, domain) for xy in ((43, 13), (62, 11))), parallel),
+            (tuple(RouteNode(xy, domain) for xy in parallel.coords), parallel),
         )
         _, [(protected, _)] = connect_viaduct_turnouts(
             source, landings, adjacent, graph, extent, free, level, (), ()
         )
         self.assertEqual(len(protected.layout.turnouts), 1)
+
+        shoulder = shapely.LineString([(43, 12.65), (62, 11.3)])
+        adjacent = (
+            *linked,
+            (tuple(RouteNode(xy, domain) for xy in shoulder.coords), shoulder),
+        )
+        _, [(narrowed, _)] = connect_viaduct_turnouts(
+            source, landings, adjacent, graph, extent, free, level, (), ()
+        )
+        self.assertEqual(len(narrowed.layout.turnouts), 2)
+        seats = shoulder.buffer(stock.recipe.sleeper_length_m / 2, cap_style="flat")
+        self.assertLess(seats.intersection(narrowed.footprint).area, 1e-6)
+
+    def test_reserved_ballast_preserves_the_recovered_parallel_track(self):
+        main = shapely.LineString([(-70, 3.35), (-38, 3.35), (-26, 0), (70, 0)])
+        siding = shapely.LineString([(-58, 3.35), (50, 3.35)])
+        seat = 3.35 + RailRecipe().sleeper_length_m / 2 + 0.003
+        adjacent_bed = shapely.box(-8, seat, 24, 7)
+        tracks = plan_surface_rail(
+            (),
+            shapely.box(-78, -10, 78, 10),
+            lambda xy: xy[:, 0] * 0.01,
+            blocked=(),
+            routes=(main, siding),
+            reserved_beds=(adjacent_bed,),
+        )
+        self.assertEqual(len(tracks), 2)
+        formation, hardware = tracks[1]
+        self.assertLess(formation.footprint.intersection(adjacent_bed).area, 1e-6)
+        heads = indexed_surface_elevations(
+            next(
+                (points, faces)
+                for material, points, faces in hardware
+                if material == "rail head"
+            )
+        )
+        points = np.array(
+            [
+                (x, y)
+                for x in np.arange(-10, 27, 0.2)
+                for y in 3.35 + np.array([-0.5, 0.5]) * RAIL_HEAD_SPACING_M
+            ]
+        )
+        np.testing.assert_allclose(
+            heads(points),
+            points[:, 0] * 0.01 + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+            atol=1e-6,
+        )
 
     def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
         track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
