@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.deck_rail_tunnels import (
     DeckPortalSite,
+    RailDeckPort,
     _outlined_ports,
     plan_deck_tunnels,
 )
@@ -29,6 +30,7 @@ from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
 )
+from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_gallery
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
@@ -67,6 +69,57 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_light_rail_gallery_matches_both_decks_and_clears_its_plinth(self):
+        start = RailDeckPort(
+            RailRecipe(),
+            np.array([0.0, 0.0]),
+            np.array([0.96, -0.28]),
+            7.0,
+            0.006,
+            crossfall=0.01,
+            seat_offset_m=-0.1,
+        )
+        end = RailDeckPort(
+            start.track,
+            np.array([96.0, 0.0]),
+            np.array([-0.9, -np.sqrt(0.19)]),
+            5.8,
+            0.0,
+        )
+        source = shapely.LineString([start.point, end.point])
+        foundation = shapely.box(0, -6, 96, 6)
+        scene = shapely.box(-10, -12, 106, 12)
+        clear = shapely.Polygon()
+        gallery = fit_rail_gallery(source, start, end, {foundation: 1.0}, clear, scene)
+        self.assertIsNotNone(gallery)
+        self.assertEqual(gallery.enclosures, (foundation,))
+        self.assertTrue(gallery.bore.openings.is_empty)
+        points = gallery.bore.points
+        np.testing.assert_allclose(
+            points[[0, -1], 1, :],
+            [
+                [-0.096, 0.028, start.elevation - 0.1 * start.grade],
+                [96, 0, end.elevation],
+            ],
+            atol=1e-6,
+        )
+        self.assertAlmostEqual(points[0, 2, 2] - points[0, 0, 2], 0.01 * BALLAST_WIDTH)
+        meshes = MeshBuffers()
+        draw_gallery(meshes, gallery)
+        middle = points[len(points) // 2, 1]
+        roof = support_height(meshes["bridge deck"], middle[:2])
+        self.assertAlmostEqual(
+            roof[roof > middle[2]].min() - middle[2], RAIL_BORE_CLEARANCE_M
+        )
+        self.assertIn("rail head", meshes)
+        obstruction = shapely.box(40, -3, 43, 3)
+        self.assertIsNone(
+            fit_rail_gallery(source, start, end, {foundation: 1.0}, obstruction, scene)
+        )
+        self.assertIsNone(
+            fit_rail_gallery(source, start, end, {foundation: 7.0}, clear, scene)
+        )
+
     def test_light_rail_reaches_a_distinct_layer_port_on_an_outlined_road_deck(self):
         layer_one = shapely.LineString([(-110, 0), (-20, 0)])
         layer_two = shapely.LineString([(-20, 0), (0, 7)])

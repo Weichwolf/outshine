@@ -73,6 +73,7 @@ class RailTunnel:
     clip_bounds: tuple[float, float, float, float] | None = None
     covered_footprint: shapely.Geometry | None = None
     enclosures: tuple[shapely.Polygon, ...] = ()
+    gallery_base_m: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -298,6 +299,20 @@ def _matching_formation(lead, formations, gauge_m=DEFAULT_RAIL_DESIGN.track.gaug
     return choices[0] if len(choices) == 1 else None
 
 
+def portal_curve(start, stop, incoming, outgoing, forward):
+    leg = np.linalg.norm(stop - start) / 3
+    control = np.array([start, start + leg * incoming, stop - leg * outgoing, stop])
+    velocity = 3 * np.diff(control, axis=0)
+    speed = np.min(velocity @ forward)
+    acceleration = np.linalg.norm(2 * np.diff(velocity, axis=0), axis=1).max()
+    if speed <= 0 or acceleration * MINIMUM_TURN_RADIUS_M > speed**2:
+        return None
+    count = max(1, int(np.ceil(np.sqrt(acceleration / (8 * TURN_CHORD_ERROR_M)))))
+    t = np.linspace(0, 1, count + 1)[:, None]
+    u = 1 - t
+    return np.hstack((u**3, 3 * u**2 * t, 3 * u * t**2, t**3)) @ control
+
+
 def _deck_aligned_approach(lead, outgoing):
     points = np.asarray(lead.coords)
     end = points[-1]
@@ -321,17 +336,9 @@ def _deck_aligned_approach(lead, outgoing):
         if run >= span_length - CONTACT_TOLERANCE_M:
             return None
         start = end - run * incoming
-        leg = np.linalg.norm(stop - start) / 3
-        control = np.array([start, start + leg * incoming, stop - leg * outgoing, stop])
-        velocity = 3 * np.diff(control, axis=0)
-        speed = np.min(velocity @ incoming)
-        acceleration = np.linalg.norm(2 * np.diff(velocity, axis=0), axis=1).max()
-        if speed <= 0 or acceleration * MINIMUM_TURN_RADIUS_M > speed**2:
+        curve = portal_curve(start, stop, incoming, outgoing, incoming)
+        if curve is None:
             continue
-        count = int(np.ceil(np.sqrt(acceleration / (8 * TURN_CHORD_ERROR_M))))
-        t = np.linspace(0, 1, count + 1)[:, None]
-        u = 1 - t
-        curve = np.hstack((u**3, 3 * u**2 * t, 3 * u * t**2, t**3)) @ control
         line = shapely.LineString(np.vstack((points[:-1], curve, end)))
         if line.is_simple and admissible.covers(line):
             return line
