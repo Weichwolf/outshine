@@ -1540,11 +1540,10 @@ def render(world, place, config, args):
         if trace_sky and receivers
         else (0, 0.0)
     )
-    if cloud_lighting is not None:
-        sun.data.energy = sun_energy
     images = ()
     capture_s = 0.0
     refraction_start = perf_counter()
+    # The aperture texture embeds the attenuated beam before the cloud filter.
     refraction = capture_transmission(
         world,
         (sun.data.energy / light_scale) * np.asarray(sun.data.color),
@@ -1552,6 +1551,8 @@ def render(world, place, config, args):
         material_detail_image,
     )
     refraction_s = perf_counter() - refraction_start
+    if cloud_lighting is not None:
+        sun.data.energy = sun_energy
     if planes:
         reflection_compositor = None
         if world.submerged is not None:
