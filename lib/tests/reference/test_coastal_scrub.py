@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from affine import Affine
+from outshine.vegetation.cliff_heath import CliffHeath, mainland_heath
 from outshine.vegetation.coastal_scrub import (
     SCRUB_BATCH,
     ScrubSites,
@@ -17,6 +18,27 @@ from pyproj import Transformer
 
 
 class CoastalScrubTest(unittest.TestCase):
+    def test_cliff_heath_uses_mainland_contacts_and_leaves_open_ground(self):
+        ocean = shapely.box(-150, -200, 0, 200)
+        stack = shapely.box(-70, -12, -50, 12)
+        water = SimpleNamespace(water_class="ocean", footprint=ocean.difference(stack))
+        mapped = shapely.box(-120, -120, 420, 120)
+        footprint, shore = mainland_heath(mapped, [water])
+        self.assertFalse(footprint.intersects(stack))
+        self.assertTrue(footprint.covers(shapely.Point(50, 0)))
+        self.assertFalse(footprint.covers(shapely.Point(400, 0)))
+        source = SimpleNamespace(lon=114.1, lat=-27.83, metres=np.array([98_000, 111_000]))
+        dem = SimpleNamespace(sample_with_zoom=lambda lat, lon, **_: (np.full_like(lon, 60), None))
+        heath = CliffHeath.from_scene(
+            source, footprint, shore, 2228, features=(),
+            exclusion=shapely.box(47, -4, 52, 4), fractions=(), dem=dem,
+        )
+        self.assertFalse(heath.footprint.covers(shapely.Point(50, 0)))
+        amounts, mixtures = heath.field(np.array([[14, 10], [70, 10], [319, 10]]))
+        self.assertGreater(amounts[1], amounts[2])
+        self.assertGreater(mixtures[0, 1], mixtures[2, 1])
+        np.testing.assert_allclose(mixtures.sum(axis=1), 1)
+
     def test_fractional_cover_suppresses_scrub_on_bare_ground_and_fades_into_fallback(self):
         source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.ones(2))
         window = CoverFractions(

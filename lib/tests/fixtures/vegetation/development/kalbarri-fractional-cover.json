@@ -1,0 +1,55 @@
+{
+  "url": "https://knowledge.dea.ga.gov.au/data/product/dea-fractional-cover-landsat/",
+  "release": "DEA Fractional Cover Landsat Collection 3 2.5.0 and matching DEA Analysis Ready Data Fmask",
+  "license": "CC-BY-4.0",
+  "bounds": [
+    114.103,
+    -27.852,
+    114.145,
+    -27.8
+  ],
+  "crs": 32650,
+  "transform": [
+    30.0,
+    0.0,
+    214545.0,
+    0.0,
+    -30.0,
+    -3078315.0
+  ],
+  "observations": [
+    {
+      "utc": "2008-11-15T02:05:46.897614Z",
+      "fractional_cover_item": "a84ce082-edf8-59a0-bef6-26f4c40c4325",
+      "surface_reflectance_item": "839c6f85-f59f-4c83-9316-d9eb326dc347",
+      "window": [
+        2352,
+        4881,
+        144,
+        196
+      ],
+      "assets": {
+        "pv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/114/079/2008/11/15/ga_ls_fc_3_114079_2008-11-15_final_pv.tif",
+          "sha256": "f8265eaa2adcebd9b42df12a472098c4def1e470954302565d5ca21a12b4bcba"
+        },
+        "npv": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/114/079/2008/11/15/ga_ls_fc_3_114079_2008-11-15_final_npv.tif",
+          "sha256": "8d65d3bfd420eacd7a41867426c694dc2bb016eeea9b88162b01855524c773ae"
+        },
+        "bs": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/114/079/2008/11/15/ga_ls_fc_3_114079_2008-11-15_final_bs.tif",
+          "sha256": "5b617703d35550998fbe34a672c9c071e26d291fad42bc768e43cb24420ead24"
+        },
+        "ue": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/derivative/ga_ls_fc_3/2-5-0/114/079/2008/11/15/ga_ls_fc_3_114079_2008-11-15_final_ue.tif",
+          "sha256": "761903e67d34def604579438dfd77727f4e4d1cb06eb39c5f2c69fb1787a9a3d"
+        },
+        "oa_fmask": {
+          "url": "https://dea-public-data.s3.ap-southeast-2.amazonaws.com/baseline/ga_ls7e_ard_3/114/079/2008/11/15/ga_ls7e_oa_3-0-0_114079_2008-11-15_final_fmask.tif",
+          "sha256": "b297e0c78e8fd6d7de5b100fda17943a5ba839d9790de548cc91c4bc5097e429"
+        }
+      }
+    }
+  ]
+}

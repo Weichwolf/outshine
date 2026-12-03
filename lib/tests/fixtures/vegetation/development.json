@@ -7049,15 +7049,19 @@
       ],
       "habitat_references": [
         "https://exploreparks.dbca.wa.gov.au/park/kalbarri-national-park",
-        "https://exploreparks.dbca.wa.gov.au/site/natural-bridge-castle-cove"
+        "https://exploreparks.dbca.wa.gov.au/site/natural-bridge-castle-cove",
+        "https://avh.ala.org.au/occurrences/141fb8f9-e7c0-4def-aedd-7cded018bc9f",
+        "https://catalogue.data.wa.gov.au/en/dataset/pre-european-dpird-006"
       ],
       "checks": [
         "Compare the continuity of low clifftop vegetation and sparse bare sandstone near the rim.",
-        "Compare the cliff bedding and water contact independently from near-ground vegetation."
+        "Compare the cliff bedding and water contact independently from near-ground vegetation.",
+        "Check the low heath against the fitted shore and travel clearances, including its distant reflectance."
       ],
       "evidence_gaps": [
         "The 2008 geotag resolves below the clifftop on the coarse elevation. The Island Rock view uses a nearby path station and a nominal midday UTC. The offshore bedding view and the other headings and pitches are inferred.",
         "The coarse elevation underresolves the detached stack. The stack rise and crest setback use photographic estimates. Individual ledges, the far side and the limestone contact remain inferred.",
+        "The Natural Bridge voucher records Westringia dampieri. The two other shrub species use nearby regional records and their precise local abundance is inferred. Clear 30 m Landsat cover from 15 November 2008 constrains the mix of vegetation and exposed ground.",
         "All Kalbarri views use nominal mean sea level in the input elevation datum. The bed, historical tide and wave state at these camera positions remain inferred."
       ]
     },

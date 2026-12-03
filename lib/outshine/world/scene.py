@@ -268,6 +268,7 @@ from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
+from outshine.vegetation.cliff_heath import WA_CLIFF_HEATH, CliffHeath, mainland_heath
 from outshine.vegetation.coastal_floor import CoastalFloor
 from outshine.vegetation.coastal_scrub import (
     SCRUB_LANDSCAPE_REACH_M,
@@ -323,6 +324,7 @@ from outshine.vegetation.kinabalu import (
     summit_tufts,
 )
 from outshine.vegetation.landscape_cover import (
+    cliff_heath_landscape,
     coastal_scrub_landscape,
     landscape_cover,
     raster_window,
@@ -781,6 +783,9 @@ class SceneView:
         )
         rocky_granite = coast.get(VIC_GRANITE_SHORE)
         self.scrub_areas = {}
+        self.heath_footprint, self.heath_shore = mainland_heath(
+            coast.get(WA_CLIFF_HEATH, shapely.Polygon()), self.water_plan,
+        )
         self.coastal_woodland = {}
         self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
         self.wood_pasture_atlas = None
@@ -806,6 +811,7 @@ class SceneView:
                 protected=(observed_woodland, *inventoried),
             ))
             coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
+            self.heath_footprint = self.heath_footprint.difference(protected)
             if coast:
                 coast = {profile: area.difference(protected) for profile, area in coast.items()}
                 self.coastal_woodland = {
@@ -821,6 +827,8 @@ class SceneView:
                 ])
             if self.sand is not None and self.sand.sand in BEACH_SAND_SURFACES:
                 coastal_openings = shapely.union_all((coastal_openings, self.sand_footprint))
+            if not self.heath_footprint.is_empty:
+                coastal_openings = shapely.union_all((coastal_openings, self.heath_footprint))
             if coastal_openings is not None and not coastal_openings.is_empty:
                 openings = openings.union(coastal_openings.difference(protected))
             independent_cover = standalone_woodland(
@@ -865,7 +873,7 @@ class SceneView:
             shapely.prepare(self.woodland_openings)
         self.scrub_fractions = (
             CoverFractions.from_atlas(atlas, self.source, SCRUB_LANDSCAPE_REACH_M)
-            if self.scrub_areas else ()
+            if self.scrub_areas or not self.heath_footprint.is_empty else ()
         )
         volcanic_trails = atlas is not None and volcanic_near(atlas, self.source, 250)
         self.clay_badland = ClayBadland.from_scene(
@@ -1714,6 +1722,14 @@ class SceneView:
 
     def surfaces(self, *, crown_sites=None):
         scrub = self.coastal_scrub if crown_sites is not None else None
+        heath = self.heath_sites if crown_sites is not None else ()
+        if heath:
+            ground = [(name, *mesh) for name, mesh in self.local.items()]
+            bounds = (-LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M)
+            for species, sites in heath:
+                crown_sites.extend(sites.rooted(
+                    ground, bounds, self.eye[:2], batch=species, burial=0.016, max_grade=0.82,
+                ))
         if scrub is not None:
             ground = ((name, *mesh) for name, mesh in self.local.items())
             crown_sites.extend(scrub.rooted(
@@ -1812,6 +1828,11 @@ class SceneView:
         ):
             if scrub is not None and not tile.is_empty:
                 crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))
+            if heath and not tile.is_empty:
+                for species, sites in heath:
+                    crown_sites.extend(sites.rooted(
+                        products, tile.bounds, self.eye[:2], batch=species, burial=0.016, max_grade=0.82,
+                    ))
             if self.coastal_granite_sites is not None and not tile.is_empty:
                 granite = self.coastal_granite_sites.rooted(
                     products, tile.bounds, self.source, self.eye[:2], self.focal, self.canopy_seed,
@@ -2683,6 +2704,8 @@ class SceneView:
     def habitat_cover(self):
         if self.sedimentary_cover is not None:
             return self.sedimentary_cover
+        if (heath := self.cliff_heath) is not None:
+            return cliff_heath_landscape(heath)
         scrub = self.coastal_scrub
         if scrub is None:
             return None
@@ -2856,6 +2879,19 @@ class SceneView:
             receipts=self.stand_sources.receipts, features=self.stand_sources.features,
             exclusion=self.default_cover_exclusion, fractions=self.scrub_fractions,
         )
+
+    @cached_property
+    def cliff_heath(self):
+        return CliffHeath.from_scene(
+            self.source, self.heath_footprint, self.heath_shore, self.canopy_seed,
+            features=self.stand_sources.features, exclusion=self.default_cover_exclusion,
+            fractions=self.scrub_fractions, dem=self.transport.dem,
+        )
+
+    @cached_property
+    def heath_sites(self):
+        heath = self.cliff_heath
+        return heath.sites(self.eye[:2], self.stand_sources.receipts) if heath else ()
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)

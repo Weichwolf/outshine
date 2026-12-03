@@ -457,6 +457,38 @@ def coastal_scrub_raster(source, footprint, seed, reach, cells_per_degree, fract
     return pixels, transform
 
 
+def cliff_heath_landscape(heath):
+    from outshine.vegetation.cliff_heath import HEATH_FORMS
+
+    lower, upper = np.asarray(heath.footprint.bounds).reshape(2, 2)
+    source = heath.source
+    origin = np.array([source.lon, source.lat])
+    colours = np.array([plant.MATERIALS[plant.FOLIAGE].colour for plant, _ in HEATH_FORMS.values()])
+
+    def raster(cells_per_degree, lo, hi):
+        margin = 2 / cells_per_degree
+        points, _, transform = geographic_cover_grid(
+            source, origin + lo / source.metres - margin,
+            origin + hi / source.metres + margin, cells_per_degree,
+        )
+        xy = points.reshape(-1, 2)
+        active = shapely.intersects_xy(heath.footprint, *xy.T)
+        pixels = np.zeros((len(xy), 4), dtype=np.uint8)
+        if active.any():
+            cover, mix = heath.field(xy[active])
+            pixels[active] = np.rint(255 * np.column_stack(((mix @ colours) * cover[:, None], cover)))
+        return pixels.reshape(*points.shape[:2], 4), transform
+
+    regional = raster(16_000, lower, upper)
+    low, high = np.maximum(lower, -292), np.minimum(upper, 292)
+    fine = raster(42_000, low, high) if np.all(low < high) else (np.zeros((1, 1, 4), "u1"), regional[1])
+    return LandscapeCover(
+        *regional, frozenset(("ground", "regional soil", "grass", "meadow", "scrub",
+                              "forest floor", "regional wood", "distant terrain")),
+        CoverDetail(*fine, (150, 240)),
+    )
+
+
 def paramo_landscape(cover, eye, seed, tufts):
     reach = paramo.LANDSCAPE_REACH_M
     window = raster_window(cover, "worldcover", reach_m=reach, cells_per_degree=75_000)

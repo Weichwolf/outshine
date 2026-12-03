@@ -65,6 +65,7 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
+from outshine.vegetation.cliff_heath import WA_CLIFF_HEATH
 from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS, VIC_WOODLAND_STATURE
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
@@ -2274,11 +2275,45 @@ def victoria_coastal_habitats(cache, output, keys, fetch):
     return records
 
 
-def victoria_fractional_cover(cache, output, keys, fetch):
-    if not any(VIC_COASTAL_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+KALBARRI_HEATH_EXTENT = box(114.095, -27.855, 114.165, -27.785)
+KALBARRI_HEATH = {
+    "url": (
+        "https://public-services.slip.wa.gov.au/public/rest/services/"
+        "SLIP_Public_Services/Environment_WFS/MapServer/18/query"
+        "?f=geojson&where=system_ass%20IN%20%28%27ZUYTDORP_402%27%2C%27ZUYTDORP_440%27%29"
+        "&geometry=114.095%2C-27.855%2C114.165%2C-27.785"
+        "&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326"
+        "&outFields=objectid%2Csystem_ass%2Cstruct_des%2Cflor_desc&orderByFields=objectid"
+    ),
+    "metadata_url": "https://catalogue.data.wa.gov.au/en/dataset/pre-european-dpird-006",
+    "release": "DPIRD-006 Pre-European Vegetation, Beard 1:250,000",
+    "license": "CC-BY-4.0",
+    "attribution": "State of Western Australia, Department of Primary Industries and Regional Development",
+    "sha256": "51e449bb63a9a87ca2a49af11f387650264339e40266c235d917607cacf17720",
+    "habitat_observation": "https://avh.ala.org.au/occurrences/141fb8f9-e7c0-4def-aedd-7cded018bc9f",
+}
+
+
+def kalbarri_cliff_habitats(cache, output, keys, fetch):
+    if not any(KALBARRI_HEATH_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return []
+    path = pinned_source(cache, "wa-dpird-kalbarri-heath.geojson", KALBARRI_HEATH, fetch)
+    footprint = shapely.normalize(shapely.union_all([
+        area for area, _ in wetland_features(path, "DPIRD-006", KALBARRI_HEATH_EXTENT)
+    ]))
+    if footprint.is_empty:
+        raise ValueError("missing Zuytdorp heath")
+    payload = shapely.to_wkb(footprint, byte_order=1)
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"{WA_CLIFF_HEATH}-{digest}.wkb", payload)
+    return [{"profile": WA_CLIFF_HEATH, "bounds": footprint.bounds, "sha256": digest}]
+
+
+def coastal_fractional_cover(cache, output, keys, fetch, extent, region):
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
         return None
     source = json.loads(
-        (Path(__file__).parent / "development/squeaky-fractional-cover.json").read_text()
+        (Path(__file__).parent / f"development/{region}-fractional-cover.json").read_text()
     )
     geo = {key: source[key] for key in ("crs", "transform")}
 
@@ -2935,10 +2970,17 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     if coast := victoria_coastal_habitats(cache, output, keys, fetch):
         manifest["coastal_habitats"] = coast
         manifest["sources"]["vic_coastal_evc"] = VIC_COASTAL_EVC
-    if fractions := victoria_fractional_cover(cache, output, keys, fetch):
-        window, source = fractions
-        manifest["fractional_cover"] = [window]
-        manifest["sources"]["dea_fractional_cover"] = source
+    if coast := kalbarri_cliff_habitats(cache, output, keys, fetch):
+        manifest.setdefault("coastal_habitats", []).extend(coast)
+        manifest["sources"]["wa_dpird_kalbarri_heath"] = KALBARRI_HEATH
+    for name, region, extent in (
+        ("dea_fractional_cover", "squeaky", VIC_COASTAL_EXTENT),
+        ("dea_kalbarri_fractional_cover", "kalbarri", KALBARRI_HEATH_EXTENT),
+    ):
+        if fractions := coastal_fractional_cover(cache, output, keys, fetch, extent, region):
+            window, source = fractions
+            manifest.setdefault("fractional_cover", []).append(window)
+            manifest["sources"][name] = source
     if sand_vegetation:
         manifest["sand_vegetation"] = sand_vegetation
     if observed_sand:

@@ -33,6 +33,17 @@ def plant(seed=17):
 
 
 class PlantTests(unittest.TestCase):
+    def test_four_leaf_whorls_survive_the_plant_recipe_round_trip(self):
+        baseline = plant()
+        root, tips = baseline.levels
+        clustered = replace(tips, arrangement="whorled", leaf_whorl=4)
+        prepared = PlantPlan(baseline.seed, (root, clustered), baseline.blades)
+        replay = PlantPlan.from_recipe(json.loads(json.dumps(prepared.recipe())))
+        self.assertEqual(prepared.identity, replay.identity)
+        self.assertNotIn("leaf_whorl", baseline.recipe()["levels"][-1])
+        nodes = replay.leaves((0,), 100)["nodes"]
+        np.testing.assert_array_equal(np.repeat(nodes[::4], 4, axis=0), nodes)
+
     def test_complete_tables_have_parent_links_owners_and_cached_immutable_rows(self):
         plan = plant()
         summary = plan.summary()

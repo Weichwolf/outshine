@@ -1168,6 +1168,13 @@ surface in geodetic coordinates. Clip the same surface into local and
 regional terrain. At the mainland cliff, resample the fitted bank profile
 between DEM vertices before applying the small bedding and joint offsets.
 
+For documented low coastal heath, constrain the habitat with the mapped
+community, mainland shoreline, exposure and substrate. Root the shrubs
+on the finished terrain and leave steep faces, the wash zone, sea stacks
+and route clearances open. Use the same species mixture and patch coverage
+for resolved crowns and distant terrain reflectance. Use satellite cover
+fractions to estimate openings at their observation scale.
+
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
 in the fitted ground and keep the ridge at a bounded height over the tread.
