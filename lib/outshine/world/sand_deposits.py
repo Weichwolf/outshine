@@ -23,21 +23,36 @@ from .sources import LocalScene
 SAND_COAST_JOIN_M = 0.0001
 
 
-def sand_deposit(atlas, source, receipts, visible):
+def sand_deposit(atlas, source, receipts, visible, *, local):
     geographic = np.asarray(visible.bounds).reshape(2, 2) / source.metres
     geographic += (source.lon, source.lat)
     extent = shapely.box(*geographic.ravel())
-    for profile, area in atlas.sand_deposits(extent):
-        footprint = shapely.transform(area, lambda xy: source.metric(*xy.T))
-        if footprint.intersects(visible):
-            vegetation = dict(atlas.sand_vegetation(extent)).get(profile)
-            if vegetation is not None:
-                vegetation = shapely.transform(vegetation, lambda xy: source.metric(*xy.T))
-            return SAND_PROFILES[profile], footprint, vegetation
+    origin = shapely.Point(0, 0)
 
-    for profile, footprint in mapped_deposits(source, receipts, atlas.sand_tiles):
-        if footprint.intersects(visible):
+    def project(xy):
+        return source.metric(*xy.T)
+
+    def nearest(rows):
+        return min(
+            (row for row in rows if row[1].intersects(visible)),
+            key=lambda row: (not row[1].intersects(local), row[1].distance(origin)),
+            default=None,
+        )
+
+    observed = nearest(
+        (profile, shapely.transform(area, project)) for profile, area in atlas.sand_deposits(extent)
+    )
+    if observed is None or not observed[1].intersects(local):
+        mapped = nearest(mapped_deposits(source, receipts, atlas.sand_tiles))
+        if mapped is not None and (observed is None or mapped[1].intersects(local)):
+            profile, footprint = mapped
             return SAND_PROFILES[profile], footprint, None
+    if observed is not None:
+        profile, footprint = observed
+        vegetation = dict(atlas.sand_vegetation(extent)).get(profile)
+        if vegetation is not None:
+            vegetation = shapely.transform(vegetation, project)
+        return SAND_PROFILES[profile], footprint, vegetation
     return None, None, None
 
 

@@ -70,7 +70,7 @@ texture. Soundings take precedence within their supported area. Optical
 priors attach to the mapped water-body key and can carry separate beam
 extinction, diffuse attenuation and scattering. [Lagoa das Garças depth, chapter 6](https://www.gov.br/cnpq/pt-br/centrais-de-conteudo/publicacoes/Dimensoes_ecologicas_ebook_lowres.pdf#page=148) · [Caliman et al., table 1](2010-caliman-coastal-lagoons.pdf#page=3)
 
-## Thin film on sandy coasts
+## Thin film on sandy shores
 
 An intertidal survey can leave a gap between the fitted waterline and the
 first submerged soundings. Interpolate soundings on triangles whose edges
@@ -85,15 +85,20 @@ samples and a nominal datum alignment limit centimetre-scale accuracy.
 [Wilsons Prom Bathymetry 5 m](https://biod-gis.mapshare.vic.gov.au/arcgis/rest/services/CoastKit/Bathymetry/MapServer/15) ·
 [Australian Height Datum](https://www.ga.gov.au/scientific-topics/positioning-navigation/positioning-australia/geodesy/ahdgm/ahd)
 
-The reference accepts an optional swash profile along a fitted ocean
-contact. It samples the solved sand elevation above still water level.
+The reference accepts an optional swash profile keyed to a fitted ocean
+or still-water body. It samples the solved sand elevation above still water
+level. Prefer sand observations on the local solved domain over distant
+deposits in the view sector.
 Let (H) be the runup amplitude, (R) the reach limit, (P(s,t)) the
 varying pulse at the shoreline, (d) the distance from that shoreline,
 and (z) the sand elevation relative to still water. The coverage rises
 smoothly as (H(P-d/R)-max(z,0)) increases through the film transition.
 Retain only the sand connected to the shore through the resulting wet
 cells. Exclude protected surfaces before testing connectivity. The damp
-sand transition extends beyond the reflective edge.
+sand transition extends beyond the reflective edge. Phases vary with
+world-space samples of the bank at scales tied to the runup reach. This
+keeps the profile stable during camera movement and allows adjacent portions
+of the bank to advance at different times.
 
 Use a level water normal to blend sand and reflected radiance by the film
 coverage times the Fresnel reflectance of water. Both reference backends
@@ -105,7 +110,17 @@ front followed by recession and the dependence of reach on the slope.
 [Deng et al. (2022), CC BY excerpt](2022-deng-bore-driven-swash-excerpt.pdf) ·
 [Publication](https://doi.org/10.3389/fmars.2022.956379)
 
-On the wet side of a surveyed sandy contact with an authored swash profile,
+Optional foam uses thin connected film near the moving front, with patch
+coverage from nonperiodic world-space noise and stronger weighting during
+advance. GLSL and Blender use the same coverage texture. The foam increases
+diffuse reflectance and reduces the reflected sheet contribution. Optical
+field observations support foam as a tracer of the advancing water. The
+Lagoa das Garças photograph supports some pale foam along the bank. Wave
+height, period, phase and foam amount are inferred for that capture.
+[Muscalus et al. 2025](https://doi.org/10.1175/JTECH-D-24-0156.1) ·
+[Bank photograph](https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg)
+
+On the wet side of a sandy contact with an authored swash profile,
 use the fitted bed depth to taper the short-wave slope toward sheet flow.
 The rendering envelope retains full slope by 0.342 m and flattens below
 0.022 m. Fade the effect to zero between 1.4 and 2 times the runup reach

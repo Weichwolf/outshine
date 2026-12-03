@@ -163,7 +163,7 @@ from outshine.water.shore_substrate import (
     MINERAL_WET,
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
-from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M
+from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M, FOAM_SURFACE
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
@@ -1587,6 +1587,7 @@ def render(
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
     prog["hasSwashFilm"].value = shore is not None and shore.has_film
+    prog["hasSwashFoam"].value = shore is not None and shore.has_foam
     prog["swashReflectionTolerance"].value = FILM_REFLECTION_TOLERANCE_M
     terrain_maps[HORIZON_COVER][0].use(TERRAIN_TEXTURE_UNIT)
     prog["terrainCover"].value = TERRAIN_TEXTURE_UNIT
@@ -1594,6 +1595,7 @@ def render(
         ("wetMineral", shore.wet if shore is not None else MINERAL_WET),
         ("crustMineral", MINERAL_CRUST),
         ("gravelMineral", MINERAL_GRAVEL),
+        ("swashFoam", FOAM_SURFACE),
     ):
         prog[name].value = (*colour, roughness)
     prog["crustGrain"].value = CRUST_GRAIN

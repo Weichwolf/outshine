@@ -7052,6 +7052,7 @@
       "capture": "development/jurubatiba.json",
       "views": [
         "Jurubatiba-LagoonMargin",
+        "Jurubatiba-LagoonSwash",
         "Jurubatiba-ShallowsAbove",
         "Jurubatiba-ShallowsBelow",
         "Jurubatiba-BromeliadSand"
@@ -7092,6 +7093,7 @@
       ],
       "checks": [
         "Compare the width and continuity of exposed, damp and vegetated bands beside the lagoon.",
+        "Inspect intermittent foam, the moving wet edge and the sand below the water at the grazing-angle station.",
         "Compare rosettes, low companion plants, litter pockets and bare sand at the separate restinga ground control."
       ],
       "evidence_gaps": [
