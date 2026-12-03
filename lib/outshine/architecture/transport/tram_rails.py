@@ -3,13 +3,16 @@
 import numpy as np
 import shapely
 
-from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_hardware import RailRecipe
-from outshine.architecture.transport.rail_turnouts import TURN_CHORD_ERROR_M, TrackLayout
+from outshine.architecture.transport.rail_turnouts import (
+    TURN_CHORD_ERROR_M,
+    TrackLayout,
+)
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
 RAIL_HEAD_WIDTH_M = 0.072
 RAIL_HEAD_SPACING_M = RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M
@@ -100,7 +103,9 @@ def _clip_axes(lines, usable):
     ]
 
 
-def street_tram_surfaces(tram, extent, pavement, blocked, decks, vertices, faces):
+def street_tram_surfaces(
+    tram, extent, pavement, blocked, decks, vertices, faces, *, centre_space=None
+):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
     has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
     if not lines:
@@ -110,6 +115,8 @@ def street_tram_surfaces(tram, extent, pavement, blocked, decks, vertices, faces
     underdecks = tram_underdeck_reservations(decks, vertices, faces, interest)
     domain = extent.difference(shapely.union_all([*blocked, *underdecks]))
     usable = domain.buffer(-half, quad_segs=2)
+    if centre_space is not None:
+        usable = usable.intersection(centre_space)
     routes = _clip_axes(lines, usable)
     if not routes:
         return {}

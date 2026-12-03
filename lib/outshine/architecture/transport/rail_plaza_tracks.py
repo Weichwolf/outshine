@@ -8,6 +8,7 @@ from .rail_approaches import _light_rail_curve
 from .rail_parameters import BALLAST_WIDTH
 from .rail_routes import surface_rail_courses
 from .rail_turnouts import TrackLayout, track_layout
+from .tram_routes import TRAM_BED_WIDTH_M
 
 
 def pedestrian_plazas(paved):
@@ -21,6 +22,26 @@ def pedestrian_plazas(paved):
             and shape.geom_type.endswith("Polygon")
         ]
     )
+
+
+def unclaimed_plaza_tracks(layout, claimed):
+    if claimed.is_empty:
+        return layout
+    reserved = claimed.buffer(TRAM_BED_WIDTH_M / 2)
+    shapely.prepare(reserved)
+    ordinary = list(layout.ordinary)
+    turnouts, diamonds = [], []
+    for items, retained, axes in (
+        (layout.turnouts, turnouts, lambda switch: (switch.main, switch.branch)),
+        (layout.diamonds, diamonds, lambda diamond: diamond.axes),
+    ):
+        for item in items:
+            free = [axis for axis in axes(item) if not reserved.intersects(axis)]
+            if len(free) == 2:
+                retained.append(item)
+            else:
+                ordinary.extend(free)
+    return TrackLayout(tuple(ordinary), tuple(turnouts), tuple(diamonds))
 
 
 def plaza_track_layout(graph, project, plazas):

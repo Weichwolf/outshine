@@ -94,6 +94,7 @@ from outshine.architecture.transport.rail_linked_diamonds import join_linked_dia
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_track_layout,
+    unclaimed_plaza_tracks,
 )
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_tunnels import (
@@ -1753,12 +1754,8 @@ def fit_ground_contacts(
     )
     if graph is not None:
         plazas = pedestrian_plazas(paved)
-        plaza_rails = street_tram_surfaces(
-            plaza_track_layout(graph, source.metric, plazas),
-            extent.intersection(plazas),
-            plazas,
-            (
-                *embedded_rail_blockers,
+        claimed_tracks = shapely.union_all(
+            [
                 *(
                     entry.formation.footprint
                     for entry in paved_rail_approaches.values()
@@ -1767,10 +1764,19 @@ def fit_ground_contacts(
                     span.formation.footprint
                     for span in architecture.viaduct_rail_approaches
                 ),
+            ]
+        )
+        plaza_rails = street_tram_surfaces(
+            unclaimed_plaza_tracks(
+                plaza_track_layout(graph, source.metric, plazas), claimed_tracks
             ),
+            extent,
+            plazas,
+            (*embedded_rail_blockers, claimed_tracks),
             viaducts,
             surface,
             indices,
+            centre_space=plazas,
         )
         for name, area in plaza_rails.items():
             tram[name] = tram.get(name, shapely.Polygon()).union(area, grid_size=1e-6)

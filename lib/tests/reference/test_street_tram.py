@@ -33,6 +33,30 @@ class StreetTramTests(unittest.TestCase):
             (self.line,), self.extent, self.road, (), decks, self.vertices, self.faces
         )
 
+    def test_a_mapped_plaza_edge_can_support_the_full_rail_bed(self):
+        plaza = shapely.box(-7, -0.3, 7, 3)
+        surface = street_tram_surfaces(
+            (self.line,),
+            self.extent,
+            plaza,
+            (),
+            (),
+            self.vertices,
+            self.faces,
+            centre_space=plaza,
+        )
+        for side in (-1, 1):
+            self.assertTrue(
+                surface["tram rail"].covers(
+                    shapely.LineString([(-6, side * 0.7535), (6, side * 0.7535)])
+                )
+            )
+            self.assertFalse(
+                surface["tram rail"].covers(shapely.Point(8, side * 0.7535))
+            )
+        self.assertTrue(surface["tram slab"].covers(shapely.Point(0, -0.9)))
+        self.assertTrue(surface["tram slab"].disjoint(shapely.Point(0, 0.4)))
+
     def test_tracks_cross_asphalt_and_leave_clear_flange_spaces(self):
         surfaces = self.surfaces()
         rails = surfaces["tram rail"]

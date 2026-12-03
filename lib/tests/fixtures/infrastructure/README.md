@@ -606,6 +606,9 @@ The fit ends at source station 909.83 m. The next independent cycleway
 contact at 919.83 m is beyond it. The ground-only crop at
 `-33.87984, 151.20335` now builds embedded rails from the mapped light-rail
 paths and pedestrian outlines. It uses the shared tile pavement solver.
+At a narrow plaza edge, a paved shoulder carries the full rail bed for
+the mapped centreline. Both heads are present at all 585 probes per
+head across a 58 m run that formerly had a 31 m gap.
 Across the 122 m overlap with the deck-connected crop, its meshes hit both
 rail heads at all 2,441 matching horizontal probes. The two fits still
 differ in absolute height by up to 0.17 m. They need a common vertical
