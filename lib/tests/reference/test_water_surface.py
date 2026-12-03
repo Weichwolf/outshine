@@ -38,7 +38,7 @@ from outshine.water.water_bed import (
     natural_depth,
     nearshore_bed,
 )
-from outshine.water.water_surface import WaterBody, clipped_water, water_bodies
+from outshine.water.water_surface import WaterBody, clipped_water, water_bodies, with_still_water_beds
 from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
 from outshine.world.sources import LocalScene
@@ -55,6 +55,23 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_shallow_lake_profile_keeps_water_contact_and_other_basins(self):
+        main = WaterBody(box(0, 0, 80, 80), 1.5, water_class="lake", source_id="1")
+        other = replace(main, source_id="2")
+        profiled, unchanged = with_still_water_beds((main, other), ({
+            "water_class": "lake", "source_id": "1", "shore_grade": 0.10,
+            "max_depth_m": 1.7,
+        },))
+        self.assertIs(unchanged, other)
+        self.assertEqual(profiled.level, main.level)
+        self.assertEqual(profiled.footprint, main.footprint)
+        depth = inferred_depth(profiled, np.array([0, 1, 6, 40]))
+        self.assertEqual(depth[0], 0)
+        self.assertAlmostEqual(depth[1], 0.10, delta=0.001)
+        self.assertTrue((np.diff(depth) > 0).all())
+        self.assertLessEqual(depth[-1], 1.7)
+        self.assertEqual(inferred_depth(unchanged, np.array([40]))[0], 7.0)
+
     def test_sounding_bed_contacts_and_meshes_share_the_chart_datum(self):
         source = SimpleNamespace(lon=0, lat=0, datum=4, metres=np.array([1e5, 1e5]))
         water = WaterBody(box(0, 0, 80, 80), -3.65, water_class="ocean", source_id="1")

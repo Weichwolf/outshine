@@ -50,6 +50,32 @@
           [-41.685720, -22.297015]
         ]]
       }
+    },
+    {
+      "profile": "restinga-lagoon",
+      "source": "jurubatiba-garcas-bank-2017",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [[
+          [-41.49332436, -22.209029],
+          [-41.49313039, -22.20898385],
+          [-41.49284914, -22.20892064],
+          [-41.49265517, -22.20892064],
+          [-41.49234483, -22.20892064],
+          [-41.49207327, -22.20896579],
+          [-41.49174353, -22.209029],
+          [-41.49149137, -22.20907416],
+          [-41.49150107, -22.20896579],
+          [-41.49172413, -22.20891161],
+          [-41.49206357, -22.20887548],
+          [-41.49233513, -22.2088213],
+          [-41.49261638, -22.20881227],
+          [-41.49283944, -22.20884839],
+          [-41.4931013, -22.20890257],
+          [-41.49331466, -22.20895676],
+          [-41.49332436, -22.209029]
+        ]]
+      }
     }
   ],
   "sources": {
@@ -71,6 +97,17 @@
       "url": "https://nz-imagery.s3-ap-southeast-2.amazonaws.com/canterbury/waitaki_2021_0.3m/rgb/2193/CC18_5000_1005.json",
       "sha256": "e21d1d54fe1e878a6ede9197bc30b5f361319cbc29d739a6ff5bd05415be9c8f",
       "interpretation": "Landward beach-sand limit traced at the toe of the mudstone cliff. The offshore edge bounds the material and does not define the water level."
+    },
+    "jurubatiba-garcas-bank-2017": {
+      "author": "Danielsouza.1988",
+      "license": "CC BY-SA 4.0",
+      "capture_interval_utc": [
+        "2017-01-18T17:08:13Z",
+        "2017-01-18T17:08:13Z"
+      ],
+      "url": "https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg",
+      "sha256": "d6d64763af1fdc7d0c7e1153cbdb2a2b2c2be922757df9ce019e4d7892f8ed7",
+      "interpretation": "Sandy apron around the inferred north-bank diagnostic station. The photograph constrains material and habitat. The mapped water polygon supplies the shoreline; the beach width and ends are inferred."
     }
   }
 }

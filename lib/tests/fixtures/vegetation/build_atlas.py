@@ -2832,6 +2832,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         "shore_substrates": json.loads(
             Path(__file__).with_name("shore-substrates.json").read_text()
         ),
+        "water_optics": json.loads(
+            Path(__file__).with_name("water-optics.json").read_text()
+        ),
         "dry_pans": json.loads(Path(__file__).with_name("dry-pans.json").read_text()),
         "mineral_road_tiles": json.loads(
             Path(__file__).with_name("mineral-road-tiles.json").read_text()

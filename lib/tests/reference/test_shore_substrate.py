@@ -105,7 +105,7 @@ class ShoreSubstrateTest(unittest.TestCase):
         )
         product = shore.appearance(source, np.array([0, 3, 1.7]), 2083)
         self.assertEqual(product.materials, {profile.sand})
-        self.assertTrue(product.materials.isdisjoint(GROUND_BLENDS))
+        self.assertNotIn(GROUND_BLENDS[profile.sand], product.materials)
         self.assertEqual(product.wet[0], profile.wet)
         self.assertTrue(shore.bare.is_empty)
         self.assertGreater(weights_at(product, (-15, 0.1))[0], 220)

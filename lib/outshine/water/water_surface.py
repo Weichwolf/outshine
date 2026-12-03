@@ -1,7 +1,7 @@
 """Water levels and surfaces shared by local and regional meshes."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import isfinite
 from typing import TYPE_CHECKING
 
@@ -24,6 +24,22 @@ if TYPE_CHECKING:
     from outshine.water.bed_soundings import BedSoundings
 
 
+@dataclass(frozen=True, slots=True)
+class StillWaterBed:
+    shore_grade: float
+    max_depth_m: float
+
+    def __post_init__(self):
+        if not (
+            0 < self.shore_grade <= 1
+            and 0 < self.max_depth_m < np.inf
+        ):
+            raise ValueError("still-water beds require a positive shore grade and finite depth")
+
+    def depth(self, distance):
+        return self.max_depth_m * np.tanh(self.shore_grade * distance / self.max_depth_m)
+
+
 @dataclass(frozen=True)
 class WaterBody:
     footprint: shapely.Geometry
@@ -33,6 +49,7 @@ class WaterBody:
     water_class: str = ""
     source_id: str = ""
     bed_soundings: "BedSoundings | None" = None
+    bed_profile: StillWaterBed | None = None
 
     def level_at(self, lonlat):
         if self.profile is None:
@@ -50,6 +67,23 @@ class WaterBody:
         return cap_mesh(
             shapely.segmentize(footprint, 24.0), lambda xy: self.heights(source, xy)
         )
+
+
+def with_still_water_beds(bodies, records):
+    if not records:
+        return bodies
+    profiles = {}
+    for row in records:
+        key = row["water_class"], str(row["source_id"])
+        if key in profiles or key[0] not in STILL_WATER or not key[1]:
+            raise ValueError("one still-water bed profile per mapped basin required")
+        profiles[key] = StillWaterBed(float(row["shore_grade"]), float(row["max_depth_m"]))
+    return tuple(
+        replace(body, bed_profile=profile)
+        if body.control is None and (profile := profiles.get((body.water_class, body.source_id)))
+        else body
+        for body in bodies
+    )
 
 
 def water_footprints(features):

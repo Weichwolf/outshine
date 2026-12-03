@@ -1001,8 +1001,9 @@ class SceneView:
             "secchi_depth_m", "beam_extinction_rgb_m_inv", "downwelling_rgb_m_inv",
         }
         survey_optics = tuple(row for row in survey if optics_fields.intersection(row))
+        atlas_optics = () if atlas is None else atlas.water_optics
         self.water_optics = optics_profiles(
-            (*config.get("water_optics", ()), *survey_optics)
+            (*atlas_optics, *config.get("water_optics", ()), *survey_optics)
         )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.sandy_beds = sandy_beds(config.get("sandy_beds", ()))
