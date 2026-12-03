@@ -248,8 +248,6 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
         if start.cut is not None or end.cut is not None:
             continue
         neighbours = tuple(incidence[n] - {i} for n in (start, end))
-        if neighbours[0] and neighbours[1]:
-            continue
         domain = path.attributes.domain
         if domain not in indices or (axis := route_axis(path)) is None:
             continue
@@ -273,6 +271,18 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
         if result is None:
             continue
         line, first, last, crossings = result
+        connected = bool(neighbours[0] and neighbours[1])
+        if connected:
+            crossings = [
+                hit
+                for hit in crossings
+                if not (
+                    (node := _derived_node(start, hit.point.coords[0])) in path.nodes
+                    and node in paths[hosts[next(iter(hit.hosts))]].nodes
+                )
+            ]
+            if not crossings:
+                continue
 
         contacts = (first, *crossings, last)
         nodes = [_derived_node(start, contact.point.coords[0]) for contact in contacts]
@@ -286,8 +296,12 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
             )
         if any(incidence.get(n, set()) - {i, owner} for owner, _, n in staged):
             continue
-        revised = replace(
-            path, nodes=tuple(_derived_node(start, p) for p in line.coords)
+        revised = (
+            path
+            if connected
+            else replace(
+                path, nodes=tuple(_derived_node(start, p) for p in line.coords)
+            )
         )
         revised = insert_route_nodes(
             revised,

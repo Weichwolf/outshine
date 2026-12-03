@@ -20,6 +20,7 @@ from outshine.architecture.transport.rail_design import (
     DEFAULT_RAIL_DESIGN,
     default_rail_design,
 )
+from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
@@ -30,6 +31,7 @@ from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     TrackLayout,
+    track_layout,
 )
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
@@ -411,6 +413,7 @@ def plan_surface_rail(
         )
     candidates = _parts_in_clearance(lines, centre_space)
     found = []
+    network = None
     occupied = beds
     if len(candidates) > 1 and tunnels and courses and not decks:
         shared_blocked = blocked.union(shapely.union_all((beds, platforms)))
@@ -460,6 +463,7 @@ def plan_surface_rail(
                 )
             )
             occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
+        network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
         found.extend(
             ground_junction_rails(
                 courses,
@@ -473,6 +477,7 @@ def plan_surface_rail(
                 decks=decks,
                 deck_contact_required=len(candidates) <= 1,
                 extent=extent,
+                network=network,
             )
         )
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
@@ -535,4 +540,15 @@ def plan_surface_rail(
             design_for=design_for,
         )
         found.extend(recovered.values())
+    if found and network is not None and network.diamonds:
+        seat_ground_diamonds(
+            found,
+            network.diamonds,
+            extent,
+            height,
+            shapely.union_all([blocked, beds, platforms]),
+            tunnels,
+            overpasses,
+            design_for,
+        )
     return found
