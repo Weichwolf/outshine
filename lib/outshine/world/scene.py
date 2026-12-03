@@ -1027,6 +1027,14 @@ class SceneView:
                         projection_origin=relief_centre, focal=self.focal, altitude_m=altitude_m,
                     ),
                 )
+        self.coastal_schist = coastal_schist(
+            atlas, self.source, domain, self.water_plan, self.local.support.shore.protection.footprint,
+            self.canopy_seed,
+        )
+        schist_support = None
+        if self.coastal_schist is not None and self.natural_terrain_relief:
+            self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
+            schist_support = self.coastal_schist.exposure.footprint
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -1036,21 +1044,18 @@ class SceneView:
             else None
         )
         if not has_verge_rock:
+            bedrock = slab_support
+            if schist_support is not None:
+                bedrock = shapely.union_all((bedrock, schist_support))
             self.refine_woodland_floor(
-                atlas, relief_centre, altitude_m=altitude_m, exclusion=slab_support,
+                atlas, relief_centre, altitude_m=altitude_m, exclusion=bedrock,
             )
             if altitude_m is not None:
                 self.refine_conifer_terrain(
-                    atlas, relief_centre, altitude_m, exclusion=slab_support,
+                    atlas, relief_centre, altitude_m, exclusion=bedrock,
                 )
         if slab_support is not None:
             self.refine_slab_lava(relief_centre, altitude_m)
-        self.coastal_schist = coastal_schist(
-            atlas, self.source, domain, self.water_plan, self.local.support.shore.protection.footprint,
-            self.canopy_seed,
-        )
-        if self.coastal_schist is not None and self.natural_terrain_relief:
-            self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1288,7 +1293,10 @@ class SceneView:
                 else occupied.union(self.verge_stones.footprints)
             )
         if has_verge_rock:
-            self.refine_woodland_floor(atlas, relief_centre, exclusion=occupied)
+            floor_exclusion = occupied
+            if schist_support is not None:
+                floor_exclusion = shapely.union_all((floor_exclusion, schist_support))
+            self.refine_woodland_floor(atlas, relief_centre, exclusion=floor_exclusion)
         self.plant_exclusion = occupied
         self.open_cover = (
             RegionalOpenCover(

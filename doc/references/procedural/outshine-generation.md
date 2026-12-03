@@ -853,12 +853,14 @@ projected area by depth band on the visible clipped mesh. Oblique views
 compress projected areas. Record where source resolution, protected
 contacts or the mesh budget limit refinement.
 
-Fit woodland and coastal schist heights in world coordinates before
-material partition and plant attachment. In the render draws, clip shared
-interior edges to the sampling frustum and subdivide spans above the edge
-target. Interpolate the fitted heights, material weights and shading normals
-on the parent triangle. Keep draw boundaries fixed. The PNG records the local
-sampling view. `regional_terrain_camera` pins the projected subdivision for replay.
+Fit the mapped coastal schist to the solved ground before woodland relief.
+Fade organic ground relief at the exposed bedrock boundary. Build both in
+world coordinates before material partition and plant attachment. In the
+render draws, clip shared interior edges to the sampling frustum and subdivide
+spans above the edge target. Interpolate the fitted heights, material weights
+and shading normals on the parent triangle. Keep draw boundaries fixed. The PNG
+records the local sampling view. `regional_terrain_camera` pins the projected
+subdivision for replay.
 
 Prefer compact triangles, using 45°–45°–90° in the horizontal metric for
 regular square cells. Check the minimum angle after displacement in metric 3D.
