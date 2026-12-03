@@ -558,8 +558,15 @@ The shell meets the fitted decks and clears their guard openings. Both
 heads are present at 948 and 937 interior samples and at all 24 portal
 probes, including 5 mm before and after each seat. The peak sampled grade
 is 2.44%. The floor-to-soffit distance is 4.70 m within 3 mm at 470
-centerline stations. Both approaches from the viaducts to the ground
-network still need fitted profiles. [#2219](https://github.com/Weichwolf/outshine/issues/2219)
+centerline stations.
+
+The east approach now reaches terrain after 184.98 m in both 250 m
+crops. The crop origins differ by about 40 m. Both heads are present at
+all 3,699 samples in the crop containing the entire ramp. The peak
+sampled grade across both crops is 5.71%. The 3.95 m body sweep above
+the running rails stays clear. The mapped continuation after the east
+terrain tie and the western approach remain open.
+[#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
 the original 250 m bank fit seated surface rails at the solved elevation. Existing
