@@ -2151,8 +2151,13 @@ class SceneView:
                 rock = triangles[exposed]
                 used, indices = np.unique(rock, return_inverse=True)
                 visible = points[used]
-                self.substrate_blends[id(visible)] = weight[used]
-                yield mixed, visible, indices.reshape(rock.shape)
+                drawn = indices.reshape(rock.shape)
+                blend = weight[used]
+                if mixed in SCHIST_BLENDS:
+                    moss = self.stone_moss_on("bare rock", visible, drawn, detached=False)
+                    blend = np.column_stack((blend, moss))
+                self.substrate_blends[id(visible)] = blend
+                yield mixed, visible, drawn
             if occupied.all():
                 return
             faces = triangles[~occupied]
