@@ -145,6 +145,15 @@ gravel recipe continues across the solved waterline and fades with distance
 and depth. Surveyed bed materials take precedence. Both sides of the water
 surface sample the same fitted bed and material field.
 
+Sparse `bed_soundings` can constrain the bed locally with `point_support_m`
+and a fixed `reference_water_level_m` in geodetic model coordinates. Convert
+each depth to a bed elevation using that stage. Document an assumed stage
+and support radius when a survey provides only relative depths. Apply the
+correction inside the fitted water, taper it near banks and keep it on the
+same side of intervening land. Meshes and support queries share this field.
+For a view close to a shallow bed, a Place can set `clip_near_m` so both
+renderers retain nearby geometry. The PNG metadata records the resolved clip.
+
 The stage sequence is explicit. These names describe the target boundaries.
 
 ```text

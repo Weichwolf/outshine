@@ -177,6 +177,7 @@ from outshine.water.waves import (
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM, SUN_MAP_SIZE, cloud_noise
 from outshine.weather.solar import solar_disk_transport
+from outshine.world.view import CAMERA_CLIP_FAR_M, DEFAULT_CLIP_NEAR_M
 
 HERE = Path(__file__).with_name("shaders")
 ROOT = Path(__file__).resolve().parents[3]
@@ -575,8 +576,8 @@ def projection(world):
     view[:3, :3] = np.array([right, up, -forward])
     view[:3, 3] = -view[:3, :3] @ world.eye
     t = 360 / world.focal
-    near = 0.05
-    far = 240000.0
+    near = getattr(world, "clip_near_m", DEFAULT_CLIP_NEAR_M)
+    far = CAMERA_CLIP_FAR_M
     clip = np.array(
         [
             [720 / (1280 * t), 0, 0, 0],

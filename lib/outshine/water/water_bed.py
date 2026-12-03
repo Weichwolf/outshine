@@ -11,6 +11,7 @@ from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import cut_terrain, route_area
 from outshine.water.bed_outcrops import outcrop_depths
+from outshine.water.bed_soundings import PointBedSoundings
 from outshine.water.navigation import navigation_axes
 from outshine.water.optics import BED_MATERIAL, body_optics
 from outshine.water.sediment_relief import geographic_bed_grid
@@ -236,9 +237,10 @@ def inferred_beds(
             and not channels
             and sediment.applies(body, lagoon)
         ) else None
+        sampled_points = isinstance(body.bed_soundings, PointBedSoundings)
         shared_grid = (
             regions is None and lagoon is None and relief is None
-            and not channels and body.bed_soundings is None
+            and not channels and (body.bed_soundings is None or sampled_points)
         )
         step, phase = (
             geographic_bed_grid(source, grid)

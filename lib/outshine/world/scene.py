@@ -500,6 +500,8 @@ from outshine.world.sand_deposits import (
     sand_margin,
 )
 from outshine.world.view import (
+    CAMERA_CLIP_FAR_M,
+    DEFAULT_CLIP_NEAR_M,
     Projection,
     camera_support,
     locate_camera,
@@ -600,6 +602,9 @@ class SceneView:
         self.exposure_ev = float(place.get("exposure_ev", 0.0))
         if not math.isfinite(self.exposure_ev):
             raise ValueError("camera exposure requires finite compensation in stops")
+        self.clip_near_m = float(place.get("clip_near_m", DEFAULT_CLIP_NEAR_M))
+        if not 0 < self.clip_near_m < CAMERA_CLIP_FAR_M:
+            raise ValueError("camera near clip must lie between zero and the far clip")
         lights = (Spotlight(**values) for values in config.get("spotlights", ()))
         self.spotlights = tuple(light for light in lights if light.intensity_cd > 0)
         self.fov, self.focal = projection.fov_deg, projection.focal_pixels

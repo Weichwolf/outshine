@@ -51,6 +51,7 @@ def render_parameters(world, place, config, *, renderer, sky_path):
                 "heading_deg": place["heading_deg"],
                 "pitch_deg": place["pitch_deg"],
                 "vertical_fov_deg": world.fov,
+                "clip_near_m": world.clip_near_m,
                 "exposure_ev": world.exposure_ev,
             },
             "weather": world.weather,

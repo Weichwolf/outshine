@@ -14,6 +14,9 @@ from outshine.terrain.regional_tessellation import TerrainProjection
 from outshine.water.optics import SubmergedView, body_optics, water_contact
 from outshine.water.water_surface import WaterBody
 
+CAMERA_CLIP_FAR_M = 240000.0
+DEFAULT_CLIP_NEAR_M = 0.05
+
 SUPPORT_MATERIALS = {
     "ground": ("ground", "forest floor", "grass"),
     "sidewalk": ("sidewalk", "paving", "unpaved path"),

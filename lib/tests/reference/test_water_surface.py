@@ -197,6 +197,38 @@ class WaterSurfaceTests(TestCase):
         self.assertLess(depth[1], depth[0])
         np.testing.assert_array_equal(depth[2:], prior[2:])
 
+    def test_point_sounding_fixes_the_bed_elevation_without_crossing_banks(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=100, metres=np.array([1e5, 1e5]))
+        footprint = MultiPolygon([box(0, 0, 30, 80), box(32, 0, 62, 80)])
+        water = WaterBody(footprint, 1, water_class="lake", source_id="1")
+        [body] = with_bed_soundings(source, (water,), ({
+            "water_class": "lake", "source_id": "1",
+            "reference_water_level_m": 101, "point_support_m": 32,
+            "soundings": [[0.00016, 0.00016, 0.05], [0.00031, 0.00016, 4]],
+        },))
+        xy = np.array([[16, 16], [30, 16], [33, 16], [16, 58], [29.9, 16]])
+        distance = shapely.distance(shapely.points(xy), footprint.boundary)
+        prior = inferred_depth(body, distance)
+        depth = natural_depth(source, body, xy, distance, None, None, 0)
+        self.assertAlmostEqual(depth[0], 0.05, places=6)
+        np.testing.assert_array_equal(depth[1:4], prior[1:4])
+        self.assertAlmostEqual(depth[4], prior[4], delta=0.001)
+
+        station = xy[:1]
+        extent = box(10, 10, 22, 22)
+        for stage in (1, 1.4):
+            shifted = replace(body, level=stage)
+            contact = bed_contact_height(
+                source, (shifted,), extent, lambda points: np.full(len(points), np.inf),
+            )
+            [(owner, mesh)] = inferred_beds(source, (shifted,), extent)
+            self.assertIs(owner, shifted)
+            np.testing.assert_allclose(contact(station), [0.95], atol=0.0001, rtol=0)
+            np.testing.assert_allclose(
+                indexed_surface_elevations(mesh)(station), contact(station),
+                atol=0.0001, rtol=0,
+            )
+
     def test_sounding_shoreface_crosses_the_gap_to_the_waterline(self):
         source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.array([1e5, 1e5]))
         water = WaterBody(box(0, 0, 180, 120), 0, water_class="ocean", source_id="s")

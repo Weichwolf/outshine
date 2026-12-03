@@ -84,6 +84,7 @@ class RenderMetadataTest(TestCase):
                 frame=SimpleNamespace(datum=100.0),
                 support="forest floor",
                 fov=48.0,
+                clip_near_m=0.0075,
                 exposure_ev=0.25,
                 weather="clear",
                 weather_state=None,
@@ -110,6 +111,7 @@ class RenderMetadataTest(TestCase):
             self.assertIs(decoded["resolved"]["natural_terrain_relief"], True)
             self.assertIs(decoded["resolved"]["regional_ground_transitions"], True)
             self.assertEqual(decoded["resolved"]["camera"]["absolute_eye_m"], 105)
+            self.assertEqual(decoded["resolved"]["camera"]["clip_near_m"], 0.0075)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["latitude"], 19.9999)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["longitude"], 30.0002)
             self.assertEqual(decoded["resolved"]["regional_terrain_camera"], {
