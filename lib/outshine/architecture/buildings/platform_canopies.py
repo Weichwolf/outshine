@@ -149,6 +149,48 @@ def platform_canopies(features, footprints, routes=None):
     return canopies
 
 
+def _annex_outline(footprint, edges, tracks):
+    contacts = edges.geometries[edges.query(footprint, "intersects")]
+    shared = shapely.length(shapely.intersection(contacts, footprint.boundary))
+    if not np.any(shared >= footprint.boundary.length / 4):
+        return footprint
+    near = tracks.geometries[tracks.query(footprint, "dwithin", TRACK_HALF_WIDTH)]
+    if not len(near) or shapely.intersects(near, footprint).any():
+        return footprint
+    clear = shapely.union_all(
+        shapely.buffer(near, TRACK_HALF_WIDTH, cap_style="flat", join_style="mitre"),
+        grid_size=1e-6,
+    )
+    fitted = footprint.difference(clear, grid_size=1e-6)
+    if fitted.geom_type == "Polygon" and fitted.area >= footprint.area / 2:
+        return fitted
+    return footprint
+
+
+def fit_platform_annexes(features, footprints, canopies, routes):
+    edges = shapely.STRtree(
+        [
+            plan.footprint.buffer(CLIPPED_EDGE_TOLERANCE_M)
+            for plan in canopies
+            if plan.platform_layer > 0
+        ]
+    )
+    if not len(edges.geometries):
+        return footprints
+    tracks = rail_neighbors(features)[1] if routes is None else shapely.STRtree(routes)
+    return tuple(
+        (
+            _annex_outline(footprint, edges, tracks)
+            if footprint.area <= (2 * TRACK_HALF_WIDTH) ** 2
+            and tags.keys() <= {"render_height", "render_min_height"}
+            and not tags.get("render_min_height")
+            else footprint,
+            tags,
+        )
+        for footprint, tags in footprints
+    )
+
+
 def draw_platform_canopies(meshes, canopies, extent, height, rail_mesh):
     rail_index = rail_tops = None
     if canopies and rail_mesh is not None:

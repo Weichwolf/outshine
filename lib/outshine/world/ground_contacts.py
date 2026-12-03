@@ -995,7 +995,11 @@ def fit_ground_contacts(
                     fitted,
                     bank,
                     surface_rail_axes(
-                        rail_features, extent, rail_decks, surface_routes
+                        rail_features,
+                        extent,
+                        rail_decks,
+                        surface_routes,
+                        overpasses=rail_overpasses,
                     ),
                     bank_clearance,
                     extent,

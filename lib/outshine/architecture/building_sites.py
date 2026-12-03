@@ -18,7 +18,8 @@ from .buildings.covered_station_rails import (
     covered_station_rails,
     join_covered_rail_axes,
 )
-from .buildings.platform_canopies import platform_canopies
+from .buildings.platform_canopies import fit_platform_annexes, platform_canopies
+from .buildings.rail_cross_track_covers import plan_cross_track_covers
 from .buildings.rail_station import MINIMUM_LINTEL, plan_surface_station_halls
 from .buildings.structures import suppressed
 
@@ -61,7 +62,12 @@ def survey_buildings(features, radius, rail_lines):
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
     return BuildingSurvey(
-        tuple((g, tags) for g, tags in footprints if g not in canopies),
+        fit_platform_annexes(
+            features,
+            tuple((g, tags) for g, tags in footprints if g not in canopies),
+            canopy_plans,
+            rail_lines,
+        ),
         canopy_plans,
     )
 
@@ -172,6 +178,20 @@ def fit_building_sites(
         ground_maximum,
         station_axes,
         covers=covered_axes,
+    )
+    surface_stations.update(
+        plan_cross_track_covers(
+            source.features,
+            [
+                form
+                for form, tags in zip(forms, form_tags, strict=True)
+                if form.polygon not in surface_stations
+                and tags.keys() <= {"render_height", "render_min_height"}
+            ],
+            extent,
+            base_rail_axes,
+            ground_maximum,
+        )
     )
     surface_rail_routes = None
     if covered_axes:

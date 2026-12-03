@@ -47,22 +47,51 @@ from outshine.geometry.sampling import SurfaceSampler
 PLATFORM_SLEEPER_MARGIN_M = 0.10
 
 
-def surface_rail_axes(features, extent, decks, routes):
+def surface_rail_axes(features, extent, decks, routes, *, overpasses=()):
     if routes is not None and not decks:
         return routes
     ports, index = rail_neighbors(features)
-    claimed = {
-        shapely.normalize(line)
+    claims = [
+        (
+            deck.footprint,
+            {
+                shapely.normalize(line)
+                for track in deck.tracks
+                for port in (track.coords[0], track.coords[-1])
+                for line in ports.get(port, ())
+            },
+        )
         for deck in decks
-        for track in deck.tracks
-        for port in (track.coords[0], track.coords[-1])
-        for line in ports.get(port, ())
-    }
+    ]
     if routes is not None:
-        if not claimed:
+        openings = shapely.union_all(
+            [
+                cover.lower_routes
+                for cover in overpasses
+                if getattr(cover, "at_grade", False)
+            ],
+            grid_size=1e-6,
+        )
+        reserve = shapely.union_all(
+            [
+                part
+                for footprint, claimed in claims
+                for line in claimed
+                for part in shapely.get_parts(
+                    line.intersection(footprint)
+                    if line.intersection(openings).length > BALLAST_WIDTH
+                    else line
+                )
+                if part.geom_type == "LineString"
+            ],
+            grid_size=1e-6,
+        )
+        if reserve.is_empty:
             return routes
-        reserve = shapely.union_all(list(claimed)).buffer(1e-4)
-        return tuple(shapely.get_parts(shapely.difference(routes, reserve)))
+        return tuple(
+            shapely.get_parts(shapely.difference(routes, reserve.buffer(1e-4)))
+        )
+    claimed = set().union(*(axes for _, axes in claims))
     lines = [
         index.geometries[i]
         for i in index.query(extent, "intersects")
@@ -391,7 +420,7 @@ def plan_surface_rail(
     reserved_beds=(),
     design_for=default_rail_design,
 ):
-    lines = surface_rail_axes(features, extent, decks, routes)
+    lines = surface_rail_axes(features, extent, decks, routes, overpasses=overpasses)
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
         return ()
