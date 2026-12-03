@@ -3835,6 +3835,10 @@ class SceneView:
         if self.shoreline_strand is not None:
             yield from self.shoreline_strand.batches
         if self.canopy_survey is not None:
+            survey_route = eye_route
+            if survey_route is None and self.vegetation_detail_path is not None:
+                path = self.vegetation_detail_path[:, :2]
+                survey_route = shapely.LineString(path) if len(path) > 1 else shapely.Point(path[0])
             yield from surveyed_regrowth(
                 self.canopy_survey,
                 self.source,
@@ -3843,7 +3847,7 @@ class SceneView:
                 self.local,
                 self.eye[:2],
                 seed,
-                eye_route=eye_route,
+                eye_route=survey_route,
             )
         if self.wax_palm_pasture:
             yield from wax_palm_pasture_batches(

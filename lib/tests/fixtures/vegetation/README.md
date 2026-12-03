@@ -43,6 +43,8 @@ The field photo shows the grove in 2015.
 [Corridor footage](https://www.youtube.com/watch?v=xfTP0l4715M) shows the
 asphalt edge and mineral shoulder along the N8. The synthetic roadside
 camera checks the fitted contacts. Shoulder width and local wear are inferred.
+The authored walk follows fitted soil outside the RN8. Replay its adjacent
+stations to check the shoulder and surveyed crowns while the camera moves.
 [Dataset](https://registry.opendata.aws/dataforgood-fb-forestsv2/) ·
 [Acquisition metadata](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0331300103.geojson) ·
 [Capture and window](development/essaouira-argan.json)
@@ -717,8 +719,9 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 
 Use `--backend blender --engine eevee` for the matching Blender references.
 Add `--vegetation-walks` to render keyframes at the midpoint and end of each
-available pinned walk. The driver also renders the start if it differs from
-the origin camera. The route follows the solved path mesh and the keyframes
+available pinned walk. The driver also renders the start of authored walks
+and mapped walks whose start differs from the origin camera. The route
+follows the solved support mesh and the keyframes
 reuse the same scene coordinates, inputs and camera orientation.
 Walk frames also keep the original camera's natural terrain relief window
 so its fade and tessellation stay fixed as the eye moves.
