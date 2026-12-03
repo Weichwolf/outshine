@@ -108,6 +108,9 @@ def grass_batches(
         [codes == 30, codes == 20, codes == 0],
         [0.92 * prior.grass, 0.51 * prior.grass, prior.unknown_grass],
     )
+    if regional is not None and (observation := regional.observed_green(xy)) is not None:
+        green, confidence = observation
+        probability += confidence * (0.92 * green - probability)
     allowed = probability > marks[:, 2]
     allowed[allowed] = ~exclude(xy[allowed])
     xy, marks, probability = xy[allowed], marks[allowed], probability[allowed]

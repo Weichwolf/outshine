@@ -524,11 +524,13 @@ Use named taxa when the local evidence supports an identification.
 On mapped open grass, sample a common world-space field for grass coverage
 and the fraction of standing dry blades. Use the same fractions for near
 geometry and the filtered mixture of soil and grass reflectance. Phase the
-temperate grassland default by hemisphere. Use regional green-up and drying
-calendars where evidence supports them, including monsoon-driven grass curing.
-Surveys and specialised habitat recipes retain their precedence. The
-calendar gives an expected seasonal state. Local rain, grazing and disturbance
-can shift the realised timing and cover.
+temperate default by hemisphere and use regional green-up and curing when
+supported. Where no regional landscape recipe applies, use classified grass
+cover with climate-based density and curing, and retain the fitted substrate
+in the uncovered share. A registered vegetation fraction can refine local
+placement and material coverage, including openings within coarse built-up
+cells. Reserve fitted travel surfaces and buildings. Rain, grazing and
+disturbance can shift actual timing and coverage.
 [Seasonal open grass references](../README.md#starting-points)
 
 Seat the outer vertices of a moss mat below the sampled support. Vary both
