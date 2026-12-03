@@ -34,6 +34,15 @@
       "vertical_fov_deg": 43,
       "heading_deg": 124.63,
       "pitch_deg": 4.96
+    },
+    {
+      "id": "Kakum-Epiphytic-Fern",
+      "origin": "Kakum-Forest-Trail",
+      "offset_east_north_m": [-9.41, 7.746],
+      "support": "forest floor",
+      "vertical_fov_deg": 43,
+      "heading_deg": 45.2,
+      "pitch_deg": -0.25
     }
   ],
   "walks": {

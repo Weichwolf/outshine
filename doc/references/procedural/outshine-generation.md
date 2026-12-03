@@ -624,6 +624,15 @@ determine which candidates can root. Keep the entire juvenile crown clear
 of the route and reuse the same stem positions as leaf detail changes.
 [Kakum stand inventory](https://ir.ucc.edu.gh/xmlui/bitstream/handle/123456789/5237/composition%20and%20stand%20structure%20of%20a%20tropical%20moist.pdf?sequence=1)
 
+In supported Guinean woodland, use native-range evidence for the strap-frond
+epiphyte *Asplenium africanum*. Distribute tufted fronds on selected mature
+boles. Fit petioles to the emitted bark triangles and check the full frond
+envelope against bark, terrain and route reservations. The Kakum inventory
+supports epiphytic ferns at park scale. Use the flora for frond morphology
+and the dated bole photo for scale and relationships among the host and its
+attached plants. [Kakum inventory](https://reddsis.fcghana.org/admin/controller/consultations/2019%20-%20Kakum%20HIA%20-%20Implementation%20and%20Monitoring%20report.pdf#page=43)
+· [Kew flora](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:17038780-1/general-information)
+
 Where wetland inventories distinguish open fens and wooded swamps, preserve
 both classes. Combine them with the native range of black spruce and leatherleaf.
 Keep fens sparse in trees, use more and taller spruce in suitable swamp

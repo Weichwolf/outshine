@@ -370,6 +370,7 @@ from outshine.vegetation.open_cover import (
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.polylepis import reticulata
@@ -3658,6 +3659,12 @@ class SceneView:
                 eye_route=eye_route,
             )
             yield from pasture_shrub_batches(self.open_cover, self.local, self.eye, seed)
+        guinean_epiphytes = None
+        if self.guinean_forest is not None and africanum.TAXON_ID in self.open_cover.atlas.species.records:
+            guinean_epiphytes = partial(guinean_forest.epiphytic_fern_evidence, self.open_cover)
+        epiphyte_path = self.vegetation_detail_path
+        if epiphyte_path is None:
+            epiphyte_path = self.eye[None]
         yield from tree_batches(
             self.source,
             250,
@@ -3674,6 +3681,8 @@ class SceneView:
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
+            guinean_epiphytes=guinean_epiphytes,
+            epiphyte_path=epiphyte_path,
             floodplain_forest=self.floodplain_forest,
             coihue=self.coihue_forest,
             polylepis=self.polylepis,

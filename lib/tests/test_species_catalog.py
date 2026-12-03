@@ -173,8 +173,13 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 109)
-        self.assertEqual(len(catalog.aliases), 125)
+        self.assertEqual(len(catalog.records), 110)
+        self.assertEqual(len(catalog.aliases), 129)
+        fern = catalog.aliases["Asplenium africanum"]
+        self.assertEqual(fern, "outshine:taxon:wcvp:3145672")
+        self.assertEqual(catalog.aliases["Asplenium guineense"], fern)
+        self.assertIn(fern, catalog.candidate_ids(("GHA",)))
+        self.assertNotIn(fern, catalog.candidate_ids(("FLO",)))
         hyacinth = catalog.aliases["Pontederia crassipes"]
         self.assertEqual(hyacinth, catalog.aliases["Eichhornia crassipes"])
         self.assertNotIn(hyacinth, catalog.candidate_ids(("KEN",)))
