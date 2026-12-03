@@ -221,7 +221,9 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
             continue
         yield name, vertices, faces, None, None
 
-    for _, geometry, instances in world.aquatic.bed_plants(body, bed):
+    for _, geometry, instances in chain(
+        world.aquatic.bed_plants(body, bed), world.aquatic.floating_roots(body),
+    ):
         aperture, _ = flat_aperture(world.eye, level, instances[:, :3])
         x, y, forward = ((aperture - world.eye) @ clip_matrix.T).T
         margin = 0.55

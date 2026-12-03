@@ -67,6 +67,7 @@ class BedOutcropTest(TestCase):
                 bed_rock_geometry={},
                 waterline_geometry={},
                 bed_plants=lambda *args: (),
+                floating_roots=lambda *_: (),
             ),
         )
         ((name, detailed, _, _, blend),) = capture_meshes(

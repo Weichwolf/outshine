@@ -12,6 +12,7 @@ from outshine.vegetation.aquatic_shoots import (
     ROCK_ALGAE,
     submerged_shoot,
 )
+from outshine.vegetation.floating_plants import FloatingMat
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.waterline_plants import WaterlineStand
 from outshine.water.shore_grade import smoothstep
@@ -97,6 +98,7 @@ class AquaticProfile:
     cover_zones: tuple[CoverZone, ...]
     waterline_stands: tuple[WaterlineStand, ...]
     habitat: CoverZone | None = None
+    floating_mats: tuple[FloatingMat, ...] = ()
 
 
 def aquatic_profiles(recipes):
@@ -131,6 +133,10 @@ def aquatic_profiles(recipes):
             CoverZone(tuple(map(tuple, habitat["lon_lat"])), 1.0, habitat["transition_m"])
             if (habitat := row.get("rooted_habitat")) is not None
             else None,
+            tuple(
+                FloatingMat(mat["taxon_id"], mat["plants_per_m2"])
+                for mat in row.get("floating_mats", ())
+            ),
         )
         for row in recipes
     }

@@ -13,6 +13,7 @@ from outshine.vegetation.aquatic_plants import (
     aquatic_batches,
     underwater_reach,
 )
+from outshine.vegetation.floating_plants import floating_batches
 from outshine.vegetation.kelp import kelp_meshes
 from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.waterline_plants import waterline_meshes
@@ -281,7 +282,31 @@ class AquaticView:
             else REACH_M,
         )
 
+    @cached_property
+    def floating_geometry(self):
+        result = {}
+        if not any(profile.floating_mats for profile in self.aquatic_profiles.values()):
+            return result
+        for body in self.water_plan:
+            profile = self.aquatic_profiles.get((body.water_class, body.source_id))
+            if profile and profile.floating_mats and body.water_class in ("lake", "pond"):
+                result[id(body)] = tuple(floating_batches(
+                    self.source, body, self.aquatic_exclusion, self.eye,
+                    self.canopy_seed, profile.floating_mats,
+                ))
+        return result
+
+    def floating_roots(self, body):
+        for taxon, _, roots, poses in self.floating_geometry.get(id(body), ()):
+            if roots:
+                yield taxon, roots, poses
+
     def aquatic_plants(self):
+        for groups in self.floating_geometry.values():
+            for taxon, leaves, roots, poses in groups:
+                yield taxon, leaves, poses
+                if self.submerged is not None and roots:
+                    yield taxon, roots, poses
         if self.submerged is not None:
             for body, mesh in self.water_beds:
                 yield from self.bed_plants(body, mesh)

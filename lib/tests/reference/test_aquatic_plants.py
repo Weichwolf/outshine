@@ -1,6 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import patch
+from unittest.mock import PropertyMock, patch
 
 import numpy as np
 import shapely
@@ -16,11 +16,13 @@ from outshine.vegetation.aquatic_plants import (
     AquaticForm,
     CoverZone,
     aquatic_batches,
+    aquatic_profiles,
 )
 from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
+from outshine.vegetation.plants.pontederia import crassipes
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WaterlineStand,
@@ -30,11 +32,65 @@ from outshine.vegetation.waterline_plants import (
     REACH_M as WATERLINE_REACH_M,
 )
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS, WaterOptics
+from outshine.water.scene_detail import AquaticView
 from outshine.water.water_bed import inferred_beds
 from outshine.water.water_surface import WaterBody
 
 
 class AquaticPlantsTest(TestCase):
+    def test_floating_leaves_and_roots_share_water_level_without_a_bed(self):
+        lat, lon = -0.77, 36.42
+        wetland = shapely.box(-17, -12, 13, 9)
+        swamp = shapely.box(14, -10, 25, 10)
+        source = SimpleNamespace(
+            lat=lat, lon=lon, metres=np.array([111309, 110573]), datum=1800,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(lat, lon, 39, 14)
+            ],
+            features=(
+                ("landcover", wetland, {"class": "wetland", "subclass": "marsh"}),
+                ("landcover", swamp, {"class": "wetland", "subclass": "swamp"}),
+                ("landcover", shapely.box(20, -8, 25, 8), {"class": "wetland"}),
+            ),
+        )
+        body = WaterBody(shapely.box(-14, -15, 20, 15), 1.4, water_class="lake", source_id="4")
+        exclusion = shapely.box(-3, -5, 5, 4)
+        profiles = aquatic_profiles(({
+            "water_class": "lake", "source_id": "4",
+            "floating_mats": [{"taxon_id": crassipes.TAXON_ID, "plants_per_m2": 10}],
+        },))
+
+        def draws(z):
+            return AquaticView(
+                source=source, domain=body.footprint, water_plan=(body,),
+                mapped_lagoons={}, surface=None, shore_exclusion=exclusion,
+                plant_exclusion=None, mineral_shore=None, coastal_survey=None,
+                aquatic_profiles=profiles, rocky_habitats={}, water_optics={},
+                eye=np.array([0.0, 0.0, z]), focal=800,
+                submerged=None if z > body.level else SimpleNamespace(), canopy_seed=2083,
+            ).floating_geometry[id(body)]
+
+        with patch.object(AquaticView, "water_beds", new_callable=PropertyMock,
+                          side_effect=AssertionError("floating mats do not require bed geometry")):
+            above, below = draws(2.0), draws(1.2)
+        self.assertGreater(len(above), 1)
+        self.assertTrue(any(roots for _, _, roots, _ in below))
+        habitat = wetland.intersection(body.footprint).difference(exclusion)
+        for (taxon, leaves, roots, poses), (other, a, b, same) in zip(above, below, strict=True):
+            self.assertEqual(taxon, other)
+            self.assertIs(leaves, a)
+            self.assertIs(roots, b)
+            np.testing.assert_array_equal(poses, same)
+            np.testing.assert_array_equal(poses[:, 2], body.heights(source, poses[:, :2]))
+            for part, sign in ((leaves, 1), (roots, -1)):
+                for mesh in part.values():
+                    vertices, _ = scatter_mesh(mesh, poses[:, :3], poses[:, 3], poses[:, 4])
+                    self.assertTrue(shapely.contains_xy(habitat, *vertices[:, :2].T).all())
+                    offset = sign * (vertices[:, 2] - body.heights(source, vertices[:, :2]))
+                    self.assertGreater(offset.max(), 0.04)
+                    self.assertGreaterEqual(offset.min(), -2e-6)
+
     def test_rock_algae_follow_supported_bed_and_leave_unavailable_cells_bare(self):
         source = SimpleNamespace(
             lat=-41.29, lon=174.83, metres=np.array([83500, 111100]), datum=0,
@@ -375,6 +431,7 @@ class WaterlinePlantsTest(TestCase):
                 waterline_geometry={id(self.body): ((), meshes)},
                 bed_rock_geometry={},
                 bed_plants=lambda body, bed: (),
+                floating_roots=lambda *_: (),
             ),
         )
         names = [

@@ -14,6 +14,17 @@
       "reference": "Kenya Ramsar Information Sheet 724, section 4.4.5. Comparison value rounded from the midpoint of the reported 0.3575–0.8446 m range. No simultaneous measurement at the camera."
     }
   ],
+  "water_vegetation": [
+    {
+      "water_class": "lake",
+      "source_id": "5609597",
+      "source": "https://eu-space.europa.eu/components/earth-observation-copernicus/image-of-the-day/water-hyacinth-plagues-lake-naivasha-kenya",
+      "reference": "Sentinel-2 observed water hyacinth on 7 January 2025. A 2003–04 field survey records local mats towards Crescent Island and about 33–34 plants per square metre in sampled patches. The mapped wetland overlap, density and patch distribution are comparison inputs for the August view.",
+      "floating_mats": [
+        {"taxon_id": "outshine:taxon:wcvp:259467", "plants_per_m2": 26}
+      ]
+    }
+  ],
   "places": [
     {
       "id": "Naivasha-Crescent-Bank",
@@ -37,6 +48,30 @@
       "heading_deg": 132,
       "pitch_deg": -42,
       "water_eye_offset_m": -0.34
+    },
+    {
+      "id": "Naivasha-Crescent-Mat",
+      "latitude": -0.77434948,
+      "longitude": 36.41762950,
+      "heading_deg": 104,
+      "pitch_deg": -18,
+      "water_eye_offset_m": 0.76
+    },
+    {
+      "id": "Naivasha-Crescent-MatBelow",
+      "latitude": -0.77434948,
+      "longitude": 36.41762950,
+      "heading_deg": 104,
+      "pitch_deg": 22,
+      "water_eye_offset_m": -0.16
+    },
+    {
+      "id": "Naivasha-Crescent-MatStep",
+      "latitude": -0.77434948,
+      "longitude": 36.41760255,
+      "heading_deg": 104,
+      "pitch_deg": -18,
+      "water_eye_offset_m": 0.76
     }
   ]
 }

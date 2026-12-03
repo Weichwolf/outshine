@@ -3677,9 +3677,20 @@
       "views": [
         "Naivasha-Crescent-Bank",
         "Naivasha-Crescent-Above",
-        "Naivasha-Crescent-Below"
+        "Naivasha-Crescent-Below",
+        "Naivasha-Crescent-Mat",
+        "Naivasha-Crescent-MatBelow",
+        "Naivasha-Crescent-MatStep"
       ],
       "reference_photos": [
+        {
+          "date": "2025-01-07",
+          "url": "https://eu-space.europa.eu/components/earth-observation-copernicus/image-of-the-day/water-hyacinth-plagues-lake-naivasha-kenya",
+          "image_url": "https://eu-space.europa.eu/sites/default/files/images/iotd/20250109_Lake_Naivasha.webp",
+          "sha256": "978bef775e5566c0a98af254d381d3e5a5df5c97b893ad3d5cfb3c25676df255",
+          "author": "European Union, Copernicus Sentinel-2 imagery",
+          "use": "Use the annotated lake overview to compare large mats and open gaps in the western bay. The Crescent Island camera is on the opposite shore and uses the August boat photograph for local appearance."
+        },
         {
           "date": "2025-08-19",
           "url": "https://commons.wikimedia.org/wiki/File:Hippos_in_Lake_Naivasha%2C_Kenya.jpg",
@@ -3710,15 +3721,18 @@
       ],
       "habitat_references": [
         "https://rsis.ramsar.org/RISapp/files/RISrep/KE724RIS_2405_en.pdf",
-        "https://doi.org/10.1111/lre.12247"
+        "https://doi.org/10.1111/lre.12247",
+        "https://isdsnet.com/ijds-v3n10-1.pdf#page=8"
       ],
       "checks": [
         "Compare the fitted land-to-water contact, wet sediment, open-water gaps and the structure of emergent and floating cover.",
-        "Qualify the water surface and the depth-dependent reduction of bed contrast at the same mapped shallow-water station. Check the shared shallow sediment bed through the surface and from below."
+        "Qualify the water surface and the depth-dependent reduction of bed contrast at the same mapped shallow-water station. Check the shared shallow sediment bed through the surface and from below.",
+        "Compare the floating mat outline, pooled gaps between rosettes and suspended roots from a matched water station and a 3 m move."
       ],
       "evidence_gaps": [
         "The photographs show different lake levels and seasons. The recent boat position is approximate and the virtual cameras use the pinned mapped shoreline.",
         "The capture uses fitted stage and an inferred bed. The 2016 acoustic survey gives lake-scale context. Current measured stage, camera-scale bathymetry and a dated macrophyte map are missing.",
+        "Sentinel-2 and the historical field survey support water hyacinth on the lake. The wetland overlap identifies potential mat habitat. Exact station occupancy, patch outlines and depth of suspended roots are inferred for the scenario.",
         "Secchi depth is a representative value from the Ramsar range. The scenario time, wind and sky are comparison settings."
       ]
     },
