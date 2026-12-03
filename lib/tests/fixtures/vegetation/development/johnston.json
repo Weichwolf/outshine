@@ -138,6 +138,15 @@
       "longitude": -122.2416812,
       "heading_deg": 162,
       "pitch_deg": -15
+    },
+    {
+      "origin": "Johnston-BlowdownRidge",
+      "id": "Johnston-BlowdownLowCover",
+      "latitude": 46.27643015,
+      "longitude": -122.24237320,
+      "heading_deg": 160,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 48
     }
   ],
   "deadwood": [

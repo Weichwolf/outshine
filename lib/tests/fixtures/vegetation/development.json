@@ -6848,6 +6848,7 @@
         "Johnston-RegrowthOblique",
         "Johnston-BlowdownRidge",
         "Johnston-BlowdownBend",
+        "Johnston-BlowdownLowCover",
         "Johnston-PumicePlain",
         "Johnston-NAIPNear",
         "Johnston-NAIPWide"
@@ -6894,7 +6895,7 @@
         "Check variation in conifer stature, low succession cover and retained exposed ground around dead wood.",
         "Use the oblique view to check weathered fibres, irregular stump fractures and slope contact. Keep the fitted way clear.",
         "Use the two western Boundary Trail stations to check dated blowdown alignment, contact and path clearance against Figure 37 of the USGS field guide.",
-        "Check that assessed western openings retain irregular low grass and broadleaf cover in both geometry and filtered distance appearance. Compare bare and taller-canopy patches with the overlapping aerial and height windows.",
+        "Check that assessed western openings retain irregular low grass and broadleaf cover in both geometry and filtered distance appearance. Compare bare and taller-canopy patches with the overlapping aerial and height windows. The LowCover station targets an assessed patch close to the path.",
         "Compare the regionally continuous pale deposits and locally established plant patches at landscape scale.",
         "Use CHMv2 returns from 20 August 2018 at the ridge to constrain low woody patches and check them against the dated photographs.",
         "Compare the extent and spatial scale of vegetation patches against the same NAIP mosaic at two overlapping footprints registered to the solved surface."
