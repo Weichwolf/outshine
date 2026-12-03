@@ -136,7 +136,7 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
-from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.bryophytes import BANK_MOSS, BARK_MOSS, MOSS_MAT
 from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
@@ -664,7 +664,7 @@ def upload(
     if shading_normals is None and (
         name in (
             BED_MATERIAL, MATTE_BED, OUTCROP_BED_MATERIAL, MOSS_MAT,
-            BARK_MOSS, nitida.ROOT, *REEF_BED_MATERIALS,
+            BANK_MOSS, BARK_MOSS, nitida.ROOT, *REEF_BED_MATERIALS,
         )
         or name in NATIVE_SOIL_ROADS
         or name in VOLCANIC_TRACK_BLENDS

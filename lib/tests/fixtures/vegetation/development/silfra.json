@@ -47,6 +47,15 @@
       "water_eye_offset_m": -0.75
     }
   ],
+  "comparison_views": [
+    {
+      "id": "Silfra-MossLedge",
+      "origin": "Silfra-RiftBank",
+      "heading_deg": 251,
+      "pitch_deg": -20,
+      "vertical_fov_deg": 34
+    }
+  ],
   "walks": {
     "Silfra-Trail-Walk": {
       "origin": "Silfra-Trail",

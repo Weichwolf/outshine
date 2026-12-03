@@ -14,6 +14,7 @@ from outshine.water.shore_grade import smoothstep
 
 MOSS_MAT = "terrestrial bryophyte mat"
 BARK_MOSS = "bark bryophyte mat"
+BANK_MOSS = "rock bank bryophyte mat"
 BOREAL_MOSS_FLOOR = "forest floor with boreal moss"
 MAT_REACH_M = 22.0
 MAT_SPACING_M = 0.63
@@ -57,7 +58,7 @@ def mat_topology():
     return np.concatenate(triangles).astype("i4")
 
 
-def fit_mats(xy, marks, radii, height_at, centre):
+def fit_mats(xy, marks, radii, height_at, centre, *, height_scale=1.0):
     direction = marks[:, 0, None, None] * (2 * np.pi)
     phase = np.remainder(7 * marks[:, 1] + 13 * marks[:, 2], 1)[:, None, None]
     phase *= 2 * np.pi
@@ -85,7 +86,7 @@ def fit_mats(xy, marks, radii, height_at, centre):
 
     distance = np.linalg.norm(xy - centre, axis=1)
     fade = smoothstep(np.clip((MAT_REACH_M - distance) / 5.0, 0, 1))
-    height = 0.016 + 0.017 * marks[:, 1]
+    height = height_scale * (0.016 + 0.017 * marks[:, 1])
     # Let the living fringe extend unevenly over the supporting soil or bark.
     fringe_end = 0.81 + 0.10 * lobes + 0.06 * branching + 0.022 * tips
     fringe_width = 0.27 + 0.08 * np.sin(theta + phase + direction)

@@ -553,27 +553,18 @@ Code, surface assets and training datasets follow separate decisions.
   composition of the deposits and identity of any growth are uncertain.
   [C.Stadler/Bwag, 29. Mai 2018](https://commons.wikimedia.org/wiki/File:Wien_-_Nu%C3%9Fdorfer_Wehr_(1).JPG)
 
-- **Basaltwände und Aufwuchs in Silfra**. Die Karte des Nationalparks
-  zeigt den Verlauf der schmalen Grundwasserspalte und die flache Ausstiegsbucht.
-  ArcticDEM liefert das 2-m-Höhenfenster für den Uferverlauf und das Relief
-  über Wasser. IceGeoid stellt den lokalen Bezug zu ISH2004 her. Der
-  Geländeanschluss nutzt das vermessene Relief bei steilen Ufern und
-  geht am Fensterrand in das gemeinsame gröbere Modell über. Das
-  ArcticDEM-Mosaik glättet die Wasseroberflächen. Die gemeinsame
-  Geländebasis liefert die Eingabe für den Wasserstand.
-  Die Grundgebirgskarte von Haukur Jóhannesson erfasst basische Lava als
-  regionale Gesteinsgrundlage. Steilheit und Ufernähe steuern die
-  Basaltflächen und Blockgruppen. Das Ortsfoto zeigt kantige, teils
-  eingebettete Blöcke sowie helle Flechten und kleine Moospolster. Es
-  dient als Vorlage für die Formen und das prozedurale Material. Die
-  einzelnen Blöcke sind aus dem Foto nur in ihrer Größenordnung ableitbar.
-  Die isländische Habitatbeschreibung für Flechten-Lavaheiden belegt das
-  Nebeneinander von niedrigen Moosen und Flechten auf Lava.
-  Sie liefert ein regionales Vergleichshabitat ohne Artbestimmung am Ufer.
-  Proben von Ólafsdóttir und Kollegen belegen Kieselalgen, Cyanobakterien
-  sowie Grünalgen in Silfra. Sie stützen die Darstellung von flächigem
-  Gesteinsaufwuchs in kaltem, nährstoffarmem Wasser. Die Stichproben geben
-  weder eine flächendeckende Verteilung noch optische Koeffizienten vor.
+- **Silfra basalt banks and surface growth.** Use the park map for the
+  fissure and shallow exit bay. The 2 m ArcticDEM window supplies bank
+  relief above water. IceGeoid ties it to ISH2004. The DEM mosaic smooths
+  water surfaces, so the shared terrain model supplies the fitted level.
+  The Jóhannesson bedrock map establishes regional basic lava. The dated
+  shore photo constrains the scale of partially embedded blocks and the
+  placement of pale lichen and raised moss cushions on ledges and block
+  tops. Individual block positions and species remain inferred. The
+  Icelandic lava-heath description supports low moss and lichen at the
+  regional scale. Silfra samples from Ólafsdóttir et al. support attached
+  diatoms, cyanobacteria and green algae in cold oligotrophic water. The
+  samples leave area-wide cover and optical coefficients unresolved.
   [Nationalpark Þingvellir, Karte und Gelände](https://www.thingvellir.is/fraedsla/ornefni/s/silfra/) ·
   [Polar Geospatial Center, ArcticDEM](https://www.pgc.umn.edu/data/arcticdem/) ·
   [Landmælingar Íslands, IceGeoid](https://github.com/OSGeo/PROJ-data/tree/master/is_lmi) ·
