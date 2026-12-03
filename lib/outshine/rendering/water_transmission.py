@@ -9,6 +9,7 @@ import shapely
 
 from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.geometry.normals import vertex_normals
+from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.palette import WATER_IOR, surface_properties
 from outshine.rendering.refracted_bed import (
     BedAppearance,
@@ -327,7 +328,8 @@ def aperture_geometry(world, direct_sun):
         full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
         local_shingle = key in getattr(world.aquatic, "shingle_beds", {})
-        if weight <= 0 and not local_shingle and not fords:
+        local_cover = key in getattr(world.aquatic, "benthic_covers", {})
+        if weight <= 0 and not local_shingle and not local_cover and not fords:
             continue
         level = float(body.heights(world.frame, world.eye[None, :2])[0])
         if world.eye[2] <= level + 0.01:
@@ -335,7 +337,7 @@ def aperture_geometry(world, direct_sun):
         optics = body_optics(body, world.water_optics)
         decay = caustic_decay(optics, sun_inside[2])
         surroundings = ()
-        if bed is not None and (weight > 0 or local_shingle):
+        if bed is not None and (weight > 0 or local_shingle or local_cover):
             bed_weight = None if configured else weight
             surroundings = (
                 (*mesh, bed_weight)
@@ -361,7 +363,7 @@ def aperture_geometry(world, direct_sun):
                 bed_opacity = shallow_weight * (
                     1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
                 )
-                if name == SHINGLE_BED and blend is not None:
+                if name in (SHINGLE_BED, EVAPORITE_MAT_BED) and blend is not None:
                     bed_opacity = np.maximum(bed_opacity, blend)
                 opacity *= bed_opacity
             visible = (forward > 0.05) & (opacity > 0)

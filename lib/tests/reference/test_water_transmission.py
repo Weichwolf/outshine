@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.materials.evaporite_mat import EVAPORITE_MAT, EVAPORITE_MAT_BED
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.image import gl_context
 from outshine.rendering.refracted_bed import bed_appearance
@@ -20,6 +21,7 @@ from outshine.rendering.water_transmission import (
     vertex_normals,
 )
 from outshine.terrain.ground_surface import surface_elevations
+from outshine.water.benthic_cover import benthic_covers
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import (
     BED_MATERIAL,
@@ -38,6 +40,24 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_observed_benthic_cover_tapers_without_crossing_intervening_land(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+        footprint = box(-10, -10, 10, 10).difference(box(3, -1, 4, 1))
+        body = WaterBody(footprint, 0, water_class="lake", source_id="42")
+        cover, = benthic_covers([{
+            "water_class": "lake", "source_id": "42", "material": EVAPORITE_MAT,
+            "lon_lat": [0, 0], "radius_m": [2, 8], "depth_m": [0.14, 0.40],
+        }])["lake", "42"]
+        bed = np.array([
+            [0, 0, -0.10], [0, 5, -0.10], [5, 0, -0.10], [0, 0, -0.27],
+            [0, 0, 0.10], [0, 9, -0.10], [0, 0, -0.41],
+        ])
+        np.testing.assert_allclose(cover.weights(source, body, bed), [1, .5, 0, .5, 0, 0, 0])
+        self.assertEqual(cover.material, EVAPORITE_MAT_BED)
+        appearance = bed_appearance(cover.material, 0, True)
+        self.assertEqual(appearance.base.recipe, BED_MATERIAL)
+        self.assertEqual(appearance.cover.recipe, EVAPORITE_MAT)
+
     def test_magnified_sediment_height_has_continuous_slopes_at_a_repeated_texel(self):
         try:
             from outshine.rendering import glsl

@@ -7,6 +7,7 @@ import numpy as np
 
 from outshine.materials.aeolian_sand import SAND_BED_BLENDS
 from outshine.materials.detail_coordinates import WARP_METRES, WAVE_STRETCH, WAVES
+from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     SURFACE_DETAIL,
     surface_detail_scale,
@@ -23,6 +24,7 @@ from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 BED_SURFACES = frozenset(
     (
         BED_MATERIAL,
+        EVAPORITE_MAT_BED,
         MATTE_BED,
         OUTCROP_BED_MATERIAL,
         ROCK_BED_MATERIAL,

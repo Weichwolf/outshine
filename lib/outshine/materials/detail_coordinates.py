@@ -13,6 +13,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.evaporite_mat import EVAPORITE_MAT
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.mangrove_floor import MANGROVE_SEDIMENT
 from outshine.materials.needle_litter import NEEDLE_LITTER
@@ -76,6 +77,7 @@ VARIED_DETAILS = frozenset(
         VERGE_STONE,
         PAHOEHOE_DETAIL,
         BED_MATERIAL,
+        EVAPORITE_MAT,
         DEAD_MATTE,
         "rail ballast",
         "compacted",

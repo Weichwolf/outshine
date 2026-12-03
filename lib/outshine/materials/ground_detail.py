@@ -29,6 +29,13 @@ from outshine.materials.cypress_litter import (
     bake_cypress_litter,
 )
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
+from outshine.materials.evaporite_mat import (
+    EVAPORITE_MAT,
+    EVAPORITE_MAT_BED,
+    MAT_DETAIL_SCALE,
+    MAT_TINT,
+    bake_evaporite_mat,
+)
 from outshine.materials.leaf_litter import (
     LEAF_LITTER_DETAIL,
     WOODLAND_RELIEF,
@@ -193,6 +200,7 @@ CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
+SMOOTH_HEIGHT_DETAILS = frozenset((BED_MATERIAL, EVAPORITE_MAT))
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
     BASALT_BANK: 75.0,
@@ -238,6 +246,7 @@ DETAIL_SCALES = {
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
+    EVAPORITE_MAT: MAT_DETAIL_SCALE,
     DEAD_MATTE: (MATTE_SPAN_M, 18.3, 0.046),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
     "terrazzo": (1.28, 17.0, 0.004),
@@ -278,6 +287,7 @@ DETAIL_SCALES = {
     DRY_CLAY: (2.81, 31.3, 0.022),
 }
 DETAIL_TINTS = {
+    EVAPORITE_MAT: MAT_TINT,
     **{
         name: recipe.detail_tint for name, recipe in PLANT_MATERIALS.items()
         if recipe.detail_tint is not None
@@ -365,6 +375,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    EVAPORITE_MAT_BED: BED_MATERIAL,
+    EVAPORITE_MAT: EVAPORITE_MAT,
     SHINGLE_BED: BED_MATERIAL,
     WET_SHINGLE: SHINGLE,
     MATTE_BED: BED_MATERIAL,
@@ -1188,6 +1200,7 @@ def ground_detail(name):
         TUMBLAGOODA_DETAIL,
         SHINGLE,
         SCHIST,
+        EVAPORITE_MAT,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1375,6 +1388,8 @@ def ground_detail(name):
         roughness = 0.92 - 0.05 * grains + 0.018 * silt
         height = 0.0022 * grains + 0.00064 * silt + 0.00034 * fine
         macro = 0.5 + 0.18 * noise(rng, 18)
+    elif name == EVAPORITE_MAT:
+        tint, roughness, height, macro = bake_evaporite_mat(partial(noise, rng), fine, grain, patches)
     elif name == DEAD_MATTE:
         tint, roughness, height, macro = bake_matte(rng, fine, grain, patches)
     elif name == "periphyton":

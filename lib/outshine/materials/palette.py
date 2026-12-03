@@ -24,6 +24,11 @@ from outshine.materials.cypress_litter import (
     WEATHERED_TWIG,
 )
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.evaporite_mat import (
+    EVAPORITE_MAT,
+    EVAPORITE_MAT_BED,
+    MAT_ALBEDO,
+)
 from outshine.materials.leaf_litter import FALLEN_LEAF_SURFACES
 from outshine.materials.mangrove_floor import (
     MANGROVE_FLOOR_BLENDS,
@@ -302,6 +307,8 @@ SURFACES = {
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: MUD.optical,
+    EVAPORITE_MAT_BED: MUD.optical,
+    EVAPORITE_MAT: (MAT_ALBEDO, 0.79),
     MATTE_BED: (BED_ALBEDO, 0.92),
     DEAD_MATTE: ((0.222, 0.159, 0.109), 0.90),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
@@ -499,6 +506,7 @@ GROUND_BLENDS = {
     **SHINGLE_BLENDS,
     **SCHIST_BLENDS,
     SHINGLE_BED: WET_SHINGLE,
+    EVAPORITE_MAT_BED: EVAPORITE_MAT,
     **VOLCANIC_BLENDS,
     **dict.fromkeys(SLAB_LAVA_BASES, BASALT_BANK),
     **dict.fromkeys(BASALT_BANK_BASES, BASALT_BANK),

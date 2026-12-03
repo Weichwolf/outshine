@@ -448,6 +448,7 @@ from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
 )
+from outshine.water.benthic_cover import BENTHIC_MATERIALS, benthic_covers
 from outshine.water.caustics import sees_caustic_depth, water_caustics
 from outshine.water.coastal_surf import CoastalWaveState, coastal_surf
 from outshine.water.ocean_horizon import ocean_horizon
@@ -1088,6 +1089,7 @@ class SceneView:
         )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.sandy_beds = sandy_beds(config.get("sandy_beds", ()))
+        self.benthic_covers = benthic_covers(config.get("benthic_covers", ()))
         shore = self.local.support.shore
         excluded_beds = set(self.rocky_habitats)
         if self.coastal_survey is not None:
@@ -1490,6 +1492,7 @@ class SceneView:
             sediment=self.sediment,
             sandy_beds=self.sandy_beds,
             shingle_beds=shingle_beds(self.local.support.shore, self.shingle),
+            benthic_covers=self.benthic_covers,
         )
 
     def refine_sand_scarp(self, domain):
@@ -3635,6 +3638,7 @@ class SceneView:
         if (
             name in (OUTCROP_BED_MATERIAL, MATTE_BED, SHINGLE_BED, *REEF_BED_MATERIALS)
             or name in SAND_BED_BLENDS
+            or name in BENTHIC_MATERIALS.values()
         ):
             return self.aquatic.bed_material_blends[id(vertices)][1]
         if name == ROCK_BED_MATERIAL:
