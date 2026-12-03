@@ -47,6 +47,57 @@
           "vertical_datum": "NAVD88",
           "attribution": "USGS 3DEP, Washington FEMA HQ Lidar Project"
         }
+      },
+      "observed_green_cover": {
+        "url": "https://naipeuwest.blob.core.windows.net/naip/v002/wa/2019/wa_60cm_2019/46122/m_4612247_sw_10_060_20190826.tif#window=1288,6900,512,512",
+        "window": [
+          1288,
+          6900,
+          512,
+          512
+        ],
+        "crs": 26910,
+        "transform": [
+          0.6,
+          0.0,
+          558316.8,
+          0.0,
+          -0.6,
+          5125152.0
+        ],
+        "rgbir_window_sha256": "f40e2d25436ae1f351321e6351cc553d2929f82e552d71270d3217bd1c7347ff",
+        "sha256": "caea17b1e1f98f7f09b3300e04652154dd5704dc68d7d1ddb121d74d0b1508a8",
+        "window_snapshot": "johnston-west-low-cover.f32.gz",
+        "source": "2019-08-26 NAIP RGB and NIR with 2018-08-20 CHMv2 return and shadow screening",
+        "low_mixture": true
+      },
+      "canopy_height_raster": {
+        "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif#window=9311,5213,512,512",
+        "window": [
+          9311,
+          5213,
+          512,
+          512
+        ],
+        "crs": 3857,
+        "transform": [
+          1.1943285669558463,
+          0.0,
+          -13608123.558452636,
+          0.0,
+          -1.1943285669558747,
+          5825001.978999985
+        ],
+        "sha256": "ad7e23847d1f6afd115118782aec8e9cb9fdf3a1f44dda998bc52310733e9209",
+        "source": "WRI and Meta CHMv2 height estimates, western Boundary Trail window",
+        "window_snapshot": "johnston-west-canopy-height.f32.gz",
+        "height_band_m": [
+          0.9,
+          9.4
+        ],
+        "minimum_return_m": 0.65,
+        "smoothing_m": 1.25,
+        "growth_form": "scrub"
       }
     },
     {
@@ -87,6 +138,15 @@
       "longitude": -122.2416812,
       "heading_deg": 162,
       "pitch_deg": -15
+    },
+    {
+      "origin": "Johnston-BlowdownRidge",
+      "id": "Johnston-BlowdownLowCover",
+      "latitude": 46.27643015,
+      "longitude": -122.24237320,
+      "heading_deg": 160,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 48
     }
   ],
   "deadwood": [

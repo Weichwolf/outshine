@@ -102,11 +102,13 @@ def dry_savanna_season(time):
 
 
 class RegionalOpenCover:
-    def __init__(self, atlas, source, time, *, exclusion=None, woodland_openings=None, green_cover=None):
+    def __init__(self, atlas, source, time, *, exclusion=None, woodland_openings=None,
+                 green_cover=None, low_mixture=False):
         self.atlas = atlas
         self.source = source
         self.exclusion = exclusion
         self.green_cover = green_cover
+        self.low_mixture = low_mixture
         self.dry_savanna = dry_savanna_season(time)
         self.cerrado_straw = cerrado.straw_fraction(time)
         self.dry_top_end = 4 <= time.month <= 10
@@ -146,7 +148,16 @@ class RegionalOpenCover:
         observed = cover.sample(pixels)
         edge = np.minimum(pixels, np.asarray(cover.shape)[:, None] - pixels).min(axis=0)
         confidence = np.where(np.isfinite(observed), np.clip(edge / 7, 0, 1), 0)
+        if self.low_mixture:
+            confidence *= cover.interpolate(cover.mask, pixels)
         return np.nan_to_num(observed), confidence
+
+    def forb_share(self, xy, seed):
+        if not self.low_mixture:
+            return np.zeros(len(xy))
+        _, confidence = self.observed_green(xy)
+        patch = patch_density(self.source, xy, seed ^ 0x7AFE, scale=0.58)
+        return confidence * (0.22 + 0.58 * patch)
 
     def land_cells(
         self,

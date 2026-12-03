@@ -6848,6 +6848,7 @@
         "Johnston-RegrowthOblique",
         "Johnston-BlowdownRidge",
         "Johnston-BlowdownBend",
+        "Johnston-BlowdownLowCover",
         "Johnston-PumicePlain",
         "Johnston-NAIPNear",
         "Johnston-NAIPWide"
@@ -6894,6 +6895,7 @@
         "Check variation in conifer stature, low succession cover and retained exposed ground around dead wood.",
         "Use the oblique view to check weathered fibres, irregular stump fractures and slope contact. Keep the fitted way clear.",
         "Use the two western Boundary Trail stations to check dated blowdown alignment, contact and path clearance against Figure 37 of the USGS field guide.",
+        "Check that assessed western openings retain irregular low grass and broadleaf cover in both geometry and filtered distance appearance. Compare bare and taller-canopy patches with the overlapping aerial and height windows. The LowCover station targets an assessed patch close to the path.",
         "Compare the regionally continuous pale deposits and locally established plant patches at landscape scale.",
         "Use CHMv2 returns from 20 August 2018 at the ridge to constrain low woody patches and check them against the dated photographs.",
         "Compare the extent and spatial scale of vegetation patches against the same NAIP mosaic at two overlapping footprints registered to the solved surface."
@@ -6903,6 +6905,7 @@
         "The survey documents regional volcanic deposits and succession. It does not fix the position and age of every plant at the two cameras.",
         "The dated ground photo supports fractured stumps around the site. Their render density and individual positions are inferred.",
         "The 2016 USGS photograph supports a ridge-parallel blowdown on the western trail reach. The exact camera station, outline, log lengths and density are inferred.",
+        "The western low-cover proxy combines 2019 aerial bands and 2018 canopy heights to approximate the 2016 vegetation. Shadow, taller vegetation, individual plant species and seasonal cover remain uncertain.",
         "The CHMv2 window estimates the top of cover. A zero return is ambiguous, and a positive return does not identify a species or individual stem.",
         "The NAIP-derived local green fraction is an interpretation of four image bands, with limits under shadow and on cured plants. It guides coverage while recipes supply the near and distant appearance.",
         "The orthophoto date is fixed. The exact local collection time, temporary vehicles and seasonal cover may differ from the replay. Register to the solved elevation at each sample."
