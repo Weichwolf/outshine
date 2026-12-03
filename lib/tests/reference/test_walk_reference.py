@@ -118,6 +118,9 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertEqual(reversed_frames[0]["id"], "View-WalkStart")
         self.assertEqual(reversed_frames[0]["offset_east_north_m"], [4, 0])
         self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
+        np.testing.assert_allclose(
+            frames[0]["vegetation_detail_path_m"], reversed_frames[0]["vegetation_detail_path_m"][::-1],
+        )
         self.assertEqual(view["offset_east_north_m"], [1, 0])
         self.assertTrue(all(row["heading_deg"] == 90 for row in reversed_frames))
 
@@ -141,6 +144,11 @@ class WalkReferenceTest(unittest.TestCase):
             all(row["terrain_relief_origin_east_north_m"] == [1, 0] for row in frames)
         )
         self.assertTrue(all(row["heading_deg"] == 90 for row in frames))
+        along = np.linspace(1, 4, 6)
+        np.testing.assert_allclose(
+            [row["vegetation_detail_path_m"] for row in frames],
+            [np.column_stack((along, np.zeros(6), 1.7 + 0.25 * along))] * 2,
+        )
 
     def test_inferred_stone_treads_stay_on_the_path_and_supply_the_walking_height(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))

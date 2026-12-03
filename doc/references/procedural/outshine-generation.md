@@ -659,6 +659,13 @@ its native grid. Apply the selected height band within the observation
 footprint and respect the exposed rock, shore and route reserves. Keep
 the source and acquisition date distinct from inferred stems and species.
 
+For a captured walk, `vegetation_detail_path_m` records the solved camera
+stations in the source frame's east, north and datum-relative up metres.
+Use the complete sequence at every replay station. Saplings use the closest
+three-dimensional approach along the path for individual leaf detail and
+the outer vegetation fade. This keeps plant poses and geometry groups
+stable during a replay and retains detailed leaves beside later stations.
+
 Where the survey supplies point returns, verify the vertical datum against
 ground-classified points before subtracting the bare-earth surface at each
 return. Limit the inference to stable grades and a supported height band.
