@@ -101,6 +101,9 @@ uniform float glassIor;
 uniform bool waterSurface;
 uniform float waterIor;
 uniform vec4 waterBedTransform;
+uniform sampler2D coastalSurfMap;
+uniform vec4 coastalSurfTransform;
+uniform vec3 coastalFoamUnderside;
 uniform vec3 bedAlbedo;
 uniform bool hasTransmission;
 uniform vec3 transmissionRight, transmissionUp;
@@ -412,7 +415,7 @@ float waterFresnel(float cosine, float iorRatio) {
   return .5 * (s * s + p * p);
 }
 
-vec3 waveNormal(vec3 base, vec3 view, float amplitude, out float unresolved, out float foam) {
+vec3 waveNormal(vec3 base, vec3 view, float amplitude, vec2 swell, out float unresolved, out float foam) {
   float incidence = max(abs(dot(base, view)), waterWaveFilter.z);
   vec3 normalOverIncidence = base / incidence;
   float pixelWidth = length(point-eye) * waterWaveFilter.w;
@@ -446,7 +449,7 @@ vec3 waveNormal(vec3 base, vec3 view, float amplitude, out float unresolved, out
     float bright = smoothstep(threshold-width, threshold+width, crest * amplitude);
     foam = mix(waterWhitecaps.x, bright, resolved) * amplitude * amplitude;
   }
-  return normalize(base - sign(base.z) * amplitude * vec3(gradient, 0.));
+  return normalize(base - sign(base.z) * vec3(amplitude * gradient + swell, 0.));
 }
 
 vec3 transmittedScene(vec3 fallback, vec3 view, vec3 normal, vec3 base) {
@@ -491,11 +494,14 @@ void main(){
   }
   float unresolvedWater = 0.;
   float whitecap = 0.;
+  float coastalFoam = 0.;
   vec4 bedSample = vec4(0.);
   if (waterSurface) {
     vec2 uv = (point.xy - waterBedTransform.xy) * waterBedTransform.zw;
     bedSample = texture(detailMap, uv);
-    n = waveNormal(n, view, 1. - bedSample.a, unresolvedWater, whitecap);
+    vec3 surf = texture(coastalSurfMap, (point.xy - coastalSurfTransform.xy) * coastalSurfTransform.zw).rgb;
+    coastalFoam = surf.r;
+    n = waveNormal(n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
   }
   vec4 material=surface;
   if (!gl_FrontFacing)
@@ -749,6 +755,7 @@ void main(){
       vec3 reflected = reflectedSurface(
           reflect(-view, n), reflect(-view, geometricNormal), waterScatter);
       light = mix(sky, reflected, reflection);
+      light = mix(light, coastalFoamUnderside, coastalFoam);
       hitDepth = 0.;
     } else
       light += solar * causticChange(vec3(point.xy, hitDepth));
@@ -766,11 +773,12 @@ void main(){
     vec3 flatRay = reflect(-view, geometricNormal);
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility, unresolvedWater),
                 waterFresnel(dot(n, view), waterIor));
-    if (whitecap > 0.) {
+    float foam = max(whitecap, coastalFoam);
+    if (foam > 0.) {
       vec3 foamLight = swashFoam.rgb * (diffuseSky(geometricNormal) +
           (directSun * max(dot(geometricNormal, sun), 0.) *
            (shadowMoon ? 1. : visibility) + moonIrradiance) / kPi);
-      light = mix(light, foamLight, whitecap);
+      light = mix(light, foamLight, foam);
     }
 #ifdef OUTSHINE_SPOTLIGHTS
     light += spotlightRadiance;

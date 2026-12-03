@@ -435,6 +435,7 @@ from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
 )
 from outshine.water.caustics import sees_caustic_depth, water_caustics
+from outshine.water.coastal_surf import CoastalWaveState, coastal_surf
 from outshine.water.ocean_horizon import ocean_horizon
 from outshine.water.optics import (
     optics_profiles,
@@ -1051,6 +1052,12 @@ class SceneView:
             else None
         )
         self.swashes = self.fit_swashes(config)
+        wave_recipe = place.get("coastal_wave_state", config.get("coastal_wave_state"))
+        self.coastal_wave_state = CoastalWaveState.from_recipe(wave_recipe) if wave_recipe else None
+        self.coastal_surf = coastal_surf(
+            self.source, shore, domain, self.coastal_wave_state, utc,
+            sediment=self.sediment, survey=self.coastal_survey, seed=self.canopy_seed,
+        )
         self.water_bed = nearshore_bed(
             shore,
             domain,

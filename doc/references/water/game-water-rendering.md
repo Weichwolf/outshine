@@ -169,6 +169,23 @@ At a water-to-air boundary the critical angle from the local normal is
 small slope changes. A translated camera at fixed time checks that the
 wave field stays tied to the shore. [Preisendorfer, Hydrologic Optics, pp. 34–35](1976-preisendorfer-water-surface-excerpt.pdf)
 
+## Coastal breakers
+
+Use an offshore significant wave height, peak period and incoming bearing
+when the scenario has a wave state. Apply it to the fitted ocean contact and
+sample the same depth evaluator as the nearshore bed. Three geographically
+anchored directions approximate the incident sea. Up-wave paths within the
+water footprint damp the contribution behind headlands and detached rock.
+
+Limit optical slopes and increase the probability of breaking as local
+wave height approaches 0.78 times the depth. Advect broken foam across the
+wet side and combine it with the active crests. Both renderers sample the same
+foam and slope field above and below the interface. The bathymetry, individual
+crests and rock splash remain inferred where no survey or measurements exist.
+[Battjes and Janssen (1978)](https://doi.org/10.1061/9780872621909.034) ·
+[Copernicus ERA5](https://doi.org/10.24381/cds.adbb2d47) ·
+[Open-Meteo wave archive](https://open-meteo.com/en/docs/marine-weather-api#data-sources)
+
 ## Mapped reef flats
 
 Use benthic classes to place bright sediment and darker cover on the bed.
