@@ -192,6 +192,12 @@ Code, surface assets and training datasets follow separate decisions.
   [WCVP](https://powo.science.kew.org/about-wcvp) ·
   [SoilGrids](https://docs.isric.org/globaldata/soilgrids/)
 
+- **NASA Blue Marble Next Generation**. The monthly 2004 composites show
+  broad regional patterns of vegetation, exposed land and snow. Use them
+  for continental land-cover plausibility checks. Local photos and
+  registered cover patches supply the evidence for colour calibration.
+  [August 2004 composite with topography](https://neo.gsfc.nasa.gov/view.php?datasetId=BlueMarbleNG-TB&date=2004-08-01)
+
 - **Feuchte Klippen auf Kauaʻi**. Die Landbedeckungskarte des Carbon
   Assessment verortet die heimische feuchte Strauchvegetation am Kalalau-Rand
   im 30-m-Raster. Der Managementplan beschreibt ʻUluhe als Teil der
