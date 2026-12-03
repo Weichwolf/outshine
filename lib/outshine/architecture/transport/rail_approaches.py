@@ -1,7 +1,7 @@
 """Fit dry rail approaches to the deck and surrounding terrain."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -13,6 +13,7 @@ from outshine.architecture.transport.elevated_rail import (
     track_centreline,
 )
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
+from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
@@ -22,10 +23,19 @@ from outshine.architecture.transport.rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
 )
-from outshine.architecture.transport.rail_turnouts import TrackLayout
+from outshine.architecture.transport.rail_turnouts import (
+    MINIMUM_TURN_RADIUS_M,
+    TrackLayout,
+)
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
-from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.ground_surface import (
+    at_grade_routes,
+    at_grade_width,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import context_terrain
 
 MAXIMUM_BALLAST_CUT = 0.08
 RAIL_CONTACT_TOLERANCE_M = 4e-6
@@ -41,6 +51,7 @@ class RailFormation:
     layout: TrackLayout | None = None
     deck_hardware: tuple[tuple[int, shapely.LineString], ...] = ()
     gauge_m: float = RailRecipe().gauge_m
+    replaced_road: shapely.Geometry | None = None
 
     @property
     def retaining_edge(self):
@@ -116,8 +127,45 @@ def maximum_cut(mesh, terrain, height):
     return float(np.max(height(points) - z))
 
 
+def _light_rail_curve(course, width):
+    try:
+        curve, _ = plan_horizontal_axis(
+            np.asarray(course.coords),
+            {
+                "model": "clothoid",
+                "radius_m": 2 * MINIMUM_TURN_RADIUS_M,
+                "error_m": 0.01,
+                "end_guard_m": RailRecipe().sleeper_width_m,
+                "maximum_shift_m": width / 2,
+            },
+        )
+    except ValueError:
+        return None
+    return shapely.LineString(curve)
+
+
+def _grade_for_section(stations, sections, grade):
+    faces = profile_triangles(len(stations), width=2)
+    xy = sections.reshape(-1, 2)[faces]
+    rise = np.diff(stations)[faces.min(axis=1) // 2]
+    heights = (faces[:, 1:] // 2 - faces[:, :1] // 2) * rise[:, None]
+    gradient = np.linalg.solve(xy[:, 1:] - xy[:, :1], heights[..., None])[..., 0]
+    return grade / max(1.0, np.linalg.norm(gradient, axis=1).max())
+
+
 def fit_rail_approach(
-    line, elevation, width, extent, blocked, terrain, height, ballast_depth
+    line,
+    elevation,
+    width,
+    extent,
+    blocked,
+    terrain,
+    height,
+    ballast_depth,
+    *,
+    grade=MAXIMUM_RAIL_GRADE,
+    cut=MAXIMUM_BALLAST_CUT,
+    smooth=False,
 ):
     local = next(
         (
@@ -136,44 +184,153 @@ def fit_rail_approach(
             shapely.line_interpolate_point(line, [run - 6, run, run + 6])
         )
         target = height(anchors)
-        end_grade = float(
-            np.clip(
-                (target[2] - target[0]) / 12, -MAXIMUM_RAIL_GRADE, MAXIMUM_RAIL_GRADE
-            )
-        )
+        if not np.isfinite(target).all():
+            continue
+        end_grade = float((target[2] - target[0]) / 12)
+        if smooth and abs(end_grade) > grade:
+            continue
+        end_grade = float(np.clip(end_grade, -grade, grade))
         transition, _ = plan_endpoint_transition(
             elevation,
             target[1] + ballast_depth,
             run,
             0,
             end_grade,
-            grade=MAXIMUM_RAIL_GRADE,
+            grade=grade,
             second_derivative=MAXIMUM_GRADE_CHANGE,
         )
         if transition is None:
             continue
         course = substring(line, 0, run)
-        profile = route_sections(course, width)
+        if smooth and (course := _light_rail_curve(course, width)) is None:
+            continue
+        profile = route_sections(course, width, keep_knots=not smooth)
         if profile is None:
             return None
         stations, sections, _, footprint = profile
         if not extent.covers(footprint) or footprint.intersection(blocked).area > 1e-6:
             return None
+        if smooth:
+            transition, _ = plan_endpoint_transition(
+                elevation,
+                target[1] + ballast_depth,
+                course.length,
+                0,
+                end_grade,
+                grade=_grade_for_section(stations, sections, grade),
+                second_derivative=MAXIMUM_GRADE_CHANGE,
+            )
+            if transition is None:
+                continue
         z = transition.evaluate(np.minimum(stations, transition.length_m))
         vertices = np.c_[sections.reshape(-1, 2), np.repeat(z, 2)]
         mesh = Mesh(vertices, profile_triangles(len(stations), width=2)[:, ::-1])
-        if maximum_cut(mesh, terrain, height) <= MAXIMUM_BALLAST_CUT:
+        if maximum_cut(mesh, terrain, height) <= cut:
             xy = shapely.get_coordinates(
                 shapely.line_interpolate_point(course, stations)
             )
             return RailFormation(
-                footprint, xy, SurfaceSampler(mesh, xy_tolerance_m=2e-6)
+                footprint,
+                xy,
+                SurfaceSampler(mesh, xy_tolerance_m=2e-6),
+                open_ends=tuple(shapely.linestrings(sections[[0, -1]]))
+                if smooth
+                else (),
             )
     return None
 
 
+def _light_rail_roads(paved, line, corridor):
+    trace = line.buffer(2e-6)
+    roads, aliases = [], []
+    for axis, tags in paved:
+        if not corridor.intersects(axis) or at_grade_width(tags) is None:
+            continue
+        if (
+            tags.get("class") == "service"
+            and tags.get("motor_vehicle", tags.get("access")) == "no"
+            and trace.covers(axis.intersection(corridor))
+        ):
+            aliases.append((axis, tags))
+        else:
+            roads.append((axis, tags))
+    return (
+        shapely.union_all(tuple(at_grade_routes(roads, corridor).values())),
+        shapely.union_all(tuple(at_grade_routes(aliases, corridor).values())),
+    )
+
+
+def _fit_light_rail_approach(
+    line,
+    elevation,
+    width,
+    extent,
+    blocked,
+    vertices,
+    height,
+    ballast_depth,
+    features,
+    paved,
+    road_space,
+):
+    reach = min(
+        line.length,
+        max(extent.bounds[2] - extent.bounds[0], extent.bounds[3] - extent.bounds[1]),
+    )
+    lead = substring(line, 0, reach)
+    corridor = lead.buffer(2 * width)
+    if corridor.is_empty:
+        return None
+    roads, aliases = _light_rail_roads(paved, line, corridor)
+    existing_roads = road_space.difference(aliases) if road_space is not None else None
+    obstructions = shapely.union_all(
+        [
+            blocked,
+            roads,
+            existing_roads,
+            *(
+                shape
+                for kind, shape, _ in features
+                if kind in {"building", "water"} and shape.intersects(corridor)
+            ),
+        ]
+    )
+    xy, quads, ground = context_terrain(corridor, vertices, height, width / 2)
+    if not np.isfinite(xy).all():
+        return None
+    terrain = shapely.STRtree(shapely.polygons(xy[terrain_triangles(quads), :2]))
+    fit = fit_rail_approach(
+        lead,
+        elevation,
+        width,
+        corridor.envelope,
+        obstructions,
+        terrain,
+        ground,
+        ballast_depth,
+        grade=TRAM_GRADE_LIMIT,
+        cut=MAXIMUM_BALLAST_CUT + 3 * ballast_depth,
+        smooth=True,
+    )
+    if fit is not None and not aliases.is_empty:
+        fit = replace(fit, replaced_road=fit.footprint.intersection(aliases))
+    return fit
+
+
 def plan_rail_approaches(
-    decks, features, extent, blocked, vertices, quads, height, width, ballast_depth
+    decks,
+    features,
+    extent,
+    blocked,
+    vertices,
+    quads,
+    height,
+    width,
+    ballast_depth,
+    *,
+    paved=(),
+    road_space=None,
+    outside_height=None,
 ):
     if not decks:
         return {}
@@ -214,16 +371,33 @@ def plan_rail_approaches(
                         ),
                     ]
                 )
-                approach = fit_rail_approach(
-                    line,
-                    deck.elevation + ballast_depth,
-                    width,
-                    extent,
-                    occupied,
-                    terrain,
-                    height,
-                    ballast_depth,
-                )
+                if deck.mode == "light_rail" and outside_height is not None:
+                    approach = _fit_light_rail_approach(
+                        line,
+                        deck.elevation + ballast_depth,
+                        width,
+                        extent,
+                        occupied,
+                        vertices,
+                        outside_height,
+                        ballast_depth,
+                        features,
+                        paved,
+                        road_space,
+                    )
+                else:
+                    if road_space is not None:
+                        occupied = occupied.union(road_space)
+                    approach = fit_rail_approach(
+                        line,
+                        deck.elevation + ballast_depth,
+                        width,
+                        extent,
+                        occupied,
+                        terrain,
+                        height,
+                        ballast_depth,
+                    )
                 if approach is None:
                     continue
                 start = approach if end == 0 else result.get((track, 0))

@@ -34,6 +34,7 @@ from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLA
 from outshine.architecture.transport.rail_routes import connected_deck_courses
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     at_grade_width,
@@ -617,7 +618,7 @@ def track_centreline(line, start, end, station=(None, None)):
     )
 
 
-def draw_track_hardware(meshes, line, elevation, approaches, station, recipe):
+def draw_track_hardware(meshes, line, elevation, approaches, station, recipe, extent):
     hardware, _ = build_rail_hardware(
         track_centreline(line, *approaches, station), elevation, recipe
     )
@@ -635,7 +636,10 @@ def draw_track_hardware(meshes, line, elevation, approaches, station, recipe):
                     shapely.points(vertices[:, :2]), approach.footprint, 1e-6
                 )
                 vertices[on_bed, 2] += approach.heights(vertices[on_bed]) - elevation
-        meshes.add(material, vertices, product.triangles)
+        faces = product.triangles
+        if extent is not None and any(a is not None for a in approaches):
+            vertices, faces = crop_triangles(vertices, faces, extent.bounds)
+        meshes.add(material, vertices, faces)
 
 
 def track_without_fork_stems(track, stems):
@@ -659,6 +663,7 @@ def draw_elevated_rail(
     *,
     forks=(),
     guard_openings=(),
+    extent=None,
 ):
     fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
     coupled = defaultdict(list)
@@ -770,6 +775,7 @@ def draw_elevated_rail(
                     for end in (0, -1)
                 ),
                 deck.track_recipe(line),
+                extent,
             )
         for turnout in branches:
             for material, vertices, faces in turnout.products(deck):
