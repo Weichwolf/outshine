@@ -8,6 +8,7 @@ from outshine.sources.lidar_canopy import first_return_canopy
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.plants.pseudotsuga import menziesii
+from outshine.vegetation.plants.sideroxylon import spinosum
 from pyproj import Transformer
 from rasterio.crs import CRS
 from shapely.geometry import LineString, box
@@ -111,6 +112,28 @@ class CanopySurveyTest(unittest.TestCase):
         np.testing.assert_array_equal(confidence[1:], 0)
         self.assertTrue(survey.planting_domain(source, None).contains(box(-1, -1, 1, 1)))
 
+    def test_sparse_canopy_keeps_open_ground_and_splits_joined_crowns(self):
+        rows, columns = np.indices((64, 64))
+        height_map = np.zeros((64, 64), dtype="f4")
+        height_map[(rows - 24) ** 2 + (columns - 16) ** 2 <= 36] = 5
+        height_map[(rows - 24) ** 2 + (columns - 28) ** 2 <= 36] = 7
+        height_map[(rows - 46) ** 2 + (columns - 45) ** 2 <= 16] = 4
+        height_map[8:12, :3] = 8
+        height_map[4, 9] = 6
+        height_map[34:39, 34:40] = 2
+        recipe = self.recipe | {
+            "minimum_return_m": 2,
+            "height_band_m": [2.5, 10],
+            "sparse_tree_taxon": spinosum.TAXON_ID,
+        }
+        with patch(
+            "outshine.sources.raster_elevation.pinned_raster_window",
+            return_value=(height_map, self.grid, self.crs),
+        ):
+            survey = CanopySurvey(None, recipe, None, pins=self.pins)
+        np.testing.assert_allclose(survey.crowns[:, :3], [(24, 16, 5), (24, 28, 7), (46, 45, 4)])
+        np.testing.assert_allclose(survey.crowns[:, 3], 2 * np.sqrt(np.array([113, 112, 49]) / np.pi))
+
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
         to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
         west, south = to_geographic.transform(*(self.grid @ (12, 52)))
@@ -192,6 +215,7 @@ class CanopySurveyTest(unittest.TestCase):
             scrub=False,
             direct_height=False,
             conifer=None,
+            sparse_tree=None,
         )
         positions = np.array([[0, 0], [4, 10], [4.8, 10]])
         marks = np.array([[0.0, 0.2, 0.1], [0.2, 0.2, 0.1], [0.7, 0.2, 0.1]])

@@ -7684,7 +7684,10 @@
       ],
       "habitat_references": [
         "https://www.unesco.org/en/mab/arganeraie",
-        "https://www.ada.gov.ma/sites/default/files/2019-04/ASIMA%20EIES%20arganier%20essaouira.pdf#page=33"
+        "https://www.ada.gov.ma/sites/default/files/2019-04/ASIMA%20EIES%20arganier%20essaouira.pdf#page=33",
+        "https://registry.opendata.aws/dataforgood-fb-forestsv2/",
+        "https://www.agriscigroup.us/articles/GJE-6-144.pdf#page=5",
+        "https://doi.org/10.3389/fenvs.2022.896703"
       ],
       "checks": [
         "Keep the open ground visible between low spreading trees.",
@@ -7692,7 +7695,7 @@
       ],
       "evidence_gaps": [
         "Photographer heading and the close diagnostic camera are inferred.",
-        "Tree positions, grazing, cultivation dates and local soil grain size are unresolved."
+        "CHMv2 canopy heights use imagery from 2019-08-04 at the cameras. Positive patches constrain crown distribution and stature. Individual stems and species assignments are inferred. Grazing, cultivation dates and local soil grain size remain unresolved."
       ]
     },
     {
