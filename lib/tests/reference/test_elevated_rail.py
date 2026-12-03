@@ -278,7 +278,19 @@ class ElevatedRailTest(unittest.TestCase):
         gap = ((formation, (rail(-9, 0, 0), rail(1, 9, 0))),)
         self.assertTrue(preserves_ground_rail_routes(rebuild, previous, connected))
         self.assertFalse(preserves_ground_rail_routes(rebuild, previous, stepped))
-        self.assertFalse(preserves_ground_rail_routes(rebuild, previous, gap))
+        gaps = []
+        self.assertFalse(
+            preserves_ground_rail_routes(rebuild, previous, gap, gaps=gaps)
+        )
+        (uncovered,) = gaps
+        self.assertGreater(uncovered.length, 0.9)
+        self.assertLess(uncovered.length, 1.2)
+        self.assertTrue(line.covers(uncovered))
+        gaps.clear()
+        self.assertFalse(
+            preserves_ground_rail_routes(rebuild, previous, stepped, gaps=gaps)
+        )
+        self.assertEqual(gaps, [])
 
     def test_coverage_checks_supported_realignment_and_actual_gaps(self):
         line = shapely.LineString([(0, 0), (48, 0)])
@@ -340,11 +352,14 @@ class ElevatedRailTest(unittest.TestCase):
             main,
             handoff=SimpleNamespace(formation=formation),
         )
-        preserved = ((replace(formation, running_axes=(diverging,)), ()),)
-        alternate = retune_fork_to_ground_routes(fork, preserved)
+        gap = shapely.LineString([(16, 18 / 22), (26, 48 / 22)])
+        alternate = retune_fork_to_ground_routes(fork, (gap,))
         self.assertIsNotNone(alternate)
         self.assertEqual(alternate.formation.running_axes, (diverging,))
         self.assertIs(alternate.formation.surface, formation.surface)
+        short = shapely.LineString([(16, 18 / 22), (17, 21 / 22)])
+        self.assertIsNone(retune_fork_to_ground_routes(fork, (short,)))
+        self.assertIsNone(retune_fork_to_ground_routes(fork, (gap, main)))
 
     def test_refitted_handoff_keeps_both_rails_at_a_skewed_terminal(self):
         def formation(line, z):
