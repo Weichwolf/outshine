@@ -33,6 +33,7 @@ from outshine.architecture.transport.rail_deck_supports import (
     support_footprints,
 )
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_fork_handoffs import (
     RailForkHandoff,
     fit_rail_fork_handoff,
@@ -47,7 +48,11 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
 )
-from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
+from outshine.architecture.transport.rail_turnouts import (
+    RailDiamond,
+    TrackLayout,
+    Turnout,
+)
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.route_portals import RouteRailBridgeFork
 from outshine.architecture.transport.route_tiles import geography
@@ -386,7 +391,7 @@ class ElevatedRailTest(unittest.TestCase):
             deck_height=deck_height,
         )
         self.assertIsNotNone(result)
-        bed, tail = result
+        bed, (tail,) = result
         handoff, after = tail[0].centreline[:2]
         heading = after - handoff
         heading /= np.linalg.norm(heading)
@@ -416,6 +421,82 @@ class ElevatedRailTest(unittest.TestCase):
                 deck_height=deck_height,
             )
         )
+
+    def test_diamond_handoff_refits_two_exits_and_keeps_the_short_tail(self):
+        stock = shapely.LineString([(-36, 0), (36, 0)])
+        crossing = shapely.LineString([(0, -25), (0, 25)])
+        layout = TrackLayout((), (), (RailDiamond(frozenset(), (stock, crossing)),))
+        deck = shapely.box(-44, -4, -36, 4)
+
+        def ground(xy):
+            return np.zeros(len(xy))
+
+        def deck_height(xy):
+            return np.full(len(xy), 0.2)
+
+        def ordinary(axis, elevation):
+            outline = route_area(axis, BALLAST_WIDTH)
+            rim = np.asarray(outline.exterior.coords[:-1])
+            surface = SurfaceSampler(
+                Mesh(np.c_[rim, np.full(len(rim), elevation)], [(0, 1, 2), (0, 2, 3)])
+            )
+            hardware, _ = build_rail_hardware(axis.coords, elevation)
+            rails = hardware.rails
+            return (
+                RailFormation(outline, np.asarray(axis.coords), surface),
+                (("rail head", rails.vertices, rails.triangles),),
+            )
+
+        carried, _ = ordinary(
+            shapely.LineString([(-44, 0), (-36, 0)]), BALLAST_DEPTH + 0.2
+        )
+        half = BALLAST_WIDTH / 2
+        deck_anchor = RailBallastAnchor(
+            stock, shapely.LineString([(-36, -half), (-36, half)]), carried.surface
+        )
+        provisional = fit_rail_bed(
+            ballast_area(layout.axes),
+            layout,
+            layout.axes,
+            ground,
+            (),
+            (),
+            anchors=(deck_anchor,),
+        )
+        self.assertIsNotNone(provisional)
+        plan = RailForkHandoff(
+            provisional.formation,
+            deck_anchor,
+            shapely.Polygon(),
+            shapely.box(-48, -28, 46, 43),
+            deck,
+        )
+        previous = (
+            ordinary(shapely.LineString([(27, 0), (37, 0)]), BALLAST_DEPTH),
+            ordinary(shapely.LineString([(0, 18), (0, 40)]), BALLAST_DEPTH),
+        )
+        result = fit_rail_fork_handoff(
+            plan, previous, ground, (), (), deck=deck, deck_height=deck_height
+        )
+        self.assertIsNotNone(result)
+        bed, tails = result
+        self.assertEqual(len(tails), 2)
+        self.assertEqual(bed.layout.diamonds, layout.diamonds)
+        self.assertEqual(
+            {tuple(tail.centreline[0]) for tail, _ in tails}, {(36, 0), (0, 25)}
+        )
+        levels = _rail_head_sampler((bed.product(), *tails))
+        offset = RAIL_HEAD_SPACING_M / 2
+        for side in (-offset, offset):
+            for xy in (
+                [(35.99, side), (36.01, side), (36.9, side)],
+                [(side, 24.99), (side, 25.01), (side, 32)],
+            ):
+                np.testing.assert_allclose(
+                    levels(np.asarray(xy)),
+                    BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                    atol=1e-3,
+                )
 
     def test_ground_fork_replaces_only_the_end_of_the_carried_rail(self):
         ground = ("rail", 0, "", "", False)

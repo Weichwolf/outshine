@@ -1,4 +1,4 @@
-"""Fit a bridge turnout back to an existing ordinary rail formation."""
+"""Fit a bridge rail formation to the retained ground tracks at its exits."""
 
 from dataclasses import dataclass, replace
 
@@ -22,6 +22,14 @@ class RailForkHandoff:
     blocked: shapely.Geometry
     extent: shapely.Polygon
     support: shapely.Geometry
+
+
+@dataclass(frozen=True, slots=True)
+class _RailJoin:
+    anchor: RailBallastAnchor
+    tail: shapely.LineString
+    branch: shapely.LineString | None = None
+    collar: shapely.Polygon | None = None
 
 
 def _matching_axis(terminal, retained):
@@ -72,6 +80,10 @@ def _longer_layout(layout, branch):
             replace(switch, main=extend(switch.main), branch=extend(switch.branch))
             for switch in layout.turnouts
         ),
+        diamonds=tuple(
+            replace(diamond, axes=tuple(extend(axis) for axis in diamond.axes))
+            for diamond in layout.diamonds
+        ),
     )
 
 
@@ -92,63 +104,122 @@ def _extension(terminal, axis, start, stop, retained, blocked):
     section = shapely.LineString(
         centre + np.array([-half, half])[:, None] * direction[::-1] * [-1, 1]
     )
-    return (
-        shapely.LineString(branch),
-        collar,
-        RailBallastAnchor(
+    return _RailJoin(
+        anchor=RailBallastAnchor(
             shapely.LineString((centre, inner)), section, retained.surface
         ),
+        tail=substring(axis, stop, axis.length),
+        branch=shapely.LineString(branch),
+        collar=collar,
     )
+
+
+def _rail_joins(terminal, axis, start, retained, blocked):
+    centre, inner = np.asarray(terminal.continuation.coords[:2])
+    tail = substring(axis, start, axis.length)
+    outward = centre - inner
+    forward = np.subtract(tail.coords[1], tail.coords[0])
+    outward /= np.linalg.norm(outward)
+    forward /= np.linalg.norm(forward)
+    if np.linalg.norm(outward - forward) * BALLAST_WIDTH <= RAIL_CONTACT_TOLERANCE_M:
+        yield _RailJoin(
+            replace(terminal, retained=retained.surface, reference_inward=False),
+            tail,
+        )
+    xy = np.array([centre])
+    rise = abs(
+        terminal.retained.partition_heights(xy)[0]
+        - retained.surface.partition_heights(xy)[0]
+    )
+    if not np.isfinite(rise):
+        return
+    minimum = max(BALLAST_WIDTH, rise / MAXIMUM_RAIL_GRADE)
+    for run in (minimum, 1.5 * minimum, 2 * minimum):
+        stop = start + run
+        if stop + PROFILE_SPACING_M >= axis.length:
+            break
+        option = _extension(terminal, axis, start, stop, retained, blocked)
+        if option is not None:
+            yield option
+
+
+def _handoff_options(plan, previous, ends):
+    formation = plan.formation
+    contacts = []
+    for end in ends:
+        matches = []
+        for retained, products in previous:
+            if (
+                retained.running_axes
+                or retained.deck_hardware
+                or retained.gauge_m != formation.gauge_m
+            ):
+                continue
+            axis = _matching_axis(end, retained)
+            if axis is not None:
+                matches.append((retained, products, *axis))
+        if len(matches) > 1:
+            return ()
+        if matches:
+            ((retained, products, axis, start),) = matches
+            options = tuple(_rail_joins(end, axis, start, retained, plan.blocked))
+            if not options:
+                return ()
+            contacts.append((retained, products, options))
+    return tuple(contacts)
+
+
+def _retained_tails(contacts, joins, outline):
+    kept = []
+    occupied = outline
+    for (retained, products, _), join in zip(contacts, joins, strict=True):
+        tail = retain_rail_tail(retained, products, join.tail, join.anchor)
+        if tail is None or tail[0].footprint.intersection(occupied).area > 1e-6:
+            return ()
+        kept.append(tail)
+        occupied = occupied.union(tail[0].footprint, grid_size=1e-6)
+    return tuple(kept)
 
 
 def fit_rail_fork_handoff(
     plan, previous, height, tunnels, overpasses, *, deck, deck_height
 ):
     formation = plan.formation
-    if formation.layout is None or formation.layout.diamonds:
+    if formation.layout is None:
         return None
     crop = plan.extent.buffer(-BALLAST_WIDTH / 2).boundary
     try:
         ends = retained_bed_ends(formation, (plan.deck_anchor,), crop=crop)
     except ValueError:
         return None
-    matches = []
-    for end in ends:
-        for retained, products in previous:
-            if retained.running_axes or retained.gauge_m != formation.gauge_m:
-                continue
-            axis = _matching_axis(end, retained)
-            if axis is not None:
-                matches.append((end, retained, products, *axis))
-    if len(matches) != 1:
+    contacts = _handoff_options(plan, previous, ends)
+    if not contacts:
         return None
-    ((terminal, retained, products, axis, start),) = matches
-    xy = np.asarray([terminal.continuation.coords[0]])
-    rise = abs(
-        formation.surface.partition_heights(xy)[0]
-        - retained.surface.partition_heights(xy)[0]
-    )
     origin = np.asarray([plan.deck_anchor.continuation.coords[0]])
     adjustment = abs(
         plan.deck_anchor.retained.partition_heights(origin)[0]
         - height(origin)[0]
         - BALLAST_DEPTH
     )
-    if not np.isfinite([rise, adjustment]).all():
+    if not np.isfinite(adjustment):
         return None
-    minimum = max(BALLAST_WIDTH, rise / MAXIMUM_RAIL_GRADE)
-    for run in (minimum, 1.5 * minimum, 2 * minimum):
-        stop = start + run
-        if stop + PROFILE_SPACING_M >= axis.length:
-            break
-        join = _extension(terminal, axis, start, stop, retained, plan.blocked)
-        if join is None:
-            continue
-        branch, collar, anchor = join
-        outline = formation.footprint.union(collar, grid_size=1e-6)
+    for step in range(max(len(options) for _, _, options in contacts)):
+        joins = tuple(
+            options[min(step, len(options) - 1)] for _, _, options in contacts
+        )
+        outline = shapely.union_all(
+            [
+                formation.footprint,
+                *(join.collar for join in joins if join.collar is not None),
+            ],
+            grid_size=1e-6,
+        )
         if outline.geom_type != "Polygon":
             continue
-        layout = _longer_layout(formation.layout, branch)
+        layout = formation.layout
+        for join in joins:
+            if join.branch is not None:
+                layout = _longer_layout(layout, join.branch)
         fit = fit_rail_bed(
             outline,
             layout,
@@ -161,13 +232,11 @@ def fit_rail_fork_handoff(
             ),
             tuple(d for d in overpasses if outline.intersects(d.footprint)),
             approach_adjustment_m=adjustment,
-            anchors=(plan.deck_anchor, anchor),
+            anchors=(plan.deck_anchor, *(join.anchor for join in joins)),
             fixed_deck=(deck, lambda xy: deck_height(xy) + BALLAST_DEPTH),
         )
         if fit is not None:
-            tail = retain_rail_tail(
-                retained, products, substring(axis, stop, axis.length), anchor
-            )
-            if tail is not None:
-                return fit, tail
+            tails = _retained_tails(contacts, joins, fit.formation.footprint)
+            if tails:
+                return fit, tails
     return None
