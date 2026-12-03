@@ -240,7 +240,7 @@ def fit_rail_approach(
     return None
 
 
-def _light_rail_roads(paved, line, corridor):
+def light_rail_road_rows(paved, line, corridor):
     trace = line.buffer(2e-6)
     roads, aliases = [], []
     for axis, tags in paved:
@@ -254,6 +254,11 @@ def _light_rail_roads(paved, line, corridor):
             aliases.append((axis, tags))
         else:
             roads.append((axis, tags))
+    return roads, aliases
+
+
+def _light_rail_roads(paved, line, corridor):
+    roads, aliases = light_rail_road_rows(paved, line, corridor)
     return (
         shapely.union_all(tuple(at_grade_routes(roads, corridor).values())),
         shapely.union_all(tuple(at_grade_routes(aliases, corridor).values())),
