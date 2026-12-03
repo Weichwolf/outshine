@@ -1,0 +1,28 @@
+{
+  "seed": 2226,
+  "utc": "2014-04-27T01:31:23Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 40,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "waimangu-sources.json",
+  "places": [
+    {
+      "id": "Waimangu-FryingPanLake",
+      "latitude": -38.284186,
+      "longitude": 176.396128,
+      "heading_deg": 303,
+      "pitch_deg": -8
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Waimangu-WesternTerraces",
+      "origin": "Waimangu-FryingPanLake",
+      "eye_height_m": 1.3,
+      "vertical_fov_deg": 35,
+      "heading_deg": 298,
+      "pitch_deg": -15
+    }
+  ]
+}

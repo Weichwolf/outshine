@@ -27,6 +27,22 @@ difference of 5 percentage points. Review the light, time, frame and source
 processing before adjusting recipes. These thresholds flag differences and
 do not determine acceptance.
 
+Magadi, Xiaoyoukeng, Braies, Mammoth, Waimangu and Tebenquiche add
+development comparisons for evaporite margins, winter lake ice and active
+geothermal ground. Use the dated ground photographs for exposed substrate,
+vegetation boundaries and the broad profile of each site. The Tebenquiche
+water pair shares a published shallow-bed sampling position. Its fitted
+water level and optics remain diagnostic assumptions.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ke-lake-magadi-soda-shore --site tw-yangmingshan-xiaoyoukeng-fumaroles \
+  --site it-braies-frozen-forest-shore --site us-yellowstone-mammoth-minerva-terraces \
+  --site nz-waimangu-frying-pan-lake --site cl-atacama-laguna-tebenquiche-salt-margin \
+  --check-pins lib/tests/fixtures/vegetation/atlas-hydrothermal-and-lake-margins-pins.json \
+  --output build/vegetation-atlas/hydrothermal-and-lake-margins
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a
