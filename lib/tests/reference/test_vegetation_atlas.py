@@ -43,6 +43,7 @@ from lib.tests.fixtures.vegetation.build_atlas import (
     fill_botanical_land,
     mungo_pct_observations,
     ontario_peatland_observations,
+    shingle_beach_observations,
     wadi_surfaces,
     worldcover_window,
 )
@@ -53,6 +54,33 @@ from lib.tests.fixtures.vegetation.mangrove_extent import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_shingle_observations_follow_atlas_windows_and_keep_provenance(self):
+        latitude, longitude = -54.8470671, -68.4799757
+        key, _ = grid_cell(latitude, longitude)
+        rows, evidence = shingle_beach_observations([key])
+        [row] = rows
+        self.assertEqual(row["source"], "ar-tierra-del-fuego-zaratiegui")
+        self.assertEqual(evidence["records"][row["source"]]["photograph"]["date"], "2015-01-06")
+        self.assertEqual(shingle_beach_observations([grid_cell(0, 0)[0]])[0], [])
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.build_fixture(root, key)
+            path = root / "atlas.json"
+            bounds = (longitude - 0.01, latitude - 0.01, longitude + 0.01, latitude + 0.01)
+            self.assertEqual(list(VegetationAtlas(root).shingle_beaches(bounds)), [])
+            manifest = json.loads(path.read_text())
+            manifest["shingle_beaches"] = [row, row | {"longitude": -179.99}]
+            manifest["sources"]["shingle_beach_observations"] = evidence
+            path.write_text(json.dumps(manifest))
+            atlas = VegetationAtlas(root)
+            self.assertEqual(list(atlas.shingle_beaches(bounds)), [(longitude, latitude)])
+            self.assertEqual(list(atlas.shingle_beaches(
+                (longitude + 0.001, bounds[1], bounds[2], bounds[3])
+            )), [])
+            self.assertEqual(list(atlas.shingle_beaches(
+                (179.98, bounds[1], 180.02, bounds[3])
+            )), [(-179.99, latitude)])
+
     def test_bc_boundary_fills_unassigned_mapped_land_only(self):
         botanical = np.zeros((TILE_CELLS, TILE_CELLS), dtype="<u2")
         botanical[0, 1] = 9

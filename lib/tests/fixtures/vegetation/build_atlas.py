@@ -2218,6 +2218,23 @@ def coastal_boulder_observations(keys):
     return records, evidence
 
 
+def shingle_beach_observations(keys):
+    payload = Path(__file__).with_name("shingle-beaches.json").read_bytes()
+    document = json.loads(payload)
+    if document["format"] != "outshine-shingle-beach-observations-1":
+        raise ValueError("unsupported shingle beach observations")
+    tiles = set(keys)
+    records = [
+        row for row in document["observations"]
+        if grid_cell(row["latitude"], row["longitude"])[0] in tiles
+    ]
+    evidence = {
+        "fixture_sha256": hashlib.sha256(payload).hexdigest(),
+        "records": {row["source"]: document["sources"][row["source"]] for row in records},
+    }
+    return records, evidence
+
+
 VIC_COASTAL_EXTENT = box(146.246, -39.058, 146.347, -39.006)
 VIC_COASTAL_EVC = {
     "url": "https://opendata.maps.vic.gov.au/geoserver/wfs?" + urlencode({
@@ -2992,6 +3009,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders
         manifest["sources"]["coastal_boulder_observations"] = coastal_evidence
+    shingle_beaches, shingle_evidence = shingle_beach_observations(keys)
+    if shingle_beaches:
+        manifest["shingle_beaches"] = shingle_beaches
+        manifest["sources"]["shingle_beach_observations"] = shingle_evidence
     coastal_strands, strand_evidence = observed_surface_shapes(output, keys, "coastal-strand")
     if coastal_strands:
         manifest["coastal_strands"] = coastal_strands

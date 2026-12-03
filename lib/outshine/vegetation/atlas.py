@@ -87,6 +87,18 @@ def tile_bounds(key):
     )
 
 
+def _window_tile_keys(bounds):
+    west, south, east, north = bounds
+    first, _ = grid_cell(min(90, north), (west + 180) % 360 - 180)
+    last, _ = grid_cell(max(-90, south), (east + 180) % 360 - 180)
+    columns = 360 * TILES_PER_DEGREE
+    count = columns if east - west >= 360 else (last[0] - first[0]) % columns + 1
+    for offset in range(count):
+        x = (first[0] + offset) % columns
+        for y in range(first[1], last[1] + 1):
+            yield x, y
+
+
 def grid_indices(latitude, longitude):
     latitude, longitude = np.broadcast_arrays(
         np.asarray(latitude, dtype=float), np.asarray(longitude, dtype=float)
@@ -334,6 +346,11 @@ class VegetationAtlas:
             name: tuple(RecordedTree(**record) for record in rows)
             for name, rows in self.manifest.get("recorded_trees", {}).items()
         }
+        self._shingle_beaches = {}
+        for row in self.manifest.get("shingle_beaches", ()):
+            point = row["longitude"], row["latitude"]
+            key, _ = grid_cell(point[1], point[0])
+            self._shingle_beaches.setdefault(key, []).append(point)
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
 
     def recorded_trees(self, bounds):
@@ -341,19 +358,20 @@ class VegetationAtlas:
         west, south, east, north = bounds
         if not self._recorded_trees:
             return
-        first, _ = grid_cell(min(90, north), (west + 180) % 360 - 180)
-        last, _ = grid_cell(max(-90, south), (east + 180) % 360 - 180)
-        columns = 360 * TILES_PER_DEGREE
-        width = east - west
-        count = columns if width >= 360 else (last[0] - first[0]) % columns + 1
-        for offset in range(count):
-            x = (first[0] + offset) % columns
-            for y in range(first[1], last[1] + 1):
-                for tree in self._recorded_trees.get(tile_name((x, y)), ()):
-                    if (
-                        tree.longitude - west
-                    ) % 360 <= width and south <= tree.latitude <= north:
-                        yield tree
+        for key in _window_tile_keys(bounds):
+            for tree in self._recorded_trees.get(tile_name(key), ()):
+                if (tree.longitude - west) % 360 <= east - west and south <= tree.latitude <= north:
+                    yield tree
+
+    def shingle_beaches(self, bounds):
+        """Read gravel observations that select mapped beaches within a window."""
+        if not self._shingle_beaches:
+            return
+        west, south, east, north = bounds
+        for key in _window_tile_keys(bounds):
+            for lon, lat in self._shingle_beaches.get(key, ()):
+                if (lon - west) % 360 <= east - west and south <= lat <= north:
+                    yield lon, lat
 
     def sand_deposits(self, extent):
         yield from self._surface_shapes(extent, "sand_deposits", "sand deposit")

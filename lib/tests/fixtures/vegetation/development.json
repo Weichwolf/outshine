@@ -3267,7 +3267,8 @@
       "views": [
         "Zaratiegui-CoastalTrail",
         "Zaratiegui-ForestEdge",
-        "Zaratiegui-Shingle"
+        "Zaratiegui-Shingle",
+        "Zaratiegui-ShingleStep"
       ],
       "walk": "Zaratiegui-CoastalTrail-Walk",
       "reference_photos": [
@@ -3297,7 +3298,7 @@
       ],
       "checks": [
         "Compare low crowns, irregular stem profiles and the transition from forest floor to exposed shore.",
-        "Check the pebble to cobble mixture and contacts along the mapped gravel strand at beach level.",
+        "Check the pebble to cobble mixture and fit along the mapped gravel strand from both beach-level stations.",
         "Check foot clearance and uninterrupted terrain support along the sloping coastal trail."
       ],
       "evidence_gaps": [
