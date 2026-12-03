@@ -89,7 +89,7 @@ def retune_fork_to_ground_routes(fork, gaps, *, previous=()):
     corridors = shapely.union_all(
         shapely.buffer(gaps, ALIGNMENT_ALLOWANCE_M, cap_style="flat")
     )
-    required = []
+    required = list(crossover)
     for i, turn in enumerate(layout.turnouts):
         main_only = turn.main.difference(turn.branch.buffer(ALIGNMENT_ALLOWANCE_M))
         branch_only = turn.branch.difference(turn.main.buffer(ALIGNMENT_ALLOWANCE_M))
@@ -104,7 +104,7 @@ def retune_fork_to_ground_routes(fork, gaps, *, previous=()):
         layout.axes,
         full.footprint,
         DEFAULT_RECIPE,
-        required_positions=(*required, *crossover),
+        required_positions=required,
     )
     if hardware is None:
         return None
