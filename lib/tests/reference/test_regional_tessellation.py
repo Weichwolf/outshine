@@ -115,7 +115,7 @@ class RegionalTessellationTest(unittest.TestCase):
     def test_channel_across_shorter_edges_is_resolved_with_compact_triangles(self):
         def channel(xy):
             east, north = xy.T
-            return -1.25 * np.exp(-((north - 290) / 1.5) ** 2) * np.sin(np.pi * east / 10) ** 2
+            return -1.25 * np.exp(-((north - 290) / 3.5) ** 2) * np.sin(np.pi * east / 10) ** 2
 
         vertices, quads = lattice(np.arange(-20, 21, 10), np.arange(270, 311, 10), channel)
         faces = terrain_triangles(quads)
@@ -125,8 +125,11 @@ class RegionalTessellationTest(unittest.TestCase):
             channel, view,
         )
         points = np.column_stack((np.arange(-15, 16, 10), np.full(4, 290.0)))
-        heights = indexed_surface_elevations((refined, cells))(points)
-        np.testing.assert_allclose(heights, channel(points), atol=1e-8)
+        height = indexed_surface_elevations((refined, cells))
+        np.testing.assert_allclose(height(points), channel(points), atol=1e-8)
+        # The first split opens the way for the channel without moving a
+        # midpoint that is still within the direct error tolerance.
+        np.testing.assert_allclose(height(np.array([[5., 285.]])), 0.0, atol=1e-8)
         self.assertGreaterEqual(minimum_angle(refined[cells]).min(), np.deg2rad(30))
 
     def test_tile_refinement_retains_water_banks_and_road_contacts(self):

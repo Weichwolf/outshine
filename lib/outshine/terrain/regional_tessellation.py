@@ -152,7 +152,8 @@ def refine_regional_triangles(vertices, faces, labels, eligible, surface_height,
         original = vertices[edges].mean(axis=1)
         sampled = original.copy()
         sampled[:, 2] = surface_height(sampled[:, :2])
-        priority = np.maximum(span_score, projected_height_error(original, sampled, view))
+        direct_priority = np.maximum(span_score, projected_height_error(original, sampled, view))
+        priority = direct_priority.copy()
         # A gully crossing the shorter edges can leave the current diagonal
         # flat. Open the pair so its children can resolve that height error.
         pending = np.flatnonzero(priority <= 1)
@@ -164,8 +165,9 @@ def refine_regional_triangles(vertices, faces, labels, eligible, surface_height,
         active = np.flatnonzero(priority > 1)
         if not len(active):
             break
+        # A look-ahead split opens the topology at the current height.
         sampled[:, 2] = original[:, 2] + (sampled[:, 2] - original[:, 2]) * smoothstep(
-            np.clip((priority - 1) / 0.5, 0, 1)
+            np.clip((direct_priority - 1) / 0.5, 0, 1)
         )
 
         parent_faces = vertices[faces[parents[active]]]
@@ -178,7 +180,8 @@ def refine_regional_triangles(vertices, faces, labels, eligible, surface_height,
         floor = np.minimum(minimum_angle(parent_faces), np.deg2rad(30))
         shape_ok = np.minimum(minimum_angle(left), minimum_angle(right)) >= floor - 1e-7
         active = active[shape_ok.all(axis=1)]
-        active = active[np.argsort(-priority[active], kind="stable")[:budget]]
+        order = np.lexsort((-priority[active], direct_priority[active] <= 1))
+        active = active[order[:budget]]
         if not len(active):
             break
 
