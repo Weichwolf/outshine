@@ -831,6 +831,32 @@ class WaterSurfaceTests(TestCase):
         (local,) = water_bodies(features, east, east_samples, height, missing_east)
         self.assertEqual(local.level, 7.0)
 
+    def test_fixed_lake_level_precedes_inlet_fit_and_replays_across_crops(self):
+        basin = box(0, -30, 60, 30)
+        features = [
+            ("water", box(-60, -4, 0, 4), {"class": "river", "id": 1}),
+            ("water", basin, {"class": "lake", "id": 2}),
+            ("waterway", LineString([(-55, 0), (0, 0)]), {"class": "river", "id": 3}),
+            ("waterway", LineString([(0, 0), (50, 0)]), {"class": "river", "id": 3}),
+        ]
+        levels = ({"water_class": "lake", "source_id": "2", "level_m": 62.25},)
+        seam = np.array([[0, -4], [0, 0], [0, 4]])
+        for datum, extent in ((60.0, box(-65, -35, 12, 35)), (65.0, box(12, -35, 65, 35))):
+            source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=datum)
+            samples = np.array([[-3.0, 0], [30.0, 0]])
+            height = lambda xy, datum=datum: np.where(xy[:, 0] < 0, 69.0, 60.0) - datum
+            solved = {
+                b.water_class: b for b in water_bodies(
+                    features, extent, samples, height, height, source=source,
+                    still_water_levels=levels,
+                )
+            }
+            lake, river = solved["lake"], solved["river"]
+            self.assertTrue(lake.footprint.equals(basin))
+            self.assertEqual(lake.level + datum, 62.25)
+            self.assertIsNotNone(river.profile)
+            np.testing.assert_allclose(river.heights(source, seam), lake.heights(source, seam))
+
     def test_touching_mapped_reaches_keep_independent_levels(self):
         features = [
             ("water", box(0, 0, 10, 15), {"class": "river", "id": 1}),

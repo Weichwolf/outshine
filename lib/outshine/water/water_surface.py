@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from math import isfinite
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -104,6 +105,7 @@ def water_bodies(
     *,
     source=None,
     controls=(),
+    still_water_levels=(),
 ):
     surfaces, waterways, barriers = [], [], []
     inventory = set()
@@ -123,6 +125,22 @@ def water_bodies(
                 "Water control requires a source frame and a unique mapped ID"
             )
         control_by_key[control.key] = control
+    levels = {}
+    for observation in still_water_levels:
+        key = observation["water_class"], str(observation["source_id"])
+        level = float(observation["level_m"])
+        if (
+            source is None
+            or key[0] not in STILL_WATER
+            or not key[1]
+            or key in levels
+            or key in control_by_key
+            or not isfinite(level)
+        ):
+            raise ValueError(
+                "Still-water level requires a finite elevation and a unique uncontrolled basin ID"
+            )
+        levels[key] = level - source.datum
     bodies = []
     for key, footprint in water_footprints(surfaces):
         if control := control_by_key.get(key):
@@ -135,8 +153,8 @@ def water_bodies(
             continue
         local = footprint.intersection(domain)
         in_scene = local.area > 0
-        level = None
-        if regional_height is not None and (
+        level = levels.get(key)
+        if level is None and regional_height is not None and (
             key in inventory or key[0] in STILL_WATER or not in_scene
         ):
             level = footprint_water_level(footprint, regional_height, complete=in_scene)

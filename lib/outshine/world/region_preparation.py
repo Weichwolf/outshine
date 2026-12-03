@@ -93,7 +93,9 @@ def local_bridge_approaches(source, spans, domain, region):
     return bridge_approaches(spans, features, source.covered_height, water)
 
 
-def reference_water(source, transport, domain, radius, controls, inventory=()):
+def reference_water(
+    source, transport, domain, radius, controls, inventory=(), *, still_water_levels=()
+):
     receipts = {
         row["url"]: row
         for row in [*source.receipts, *transport.receipts]
@@ -141,6 +143,7 @@ def reference_water(source, transport, domain, radius, controls, inventory=()):
             lambda points: height(regional_dem, points, allow_missing=True),
             source=source,
             controls=tuple(RiverControl.from_recipe(control) for control in controls),
+            still_water_levels=still_water_levels,
         )
     )
 
@@ -312,9 +315,11 @@ def prepare_region(place, config, fov, focal):
         rocky_trails = observed_trail_finishes(
             source, route_features, rocky_observations, native_only=True
         )
+    still_water_levels = config.get("still_water_levels", ())
     water_plan = reference_water(
         source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ()),
         inventory=config.get("water_inventory_footprints", ()),
+        still_water_levels=still_water_levels,
     )
     water_plan, shoreline_changes = refine_coastal_shorelines(
         source, water_plan, config.get("coastal_shorelines", ()),
@@ -325,6 +330,10 @@ def prepare_region(place, config, fov, focal):
             source, config["coastal_surveys"][survey_id], cache
         )
         key = coastal_survey.key
+        if any(
+            (row["water_class"], str(row["source_id"])) == key for row in still_water_levels
+        ):
+            raise ValueError(f"Conflicting water levels for coastal survey {survey_id}")
         if not any((body.water_class, body.source_id) == key for body in water_plan):
             raise ValueError(
                 f"missing mapped water body for coastal survey {survey_id}"
