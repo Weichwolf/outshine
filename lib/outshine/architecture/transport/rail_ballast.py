@@ -461,6 +461,12 @@ def fit_shared_ballast(
     )
     seam = sparse.vstack(grades, format="csr") if grades else None
     expected = np.concatenate(grade_targets) if grades else None
+    method, options = "highs", {"time_limit": 14}
+    if fixed_deck is not None:
+        method = "highs-ds"
+        options.update(
+            primal_feasibility_tolerance=1e-9, dual_feasibility_tolerance=1e-9
+        )
     fit = linprog(
         np.r_[np.zeros(size), np.ones(size)],
         A_ub=matrix,
@@ -468,8 +474,8 @@ def fit_shared_ballast(
         A_eq=seam,
         b_eq=expected,
         bounds=system.bounds,
-        method="highs",
-        options={"time_limit": 14},
+        method=method,
+        options=options,
     )
     if not fit.success:
         raise ValueError(fit.message)
