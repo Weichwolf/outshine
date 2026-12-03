@@ -58,9 +58,10 @@ def load_holdout_captures():
 def read_capture(path):
     config = json.loads(path.read_text())
     windows = []
-    if terrain := config.get("terrain_detail_raster"):
-        elevation = terrain["elevation"]
-        windows.extend(elevation.get("windows", (elevation,)))
+    for capture in (config, *config["places"], *config.get("comparison_views", ())):
+        if terrain := capture.get("terrain_detail_raster"):
+            elevation = terrain["elevation"]
+            windows.extend(elevation.get("windows", (elevation,)))
     if green_cover := config.get("observed_green_cover"):
         windows.append(green_cover)
     for window in windows:

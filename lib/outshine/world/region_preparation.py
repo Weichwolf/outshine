@@ -151,6 +151,7 @@ def reference_water(
 def prepare_region(place, config, fov, focal):
     cache = config["source_cache"]
     pins = config.get("source_pins")
+    detail_raster = place.get("terrain_detail_raster", config.get("terrain_detail_raster"))
     source = LocalScene(
         place,
         config["source_snapshot"],
@@ -159,7 +160,7 @@ def prepare_region(place, config, fov, focal):
         pins=pins,
         detail_tiles=config.get("terrain_detail_tiles", ()),
         detail_provider=config.get("terrain_detail_provider", "mapterhorn"),
-        detail_raster=config.get("terrain_detail_raster"),
+        detail_raster=detail_raster,
         rail_designs=config.get("rail_designs", ()),
         indoor_routes=config.get("indoor_routes", ()),
         buried_rails=config.get("buried_rails", ()),
@@ -179,7 +180,7 @@ def prepare_region(place, config, fov, focal):
         raise ValueError("select one canopy observation raster")
     refinement = None
     if refinement_recipe is not None:
-        terrain = config.get("terrain_detail_raster")
+        terrain = detail_raster
         if (
             height_raster is None
             or terrain is None
@@ -194,7 +195,7 @@ def prepare_region(place, config, fov, focal):
             None, height_raster, cache, pins=pins, refinement=refinement
         )
     elif canopy is not None:
-        terrain = config.get("terrain_detail_raster")
+        terrain = detail_raster
         if terrain is None or (
             canopy["vertical_datum"] != terrain["elevation"]["vertical_datum"]
         ):

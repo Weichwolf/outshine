@@ -24,6 +24,32 @@
       "vertical_fov_deg": 48
     },
     {
+      "id": "Johnston-BlowdownRidge",
+      "latitude": 46.2769813,
+      "longitude": -122.2397500,
+      "heading_deg": 151,
+      "pitch_deg": -11,
+      "vertical_fov_deg": 46,
+      "utc": "2016-07-16T19:35:00Z",
+      "weather": "clear",
+      "terrain_detail_raster": {
+        "zoom": 17,
+        "feather_m": 32,
+        "preserve_surveyed_banks": true,
+        "max_native_relief_m": 15,
+        "route_protection": { "margin_m": 1, "feather_m": 8 },
+        "elevation": {
+          "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/WA_FEMAHQ_2018_D18/TIFF/USGS_1M_10_x55y513_WA_FEMAHQ_2018_D18.tif",
+          "sha256": "3fa155c286889914458625c7aa64b9e77a727ca46208f0a139a3382e62352480",
+          "crs": 26910,
+          "window": [8312, 4666, 512, 512],
+          "transform": [1.0, 0.0, 558305.9999725288, 0.0, -1.0, 5125340.000031268],
+          "vertical_datum": "NAVD88",
+          "attribution": "USGS 3DEP, Washington FEMA HQ Lidar Project"
+        }
+      }
+    },
+    {
       "id": "Johnston-PumicePlain",
       "latitude": 46.275167,
       "longitude": -122.216714,
@@ -53,6 +79,16 @@
       "pitch_deg": -90
     }
   ],
+  "comparison_views": [
+    {
+      "origin": "Johnston-BlowdownRidge",
+      "id": "Johnston-BlowdownBend",
+      "latitude": 46.2766365,
+      "longitude": -122.2392565,
+      "heading_deg": 152,
+      "pitch_deg": -12
+    }
+  ],
   "deadwood": [
     {
       "disturbed_on": "1980-05-18",
@@ -65,6 +101,23 @@
         [-122.21665, 46.27678]
       ],
       "stumps_per_ha": 41
+    },
+    {
+      "disturbed_on": "1980-05-18",
+      "footprint_lon_lat": [
+        [-122.24305, 46.27619],
+        [-122.24205, 46.27536],
+        [-122.23892, 46.27504],
+        [-122.23769, 46.27623],
+        [-122.23873, 46.27699],
+        [-122.24028, 46.27717]
+      ],
+      "logs": {
+        "logs_per_ha": 138,
+        "bearing_deg": 75,
+        "spread_deg": 19,
+        "length_m": [4.6, 12.8]
+      }
     }
   ],
   "canopy_height_raster": {

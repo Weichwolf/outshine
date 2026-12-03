@@ -307,6 +307,13 @@ weathered fibres, remaining bark and fractured faces distinct. A field
 photograph can constrain form and condition while leaving individual
 locations and density inferred.
 
+Use documented blowdown directions to constrain trunk bearings within
+each disturbed reach. Fit the tapered underside to the sampled slope
+with a straight axis and reject placements with large unsupported gaps.
+Check the full trunk footprint against the fitted paths and other
+reserved supports. Compare overlapping camera stations to check that
+the same supported trunks carry through the scene.
+
 For both mapped and inferred woodland, exclude stem anchors from the
 full at-grade road and path footprints plus a 0.6 m root-collar margin.
 Use the route width resolver shared with the terrain. Keep the woodland
