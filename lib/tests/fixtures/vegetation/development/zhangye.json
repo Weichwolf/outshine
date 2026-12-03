@@ -18,7 +18,16 @@
       "maximum_depth_m": 20.0,
       "half_width_m": [11.0, 36.0],
       "exposure_grades": [0.045, 0.32],
-      "contact_fade_m": 28.0
+      "contact_fade_m": 28.0,
+      "tributaries": {
+        "minimum_catchment_m2": 170,
+        "maximum_depth_m": 10.0,
+        "half_width_m": [9.5, 18.5]
+      },
+      "bedding_ledge": {
+        "reach_m": 8.0,
+        "maximum_depth_m": 7.5
+      }
     },
     "interface_variation_m": 13,
     "talus": "sediment.sand.colluvial",

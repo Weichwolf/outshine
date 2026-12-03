@@ -43,6 +43,19 @@ class SedimentaryCoverTest(unittest.TestCase):
             [135, "bedrock.sedimentary.mudstone.red"],
         ]
         recipe["talus"] = "sediment.gravel.angular"
+        recipe["regional_incision"] = {
+            "minimum_catchment_m2": 160,
+            "maximum_depth_m": 6,
+            "half_width_m": [3, 7],
+            "exposure_grades": [0.08, 0.45],
+            "contact_fade_m": 10,
+            "tributaries": {
+                "minimum_catchment_m2": 24,
+                "maximum_depth_m": 2,
+                "half_width_m": [2, 3],
+            },
+            "bedding_ledge": {"reach_m": 4, "maximum_depth_m": 3},
+        }
         classified = sedimentary_cover(source(0, 100), atlas, recipe, 19)
         recentered = sedimentary_cover(source(0.0001, 180), atlas, recipe, 19)
         np.testing.assert_array_equal(classified.roughness, recentered.roughness)
@@ -55,3 +68,7 @@ class SedimentaryCoverTest(unittest.TestCase):
         self.assertLess(
             classified.incision.weights[30, 30], classified.incision.weights[30, 8]
         )
+        regional = classified.regional_incision.field.weights
+        np.testing.assert_allclose(regional, recentered.regional_incision.field.weights)
+        self.assertFalse(regional[:20].any())
+        self.assertLess(regional[20:].min(), -0.5)

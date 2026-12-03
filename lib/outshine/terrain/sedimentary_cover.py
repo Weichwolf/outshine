@@ -7,7 +7,11 @@ from scipy.ndimage import gaussian_filter
 
 from outshine.terrain.clay_badland import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
-from outshine.terrain.regional_incision import RegionalIncision, regional_channels
+from outshine.terrain.regional_incision import (
+    RegionalIncision,
+    bedding_recession,
+    regional_channels,
+)
 from outshine.terrain.substrates.catalog import SUBSTRATES
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
@@ -125,8 +129,16 @@ def sedimentary_cover(source, atlas, recipe, seed):
             erodibility = np.minimum(strata[:, 4] / 0.75, 1)
             runoff_exposure = smooth_ramp(grade, *regional["exposure_grades"])
             strength = runoff_exposure * erodibility * opacity
+            depth = depth.ravel() * strength
+            if ledges := regional.get("bedding_ledge"):
+                ledge = bedding_recession(section, stops[:, 0], stops[:, 4], **ledges)
+                channel_depth_limit = regional["maximum_depth_m"]
+                interfluve = 1 - smooth_ramp(
+                    depth, 0.12 * channel_depth_limit, 0.42 * channel_depth_limit,
+                )
+                depth += ledge * runoff_exposure * opacity * interfluve
             field = TerrainExposure(
-                -depth * strength.reshape(height.shape),
+                -depth.reshape(height.shape),
                 points[0, 0],
                 pitch,
             )
