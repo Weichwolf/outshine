@@ -8,7 +8,6 @@ import shapely
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 
-from outshine.geometry.sampling import SurfaceSampler
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.rail_approaches import (
@@ -17,7 +16,10 @@ from outshine.architecture.transport.rail_approaches import (
     rail_neighbors,
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
-from outshine.architecture.transport.rail_design import DEFAULT_RAIL_DESIGN, default_rail_design
+from outshine.architecture.transport.rail_design import (
+    DEFAULT_RAIL_DESIGN,
+    default_rail_design,
+)
 from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
     bake_rail_sleepers,
@@ -25,7 +27,10 @@ from outshine.architecture.transport.rail_hardware import (
 )
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
-from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M, TrackLayout
+from outshine.architecture.transport.rail_turnouts import (
+    ALIGNMENT_ALLOWANCE_M,
+    TrackLayout,
+)
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
     ground_junction_rails,
@@ -35,6 +40,7 @@ from outshine.architecture.transport.shared_rail import (
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.architecture.transport.viaducts import viaduct_columns
+from outshine.geometry.sampling import SurfaceSampler
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
 
@@ -315,6 +321,19 @@ def _fit_parallel_overpasses(
     return found, occupied
 
 
+def surface_rail_blockers(blocked, overpasses):
+    return shapely.union_all(
+        [
+            *blocked,
+            *(
+                deck.footprint.difference(deck.lower_routes, grid_size=1e-6)
+                for deck in overpasses
+            ),
+            *(column for deck in overpasses for _, column in viaduct_columns(deck)),
+        ]
+    )
+
+
 def plan_surface_rail(
     features,
     extent,
@@ -337,16 +356,7 @@ def plan_surface_rail(
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
         return ()
-    blocked = shapely.union_all(
-        [
-            *blocked,
-            *(
-                deck.footprint.difference(deck.lower_routes, grid_size=1e-6)
-                for deck in overpasses
-            ),
-            *(column for deck in overpasses for _, column in viaduct_columns(deck)),
-        ]
-    )
+    blocked = surface_rail_blockers(blocked, overpasses)
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
     platforms = shapely.Polygon() if platforms is None else platforms

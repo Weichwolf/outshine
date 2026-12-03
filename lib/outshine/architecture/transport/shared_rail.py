@@ -303,6 +303,81 @@ def _combined_layout(patches):
     )
 
 
+def fit_anchored_ground_turnout(
+    courses,
+    graph,
+    extent,
+    blocked,
+    height,
+    tunnels,
+    overpasses,
+    anchor,
+    design_for,
+):
+    terminal = anchor.continuation.coords[0]
+    mapped = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
+    turnouts = tuple(
+        turn
+        for turn in mapped.turnouts
+        if any(
+            terminal in (axis.coords[0], axis.coords[-1])
+            for axis in (turn.main, turn.branch)
+        )
+    )
+    if not turnouts:
+        return None
+    half = BALLAST_WIDTH / 2
+    allowed = extent.buffer(-half).difference(blocked.buffer(half))
+    network = TrackLayout((), turnouts)
+    allowed = _rail_terminal_clearance(
+        network.axes, allowed, blocked, extent, {terminal}
+    )
+    patches = [
+        (layout, outline)
+        for layout, outline in _ground_patches(network, allowed, blocked)
+        if layout.turnouts
+        and any(terminal in (axis.coords[0], axis.coords[-1]) for axis in layout.axes)
+    ]
+    if len(patches) != 1:
+        return None
+    [(layout, outline)] = patches
+    if outline.intersection(blocked).area > 1e-6:
+        return None
+    if overlaps_tunnel_lead(outline, rail_tunnel_leads(courses, graph)):
+        return None
+    band = shapely.union_all(layout.axes).buffer(
+        ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
+    )
+    for _, axis in courses:
+        if axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M:
+            return None
+    for axis in layout.axes:
+        design = design_for(axis)
+        if design is None or design.track != DEFAULT_RECIPE:
+            return None
+    below = tuple(
+        tunnel
+        for tunnel in tunnels
+        if outline.intersects(tunnel.footprint.difference(tunnel.openings))
+    )
+    points = np.asarray([terminal])
+    retained = anchor.retained.partition_heights(points)[0]
+    allowance = abs(float(retained - height(points)[0] - BALLAST_DEPTH))
+    if not np.isfinite(allowance):
+        return None
+    bed = fit_rail_bed(
+        outline,
+        layout,
+        layout.axes,
+        height,
+        below,
+        tuple(deck for deck in overpasses if outline.intersects(deck.footprint)),
+        anchors=(anchor,),
+        approach_adjustment_m=allowance,
+    )
+    return None if bed is None else bed.product()
+
+
 def rail_tunnel_leads(courses, graph):
     rail_mouths = {
         portal.ground
@@ -391,7 +466,7 @@ def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
     return tuple(anchors.values())
 
 
-def _deck_cap_clearance(axes, allowed, blocked, extent, terminals):
+def _rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
     if not terminals:
         return allowed
     leads = []
@@ -458,7 +533,7 @@ def ground_junction_rails(
     network, deck_terminals = align_deck_terminals(
         network, decks, terminal_modes, ALIGNMENT_ALLOWANCE_M
     )
-    allowed = _deck_cap_clearance(
+    allowed = _rail_terminal_clearance(
         network.axes, allowed, blocked, extent, deck_terminals
     )
     patches = tuple(_ground_patches(network, allowed, blocked))

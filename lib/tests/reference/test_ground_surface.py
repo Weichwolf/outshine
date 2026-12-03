@@ -619,7 +619,11 @@ class GroundSurfaceTest(unittest.TestCase):
         for name, expected in (("grass", 7.5), ("ground", 1.5), ("meadow", 3)):
             vertices, faces = map(np.asarray, scene[name])
             if name == "grass":
-                faces = faces[grass_bank.faces]
+                faces = next(
+                    f
+                    for label, _, f in grass_bank.surfaces(vertices, faces)
+                    if label == GRASS_BANK
+                )
             self.assertAlmostEqual(
                 shapely.area(shapely.polygons(vertices[faces, :2])).sum(), expected
             )
@@ -640,10 +644,19 @@ class GroundSurfaceTest(unittest.TestCase):
         np.testing.assert_array_equal(weights[: len(slope.vertices)], 0)
         np.testing.assert_array_equal(weights[vertices[:, 0] == 0], 0)
         self.assertGreater(weights.max(), 0.5)
-        density = grass_bank.density((vertices, faces))
-        values = density(np.array([[1.5, 1.5], [0, 1.5], [11, 1.5]]))
+        values = grass_bank.density(np.array([[1.5, 1.5], [0, 1.5], [11, 1.5]]))
         self.assertLess(values[0], 0.8)
         np.testing.assert_allclose(values[1:], 1)
+        # Retessellation may reorder vertices and place samples inside prior faces.
+        face = labelled[0][2][0]
+        remeshed = np.vstack((vertices[face], vertices[face].mean(axis=0)))
+        triangles = np.array([[2, 0, 3], [1, 2, 3], [0, 1, 3]])
+        [(label, _, faces)] = grass_bank.surfaces(remeshed, triangles)
+        self.assertEqual(label, GRASS_BANK)
+        np.testing.assert_array_equal(faces, triangles)
+        np.testing.assert_allclose(
+            grass_bank.weights(remeshed), np.r_[weights[face], weights[face].mean()]
+        )
 
     def test_terrain_material_priority_keeps_polygon_boundaries_outside(self):
         paving = shapely.MultiPolygon((box(0, 0, 4, 4), box(8, 0, 10, 2)))

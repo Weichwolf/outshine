@@ -1,26 +1,28 @@
 """Join a viaduct track to its mapped rail formation on land."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
-from shapely.ops import substring
+from shapely.ops import split, substring
 
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
-from .bridge_passages import route_sections
+from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,
     RAIL_CONTACT_TOLERANCE_M,
     RailFormation,
 )
+from .rail_ballast import RailBallastAnchor
 from .rail_hardware import bake_rail_sleepers, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_profiles import fit_ballast
 from .route_tiles import geography
+from .shared_rail import fit_anchored_ground_turnout
 from .viaduct_tracks import rail_hardware_is_supported, seat_rail_ends
 from .viaducts import Viaduct
 
@@ -36,6 +38,9 @@ class ViaductRailLanding:
     land_bed: shapely.Geometry
     formation: RailFormation
     products: tuple
+    carried: shapely.LineString
+    ground: shapely.LineString
+    maximum_axis_cut_m: float
 
 
 def _end_candidates(source, deck, track, extent, ports):
@@ -123,14 +128,52 @@ def _land_profile(
     return np.vstack((prefix, xy)), xy, sections[-1], footprint, bed
 
 
+def _trim_landing_profile(fit, continuation):
+    axis, ground_axis, tail, ribbon, bed = fit
+    start, neighbour = np.asarray(continuation.coords[:2])
+    direction = neighbour - start
+    direction /= np.linalg.norm(direction)
+    normal = direction[::-1] * [1, -1]
+    points = start + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH
+    parts = split(ribbon, shapely.LineString(points)).geoms
+    if len(parts) != 2:
+        return None
+    keep = [part for part in parts if part.covers(shapely.Point(ground_axis[0]))]
+    if len(keep) != 1:
+        return None
+    tail = start + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+    axis_line = shapely.LineString(axis)
+    ground_line = shapely.LineString(ground_axis)
+    station = shapely.Point(start)
+    axis = np.asarray(substring(axis_line, 0, axis_line.project(station)).coords)
+    ground_axis = np.asarray(
+        substring(ground_line, 0, ground_line.project(station)).coords
+    )
+    axis[-1] = ground_axis[-1] = start
+    return axis, ground_axis, tail, keep[0], bed
+
+
 def _fit_landing(
-    source, deck, track, carried, ground, extent, blocked, *, maximum_axis_cut
+    source,
+    deck,
+    track,
+    carried,
+    ground,
+    extent,
+    blocked,
+    *,
+    maximum_axis_cut,
+    continuation=None,
 ):
     fit = _land_profile(
         deck, carried, ground, source.covered_height, maximum_axis_cut=maximum_axis_cut
     )
     if fit is None:
         return None
+    if continuation is not None:
+        fit = _trim_landing_profile(fit, continuation)
+        if fit is None:
+            return None
     axis, ground_axis, tail, ribbon, bed = fit
     corridor = ribbon.difference(deck.footprint)
     roads = shapely.union_all(
@@ -173,7 +216,10 @@ def _fit_landing(
         local,
         ground_axis,
         profile,
-        open_ends=tuple(shapely.get_parts(openings)),
+        open_ends=(
+            *shapely.get_parts(openings),
+            *((shapely.LineString(tail),) if continuation is not None else ()),
+        ),
         gauge_m=track.recipe.gauge_m,
     )
     products = []
@@ -194,7 +240,15 @@ def _fit_landing(
         points[on_deck, 2] += deck.height(xy[on_deck]) + BALLAST_DEPTH
         products.append((material, points, faces))
     return ViaductRailLanding(
-        deck, track.axis, deck_bed, land, formation, tuple(products)
+        deck,
+        track.axis,
+        deck_bed,
+        land,
+        formation,
+        tuple(products),
+        carried,
+        ground,
+        maximum_axis_cut,
     )
 
 
@@ -244,3 +298,104 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
             blocked = blocked.union(fit.formation.footprint)
         candidates = rejected
     return tuple(landings)
+
+
+def _switch_seats(axis, neighbours, extent):
+    stations = np.arange(PROFILE_SPACING_M, axis.length, PROFILE_SPACING_M)
+    points = shapely.line_interpolate_point(axis, stations)
+    others = shapely.union_all(neighbours)
+    free = shapely.distance(points, others) >= BALLAST_WIDTH
+    free &= shapely.covers(extent.buffer(-BALLAST_WIDTH), points)
+    for station in stations[free][:3]:
+        yield shapely.reverse(substring(axis, 0, station))
+
+
+def connect_viaduct_turnouts(
+    source, landings, courses, graph, extent, blocked, height, tunnels, overpasses
+):
+    if not landings or graph is None:
+        return landings, []
+    terminals = defaultdict(list)
+    for i, (nodes, axis) in enumerate(courses):
+        if nodes[0].cut is None:
+            terminals[axis.coords[0]].append((i, axis))
+        if nodes[-1].cut is None:
+            terminals[axis.coords[-1]].append((i, axis.reverse()))
+    resolved = list(landings)
+    junctions = []
+    for i, landing in enumerate(landings):
+        ports = terminals.get(landing.ground.coords[-1], ())
+        if len(ports) != 3:
+            continue
+        matching = [
+            (index, axis)
+            for index, axis in ports
+            if landing.ground.buffer(RAIL_CONTACT_TOLERANCE_M).covers(axis)
+        ]
+        if len(matching) != 1:
+            continue
+        ((index, axis),) = matching
+        track = next(
+            track for track in landing.deck.tracks if track.axis == landing.track
+        )
+        occupied = shapely.union_all(
+            [
+                blocked,
+                *(
+                    other.formation.footprint
+                    for k, other in enumerate(resolved)
+                    if k != i
+                ),
+                *(formation.footprint for formation, _ in junctions),
+            ]
+        )
+        for continuation in _switch_seats(
+            axis, [line for j, line in ports if j != index], extent
+        ):
+            shortened = _fit_landing(
+                source,
+                landing.deck,
+                track,
+                landing.carried,
+                landing.ground,
+                extent,
+                occupied,
+                maximum_axis_cut=landing.maximum_axis_cut_m,
+                continuation=continuation,
+            )
+            if shortened is None:
+                continue
+            section = shortened.formation.open_ends[-1]
+            if (
+                section.geom_type != "LineString"
+                or abs(section.length - BALLAST_WIDTH) > RAIL_CONTACT_TOLERANCE_M
+            ):
+                continue
+            anchor = RailBallastAnchor(
+                continuation, section, shortened.formation.surface
+            )
+            nearby = list(courses)
+            nodes, course = courses[index]
+            if course.coords[0] == axis.coords[0]:
+                nearby[index] = (
+                    (*nodes[:-1], replace(nodes[-1], cut=())),
+                    continuation.reverse(),
+                )
+            else:
+                nearby[index] = ((replace(nodes[0], cut=()), *nodes[1:]), continuation)
+            junction = fit_anchored_ground_turnout(
+                nearby,
+                graph,
+                extent,
+                occupied.union(shortened.formation.footprint),
+                height,
+                tunnels,
+                overpasses,
+                anchor,
+                source.rail_design_for,
+            )
+            if junction is not None:
+                resolved[i] = shortened
+                junctions.append(junction)
+                break
+    return tuple(resolved), junctions

@@ -2939,7 +2939,7 @@ class SceneView:
             grass = self.local["grass"]
             bank = self.local.support.grass_bank
             density = (
-                bank.density(grass)
+                bank.density
                 if bank is not None
                 else deposit.turf_density
                 if deposit is not None
@@ -3347,7 +3347,7 @@ class SceneView:
         if name in SAND_VEGETATION_BLENDS:
             return self.sand_vegetation_margin.sand_fraction(np.asarray(vertices)[:, :2])
         if name == GRASS_BANK:
-            return self.local.support.grass_bank.weights(len(vertices))
+            return self.local.support.grass_bank.weights(vertices)
         if name == FOREST_ROADSIDE:
             return self.forest_roadside_blend
         if name == PAVEMENT_MARGIN:

@@ -98,7 +98,10 @@ from outshine.architecture.transport.stairs import draw_stair_risers, local_stai
 from outshine.architecture.transport.stepped_bridge_landings import (
     stepped_bridge_landings,
 )
-from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.surface_rail import (
+    plan_surface_rail,
+    surface_rail_blockers,
+)
 from outshine.architecture.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
     draw_tram_rails,
@@ -111,6 +114,7 @@ from outshine.architecture.transport.viaduct_excavation import (
     viaduct_excavation,
 )
 from outshine.architecture.transport.viaduct_rail_landings import (
+    connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
 from outshine.architecture.transport.viaduct_road_landings import (
@@ -794,6 +798,31 @@ def fit_ground_contacts(
                 [*rail_obstacles, cuts, *rail_road_reservations, crossing_cuts]
             ),
         )
+    ground_rail_blockers = (
+        *rail_obstacles,
+        cuts,
+        *(deck.footprint for deck in crossings),
+        *(
+            deck.lower_reservation if isinstance(deck, RoadBridge) else deck.footprint
+            for deck in viaducts
+            if not isinstance(deck, Viaduct)
+        ),
+        *rail_road_reservations,
+        crossing_cuts,
+    )
+    turnouts = []
+    if architecture.viaduct_rail_landings:
+        architecture.viaduct_rail_landings, turnouts = connect_viaduct_turnouts(
+            source,
+            architecture.viaduct_rail_landings,
+            rail_courses,
+            graph,
+            extent,
+            surface_rail_blockers((*ground_rail_blockers, platforms), rail_overpasses),
+            height,
+            covered_tunnels,
+            rail_overpasses,
+        )
     landing_formations = {
         id(entry.formation) for entry in architecture.viaduct_rail_landings
     }
@@ -802,22 +831,12 @@ def fit_ground_contacts(
         extent,
         height,
         blocked=[
-            *rail_obstacles,
-            cuts,
-            *(deck.footprint for deck in crossings),
-            *(
-                deck.lower_reservation
-                if isinstance(deck, RoadBridge)
-                else deck.footprint
-                for deck in viaducts
-                if not isinstance(deck, Viaduct)
-            ),
-            *rail_road_reservations,
+            *ground_rail_blockers,
             *(
                 entry.formation.footprint
                 for entry in architecture.viaduct_rail_landings
             ),
-            crossing_cuts,
+            *(formation.footprint for formation, _ in turnouts),
         ],
         platforms=platforms,
         tunnels=covered_tunnels,
@@ -836,6 +855,7 @@ def fit_ground_contacts(
     if architecture.viaduct_rail_landings:
         surface_rails = [
             *surface_rails,
+            *turnouts,
             *(
                 (entry.formation, entry.products)
                 for entry in architecture.viaduct_rail_landings
@@ -1043,7 +1063,15 @@ def fit_ground_contacts(
                 architecture.viaduct_rail_landings,
                 viaducts,
                 extent,
-                shapely.union_all([bodies, cuts, *structures, *rail_obstacles]),
+                shapely.union_all(
+                    [
+                        bodies,
+                        cuts,
+                        *structures,
+                        *rail_obstacles,
+                        *(formation.footprint for formation, _ in turnouts),
+                    ]
+                ),
                 vertices,
                 quads,
             )
@@ -1535,11 +1563,17 @@ def fit_ground_contacts(
             support.natural_pavement_edges = edges
             breaks.extend(pavement_margin_breaks(edges, road))
         if not forest.is_empty:
-            forest_reservations = reserved.union(vegetation["grass"]).union(vegetation["meadow"])
+            forest_reservations = reserved.union(vegetation["grass"]).union(
+                vegetation["meadow"]
+            )
             contacts = roadside_contacts(road, forest, forest_reservations)
             if not contacts.is_empty:
                 support.forest_road_contacts = contacts
-                breaks.extend(shoulder_breaks(contacts, forest.difference(forest_reservations), road))
+                breaks.extend(
+                    shoulder_breaks(
+                        contacts, forest.difference(forest_reservations), road
+                    )
+                )
     if sand_area is not None:
         boundary = sand_area.boundary.intersection(extent)
         if not boundary.is_empty:
