@@ -348,19 +348,16 @@ Start the finer dry relief with a 2.44 m geographic lattice. Compare the correct
 at the edge midpoints, cell centre and four quadrant centres with the
 linear surface from the cell corners. Evaluate both diagonal orientations
 for interior probes. The quadrant centres detect narrow hollows between
-the edge midpoints and cell centre. Estimate the screen size of the
-largest residual `e` as
-`f * e / max(0.7, hypot(d, 0.5 * h))`, where `f` is the focal length in
-pixels, `d` is the horizontal distance to the cell's enclosing disk and
-`h` is the camera height above the ground. Split the cell in both axes
-when this estimate exceeds 0.75 px. Reuse height probes on the finest
+the edge midpoints and cell centre. Split in both axes when the residual
+exceeds `max(0.009 m, 0.75 * h / (2 * f))`, where `h` is the camera height
+above the support and `f` is the focal length in pixels. At walking height
+this gives overlapping full-strength cells the same refinement threshold.
+Bound the fine correction to 16 mm from the coarse surface and include its
+outer fade when measuring the residual. Reuse the probes on the finest
 lattice and limit subdivision to four halvings. Node the cuts against the
-fitted terrain and its material boundaries. Bound the fine correction to
-16 mm from the coarse surface and fade it toward the edge of the view-dependent
-window. Omit this stage if the radial projection estimate of its 16 mm
-bound stays below 0.75 px across the window. The estimate is independent
-of heading. Measure the resulting error in the camera frustum and in
-moving views.
+fitted terrain and its material boundaries. Omit this stage when the entire
+16 mm bound projects below 0.75 px in the altitude estimate. Measure the
+resulting error in the camera frustum and in moving views.
 
 Build one contact footprint, fitted-height sampler and cut lattice for
 the adjoining dry-ground material meshes on the same support. Beach

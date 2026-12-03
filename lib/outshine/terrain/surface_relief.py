@@ -263,7 +263,9 @@ def refine_surface_reliefs(
                 baseline = coarse_height(xy[used])
                 correction = relief[used] + np.where(np.isfinite(baseline), heights[used] - baseline, 0)
                 relief[used] = bound_correction(correction, lod_residual_m)
-            if taper is not None and height_error_m is None:
+            # Measure the visible residual where it fades into a bounded coarse
+            # surface. Its full-strength cells still use the same metric test.
+            if taper is not None and (height_error_m is None or lod_residual_m is not None):
                 relief[used] *= taper(xy[used])
             return relief
 
