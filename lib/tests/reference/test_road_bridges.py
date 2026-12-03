@@ -6,7 +6,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
-    mapped_busway_approaches,
+    mapped_carriageway_approaches,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
@@ -22,7 +22,10 @@ from outshine.architecture.transport.road_bridge_networks import (
     fit_bridge_surface,
     surface_overlay,
 )
-from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.road_bridges import (
+    BridgeGround,
+    unresolved_road_crossings,
+)
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteGraph,
@@ -31,6 +34,7 @@ from outshine.architecture.transport.route_graph import (
 )
 from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
+from outshine.architecture.transport.service_underpasses import fit_service_underpass
 from outshine.architecture.transport.shared_carriageway_decks import (
     BridgeLayout,
     shared_bridgeheads,
@@ -54,6 +58,45 @@ from outshine.world.view import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_restricted_service_crossing_fits_the_lower_cut_and_fixed_road_ties(self):
+        upper = shapely.LineString([(-25, 0), (72, 0)])
+        lower = shapely.LineString([(0, -70), (0, 70)])
+        deck = shapely.box(-25, -1.7, 72, 1.7)
+        ends = tuple(shapely.LineString([(x, -1.7), (x, 1.7)]) for x in (-25, 72))
+        layout = BridgeLayout(deck, (upper,), np.array([0.17]), ends, (), ())
+        crossing = deck.intersection(lower.buffer(1.7, cap_style="flat"))
+        features = ((lower, {"class": "service", "access": "no"}),)
+        source = SimpleNamespace(height=lambda points: np.zeros(len(points)))
+        grid = np.arange(-80, 81, 4)
+        ground = BridgeGround(source, *lattice(grid, grid, source.height))
+        args = (layout, ((crossing, 4.8, crossing),), features, ground, source)
+
+        result = fit_service_underpass(*args, shapely.Polygon())
+        self.assertIsNotNone(result)
+        pavement = result.pavement.mesh
+        xy, above, below = surface_overlay(result.deck, pavement, crossing)
+        clearance = (
+            face_height(result.deck, above, xy)
+            - SLAB_DEPTH
+            - face_height(pavement, below, xy)
+        )
+        self.assertGreaterEqual(clearance.min(), 4.8)
+        low, high = result.retaining_edges
+        self.assertTrue(np.any(high - low[:, :, 2] > 2))
+        self.assertTrue(np.any(np.isclose(high, low[:, :, 2], atol=2e-6)))
+        self.assertIsNone(fit_service_underpass(*args, shapely.box(0, -12, 2, -8)))
+
+    def test_loop_crossing_reports_the_underpass_without_its_shared_endpoint(self):
+        upper = shapely.LineString([(0, 0), (10, 0)])
+        lower = shapely.LineString([(10, 0), (7, 1), (5, -1), (3, -2)])
+        routes = (
+            (upper, {"class": "service", "brunnel": "bridge", "layer": 1}),
+            (lower, {"class": "service"}),
+        )
+        gaps = unresolved_road_crossings(routes, (), shapely.box(-5, -5, 15, 5))
+        [gap] = gaps[id(upper)]
+        self.assertEqual(gap.crossings, shapely.Point(6, 0))
+
     def test_river_pier_is_seated_in_the_slab_and_embedded_below_the_bed(self):
         deck = shapely.box(0, -3, 65, 3)
         water = shapely.box(12, -9, 29, 9)
@@ -492,7 +535,7 @@ class RoadBridgeTest(unittest.TestCase):
         def project(lon, lat):
             return np.asarray([xy[point] for point in zip(lon, lat, strict=True)])
 
-        portals = mapped_busway_approaches(graph, project)
+        portals = mapped_carriageway_approaches(graph, project, "busway")
         self.assertEqual(
             {point: (port.entry, port.exit) for (_, point), port in portals.items()},
             {

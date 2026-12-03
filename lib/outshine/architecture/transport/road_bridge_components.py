@@ -7,6 +7,7 @@ import shapely
 
 from outshine.terrain.ground_surface import mapped_carriageway_width
 
+from .bridge_approaches import bridge_contact_kind
 from .road_grades import GRADE_LIMITS
 from .route_tiles import geography
 
@@ -16,6 +17,7 @@ def _components(graph):
     paths = {}
     for index, path in enumerate(graph.bridge_road_paths):
         access, layer, role, _, indoor = path.attributes.domain
+        contact_kind = bridge_contact_kind(dict(path.attributes.tags))
         if (
             access != "land"
             or role != "bridge"
@@ -23,15 +25,12 @@ def _components(graph):
             or layer <= 0
             or indoor
             or path.attributes.kind not in GRADE_LIMITS
-            or (
-                path.attributes.kind != "busway"
-                and "motor" not in path.attributes.public_modes
-            )
+            or (contact_kind == "motor" and "motor" not in path.attributes.public_modes)
         ):
             continue
         for node in (path.nodes[0], path.nodes[-1]):
-            incidence[node, path.attributes.kind == "busway"].append(index)
-        paths[index] = path
+            incidence[node, contact_kind].append(index)
+        paths[index] = path, contact_kind
     pending = set(paths)
     for seed in paths:
         if seed not in pending:
@@ -39,14 +38,14 @@ def _components(graph):
         todo, members = [seed], []
         pending.remove(seed)
         while todo:
-            path = paths[todo.pop()]
+            path, contact_kind = paths[todo.pop()]
             members.append(path)
             for node in (path.nodes[0], path.nodes[-1]):
-                for neighbor in incidence[node, path.attributes.kind == "busway"]:
+                for neighbor in incidence[node, contact_kind]:
                     if neighbor in pending:
                         pending.remove(neighbor)
                         todo.append(neighbor)
-        if len(members) >= 3 or members[0].attributes.kind == "busway":
+        if len(members) >= 3 or contact_kind != "motor":
             yield members
 
 
@@ -54,7 +53,7 @@ def contextual_bridge_roads(graph, project, local, extent):
     index = shapely.STRtree([line for line, _ in local])
     for paths in _components(graph):
         layer = paths[0].attributes.domain[1]
-        busway = paths[0].attributes.kind == "busway"
+        contact_kind = bridge_contact_kind(dict(paths[0].attributes.tags))
         roads = [
             (
                 shapely.LineString(
@@ -76,7 +75,7 @@ def contextual_bridge_roads(graph, project, local, extent):
             segment = line.intersection(extent)
             if (
                 tags["layer"] == layer
-                and (tags.get("class") == "busway") == busway
+                and bridge_contact_kind(tags) == contact_kind
                 and segment.length > 0
                 and segment.difference(match).length < 1e-4
             ):
