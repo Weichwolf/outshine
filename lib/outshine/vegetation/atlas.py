@@ -311,6 +311,7 @@ class VegetationAtlas:
             tuple(row["water_key"]): row["profile"]
             for row in self.manifest.get("shore_substrates", ())
         }
+        self.water_optics = tuple(self.manifest.get("water_optics", ()))
         self.dry_pans = {}
         for row in self.manifest.get("dry_pans", ()):
             for tile in row["tiles"]:

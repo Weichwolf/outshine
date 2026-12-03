@@ -1,0 +1,14 @@
+[
+  {
+    "water_class": "lake",
+    "source_id": "219693348",
+    "beam_extinction_rgb_m_inv": [0.98, 1.64, 3.66],
+    "downwelling_rgb_m_inv": [0.59, 0.98, 2.20],
+    "scatter_rgb": [0.043, 0.033, 0.019],
+    "provenance": [
+      "https://doi.org/10.1590/S1519-69842010000400011",
+      "https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg"
+    ],
+    "interpretation": "Warm-water prior for Lagoa das Garças. Caliman et al. report variable filtered absorbance at 430 nm in a 1 cm cuvette. The RGB beam and diffuse coefficients and in-scattering are inferred broad-band values for a sandy nearshore scenario. The photograph provides appearance evidence without a measured water column."
+  }
+]

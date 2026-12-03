@@ -28,7 +28,7 @@ from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_featur
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.mapped_lagoon import lagoon_profiles
 from outshine.water.river_control import RiverControl
-from outshine.water.water_surface import WaterBody, water_bodies
+from outshine.water.water_surface import WaterBody, water_bodies, with_still_water_beds
 
 from .regional import (
     RegionalTransport,
@@ -352,6 +352,7 @@ def prepare_region(place, config, fov, focal):
             else body
             for body in water_plan
         )
+    water_plan = with_still_water_beds(water_plan, config.get("still_water_beds", ()))
     water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
     transport.build_bridges(source, water_plan)
     return PreparedRegion(

@@ -21,7 +21,14 @@ from outshine.rendering.water_transmission import (
 )
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
-from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS, caustic_decay
+from outshine.water.optics import (
+    BED_MATERIAL,
+    DEFAULT_OPTICS,
+    body_optics,
+    caustic_decay,
+    optics_profiles,
+    water_path_terms,
+)
 from outshine.water.scene_detail import AquaticView
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
@@ -31,6 +38,24 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_coloured_water_profile_is_local_to_the_mapped_body(self):
+        body = WaterBody(box(0, 0, 2, 3), 0, water_class="lake", source_id="42")
+        recipe = {
+            "water_class": "lake",
+            "source_id": "42",
+            "beam_extinction_rgb_m_inv": [0.86, 2.10, 5.20],
+            "scatter_rgb": [0.052, 0.031, 0.014],
+        }
+        profiles = optics_profiles([recipe])
+        optics = body_optics(body, profiles)
+        self.assertEqual(optics.scatter, tuple(recipe["scatter_rgb"]))
+        self.assertIs(body_optics(replace(body, source_id="43"), profiles), DEFAULT_OPTICS)
+        tx, _, _ = water_path_terms(0.75, 0.14, 0.40, optics)
+        self.assertGreater(tx[0], tx[1])
+        self.assertGreater(tx[1], tx[2])
+        with self.assertRaises(ValueError):
+            optics_profiles([recipe | {"scatter_rgb": [0.052, -0.01, 0.014]}])
+
     def test_surveyed_coast_uses_the_same_bed_without_optics_observations(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
         body = WaterBody(box(0, -40, 48, 40), 0, water_class="ocean", source_id="42")

@@ -53,6 +53,8 @@ def inferred_depth(body, distance):
         return np.minimum(0.50 * distance, 5.0)
     if body.water_class == "river":
         return np.minimum(0.42 * distance, 4.0)
+    if body.bed_profile is not None:
+        return body.bed_profile.depth(distance)
     return np.minimum(0.30 * distance, 7.0)
 
 
@@ -62,6 +64,8 @@ def natural_depth(source, body, xy, distance, lagoon, sediment, seed):
         depth = lagoon.bed_depth(source, xy, distance, depth, seed)
     if sediment is not None:
         depth = sediment.depth(source, xy, distance, depth, lagoon, seed)
+    if body.bed_profile is not None:
+        depth = np.clip(depth, 0, body.bed_profile.max_depth_m)
     if body.bed_soundings is not None:
         depth = body.bed_soundings.depth(source, body, xy, distance, depth)
     return depth

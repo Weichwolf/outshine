@@ -20,6 +20,7 @@ class WaterOptics:
 
 
 DEFAULT_OPTICS = WaterOptics((0.95, 0.60, 0.44), (0.034, 0.105, 0.110))
+PROFILE_SCATTER = (0.045, 0.140, 0.128)
 BED_ALBEDO = (0.119, 0.102, 0.067)
 BED_MATERIAL = "submerged sediment"
 SKY_WINDOW_HORIZON = (0.40, 0.53, 0.66)
@@ -57,8 +58,13 @@ def optics_profiles(recipes):
                 raise ValueError(
                     "water downwelling attenuation requires three positive RGB coefficients"
                 )
+        scatter = tuple(map(float, row.get("scatter_rgb", PROFILE_SCATTER)))
+        if len(scatter) != 3 or not np.isfinite(scatter).all() or not all(
+            0 <= value <= 1 for value in scatter
+        ):
+            raise ValueError("water scatter requires three finite linear fractions")
         profiles[row["water_class"], str(row["source_id"])] = WaterOptics(
-            extinction, (0.045, 0.140, 0.128), downwelling
+            extinction, scatter, downwelling
         )
     return profiles
 

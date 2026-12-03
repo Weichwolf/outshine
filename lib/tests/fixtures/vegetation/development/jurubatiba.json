@@ -6,13 +6,44 @@
   "vertical_fov_deg": 47,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "jurubatiba-sources.json",
+  "still_water_beds": [
+    {
+      "water_class": "lake",
+      "source_id": "219693348",
+      "shore_grade": 0.10,
+      "max_depth_m": 1.7,
+      "provenance": "https://www.gov.br/cnpq/pt-br/centrais-de-conteudo/publicacoes/Dimensoes_ecologicas_ebook_lowres.pdf#page=148",
+      "interpretation": "The published maximum depth bounds the bed prior. The slope and shoreline-normal transition are inferred in the absence of soundings."
+    }
+  ],
   "places": [
     {
       "id": "Jurubatiba-LagoonMargin",
       "latitude": -22.20884839,
       "longitude": -41.4925,
       "heading_deg": 192,
-      "pitch_deg": -8
+      "pitch_deg": -8,
+      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+    },
+    {
+      "id": "Jurubatiba-ShallowsAbove",
+      "latitude": -22.20884839,
+      "longitude": -41.4925,
+      "offset_east_north_m": [0.0, -11.0],
+      "water_eye_offset_m": 0.63,
+      "heading_deg": 192,
+      "pitch_deg": -25,
+      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+    },
+    {
+      "id": "Jurubatiba-ShallowsBelow",
+      "latitude": -22.20884839,
+      "longitude": -41.4925,
+      "offset_east_north_m": [0.0, -11.0],
+      "water_eye_offset_m": -0.14,
+      "heading_deg": 192,
+      "pitch_deg": -18,
+      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
     },
     {
       "id": "Jurubatiba-BromeliadSand",
