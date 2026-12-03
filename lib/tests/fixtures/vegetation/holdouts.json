@@ -2187,6 +2187,9 @@
         {
           "date": "2015-07-11",
           "url": "https://commons.wikimedia.org/wiki/File:Stevns_klint_strand.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cb/Stevns_klint_strand.jpg",
+          "author": "Mikkel Houmøller",
+          "license": "CC BY-SA 4.0",
           "sha256": "afd04ee2e68406493403d8bf143256b0d8ff136fa829c1be2e2643ccea5c5f0e",
           "use": "Narrow pebble beach, pale layered cliff, cliff-top greenery and shallow water at the contact.",
           "camera": {"latitude": 55.280881, "longitude": 12.447177}
@@ -2194,6 +2197,9 @@
         {
           "date": "2026-08-17",
           "url": "https://commons.wikimedia.org/wiki/File:H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d4/H%C3%B8jerup_Gamle_Kirke_Stevns_1.jpg",
+          "author": "kallerna",
+          "license": "CC BY-SA 4.0",
           "sha256": "e8aad33ebf9094a9df3e37b7e31e129a3cb84474da3c7bbcc5899fc1269594b1",
           "use": "Short grass, footpath edges and dense tree cover next to the old church.",
           "camera": {"latitude": 55.279010, "longitude": 12.445460}
@@ -2201,6 +2207,9 @@
         {
           "date": "2026-08-17",
           "url": "https://commons.wikimedia.org/wiki/File:Stevns_Klint_stairs.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b6/Stevns_Klint_stairs.jpg",
+          "author": "kallerna",
+          "license": "CC BY-SA 4.0",
           "sha256": "32ed1f394fb07f3797a742abfbaecab8973288c71aa51e8dfa215c0f078ff569",
           "use": "Exposed rockfall blocks, shrubs on retained soil and the approach to the stairs.",
           "camera": {"latitude": 55.278680, "longitude": 12.446250}
@@ -3837,6 +3846,9 @@
         {
           "date": "2004-11-28",
           "url": "https://commons.wikimedia.org/wiki/File:Caleta_Vald%C3%A9s_desde_Punta_Cantor.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/81/Caleta_Vald%C3%A9s_desde_Punta_Cantor.jpg",
+          "author": "AsturKon",
+          "license": "CC BY-SA 4.0",
           "sha256": "2fe2865b561f9ed5b62e5b27dcadfe1479844eec5968e68a0576e44d19df2853",
           "use": "Bunch grass and shrubs on a dry bluff, pale foreshore and adjacent tidal inlet.",
           "camera": {
