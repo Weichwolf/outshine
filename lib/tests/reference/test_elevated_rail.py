@@ -389,7 +389,7 @@ class ElevatedRailTest(unittest.TestCase):
             return RailFormation(footprint, np.asarray(line.coords), surface)
 
         axis = shapely.LineString([(-25, 0), (0, 0)])
-        prior = shapely.LineString([(-10, -0.5), (36, 1.8)])
+        prior = shapely.LineString([(-10, -0.49995), (36, 1.80005)])
         retained = formation(prior, BALLAST_DEPTH)
         hardware, _ = build_rail_hardware(retained.centreline, BALLAST_DEPTH)
         previous = (
