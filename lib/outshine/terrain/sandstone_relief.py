@@ -40,6 +40,7 @@ CLIFF_CONTACT_M = 6.0
 CLIFF_MATERIALS = frozenset(WADI_SANDSTONE_SURFACES) - {WADI_REGOLITH}
 COASTAL_CLIFF_REACH_M = 850.0
 COASTAL_CLIFF_WIDTH_M = 90.0
+COASTAL_PROFILE_LIMIT_M = 9.0
 
 
 def bedding_relief(points, source, seed):
@@ -215,6 +216,7 @@ class SandstoneCliffs:
     habitat: shapely.Geometry
     seed: int
     coastal: bool = False
+    coastal_dem: object = None
 
     @property
     def materials(self):
@@ -232,7 +234,7 @@ class SandstoneCliffs:
             boxes = shapely.box(*(centres - raster.pitch / 2).T, *(centres + raster.pitch / 2).T)
             footprint = shapely.union_all(boxes, grid_size=1e-4).buffer(5, quad_segs=2)
             exposure = TerrainExposure(weights, raster.centre, raster.pitch)
-            return cls(source, exposure, footprint, seed, coastal=True)
+            return cls(source, exposure, footprint, seed, coastal=True, coastal_dem=dem)
         if not mapped_sandstone(atlas, source, WADI_SANDSTONE_UNIT):
             return None
         origin = np.array([source.lon, source.lat])
@@ -252,7 +254,7 @@ class SandstoneCliffs:
         habitat = shapely.union_all(cells, grid_size=1e-4).buffer(1.5 * pitch.max(), quad_segs=2)
         return cls(source, TerrainExposure(weights, points[0, 0], pitch), habitat, seed)
 
-    def refine(self, meshes, domain, *, reserve=None, exclusion=None):
+    def refine(self, meshes, domain, *, reserve=None, exclusion=None, shore=None):
         habitat = self.habitat.intersection(domain)
         if not meshes or habitat.is_empty:
             return meshes
@@ -268,7 +270,24 @@ class SandstoneCliffs:
             fade = 1 - smooth_ramp(reach, reach_m - 180.0, reach_m)
             contact = smooth_ramp(distance_to_boundary(xy, CLIFF_CONTACT_M), 0.25, CLIFF_CONTACT_M)
             rock = smooth_ramp(self.exposure.sample(xy), 0.045, 0.74)
-            return fade * contact * rock * relief(points, self.source, frame, self.seed)
+            weight = fade * contact * rock
+            depths = relief(points, self.source, frame, self.seed)
+            active = weight > 0
+            if self.coastal_dem is not None and shore is not None and active.any():
+                # Re-evaluate the fitted bank between the parent DEM vertices.
+                # This retains the waterline while resolving the nonlinear bank profile.
+                near = xy[active]
+                lon, lat = (near / self.source.metres + [self.source.lon, self.source.lat]).T
+                raw, _ = self.coastal_dem.sample_with_zoom(lat, lon, allow_missing=True)
+                valid = np.isfinite(raw)
+                sites = near[valid]
+                sea_relative = raw[valid] - self.source.datum - np.sum(sites * sites, axis=1) / 12742000.0
+                fitted = shore.heights(self.source, np.column_stack((sites, sea_relative)))
+                indices = np.flatnonzero(active)[valid]
+                depths[indices] += np.clip(
+                    fitted - points[indices, 2], -COASTAL_PROFILE_LIMIT_M, COASTAL_PROFILE_LIMIT_M,
+                )
+            return weight * depths
 
         triangles = {}
         for name, (vertices, faces) in meshes.items():
@@ -286,9 +305,9 @@ class SandstoneCliffs:
             for name, mesh in refined.items()
         }
 
-    def regional(self, products, tile, exclusion):
+    def regional(self, products, tile, exclusion, shore=None):
         meshes = {i: (v, f) for i, (name, v, f) in enumerate(products) if name in self.materials}
-        refined = self.refine(meshes, tile, exclusion=exclusion)
+        refined = self.refine(meshes, tile, exclusion=exclusion, shore=shore)
         return [
             (name, *refined[i]) if i in refined else (name, v, f)
             for i, (name, v, f) in enumerate(products)
