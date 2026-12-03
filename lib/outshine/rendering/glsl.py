@@ -950,12 +950,15 @@ def cover_pair(ctx, prog, cover, prefix, coarse_unit, fine_unit):
     if cover is None:
         return None
     coarse, transform = cover_texture(ctx, cover)
-    fine, fine_transform = cover_texture(ctx, cover.detail)
+    detail = cover.detail
+    fine, fine_transform = (
+        cover_texture(ctx, detail) if detail is not None else (coarse, transform)
+    )
     coarse.use(coarse_unit)
     fine.use(fine_unit)
     prog[f"{prefix}Transform"].value = transform
     prog[f"{prefix}DetailTransform"].value = fine_transform
-    prog[f"{prefix}DetailFade"].value = cover.detail.fade_m
+    prog[f"{prefix}DetailFade"].value = detail.fade_m if detail is not None else (0, 1)
     return (coarse, transform, cover.materials), (fine, fine_transform)
 
 
@@ -1717,7 +1720,7 @@ def render(
     if caustics is not None:
         caustics.release()
     bed_map.release()
-    for texture, *_ in terrain_maps.values():
+    for texture in dict.fromkeys(row[0] for row in terrain_maps.values()):
         texture.release()
     if sun_map_texture is not None:
         sun_map_texture.release()

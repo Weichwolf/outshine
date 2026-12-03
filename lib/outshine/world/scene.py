@@ -179,6 +179,7 @@ from outshine.terrain.sandstone_relief import (
     peninsula_sandstone_relief,
 )
 from outshine.terrain.sandstone_talus import sandstone_talus
+from outshine.terrain.sedimentary_cover import sedimentary_cover
 from outshine.terrain.slab_lava import (
     SLAB_LAVA_BASES,
     SLAB_LAVA_RELIEF,
@@ -580,6 +581,10 @@ class SceneView:
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
+        self.sedimentary_cover = (
+            sedimentary_cover(self.source, atlas, recipe, self.canopy_seed)
+            if (recipe := config.get("sedimentary_terrain")) is not None else None
+        )
         self.serra_outcrop = mapped_serra_outcrop(atlas, self.source)
         self.mineral_roads, self.gravel_tyres = (
             mapped_mineral_road_plan(self.source, atlas.mineral_road_tiles)
@@ -2560,6 +2565,8 @@ class SceneView:
 
     @cached_property
     def habitat_cover(self):
+        if self.sedimentary_cover is not None:
+            return self.sedimentary_cover
         scrub = self.coastal_scrub
         if scrub is None:
             return None

@@ -884,6 +884,13 @@ Code, surface assets and training datasets follow separate decisions.
   [Navarra terrain model, CC BY 4.0](https://datosabiertos.navarra.es/dataset/spasitnaelevac_ras_mdt_2m_ve2017-xml) ·
   [Bardenas Reales geological guide](https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=24)
 
+- **Zhangye sedimentary exposure**. The nomination describes folded,
+  weathered siltstone, sandstone and mudstone. Use the documented mineral
+  colour range and the dated photograph to constrain the exposed beds. The
+  procedural section estimates local bed orientation and boundaries.
+  [Zhangye Colorful Hills nomination](https://whc.unesco.org/en/tentativelists/6841/) ·
+  [Silva photograph](https://commons.wikimedia.org/wiki/File:Zhangye_Danxia_National_Geopark_-_55358345978.jpg)
+
 - **Sandstone forest and exposed rock in the Saxon Switzerland National
   Park**. The habitat descriptions distinguish open silicate faces, rock
   crevices and pine woodland at forest margins. Use them to constrain
