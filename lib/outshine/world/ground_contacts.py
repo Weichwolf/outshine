@@ -836,8 +836,8 @@ def fit_ground_contacts(
                 entry.formation.footprint
                 for entry in architecture.viaduct_rail_landings
             ),
-            *(formation.footprint for formation, _ in turnouts),
         ],
+        reserved_beds=tuple(formation.footprint for formation, _ in turnouts),
         platforms=platforms,
         tunnels=covered_tunnels,
         decks=rail_decks,

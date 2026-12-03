@@ -350,6 +350,7 @@ def plan_surface_rail(
     project=None,
     bridge_graph=None,
     reserved_deck_tracks=(),
+    reserved_beds=(),
     design_for=default_rail_design,
 ):
     lines = _surface_lines(features, extent, decks, routes)
@@ -367,13 +368,18 @@ def plan_surface_rail(
         )
         centre_space = allowed.difference(platforms.buffer(sleeper_clearance))
         shapely.prepare(platforms)
+    beds = shapely.union_all(reserved_beds)
+    if not beds.is_empty:
+        centre_space = centre_space.difference(
+            beds.buffer(RailRecipe().sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M)
+        )
     candidates = _parts_in_clearance(lines, centre_space)
     found = []
-    occupied = shapely.Polygon()
+    occupied = beds
     if len(candidates) > 1 and tunnels and courses and not decks:
-        shared_blocked, shared_allowed, shared_candidates = blocked, allowed, candidates
-        if not platforms.is_empty:
-            shared_blocked = blocked.union(platforms)
+        shared_blocked = blocked.union(shapely.union_all((beds, platforms)))
+        shared_allowed, shared_candidates = allowed, candidates
+        if not (platforms.is_empty and beds.is_empty):
             shared_allowed = extent.buffer(-half).difference(
                 shared_blocked.buffer(half)
             )
@@ -389,7 +395,7 @@ def plan_surface_rail(
                 overpasses=overpasses,
             )
         )
-        occupied = shapely.union_all([formation.footprint for formation, _ in found])
+        occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
     if courses and graph is not None and (len(candidates) > 1 or deck_junctions):
         rail_blockers = blocked.union(platforms)
         if decks and project is not None and graph.deck_rail_geometry is not None:
@@ -417,9 +423,7 @@ def plan_surface_rail(
                     joint_deck_layout=joint_layout,
                 )
             )
-            occupied = shapely.union_all(
-                [formation.footprint for formation, _ in found]
-            )
+            occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
         found.extend(
             ground_junction_rails(
                 courses,
@@ -435,7 +439,7 @@ def plan_surface_rail(
                 extent=extent,
             )
         )
-        occupied = shapely.union_all([formation.footprint for formation, _ in found])
+        occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
         blocked,
@@ -473,7 +477,10 @@ def plan_surface_rail(
         )
         found.extend(shoulders.values())
     if rejected:
-        keep = centre_space.difference(occupied.buffer(half))
+        other_beds = (
+            occupied if beds.is_empty else occupied.difference(beds, grid_size=1e-6)
+        )
+        keep = centre_space.difference(other_beds.buffer(half))
         parts = _parts_in_clearance(rejected, keep)
         recovered, _, _ = _fit_independent_tracks(
             parts,
@@ -484,6 +491,7 @@ def plan_surface_rail(
             platforms,
             overpasses,
             spread_miters=True,
+            trim_shoulders=not beds.is_empty,
             design_for=design_for,
         )
         found.extend(recovered.values())
