@@ -7919,7 +7919,8 @@
       ],
       "evidence_gaps": [
         "The roadside view is geotagged. The stand photo has no precise camera position.",
-        "Both render headings and the close camera are inferred. The exact extent of Araucaria at the road is unresolved."
+        "Both render headings and the close camera are inferred. The clear-sky diagnostic retains direct sun. Cloud positions at the photograph time are unknown.",
+        "The pinned transport layer lacks the road near the geotag. The exact extent of Araucaria at the road is unresolved."
       ]
     }
   ]
