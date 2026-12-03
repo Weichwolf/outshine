@@ -16,6 +16,14 @@
       "interpretation": "The published maximum depth bounds the bed prior. The slope and shoreline-normal transition are inferred in the absence of soundings."
     }
   ],
+  "water_wave_fetch": {
+    "water_class": "lake",
+    "source_id": "219693348",
+    "station_lon_lat": [-41.4925, -22.20911931],
+    "mean_depth_m": 1.05,
+    "provenance": "https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg",
+    "interpretation": "The mapped lagoon supplies the upwind water path. The photograph shows short wind waves. Wind speed, direction and mean depth along the path are inferred."
+  },
   "shore_swashes": [
     {
       "water_class": "lake",
@@ -37,7 +45,7 @@
       "longitude": -41.4925,
       "heading_deg": 192,
       "pitch_deg": -8,
-      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+      "water_wind": {"speed_m_s": 6.2, "towards_deg": 353}
     },
     {
       "id": "Jurubatiba-LagoonSwash",
@@ -48,7 +56,7 @@
       "heading_deg": 247,
       "pitch_deg": -14,
       "terrain_relief_origin_east_north_m": [0, 0],
-      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+      "water_wind": {"speed_m_s": 6.2, "towards_deg": 353}
     },
     {
       "id": "Jurubatiba-ShallowsAbove",
@@ -58,7 +66,7 @@
       "water_eye_offset_m": 0.63,
       "heading_deg": 192,
       "pitch_deg": -25,
-      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+      "water_wind": {"speed_m_s": 6.2, "towards_deg": 353}
     },
     {
       "id": "Jurubatiba-ShallowsBelow",
@@ -68,7 +76,7 @@
       "water_eye_offset_m": -0.14,
       "heading_deg": 192,
       "pitch_deg": -18,
-      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+      "water_wind": {"speed_m_s": 6.2, "towards_deg": 353}
     },
     {
       "id": "Jurubatiba-BromeliadSand",
@@ -76,6 +84,7 @@
       "longitude": -41.685307,
       "heading_deg": 220,
       "pitch_deg": -29,
+      "water_wave_fetch": null,
       "eye_height_m": 1.0,
       "utc": "2014-02-13T12:51:08Z"
     }

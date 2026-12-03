@@ -167,6 +167,7 @@ from outshine.water.swash import FILM_REFLECTION_TOLERANCE_M, FOAM_SURFACE
 from outshine.water.waves import (
     FILTER_END,
     FILTER_START,
+    GRAVITY_WAVE_START,
     GRAZING_COSINE,
     MAX_REFLECTION_SHIFT,
     WAVELENGTHS_M,
@@ -226,7 +227,10 @@ def shader(path):
     src = path.read_text()
     if path.name == "reference.frag":
         version = "#version 410 core\n"
-        waves = f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
+        waves = (
+            f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
+            f"#define GRAVITY_WAVE_START {GRAVITY_WAVE_START}\n"
+        )
         src = src.replace(
             version, version + waves + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
@@ -1603,6 +1607,7 @@ def render(
     prog["bedAlbedo"].value = BED_ALBEDO
     prog["waterIor"].value = WATER_IOR
     prog["waterWaves"].write(world.water_waves.astype("f4").tobytes())
+    prog["waterWhitecaps"].value = world.water_whitecaps
     prog["waterWaveFilter"].value = (
         FILTER_START,
         FILTER_END,

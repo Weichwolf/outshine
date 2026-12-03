@@ -70,6 +70,36 @@ texture. Soundings take precedence within their supported area. Optical
 priors attach to the mapped water-body key and can carry separate beam
 extinction, diffuse attenuation and scattering. [Lagoa das Garças depth, chapter 6](https://www.gov.br/cnpq/pt-br/centrais-de-conteudo/publicacoes/Dimensoes_ecologicas_ebook_lowres.pdf#page=148) · [Caliman et al., table 1](2010-caliman-coastal-lagoons.pdf#page=3)
 
+## Fetch-limited wind waves
+
+A shallow basin can supply a fixed geographic station, mapped water ID
+and a mean depth prior. Trace from the station upwind to the first dry
+boundary in that body. An island interrupts the fetch. Derive elevation
+variance and peak frequency from Young and Verhagen's finite-depth growth
+curves. Bin a broad wind-sea spectrum around that peak, distribute
+directions around the wind bearing and solve the finite-depth dispersion
+relation for each component. Share the phase and slope field between
+GLSL, Blender and underwater optics. Use a stable station and quantize
+the traced distance to 0.1 m before computing the epoch-based phase.
+
+For sparse foam, approximate horizontal convergence at the gravity-wave
+crests by summing the phase-matched crest terms `k A sin(phase)`. Use the
+oceanic wind-to-coverage curve as a nominal prior for the upper tail of
+convergence. Blend resolved crest coverage toward its expected fraction
+as the wave footprint becomes subpixel. Reuse the shore foam albedo and
+the depth-dependent taper into the sheet flow. The lagoon has no measured
+whitecap fraction. [Dupuy and Bruneton 2012](https://liris.cnrs.fr/Documents/Liris-5812.pdf) ·
+[Monahan and Ó Muircheartaigh 1980](https://doi.org/10.13025/24106)
+
+The spectrum represents one exposed reach per reference view. It assumes
+steady wind and a representative depth along the upwind path. Use the same
+solved water surface and bed, with the existing depth-dependent slope
+fade on the sandy shelf. The model provides wave slopes for shading and
+caustics. Water geometry, the wet boundary and surface interaction levels
+use their fitted elevations. Lagoa das Garças supplies the open-water
+path and an appearance reference. Its wind speed, bearing and mean depth
+are inferred. [Young and Verhagen 1996](https://doi.org/10.1016/S0378-3839(96)00006-3)
+
 ## Thin film on sandy shores
 
 An intertidal survey can leave a gap between the fitted waterline and the
