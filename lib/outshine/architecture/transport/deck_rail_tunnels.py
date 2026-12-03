@@ -121,8 +121,6 @@ def _track_terminal(axis, mapped, expected):
 
 def _outlined_ports(join, mapped, observed, decks, extent):
     for deck in decks:
-        if deck.outline_layer != join.bridge.domain[1]:
-            continue
         occupied = shapely.union_all(
             [deck.lane_space, *(area for _, area in deck.walks)]
         )
@@ -131,6 +129,8 @@ def _outlined_ports(join, mapped, observed, decks, extent):
             if terminal is None:
                 continue
             point, tangent = terminal
+            if track.terminal_layer(point, deck.outline_layer) != join.bridge.domain[1]:
+                continue
             for bed, hardware in _track_parts(track, deck, extent, occupied):
                 if not bed.dwithin(shapely.Point(point), CONTACT_TOLERANCE_M):
                     continue

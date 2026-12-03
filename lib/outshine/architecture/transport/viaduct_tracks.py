@@ -21,7 +21,8 @@ from .rail_hardware import (
     rail_recipe_from_tags,
 )
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
-from .rail_routes import project_rail_courses, trace_rail_chains
+from .rail_routes import connected_deck_courses, project_rail_courses, trace_rail_chains
+from .tram_routes import TRAM_GRADE_LIMIT
 
 TRACK_ALIAS_TOLERANCE_M = 0.12
 DECK_RAIL_MODES = frozenset(("rail", "subway"))
@@ -31,6 +32,52 @@ DECK_RAIL_MODES = frozenset(("rail", "subway"))
 class ViaductTrack:
     axis: shapely.LineString
     recipe: RailRecipe
+    source_parts: tuple[tuple[shapely.LineString, int], ...] = ()
+    maximum_grade: float = MAXIMUM_RAIL_GRADE
+
+    def terminal_layer(self, point, outline_layer):
+        return next(
+            (
+                layer
+                for line, layer in self.source_parts
+                if tuple(point) in (line.coords[0], line.coords[-1])
+            ),
+            outline_layer,
+        )
+
+
+def light_rail_deck_tracks(footprint, layer, direction, upper):
+    by_recipe = defaultdict(set)
+    for geometry, tags in upper:
+        level = tags.get("layer", 1)
+        if (
+            tags.get("class") != "transit"
+            or tags.get("subclass") != "light_rail"
+            or tags.get("brunnel") != "bridge"
+            or level <= 0
+        ):
+            continue
+        if (recipe := rail_recipe_from_tags(tags)) is not None:
+            by_recipe[recipe].update(
+                (shapely.normalize(line), level)
+                for line in shapely.get_parts(geometry)
+                if line.length >= 2 * BALLAST_WIDTH
+                and line.is_simple
+                and not line.is_ring
+                and footprint.intersects(line)
+            )
+    supported = footprint.buffer(4e-6)
+    for recipe, parts in by_recipe.items():
+        ordered = sorted(parts, key=lambda part: (part[1], part[0].wkb))
+        for axis, members in connected_deck_courses(ordered, "light_rail"):
+            if not any(level == layer for _, level in members) or not supported.covers(
+                axis
+            ):
+                continue
+            ends = axis.coords[0], axis.coords[-1]
+            if abs(np.subtract(*ends) @ direction) < 0.9 * axis.length:
+                continue
+            yield ViaductTrack(axis, recipe, members, TRAM_GRADE_LIMIT)
 
 
 def canonical_viaduct_tracks(graph, project):
@@ -137,6 +184,8 @@ def rail_hardware_is_supported(hardware, clip, bed):
 
 
 def _track_parts(track, deck, clip, occupied):
+    if np.linalg.norm(deck.gradient) > track.maximum_grade:
+        return
     shape = deck.footprint
     for axis in shapely.get_parts(track.axis.intersection(clip.buffer(BALLAST_WIDTH))):
         if axis.geom_type != "LineString" or axis.length < 2 * BALLAST_WIDTH:
@@ -158,7 +207,7 @@ def _track_parts(track, deck, clip, occupied):
 
 
 def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
-    if not deck.tracks or np.linalg.norm(deck.gradient) > MAXIMUM_RAIL_GRADE:
+    if not deck.tracks:
         return shapely.Polygon()
     clip = deck.footprint.envelope if extent is None else extent
     landings = tuple(landings)

@@ -45,7 +45,9 @@ from outshine.architecture.transport.suspension_bridges import (
 )
 from outshine.architecture.transport.viaduct_tracks import (
     ViaductTrack,
+    _track_parts,
     draw_viaduct_tracks,
+    light_rail_deck_tracks,
     viaduct_tracks,
 )
 from outshine.architecture.transport.water_span import (
@@ -193,6 +195,52 @@ def clearance_surfaces(footprint, along, ends, lower, road_classes):
         yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
 
 
+def _closed_service_aliases(track, upper, footprint):
+    by_layer = defaultdict(list)
+    for line, layer in track.source_parts:
+        by_layer[layer].append(line.buffer(2e-6))
+    traces = {layer: shapely.union_all(parts) for layer, parts in by_layer.items()}
+    aliases = set()
+    for axis, tags in upper:
+        if (
+            tags["class"] != "service"
+            or tags.get("motor_vehicle", tags.get("access")) != "no"
+            or (trace := traces.get(tags.get("layer", 1))) is None
+            or not trace.intersects(axis)
+        ):
+            continue
+        local = axis.intersection(footprint)
+        if local.length > 0 and trace.covers(local):
+            aliases.add(id(axis))
+    return aliases
+
+
+def _seat_light_rail(deck, upper, carried):
+    walks = shapely.union_all([area for _, area in deck.walks])
+    retained = carried
+    for track in light_rail_deck_tracks(
+        deck.footprint, deck.outline_layer, deck.direction, upper
+    ):
+        aliases = _closed_service_aliases(track, upper, deck.footprint)
+        roads = [row for row in retained if row[1] not in aliases]
+        lanes = shapely.union_all(
+            [route_area(axis, carriageway_width(tags)) for axis, _, tags, _ in roads]
+        ).intersection(deck.footprint)
+        if not tuple(
+            _track_parts(track, deck, deck.footprint.envelope, lanes.union(walks))
+        ):
+            continue
+        retained = roads
+        deck = replace(
+            deck,
+            tracks=(*deck.tracks, track),
+            carriageways=deck.carriageways | aliases,
+            lane_space=lanes,
+            road_paint=_viaduct_road_paint(roads, upper, deck.pavement, lanes),
+        )
+    return deck
+
+
 def fit_viaduct(
     footprint, layer, upper, lower, water, height, rail_courses=None, *, wet_piers=False
 ):
@@ -271,7 +319,7 @@ def fit_viaduct(
     protected = [area for area, _, _ in nearby]
     if not wet_piers:
         protected.append(wet)
-    return Viaduct(
+    deck = Viaduct(
         footprint,
         pavement,
         layer,
@@ -287,6 +335,7 @@ def fit_viaduct(
         lane_space=lane_space,
         road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
     )
+    return _seat_light_rail(deck, upper, carried)
 
 
 def _viaduct_road_paint(rows, routes, pavement, lanes, *, origin=None):
