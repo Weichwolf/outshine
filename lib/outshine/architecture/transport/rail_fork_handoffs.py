@@ -4,14 +4,12 @@ from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
-from shapely.affinity import affine_transform
 from shapely.ops import substring
-
-from outshine.geometry.mesh_crop import crop_triangles
 
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
+from .rail_formation_contacts import retain_rail_tail
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from .shared_rail import fit_rail_bed, retained_bed_ends
@@ -74,37 +72,6 @@ def _longer_layout(layout, branch):
             replace(switch, main=extend(switch.main), branch=extend(switch.branch))
             for switch in layout.turnouts
         ),
-    )
-
-
-def _retained_tail(formation, products, tail, anchor):
-    centre, inner = np.asarray(anchor.continuation.coords[:2])
-    forward = centre - inner
-    forward /= np.linalg.norm(forward)
-    frame = np.stack((forward, forward[::-1] * [-1, 1]))
-    local = affine_transform(formation.footprint, (*frame.ravel(), *(-frame @ centre)))
-    _, low, end, high = local.bounds
-    margin = RAIL_CONTACT_TOLERANCE_M
-    window = shapely.box(0, low - margin, end + margin, high + margin)
-    half = affine_transform(window, (*frame.T.ravel(), *centre))
-    extent = formation.footprint.intersection(half)
-    if extent.geom_type != "Polygon" or not extent.buffer(margin).covers(tail):
-        return None
-    cropped = []
-    for material, vertices, faces in products:
-        points = vertices.copy()
-        points[:, :2] = (points[:, :2] - centre) @ frame.T
-        points, triangles = crop_triangles(points, faces, window.bounds)
-        points[:, :2] = points[:, :2] @ frame + centre
-        cropped.append((material, points, triangles))
-    return (
-        replace(
-            formation,
-            footprint=extent,
-            centreline=np.asarray(tail.coords),
-            open_ends=(*formation.open_ends, anchor.section),
-        ),
-        tuple(cropped),
     )
 
 
@@ -198,7 +165,7 @@ def fit_rail_fork_handoff(
             fixed_deck=(deck, lambda xy: deck_height(xy) + BALLAST_DEPTH),
         )
         if fit is not None:
-            tail = _retained_tail(
+            tail = retain_rail_tail(
                 retained, products, substring(axis, stop, axis.length), anchor
             )
             if tail is not None:

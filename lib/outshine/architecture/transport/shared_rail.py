@@ -20,7 +20,7 @@ from .rail_ballast import (
 )
 from .rail_deck_alignment import align_deck_terminals
 from .rail_deck_crossing import fit_deck_crossing
-from .rail_hardware import rail_foot_reach
+from .rail_hardware import RailRecipe, rail_foot_reach
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,
@@ -42,6 +42,7 @@ class _TrackBed:
     formation: RailFormation
     hardware: SwitchHardware
     recovered_group: bool = False
+    recipe: RailRecipe = DEFAULT_RECIPE
 
     def product(self):
         return self.formation, switch_meshes(
@@ -49,6 +50,7 @@ class _TrackBed:
             self.layout,
             self.formation.footprint,
             self.formation.surface.mesh,
+            self.recipe,
         )
 
 
@@ -71,8 +73,9 @@ def fit_rail_bed(
     anchors=(),
     end_heights=None,
     fixed_deck=None,
+    recipe=DEFAULT_RECIPE,
 ):
-    hardware = plan_switch_hardware(layout, axes, outline)
+    hardware = plan_switch_hardware(layout, axes, outline, recipe)
     if hardware is None:
         return None
     try:
@@ -108,8 +111,10 @@ def fit_rail_bed(
             running,
             tuple(anchor.section for anchor in anchors),
             refittable,
+            gauge_m=recipe.gauge_m,
         ),
         hardware,
+        recipe=recipe,
     )
 
 

@@ -45,7 +45,7 @@ from outshine.geometry.sampling import SurfaceSampler
 PLATFORM_SLEEPER_MARGIN_M = 0.10
 
 
-def _surface_lines(features, extent, decks, routes):
+def surface_rail_axes(features, extent, decks, routes):
     if routes is not None and not decks:
         return routes
     ports, index = rail_neighbors(features)
@@ -353,7 +353,7 @@ def plan_surface_rail(
     reserved_beds=(),
     design_for=default_rail_design,
 ):
-    lines = _surface_lines(features, extent, decks, routes)
+    lines = surface_rail_axes(features, extent, decks, routes)
     deck_junctions = bool(decks and courses and graph is not None)
     if not len(lines) and not deck_junctions:
         return ()

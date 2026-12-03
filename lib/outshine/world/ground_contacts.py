@@ -76,6 +76,7 @@ from outshine.architecture.transport.pedestrian_tunnels import (
     plan_pedestrian_tunnels,
 )
 from outshine.architecture.transport.rail_approaches import plan_rail_approaches
+from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
 from outshine.architecture.transport.rail_bridge_forks import extend_fork_approach
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_tunnels import (
@@ -105,6 +106,7 @@ from outshine.architecture.transport.stepped_bridge_landings import (
 )
 from outshine.architecture.transport.surface_rail import (
     plan_surface_rail,
+    surface_rail_axes,
     surface_rail_blockers,
 )
 from outshine.architecture.transport.tram_rails import (
@@ -946,19 +948,35 @@ def fit_ground_contacts(
                     for walk in head.walks
                 ),
             )
+            bank_height = bridge_ground().heights
             bank = fit(
-                bridge_ground().heights,
+                bank_height,
                 bank_obstacles,
                 (*reserved, *(formation.footprint for formation, _ in fitted)),
             )
-            fitted = [
-                *fitted,
-                *(
-                    bed
-                    for bed in bank
-                    if bed[0].footprint.intersection(junction_area).area > 1e-6
-                ),
+            bank = [
+                bed
+                for bed in bank
+                if bed[0].footprint.intersection(junction_area).area > 1e-6
             ]
+            if fitted and bank:
+                fitted = join_bank_rail(
+                    fitted,
+                    bank,
+                    surface_rail_axes(
+                        rail_features, extent, rail_decks, surface_routes
+                    ),
+                    surface_rail_blockers(
+                        (*bank_obstacles, *reserved, platforms), rail_overpasses
+                    ),
+                    extent,
+                    bank_height,
+                    covered_tunnels,
+                    rail_overpasses,
+                    rail_design_for,
+                )
+            else:
+                fitted = [*fitted, *bank]
         return [*fitted, *retained]
 
     forks = architecture.elevated_rail_forks
