@@ -66,7 +66,10 @@ from outshine.architecture.transport.shared_rail import (
     _track_patch_group,
     fit_rail_bed,
 )
-from outshine.architecture.transport.surface_rail import plan_surface_rail
+from outshine.architecture.transport.surface_rail import (
+    plan_surface_rail,
+    surface_rail_axes,
+)
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
@@ -1245,6 +1248,34 @@ class ElevatedRailTest(unittest.TestCase):
         source.features.pop()
         unproven = assemble(source, 50)
         self.assertEqual(support_height(unproven["rail ballast"], (0, 3)).size, 0)
+
+    def test_mapped_ground_axis_reaches_a_verified_cover_beyond_the_deck(self):
+        land = shapely.LineString([(0, 0), (30, 0)])
+        deck_axis = shapely.LineString([(-15, 0), (0, 0)])
+        features = (("transportation", land, {"class": "rail"}),)
+        extent = shapely.box(-20, -20, 40, 20)
+        deck = SimpleNamespace(
+            tracks=(deck_axis,), footprint=shapely.box(-15, -2, 0, 2)
+        )
+        opening = shapely.box(12, -2.2, 16, 2.2)
+        cover = StationHall(opening, opening, 0, 6, roof=opening)
+        self.assertTrue(
+            all(
+                axis.is_empty
+                for axis in surface_rail_axes(features, extent, (deck,), (land,))
+            )
+        )
+        self.assertEqual(
+            surface_rail_axes(features, extent, (deck,), (land,), overpasses=(cover,)),
+            (land,),
+        )
+        deck.footprint = shapely.box(-15, -2, 3, 2)
+        [surviving] = surface_rail_axes(
+            features, extent, (deck,), (land,), overpasses=(cover,)
+        )
+        self.assertFalse(surviving.intersects(deck.footprint))
+        self.assertEqual(surviving.coords[-1], land.coords[-1])
+        self.assertAlmostEqual(surviving.length, 27, places=3)
 
     def test_open_air_platform_keeps_its_crop_edges_open(self):
         source = SimpleNamespace(
