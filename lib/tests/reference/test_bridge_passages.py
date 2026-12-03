@@ -9,6 +9,7 @@ from outshine.architecture.transport.bridge_banks import (
     bank_rim,
     fit_approach_bank,
 )
+from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
     FLOOR_ABOVE_WATER_M,
@@ -44,6 +45,14 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_split_deck_carriageway_keeps_paint_on_each_fragment(self):
+        axis = shapely.MultiLineString([[(0, 0), (24, 0)], [(36, 0), (60, 0)]])
+        tags = {"class": "secondary", "lanes": "2", "surface": "asphalt", "oneway": 1}
+        paint = network_lane_paint(((axis, tags, 7.0),), box(0, -4, 60, 4))
+        self.assertTrue(paint.intersects(box(0, -4, 24, 4)))
+        self.assertTrue(paint.intersects(box(36, -4, 60, 4)))
+        self.assertFalse(paint.intersects(box(25, -4, 35, 4)))
+
     def test_navigation_fit_uses_the_full_opening_across_water_crops(self):
         river = box(-65, -75, 65, 75)
         body = WaterBody(river, 0.5)
