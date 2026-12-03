@@ -867,6 +867,14 @@ their fitted geometry. Limit refinement to four bisection levels and
 correction near the projected thresholds. Use
 `regional_terrain_tessellation=false` for a matched control.
 
+Pin `regional_terrain_camera` for a walk or camera move on one source
+frame. Use `eye_m` in that frame's datum-relative east, north and up
+metres, `heading_deg`, `pitch_deg` and `vertical_fov_deg`. Walk replays
+retain these values from the solved origin view. The pinned projection
+drives the regional grid density and refinement while the render camera
+moves. Its resolved position, viewing direction and focal length are
+recorded with the PNG parameters.
+
 For gently inclined terrain, share area-weighted shading normals between
 coincident vertices of adjoining terrain materials, including the regional
 terrain. Steep faces use their geometric shading. Use identical normals for

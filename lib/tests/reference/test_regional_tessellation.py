@@ -16,10 +16,40 @@ from outshine.terrain.regional_tessellation import (
 )
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import tile_surface
-from outshine.world.view import direction
+from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_pinned_projection_keeps_regional_height_mesh_identical_during_replay(self):
+        pin = {
+            "eye_m": [0.0, 0.0, 80.0], "heading_deg": 0.0,
+            "pitch_deg": -12.0, "vertical_fov_deg": 20.0,
+        }
+        config = {"vertical_fov_deg": 20.0}
+        moved = {
+            "regional_terrain_camera": pin, "heading_deg": 4.0,
+            "pitch_deg": -8.0, "vertical_fov_deg": 23.0,
+        }
+        start = Projection.from_camera(pin, config).terrain_projection(pin, np.array(pin["eye_m"]))
+        end = Projection.from_camera(moved, config).terrain_projection(moved, np.array([9, 2, 81]))
+        np.testing.assert_array_equal(end.eye, start.eye)
+        np.testing.assert_array_equal(end.basis, start.basis)
+        self.assertEqual(end.focal, start.focal)
+        vertices, quads = lattice(
+            [-20, 0, 20], [310, 330, 350], lambda xy: np.zeros(len(xy)),
+        )
+        faces = terrain_triangles(quads)
+        labels = np.zeros(len(faces), dtype=int)
+        meshes = [
+            refine_regional_triangles(
+                vertices, faces, labels, np.ones(len(faces), dtype=bool),
+                lambda xy: 3.5 * np.sin(np.pi * xy[:, 0] / 20), projection,
+            ) for projection in (start, end)
+        ]
+        self.assertGreater(len(meshes[0][0]), len(vertices))
+        for before, after in zip(*meshes, strict=True):
+            np.testing.assert_array_equal(before, after)
+
     def test_subdivision_uses_projected_size_and_keeps_the_outer_edge_conforming(self):
         east = np.arange(-70.0, 71.0, 10.0)
         north = np.arange(260.0, 431.0, 10.0)

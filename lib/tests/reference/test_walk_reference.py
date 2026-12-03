@@ -28,6 +28,8 @@ def fixture(mesh):
         features=[("transportation", path, {"class": "path"})],
     )
     world.eye = np.array([1.0, 0.0, 2.0])
+    world.fov = 44
+    world.regional_terrain_projection = None
     world.support = "unpaved path"
     world.local = {"unpaved path": mesh}
     world.trail_roots = ()
@@ -88,7 +90,7 @@ class WalkReferenceTest(unittest.TestCase):
 
     def test_keyframes_keep_absolute_offsets_in_the_capture_frame(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
-        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90}
+        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90, "pitch_deg": -5}
         config = {"eye_height_m": 1.7}
         profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
         with patch(
@@ -107,6 +109,12 @@ class WalkReferenceTest(unittest.TestCase):
         self.assertTrue(
             all(row["terrain_relief_origin_east_north_m"] == [1, 0] for row in frames)
         )
+        terrain_camera = {
+            "eye_m": [1, 0, 2], "heading_deg": 90, "pitch_deg": -5, "vertical_fov_deg": 44,
+        }
+        self.assertTrue(
+            all(row["regional_terrain_camera"] == terrain_camera for row in frames + reversed_frames)
+        )
         self.assertEqual(reversed_frames[0]["id"], "View-WalkStart")
         self.assertEqual(reversed_frames[0]["offset_east_north_m"], [4, 0])
         self.assertEqual(reversed_frames[-1]["offset_east_north_m"], [1, 0])
@@ -115,7 +123,7 @@ class WalkReferenceTest(unittest.TestCase):
 
     def test_walk_samples_keep_solved_station_order_and_pose(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
-        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90}
+        view = {"id": "View", "offset_east_north_m": [1, 0], "heading_deg": 90, "pitch_deg": -5}
         config = {"eye_height_m": 1.7}
         profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
         with patch(

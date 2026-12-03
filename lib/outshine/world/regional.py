@@ -1033,6 +1033,7 @@ def regional_meshes(
         reach = max(reach, floodplain_forest.reach_m)
     origin = shapely.Point(0, 0)
     parcels = {}
+    terrain_focal = focal if terrain_projection is None else terrain_projection.focal
     for receipt in transport.receipts:
         if receipt["kind"] == "vector":
             nearby = transport.nearby.get(receipt["url"])
@@ -1041,7 +1042,7 @@ def regional_meshes(
                 source,
                 receipt,
                 transport.dem,
-                focal,
+                terrain_focal,
                 radius,
                 data,
                 transport.elevated if nearby is not None else (),
