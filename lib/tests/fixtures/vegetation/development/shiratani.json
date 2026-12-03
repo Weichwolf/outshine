@@ -30,6 +30,15 @@
       "heading_deg": 306,
       "pitch_deg": -18,
       "support": "unpaved path"
+    },
+    {
+      "id": "Shiratani-RockFernDetail",
+      "latitude": 30.377765,
+      "longitude": 130.574671,
+      "heading_deg": 253,
+      "pitch_deg": -30,
+      "vertical_fov_deg": 33,
+      "support": "unpaved path"
     }
   ],
   "walks": {

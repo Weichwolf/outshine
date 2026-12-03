@@ -158,6 +158,7 @@ from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
+from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -465,6 +466,7 @@ SURFACE_DETAIL = {
     GUINEAN_BARK: GUINEAN_BARK,
     "chestnut bark": "chestnut bark",
     "foliage": "leaf",
+    ROCK_FERN: "leaf",
     "woodland low leaves": "leaf",
     "weir overflow": "weir overflow",
 }

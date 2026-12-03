@@ -139,6 +139,7 @@ from outshine.vegetation.floodplain_forest import BARK as FLOODPLAIN_BARK
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
+from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
@@ -238,6 +239,7 @@ SURFACES = {
     "meadow cream flowers": ((0.68, 0.63, 0.40), 0.70),
     "meadow purple flowers": ((0.34, 0.084, 0.31), 0.69),
     "woodland ferns": ((0.085, 0.195, 0.035), 0.84),
+    ROCK_FERN: ((0.106, 0.235, 0.047), 0.71),
     "woodland grasses": ((0.127, 0.174, 0.043), 0.89),
     "woodland low leaves": ((0.073, 0.146, 0.030), 0.73),
     "borneo aroid": ((0.044, 0.141, 0.026), 0.55),
@@ -575,6 +577,7 @@ DIFFUSE_TRANSMISSION = {
     "silvergrass straw": 0.18,
     "meadow blades": 0.42,
     "woodland ferns": 0.36,
+    ROCK_FERN: 0.41,
     "woodland grasses": 0.34,
     "woodland low leaves": 0.31,
     "borneo aroid": 0.35,

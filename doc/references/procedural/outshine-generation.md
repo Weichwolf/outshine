@@ -486,6 +486,13 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+Use sheltered, exposed mats as a rooting proxy for small rock ferns.
+Cast toward the emitted support from outside the stone and project the
+individual stalks onto the nearby faces. Keep the whole frond clear of
+the host rock, nearby blocks, ground and protected routes. Seed each
+colony from the support identity so camera movement preserves the roots.
+Use named taxa when the local evidence supports an identification.
+
 On mapped open grass, sample a common world-space field for grass coverage
 and the fraction of standing dry blades. Use the same fractions for near
 geometry and the filtered mixture of soil and grass reflectance. Phase the

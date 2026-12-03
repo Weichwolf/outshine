@@ -11,7 +11,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.geometry.mesh_buffers import index_triangles
+from outshine.geometry.mesh_buffers import MeshBuffers, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -352,6 +352,7 @@ from outshine.vegetation.nz_ferns import kiokio_batches
 from outshine.vegetation.open_cover import (
     RegionalOpenCover,
     cerrado_turf,
+    mesh_footprint,
     planting_surface,
     steppe_turf,
 )
@@ -374,6 +375,7 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
+from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.understory import woodland_cover
@@ -2220,6 +2222,34 @@ class SceneView:
         trail = self.local.support.trail_litter_edges
         return indexed_boundary_distance(trail) if trail is not None and not trail.is_empty else None
 
+    def stone_moss_on(self, name, points, faces, *, detached):
+        moisture = self.ground_vegetation_prior.stone_moisture
+        contact = self.local.support.shore
+        xy = points[:, :2]
+        shelter = soil_contact = wet_margin = 0.0
+        disturbance = 1.0
+        if moisture >= 0.18 and self.stone_woodland_edge is not None:
+            wooded = shapely.intersects_xy(self.woodland_canopy_domain, *xy.T)
+            shelter = np.zeros(len(xy))
+            shelter[wooded] = 0.4 + 0.6 * smooth_ramp(
+                self.stone_woodland_edge(xy[wooded], 5.0), 0, 5.0
+            )
+        if moisture >= 0.35 and detached and self.stone_soil_height is not None:
+            rise = points[:, 2] - self.stone_soil_height(xy)
+            soil_contact = smooth_ramp(rise, -0.05, 0.12) * (1 - smooth_ramp(rise, 0.20, 0.95))
+        if contact.contacts:
+            wet_margin = shore_stone_weights(
+                contact, self.source, points, 1.0, inland_only=True
+            )
+        if self.stone_trail_edge is not None:
+            disturbance = smooth_ramp(self.stone_trail_edge(xy, 0.60), 0.07, 0.60)
+        return stone_moss_weights(
+            self.source, points, np.asarray(faces), self.water_plan,
+            min(1.0, 1.36 * CRUST_SUSCEPTIBILITY[name]), self.canopy_seed, moisture,
+            shelter=shelter, wet_margin=wet_margin, soil_contact=soil_contact,
+            disturbance=disturbance,
+        )
+
     def colonized_stone(self, name, vertices, faces, *, detached=False):
         if name not in CRUST_SURFACES or not len(faces):
             yield name, vertices, faces
@@ -2240,30 +2270,7 @@ class SceneView:
                 weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
                 material = SHORE_STONE_SURFACES[name]
         if material == CRUST_SURFACES[name]:
-            xy = points[:, :2]
-            shelter = soil_contact = wet_margin = 0.0
-            disturbance = 1.0
-            if moisture >= 0.18 and self.stone_woodland_edge is not None:
-                wooded = shapely.intersects_xy(self.woodland_canopy_domain, *xy.T)
-                shelter = np.zeros(len(xy))
-                shelter[wooded] = 0.4 + 0.6 * smooth_ramp(
-                    self.stone_woodland_edge(xy[wooded], 5.0), 0, 5.0
-                )
-            if moisture >= 0.35 and detached and self.stone_soil_height is not None:
-                rise = points[:, 2] - self.stone_soil_height(xy)
-                soil_contact = smooth_ramp(rise, -0.05, 0.12) * (1 - smooth_ramp(rise, 0.20, 0.95))
-            if contact.contacts:
-                wet_margin = shore_stone_weights(
-                    contact, self.source, points, 1.0, inland_only=True
-                )
-            if self.stone_trail_edge is not None:
-                disturbance = smooth_ramp(self.stone_trail_edge(xy, 0.60), 0.07, 0.60)
-            moss = stone_moss_weights(
-                self.source, points, np.asarray(faces), self.water_plan,
-                min(1.0, 1.36 * susceptibility), self.canopy_seed, moisture,
-                shelter=shelter, wet_margin=wet_margin, soil_contact=soil_contact,
-                disturbance=disturbance,
-            )
+            moss = self.stone_moss_on(name, points, faces, detached=detached)
             if moss.any() or moisture >= MOSS_STONE_MOISTURE:
                 material = DAMP_STONE_SURFACES[name]
                 weights = np.column_stack((weights, moss))
@@ -2765,7 +2772,37 @@ class SceneView:
                 self.substrate_blends[id(mesh[0])] = soil
         return tuple(roots)
 
+    def rock_fern_growth(self, seed):
+        fields = (
+            (RAVINE_GRANITE, self.ravine_rocks),
+            (GLACIAL_BLOCK, self.glacial_rocks),
+        )
+        if not any(field is not None for _, field in fields):
+            return
+        woodland = self.woodland_canopy_domain
+        if woodland is None or woodland.is_empty or self.stone_soil_height is None:
+            return
+        reserves = [body.footprint for body in self.water_plan]
+        routes = planting_surface(
+            self.local, self.eye[:2], ROUTE_MATERIALS, reach=ROCK_FERN_REACH_M + 2.0,
+        )
+        if routes is not None:
+            reserves.append(mesh_footprint(routes))
+        reserves.extend(geometry for layer, geometry, _ in self.source.features if layer == "building")
+        protected = shapely.union_all(reserves)
+        for material, field in fields:
+            if field is not None:
+                moss = self.stone_moss_on(material, *field.mesh, detached=True)
+                yield from fern_contacts(
+                    field, moss, self.stone_soil_height, woodland, protected, self.eye[:2], seed,
+                )
+
     def grass_and_understory(self, seed):
+        ferns = MeshBuffers()
+        for frond in self.rock_fern_growth(seed):
+            ferns.add(ROCK_FERN, frond.vertices, frond.faces)
+        if ROCK_FERN in ferns:
+            yield ROCK_FERN, *ferns[ROCK_FERN]
         exclude = self.ground_cover_exclusion if self.open_cover else None
         snow_depth = (
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0

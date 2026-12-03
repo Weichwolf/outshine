@@ -23,6 +23,7 @@ class RockField:
     footprints: object
     blocks: tuple = ()
     blend: np.ndarray | None = None
+    face_offsets: tuple[int, ...] = ()
 
 
 def rock_support(surfaces, centre, reach, exclusion, *, materials=SOIL_MATERIALS):
@@ -56,4 +57,5 @@ def rock_field_mesh(meshes, footprints):
             [part + first for part, first in zip(faces, starts, strict=True)]
         ),
     )
-    return RockField(joined, footprints)
+    offsets = tuple(map(int, np.r_[0, np.cumsum(list(map(len, faces)))]))
+    return RockField(joined, footprints, face_offsets=offsets)
