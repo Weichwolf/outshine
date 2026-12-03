@@ -1047,10 +1047,10 @@ class GroundSurfaceTest(unittest.TestCase):
         narrow = assemble(source, 38)
         self.assertEqual(support_height(narrow["rail ballast"], (0, 0)).size, 0)
 
-    def test_rail_bed_overlap_keeps_the_clear_part_of_an_independent_track(self):
+    def test_sleeper_clearance_keeps_the_clear_part_of_an_independent_track(self):
         rail = {"class": "rail", "subclass": "rail"}
         main = LineString([(-48, 0), (48, 0)])
-        siding = LineString([(-40, 2.7), (-13, 2.7), (-3, 6), (38, 6)])
+        siding = LineString([(-40, 2.5), (-13, 2.5), (-3, 6), (38, 6)])
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             features=[("transportation", axis, rail) for axis in (main, siding)],
@@ -1064,7 +1064,7 @@ class GroundSurfaceTest(unittest.TestCase):
             self.assertAlmostEqual(
                 support_height(meshes["rail ballast"], (x, 6)).max(), 0.18
             )
-        self.assertEqual(support_height(meshes["rail ballast"], (-30, 2.7)).size, 0)
+        self.assertEqual(support_height(meshes["rail ballast"], (-30, 2.5)).size, 0)
 
     def test_overlapping_ballast_shoulders_keep_both_tracks_continuous(self):
         rail = {"class": "rail", "subclass": "rail"}

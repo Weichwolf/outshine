@@ -225,35 +225,47 @@ def _parts_in_clearance(lines, clearance):
     return _track_parts(shapely.intersection(lines, clearance))
 
 
-def _parallel_overpass_groups(candidates, overpasses):
-    span = shapely.union_all([deck.footprint for deck in overpasses])
-    crossing = np.asarray(candidates, dtype=object)[shapely.crosses(candidates, span)]
-    if len(crossing) < 2:
-        return
-    beds = shapely.buffer(
-        crossing, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
-    )
-    covered = shapely.intersection(beds, span)
-    a, b = shapely.STRtree(covered).query(covered, "intersects")
+def _overlapping_track_groups(axes, beds, overlaps):
+    a, b = shapely.STRtree(overlaps).query(overlaps, "intersects")
     unique = a < b
     a, b = a[unique], b[unique]
-    overlap = shapely.area(shapely.intersection(covered[a], covered[b])) > 1e-6
-    a, b = a[overlap], b[overlap]
+    shares_bed = shapely.area(shapely.intersection(overlaps[a], overlaps[b])) > 1e-6
+    a, b = a[shares_bed], b[shares_bed]
     if not len(a):
         return
-    size = len(crossing)
+    size = len(axes)
     joins = coo_matrix((np.ones(len(a)), (a, b)), shape=(size, size))
     _, membership = connected_components(joins, directed=False)
-    recipe = RailRecipe()
-    head_to_sleeper = (recipe.sleeper_length_m + recipe.gauge_m) / 2 + RAIL_HEAD_WIDTH_M
     for group in np.unique(membership[a]):
-        axes = crossing[membership == group]
-        left, right = shapely.STRtree(axes).query(axes, "dwithin", head_to_sleeper)
-        if np.any(left != right):
-            continue
-        outline = shapely.union_all(beds[membership == group], grid_size=1e-6)
+        members = membership == group
+        outline = shapely.union_all(beds[members], grid_size=1e-6)
         if outline.geom_type == "Polygon":
-            yield tuple(axes), outline
+            yield axes[members], outline
+
+
+def _parallel_track_groups(candidates, rejected, overpasses, design_for):
+    axes = np.asarray(candidates, dtype=object)
+    beds = shapely.buffer(axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
+    if overpasses:
+        span = shapely.union_all([deck.footprint for deck in overpasses])
+        crossing = shapely.crosses(axes, span)
+        covered = shapely.intersection(beds[crossing], span)
+        for group, outline in _overlapping_track_groups(
+            axes[crossing], beds[crossing], covered
+        ):
+            design = design_for(group[0])
+            if design is not None:
+                reach = (
+                    design.track.sleeper_length_m + design.track.gauge_m
+                ) / 2 + RAIL_HEAD_WIDTH_M
+                yield group, outline, design.track, reach
+    if rejected:
+        for group, outline in _overlapping_track_groups(axes, beds, beds):
+            if rejected.isdisjoint(group):
+                continue
+            design = design_for(group[0])
+            if design is not None:
+                yield group, outline, design.track, design.track.sleeper_length_m
 
 
 def _parallel_approaches(axes, fitted, height, tunnels, overpasses):
@@ -280,11 +292,33 @@ def _parallel_approaches(axes, fitted, height, tunnels, overpasses):
     return maximum, end_heights
 
 
-def _fit_parallel_overpasses(
-    candidates, fitted, blocked, occupied, height, tunnels, overpasses, tunnel_leads
+def _fit_parallel_tracks(
+    candidates,
+    fitted,
+    rejected,
+    blocked,
+    occupied,
+    height,
+    tunnels,
+    overpasses,
+    tunnel_leads,
+    design_for,
 ):
     found = []
-    for axes, outline in _parallel_overpass_groups(candidates, overpasses):
+    for group, outline, recipe, separation in _parallel_track_groups(
+        candidates, rejected, overpasses, design_for
+    ):
+        if not all(
+            (design := design_for(axis)) is not None and design.track == recipe
+            for axis in group
+        ):
+            continue
+        left, right = shapely.STRtree(group).query(
+            group, "dwithin", separation + RAIL_CONTACT_TOLERANCE_M
+        )
+        if np.any(left != right):
+            continue
+        axes = tuple(group)
         replaced = {axis: fitted[axis][0].footprint for axis in axes if axis in fitted}
         other_beds = occupied.difference(
             shapely.union_all(tuple(replaced.values())), grid_size=1e-6
@@ -312,10 +346,12 @@ def _fit_parallel_overpasses(
             overhead,
             approach_adjustment_m=adjustment,
             end_heights=end_heights,
+            recipe=recipe,
         )
         if bed is not None:
             found.append(bed.product())
             occupied = other_beds.union(outline, grid_size=1e-6)
+            rejected.difference_update(axes)
             for axis in replaced:
                 del fitted[axis]
     return found, occupied
@@ -450,17 +486,21 @@ def plan_surface_rail(
         overpasses,
         design_for=design_for,
     )
-    if len(candidates) > 1 and overpasses:
-        parallels, occupied = _fit_parallel_overpasses(
+    if len(candidates) > 1 and (overpasses or rejected):
+        retry = set(rejected)
+        parallels, occupied = _fit_parallel_tracks(
             candidates,
             fitted,
+            retry,
             blocked.union(platforms),
             occupied,
             height,
             tunnels,
             overpasses,
             rail_tunnel_leads(courses, graph),
+            design_for,
         )
+        rejected = [axis for axis in rejected if axis in retry]
         found.extend(parallels)
     found.extend(fitted.values())
     if rejected:
