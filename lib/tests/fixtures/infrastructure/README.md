@@ -437,8 +437,11 @@ The Prague main station development tile `14/8849/5550` carries an access-restri
 service road and three rail tracks on deck `4990971682`. The tagged road extends
 10.178 m west and 0.745 m east beyond the mapped deck. In a 160 m crop the
 fallback pavement would drop 7.734 m at each deck edge. The generator records
-two unjoined ends and retains the shared deck and rail meshes. Both road
-approaches still need fitted profiles under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+two unjoined road ends. The middle track now connects east along its mapped
+370.75 m course, including 3.30 m of overlap onto the deck. Across the 3.30 m
+ballast seam the sampled height difference is at most 0.21 mm. The fitted
+longitudinal grade is at most 3.00%. The other rail and road terminals still
+need fitted profiles under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.

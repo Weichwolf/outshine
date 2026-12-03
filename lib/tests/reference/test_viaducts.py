@@ -483,7 +483,9 @@ class ViaductTest(unittest.TestCase):
         carried = ViaductTrack(shapely.LineString([(-65, 0), (0, 0)]), recipe)
         ground = shapely.LineString([(0.25, 0), (240, 0)])
         deck = SimpleNamespace(
-            footprint=shapely.Polygon([(-65, -5), (0.6, -5), (-0.6, 5), (-65, 5)]),
+            footprint=shapely.Polygon(
+                [(-64.4, -5), (0.6, -5), (-0.6, 5), (-65.6, 5)]
+            ),
             outline_layer=1,
             tracks=(carried,),
             lane_space=shapely.Polygon(),
@@ -528,6 +530,13 @@ class ViaductTest(unittest.TestCase):
             self.assertTrue(
                 landing.formation.footprint.covers(shapely.MultiPoint(xy[on_land]))
             )
+        complete_extent = shapely.box(-70, -10, 100, 10)
+        (whole,) = plan_viaduct_rail_landings(source, (deck,), complete_extent, free)
+        head = indexed_surface_elevations(whole.products[0][1:])
+        self.assertTrue(np.isfinite(head([(-64.5, -0.536), (-64.5, 0.536)])).all())
+        points, _ = whole.products[0][1:]
+        support = whole.deck_bed.union(whole.land_bed).buffer(4e-6)
+        self.assertTrue(support.covers(shapely.MultiPoint(points[:, :2])))
         source.transport_graph.portals = ()
         self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
 

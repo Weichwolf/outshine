@@ -779,7 +779,11 @@ def fit_ground_contacts(
     )
     rail_design_for = getattr(source, "rail_design_for", default_rail_design)
     landing_decks = [
-        d for d in viaducts if isinstance(d, Viaduct) and d.steel_truss and d.tracks
+        deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        and deck.tracks
+        and (deck.steel_truss or deck.stack_spacing is None)
     ]
     if landing_decks:
         architecture.viaduct_rail_landings = plan_viaduct_rail_landings(
