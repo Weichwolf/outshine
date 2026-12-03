@@ -564,8 +564,15 @@ The east approach now reaches terrain after 184.98 m in both 250 m
 crops. The crop origins differ by about 40 m. Both heads are present at
 all 3,699 samples in the crop containing the entire ramp. The peak
 sampled grade across both crops is 5.71%. The 3.95 m body sweep above
-the running rails stays clear. The mapped continuation after the east
-terrain tie is still open.
+the running rails stays clear.
+
+The dense mapped knots at the east street bend now fit a continuous
+horizontal alignment. For a 315 m source window measured from the eastern
+deck seat, the 314.35 m fit has a minimum 14.00 m curve radius and stays
+within 1.15 m of the source in both directions. It retains both end
+tangents. The graph records a shared street contact at source station
+229.47 m. The joint vertical profile and the ground mesh for the
+footways, cycleway and carriageway remain open at that contact.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

@@ -25,7 +25,10 @@ from outshine.architecture.transport.elevated_rail_forks import (
     connect_elevated_rail_forks,
     preserves_ground_rail_routes,
 )
-from outshine.architecture.transport.rail_approaches import RailFormation
+from outshine.architecture.transport.rail_approaches import (
+    RailFormation,
+    _light_rail_curve,
+)
 from outshine.architecture.transport.rail_ballast import RailBallastAnchor
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
 from outshine.architecture.transport.rail_bridge_forks import (
@@ -1130,6 +1133,37 @@ class ElevatedRailTest(unittest.TestCase):
         blocked = assemble(source, 260)
         self.assertEqual(support_height(blocked["rail ballast"], (100, 0)).size, 0)
         self.assertAlmostEqual(support_height(blocked["road"], (75, 0)).max(), 0)
+
+    def test_light_rail_smooths_a_group_of_close_mapped_bend_knots(self):
+        mapped = np.array(
+            [
+                [0, 0],
+                [19.851, 31.615],
+                [30.769, 54.338],
+                [34.740, 69.652],
+                [57.569, 175.365],
+                [62.035, 199.077],
+                [62.035, 205.499],
+                [59.554, 211.921],
+                [57.072, 216.861],
+                [53.598, 220.319],
+                [41.688, 226.246],
+                [-23.879, 241.507],
+            ]
+        )
+        source = shapely.LineString(mapped)
+        fitted = _light_rail_curve(source, BALLAST_WIDTH)
+        self.assertIsNotNone(fitted)
+        self.assertLess(shapely.hausdorff_distance(source, fitted), BALLAST_WIDTH / 2)
+        xy = np.asarray(fitted.coords)
+        np.testing.assert_array_equal(xy[[0, -1]], mapped[[0, -1]])
+        fitted_tangents = np.diff(xy, axis=0)[[0, -1]]
+        mapped_tangents = np.diff(mapped, axis=0)[[0, -1]]
+        np.testing.assert_allclose(
+            fitted_tangents / np.linalg.norm(fitted_tangents, axis=1)[:, None],
+            mapped_tangents / np.linalg.norm(mapped_tangents, axis=1)[:, None],
+            atol=1e-10,
+        )
 
     def test_light_rail_approach_fits_past_crop_and_preserves_public_roads(self):
         guide = shapely.LineString([(15, 0), (58, 0), (93, 8), (240, 44)])
