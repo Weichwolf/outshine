@@ -189,7 +189,13 @@ def _aligned_heads(index, samples, gauge, after, margin):
             yield z
 
 
-def _continuous_rail_samples(axis, gauge, before, after, rebuilt, running):
+def _sample_intervals(mask):
+    return np.flatnonzero(np.diff(np.r_[False, mask, False])).reshape(-1, 2)
+
+
+def _continuous_rail_samples(
+    axis, gauge, before, after, rebuilt, running, *, gaps=None
+):
     margin = min(RAIL_CONTACT_TOLERANCE_M, axis.length / 4)
     count = max(2, int(np.ceil(axis.length / RAIL_HEAD_WIDTH_M)) + 1)
     stations = np.linspace(margin, axis.length - margin, count)
@@ -200,18 +206,25 @@ def _continuous_rail_samples(axis, gauge, before, after, rebuilt, running):
     covered = np.isfinite(old).all(axis=1)
     inside = shapely.intersects_xy(rebuilt, *xy.T)
     missing = covered & ~np.isfinite(new).all(axis=1)
-    if missing.any():
-        if not len(running.geometries) or np.any(missing & ~inside):
-            return False
-        bounds = np.flatnonzero(np.diff(np.r_[False, missing, False]))
-        for first, stop in bounds.reshape(-1, 2):
+    if missing.any() and len(running.geometries):
+        for first, stop in _sample_intervals(missing):
+            if not inside[first:stop].all():
+                continue
             test = slice(max(0, first - 1), min(count, stop + 1))
             options = list(_aligned_heads(running, xy[test], gauge, after, margin))
             if len(options) != 1:
-                return False
-            nearby = np.arange(test.start, test.stop)
-            lost = missing[nearby]
-            new[nearby[lost]] = options[0][lost]
+                continue
+            new[first:stop] = options[0][first - test.start : stop - test.start]
+            missing[first:stop] = False
+    if missing.any():
+        if gaps is not None:
+            gaps.extend(
+                substring(
+                    axis, stations[max(0, first - 1)], stations[min(count - 1, stop)]
+                )
+                for first, stop in _sample_intervals(missing & inside)
+            )
+        return False
     adjacent = np.flatnonzero(covered[:-1] & covered[1:] & ~(inside[:-1] & inside[1:]))
     rise = (
         MAXIMUM_RAIL_GRADE * np.diff(stations)[adjacent] + 8 * RAIL_CONTACT_TOLERANCE_M
@@ -221,7 +234,7 @@ def _continuous_rail_samples(axis, gauge, before, after, rebuilt, running):
     return bool(np.all(new_grade[old_grade <= rise] <= rise[old_grade <= rise]))
 
 
-def preserves_ground_rail_routes(fork, previous, proposed):
+def preserves_ground_rail_routes(fork, previous, proposed, *, gaps=None):
     influence = shapely.union_all(
         [fork.land_bed, *(formation.footprint for formation, _ in fork.retained_ground)]
     ).buffer(BALLAST_WIDTH)
@@ -242,12 +255,13 @@ def preserves_ground_rail_routes(fork, previous, proposed):
     active = tuple(dict.fromkeys(map(shapely.normalize, fork.formation.running_axes)))
     merged = shapely.line_merge(shapely.MultiLineString(active))
     running = shapely.STRtree(shapely.get_parts(merged))
-    return all(
+    checks = (
         _continuous_rail_samples(
-            axis, formation.gauge_m, before, after, rebuilt, running
+            axis, formation.gauge_m, before, after, rebuilt, running, gaps=gaps
         )
         for formation, _ in affected
         for axis in (
             formation.running_axes or (shapely.LineString(formation.centreline),)
         )
     )
+    return all(checks if gaps is None else list(checks))

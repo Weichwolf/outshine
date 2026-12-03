@@ -40,21 +40,13 @@ class DeckRailFork:
     retained_ground: tuple[tuple[RailFormation, tuple], ...] = ()
 
 
-def retune_fork_to_ground_routes(fork, previous):
+def retune_fork_to_ground_routes(fork, gaps):
     full = fork.handoff.formation
     layout = full.layout
-    if layout is None or not layout.turnouts:
+    if layout is None or not layout.turnouts or not gaps:
         return None
     corridors = shapely.union_all(
-        [
-            axis.buffer(ALIGNMENT_ALLOWANCE_M, cap_style="flat")
-            for formation, _ in previous
-            if formation.gauge_m == full.gauge_m
-            and formation.footprint.intersects(full.footprint)
-            for axis in (
-                formation.running_axes or (shapely.LineString(formation.centreline),)
-            )
-        ]
+        shapely.buffer(gaps, ALIGNMENT_ALLOWANCE_M, cap_style="flat")
     )
     required = []
     for i, turn in enumerate(layout.turnouts):
@@ -146,6 +138,7 @@ def extend_fork_approach(fork, previous, height, tunnels, overpasses):
             land, footprint=ground, deck_hardware=fork.formation.deck_hardware
         ),
         products=hardware,
+        handoff=replace(fork.handoff, formation=bed.formation),
         retained_ground=tuple(kept),
     )
 

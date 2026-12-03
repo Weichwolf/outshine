@@ -1003,15 +1003,14 @@ def fit_ground_contacts(
         approved = []
         changed = False
         for fork in forks:
+            gaps = []
             if fork.handoff is None or preserves_ground_rail_routes(
-                fork, baseline, products
+                fork, baseline, products, gaps=gaps
             ):
                 approved.append(fork)
                 continue
             changed = True
-            if fork.retained_ground:
-                continue
-            retuned = retune_fork_to_ground_routes(fork, baseline)
+            retuned = retune_fork_to_ground_routes(fork, gaps)
             if retuned is not None:
                 posed = (
                     (retuned.formation, retuned.products),
@@ -1024,6 +1023,8 @@ def fit_ground_contacts(
                 if preserves_ground_rail_routes(retuned, baseline, posed):
                     approved.append(retuned)
                     continue
+            if fork.retained_ground:
+                continue
             extended = extend_fork_approach(
                 fork, baseline, height, covered_tunnels, rail_overpasses
             )
