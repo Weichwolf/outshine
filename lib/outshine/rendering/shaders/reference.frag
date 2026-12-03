@@ -123,6 +123,7 @@ uniform vec2 beddingAngular, beddingAmplitude;
 uniform vec3 detailBedding, overlayBedding;
 uniform vec4 detailBeddingPhase, overlayBeddingPhase;
 uniform bool detailVaried, overlayVaried;
+uniform bvec2 smoothBedRelief;
 uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
 uniform mat3 detailWaves;
 uniform float broadWaveStretch;
@@ -202,6 +203,39 @@ vec4 filterFineDetail(vec4 fine, float fadeStart) {
     return fine;
   float fade = smoothstep(fadeStart, 2. * fadeStart, length(point - eye));
   return mix(fine, vec4(.5, .9, .5, .5), fade);
+}
+
+vec4 cubicWeights(float f) {
+  float g = 1. - f;
+  return vec4(g*g*g, 4. + f*f*(3.*f - 6.), 4. + g*g*(3.*g - 6.), f*f*f) / 6.;
+}
+
+float smoothDetailHeight(sampler2D detail, vec2 uv, float mipHeight) {
+  ivec2 size = textureSize(detail, 0);
+  vec2 resolution = vec2(size);
+  float footprint = max(length(dFdx(uv) * resolution), length(dFdy(uv) * resolution));
+  if (footprint >= 1.)
+    return mipHeight;
+
+  // Evaluate the cubic B-spline in float to preserve small height differences
+  // where hardware interpolation quantization would show up in the normals.
+  vec2 texel = fract(uv) * resolution - .5;
+  ivec2 cell = ivec2(floor(texel));
+  ivec4 offsets = ivec4(-1, 0, 1, 2);
+  ivec4 columns = (cell.x + offsets + size.x) % size.x;
+  ivec4 rows = (cell.y + offsets + size.y) % size.y;
+  vec4 columnWeights = cubicWeights(fract(texel.x));
+  vec4 rowWeights = cubicWeights(fract(texel.y));
+  float height = 0.;
+  for (int row = 0; row < 4; ++row) {
+    int y = rows[row];
+    vec4 heights = vec4(texelFetch(detail, ivec2(columns.x, y), 0).b,
+                        texelFetch(detail, ivec2(columns.y, y), 0).b,
+                        texelFetch(detail, ivec2(columns.z, y), 0).b,
+                        texelFetch(detail, ivec2(columns.w, y), 0).b);
+    height += rowWeights[row] * dot(columnWeights, heights);
+  }
+  return mix(height, mipHeight, smoothstep(.5, 1., footprint));
 }
 
 vec4 boxDetail(sampler2D detail, vec3 normal, vec3 position, float span) {
@@ -545,6 +579,8 @@ void main(){
         broadUv = vec2(broadPoint.x+broadPoint.y,bedding+detailBeddingPhase.y);
       }
       vec4 fine=blendDetailAxes ? boxDetail(detailMap,objectNormal,finePoint,detailScale.x) : texture(detailMap,uv/detailScale.x);
+      if (smoothBedRelief.x)
+        fine.b = smoothDetailHeight(detailMap, uv / detailScale.x, fine.b);
       fine = filterFineDetail(fine, detailFadeM);
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
@@ -579,6 +615,8 @@ void main(){
       vec4 overlay = overlayBlendAxes
         ? boxDetail(overlayMap,objectNormal,overlayPoint,overlayScale.x)
         : texture(overlayMap,overlayUv/overlayScale.x);
+      if (smoothBedRelief.y)
+        overlay.b = smoothDetailHeight(overlayMap, overlayUv / overlayScale.x, overlay.b);
       overlay = filterFineDetail(overlay, overlayFadeM);
       vec4 secondarySurface = vec4(0.);
       float secondaryHeight = 0., secondaryWeight = 0.;

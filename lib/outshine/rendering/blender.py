@@ -408,7 +408,18 @@ def detail_nodes(material, name, colour, surface):
     relief = nodes.new("ShaderNodeMath")
     relief.operation = "MULTIPLY_ADD"
     height = surface_detail_scale(name, surface)[2]
-    link(channels.outputs["Blue"], relief.inputs[0])
+    height_channel = channels.outputs["Blue"]
+    if name == BED_MATERIAL:
+        # The slope of a linearly filtered height jumps at the texel boundaries.
+        height_sampler = nodes.new("ShaderNodeTexImage")
+        height_sampler.image = detail.image
+        height_sampler.projection = detail.projection
+        height_sampler.interpolation = "Cubic"
+        link(detail.inputs["Vector"].links[0].from_socket, height_sampler.inputs["Vector"])
+        height_channels = nodes.new("ShaderNodeSeparateColor")
+        link(height_sampler.outputs["Color"], height_channels.inputs["Color"])
+        height_channel = height_channels.outputs["Blue"]
+    link(height_channel, relief.inputs[0])
     relief.inputs[1].default_value = height
     relief.inputs[2].default_value = -0.5 * height
     combined_height = relief.outputs[0]
@@ -673,8 +684,11 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
     link(roughness, bsdf.inputs["Roughness"])
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = 1.0
+    overlay = SURFACE_DETAIL.get(ground_target)
+    if BED_MATERIAL in (name, overlay):
+        bump.inputs["Filter Width"].default_value = 1.0
     link(height, bump.inputs["Height"])
-    if SURFACE_DETAIL.get(ground_target) in BEDDED_SANDSTONE_DETAILS:
+    if overlay in BEDDED_SANDSTONE_DETAILS:
         geometry = nodes.new("ShaderNodeNewGeometry")
         normal = nodes.new("ShaderNodeMix")
         normal.data_type = "VECTOR"
