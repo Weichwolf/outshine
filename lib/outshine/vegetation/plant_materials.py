@@ -164,3 +164,6 @@ def _collect_materials():
 
 
 PLANT_MATERIALS = _collect_materials()
+SMOOTH_PLANT_SURFACES = frozenset(
+    name for name, material in PLANT_MATERIALS.items() if material.smooth
+)

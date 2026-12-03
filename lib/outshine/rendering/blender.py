@@ -159,6 +159,7 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -1118,9 +1119,10 @@ def place_plant_instances(batches, geometry, *, may_contribute=None, woody=False
                 vertices,
                 faces,
                 collection=template,
-                smooth=(name.endswith(" bark") or name == BARK_MOSS)
-                if woody
-                else name.endswith(" crown"),
+                smooth=name in SMOOTH_PLANT_SURFACES or (
+                    name.endswith(" bark") or name == BARK_MOSS
+                    if woody else name.endswith(" crown")
+                ),
                 ground_blend=blends.get(name),
             )
 

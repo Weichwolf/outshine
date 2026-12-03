@@ -38,6 +38,20 @@ from outshine.water.water_surface import WaterBody
 
 
 class AquaticPlantsTest(TestCase):
+    def test_hyacinth_mat_interior_has_taller_thinner_petioles(self):
+        for variant in range(5):
+            open_canopy, open_roots = crassipes.rosette(variant, True, False)
+            crowded_canopy, crowded_roots = crassipes.rosette(variant, True, True)
+            open_stems = open_canopy[crassipes.PETIOLE][0].reshape(-1, 5, 6, 3)
+            crowded_stems = crowded_canopy[crassipes.PETIOLE][0].reshape(-1, 5, 6, 3)
+            self.assertTrue(np.all(crowded_stems[:, -1, 0, 2] > open_stems[:, -1, 0, 2]))
+            open_width = np.ptp(open_stems[..., 0], axis=2).max(axis=1)
+            crowded_width = np.ptp(crowded_stems[..., 0], axis=2).max(axis=1)
+            self.assertTrue(np.all(crowded_width < open_width))
+            np.testing.assert_array_equal(
+                crowded_roots[crassipes.ROOT][0], open_roots[crassipes.ROOT][0]
+            )
+
     def test_floating_leaves_and_roots_share_water_level_without_a_bed(self):
         lat, lon = -0.77, 36.42
         wetland = shapely.box(-17, -12, 13, 9)

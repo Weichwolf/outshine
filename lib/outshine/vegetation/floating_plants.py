@@ -77,9 +77,15 @@ def floating_batches(source, body, exclusion, eye, seed, mats):
             )
             variants = (VARIANTS * marks[:, 1]).astype(int)
             nearby = np.linalg.norm(xy - centre, axis=1) < 5.0
-            for variant in np.unique(variants):
-                for detailed in (False, True):
-                    use = (variants == variant) & (nearby == detailed)
-                    if use.any():
-                        above, below = RECIPES[mat.taxon_id](variant, detailed)
-                        yield mat.taxon_id, above, below, poses[use]
+            neighbours_per_m2 = mat.plants_per_m2 * density[keep]
+            crowded_probability = smoothstep(
+                np.clip((neighbours_per_m2 - 8) / 14, 0, 1)
+            )
+            crowded = (37 * marks[:, 0]) % 1 < crowded_probability
+            groups = np.column_stack((variants, nearby, crowded))
+            for key in np.unique(groups, axis=0):
+                variant, detailed, dense = key
+                above, below = RECIPES[mat.taxon_id](
+                    variant, bool(detailed), bool(dense)
+                )
+                yield mat.taxon_id, above, below, poses[np.all(groups == key, axis=1)]

@@ -137,6 +137,7 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.terrain.volcanic import VOLCANIC_TRACK_BLENDS
 from outshine.vegetation.bryophytes import BARK_MOSS, MOSS_MAT
+from outshine.vegetation.plant_materials import SMOOTH_PLANT_SURFACES
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.regional_canopy import crown_batches
 from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
@@ -669,6 +670,7 @@ def upload(
         or name in SAND_RUT_BASES
         or name in BEACH_SAND_SURFACES
         or name in SANDSTONE_BLENDS
+        or name in SMOOTH_PLANT_SURFACES
         or name.endswith((" bark", " crown", " rock"))
         or name.startswith("giant kelp ")
     ):
