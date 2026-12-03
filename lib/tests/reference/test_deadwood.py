@@ -6,10 +6,30 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.materials.deadwood import FRACTURE_WOOD, REMNANT_BARK, WEATHERED_WOOD
-from outshine.vegetation.deadwood import ROOT_BURIAL_M, stump_batches
+from outshine.vegetation.deadwood import ROOT_BURIAL_M, deadwood_batches
+from outshine.vegetation.fallen_wood import LOD_SIDES, fitted_log, supported_axis
 
 
 class DeadwoodTest(unittest.TestCase):
+    def test_fallen_log_spans_supported_slope_and_keeps_full_route_clear(self):
+        def height(xy):
+            return 2 + 0.28 * xy[:, 0] - 0.17 * xy[:, 1]
+
+        domain = shapely.box(-16, -16, 16, 16).difference(shapely.box(-1, -16, 1, 16))
+        result = fitted_log(height, domain, np.array([8, 0]), np.pi / 2, 9, 0.39, 62)
+        self.assertIsNotNone(result)
+        footprint, vertices, materials = result
+        self.assertTrue(domain.covers(footprint))
+        self.assertEqual(len(materials[-1][1]), 2 * LOD_SIDES)
+        clearance = vertices[:, 2] - height(vertices[:, :2])
+        self.assertGreaterEqual(clearance.min(), -0.065)
+        self.assertLess(clearance.min(), 0.025)
+        self.assertIsNone(fitted_log(height, domain, np.array([4, 0]), np.pi / 2, 9, 0.39, 62))
+
+    def test_rigid_log_rejects_unsupported_ends_on_a_crest(self):
+        station = np.arange(-5, 6, dtype=float)
+        self.assertIsNone(supported_axis(station, 0.3 - 0.2 * abs(station), 0.25))
+
     def test_place_only_after_disturbance_and_keep_full_roots_clear(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 100_000))
         extent = shapely.box(-12, -12, 12, 12)
@@ -35,10 +55,10 @@ class DeadwoodTest(unittest.TestCase):
             return [(xy[inside], marks[inside])]
 
         with patch("outshine.vegetation.deadwood.tile_sites", side_effect=sites) as tiles:
-            early = stump_batches((region,), source, surfaces, exclusion, datetime(1979, 7, 1), 32)
+            early = deadwood_batches((region,), source, surfaces, exclusion, datetime(1979, 7, 1), 32)
             self.assertEqual(list(early), [])
             tiles.assert_not_called()
-            ((_, group, meshes, _),) = stump_batches(
+            ((_, group, meshes, _),) = deadwood_batches(
                 (region,), source, surfaces, exclusion, datetime(2016, 7, 1), 32,
             )
 
