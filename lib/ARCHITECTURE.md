@@ -69,6 +69,12 @@ rock cover. Vegetation reads the finished support, materials and reserved
 volumes. Coarse stand shade and litter guide low growth before larger plants
 are instantiated. Both renderers read the prepared scene.
 
+The water composer accepts `still_water_levels` for fixed lake, pond and
+reservoir comparisons. Match by water class and source ID. Supply `level_m`
+in the elevation input's vertical frame and retain the observation, datum
+conversion and uncertainty in the fixture. This stage feeds open-inlet
+fitting, banks, beds and crossings from the same level before rendering.
+
 ## Interface contract
 
 - **Spatial identity.** Every regional product names its frame, horizontal

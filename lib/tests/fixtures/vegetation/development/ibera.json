@@ -6,6 +6,22 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "ibera-sources.json",
+  "still_water_levels": [
+    {
+      "water_class": "lake",
+      "source_id": "1231921",
+      "level_m": 61.84,
+      "gauge_source": "https://alerta.ina.gob.ar/pub/datos/datos&timeStart=2026-04-15&timeEnd=2026-04-18&seriesId=6893&format=json",
+      "gauge_station": 2156,
+      "gauge_series": 6893,
+      "gauge_samples": [
+        {"id": 27593086444, "local_time": "2026-04-16T12:00:00-03:00", "reading_m": 1.20},
+        {"id": 27594604650, "local_time": "2026-04-16T16:00:00-03:00", "reading_m": 1.21}
+      ],
+      "gauge_zero_source": "https://users.exa.unicen.edu.ar/~wetland/Wetland/publicaciones/Asociadas/La_Inundacion_silenciosa_castellano.PDF#page=45",
+      "reference": "Fixed comparison level from the nearest INA reading (1.21 m) and the historical Pellegrini gauge zero (60.63 m). The current gauge zero and its conversion to the terrain datum are unverified, so the absolute elevation is approximate."
+    }
+  ],
   "water_optics": [
     {
       "water_class": "lake",

@@ -2524,18 +2524,22 @@
         "https://doi.org/10.1007/s10661-006-1078-5",
         "https://doi.org/10.1590/0001-3765202220210965",
         "https://doi.org/10.1590/0102-33062020abb0278",
-        "https://repositorio.unne.edu.ar/bitstream/handle/123456789/28242/RIUNNE_FACENA_CL_Neiff-Casco.pdf?isAllowed=y&sequence=1#page=10"
+        "https://repositorio.unne.edu.ar/bitstream/handle/123456789/28242/RIUNNE_FACENA_CL_Neiff-Casco.pdf?isAllowed=y&sequence=1#page=10",
+        "https://alerta.ina.gob.ar/pub/datos/datos&timeStart=2026-04-15&timeEnd=2026-04-18&seriesId=6893&format=json",
+        "https://users.exa.unicen.edu.ar/~wetland/Wetland/publicaciones/Asociadas/La_Inundacion_silenciosa_castellano.PDF#page=45"
       ],
       "checks": [
         "Keep open fresh water distinct from vegetation mats, emergent vegetation and wet ground",
         "Check the road margin and retain gaps in woody cover beside the wetland",
         "Compare the rooted camalote stand, waterline contacts and open gaps over an above/below pair and an approximately 2.83 m advance",
-        "Check the emergent Schoenoplectus belt from the near above/below pair and retain a view of the adjoining camalote and open water"
+        "Check the emergent Schoenoplectus belt from the near above/below pair and retain a view of the adjoining camalote and open water",
+        "Compare the dry bank profile and plant attachments at the pinned gauge-based comparison level"
       ],
       "evidence_gaps": [
-        "Lake studies support Pontederia azurea and Schoenoplectus californicus presence. The published junco depth band is a habitat prior. Stand distribution, density, bed and water level at the virtual stations are inferred.",
+        "Lake studies support Pontederia azurea and Schoenoplectus californicus presence. The published junco depth band is a habitat prior. Stand distribution, density and bed at the virtual stations are inferred.",
         "The first photo has no geodetic pose and the second is nearby lagoon-margin evidence. The water poses use the mapped western contact. There is no co-located underwater photograph.",
-        "The Secchi prior comes from the nearby Datilcito study. Local water optics and the annual flood extent remain unresolved."
+        "The Secchi prior comes from the nearby Datilcito study. Local water optics and the annual flood extent remain unresolved.",
+        "INA reports a camera-date gauge reading. The reference stage assumes the historical scale zero. The current gauge datum, its connection to the DEM and the camera-date shoreline remain unverified."
       ]
     },
     {
