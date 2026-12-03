@@ -154,6 +154,7 @@ from outshine.terrain.open_trails import (
     observed_trail_finishes,
 )
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
+from outshine.terrain.ravine_blocks import RAVINE_GRANITE, ravine_blocks
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
@@ -1118,6 +1119,13 @@ class SceneView:
         if self.glacial_rocks is not None:
             exclusions.append(self.glacial_rocks.footprints)
             occupied = shapely.union_all(exclusions)
+        self.ravine_rocks = ravine_blocks(
+            atlas, self.source, self.local, np.asarray(xy), self.canopy_seed,
+            water=self.water_plan, exclusion=occupied,
+        )
+        if self.ravine_rocks is not None:
+            exclusions.append(self.ravine_rocks.footprints)
+            occupied = shapely.union_all(exclusions)
         self.verge_stones = trail_stones(
             self.source,
             self.local,
@@ -1609,6 +1617,8 @@ class SceneView:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
             yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh, detached=True)
+        if self.ravine_rocks is not None:
+            yield from self.colonized_stone(RAVINE_GRANITE, *self.ravine_rocks.mesh, detached=True)
         for material, field in self.coastal_rock_fields.items():
             yield material, *field.mesh
         if self.local_coastal_granite is not None:
@@ -2201,7 +2211,7 @@ class SceneView:
 
     @cached_property
     def stone_woodland_edge(self):
-        woodland = self.woodland_floor
+        woodland = self.woodland_canopy_domain
         if woodland is not None and not woodland.is_empty:
             return indexed_boundary_distance(woodland.boundary)
 
@@ -2234,7 +2244,7 @@ class SceneView:
             shelter = soil_contact = wet_margin = 0.0
             disturbance = 1.0
             if moisture >= 0.18 and self.stone_woodland_edge is not None:
-                wooded = shapely.intersects_xy(self.woodland_floor, *xy.T)
+                wooded = shapely.intersects_xy(self.woodland_canopy_domain, *xy.T)
                 shelter = np.zeros(len(xy))
                 shelter[wooded] = 0.4 + 0.6 * smooth_ramp(
                     self.stone_woodland_edge(xy[wooded], 5.0), 0, 5.0
@@ -2538,11 +2548,15 @@ class SceneView:
         )
 
     @cached_property
-    def woodland_floor(self):
-        ground = habitat(
+    def woodland_canopy_domain(self):
+        return habitat(
             self.source, stems=False, woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings,
         )
+
+    @cached_property
+    def woodland_floor(self):
+        ground = self.woodland_canopy_domain
         if ground is not None:
             if self.plant_exclusion is not None:
                 ground = ground.difference(self.plant_exclusion)

@@ -1437,6 +1437,14 @@ Code, surface assets and training datasets follow separate decisions.
   [Shiratani, Detailaufnahme von David Stanley](https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg) ·
   [Japanisches Umweltministerium, Shiratani](https://www.env.go.jp/en/park/yakushima/ywhcc/route/destination.html)
 
+- **Yakushima granite ravines**. The GSJ Seamless Digital Geological Map
+  of Japan V2 gives the granite extent at 1:200,000. Outshine combines it
+  with mapped open channels and solved terrain to infer bank block sites.
+  Forestry Agency descriptions and dated photos constrain visible forms.
+  Individual blocks, stream width and water level require finer evidence.
+  [Geological Survey of Japan, AIST](https://gbank.gsj.jp/seamless/use_en.html) ·
+  [Japan Forestry Agency, Shiratani](https://www.rinya.maff.go.jp/e/national_forest/recreation_forest/yakushima_shiratani.html)
+
 - **Astform in Küsten-Douglasien**. Ishii und Wilson vermessen lebende und
   abgestorbene Äste alter Küsten-Douglasien in den westlichen Kaskaden.
   Die starke Streuung der Astgrößen in der unteren Krone dient als Vorlage

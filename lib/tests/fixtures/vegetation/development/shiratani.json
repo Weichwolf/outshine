@@ -22,6 +22,14 @@
       "heading_deg": 325,
       "pitch_deg": 0,
       "support": "unpaved path"
+    },
+    {
+      "id": "Shiratani-RavineBank",
+      "latitude": 30.377765,
+      "longitude": 130.574671,
+      "heading_deg": 306,
+      "pitch_deg": -18,
+      "support": "unpaved path"
     }
   ],
   "walks": {

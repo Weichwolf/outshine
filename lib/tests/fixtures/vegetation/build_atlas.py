@@ -1,6 +1,7 @@
 """Build the pilot's versioned atlas from cached or explicitly acquired layers."""
 
 import argparse
+import csv
 import hashlib
 import io
 import json
@@ -30,6 +31,7 @@ from outshine.terrain.evaporite import EVAPORITE_UNIT
 from outshine.terrain.glacial_blocks import LETTERFRACK_GRANODIORITE
 from outshine.terrain.moraine import MORAINE_PROFILE
 from outshine.terrain.quartzite import BALDIM_NAMESPACE, BALDIM_SOURCE
+from outshine.terrain.ravine_blocks import RAVINE_GRANITE_FORM
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_UNIT,
     PENINSULA_SANDSTONE_UNIT,
@@ -1759,6 +1761,51 @@ def fuji_geology(cache, keys, fetch, offset):
     return records, shapes, {"fuji_geology": FUJI_GEOLOGY}
 
 
+GSJ_YAKUSHIMA_EXTENT = box(130.35, 30.20, 130.67, 30.48)
+GSJ_SEAMLESS_GEOLOGY = {
+    "url": "https://gbank.gsj.jp/seamless/download/seamlessV2.zip",
+    "metadata_url": "https://gbank.gsj.jp/seamless/use_en.html",
+    "release": (
+        "Geological Survey of Japan, AIST, Seamless Digital Geological Map of Japan V2 "
+        "1:200,000, Original Edition, May 10, 2026"
+    ),
+    "license": "Government of Japan Standard Terms of Use 2.0. Clipped and rasterized.",
+    "sha256": "e2b31d0e062dd78c9f3a7030bb98f9e336b9c9b749ddb49802a5a1457006674f",
+}
+
+
+def yakushima_geology(cache, keys, fetch, offset):
+    region = shapely.union_all([
+        box(*tile_bounds(key)).intersection(GSJ_YAKUSHIMA_EXTENT) for key in keys
+    ])
+    if not region.area:
+        return [], [], {}
+    archive = pinned_source(cache, "gsj-seamless-v2-2026.zip", GSJ_SEAMLESS_GEOLOGY, fetch)
+    units = {}
+    polygons = []
+    with ZipFile(archive) as bundle:
+        legend = {
+            row["symbol"]: (row["formationAge_en"], row["lithology_en"])
+            for row in csv.DictReader(bundle.read("legend.tsv").decode("utf-8").splitlines(), delimiter="\t")
+            if row["lithology_en"].startswith("massive granite ")
+        }
+        parts = {suffix: bundle.open(f"seamlessV2_poly.{suffix}") for suffix in ("shp", "shx", "dbf")}
+        with shapefile.Reader(**parts, encoding="utf-8") as layer:
+            bounds = transform_bounds("EPSG:4326", "EPSG:4612", *region.bounds)
+            for row in layer.iterShapeRecords(bbox=bounds, fields=("symbol",)):
+                symbol = row.record["symbol"]
+                if symbol in legend:
+                    world = transform_geom("EPSG:4612", "EPSG:4326", row.shape.__geo_interface__)
+                    granite = shapely.make_valid(shape(world)).intersection(region)
+                    if granite.area:
+                        polygons.append((granite, symbol))
+                        units[symbol] = legend[symbol]
+    records, shapes = geology_records(
+        units, polygons, "GSJ-Seamless-V2", offset, dict.fromkeys(units, RAVINE_GRANITE_FORM),
+    )
+    return records, shapes, {"gsj_yakushima_geology": GSJ_SEAMLESS_GEOLOGY}
+
+
 def inferno_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(INFERNO_EXTENT) for key in keys]
@@ -2660,6 +2707,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     geology_records.extend(fuji_records)
     geology.extend(fuji_shapes)
     geology_sources.update(fuji_sources)
+    granite_records, granite_shapes, granite_sources = yakushima_geology(
+        cache, keys, fetch, len(geology_records)
+    )
+    geology_records.extend(granite_records)
+    geology.extend(granite_shapes)
+    geology_sources.update(granite_sources)
     pinacate_records, pinacate_shapes, pinacate_sources = pinacate_geology(
         cache, keys, fetch, len(geology_records)
     )

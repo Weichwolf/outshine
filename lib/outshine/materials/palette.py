@@ -95,6 +95,7 @@ from outshine.terrain.open_trails import (
     ROCKY_TRAIL_SURFACES,
     TRAIL_BLEND_TARGETS,
 )
+from outshine.terrain.ravine_blocks import RAVINE_GRANITE
 from outshine.terrain.sandstone import (
     FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
@@ -314,6 +315,7 @@ SURFACES = {
     SEPTARIAN_RIND: ((0.262, 0.252, 0.222), 0.89),
     SEPTARIAN_JOINT: ((0.481, 0.400, 0.291), 0.81),
     "glacial granodiorite block": ((0.183, 0.191, 0.193), 0.90),
+    RAVINE_GRANITE: ((0.205, 0.204, 0.194), 0.89),
     VERGE_STONE: ((0.225, 0.222, 0.204), 0.90),
     "submerged rock": ((0.267, 0.237, 0.187), 0.86),
     "periphyton": ((0.112, 0.119, 0.048), 0.88),

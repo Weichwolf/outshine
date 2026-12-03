@@ -4245,7 +4245,7 @@
       "longitude": 130.5736025242,
       "partition": "development",
       "capture": "development/shiratani.json",
-      "views": ["Shiratani-Trail", "Shiratani-Stand"],
+      "views": ["Shiratani-Trail", "Shiratani-Stand", "Shiratani-RavineBank"],
       "reference_photos": [
         {
           "date": "2016-10-17",
@@ -4281,7 +4281,8 @@
       ],
       "evidence_gaps": [
         "The nearest mapped path used by the render is about 58 m from the Kugurisugi photo geotag. The middle ravine photos guide regional materials and vegetation. Camera bearings, overcast light and plant positions are inferred.",
-        "The individually photographed cedar, timber steps, exact boulder positions and water stage are unresolved."
+        "The individually photographed cedar, timber steps, exact boulder positions and water stage are unresolved.",
+        "Shiratani-RavineBank is a separate trail view at mapped tributary 1420713437. The published moss photo geotag has no mapped channel at the camera. The GSJ 1:200,000 map supports granite lithology. The scene has a channel axis and inferred bank blocks. The wetted section and bed are unresolved."
       ],
       "walk": "Shiratani-Footpath"
     },
