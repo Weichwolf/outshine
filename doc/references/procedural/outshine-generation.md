@@ -1048,14 +1048,15 @@ Mix the classified substrates' reflectance and roughness on the same
 world grid. Where the terrain resolves broad recesses, use the same
 exposure and bedding weights to infer bounded incision on the fitted
 surface. Fade the incision at transport, foundation and water contacts.
-For documented badlands beyond the local support, route upslope area on
-the regional elevation grid. Increase the depth and width of inferred
-cuts with contributing area and attenuate them by substrate exposure and
-erodibility. Apply the field to the shared terrain vertices before
-material partition and rooting. Keep the local and tile-edge ties at
-their fitted heights. Reserve adjacent roads, earthworks, buildings and
-water by at least the diagonal of a parent terrain cell so triangles
-crossing those contacts preserve their original planes.
+For documented badlands, route upslope area on the regional elevation
+grid. Increase the depth and width of inferred cuts with contributing
+area and attenuate them by substrate exposure and erodibility. Sample the
+same incision field on local and regional ground before rooting. The
+local mesh refines where the relief or a fitted contact requires it.
+Fade to the fitted ties on both sides of the local mesh boundary and at
+regional tile edges. On the regional mesh, reserve adjacent roads,
+earthworks, buildings and water by at least the parent cell diagonal so
+crossing triangles retain their fitted planes.
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,

@@ -7328,6 +7328,19 @@
             "longitude": 100.062772
           },
           "use": "Compare the tilted light and dark sedimentary bands and broad bare ridges above the valley floor."
+        },
+        {
+          "date": "2026-04-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Zhangye_Danxia_National_Geopark.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/85/Zhangye_Danxia_National_Geopark.jpg",
+          "sha256": "c4470d363cfa1bc2aca6e5daf0b01dd94431f210cc4d5a1bd4a8e6d2ba6c5bdb",
+          "author": "xiquinhosilva",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 38.958514,
+            "longitude": 100.050506
+          },
+          "use": "Compare the transition from incised, exposed beds to the gravelly lower slope at a nearby station in the same formation."
         }
       ],
       "habitat_references": [

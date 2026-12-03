@@ -29,6 +29,11 @@ class RegionalIncision:
             xy, self.field.sample(xy), bounds, local_radius, reserve, self.contact_fade_m,
         )
 
+    def local_displacement(self, xy, radius):
+        """Sample the same channels inside the fitted local terrain window."""
+        edge = radius - np.abs(xy).max(axis=1)
+        return self.field.sample(xy) * smoothstep(np.clip(edge / self.contact_fade_m, 0, 1))
+
 
 def protect_regional_relief(xy, relief, bounds, local_radius, reserve, fade_m):
     lo, hi = np.asarray(bounds).reshape(2, 2)

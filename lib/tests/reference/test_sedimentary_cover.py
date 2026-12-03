@@ -2,10 +2,79 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
-from outshine.terrain.sedimentary_cover import sedimentary_cover
+import shapely
+from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import lattice
+from outshine.terrain.regional_incision import RegionalIncision
+from outshine.terrain.sedimentary_cover import SedimentaryCover, sedimentary_cover
+from outshine.water.shore_grade import shore_grade
+from outshine.water.water_surface import WaterBody
+from outshine.world.geometry_products import LocalGeometry
+from outshine.world.region_preparation import LOCAL_RADIUS_M
+from outshine.world.scene import SceneView
 
 
 class SedimentaryCoverTest(unittest.TestCase):
+    def test_regional_channel_reaches_local_ground_and_retains_fitted_contacts(self):
+        radius = LOCAL_RADIUS_M
+        axis = np.linspace(-radius, radius, 65)
+        pitch = np.full(2, axis[1] - axis[0])
+        origin = np.array((axis[0], axis[0]))
+        channel = -4 * np.exp(-((axis - 55) / 9) ** 2)
+        incision = RegionalIncision(
+            TerrainExposure(np.tile(channel, (len(axis), 1)), origin, pitch),
+            contact_fade_m=28,
+        )
+        cover = SedimentaryCover(
+            np.zeros((65, 65, 4), dtype="u1"),
+            (-radius - pitch[0] / 2, -radius - pitch[1] / 2, *(1 / (pitch * len(axis)))),
+            frozenset(("ground",)),
+            incision=TerrainExposure(np.zeros((65, 65)), origin, pitch),
+            regional_incision=incision,
+        )
+
+        def flat(xy):
+            return np.zeros(len(xy))
+
+        ground, grid = lattice(axis, axis, flat)
+        road, strip = lattice(np.array((-radius, radius)), np.array((-3, 3)), flat)
+        water, cap = lattice(np.array((42, 68)), np.array((-75, -45)), flat)
+        scene = SceneView.__new__(SceneView)
+        scene.local = LocalGeometry()
+        scene.local.geometry.update({
+            "ground": (ground, terrain_triangles(grid)),
+            "road": (road, terrain_triangles(strip)),
+            "water": (water, terrain_triangles(cap)),
+        })
+        pool = WaterBody(shapely.box(42, -75, 68, -45), 0)
+        scene.local.support.shore = shore_grade(
+            (pool,), shapely.box(-radius, -radius, radius, radius), shapely.Polygon(),
+        )
+        scene.sedimentary_cover = cover
+        scene.source = SimpleNamespace(
+            lon=100.0, lat=39.0, datum=0.0, metres=np.array((86_000.0, 111_132.0)),
+        )
+        scene.focal = 500.0
+        scene.canopy_seed = 19
+
+        scene.refine_sedimentary_terrain(np.zeros(2), 1.7)
+
+        height = indexed_surface_elevations(scene.local["ground"])
+        points = np.array(((55, 70), (55, 0), (55, -60), (55, radius), (55, radius - 14)))
+        interior, road_contact, water_contact, boundary, transition = height(points)
+        self.assertLess(interior, -3.0)
+        self.assertEqual(road_contact, 0.0)
+        self.assertEqual(water_contact, 0.0)
+        self.assertEqual(boundary, 0.0)
+        self.assertLess(interior, transition)
+        self.assertLess(transition, -0.5)
+        np.testing.assert_array_equal(scene.local["road"][0], road)
+        np.testing.assert_array_equal(scene.local["water"][0], water)
+
     def test_bedding_is_geographic_and_leaves_mapped_water_clear(self):
         def source(lon, datum):
             return SimpleNamespace(
