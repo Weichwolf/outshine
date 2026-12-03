@@ -545,6 +545,9 @@ def assemble(
             fitted.rail_approaches,
             station_tracks,
             architecture.rail_deck_hardware,
+            forks=tuple(
+                fork for fork in architecture.elevated_rail_forks if fork.deck is deck
+            ),
         )
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
