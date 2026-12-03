@@ -877,6 +877,13 @@ Code, surface assets and training datasets follow separate decisions.
   [GeoSN DGM1, Datenlizenz Deutschland – Namensnennung 2.0](https://www.geodaten.sachsen.de/downloadbereich-digitale-hoehenmodelle-4851.html) ·
   [J.-H. Janßen photograph](https://commons.wikimedia.org/wiki/File:Nationalpark_Saechsische_Schweiz_Bastei_31.jpg)
 
+- **Castildetierra erosion relief**. Use the 2017 Navarra LiDAR terrain
+  model to locate the tower and main drainage channels. The geological
+  guide explains the resistant sandstone cap above the eroded apron. The
+  2 m grid leaves fine flutes and caprock edges to photographic evidence.
+  [Navarra terrain model, CC BY 4.0](https://datosabiertos.navarra.es/dataset/spasitnaelevac_ras_mdt_2m_ve2017-xml) ·
+  [Bardenas Reales geological guide](https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=24)
+
 - **Sandstone forest and exposed rock in the Saxon Switzerland National
   Park**. The habitat descriptions distinguish open silicate faces, rock
   crevices and pine woodland at forest margins. Use them to constrain

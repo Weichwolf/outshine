@@ -7089,6 +7089,254 @@
         "The lagoon geotag lies 831 m from mapped water. Use a diagnostic station on the nearest fitted lagoon bank and the original close photo geotag for the separate restinga control. Both headings, pitches and eye heights are inferred.",
         "The visible photostation constrains only the water surface and exposed shore. Lagoon level, bed and optical measurements are unavailable."
       ]
+    },
+    {
+      "id": "ma-oukaimeden-high-atlas-lake",
+      "continent": "Africa",
+      "name": "Oukaïmeden Lake, High Atlas",
+      "stratum": "Winter High Atlas pasture, exposed rock and snow above a mountain reservoir",
+      "latitude": 31.209094,
+      "longitude": -7.851385,
+      "partition": "development",
+      "capture": "development/oukaimeden.json",
+      "views": [
+        "Oukaimeden-WinterLake",
+        "Oukaimeden-WinterBank"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Oukaimden.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/96/Oukaimden.jpg",
+          "sha256": "9c0a4ff1ed6673812b577599d3b19312094686937f58957aded5ed09a1c24e0b",
+          "author": "Pala",
+          "license": "Public domain",
+          "camera": {
+            "latitude": 31.209094,
+            "longitude": -7.851385
+          },
+          "use": "Compare the winter snow on the distant mountain and the open, partly bare brown bank above dark unfrozen water."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.1007/s00334-021-00837-y",
+        "https://revistas.ucm.es/index.php/CMPL/fr/article/view/47344"
+      ],
+      "checks": [
+        "Compare where snow gives way to exposed rock and short winter ground cover.",
+        "Check the fitted water contact against the sparse pasture and exposed sediment at the bank."
+      ],
+      "evidence_gaps": [
+        "The original JPEG gives 2 January 2009 at 17:28 with no time zone. The Commons description gives a different date. The camera time is unverified, so the replay uses an estimated daylight time on the EXIF date. Heading, pitch and field of view are inferred.",
+        "The landscape camera moves 24 m from the geotag to frame the fitted lake. The lower camera stays about 5 m back from that station to examine the bank. Lake stage, snow depth and substrate fractions are unsurveyed."
+      ]
+    },
+    {
+      "id": "es-bardenas-castildetierra",
+      "continent": "Europe",
+      "name": "Castildetierra, Bardenas Reales",
+      "stratum": "Semiarid Navarre badlands with fluted sediment slopes and sparse low scrub",
+      "latitude": 42.209783,
+      "longitude": -1.516067,
+      "partition": "development",
+      "capture": "development/bardenas.json",
+      "views": [
+        "Bardenas-Castildetierra",
+        "Bardenas-ErodedApron"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-06-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Castildetierra_-_Summer_morning.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/Castildetierra_-_Summer_morning.jpg/1280px-Castildetierra_-_Summer_morning.jpg",
+          "sha256": "9929259fe6cb76e165fe684b8fd4f5c68d7c97040ca030ede783139583439a91",
+          "author": "Ant°AM",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 42.209783,
+            "longitude": -1.516067
+          },
+          "use": "Compare the abrupt tower above the fluted apron, sediment bands and the sparse cover visible on the lower ground."
+        }
+      ],
+      "habitat_references": [
+        "https://bardenasreales.es/vegetacion-y-flora/",
+        "https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=24",
+        "https://datosabiertos.navarra.es/dataset/spasitnaelevac_ras_mdt_2m_ve2017-xml"
+      ],
+      "checks": [
+        "Separate eroded marl or clay slopes from sparse scrub on the surrounding flats.",
+        "Check the rock cap, drainage fluting and the transition into the exposed apron."
+      ],
+      "evidence_gaps": [
+        "The pinned file is the 1280-pixel Wikimedia rendition. Camera orientation is approximate.",
+        "The 2017 terrain survey follows the photo by about one year. The two-metre grid limits evidence for narrow gullies and the caprock. The close view is a diagnostic around the camera station."
+      ]
+    },
+    {
+      "id": "us-chiricahua-massai-point",
+      "continent": "North America",
+      "name": "Massai Point, Chiricahua National Monument",
+      "stratum": "Sky-island rhyolite tuff pinnacles, exposed rock and open juniper and oak woodland",
+      "latitude": 32.007069,
+      "longitude": -109.312444,
+      "partition": "development",
+      "capture": "development/chiricahua.json",
+      "views": [
+        "Chiricahua-MassaiPinnacles",
+        "Chiricahua-RockAndScrub"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-06-10",
+          "url": "https://commons.wikimedia.org/wiki/File:View_at_Chiricahua_National_Monument%2C_June_2025_7.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/81/View_at_Chiricahua_National_Monument%2C_June_2025_7.jpg",
+          "sha256": "8d72dc1cab884a799a1945ecf98d6c58124250447ad0dcd0717ac60b6356f2c4",
+          "author": "Megalibrarygirl",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 32.007069,
+            "longitude": -109.312444
+          },
+          "use": "Compare foreground scrub and rock against the exposed tuff pinnacles between woodland patches on the slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/chir/learn/nature/plants.htm",
+        "https://home.nps.gov/im/sodn/chir.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2307909"
+      ],
+      "checks": [
+        "Check continuity between open woodland, bare ribs and low woody plants at the overlook.",
+        "Check the prominence and separation of exposed tuff towers in the landscape view."
+      ],
+      "evidence_gaps": [
+        "Camera orientation and field of view are inferred from the photograph. The lower view is a diagnostic.",
+        "The elevation grid may omit individual tuff columns. The park inventory supplies vegetation context. Individual crowns at the photo station remain unmeasured."
+      ]
+    },
+    {
+      "id": "nz-lindis-pass-tussock",
+      "continent": "Oceania",
+      "name": "Lindis Pass, South Island",
+      "stratum": "Open montane snow-tussock slopes with exposed road cuts and scattered greener hollows",
+      "latitude": -44.588084,
+      "longitude": 169.640836,
+      "partition": "development",
+      "capture": "development/lindis.json",
+      "views": [
+        "Lindis-TussockValley",
+        "Lindis-TussockVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-11-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Lindis_Pass_002.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b0/Lindis_Pass_002.jpg/1280px-Lindis_Pass_002.jpg",
+          "sha256": "1d3c18cd4cab5f5e0a28198caf5f76b4c2de7374922e08c3b74d56d106bfd62d",
+          "author": "Ghislain Mary",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -44.588084,
+            "longitude": 169.640836
+          },
+          "use": "Compare cured snow-tussock slopes, sparse greener patches and how the roadside joins the open grassland."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/Documents/about-doc/role/policies-and-plans/canterbury-cms/canterbury-cms-volume-2.pdf#page=68",
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/lindis-conservation-area/"
+      ],
+      "checks": [
+        "Check the dominant low tussock form and its continuity across the open hills.",
+        "Check the path from disturbed shoulder to continuous tussock without an artificial colour edge."
+      ],
+      "evidence_gaps": [
+        "The pinned file is the Wikimedia rendition at 1280 pixels. Orientation is inferred from the northwest bend of the mapped road. The lower camera moves 27 m toward the verge.",
+        "The exact cloud shadows and species-level cover near the camera are unknown."
+      ]
+    },
+    {
+      "id": "cl-chungara-winter-shore",
+      "continent": "South America",
+      "name": "Lago Chungará, Lauca",
+      "stratum": "Cold high-Andean lake with winter shore ice, open puna and short wetland cover",
+      "latitude": -18.27512,
+      "longitude": -69.139623,
+      "partition": "development",
+      "capture": "development/chungara.json",
+      "views": [
+        "Chungara-WinterShore",
+        "Chungara-ColdWaterEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-06-23",
+          "url": "https://commons.wikimedia.org/wiki/File:20120623_Chile_2746_Lake_Chungar%C3%A1_%287704187932%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/thumb/2/2f/20120623_Chile_2746_Lake_Chungar%C3%A1_%287704187932%29.jpg/1280px-20120623_Chile_2746_Lake_Chungar%C3%A1_%287704187932%29.jpg",
+          "sha256": "73befbfa20f66a6a2aaf19488ac29d05da1d553f6293dbfe53f878a5d48e3917",
+          "author": "Dan Lundberg",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -18.27512,
+            "longitude": -69.139623
+          },
+          "use": "Check a partially frozen winter margin and the low, largely open volcanic shore behind it. The birds help identify the frozen patch."
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/parque-nacional-lauca/",
+        "https://www.conaf.cl/centro-documental/plan-de-manejo-del-pn-lauca/?filename=PN+Lauca.pdf&ind=1719522698671&refresh=68bc4755be0b41757169493&wpdmdl=60043#page=14"
+      ],
+      "checks": [
+        "Check whether short wetland cover stays near suitable shore surfaces and the drier puna stays open.",
+        "Check the winter water response where the dated photograph gives explicit evidence of partial ice."
+      ],
+      "evidence_gaps": [
+        "The pinned image is the 1280-pixel Wikimedia rendition. Heading, pitch and field of view are approximate.",
+        "The reported station is above the fitted bank, where intervening terrain obscures the water. Both replay cameras move about 210 m toward the bank. The photo observes partial ice. Extent, water level and historical ice thickness are unmeasured."
+      ]
+    },
+    {
+      "id": "cn-zhangye-danxia-colourful-hills",
+      "continent": "Asia",
+      "name": "Colourful Hills, Zhangye Danxia",
+      "stratum": "Arid Gansu badlands with inclined mineral strata, bare ridges and sparse drainage cover",
+      "latitude": 38.960727,
+      "longitude": 100.062772,
+      "partition": "development",
+      "capture": "development/zhangye.json",
+      "views": [
+        "Zhangye-DanxiaRidges",
+        "Zhangye-DanxiaFootslope"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-04-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Zhangye_Danxia_National_Geopark_-_55358345978.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bd/Zhangye_Danxia_National_Geopark_-_55358345978.jpg/1280px-Zhangye_Danxia_National_Geopark_-_55358345978.jpg",
+          "sha256": "7bafc457c2b1c0f1561b002589483e534a2135d5b85bca50d3bc1309f8662aea",
+          "author": "xiquinhosilva",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 38.960727,
+            "longitude": 100.062772
+          },
+          "use": "Compare the tilted light and dark sedimentary bands and broad bare ridges above the valley floor."
+        }
+      ],
+      "habitat_references": [
+        "https://www.unesco.org/en/iggp/zhangye-unesco-global-geopark",
+        "https://whc.unesco.org/en/tentativelists/6841/"
+      ],
+      "checks": [
+        "Check that exposed mineral surfaces dominate the ridges and that any low cover follows suitable drainage.",
+        "Compare the direction and contrast of eroded sediment bands at the landscape scale."
+      ],
+      "evidence_gaps": [
+        "The pinned file is the 1280-pixel Wikimedia rendition. The 172 mm equivalent EXIF focal length sets the landscape field of view. Camera direction and pitch are inferred from relief. The lower view keeps a wider field of view.",
+        "No mapped grain-scale mineral colours or stratigraphic interfaces are pinned."
+      ]
     }
   ]
 }
