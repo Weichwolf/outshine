@@ -307,6 +307,7 @@ def fit_ground_contacts(
     native_dirt=False,
     native_trails=False,
     dryland_tracks=False,
+    mineral_roadside=False,
     trail_track_observations=(),
     sand_area=None,
     substrate_breaks=(),
@@ -1900,6 +1901,8 @@ def fit_ground_contacts(
         if not edges.is_empty:
             support.natural_pavement_edges = edges
             breaks.extend(pavement_margin_breaks(edges, road))
+            if mineral_roadside:
+                breaks.extend(shoulder_breaks(edges, extent.difference(reserved), road))
         if not forest.is_empty:
             forest_reservations = reserved.union(vegetation["grass"]).union(
                 vegetation["meadow"]

@@ -29,6 +29,13 @@
       "heading_deg": 112,
       "pitch_deg": -23,
       "eye_height_m": 170
+    },
+    {
+      "id": "EssaouiraArgan-Roadside",
+      "latitude": 31.547302,
+      "longitude": -9.377178,
+      "heading_deg": 103,
+      "pitch_deg": -7
     }
   ],
   "canopy_height_raster": {

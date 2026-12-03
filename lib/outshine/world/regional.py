@@ -32,6 +32,12 @@ from outshine.sources.tiles import (
     tile_geography,
     tile_source,
 )
+from outshine.terrain.forest_roadside import (
+    SHOULDER_WIDTH_M,
+    pavement_margin_breaks,
+    roadside_contacts,
+    shoulder_breaks,
+)
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     ROUTE_MATERIALS,
@@ -529,6 +535,7 @@ def tile_surface(
     regional_incision=None,
     natural_terrain_relief=False,
     terrain_projection=None,
+    roadside_edges=None,
 ):
     tile_id = receipt["tile"]
     nw, se = tile_rect(source, tile_id)
@@ -732,6 +739,21 @@ def tile_surface(
         shore_parts = MeshBuffers()
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
+        breaks = shore.breaks(water, seam_band) if detail and seam is not None else []
+        if roadside_edges is not None and detail and not routes["road"].is_empty:
+            road = routes["road"]
+            reserved = shapely.union_all((
+                water, *shapely.make_valid(buildings),
+                *(area for name, area in routes.items() if name != "road"),
+                *(work.footprint for work, _ in graded.values()),
+            ))
+            edges = roadside_contacts(road, neighborhood, reserved).intersection(
+                tile.buffer(SHOULDER_WIDTH_M, quad_segs=2)
+            )
+            if not edges.is_empty:
+                roadside_edges[tile.bounds] = edges
+                breaks.extend(pavement_margin_breaks(edges, road))
+                breaks.extend(shoulder_breaks(edges, neighborhood.difference(reserved), road))
         partition = partition_triangles if use_triangles else partition_ground
         parts = partition(
             terrain,
@@ -739,9 +761,7 @@ def tile_surface(
             labels,
             dict(enumerate(names)) | {i: i for i in graded},
             footprints,
-            breaks=shore.breaks(water, seam_band)
-            if detail and seam is not None
-            else (),
+            breaks=breaks,
         )
         for name, vertices, triangles in parts:
             if name in graded:
@@ -1080,6 +1100,7 @@ def regional_meshes(
     regional_incision=None,
     natural_terrain_relief=False,
     terrain_projection=None,
+    roadside_edges=None,
 ):
     local = box(-radius, -radius, radius, radius)
     boundary = local.boundary
@@ -1129,6 +1150,7 @@ def regional_meshes(
                 regional_incision=regional_incision,
                 natural_terrain_relief=natural_terrain_relief,
                 terrain_projection=terrain_projection,
+                roadside_edges=roadside_edges,
             )
             if coastal_stacks:
                 domain = tile.difference(local)

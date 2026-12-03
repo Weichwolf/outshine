@@ -26,6 +26,9 @@ from outshine.terrain.coastal_stack import CoastalStack
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    OCHRE_AGGREGATE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
     PAVEMENT_MARGIN,
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
@@ -86,6 +89,7 @@ from outshine.terrain.sandstone_relief import (
 )
 from outshine.terrain.stone_treads import tread_sediment_weight
 from outshine.terrain.support_products import SupportProducts
+from outshine.terrain.surface_relief import indexed_boundary_distance
 from outshine.terrain.volcanic import (
     BASALT_FORM,
     BASALT_GROUND,
@@ -537,6 +541,7 @@ class GroundSurfaceTest(unittest.TestCase):
 
         scene = object.__new__(SceneView)
         scene.local, scene.source, scene.canopy_seed = meshes, source, 2083
+        scene.mineral_roadside = False
         road_points, road_faces = meshes["road"]
         edge_draws = list(scene.roadside_surfaces("road", road_points, road_faces))
         self.assertEqual([row[0] for row in edge_draws], [PAVEMENT_MARGIN, "road"])
@@ -1575,6 +1580,52 @@ class GroundSurfaceTest(unittest.TestCase):
             ))
         self.assertTrue(np.isfinite(elevations).all())
         np.testing.assert_allclose(elevations[0], elevations[1], atol=1e-8, rtol=0)
+
+    def test_regional_ochre_shoulder_preserves_fitted_pavement_and_reserves_sidewalk(self):
+        half = ROAD_WIDTH["tertiary"] / 2
+        way = lambda x, **tags: {
+            "geometry": shapely.geometry.mapping(LineString([(x, 0), (x, 100)])),
+            "properties": tags,
+        }
+        data = {"transportation": {"extent": 100, "features": [
+            way(50, **{"class": "tertiary", "surface": "paved"}),
+            way(50 - half - 0.8, **{"class": "path", "subclass": "footway", "surface": "paved"}),
+        ]}}
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.ones(2))
+        dem = SimpleNamespace(sample=lambda lat, lon: 8 + 0.025 * lon - 0.02 * lat)
+        edges = {}
+        with patch("outshine.world.regional.tile_rect", return_value=np.array([[0., 50.], [100., -50.]])):
+            baseline, _ = tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 700, 25, data, (), (), water_plan=(),
+            )
+            products, tile = tile_surface(
+                source, {"tile": (14, 0, 0)}, dem, 700, 25, data, (), (), water_plan=(),
+                roadside_edges=edges,
+            )
+        edge = edges[tile.bounds]
+        self.assertAlmostEqual(edge.distance(Point(50 + half, 0)), 0)
+        self.assertGreater(edge.distance(Point(50 - half, 0)), SHOULDER_WIDTH_M)
+
+        world = SimpleNamespace(source=source, canopy_seed=2083, substrate_blends={})
+        distance = indexed_boundary_distance(edge)
+        draws = [
+            draw for part in products
+            for draw in SceneView.mineral_roadside_surfaces(world, *part, distance)
+        ]
+        names = {name for name, *_ in draws}
+        self.assertTrue({OCHRE_PAVEMENT_MARGIN, OCHRE_ROADSIDE, "road", "sidewalk"} <= names)
+        for name, points, faces in draws:
+            if name in (OCHRE_PAVEMENT_MARGIN, OCHRE_ROADSIDE):
+                self.assertEqual(GROUND_BLENDS[name], OCHRE_AGGREGATE)
+                weights = world.substrate_blends[id(points)]
+                self.assertTrue(np.all((weights >= 0) & (weights <= 1)))
+                self.assertTrue(np.any(weights > 0))
+
+        locations = np.array([[50, 0], [50 + half - 0.25, 0], [50 + half + 0.5, 0]])
+        before = ground_heights([(v, f) for name, v, f in baseline if name != "sidewalk"], locations)
+        after = ground_heights([(v, f) for name, v, f in draws if name != "sidewalk"], locations)
+        self.assertTrue(np.isfinite(before).all())
+        np.testing.assert_allclose(before, after, rtol=0, atol=1e-8)
 
     def test_tagged_meadow_overrides_generic_grass_and_keeps_the_path(self):
         area = box(-8, -8, 8, 8)
