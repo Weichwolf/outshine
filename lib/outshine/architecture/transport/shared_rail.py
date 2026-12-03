@@ -1,5 +1,6 @@
 """Generate a single bed and switch assembly for overlapping ground tracks."""
 
+from collections import defaultdict
 from dataclasses import dataclass, replace
 
 import numpy as np
@@ -303,7 +304,103 @@ def _combined_layout(patches):
     )
 
 
-def fit_anchored_ground_turnout(
+def _patch_courses(layout, tracks):
+    if layout.turnouts:
+        return frozenset(layout.turnouts[0].members)
+    (axis,) = layout.ordinary
+    nearby = tracks.query(axis, "dwithin", STEM_TOLERANCE_M)
+    matches = [
+        i for i in nearby if tracks.geometries[i].buffer(STEM_TOLERANCE_M).covers(axis)
+    ]
+    return frozenset(matches) if len(matches) == 1 else frozenset()
+
+
+def _adjoining_track_patches(patches, memberships):
+    contacts = defaultdict(list)
+    for i, ((layout, _), members) in enumerate(zip(patches, memberships, strict=True)):
+        main, *branch = layout.axes
+        ends = [(main, 0, 1), (main, -1, -2)]
+        ends.extend((axis, -1, -2) for axis in branch)
+        for axis, end, inward in ends:
+            point = axis.coords[end]
+            tangent = np.subtract(axis.coords[inward], point)
+            tangent /= np.linalg.norm(tangent)
+            contacts[point].append((i, tangent, members))
+    neighbours = defaultdict(list)
+    for ends in contacts.values():
+        if len(ends) != 2:
+            continue
+        (a, u, first), (b, v, second) = ends
+        if (
+            a != b
+            and first & second
+            and np.linalg.norm(u + v) * BALLAST_WIDTH <= RAIL_CONTACT_TOLERANCE_M
+        ):
+            neighbours[a].append(b)
+            neighbours[b].append(a)
+    return neighbours
+
+
+def _fit_turnout_group(
+    patches,
+    blocked,
+    tracks,
+    tunnel_leads,
+    height,
+    tunnels,
+    overpasses,
+    anchor,
+    design_for,
+    members,
+):
+    layout = _combined_layout(patches)
+    outline = shapely.union_all([area for _, area in patches], grid_size=1e-6)
+    if outline.geom_type != "Polygon" or outline.intersection(blocked).area > 1e-6:
+        return None
+    if overlaps_tunnel_lead(outline, tunnel_leads):
+        return None
+    band = shapely.union_all(layout.axes).buffer(
+        ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
+    )
+    for axis in tracks.geometries[tracks.query(outline, "intersects")]:
+        if axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M:
+            return None
+    if len(patches) > 1:
+        extension = outline.difference(patches[0][1], grid_size=1e-6)
+        half = DEFAULT_RECIPE.sleeper_length_m / 2
+        for i in tracks.query(extension, "dwithin", half):
+            if i in members:
+                continue
+            hardware = tracks.geometries[i].buffer(half, cap_style="flat")
+            if extension.intersection(hardware).area > 1e-6:
+                return None
+    for axis in layout.axes:
+        design = design_for(axis)
+        if design is None or design.track != DEFAULT_RECIPE:
+            return None
+    below = tuple(
+        tunnel
+        for tunnel in tunnels
+        if outline.intersects(tunnel.footprint.difference(tunnel.openings))
+    )
+    points = np.asarray([anchor.continuation.coords[0]])
+    retained = anchor.retained.partition_heights(points)[0]
+    allowance = abs(float(retained - height(points)[0] - BALLAST_DEPTH))
+    if not np.isfinite(allowance):
+        return None
+    return fit_rail_bed(
+        outline,
+        layout,
+        layout.axes,
+        height,
+        below,
+        tuple(deck for deck in overpasses if outline.intersects(deck.footprint)),
+        anchors=(anchor,),
+        approach_adjustment_m=allowance,
+    )
+
+
+def fit_anchored_ground_turnouts(
     courses,
     graph,
     extent,
@@ -316,66 +413,75 @@ def fit_anchored_ground_turnout(
 ):
     terminal = anchor.continuation.coords[0]
     mapped = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
-    turnouts = tuple(
-        turn
-        for turn in mapped.turnouts
-        if any(
-            terminal in (axis.coords[0], axis.coords[-1])
-            for axis in (turn.main, turn.branch)
+    anchored = tuple(
+        turnout
+        for turnout in mapped.turnouts
+        if terminal
+        in (
+            turnout.main.coords[0],
+            turnout.main.coords[-1],
+            turnout.branch.coords[-1],
         )
     )
-    if not turnouts:
+    if not anchored:
         return None
     half = BALLAST_WIDTH / 2
     allowed = extent.buffer(-half).difference(blocked.buffer(half))
-    network = TrackLayout((), turnouts)
     allowed = _rail_terminal_clearance(
-        network.axes, allowed, blocked, extent, {terminal}
+        TrackLayout((), anchored).axes, allowed, blocked, extent, {terminal}
     )
     patches = [
         (layout, outline)
-        for layout, outline in _ground_patches(network, allowed, blocked)
+        for layout, outline in _ground_patches(mapped, allowed, blocked)
+        if layout.turnouts or layout.ordinary
+    ]
+    seeds = [
+        i
+        for i, (layout, _) in enumerate(patches)
         if layout.turnouts
         and any(terminal in (axis.coords[0], axis.coords[-1]) for axis in layout.axes)
     ]
-    if len(patches) != 1:
+    if len(seeds) != 1:
         return None
-    [(layout, outline)] = patches
-    if outline.intersection(blocked).area > 1e-6:
+    (seed,) = seeds
+    tracks = shapely.STRtree([line for _, line in courses])
+    leads = rail_tunnel_leads(courses, graph)
+
+    memberships = [_patch_courses(layout, tracks) for layout, _ in patches]
+
+    def fit(group):
+        members = frozenset().union(*(memberships[i] for i in group))
+        return _fit_turnout_group(
+            [patches[i] for i in group],
+            blocked,
+            tracks,
+            leads,
+            height,
+            tunnels,
+            overpasses,
+            anchor,
+            design_for,
+            members,
+        )
+
+    selected = [seed]
+    bed = fit(selected)
+    if bed is None:
         return None
-    if overlaps_tunnel_lead(outline, rail_tunnel_leads(courses, graph)):
-        return None
-    band = shapely.union_all(layout.axes).buffer(
-        ALIGNMENT_ALLOWANCE_M + STEM_TOLERANCE_M
-    )
-    for _, axis in courses:
-        if axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M:
-            return None
-    for axis in layout.axes:
-        design = design_for(axis)
-        if design is None or design.track != DEFAULT_RECIPE:
-            return None
-    below = tuple(
-        tunnel
-        for tunnel in tunnels
-        if outline.intersects(tunnel.footprint.difference(tunnel.openings))
-    )
-    points = np.asarray([terminal])
-    retained = anchor.retained.partition_heights(points)[0]
-    allowance = abs(float(retained - height(points)[0] - BALLAST_DEPTH))
-    if not np.isfinite(allowance):
-        return None
-    bed = fit_rail_bed(
-        outline,
-        layout,
-        layout.axes,
-        height,
-        below,
-        tuple(deck for deck in overpasses if outline.intersects(deck.footprint)),
-        anchors=(anchor,),
-        approach_adjustment_m=allowance,
-    )
-    return None if bed is None else bed.product()
+    neighbours = _adjoining_track_patches(patches, memberships)
+    visited = {seed}
+    pending = [seed]
+    while pending:
+        for i in neighbours[pending.pop()]:
+            if i in visited:
+                continue
+            visited.add(i)
+            candidate = fit([*selected, i])
+            if candidate is not None:
+                selected.append(i)
+                pending.append(i)
+                bed = candidate
+    return bed.product()
 
 
 def rail_tunnel_leads(courses, graph):

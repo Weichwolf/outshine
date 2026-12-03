@@ -737,6 +737,64 @@ class ViaductTest(unittest.TestCase):
         self.assertFalse(rejected)
         self.assertIs(retained[0], landings[0])
 
+        neighbour, siding = [
+            RouteNode((x, y), domain) for x, y in ((42, 10), (132, 13))
+        ]
+        linked = (
+            *layout,
+            ((branch, neighbour), shapely.LineString([(85, 7), (42, 10)])),
+            ((branch, siding), shapely.LineString([(85, 7), (132, 13)])),
+        )
+        source.surface_rail_courses = linked
+        extent = shapely.box(-60, -15, 210, 20)
+        _, [(compound, components)] = connect_viaduct_turnouts(
+            source, landings, linked, graph, extent, free, level, (), ()
+        )
+        first, second = compound.layout.turnouts
+        terminal = first.branch.coords[-1]
+        self.assertIn(
+            terminal,
+            (second.main.coords[0], second.main.coords[-1], second.branch.coords[-1]),
+        )
+        direction = np.subtract(terminal, first.branch.coords[-2])
+        direction /= np.linalg.norm(direction)
+        side = direction[::-1] * [1, -1]
+        xy = (
+            np.asarray(terminal)
+            + np.array([-0.02, 0.02])[:, None, None] * direction
+            + np.array([-y, y])[None, :, None] * side
+        ).reshape(-1, 2)
+        rail_parts = [
+            indexed_surface_elevations((points, faces))(xy)
+            for material, points, faces in components
+            if material == "rail head" and len(faces)
+        ]
+        np.testing.assert_allclose(
+            np.max(rail_parts, axis=0), BALLAST_DEPTH + RAIL_TOP_ABOVE_BED, atol=1e-6
+        )
+        _, [(fallback, _)] = connect_viaduct_turnouts(
+            source,
+            landings,
+            linked,
+            graph,
+            extent,
+            shapely.box(80, 4, 92, 11),
+            level,
+            (),
+            (),
+        )
+        self.assertEqual(len(fallback.layout.turnouts), 1)
+
+        parallel = shapely.LineString([(43, 12.65), (62, 11.3)])
+        adjacent = (
+            *linked,
+            (tuple(RouteNode(xy, domain) for xy in ((43, 13), (62, 11))), parallel),
+        )
+        _, [(protected, _)] = connect_viaduct_turnouts(
+            source, landings, adjacent, graph, extent, free, level, (), ()
+        )
+        self.assertEqual(len(protected.layout.turnouts), 1)
+
     def test_sloped_deck_seats_the_projected_rail_heads_at_the_mouth(self):
         track = ViaductTrack(shapely.LineString([(0, 0), (100, 0)]), RailRecipe())
         gradient = np.array([-0.025, 0.0])
