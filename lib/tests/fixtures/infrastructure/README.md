@@ -548,11 +548,11 @@ close on their common mapped courses. Both heads are present at all 1,318
 probes on the fitted transition windows and at each probe 2 mm before and
 after the stock contacts. The peak mean head grade is 3.00% across these
 windows. The elevated fit uses the solved bank and couples both mouths
-of the mapped deck crossover to their ground courses. The 350 m crop
-preserves the retained routes after refitting both ground exits and
-selecting the compatible turnout positions. A sample of the crossover
-through the deck mouth into the approach has both heads at 301 stations
-over 29.97 m, with a peak mean head grade of 2.58%.
+of the mapped deck crossover to their ground courses. The 250 m crop
+preserves the retained routes after refitting three ground exits and
+selecting the compatible turnout positions. The crossover through the
+deck mouth into the approach has both heads at 301 stations over
+29.97 m, with a peak mean head grade of 2.58%.
 Further infrastructure acceptance stays open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
