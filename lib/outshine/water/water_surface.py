@@ -165,14 +165,14 @@ def water_bodies(
         level = float(observation["level_m"])
         if (
             source is None
-            or key[0] not in STILL_WATER
+            or key[0] not in STILL_WATER | {"ocean"}
             or not key[1]
             or key in levels
             or key in control_by_key
             or not isfinite(level)
         ):
             raise ValueError(
-                "Still-water level requires a finite elevation and a unique uncontrolled basin ID"
+                "Fixed water level requires a finite elevation and a unique uncontrolled water ID"
             )
         levels[key] = level - source.datum
     bodies = []

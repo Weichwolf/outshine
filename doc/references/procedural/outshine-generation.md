@@ -1161,6 +1161,13 @@ infer the base of the mapped Tamala cap. Use the same exposure for
 bedding relief and the exposed-rock materials at both terrain distances.
 Leave protected shore and route contacts at their fitted elevations.
 
+For a documented sea stack that falls below the DEM sampling scale, use the
+hole in the fitted ocean footprint as its rock base. Estimate its summit
+height and setback from photographs, and tessellate the resulting land
+surface in geodetic coordinates. Clip the same surface into local and
+regional terrain. At the mainland cliff, resample the fitted bank profile
+between DEM vertices before applying the small bedding and joint offsets.
+
 Photographed root exposure on an unpaved woodland path can refine the
 walking surface. Attach low woody ridges to existing stems, seat the edges
 in the fitted ground and keep the ridge at a bounded height over the tread.

@@ -22,6 +22,7 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.terrain.bank_cover import GRASS_BANK, draw_bank_cover
+from outshine.terrain.coastal_stack import CoastalStack
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
@@ -103,6 +104,49 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_coastal_stack_replaces_land_at_one_height_across_the_tile_seam(self):
+        source = SimpleNamespace(
+            lon=114.1, lat=-27.8, datum=25., metres=np.array([98000., 111000.]),
+            features=(), metric=lambda lon, lat: np.array([0., 0.]),
+        )
+        island = Polygon([(-16, -13), (18, -12), (14, 15), (-8, 18), (-17, 5)])
+        body = SimpleNamespace(
+            water_class="ocean", footprint=box(-60, -60, 60, 60).difference(island),
+            heights=lambda source, xy: np.full(len(xy), -source.datum),
+        )
+        row = {
+            "longitude": source.lon, "latitude": source.lat, "map_unit": TUMBLAGOODA_UNIT,
+            "minimum_area_m2": 500, "maximum_area_m2": 1500, "rise_m": 30, "crest_setback_m": 7,
+            "shoulder_azimuth_deg": 115, "shoulder_drop_m": 7,
+        }
+        stack = CoastalStack.from_evidence(source, [body], row, 2226)
+        self.assertIsNotNone(stack)
+        vertices, _ = stack.mesh
+        edge = shapely.dwithin(shapely.points(vertices[:, :2]), island.boundary, 1e-6)
+        np.testing.assert_allclose(vertices[edge, 2], -source.datum, atol=1e-9)
+        self.assertGreater(vertices[:, 2].max(), 4.5)
+        self.assertLess(vertices[:, 2].max(), 6.0)
+        summit = indexed_surface_elevations(stack.mesh)
+        high, shoulder = summit([[-3, 2], [8, -4]])
+        self.assertGreater(high - shoulder, 2.0)
+
+        old = lattice(np.arange(-30, 31, 5), np.arange(-30, 31, 5), lambda xy: np.full(len(xy), -19.))
+        sides = (box(-30, -30, 0, 30), box(0, -30, 30, 30))
+        chunks = [stack.replace([("ground", *old)], side) for side in sides]
+        for i, product in enumerate(chunks):
+            name, v, f = product[0]
+            old_height = indexed_surface_elevations((v, f))
+            self.assertEqual(name, "ground")
+            self.assertEqual(old_height([[20 * (2 * i - 1), 0]])[0], -19)
+            self.assertEqual(old_height([[6 * (2 * i - 1), 0]])[0], -np.inf)
+        sample = [indexed_surface_elevations(product[-1][1:]) for product in chunks]
+        seam_y = np.arange(-8, 13)
+        np.testing.assert_allclose(
+            sample[0](np.c_[np.full(len(seam_y), -1e-5), seam_y]),
+            sample[1](np.c_[np.full(len(seam_y), 1e-5), seam_y]),
+            atol=0.0004,
+        )
+
     def test_cliff_uses_one_bedded_surface_across_materials_and_pins_contacts(self):
         source = SimpleNamespace(
             lon=35.41, lat=29.55, metres=np.array([96800., 110900.]), datum=1035.,
