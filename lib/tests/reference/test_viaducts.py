@@ -24,7 +24,10 @@ from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, Ra
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
 from outshine.architecture.transport.road_bridges import _lower_routes
 from outshine.architecture.transport.route_graph import RouteNode
-from outshine.architecture.transport.route_portals import RoutePortal
+from outshine.architecture.transport.route_portals import (
+    RoutePortal,
+    RouteRailBridgeFork,
+)
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.stacked_bridge_feeders import (
     BridgeFeeder,
@@ -34,6 +37,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.viaduct_rail_forks import connect_viaduct_forks
 from outshine.architecture.transport.viaduct_rail_landings import (
     _trim_landing_profile,
     connect_viaduct_turnouts,
@@ -68,6 +72,77 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_bridge_fork_carries_a_running_route_through_the_deck_seat(self):
+        domain = ("rail", 0, "", "", False)
+        tip, east, branch = (RouteNode((i << 35, 0), domain) for i in range(3))
+        positions = {
+            geography(tip.point): (0, 0),
+            geography(east.point): (145, 0),
+            geography(branch.point): (145, 12),
+        }
+        graph = SimpleNamespace(
+            rail_paths=(),
+            portals=(),
+            rail_bridge_forks=(
+                RouteRailBridgeFork(
+                    tip,
+                    replace(tip, domain=("rail", 1, "bridge", "", False)),
+                    (east.point, branch.point),
+                ),
+            ),
+        )
+        track = ViaductTrack(shapely.LineString([(-42, 0), (0, 0)]), RailRecipe())
+        deck = SimpleNamespace(
+            footprint=shapely.box(-44, -4, 0, 4),
+            outline_layer=1,
+            tracks=(track,),
+            lane_space=shapely.Polygon(),
+            walks=(),
+            height=lambda xy: np.full(len(xy), 3.0),
+        )
+        source = SimpleNamespace(
+            metric=lambda lon, lat: np.asarray(
+                [positions[x, y] for x, y in np.broadcast(lon, lat)]
+            ),
+            rail_design_for=lambda _: SimpleNamespace(track=track.recipe),
+        )
+        courses = tuple(
+            (
+                (tip, node),
+                shapely.LineString([(0, 0), positions[geography(node.point)]]),
+            )
+            for node in (east, branch)
+        )
+        extent = shapely.box(-45, -5, 130, 25)
+        (fork,) = connect_viaduct_forks(
+            source,
+            (deck,),
+            (),
+            (),
+            courses,
+            graph,
+            extent,
+            deck.footprint,
+            lambda xy: np.zeros(len(xy)),
+            (),
+            (deck,),
+        )
+        self.assertLess(fork.land_bed.intersection(deck.footprint).area, 1e-6)
+        self.assertTrue(fork.deck_bed.covers(shapely.Point(-15, 0)))
+        rails = [
+            indexed_surface_elevations((v, f))
+            for material, v, f in fork.products
+            if material == "rail head"
+        ]
+        route = fork.formation.running_axes[0]
+        self.assertAlmostEqual(route.coords[-1][1], 0.0)
+        x = np.linspace(-20, 120, 1401)
+        for lateral in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+            supported = np.isfinite(
+                [mesh(np.c_[x, np.full_like(x, lateral)]) for mesh in rails]
+            )
+            self.assertTrue(supported.any(axis=0).all())
+
     def test_rail_landing_trim_keeps_exact_portal_without_duplicate_station(self):
         axis = np.array([[0, 0], [8, 0], [12, 0.8], [18, 2]])
         portal = (12.00000003, 0.800000006)

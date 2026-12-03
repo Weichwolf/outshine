@@ -296,7 +296,8 @@ def _ballast_system(
     def prior_height(xy):
         heights = terrain(xy) + BALLAST_DEPTH
         if fixed_deck is not None:
-            heights[shapely.intersects_xy(deck_domain, *xy.T)] = deck_height
+            supported = shapely.intersects_xy(deck_domain, *xy.T)
+            heights[supported] = deck_height(xy[supported])
         return heights
 
     mesh = patch_mesh(outline, prior_height, np.zeros(2), SPACING_M, breaks=breaks)
@@ -327,8 +328,9 @@ def _ballast_system(
         points, owners = shapely.get_coordinates(overlap, return_index=True)
         indices = deck_faces[owners]
         rows = face_rows(indices, triangle_weights(surface[indices], points))
-        constrain(rows, deck_height + 1e-8)
-        constrain(-rows, -deck_height + 1e-8)
+        values = deck_height(points)
+        constrain(rows, values + 1e-8)
+        constrain(-rows, -values + 1e-8)
 
     face, heading, _ = _corridor_faces(tree, courses, BALLAST_WIDTH)
     gradients = _gradient_weights(xy, faces)

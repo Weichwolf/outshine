@@ -113,6 +113,7 @@ from outshine.architecture.transport.viaduct_excavation import (
     pavement_excavation,
     viaduct_excavation,
 )
+from outshine.architecture.transport.viaduct_rail_forks import connect_viaduct_forks
 from outshine.architecture.transport.viaduct_rail_landings import (
     connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
@@ -811,6 +812,11 @@ def fit_ground_contacts(
         crossing_cuts,
     )
     turnouts = []
+    has_forks = bool(landing_decks and getattr(graph, "rail_bridge_forks", ()))
+    if architecture.viaduct_rail_landings or has_forks:
+        rail_blockers = surface_rail_blockers(
+            (*ground_rail_blockers, platforms), rail_overpasses
+        )
     if architecture.viaduct_rail_landings:
         architecture.viaduct_rail_landings, turnouts = connect_viaduct_turnouts(
             source,
@@ -818,7 +824,21 @@ def fit_ground_contacts(
             rail_courses,
             graph,
             extent,
-            surface_rail_blockers((*ground_rail_blockers, platforms), rail_overpasses),
+            rail_blockers,
+            height,
+            covered_tunnels,
+            rail_overpasses,
+        )
+    if has_forks:
+        architecture.viaduct_rail_landings = connect_viaduct_forks(
+            source,
+            landing_decks,
+            architecture.viaduct_rail_landings,
+            turnouts,
+            rail_courses,
+            graph,
+            extent,
+            rail_blockers,
             height,
             covered_tunnels,
             rail_overpasses,

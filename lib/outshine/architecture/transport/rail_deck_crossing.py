@@ -268,7 +268,7 @@ def _fit_formation(
             below,
             overpasses=overpasses,
             approach_adjustment_m=allowance,
-            fixed_deck=(support, deck_z),
+            fixed_deck=(support, lambda xy: np.full(len(xy), deck_z)),
         )
         surface = SurfaceSampler(bed, xy_tolerance_m=4e-6, height_tolerance_m=4e-6)
     except ValueError:

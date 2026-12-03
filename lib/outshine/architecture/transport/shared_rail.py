@@ -68,6 +68,7 @@ def fit_rail_bed(
     approach_adjustment_m=0.0,
     anchors=(),
     end_heights=None,
+    fixed_deck=None,
 ):
     hardware = plan_switch_hardware(layout, axes, outline)
     if hardware is None:
@@ -82,6 +83,7 @@ def fit_rail_bed(
             approach_adjustment_m=approach_adjustment_m,
             anchors=anchors,
             end_heights=end_heights,
+            fixed_deck=fixed_deck,
         )
         surface = SurfaceSampler(mesh, xy_tolerance_m=3e-6, height_tolerance_m=4e-6)
     except ValueError:
@@ -447,6 +449,7 @@ def _fit_turnout_group(
     anchor,
     design_for,
     members,
+    fixed_deck,
 ):
     layout = _combined_layout(patches)
     outline = shapely.union_all([area for _, area in patches], grid_size=1e-6)
@@ -489,6 +492,7 @@ def _fit_turnout_group(
         tuple(deck for deck in overpasses if outline.intersects(deck.footprint)),
         anchors=(anchor,),
         approach_adjustment_m=allowance,
+        fixed_deck=fixed_deck,
     )
 
 
@@ -502,6 +506,8 @@ def fit_anchored_ground_turnouts(
     overpasses,
     anchor,
     design_for,
+    *,
+    fixed_deck=None,
 ):
     terminal = anchor.continuation.coords[0]
     mapped = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
@@ -549,6 +555,7 @@ def fit_anchored_ground_turnouts(
             anchor,
             design_for,
             members_of(group),
+            fixed_deck,
         )
 
     selected = [seed]

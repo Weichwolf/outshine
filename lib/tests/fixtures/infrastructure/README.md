@@ -503,8 +503,18 @@ samples per rail over 0.40 m have running surface. The maximum difference
 across the two ballast seams is below 0.001 mm. Three existing paths retain
 both heads at all 6,041 comparison stations. Both road ramps retain their
 shapes and heights. Enlarging the crop to 350 m retains both joints and the
-3.00% grade limit. The north track's eastern split stays open under
-[#2219](https://github.com/Weichwolf/outshine/issues/2219).
+3.00% grade limit.
+
+At the north track's eastern end, bridge `259213310` feeds routes
+`46295320` and `81028980`. The latter reaches another switch after 39.16 m.
+The short layer-zero bridge `14224279922` overlaps the explicitly layered
+stem. The fit seats both switches against the selected deck's own grade and
+publishes only the land portion as earthwork. In the 250 m crop the selected
+main path is 208.54 m, with both heads at all 2,086 sampled stations. The
+75.27 m selected yard path has both heads at all 754 stations. Both paths
+stay within 3.00% grade. The 350 m crop retains the bridge switch and the
+yard switch. Farther yard connections and the retaining-wall finish stay
+open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
