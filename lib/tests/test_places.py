@@ -256,6 +256,44 @@ class PlaceHeightTests(unittest.TestCase):
             self.assertLess(shoulder, unprotected[1])
             self.assertAlmostEqual(outside, unprotected[2])
 
+    @unittest.skipUnless(
+        importlib.util.find_spec("rasterio") and importlib.util.find_spec("pyproj"),
+        "bathymetry extra required",
+    )
+    def test_native_geographic_detail_uses_metres_for_edges_and_route_margins(self):
+        with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:
+            surveys = Path(root) / "surveys"
+            surveys.mkdir()
+            data = np.full((10, 10), 40.0, dtype="<f4").tobytes()
+            digest = hashlib.sha256(data).hexdigest()
+            (surveys / digest).write_bytes(data)
+            url = "https://example.test/geographic.tif"
+            recipe = {
+                "zoom": 13,
+                "feather_m": 55.8,
+                "elevation": {
+                    "url": url,
+                    "sha256": digest,
+                    "window": [0, 0, 10, 10],
+                    "transform": [0.001, 0, 35, 0, -0.001, 60],
+                    "crs": 4326,
+                },
+            }
+            detail = RasterElevationDetail(recipe, root, pins={url: digest})
+            coarse = stored(root, np.full((2, 2), 10), name="coarse")
+            dem = Elevation([coarse], detail=detail)
+            np.testing.assert_allclose(detail.spacing, [111.4, 55.8], atol=0.1)
+            longitude = [34.999, 35.0005, 35.002, 35.005, 35.0068, 35.008]
+            unprotected = dem.sample(59.995, longitude)
+            np.testing.assert_allclose(unprotected, [10, 25, 40, 40, 40, 40], atol=0.05)
+
+            corridor = shapely.box(35.0048, 59.994, 35.0052, 59.996)
+            detail.protect_routes(corridor, margin_m=60, feather_m=20)
+            protected = dem.sample(59.995, longitude)
+            np.testing.assert_allclose(protected[[2, 3, 5]], [40, 10, 40], atol=0.05)
+            self.assertGreater(protected[4], 10)
+            self.assertLess(protected[4], 40)
+
     def test_horizon_pins_absent_tiles_and_replays_the_available_ancestor(self):
         lat, lon = np.array([40.0, 40.0]), np.array([-126.0, -58.0])
         world = np.column_stack(
