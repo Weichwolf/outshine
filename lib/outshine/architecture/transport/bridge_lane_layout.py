@@ -126,12 +126,15 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None
     for axis, tags, width in carriageways:
         count = _lane_count((tags,), route_class(tags), width)
         edges = edge_lines and width >= MINIMUM_LANE_WIDTH_M and _marked_pavement(tags)
-        if count >= 2 or edges:
-            routes[width, count if count >= 2 else 0, edges].append(
-                shapely.normalize(axis)
-            )
-        for point in np.round(np.asarray(axis.coords)[[0, -1]], 6):
-            ports[tuple(point)].append((axis, width))
+        for part in shapely.get_parts(axis):
+            if part.geom_type != "LineString" or part.is_empty:
+                continue
+            if count >= 2 or edges:
+                routes[width, count if count >= 2 else 0, edges].append(
+                    shapely.normalize(part)
+                )
+            for point in np.round(np.asarray(part.coords)[[0, -1]], 6):
+                ports[tuple(point)].append((part, width))
     if not routes:
         return None
     paint = []
