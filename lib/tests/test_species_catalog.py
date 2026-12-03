@@ -178,8 +178,14 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 115)
-        self.assertEqual(len(catalog.aliases), 136)
+        self.assertEqual(len(catalog.records), 117)
+        self.assertEqual(len(catalog.aliases), 139)
+        tussock = catalog.aliases["Chionochloa rigida"]
+        nominate = catalog.aliases["Chionochloa rigida subsp. rigida"]
+        self.assertEqual(catalog.aliases["Danthonia rigida"], tussock)
+        self.assertEqual(catalog.records[nominate]["rank"], "Subspecies")
+        self.assertNotEqual(nominate, tussock)
+        self.assertTrue({tussock, nominate} <= set(catalog.candidate_ids(("NZS",))))
         fern = catalog.aliases["Asplenium africanum"]
         self.assertEqual(fern, "outshine:taxon:wcvp:3145672")
         self.assertEqual(catalog.aliases["Asplenium guineense"], fern)
@@ -318,6 +324,7 @@ class SpeciesCatalogTests(unittest.TestCase):
             {
                 "Blechnum novae-zelandiae": "blechnum-novae-zelandiae-1",
                 "Cinnagrostis intermedia": "cinnagrostis-intermedia-1",
+                "Chionochloa rigida": "chionochloa-rigida-1",
                 "Cocos nucifera": "coconut-palm-1",
                 "Curatella americana": "curatella-americana-1",
                 "Cyperus pedunculatus": "cyperus-pedunculatus-1",

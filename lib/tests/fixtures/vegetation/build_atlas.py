@@ -1489,6 +1489,54 @@ def mungo_pct_observations(keys, offset):
     return records, polygons, {"nsw_mungo_pct": document["source"] | {"fixture_sha256": digest}}
 
 
+LINDIS_TUSSOCK_EXTENT = box(169.57, -44.64, 169.71, -44.54)
+LINDIS_TUSSOCK = {
+    "url": "https://gis.gns.cri.nz/server/rest/services/LCDB/LandCover/MapServer/0/query?"
+    + urlencode({
+        "where": "Class_2012=43",
+        "geometry": "169.57,-44.64,169.71,-44.54",
+        "geometryType": "esriGeometryEnvelope",
+        "inSR": "4326",
+        "outSR": "4326",
+        "outFields": "OBJECTID,LCDB_UID,Class_2012,Name_2012",
+        "orderByFields": "OBJECTID",
+        "f": "geojson",
+    }),
+    "sha256": "4f83e502ac7fe0c4efdb6dfe04c09a668997902d3027b864ac25113ee9a0f4b5",
+    "citation": "Manaaki Whenua Landcare Research, LCDB v5.0, mainland New Zealand",
+    "reference": "https://lris.scinfo.org.nz/layer/104400-lcdb-v50-land-cover-database-version-50-mainland-new-zealand-deprecated/",
+    "license": "CC BY New Zealand",
+    "map_year": 2012,
+}
+
+
+def lindis_tussock_observations(cache, keys, fetch, offset):
+    if not any(LINDIS_TUSSOCK_EXTENT.intersects(box(*tile_bounds(key))) for key in keys):
+        return [], [], {}
+    path = pinned_source(cache, "nz-lindis-lcdb5-tall-tussock.geojson", LINDIS_TUSSOCK, fetch)
+    features = json.loads(path.read_bytes())["features"]
+    if not features or any(
+        feature["properties"]["Class_2012"] != 43 for feature in features
+    ):
+        raise ValueError("LCDB v5 tall tussock evidence required")
+    extent = shapely.union_all([
+        shapely.make_valid(shape(row["geometry"])).intersection(LINDIS_TUSSOCK_EXTENT)
+        for row in features
+    ])
+    records = [{
+        "map_unit": "LCDB5:43",
+        "label": "Tall Tussock Grassland",
+        "height_class": 0,
+        "density_class": 0,
+        "map_year": LINDIS_TUSSOCK["map_year"],
+    }]
+    return (
+        records,
+        [(part, offset + 1) for part in polygon_components(extent)],
+        {"nz_lindis_lcdb5": LINDIS_TUSSOCK},
+    )
+
+
 def extremadura_dehesa_observations(cache, keys, fetch, offset):
     extent = box(*EXTREMADURA_DEHESA["bounds_wgs84"])
     if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
@@ -2654,6 +2702,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     observation_records.extend(dehesa_records)
     observations.extend(dehesa_shapes)
     observation_sources.update(dehesa_sources)
+    tussock_records, tussock_shapes, tussock_sources = lindis_tussock_observations(
+        cache, keys, fetch, len(observation_records)
+    )
+    observation_records.extend(tussock_records)
+    observations.extend(tussock_shapes)
+    observation_sources.update(tussock_sources)
     conaf_records, conaf_shapes, conaf_sources = conaf_forest_observations(
         cache, keys, fetch, len(observation_records)
     )

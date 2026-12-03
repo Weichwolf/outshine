@@ -28,6 +28,7 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import RegionalOpenCover
+from outshine.vegetation.snow_tussock import crown_opacity, geometry_share
 from shapely.geometry import LineString, Point, box
 
 LATITUDE = -50.98
@@ -80,6 +81,18 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_snow_tussock_transmittance_is_consistent_across_handoff(self):
+        distance = np.linspace(0, 140, 29)
+        presence = geometry_share(distance)
+        density = np.linspace(0.08, 0.66, 7)[:, None]
+        near = crown_opacity(density, 1 - presence)
+        material = crown_opacity(density, presence)
+        full = np.broadcast_to(crown_opacity(density, 0), near.shape)
+        np.testing.assert_allclose(near + material * (1 - near), full, atol=1e-12)
+        self.assertTrue(np.all(material[:, 0] == 0))
+        self.assertTrue(np.all(near[:, -1] == 0))
+        self.assertTrue(np.all(np.diff(material, axis=1) >= 0))
+
     def test_vector_scrub_reaches_headlands_outside_the_atlas_raster_window(self):
         footprint = box(2350, 90, 2650, 210).difference(box(2460, 120, 2500, 170))
         cover = coastal_scrub_landscape(fixture_cover(), footprint, 2228)

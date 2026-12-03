@@ -243,6 +243,7 @@ from outshine.vegetation import (
     paramo,
     restinga,
     restinga_shore,
+    snow_tussock,
 )
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
@@ -2587,6 +2588,11 @@ class SceneView:
 
     @cached_property
     def landscape_cover(self):
+        tussock = snow_tussock.landscape(
+            self.open_cover, self.eye, self.canopy_seed, self.transport.dem,
+        )
+        if tussock is not None:
+            return tussock
         if self.clay_badland is not None:
             return self.clay_badland.reflectance
         if self.glades_marsh or self.cypress_forest or self.cypress_scrub:
@@ -3334,6 +3340,7 @@ class SceneView:
             np.zeros(len(xy), dtype=bool)
             if self.open_cover is None else self.open_cover.replaces(xy)
         )
+        exclusion |= snow_tussock.habitat(self.open_cover, xy)
         if self.paramo_grassland:
             exclusion |= paramo.suitability(self.open_cover, xy) > 0
         if self.foredunes is not None:
@@ -3572,6 +3579,9 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        yield from snow_tussock.batches(
+            self.open_cover, self.local, self.eye, self.canopy_seed, self.transport.dem,
+        )
         if self.deadwood:
             yield from deadwood_batches(
                 self.deadwood, self.source, self.local, self.plant_exclusion, self.utc, seed,

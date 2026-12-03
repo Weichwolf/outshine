@@ -1001,6 +1001,17 @@ including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
 
+For tall snow tussock, use the inventoried grassland mask and native-range
+evidence on the solved ground. Sample one geographic stand intensity and
+curing field for both crowns and material. Estimate the retained intensity
+after spacing. Split the optical depth of the crown layer by the
+geometric share. The unresolved opacity is
+`1 - exp(-retained_intensity * crown_area * (1 - geometric_share))`.
+This preserves expected total crown cover when the two layers overlap.
+Blend dry sheaths and gaps underneath the crowns, and keep the road clear.
+The crown area, season and microsite intensities are inferred from field
+observations and the dated ground view.
+
 #### Snow and ice on natural surfaces
 
 Keep snow and ice as distinct physical layers over the existing substrate,

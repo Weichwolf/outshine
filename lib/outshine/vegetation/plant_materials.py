@@ -18,6 +18,7 @@ from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.ceroxylon import quindiuense
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.chamaedaphne import calyculata
+from outshine.vegetation.plants.chionochloa import rigida
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.cocos import nucifera
 from outshine.vegetation.plants.coleogyne import ramosissima
@@ -118,6 +119,7 @@ def _collect_materials():
         forsteriana,
         umbratile,
         imperati,
+        rigida,
         pes_caprae,
         pedunculatus,
         virginiana,
