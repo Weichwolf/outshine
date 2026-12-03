@@ -148,6 +148,27 @@ class RoadBridgeTest(unittest.TestCase):
         [gap] = gaps[id(upper)]
         self.assertEqual(gap.crossings, shapely.Point(6, 0))
 
+    def test_unfitted_closed_service_crossing_preserves_its_light_rail_evidence(self):
+        upper = shapely.LineString([(0, 0), (30, 0), (40, 4)])
+        lower = shapely.LineString([(10, -5), (10, 5)])
+        bridge = {"brunnel": "bridge", "layer": 1}
+        service = bridge | {"class": "service", "access": "no", "oneway": 1}
+        light_rail = bridge | {"class": "transit", "subclass": "light_rail"}
+        continuation = shapely.MultiLineString(
+            [[(0, 0), (12, 0), (30, 0)], [(40, 4), (30, 0)]]
+        )
+        extent = shapely.box(-5, -5, 50, 5)
+        for railway, tags, shared in (
+            (continuation, light_rail, True),
+            (continuation, light_rail | {"layer": 2}, False),
+            (shapely.LineString([(0, 0), (30, 0)]), light_rail, False),
+        ):
+            with self.subTest(railway=railway, tags=tags):
+                routes = (upper, service), (lower, {"class": "minor"}), (railway, tags)
+                [gap] = unresolved_road_crossings(routes, (), extent)[id(upper)]
+                self.assertEqual(gap.crossings, shapely.Point(10, 0))
+                self.assertEqual(gap.shared_with_light_rail, shared)
+
     def test_river_pier_is_seated_in_the_slab_and_embedded_below_the_bed(self):
         deck = shapely.box(0, -3, 65, 3)
         water = shapely.box(12, -9, 29, 9)
