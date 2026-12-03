@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2013-11-16T02:05:00Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "lindis-sources.json",
+  "places": [
+    {
+      "id": "Lindis-TussockValley",
+      "latitude": -44.588084,
+      "longitude": 169.640836,
+      "heading_deg": 246,
+      "pitch_deg": -5
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Lindis-TussockVerge",
+      "origin": "Lindis-TussockValley",
+      "eye_height_m": 1.15,
+      "pitch_deg": -24
+    }
+  ]
+}

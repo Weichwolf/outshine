@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2016-06-09T07:25:38Z",
+  "weather": "clear",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 47,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bardenas-sources.json",
+  "places": [
+    {
+      "id": "Bardenas-Castildetierra",
+      "latitude": 42.209783,
+      "longitude": -1.516067,
+      "heading_deg": 34,
+      "pitch_deg": 3
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Bardenas-ErodedApron",
+      "origin": "Bardenas-Castildetierra",
+      "eye_height_m": 1.15,
+      "pitch_deg": -19
+    }
+  ]
+}

@@ -27,6 +27,21 @@ difference of 5 percentage points. Review the light, time, frame and source
 processing before adjusting recipes. These thresholds flag differences and
 do not determine acceptance.
 
+Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
+controls for open ground, from snow and winter water to arid strata and
+short montane vegetation. Each capture has a landscape camera and a
+lower view for surface contacts. Build their shared atlas and pass its
+output directory to the render driver with `--vegetation-atlas`.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ma-oukaimeden-high-atlas-lake --site cn-zhangye-danxia-colourful-hills \
+  --site es-bardenas-castildetierra --site us-chiricahua-massai-point \
+  --site nz-lindis-pass-tussock --site cl-chungara-winter-shore \
+  --check-pins lib/tests/fixtures/vegetation/atlas-open-cover-world-pins.json \
+  --output build/vegetation-atlas/open-cover-world
+```
+
 Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba
 sample low cover over exposed ground. Their close and landscape cameras
 compare spring annuals, summit grass and dwarf bamboo, grazed limestone
