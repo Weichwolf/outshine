@@ -77,7 +77,10 @@ from outshine.architecture.transport.pedestrian_tunnels import (
 )
 from outshine.architecture.transport.rail_approaches import plan_rail_approaches
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
-from outshine.architecture.transport.rail_bridge_forks import extend_fork_approach
+from outshine.architecture.transport.rail_bridge_forks import (
+    extend_fork_approach,
+    retune_fork_to_ground_routes,
+)
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
@@ -999,6 +1002,19 @@ def fit_ground_contacts(
             changed = True
             if fork.retained_ground:
                 continue
+            retuned = retune_fork_to_ground_routes(fork, baseline)
+            if retuned is not None:
+                posed = (
+                    (retuned.formation, retuned.products),
+                    *(
+                        (formation, hardware)
+                        for formation, hardware in products
+                        if formation is not fork.formation
+                    ),
+                )
+                if preserves_ground_rail_routes(retuned, baseline, posed):
+                    approved.append(retuned)
+                    continue
             extended = extend_fork_approach(
                 fork, baseline, height, covered_tunnels, rail_overpasses
             )

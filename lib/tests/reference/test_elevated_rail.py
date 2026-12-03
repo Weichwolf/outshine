@@ -24,6 +24,10 @@ from outshine.architecture.transport.elevated_rail_forks import (
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_ballast import RailBallastAnchor
 from outshine.architecture.transport.rail_bank_contacts import join_bank_rail
+from outshine.architecture.transport.rail_bridge_forks import (
+    DeckRailFork,
+    retune_fork_to_ground_routes,
+)
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
@@ -42,11 +46,14 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
 )
-from outshine.architecture.transport.rail_turnouts import TrackLayout
+from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.route_portals import RouteRailBridgeFork
 from outshine.architecture.transport.route_tiles import geography
-from outshine.architecture.transport.shared_rail import _shared_turnout_seed
+from outshine.architecture.transport.shared_rail import (
+    _shared_turnout_seed,
+    fit_rail_bed,
+)
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
@@ -198,6 +205,7 @@ class ElevatedRailTest(unittest.TestCase):
             land_bed=shapely.box(0, -2, 9, 2),
             deck_bed=shapely.Polygon(),
             retained_ground=(),
+            formation=SimpleNamespace(running_axes=()),
         )
 
         def rail(start, end, elevation):
@@ -211,6 +219,72 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertTrue(preserves_ground_rail_routes(rebuild, previous, connected))
         self.assertFalse(preserves_ground_rail_routes(rebuild, previous, stepped))
         self.assertFalse(preserves_ground_rail_routes(rebuild, previous, gap))
+
+    def test_coverage_checks_supported_realignment_and_actual_gaps(self):
+        line = shapely.LineString([(0, 0), (48, 0)])
+        rim = shapely.box(0, -2, 48, 2)
+        old = SimpleNamespace(
+            footprint=rim, running_axes=(line,), gauge_m=RailRecipe().gauge_m
+        )
+
+        def products(axis):
+            rails, _ = build_rail_hardware(axis.coords, 0.0)
+            return (("rail head", rails.rails.vertices, rails.rails.triangles),)
+
+        previous = ((old, products(line)),)
+        realigned = shapely.LineString(
+            [(0, 0), (7, 0), (18, 0.15), (29, 0.15), (41, 0), (48, 0)]
+        )
+        axes = (
+            shapely.LineString(realigned.coords[:3]),
+            shapely.LineString(realigned.coords[2:]),
+        )
+        new = SimpleNamespace(footprint=rim, running_axes=axes, gauge_m=old.gauge_m)
+        fork = SimpleNamespace(
+            formation=new, land_bed=rim, deck_bed=shapely.Polygon(), retained_ground=()
+        )
+        self.assertTrue(
+            preserves_ground_rail_routes(fork, previous, ((new, products(realigned)),))
+        )
+        pieces = (
+            shapely.LineString(realigned.coords[:3]),
+            shapely.LineString(realigned.coords[3:]),
+        )
+        missing = ((new, tuple(mesh for axis in pieces for mesh in products(axis))),)
+        self.assertFalse(preserves_ground_rail_routes(fork, previous, missing))
+
+    def test_bridge_turnout_selects_the_existing_ground_route(self):
+        main = shapely.LineString([(0, 0), (40, 0)])
+        diverging = shapely.LineString([(0, 0), (10, 0), (32, 3)])
+        layout = TrackLayout((), (Turnout((), main, diverging),))
+        area = shapely.union_all(
+            shapely.buffer(
+                layout.axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+            )
+        )
+
+        def height(xy):
+            return np.zeros(len(xy))
+
+        fitted = fit_rail_bed(area, layout, layout.axes, height, (), ())
+        self.assertIsNotNone(fitted)
+        formation, drawn = fitted.product()
+        self.assertEqual(formation.running_axes, (main,))
+        fork = DeckRailFork(
+            None,
+            main,
+            shapely.Polygon(),
+            area,
+            formation,
+            drawn,
+            main,
+            handoff=SimpleNamespace(formation=formation),
+        )
+        preserved = ((replace(formation, running_axes=(diverging,)), ()),)
+        alternate = retune_fork_to_ground_routes(fork, preserved)
+        self.assertIsNotNone(alternate)
+        self.assertEqual(alternate.formation.running_axes, (diverging,))
+        self.assertIs(alternate.formation.surface, formation.surface)
 
     def test_refitted_handoff_keeps_both_rails_at_a_skewed_terminal(self):
         def formation(line, z):

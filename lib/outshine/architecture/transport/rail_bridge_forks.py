@@ -16,6 +16,7 @@ from .rail_ballast import RailBallastAnchor
 from .rail_fork_handoffs import RailForkHandoff, fit_rail_fork_handoff
 from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_switch_hardware import DEFAULT_RECIPE, plan_switch_hardware, switch_meshes
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from .route_tiles import geography
 from .shared_rail import fit_anchored_ground_turnouts
@@ -37,6 +38,53 @@ class DeckRailFork:
     aliases: tuple[shapely.LineString, ...] = ()
     handoff: RailForkHandoff | None = None
     retained_ground: tuple[tuple[RailFormation, tuple], ...] = ()
+
+
+def retune_fork_to_ground_routes(fork, previous):
+    full = fork.handoff.formation
+    layout = full.layout
+    if layout is None or not layout.turnouts:
+        return None
+    corridors = shapely.union_all(
+        [
+            axis.buffer(ALIGNMENT_ALLOWANCE_M, cap_style="flat")
+            for formation, _ in previous
+            if formation.gauge_m == full.gauge_m
+            and formation.footprint.intersects(full.footprint)
+            for axis in (
+                formation.running_axes or (shapely.LineString(formation.centreline),)
+            )
+        ]
+    )
+    required = []
+    for i, turn in enumerate(layout.turnouts):
+        main_only = turn.main.difference(turn.branch.buffer(ALIGNMENT_ALLOWANCE_M))
+        branch_only = turn.branch.difference(turn.main.buffer(ALIGNMENT_ALLOWANCE_M))
+        main = main_only.intersection(corridors).length >= BALLAST_WIDTH
+        branch = branch_only.intersection(corridors).length >= BALLAST_WIDTH
+        if main != branch:
+            required.append((i, branch))
+    if not required:
+        return None
+    hardware = plan_switch_hardware(
+        layout, layout.axes, full.footprint, DEFAULT_RECIPE, required_positions=required
+    )
+    if hardware is None:
+        return None
+    axes = (
+        *layout.fixed_axes,
+        *(
+            turn.branch if branch else turn.main
+            for turn, branch in zip(layout.turnouts, hardware.positions, strict=True)
+        ),
+    )
+    if axes == fork.formation.running_axes:
+        return None
+    return replace(
+        fork,
+        formation=replace(fork.formation, running_axes=axes),
+        products=switch_meshes(hardware, layout, full.footprint, full.surface.mesh),
+    )
 
 
 def extend_fork_approach(fork, previous, height, tunnels, overpasses):

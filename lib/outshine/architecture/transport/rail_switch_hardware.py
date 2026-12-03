@@ -34,11 +34,11 @@ def _band(axes, offset, width, outline):
     )
 
 
-def _static_positions(treads, flanges):
+def _static_positions(treads, flanges, positions=()):
     count = len(treads) - 1
     fixed = count
     required = [[] for _ in range(count)]
-    forbidden = set()
+    forbidden = {2 * i + int(not branch) for i, branch in positions}
     a, b = shapely.STRtree(flanges).query(treads, "intersects")
     conflicts = shapely.area(shapely.intersection(treads[a], flanges[b])) > 1e-8
     for i, j in zip(a[conflicts], b[conflicts], strict=True):
@@ -144,7 +144,9 @@ def _fixed_treads(layout, head_centre, flange_centre, outline):
     return shapely.union_all(treads, grid_size=GRID_M)
 
 
-def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
+def plan_switch_hardware(
+    layout, fitted_axes, outline, recipe=DEFAULT_RECIPE, *, required_positions=()
+):
     head_centre = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
     flange_centre = (recipe.gauge_m - FLANGEWAY_WIDTH_M) / 2
     fixed = _fixed_treads(layout, head_centre, flange_centre, outline)
@@ -161,7 +163,7 @@ def plan_switch_hardware(layout, fitted_axes, outline, recipe=DEFAULT_RECIPE):
     channels = np.asarray(
         [_band(lines, flange_centre, FLANGEWAY_WIDTH_M, outline) for lines in options]
     )
-    positions = _static_positions(treads, channels)
+    positions = _static_positions(treads, channels, required_positions)
     if positions is None:
         return None
     selected = [
