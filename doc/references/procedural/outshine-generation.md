@@ -413,6 +413,14 @@ At each cut, interpolate the two height fields through the same parent
 before blending them. Aerial views may use a larger fine-scale error
 allowance from projection.
 
+Along unpaved paths through broadleaf woodland, sample crossfall on each
+forest shoulder from the fitted parent surface. Shape shallow eroded
+pockets on the rising side and low deposits on suitable falling slopes.
+Use the along-trail grade as a runoff proxy on both sides of steep treads.
+Anchor their variation to the mapped trail edge and use the litter field
+to vary deposition. Fade the relief into the fitted tread and other
+protected contacts. Plant placement consumes the refined soil surface.
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

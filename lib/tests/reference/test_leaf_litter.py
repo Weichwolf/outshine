@@ -14,6 +14,7 @@ from outshine.terrain.open_trails import TrailObservation
 from outshine.terrain.woodland_floor import (
     conifer_floor_relief,
     trail_litter_weights,
+    trail_shoulder_relief,
     woodland_floor_relief,
     woodland_relief_prior,
 )
@@ -276,6 +277,34 @@ class LeafLitterTest(unittest.TestCase):
         self.assertGreater(np.ptp(delta), 0.045)
         self.assertLess(np.max(np.abs(delta)), 0.0721)
         np.testing.assert_allclose(after(points), moved(points), atol=2e-6)
+
+    def test_trail_shoulders_follow_crossfall_and_fade_outside_fitted_contacts(self):
+        source = SimpleNamespace(lon=-1.38, lat=5.35, metres=np.array([110900.0, 111132.0]))
+        edges = shapely.MultiLineString([[(-7, -1), (7, -1)], [(-7, 1), (7, 1)]])
+        xy = np.array([[0, 1.65], [0, -1.85], [0, 1.1], [0, -2.76], [1, 1.65]])
+        setback = np.array([0.65, 0.85, 0.10, 1.76, 0.05])
+
+        def slope(points):
+            return 0.29 * points[:, 1]
+
+        shoulder = trail_shoulder_relief(edges, source, 2083)
+        delta = shoulder(xy, slope, setback)
+        self.assertLess(delta[0], -0.055)
+        self.assertGreater(delta[1], 0.020)
+        np.testing.assert_array_equal(delta[2:], 0)
+        np.testing.assert_array_equal(shoulder(xy, lambda xy: np.zeros(len(xy)), setback), 0)
+        np.testing.assert_array_equal(shoulder(xy, lambda xy: np.full(len(xy), -np.inf), setback), 0)
+        np.testing.assert_array_less(shoulder(xy, lambda xy: 0.20 * xy[:, 0], setback)[:2], -0.04)
+
+        shift = np.array([8.0, -2.0])
+        moved = SimpleNamespace(
+            lon=source.lon + shift[0] / source.metres[0],
+            lat=source.lat + shift[1] / source.metres[1],
+            metres=source.metres,
+        )
+        moved_edges = shapely.transform(edges, lambda points: points - shift)
+        relief = trail_shoulder_relief(moved_edges, moved, 2083)
+        np.testing.assert_allclose(relief(xy - shift, lambda xy: slope(xy + shift), setback), delta)
 
     def test_humus_keeps_metre_scale_height_under_filtered_leaf_litter(self):
         height = ground_detail(WOODLAND_RELIEF)[..., 0]

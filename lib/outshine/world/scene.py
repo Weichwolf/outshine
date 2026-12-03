@@ -223,6 +223,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.terrain.woodland_floor import (
     MAX_ORGANIC_RISE_M,
+    MAX_TRAIL_SHOULDER_RISE_M,
     RELIEF_REACH_M,
     conifer_floor_relief,
     trail_litter_weights,
@@ -1454,6 +1455,9 @@ class SceneView:
         if prior is None:
             return
         maximum_rise = MAX_ORGANIC_RISE_M
+        trail_edges = self.local.support.trail_litter_edges if self.natural_terrain_relief else None
+        if trail_edges is not None and not trail_edges.is_empty:
+            maximum_rise += MAX_TRAIL_SHOULDER_RISE_M
         coarse_contacts = None
         if altitude_m is not None:
             maximum_rise += FOREST_RELIEF.broad_m + FOREST_RELIEF.narrow_m
@@ -1475,6 +1479,7 @@ class SceneView:
             focal=self.focal if altitude_m is not None else None,
             altitude_m=altitude_m if altitude_m is not None else 0.0,
             coarse_contacts=coarse_contacts,
+            trail_edges=trail_edges,
         )
 
     def refine_conifer_terrain(self, atlas, centre, altitude_m, *, exclusion=None):
