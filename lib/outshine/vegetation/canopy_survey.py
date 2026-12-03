@@ -14,6 +14,11 @@ from outshine.vegetation import AxisLevel, Blade, PlantPlan
 from outshine.vegetation.forest_inventory import CONIFER_RECIPES
 from outshine.vegetation.open_cover import rooted_open_sites
 from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.sparse_canopy import (
+    SPARSE_TREE_RECIPES,
+    crown_sites,
+    sparse_trees,
+)
 from outshine.vegetation.woodland import geometry
 from outshine.vegetation.woodland_sites import spaced_sites
 
@@ -55,6 +60,8 @@ class CanopySurvey:
         smoothing = surface_recipe.get("smoothing_m", 3.2)
         self.minimum_return = surface_recipe.get("minimum_return_m")
         self.maximum_return = high + 0.7
+        self.sparse_tree = surface_recipe.get("sparse_tree_taxon")
+        self.crowns = None
         growth_form = surface_recipe.get("growth_form", "woodland")
         if growth_form not in ("woodland", "scrub"):
             raise ValueError("unknown canopy survey growth form")
@@ -88,6 +95,23 @@ class CanopySurvey:
         pitch = np.array((np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d)))
         if self.grid.crs.to_epsg() == 3857:
             pitch *= np.cos(np.deg2rad(self.corners[:, 1].mean()))
+        if self.sparse_tree is not None:
+            if (
+                self.sparse_tree not in SPARSE_TREE_RECIPES
+                or not self.direct_height
+                or self.scrub
+                or self.conifer is not None
+                or refinement is not None
+                or self.minimum_return is None
+                or self.minimum_return <= 0
+            ):
+                raise ValueError("sparse trees require a direct height grid and positive returns")
+            self.crowns = crown_sites(self.height, pitch, self.minimum_return, (low, high))
+            if len(self.crowns):
+                row, col = self.crowns[:, :2].T
+                self.crown_lonlat = np.array(
+                    unproject.transform(*(affine @ (col + 0.5, row + 0.5)))
+                ).T
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
         sigma = smoothing / pitch
@@ -250,6 +274,9 @@ def surveyed_regrowth(
     survey, source, domain, cover, surfaces, eye, seed, *, eye_route=None
 ):
     if domain is None or domain.is_empty:
+        return
+    if survey.sparse_tree is not None:
+        yield from sparse_trees(survey, source, domain, cover, surfaces, eye, STAND_REACH_M, eye_route)
         return
     corners = (survey.corners - [source.lon, source.lat]) * source.metres
     lower = np.maximum(corners.min(axis=0), -STAND_REACH_M)

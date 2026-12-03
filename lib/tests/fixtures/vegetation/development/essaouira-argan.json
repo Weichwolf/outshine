@@ -22,5 +22,31 @@
       "pitch_deg": -10,
       "eye_height_m": 1.3
     }
-  ]
+  ],
+  "canopy_height_raster": {
+    "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0331300103.tif",
+    "sha256": "189d4e32793970ba20aa3262da7997cb40ac75606f98af7caec74863307e9204",
+    "window": [
+      10493,
+      11171,
+      512,
+      512
+    ],
+    "crs": 3857,
+    "transform": [
+      1.1943285669558712,
+      0.0,
+      -1044133.3893612083,
+      0.0,
+      -1.1943285669559174,
+      3704555.211369509
+    ],
+    "window_snapshot": "essaouira-chmv2-canopy.f32.gz",
+    "minimum_return_m": 2.0,
+    "height_band_m": [
+      2.5,
+      10.0
+    ],
+    "sparse_tree_taxon": "outshine:taxon:wcvp:192150"
+  }
 }

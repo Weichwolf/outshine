@@ -65,6 +65,7 @@ from outshine.vegetation.plants.rhus import aromatica
 from outshine.vegetation.plants.scaevola import crassifolia, taccada
 from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.vegetation.plants.sequoia import sempervirens
+from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.plants.spinifex import sericeus
 from outshine.vegetation.plants.sporobolus import airoides
 from outshine.vegetation.plants.syringodium import isoetifolium
@@ -161,6 +162,7 @@ def _collect_materials():
         crassifolia,
         dampieri,
         sempervirens,
+        spinosum,
         sericeus,
         airoides,
         isoetifolium,
