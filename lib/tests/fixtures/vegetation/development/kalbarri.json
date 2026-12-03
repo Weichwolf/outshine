@@ -6,6 +6,13 @@
   "vertical_fov_deg": 47,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "kalbarri-sources.json",
+  "still_water_levels": [
+    {
+      "water_class": "ocean",
+      "source_id": "378433648494141702",
+      "level_m": 0
+    }
+  ],
   "places": [
     {
       "id": "Kalbarri-IslandRock",

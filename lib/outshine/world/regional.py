@@ -796,7 +796,7 @@ def tile_surface(
     if sandstone_cliffs is not None and sandstone_cliffs.habitat.intersects(tile):
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
         exclusion = shapely.union_all(shapely.make_valid(buildings))
-        products = sandstone_cliffs.regional(products, tile, exclusion)
+        products = sandstone_cliffs.regional(products, tile, exclusion, shore)
     return products, tile
 
 
@@ -1070,11 +1070,13 @@ def regional_meshes(
     boreal=None,
     inventory=None,
     sandstone_cliffs=None,
+    coastal_stacks=(),
     regional_incision=None,
     natural_terrain_relief=False,
     terrain_projection=None,
 ):
-    boundary = box(-radius, -radius, radius, radius).boundary
+    local = box(-radius, -radius, radius, radius)
+    boundary = local.boundary
     align_seam = any(
         a.footprint.intersects(boundary) for a in transport.approaches
     ) or any(body.footprint.distance(boundary) <= SHORE_REACH_M for body in water_plan)
@@ -1116,6 +1118,10 @@ def regional_meshes(
                 natural_terrain_relief=natural_terrain_relief,
                 terrain_projection=terrain_projection,
             )
+            if coastal_stacks:
+                domain = tile.difference(local)
+                for stack in coastal_stacks:
+                    products = stack.replace(products, domain)
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(
                     regional_camelthorn(stands.camelthorns, tile, products, radius)

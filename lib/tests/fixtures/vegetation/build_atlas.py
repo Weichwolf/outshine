@@ -2923,6 +2923,12 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         manifest["sources"][MANGROVE_EXTENT_SOURCE] = MANGROVE_SOURCE
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    stack_rows = json.loads(Path(__file__).with_name("coastal-stacks.json").read_text())
+    if stacks := [
+        row for row in stack_rows
+        if grid_cell(row["latitude"], row["longitude"])[0] in keys
+    ]:
+        manifest["coastal_stacks"] = stacks
     if moraines := nz_tasman_till(cache, output, keys, fetch):
         manifest["moraine_deposits"] = moraines
         manifest["sources"]["nz_tasman_qmap_till"] = NZ_TASMAN_TILL

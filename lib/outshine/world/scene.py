@@ -61,6 +61,7 @@ from outshine.terrain.coastal_granite import (
     sheeted_granite_blend,
     tidal_weathering,
 )
+from outshine.terrain.coastal_stack import coastal_stacks
 from outshine.terrain.concretions import SEPTARIAN_RIND
 from outshine.terrain.cover_transition import ground_cover_transition
 from outshine.terrain.evaporite import (
@@ -498,7 +499,7 @@ class SurfaceDraw(NamedTuple):
     normals: np.ndarray | None = None
 
 
-def shade_continuous_ground(draws, materials):
+def shade_continuous_ground(draws, materials, *, steep_rock=()):
     smooth = {}
     for i, draw in enumerate(draws):
         if draw.material not in materials or not len(draw.faces):
@@ -509,8 +510,8 @@ def shade_continuous_ground(draws, materials):
             faces = terrain_triangles(faces)
         a, b, c = vertices[faces].transpose(1, 0, 2)
         area = np.cross(b - a, c - a)
-        # Reserve steep faces and walls for geometric shading.
-        gentle = area[:, 2] > 0.5 * np.linalg.norm(area, axis=1)
+        limit = 0.08 if draw.material in steep_rock else 0.5
+        gentle = area[:, 2] > limit * np.linalg.norm(area, axis=1)
         if gentle.any():
             smooth[i] = vertices, faces, gentle
     if not smooth:
@@ -918,6 +919,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
+        self.coastal_stacks = ()
         if self.natural_terrain_relief:
             self.local.geometry.update(
                 resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M)
@@ -947,6 +949,8 @@ class SceneView:
                 strata=self.coastal_strata,
             )
             self.refine_local_cliffs(domain)
+            self.coastal_stacks = coastal_stacks(atlas, self.source, self.water_plan, self.canopy_seed)
+            self.fit_local_coastal_stacks(domain)
             support_z = (
                 relief_anchor.water[0]
                 if relief_anchor.water is not None
@@ -1337,9 +1341,10 @@ class SceneView:
         if self.water_wave_fetch is not None:
             self.water_whitecaps = whitecap_parameters(self.water_waves, speed)
         self.aerosol_extinction = weather.aerosol_extinction
-        z, self.support = camera_support(
-            anchor, place, self.eye_height_m, self.local
-        )
+        station = shapely.Point(xy)
+        stack_support = next((stack.material for stack in self.coastal_stacks if stack.footprint.covers(station)), None)
+        supported_place = ({"support": stack_support} | place) if stack_support else place
+        z, self.support = camera_support(anchor, supported_place, self.eye_height_m, self.local)
         self.eye = np.array([*xy, z])
         self.root_trails = self.observed_root_trails(
             config.get("exposed_root_observations", ())
@@ -1449,8 +1454,23 @@ class SceneView:
         )
         ground = {name: self.local[name] for name in cliffs.materials if name in self.local}
         self.local.geometry.update(cliffs.refine(
-            ground, domain, reserve=reserve, exclusion=exclusion,
+            ground, domain, reserve=reserve, exclusion=exclusion, shore=self.local.support.shore,
         ))
+
+    def fit_local_coastal_stacks(self, domain):
+        for stack in self.coastal_stacks:
+            products = [(name, *mesh) for name, mesh in self.local.items()]
+            parts = stack.replace(products, domain)
+            if parts is products:
+                continue
+            for name, vertices, faces in parts[:-1]:
+                self.local.geometry[name] = vertices, faces
+            name, vertices, faces = parts[-1]
+            if name in self.local:
+                old, indices = self.local[name]
+                vertices = np.vstack((old, vertices))
+                faces = np.vstack((indices, faces + len(old)))
+            self.local.geometry[name] = vertices, faces
 
     def refine_beach_terrain(self, centre, altitude_m, habitat):
         reach = BEACH_RELIEF.reach_m
@@ -1671,9 +1691,12 @@ class SceneView:
             }
             if getattr(self, "sandstone_cliffs", None) is not None:
                 materials.update(WADI_SANDSTONE_SURFACES.values())
-            for unit in getattr(self, "coastal_strata", ()):
-                materials.update(SANDSTONE_RECIPES[unit][1].values())
-            yield from shade_continuous_ground(draws, materials)
+            coastal = {
+                material for unit in getattr(self, "coastal_strata", ())
+                for material in SANDSTONE_RECIPES[unit][1].values()
+            }
+            coastal.update(stack.material for stack in getattr(self, "coastal_stacks", ()))
+            yield from shade_continuous_ground(draws, materials | coastal, steep_rock=coastal)
         else:
             yield from draws
 
@@ -1779,6 +1802,7 @@ class SceneView:
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
             sandstone_cliffs=self.sandstone_cliffs,
+            coastal_stacks=self.coastal_stacks,
             natural_terrain_relief=self.natural_terrain_relief,
             terrain_projection=self.regional_terrain_projection,
             regional_incision=(

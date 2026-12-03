@@ -7016,6 +7016,24 @@
           "use": "Compare the Island Rock silhouette, bedding and sparse clifftop cover in the cliff panorama."
         },
         {
+          "date": "2006-04-10",
+          "url": "https://commons.wikimedia.org/wiki/File:Kalbarri_Island_Rock.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b8/Kalbarri_Island_Rock.jpg",
+          "sha256": "6208fc563468efe8cd90320eb47e66d5395808a47ab363862b907ead3ffaa568",
+          "author": "Takver (Tirin)",
+          "license": "CC BY-SA 3.0",
+          "use": "Estimate sea stack relief from the horizon, foreshore and summit in a separate dated photograph."
+        },
+        {
+          "date": "2012-09-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Kalbarri_Cliffs.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/Kalbarri_Cliffs.jpg",
+          "sha256": "d71bd6e016109206eea056e70eee9270f7d6c2679db117d35eee25fcb89eb503",
+          "author": "Jakub Michankow",
+          "license": "CC BY 2.0",
+          "use": "Check the front profile and relative height of the detached stack against the mapped shore width."
+        },
+        {
           "date": "2011-07-23",
           "url": "https://commons.wikimedia.org/wiki/File:Cliffs_at_Kalbarri_-_Falaise_rose_(6101275955).jpg",
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Cliffs_at_Kalbarri_-_Falaise_rose_(6101275955).jpg",
@@ -7039,8 +7057,8 @@
       ],
       "evidence_gaps": [
         "The 2008 geotag resolves below the clifftop on the coarse elevation. The Island Rock view uses a nearby path station and a nominal midday UTC. The offshore bedding view and the other headings and pitches are inferred.",
-        "The coarse elevation underresolves the detached stack. Individual ledges and the limestone contact are inferred.",
-        "There is no surveyed bed or historical wave state at these camera positions."
+        "The coarse elevation underresolves the detached stack. The stack rise and crest setback use photographic estimates. Individual ledges, the far side and the limestone contact remain inferred.",
+        "All Kalbarri views use nominal mean sea level in the input elevation datum. The bed, historical tide and wave state at these camera positions remain inferred."
       ]
     },
     {

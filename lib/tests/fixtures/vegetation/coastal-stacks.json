@@ -1,0 +1,16 @@
+[
+  {
+    "id": "kalbarri-island-rock",
+    "longitude": 114.11182,
+    "latitude": -27.82536,
+    "map_unit": "GA-1M:OSst",
+    "minimum_area_m2": 500,
+    "maximum_area_m2": 1600,
+    "rise_m": 30,
+    "photographic_rise_range_m": [24, 39],
+    "crest_setback_m": 7,
+    "shoulder_azimuth_deg": 115,
+    "shoulder_drop_m": 7,
+    "reference_site": "au-kalbarri-island-rock-heath"
+  }
+]
