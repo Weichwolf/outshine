@@ -124,6 +124,14 @@ from outshine.terrain.stone_cover import (
     WALL_WATERLINE_FILM,
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
+from outshine.terrain.substrates.bedrock.igneous.basalt import BASALT
+from outshine.terrain.substrates.bedrock.igneous.granodiorite import GRANODIORITE
+from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
+from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
+from outshine.terrain.substrates.sediment.gravel import GRAVEL
+from outshine.terrain.substrates.sediment.mud import MUD
+from outshine.terrain.substrates.soil.mineral import MINERAL
+from outshine.terrain.substrates.soil.organic import ORGANIC
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
     BASALT_BANK,
@@ -278,12 +286,12 @@ SURFACES = {
     "regional wood": ((0.044, 0.093, 0.036), 0.89),
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
-    BED_MATERIAL: (BED_ALBEDO, 0.92),
+    BED_MATERIAL: MUD.optical,
     MATTE_BED: (BED_ALBEDO, 0.92),
     DEAD_MATTE: ((0.222, 0.159, 0.109), 0.90),
     "submerged mixed bed": (BED_ALBEDO, 0.92),
     "submerged bedrock": ((0.233, 0.163, 0.083), 0.87),
-    LIMESTONE_GLADES: ((0.38, 0.364, 0.332), 0.91),
+    LIMESTONE_GLADES: LIMESTONE.optical,
     REEF_BED_MATERIAL: (BED_ALBEDO, 0.92),
     REEF_STONE_MATERIAL: ((0.247, 0.222, 0.217), 0.86),
     # Heron Reef field spectra 79 (sand) and mean of 76 and 84 (algal cover).
@@ -297,10 +305,10 @@ SURFACES = {
     "water": ((0.028, 0.084, 0.095), 0.09),
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
-    "ground": ((0.105, 0.073, 0.046), 0.92),
+    "ground": MINERAL.optical,
     EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
-    SANDSTONE_DETAIL: ((0.163, 0.102, 0.073), 0.88),
+    SANDSTONE_DETAIL: SANDSTONE.optical,
     SERRA_SANDSTONE_DETAIL: ((0.240, 0.193, 0.156), 0.89),
     WADI_SANDSTONE_DETAIL: ((0.215, 0.126, 0.091), 0.89),
     PARACAS_AMBO_DETAIL: ((0.105, 0.102, 0.085), 0.91),
@@ -316,7 +324,7 @@ SURFACES = {
     "patagonian gravel soil": PATAGONIAN_GRAVEL,
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
-    "granodiorite rock": ((0.291, 0.252, 0.203), 0.88),
+    "granodiorite rock": GRANODIORITE.optical,
     COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     SHEETED_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     GRANITE_LICHEN: ((0.41, 0.135, 0.034), 0.92),
@@ -332,11 +340,11 @@ SURFACES = {
     "alpine heath leaves": ((0.070, 0.099, 0.035), 0.69),
     "alpine myrtle leaves": ((0.091, 0.114, 0.049), 0.65),
     "mojave footpath": ((0.272, 0.213, 0.151), 0.91),
-    "forest floor": ((0.098, 0.073, 0.047), 0.91),
+    "forest floor": ORGANIC.optical,
     MOSS_MAT: ((0.086, 0.142, 0.030), 0.91),
     BARK_MOSS: ((0.105, 0.136, 0.026), 0.91),
     BANK_MOSS: ((0.128, 0.166, 0.039), 0.91),
-    FINE_GRAVEL: ((0.254, 0.225, 0.181), 0.91),
+    FINE_GRAVEL: GRAVEL.optical,
     ROADSIDE_AGGREGATE: ((0.161, 0.122, 0.079), 0.92),
     "unpaved path": ((0.17, 0.135, 0.095), 0.89),
     "unpaved road": ((0.187, 0.140, 0.089), 0.91),
@@ -418,7 +426,7 @@ for soil, road in DRY_ROAD_MATERIALS.items():
 SURFACES.update(dict.fromkeys(TRAIL_BLEND_TARGETS, SURFACES["unpaved path"]))
 SURFACES.update(dict.fromkeys(DUNE_TRAIL_SHOULDERS.values(), SURFACES["unpaved path"]))
 SURFACES[SCORIA_GROUND] = SURFACES[SCORIA_TREAD] = ((0.066, 0.052, 0.047), 0.94)
-SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = ((0.058, 0.050, 0.046), 0.90)
+SURFACES[BASALT_GROUND] = SURFACES[BASALT_TREAD] = BASALT.optical
 SURFACES[BASALT_BANK] = ((0.129, 0.116, 0.103), 0.90)
 SURFACES[PAHOEHOE_GROUND] = ((0.062, 0.059, 0.057), 0.81)
 SURFACES[LAVA_BLOCK] = SURFACES[BASALT_GROUND]

@@ -37,3 +37,21 @@ class SedimentaryCoverTest(unittest.TestCase):
         alpha = original[30, :, 3]
         self.assertLess(alpha[0], alpha[5])
         self.assertGreater(original[30, 30, 1], original[30, 8, 1])
+
+        recipe["beds"] = [
+            [70, "bedrock.sedimentary.sandstone"],
+            [135, "bedrock.sedimentary.mudstone.red"],
+        ]
+        recipe["talus"] = "sediment.gravel.angular"
+        classified = sedimentary_cover(source(0, 100), atlas, recipe, 19)
+        recentered = sedimentary_cover(source(0.0001, 180), atlas, recipe, 19)
+        np.testing.assert_array_equal(classified.roughness, recentered.roughness)
+        np.testing.assert_allclose(
+            classified.incision.weights, recentered.incision.weights
+        )
+        self.assertFalse(classified.roughness[:20].any())
+        self.assertFalse(classified.incision.weights[:20].any())
+        self.assertGreater(classified.roughness[30, 30], classified.roughness[30, 8])
+        self.assertLess(
+            classified.incision.weights[30, 30], classified.incision.weights[30, 8]
+        )

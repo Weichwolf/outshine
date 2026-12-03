@@ -58,6 +58,10 @@ DRY_RELIEF = TerrainRelief(
     height_error_m=0.009,
     retain_coarse=True, coarse_error_m=0.022, coarse_levels=2, lod_residual_m=0.016,
 )
+SEDIMENTARY_RELIEF = TerrainRelief(
+    145.0, 3.2, (0.04,), 0.55, 0.1, 4.5, adaptive_levels=3,
+    height_error_m=0.025, retain_coarse=True, coarse_error_m=0.10, coarse_levels=2,
+)
 
 
 def resample_fitted_ground(local, source, radius):

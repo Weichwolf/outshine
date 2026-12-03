@@ -80,6 +80,8 @@ uniform vec4 habitatCoverTransform;
 uniform sampler2D habitatCoverDetailMap;
 uniform vec4 habitatCoverDetailTransform;
 uniform vec2 habitatCoverDetailFade;
+uniform bool hasHabitatRoughness;
+uniform sampler2D habitatRoughnessMap;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -622,6 +624,8 @@ void main(){
     float regional=smoothstep(habitatCoverDetailFade.x,habitatCoverDetailFade.y,length(point.xy));
     vec4 habitat=mix(texture(habitatCoverDetailMap,fineUV),texture(habitatCoverMap,uv),regional);
     material.rgb=material.rgb*(1.-habitat.a)+habitat.rgb;
+    if (hasHabitatRoughness)
+      material.a=material.a*(1.-habitat.a)+texture(habitatRoughnessMap,uv).r;
   }
   float swash = 0.;
   if (hasShoreSubstrate) {

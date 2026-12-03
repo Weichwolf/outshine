@@ -139,6 +139,7 @@ from outshine.terrain.natural_relief import (
     DRY_RELIEF,
     FITTED_GROUND_SURFACES,
     FOREST_RELIEF,
+    SEDIMENTARY_RELIEF,
     dry_relief_field,
     dry_relief_prior,
     natural_surface_reliefs,
@@ -940,6 +941,7 @@ class SceneView:
             beach = self.beach_relief_area()
             self.refine_dry_terrain(atlas, relief_centre, altitude_m, beach)
             self.refine_beach_terrain(relief_centre, altitude_m, beach)
+            self.refine_sedimentary_terrain(relief_centre, altitude_m)
             if self.clay_badland is not None:
                 self.local.geometry.update(
                     self.clay_badland.refine(
@@ -1426,6 +1428,31 @@ class SceneView:
             substrates, self.source, centre, self.focal, altitude_m,
             self.canopy_seed, BEACH_RELIEF,
             reserve=reserve, exclusion=exclusion, habitat=habitat,
+        ))
+
+    def refine_sedimentary_terrain(self, centre, altitude_m):
+        cover = self.sedimentary_cover
+        if cover is None or cover.incision is None:
+            return
+        materials = ("ground", "bare rock", "scree", "scrub", "grass", "meadow")
+        substrates = {name: self.local[name] for name in materials if name in self.local}
+        if not substrates:
+            return
+        reserve, exclusion = relief_contacts(
+            self.local, np.zeros(2), LOCAL_RADIUS_M, substrates, 0.0,
+            exclusion=self.local.support.shore.protection.footprint,
+        )
+        origin = np.asarray(cover.transform[:2])
+        extent = 1 / np.asarray(cover.transform[2:])
+        habitat = shapely.box(*origin, *(origin + extent))
+
+        def incision(_source, xy, _grade, _recipe, _seed):
+            return cover.incision.sample(xy)
+
+        self.local.geometry.update(natural_surface_reliefs(
+            substrates, self.source, centre, self.focal, altitude_m,
+            self.canopy_seed, SEDIMENTARY_RELIEF, reserve=reserve, exclusion=exclusion,
+            habitat=habitat, field=incision,
         ))
 
     def refine_dry_terrain(self, atlas, centre, altitude_m, beach):

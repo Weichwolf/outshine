@@ -754,9 +754,13 @@ def apply_water_bed(bed, *, shade_bed):
 
 
 def cover_image(name, cover):
+    return packed_cover_image(name, cover.pixels)
+
+
+def packed_cover_image(name, pixels):
     with TemporaryDirectory(prefix="outshine-land-cover-") as directory:
         path = Path(directory) / f"{name}.png"
-        Image.fromarray(cover.pixels[::-1]).save(path)
+        Image.fromarray(pixels[::-1]).save(path)
         image = bpy.data.images.load(str(path))
         image.colorspace_settings.name = "Non-Color"
         image.alpha_mode = "CHANNEL_PACKED"
@@ -820,6 +824,10 @@ def blend_landscape_detail(material, coarse, detail, fade):
 def apply_landscape_cover(cover):
     image = cover_image("Landscape vegetation", cover)
     fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
+    roughness_image = (
+        packed_cover_image("Habitat roughness", cover.roughness)
+        if cover.roughness is not None else None
+    )
     for name in sorted(cover.materials):
         material = bpy.data.materials.get(name)
         if material is None:
@@ -870,6 +878,18 @@ def apply_landscape_cover(cover):
         tree.links.new(weight.outputs[0], mix.inputs[1])
         link(colour, mix.inputs[2])
         tree.links.new(mix.outputs["Vector"], base)
+        if roughness_image is not None:
+            roughness = tree.nodes["Principled BSDF"].inputs["Roughness"]
+            data = cover_texture(material, cover.transform, roughness_image)
+            blend = tree.nodes.new("ShaderNodeMath")
+            blend.operation = "MULTIPLY_ADD"
+            if roughness.is_linked:
+                link(roughness.links[0].from_socket, blend.inputs[0])
+            else:
+                blend.inputs[0].default_value = roughness.default_value
+            link(weight.outputs[0], blend.inputs[1])
+            link(data["Color"], blend.inputs[2])
+            link(blend.outputs[0], roughness)
 
 
 def mix_material_surface(material, weight, colour, roughness):

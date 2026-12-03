@@ -891,6 +891,14 @@ Code, surface assets and training datasets follow separate decisions.
   [Zhangye Colorful Hills nomination](https://whc.unesco.org/en/tentativelists/6841/) ·
   [Silva photograph](https://commons.wikimedia.org/wiki/File:Zhangye_Danxia_National_Geopark_-_55358345978.jpg)
 
+- **Substrate classification**. Use BGS lithology for bedrock names,
+  Udden–Wentworth for loose sediment grain sizes and WRB for supported soil
+  groups and horizons. Mapping scale and missing qualifiers constrain the
+  recipe detail. Keep weathering and water exposure as local properties.
+  [BGS Rock Classification Scheme](https://www.bgs.ac.uk/technologies/bgs-rock-classification-scheme/) ·
+  [USGS sediment nomenclature](https://pubs.usgs.gov/of/2003/of03-001/htmldocs/nomenclature.htm) ·
+  [IUSS World Reference Base](https://wrb.isric.org/documents.html)
+
 - **Sandstone forest and exposed rock in the Saxon Switzerland National
   Park**. The habitat descriptions distinguish open silicate faces, rock
   crevices and pine woodland at forest margins. Use them to constrain

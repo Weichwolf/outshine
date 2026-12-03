@@ -945,6 +945,10 @@ thicknesses and softer transitions where weathering exposes loose material.
 Estimate exposure from local grade and cover evidence. Retain talus and
 protected surfaces at the foot of the slopes. Keep the geographic section
 fixed across cameras and treat unmapped bed positions as inferred.
+Mix the classified substrates' reflectance and roughness on the same
+world grid. Where the terrain resolves broad recesses, use the same
+exposure and bedding weights to infer bounded incision on the fitted
+surface. Fade the incision at transport, foundation and water contacts.
 
 Give natural surfaces structure at every scale visible in reference views.
 Continuous terrain provides landform and drainage relief. Rock shelves,
