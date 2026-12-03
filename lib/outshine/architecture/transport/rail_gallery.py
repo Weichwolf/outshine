@@ -9,6 +9,7 @@ from scipy.interpolate import CubicHermiteSpline
 from outshine.contracts import Mesh
 
 from .bridge_passages import route_sections
+from .bridges import GUARD_INSET_M, GUARD_POST_HALF_WIDTH_M
 from .passage_pavement import profile_triangles, profile_vertices
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_tunnels import (
@@ -144,8 +145,26 @@ def fit_rail_gallery(axis, first, last, foundations, occupied, extent):
     hardware = _track_hardware(floor, first.track)
     if hardware is None:
         return None
+    portals = tuple(
+        (
+            port.owner,
+            shapely.LineString(
+                port.point + PORTAL_REACH_M * np.array([[-1], [1]]) * port.tangent
+            ).buffer(
+                RAIL_BORE_WIDTH_M / 2 + GUARD_INSET_M + GUARD_POST_HALF_WIDTH_M,
+                cap_style="flat",
+            ),
+        )
+        for port in (first, last)
+        if port.owner is not None
+    )
     return RailTunnel(
-        floor, hardware, frozenset(), enclosures=(base,), gallery_base_m=top
+        floor,
+        hardware,
+        frozenset(),
+        enclosures=(base,),
+        gallery_base_m=top,
+        gallery_portals=portals,
     )
 
 

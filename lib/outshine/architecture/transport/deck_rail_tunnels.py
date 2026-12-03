@@ -158,6 +158,7 @@ def _outlined_ports(join, mapped, observed, decks, extent):
                         tangent,
                         elevation,
                         float(tangent @ gradient),
+                        owner=id(deck),
                         crossfall=float(tangent[::-1] @ (gradient * [-1, 1])),
                         seat_offset_m=float(delta @ tangent),
                     )

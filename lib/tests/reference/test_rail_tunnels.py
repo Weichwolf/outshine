@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridges import guard_segments
 from outshine.architecture.transport.deck_rail_tunnels import (
     DeckPortalSite,
     RailDeckPort,
@@ -76,6 +77,7 @@ class RailTunnelTest(unittest.TestCase):
             np.array([0.96, -0.28]),
             7.0,
             0.006,
+            owner=17,
             crossfall=0.01,
             seat_offset_m=-0.1,
         )
@@ -85,6 +87,7 @@ class RailTunnelTest(unittest.TestCase):
             np.array([-0.9, -np.sqrt(0.19)]),
             5.8,
             0.0,
+            owner=18,
         )
         source = shapely.LineString([start.point, end.point])
         foundation = shapely.box(0, -6, 96, 6)
@@ -94,6 +97,16 @@ class RailTunnelTest(unittest.TestCase):
         self.assertIsNotNone(gallery)
         self.assertEqual(gallery.enclosures, (foundation,))
         self.assertTrue(gallery.bore.openings.is_empty)
+        ports = dict(gallery.gallery_portals)
+        self.assertEqual(set(ports), {17, 18})
+        deck = shapely.box(-15, -8, 0, 8)
+        guards = tuple(guard_segments(deck, None, (ports[17],), None))
+        self.assertFalse(
+            shapely.union_all(guards).intersects(
+                shapely.LineString([(0, -1.5), (0, 1.5)])
+            )
+        )
+        self.assertTrue(shapely.union_all(guards).intersects(shapely.Point(0, 6)))
         points = gallery.bore.points
         np.testing.assert_allclose(
             points[[0, -1], 1, :],

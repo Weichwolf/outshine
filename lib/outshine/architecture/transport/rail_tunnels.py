@@ -74,6 +74,7 @@ class RailTunnel:
     covered_footprint: shapely.Geometry | None = None
     enclosures: tuple[shapely.Polygon, ...] = ()
     gallery_base_m: float | None = None
+    gallery_portals: tuple[tuple[int, shapely.Polygon], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)

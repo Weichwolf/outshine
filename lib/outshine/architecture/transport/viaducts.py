@@ -1159,6 +1159,7 @@ def draw_viaduct(
     rail_landings=(),
     joined_pavement=None,
     road_tunnels=(),
+    guard_openings=(),
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1280,6 +1281,7 @@ def draw_viaduct(
             [
                 *_guard_openings(piece, deck, approaches, track_beds, joined_pavement),
                 *(a.mouth_edge for a in stairs),
+                *guard_openings,
             ],
             all_edges=True,
             join_corners=True,
