@@ -3,7 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_plaza_tracks import (
+    pedestrian_plazas,
+    plaza_grading_axes,
+    plaza_track_layout,
+    unclaimed_plaza_tracks,
+)
 from outshine.architecture.transport.rail_routes import surface_rail_lines
+from outshine.architecture.transport.rail_turnouts import TrackLayout, Turnout
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
 from outshine.geometry.geodesy import local_metric
@@ -34,6 +41,44 @@ def peak_turn(line):
 
 
 class TramCurveTest(unittest.TestCase):
+    def test_keeps_the_whole_through_track_at_a_claimed_turnout(self):
+        through = shapely.LineString([(0, 0), (60, 0)])
+        branch = shapely.LineString([(0, 0), (20, 0), (60, 5)])
+        switch = Turnout(frozenset({0, 1, 2}), through, branch)
+        claimed = shapely.box(40, 4, 63, 6)
+        fit = unclaimed_plaza_tracks(TrackLayout((), (switch,)), claimed)
+        self.assertEqual(fit.axes, (through,))
+        self.assertEqual(fit.turnouts, ())
+
+    def test_only_ground_light_rail_in_pedestrian_outlines_uses_plaza_paving(self):
+        light = {"class": "transit", "subclass": "light_rail"}
+        straight = [(970, 1000), (1080, 1000)]
+        features = [
+            way(1, straight, light),
+            way(
+                2, [(970, 995), (1080, 995)], {**light, "layer": 1, "brunnel": "bridge"}
+            ),
+            way(3, [(970, 990), (1080, 990)]),
+            way(4, [(970, 1040), (1080, 1040)], light),
+        ]
+        graph = route_graph({TILE: {"extent": EXTENT, "features": features}})
+        ground = tuple(
+            surface_rail_lines(graph, project, kind="transit", mode="light_rail")
+        )
+        axis = max(ground, key=lambda line: line.centroid.y)
+        x0, y0, x1, _ = axis.bounds
+        offered = shapely.box(x0 + 5, y0 - 9, x1 - 5, y0 + 9)
+        pedestrian = {"class": "path", "subclass": "pedestrian"}
+        areas = pedestrian_plazas(
+            [(offered, pedestrian), (axis.buffer(20), {**pedestrian, "layer": 1})]
+        )
+        self.assertTrue(areas.equals(offered))
+        (running,) = plaza_track_layout(graph, project, areas).axes
+        self.assertTrue(running.equals(axis))
+        (graded,) = plaza_grading_axes(graph, project, areas)
+        self.assertTrue(areas.covers(graded))
+        self.assertAlmostEqual(graded.length, axis.length - 10)
+
     def axes(self, *features, bounds=None):
         source = SimpleNamespace(metric_features=lambda *args, **kwargs: ())
         tile = {TILE: {"extent": EXTENT, "features": [way(1, COURSE), *features]}}

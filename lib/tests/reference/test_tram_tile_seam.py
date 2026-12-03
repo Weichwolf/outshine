@@ -10,10 +10,16 @@ from outshine.world.road_terrain import RoadTerrain, TerrainTile, _geography
 
 class TramTileSeamTest(unittest.TestCase):
     def test_fits_a_shared_rail_bed_across_a_terrain_tile_boundary(self):
+        self.check_rail_grade_at_tile_boundary("tram")
+
+    def test_fits_embedded_light_rail_across_a_pedestrian_plaza_tile_boundary(self):
+        self.check_rail_grade_at_tile_boundary("light_rail")
+
+    def check_rail_grade_at_tile_boundary(self, mode):
         parent = (14, 8192, 8191)
         left = (16, 4 * parent[1] + 1, 4 * parent[2] + 2)
         right = (16, left[1] + 1, left[2])
-        tags = {"class": "transit", "subclass": "tram"}
+        tags = {"class": "transit", "subclass": mode}
         course = [(1988, 2060), (2108, 2060)]
         feature = {
             "id": 1,
@@ -24,7 +30,14 @@ class TramTileSeamTest(unittest.TestCase):
         lat, lon = tile_geography(course, 4096, parent)
 
         def features(receipt, names, data, *, project):
-            yield "transportation", shapely.LineString(project(lon, lat)), tags
+            axis = shapely.LineString(project(lon, lat))
+            yield "transportation", axis, tags
+            if mode == "light_rail":
+                yield (
+                    "transportation",
+                    axis.buffer(20),
+                    {"class": "path", "subclass": "pedestrian"},
+                )
 
         terrain = RoadTerrain(
             SimpleNamespace(metric_features=features),

@@ -91,6 +91,11 @@ from outshine.architecture.transport.rail_crossing_approaches import (
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
+from outshine.architecture.transport.rail_plaza_tracks import (
+    pedestrian_plazas,
+    plaza_track_layout,
+    unclaimed_plaza_tracks,
+)
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
@@ -1720,32 +1725,61 @@ def fit_ground_contacts(
         {i: work.footprint.intersection(extent) for i, (work, _) in graded.items()}
     )
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
+    embedded_rail_blockers = (
+        bodies,
+        openings,
+        track_paving,
+        cuts,
+        crossing_cuts,
+        *structures,
+        *(crossing.footprint for crossing in crossings),
+        *(pier for deck in rail_decks for pier in deck.supports),
+        *(
+            pier
+            for deck in architecture.pedestrian_overpasses
+            for _, pier in deck.supports
+        ),
+        *(stair.footprint for stair in stairs),
+        *(work.footprint for work, _ in earthworks),
+    )
     tram = street_tram_surfaces(
         getattr(source, "street_tram_formation", None)
         or getattr(source, "street_tram_lines", ()),
         extent,
         roads["road"],
-        [
-            bodies,
-            openings,
-            track_paving,
-            cuts,
-            crossing_cuts,
-            *structures,
-            *(crossing.footprint for crossing in crossings),
-            *(pier for deck in rail_decks for pier in deck.supports),
-            *(
-                pier
-                for deck in architecture.pedestrian_overpasses
-                for _, pier in deck.supports
-            ),
-            *(stair.footprint for stair in stairs),
-            *(work.footprint for work, _ in earthworks),
-        ],
+        embedded_rail_blockers,
         viaducts,
         surface,
         indices,
     )
+    if graph is not None:
+        plazas = pedestrian_plazas(paved)
+        claimed_tracks = shapely.union_all(
+            [
+                *(
+                    entry.formation.footprint
+                    for entry in paved_rail_approaches.values()
+                ),
+                *(
+                    span.formation.footprint
+                    for span in architecture.viaduct_rail_approaches
+                ),
+            ]
+        )
+        plaza_rails = street_tram_surfaces(
+            unclaimed_plaza_tracks(
+                plaza_track_layout(graph, source.metric, plazas), claimed_tracks
+            ),
+            extent,
+            plazas,
+            (*embedded_rail_blockers, claimed_tracks),
+            viaducts,
+            surface,
+            indices,
+            centre_space=plazas,
+        )
+        for name, area in plaza_rails.items():
+            tram[name] = tram.get(name, shapely.Polygon()).union(area, grid_size=1e-6)
     rail_grooves = shapely.union_all(
         [joined.grooves for joined in paved_rail_approaches.values()]
     ).intersection(extent)
