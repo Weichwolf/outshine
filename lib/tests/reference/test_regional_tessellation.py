@@ -10,12 +10,14 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import lattice
 from outshine.terrain.regional_tessellation import (
+    EDGE_TARGET_PX,
     TerrainProjection,
     minimum_angle,
     refine_regional_triangles,
 )
 from outshine.water.water_surface import WaterBody
 from outshine.world.regional import regional_tile_grid, tile_surface
+from outshine.world.scene import SurfaceDraw, subdivide_ground_draw
 from outshine.world.view import Projection, direction
 
 
@@ -31,6 +33,34 @@ class RegionalTessellationTest(unittest.TestCase):
             [[0, 0, -1], [1, 0, 1]],
         ])
         np.testing.assert_allclose(view.edge_spans(edges), (32, 1280, 0, 0, 0, 320))
+
+    def test_draw_subdivision_preserves_fitted_planes_and_vertex_fields(self):
+        vertices, quads = lattice(np.arange(-3., 4.), np.arange(8., 13.), lambda xy: 0.09 * xy[:, 0])
+        blend = 0.2 + 0.06 * vertices[:, :2]
+        normals = np.column_stack((0.03 * vertices[:, :2], np.ones(len(vertices))))
+        draw = SurfaceDraw("forest floor", vertices, quads, blend, (0., 0.), normals)
+        view = TerrainProjection.from_view(np.array([0., 0., 1.3]), np.array([0., 1., 0.]), 480)
+        refined = subdivide_ground_draw(draw, view)
+        self.assertGreater(len(refined.vertices), len(draw.vertices))
+        np.testing.assert_array_equal(refined.vertices[:len(vertices)], vertices)
+        np.testing.assert_allclose(refined.vertices[:, 2], 0.09 * refined.vertices[:, 0], atol=1e-14)
+        np.testing.assert_allclose(refined.blend, 0.2 + 0.06 * refined.vertices[:, :2], atol=1e-14)
+        np.testing.assert_allclose(refined.normals[:, :2], 0.03 * refined.vertices[:, :2], atol=1e-14)
+        np.testing.assert_array_equal(refined.normals[:, 2], 1.)
+
+        def boundary(faces):
+            edges, counts = np.unique(
+                np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1),
+                return_counts=True, axis=0,
+            )
+            return edges[counts == 1]
+
+        np.testing.assert_array_equal(boundary(refined.faces), boundary(terrain_triangles(quads)))
+        corners = refined.vertices[refined.faces, :2]
+        interior = ((abs(corners[..., 0]) < 3) & (corners[..., 1] > 8) & (corners[..., 1] < 12)).all(axis=1)
+        edges = refined.faces[interior][:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+        self.assertGreater(len(edges), 0)
+        self.assertLessEqual(view.edge_spans(refined.vertices[edges]).max(), EDGE_TARGET_PX)
 
     def test_pinned_projection_keeps_regional_height_mesh_identical_during_replay(self):
         pin = {

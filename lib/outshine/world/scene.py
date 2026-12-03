@@ -222,7 +222,10 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST_BLENDS,
     SCHIST_SURFACES,
 )
-from outshine.terrain.surface_relief import indexed_boundary_distance
+from outshine.terrain.surface_relief import (
+    indexed_boundary_distance,
+    subdivide_visible_edges,
+)
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     BASALT_BANK_BASES,
@@ -512,6 +515,25 @@ class SurfaceDraw(NamedTuple):
     blend: np.ndarray | None
     pavement: tuple[float, float]
     normals: np.ndarray | None = None
+
+
+def subdivide_ground_draw(draw, projection):
+    if not len(draw.faces):
+        return draw
+    vertices = np.asarray(draw.vertices, dtype=float)
+    faces = np.asarray(draw.faces, dtype=int)
+    if faces.shape[1] == 4:
+        faces = terrain_triangles(faces)
+    fields = (field for field in (vertices, draw.blend, draw.normals) if field is not None)
+    samples, faces = subdivide_visible_edges(np.column_stack(tuple(fields)), faces, projection)
+    if len(samples) == len(vertices):
+        return draw
+    blend = None
+    if draw.blend is not None:
+        shape = np.shape(draw.blend)[1:]
+        blend = samples[:, 3:3 + np.prod(shape, dtype=int)].reshape(len(samples), *shape)
+    normals = None if draw.normals is None else samples[:, -3:]
+    return draw._replace(vertices=samples[:, :3], faces=faces, blend=blend, normals=normals)
 
 
 def shade_continuous_ground(draws, materials, *, steep_rock=()):
@@ -961,11 +983,6 @@ class SceneView:
                 self.eye_height_m, self.source, self.water_plan,
             )
         relief_centre = np.asarray(relief_anchor.xy)
-        self.local_terrain_projection = None
-        if self.natural_terrain_relief and config.get("regional_terrain_tessellation", True):
-            self.local_terrain_projection = projection.terrain_projection(
-                place, np.array([*relief_anchor.xy, relief_anchor.provisional_height]),
-            )
         self.slab_lava = None
         if atlas is not None and SLAB_LAVA_FORM in atlas.geology_forms:
             lava = coherent_lava_footprint(atlas, self.source, LOCAL_RADIUS_M, form=SLAB_LAVA_FORM)
@@ -1033,9 +1050,7 @@ class SceneView:
             self.canopy_seed,
         )
         if self.coastal_schist is not None and self.natural_terrain_relief:
-            self.local.geometry.update(self.coastal_schist.refine(
-                self.local, domain, edge_projection=self.local_terrain_projection,
-            ))
+            self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1424,6 +1439,7 @@ class SceneView:
             if self.natural_terrain_relief and config.get("regional_terrain_tessellation", True)
             else None
         )
+        self.local_terrain_projection = self.regional_terrain_projection
         self.celestial = celestial_bodies(
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
@@ -1666,7 +1682,6 @@ class SceneView:
             altitude_m=altitude_m if altitude_m is not None else 0.0,
             coarse_contacts=coarse_contacts,
             trail_edges=trail_edges,
-            edge_projection=self.local_terrain_projection,
         )
 
     def refine_conifer_terrain(self, atlas, centre, altitude_m, *, exclusion=None):
@@ -1725,6 +1740,14 @@ class SceneView:
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         draws = []
+        projection = getattr(self, "local_terrain_projection", None)
+        projected_materials = set()
+        if projection is not None:
+            projected_materials.update((
+                "forest floor", self.soil_surfaces.get("forest floor", "forest floor"),
+                FOREST_ROADSIDE, BOREAL_MOSS_FLOOR, NEEDLE_FLOOR, *SCHIST_BLENDS,
+            ))
+        projected_draws = set()
         for name, verts, faces, response in rain_surfaces(
             self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
         ):
@@ -1739,11 +1762,14 @@ class SceneView:
                 and verts is self.local.get(name, (None,))[0]
             ):
                 name = WEATHERED_CLAY_ROCK
+            project_draw = name in projected_materials
             if name == "regional soil" or (floodplain_floor and name in FLOODPLAIN_FLOORS):
                 name = self.soil_surfaces.get("ground", "ground")
             elif floodplain_floor and name == "regional wood":
                 name = "forest floor"
             draws.append(SurfaceDraw(name, verts, faces, blend, response))
+            if project_draw:
+                projected_draws.add((name, id(verts)))
         if getattr(self, "natural_terrain_relief", True):
             materials = {
                 *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
@@ -1762,7 +1788,10 @@ class SceneView:
                 for material in SANDSTONE_RECIPES[unit][1].values()
             }
             coastal.update(stack.material for stack in getattr(self, "coastal_stacks", ()))
-            yield from shade_continuous_ground(draws, materials | coastal, steep_rock=coastal)
+            for draw in shade_continuous_ground(draws, materials | coastal, steep_rock=coastal):
+                if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
+                    draw = subdivide_ground_draw(draw, projection)
+                yield draw
         else:
             yield from draws
 
