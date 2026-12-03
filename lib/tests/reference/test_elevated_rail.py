@@ -41,6 +41,7 @@ from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
     RailRecipe,
     build_rail_hardware,
+    rail_foot_reach,
 )
 from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
@@ -224,6 +225,30 @@ class ElevatedRailTest(unittest.TestCase):
             _track_patch_group(patches, (0,), memberships, tracks), (0, 1, 2)
         )
         self.assertFalse(_track_patch_group(patches[:2], (0,), memberships[:2], tracks))
+
+    def test_compound_extension_claims_a_sleeper_overlap_outside_the_axis(self):
+        recipe = RailRecipe()
+        half = BALLAST_WIDTH / 2
+        reach = recipe.sleeper_length_m / 2 + rail_foot_reach(recipe.gauge_m)
+        offset = (half + reach) / 2
+        courses = (
+            shapely.LineString([(-12, 0), (0, 0)]),
+            shapely.LineString([(0, 0), (20, 0)]),
+            shapely.LineString([(10, offset), (26, offset)]),
+        )
+        patches = tuple(
+            (TrackLayout((axis,), ()), route_area(axis, BALLAST_WIDTH))
+            for axis in courses
+        )
+        memberships = tuple(frozenset({i}) for i in range(len(courses)))
+        tracks = shapely.STRtree(courses)
+        self.assertFalse(patches[1][1].intersects(courses[2]))
+        self.assertFalse(
+            _track_patch_group(patches[:2], (0, 1), memberships[:2], tracks)
+        )
+        self.assertEqual(
+            _track_patch_group(patches, (0, 1), memberships, tracks), (0, 1, 2)
+        )
 
     def test_shared_formation_keeps_ground_rails_at_the_handoff(self):
         line = shapely.LineString([(-9, 0), (9, 0)])

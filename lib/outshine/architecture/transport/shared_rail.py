@@ -8,6 +8,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 
 from .elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
@@ -37,6 +38,10 @@ from .rail_turnouts import (
     track_layout,
 )
 from .tram_rails import FLANGEWAY_WIDTH_M, RAIL_HEAD_WIDTH_M
+
+SLEEPER_HALF_WIDTH_M = (
+    DEFAULT_RECIPE.sleeper_length_m / 2 + 2 * RAIL_CONTACT_TOLERANCE_M
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -383,15 +388,33 @@ def _adjoining_track_patches(patches, memberships):
     return neighbours
 
 
-def _independent_sleeper_envelopes(area, tracks, members):
-    reach = DEFAULT_RECIPE.sleeper_length_m / 2 + 2 * RAIL_CONTACT_TOLERANCE_M
-    neighbours = [
-        tracks.geometries[i]
-        for i in tracks.query(area, "dwithin", reach)
+def _independent_sleeper_seats(area, tracks, members):
+    indices = [
+        i
+        for i in tracks.query(area, "dwithin", SLEEPER_HALF_WIDTH_M)
         if i not in members
     ]
-    seats = shapely.buffer(neighbours, reach, cap_style="flat", join_style="mitre")
+    seats = shapely.buffer(
+        tracks.geometries[indices],
+        SLEEPER_HALF_WIDTH_M,
+        cap_style="flat",
+        join_style="mitre",
+    )
+    return indices, seats
+
+
+def _independent_sleeper_envelopes(area, tracks, members):
+    _, seats = _independent_sleeper_seats(area, tracks, members)
     return shapely.union_all(seats)
+
+
+def _rail_foot_envelopes(axes):
+    return shapely.buffer(
+        axes,
+        rail_foot_reach(DEFAULT_RECIPE.gauge_m),
+        cap_style="flat",
+        join_style="mitre",
+    )
 
 
 def _trim_turnout_shoulders(outline, original, axes, tracks, members):
@@ -400,15 +423,12 @@ def _trim_turnout_shoulders(outline, original, axes, tracks, members):
     trim = extension.intersection(seats, grid_size=1e-6)
     if trim.area <= 1e-6:
         return outline
-    bearing = shapely.buffer(
-        axes,
-        rail_foot_reach(DEFAULT_RECIPE.gauge_m),
-        cap_style="flat",
-        join_style="mitre",
-    )
+    bearing = _rail_foot_envelopes(axes)
     if np.any(shapely.area(shapely.intersection(bearing, trim)) > 1e-6):
         return None
-    clipped = outline.difference(trim, grid_size=1e-6)
+    clipped = outline.difference(
+        shapely.union_all(list(polygons(trim))), grid_size=1e-6
+    )
     return clipped if clipped.geom_type == "Polygon" else None
 
 
@@ -504,6 +524,18 @@ def _turnout_rail_conflicts(outline, axes, tracks):
             yield index, outside
 
 
+def _turnout_sleeper_conflicts(extension, axes, tracks, members):
+    bearing = shapely.union_all(_rail_foot_envelopes(axes)).intersection(
+        extension, grid_size=1e-6
+    )
+    indices, seats = _independent_sleeper_seats(bearing, tracks, members)
+    overlap = shapely.intersection(bearing, seats)
+    for index, contact in zip(indices, overlap, strict=True):
+        if contact.area > 1e-6:
+            course = tracks.geometries[index]
+            yield index, course.intersection(contact.buffer(SLEEPER_HALF_WIDTH_M))
+
+
 def _track_patch_group(patches, seeds, memberships, tracks):
     course_patches = defaultdict(list)
     for index, members in enumerate(memberships):
@@ -515,12 +547,19 @@ def _track_patch_group(patches, seeds, memberships, tracks):
     )
     group = list(seeds)
     selected = set(seeds)
+    original = patches[seeds[0]][1]
     while True:
         outline = shapely.union_all([patches[i][1] for i in group], grid_size=1e-6)
         axes = tuple(axis for i in group for axis in patches[i][0].axes)
         if outline.geom_type != "Polygon" or len(axes) > MAXIMUM_RAIL_BED_COURSES:
             return ()
-        conflicts = tuple(_turnout_rail_conflicts(outline, axes, tracks))
+        conflicts = [*_turnout_rail_conflicts(outline, axes, tracks)]
+        extension = outline.difference(original, grid_size=1e-6)
+        if not extension.is_empty:
+            members = frozenset().union(*(memberships[i] for i in group))
+            conflicts.extend(
+                _turnout_sleeper_conflicts(extension, axes, tracks, members)
+            )
         if not conflicts:
             return tuple(group) if len(group) > len(seeds) else ()
         additions = set()
@@ -619,12 +658,13 @@ def fit_anchored_ground_turnouts(
             visited.add(i)
             group = [*selected, i]
             candidate = fit(group)
-            if candidate is None and patches[i][0].diamonds:
+            if candidate is None and (recover_group or patches[i][0].diamonds):
                 compound = _track_patch_group(patches, group, memberships, tracks)
                 if compound:
                     candidate = fit(compound)
                     if candidate is not None:
                         group = compound
+                        recovered = True
             local = None
             if candidate is None:
                 original = patches[i]
