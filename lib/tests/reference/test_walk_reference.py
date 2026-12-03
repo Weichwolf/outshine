@@ -150,6 +150,29 @@ class WalkReferenceTest(unittest.TestCase):
             [np.column_stack((along, np.zeros(6), 1.7 + 0.25 * along))] * 2,
         )
 
+    def test_authored_walk_checks_ground_between_stations_and_keeps_its_origin(self):
+        world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
+        world.source.features = []
+        world.support = "ground"
+        world.local = {"ground": world.local["unpaved path"]}
+        profile = {"route_east_north_m": [[1, 0], [4, 0]], "step_m": 1}
+        view = {"id": "Roadside", "heading_deg": 100, "pitch_deg": -6}
+        config = {"eye_height_m": 1.7}
+        with patch("lib.tests.fixtures.vienna.walk_reference.prepare_view", return_value=world):
+            frames = list(walk_keyframes(view, config, profile))
+        self.assertEqual(
+            [frame["id"] for frame in frames],
+            ["Roadside-WalkStart", "Roadside-WalkMiddle", "Roadside-WalkEnd"],
+        )
+        detail_path = frames[0]["vegetation_detail_path_m"]
+        self.assertTrue(all(frame["vegetation_detail_path_m"] == detail_path for frame in frames))
+        world.local["ground"] = (
+            strip(0, 2.05) + strip(2.15, 7),
+            [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]],
+        )
+        with self.assertRaisesRegex(ValueError, "gap in the solved support mesh"):
+            plan_walk(world, config, profile)
+
     def test_inferred_stone_treads_stay_on_the_path_and_supply_the_walking_height(self):
         world = fixture((strip(0, 7), [[0, 1, 2], [0, 2, 3]]))
         trail = TrailObservation(
@@ -172,3 +195,11 @@ class WalkReferenceTest(unittest.TestCase):
         profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
         with self.assertRaisesRegex(ValueError, "gap in the solved support mesh"):
             plan_walk(world, {"eye_height_m": 1.7}, profile)
+
+    def test_accepts_submicrometre_roundoff_at_a_support_edge(self):
+        vertices = strip(0, 2.019) + strip(2.0190005, 7)
+        world = fixture((vertices, [[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7]]))
+        profile = {"station_offsets_m": [0, 3], "step_m": 0.6}
+        walk = plan_walk(world, {"eye_height_m": 1.7}, profile)
+        self.assertTrue(np.isfinite(walk.eyes).all())
+        self.assertTrue(np.isfinite(walk.foot_heights).all())

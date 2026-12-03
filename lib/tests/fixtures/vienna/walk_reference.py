@@ -1,4 +1,4 @@
-"""Sample a mapped footpath against the solved render mesh."""
+"""Sample a walk against the solved render mesh."""
 
 from dataclasses import dataclass
 
@@ -49,19 +49,26 @@ def projected_support(mesh, bounds):
 
 
 def plan_walk(world, config, profile):
-    path = mapped_footpath(world.source.features, world.eye[:2])
-    origin = path.project(Point(world.eye[:2]))
-    start, end = origin + np.asarray(profile["station_offsets_m"], dtype=float)
     step = float(profile["step_m"])
-    if not (
-        0 <= min(start, end) < max(start, end) <= path.length and 0 < step < np.inf
-    ):
-        raise ValueError(
-            "walk stations and step must define a section of one mapped path"
-        )
-    route = substring(path, start, end)
+    if not 0 < step < np.inf:
+        raise ValueError("walk step must be positive and finite")
+    authored = profile.get("route_east_north_m")
+    if authored is None:
+        path = mapped_footpath(world.source.features, world.eye[:2])
+        origin = path.project(Point(world.eye[:2]))
+        start, end = origin + np.asarray(profile["station_offsets_m"], dtype=float)
+        if not 0 <= min(start, end) < max(start, end) <= path.length:
+            raise ValueError("walk stations must define a section of one mapped path")
+        route = substring(path, start, end)
+    else:
+        xy = np.asarray(authored, dtype=float)
+        if xy.ndim != 2 or xy.shape[1] != 2 or len(xy) < 2 or not np.isfinite(xy).all():
+            raise ValueError("an authored walk needs finite east and north stations")
+        route = LineString(xy)
+        if route.length <= 0:
+            raise ValueError("an authored walk needs distinct stations")
     mesh = world.local[world.support]
-    tolerance = 1e-7
+    tolerance = 1e-6  # Allow submicrometre roundoff at fitted triangle edges.
     bounds = np.asarray(route.bounds) + tolerance * np.array([-1, -1, 1, 1])
     if not projected_support(mesh, bounds).buffer(tolerance).covers(route):
         raise ValueError("walk crosses a gap in the solved support mesh")
@@ -86,12 +93,10 @@ def plan_walk(world, config, profile):
 
     xy = stations(step)
     height = elevation(xy) + getattr(world, "eye_height_m", config["eye_height_m"])
-    return Walk(
-        route,
-        np.column_stack((xy, height)),
-        route.length / (len(xy) - 1),
-        elevation(stations(0.1)),
-    )
+    foot_heights = elevation(stations(0.1))
+    if not np.isfinite(height).all() or not np.isfinite(foot_heights).all():
+        raise ValueError("walk crosses a gap in the solved support mesh")
+    return Walk(route, np.column_stack((xy, height)), route.length / (len(xy) - 1), foot_heights)
 
 
 def walk_view(view, world, suffix, xy, detail_path):
@@ -125,7 +130,10 @@ def walk_keyframes(view, config, profile):
     detail_path = walk.eyes.tolist()
     for suffix, fraction in (("Start", 0), ("Middle", 0.5), ("End", 1)):
         point = walk.route.interpolate(fraction, normalized=True).coords[0]
-        if suffix == "Start" and np.allclose(point, world.eye[:2], rtol=0, atol=0.001):
+        if (
+            suffix == "Start" and "route_east_north_m" not in profile
+            and np.allclose(point, world.eye[:2], rtol=0, atol=0.001)
+        ):
             continue
         yield walk_view(view, world, suffix, point, detail_path)
 

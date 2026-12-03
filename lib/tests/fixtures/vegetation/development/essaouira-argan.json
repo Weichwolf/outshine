@@ -35,9 +35,17 @@
       "latitude": 31.547302,
       "longitude": -9.377178,
       "heading_deg": 103,
-      "pitch_deg": -7
+      "pitch_deg": -7,
+      "support": "ground"
     }
   ],
+  "walks": {
+    "rn8-outside-verge": {
+      "origin": "EssaouiraArgan-Roadside",
+      "route_east_north_m": [[0, 0], [16, -2.3], [36, -3.8]],
+      "step_m": 0.8
+    }
+  },
   "canopy_height_raster": {
     "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0331300103.tif",
     "sha256": "3ceaed9dc3af10ae6f67f35c4baafbccafdfbe5b9ead7d1cac7f954589b89a9c",

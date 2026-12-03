@@ -7669,6 +7669,7 @@
         "EssaouiraArgan-HillsOblique",
         "EssaouiraArgan-Roadside"
       ],
+      "walk": "rn8-outside-verge",
       "reference_photos": [
         {
           "date": "2015-11-04",
@@ -7697,7 +7698,7 @@
       "checks": [
         "Compare open fields and crown groups across the surrounding hills from the oblique camera and the native canopy window.",
         "Distinguish ochre, stony cultivated topsoil and low weeds from an unbroken grass cover.",
-        "Use the roadside diagnostic to check the aggregate shoulder, asphalt edge and fitted travel surface."
+        "Use the roadside diagnostic to check the aggregate shoulder, asphalt edge and fitted travel surface. Replay the synthetic traverse on the fitted ground outside the road to check crown and surface continuity."
       ],
       "evidence_gaps": [
         "The photographer heading is inferred. The close, elevated and roadside diagnostics are synthetic.",
