@@ -3,12 +3,16 @@ import unittest
 from functools import partial
 from importlib.resources import files
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.terrain.lattice import terrain_grid, terrain_height
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
+from outshine.terrain.lattice import lattice, terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
@@ -16,6 +20,7 @@ from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M,
     GUINEAN_TREE,
     guinean_plan,
+    sapling_batches,
 )
 from outshine.vegetation.montane_trees import conifer_sites
 from outshine.vegetation.plants.chamaecyparis import obtusa
@@ -52,6 +57,31 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_guinean_saplings_root_on_the_finished_floor_and_clear_the_path(self):
+        source = SimpleNamespace(lon=0., lat=0., metres=np.full(2, 111_000.))
+        domain = shapely.box(-10, -10, 10, 10).difference(shapely.box(-1, -10, 1, 10))
+
+        def height(xy):
+            return 0.2 * xy[:, 0] + 0.15 * xy[:, 1]
+
+        vertices, quads = lattice([-8, 0, 8], [-8, 0, 8], height)
+        mesh = (vertices, terrain_triangles(quads))
+        candidates = np.array([[-4., 0.], [5., 3.], [-1.05, 4.], [3.2, -4.], [-5., 5.], [9., 0.]])
+        marks = np.tile([0.2, 0.5, 0.01], (len(candidates), 1))
+        adult = np.array([[3., -4.]])
+        with patch(
+            "outshine.vegetation.guinean_forest.tile_sites", return_value=[(candidates, marks)],
+        ):
+            batches = list(sapling_batches(
+                mesh, source, domain, np.array([0., 0., 1.7]), 1702,
+                lambda xy: xy[:, 1] != 5., mature=adult,
+            ))
+        self.assertEqual(len(batches), 1)
+        _, _, products, poses = batches[0]
+        np.testing.assert_array_equal(poses[:, :2], candidates[:2])
+        np.testing.assert_allclose(poses[:, 2], height(candidates[:2]) - 0.025)
+        self.assertTrue(all(np.isfinite(v).all() for v, _ in products.values()))
+
     def test_guinean_canopy_crowns_cover_their_stand_width(self):
         form = 2
         width = CROWN_WIDTHS_M[form]
