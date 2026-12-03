@@ -10,7 +10,7 @@ import numpy as np
 from .tiles import pinned_snapshot
 
 
-def pinned_raster_window(recipe, cache):
+def pinned_raster_window(recipe, cache, *, max_dimension=512):
     import rasterio
     from affine import Affine
     from rasterio.windows import Window
@@ -19,7 +19,7 @@ def pinned_raster_window(recipe, cache):
     if (
         any(type(value) is not int for value in recipe["window"])
         or min(col, row) < 0
-        or not (1 <= width <= 512 and 1 <= height <= 512)
+        or not (1 <= width <= max_dimension and 1 <= height <= max_dimension)
     ):
         raise ValueError("expected a bounded native raster window")
     window = Window(col, row, width, height)

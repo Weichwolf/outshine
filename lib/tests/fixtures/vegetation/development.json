@@ -7665,7 +7665,8 @@
       "capture": "development/essaouira-argan.json",
       "views": [
         "EssaouiraArgan-Stand",
-        "EssaouiraArgan-SoilEdge"
+        "EssaouiraArgan-SoilEdge",
+        "EssaouiraArgan-HillsOblique"
       ],
       "reference_photos": [
         {
@@ -7693,12 +7694,12 @@
         "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_29RMQ_20181128_0_L2A"
       ],
       "checks": [
-        "Keep the open ground visible between low spreading trees.",
+        "Compare open fields and crown groups across the surrounding hills from the oblique camera and the native canopy window.",
         "Distinguish ochre, stony cultivated topsoil and low weeds from an unbroken grass cover."
       ],
       "evidence_gaps": [
-        "Photographer heading and the close diagnostic camera are inferred.",
-        "CHMv2 canopy heights use imagery from 2019-08-04 at the cameras. Positive patches constrain crown distribution and stature. Individual stems and species assignments are inferred. Grazing and cultivation dates remain unresolved.",
+        "The photographer heading is inferred. The close and elevated diagnostics are synthetic.",
+        "CHMv2 canopy heights use imagery from 2019-08-04 across the local and regional window. Positive patches constrain crown distribution and stature. Individual stems and species assignments are inferred. Grazing and cultivation dates remain unresolved.",
         "Sentinel-2 visible bands constrain a broad November reflectance range. Mixed pixels can include cured plants and shadow. SoilGrids gives a coarse texture prior. Grain size, mineralogy and photo exposure at the site remain unresolved."
       ]
     },

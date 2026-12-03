@@ -21,25 +21,33 @@
       "heading_deg": 148,
       "pitch_deg": -10,
       "eye_height_m": 1.3
+    },
+    {
+      "id": "EssaouiraArgan-HillsOblique",
+      "latitude": 31.54896,
+      "longitude": -9.376861,
+      "heading_deg": 112,
+      "pitch_deg": -23,
+      "eye_height_m": 170
     }
   ],
   "canopy_height_raster": {
     "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0331300103.tif",
-    "sha256": "189d4e32793970ba20aa3262da7997cb40ac75606f98af7caec74863307e9204",
+    "sha256": "3ceaed9dc3af10ae6f67f35c4baafbccafdfbe5b9ead7d1cac7f954589b89a9c",
     "window": [
-      10493,
-      11171,
-      512,
-      512
+      10249,
+      10927,
+      2560,
+      2560
     ],
     "crs": 3857,
     "transform": [
       1.1943285669558712,
       0.0,
-      -1044133.3893612083,
+      -1044424.8055315455,
       0.0,
       -1.1943285669559174,
-      3704555.211369509
+      3704846.627539846
     ],
     "window_snapshot": "essaouira-chmv2-canopy.f32.gz",
     "minimum_return_m": 2.0,

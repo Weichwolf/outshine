@@ -39,7 +39,11 @@ class CanopySurvey:
         }
         if pins is not None and pins.get(receipt["url"]) != receipt["sha256"]:
             raise ValueError("canopy raster must match the capture source pins")
-        surface = RasterSamples(surface_recipe, cache)
+        self.sparse_tree = surface_recipe.get("sparse_tree_taxon")
+        max_dimension = (
+            2560 if ground is None and self.sparse_tree in SPARSE_TREE_RECIPES else 512
+        )
+        surface = RasterSamples(surface_recipe, cache, max_dimension=max_dimension)
         self.direct_height = ground is None
         self.refinement = refinement
         self.receipts = (receipt,)
@@ -60,7 +64,6 @@ class CanopySurvey:
         smoothing = surface_recipe.get("smoothing_m", 3.2)
         self.minimum_return = surface_recipe.get("minimum_return_m")
         self.maximum_return = high + 0.7
-        self.sparse_tree = surface_recipe.get("sparse_tree_taxon")
         self.crowns = None
         growth_form = surface_recipe.get("growth_form", "woodland")
         if growth_form not in ("woodland", "scrub"):
@@ -112,6 +115,9 @@ class CanopySurvey:
                 self.crown_lonlat = np.array(
                     unproject.transform(*(affine @ (col + 0.5, row + 0.5)))
                 ).T
+                # Keep each crown's archetype stable across overlapping crops.
+                native_col, native_row, *_ = surface_recipe.get("window", (0, 0))
+                self.crowns[:, :2] += (native_row, native_col)
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
         sigma = smoothing / pitch

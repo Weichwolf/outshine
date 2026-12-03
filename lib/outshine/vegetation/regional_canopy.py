@@ -70,6 +70,7 @@ from outshine.vegetation.plants.vachellia.erioloba import (
     dead_geometry,
 )
 from outshine.vegetation.redwood import redwood_forms
+from outshine.vegetation.sparse_canopy import SPARSE_TREE_RECIPES, sparse_tree_variant
 from outshine.vegetation.wood_pasture import (
     OAK_HEIGHTS,
     WOOD_PASTURE_PROFILE,
@@ -484,6 +485,13 @@ def crown_batches(sites):
         key = species, form
         groups.setdefault(key, []).append(placements)
     for (species, form), placements in groups.items():
+        if species in SPARSE_TREE_RECIPES:
+            yield (
+                f"Surveyed regional {SPARSE_TREE_RECIPES[species].SPECIES} {form}",
+                sparse_tree_variant(species, form),
+                np.concatenate(placements),
+            )
+            continue
         if species in HEATH_FORMS:
             yield f"Clifftop {species} {form}", heath_geometry(species, form), np.concatenate(placements)
             continue
