@@ -178,8 +178,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 117)
-        self.assertEqual(len(catalog.aliases), 139)
+        self.assertEqual(len(catalog.records), 120)
+        self.assertEqual(len(catalog.aliases), 142)
+        self.assertTrue({
+            catalog.aliases["Westringia dampieri"], catalog.aliases["Frankenia pauciflora"],
+            catalog.aliases["Scaevola crassifolia"],
+        } <= set(catalog.candidate_ids(("WAU",))))
         tussock = catalog.aliases["Chionochloa rigida"]
         nominate = catalog.aliases["Chionochloa rigida subsp. rigida"]
         self.assertEqual(catalog.aliases["Danthonia rigida"], tussock)
@@ -330,12 +334,15 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Cyperus pedunculatus": "cyperus-pedunculatus-1",
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
+                "Frankenia pauciflora": "frankenia-pauciflora-1",
                 "Ipomoea imperati": "ipomoea-imperati-1",
                 "Ipomoea pes-caprae": "ipomoea-pes-caprae-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
                 "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
+                "Scaevola crassifolia": "scaevola-crassifolia-1",
                 "Scaevola taccada": "scaevola-taccada-1",
                 "Spinifex sericeus": "spinifex-sericeus-1",
+                "Westringia dampieri": "westringia-dampieri-1",
             },
         )
         self.assertEqual(catalog.document["source"]["license"], "CC-BY-3.0")
