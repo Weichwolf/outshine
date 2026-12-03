@@ -134,10 +134,22 @@ class RailDiamondTest(unittest.TestCase):
             (55, 55 / 12),
             (60, 9),
             (-12, -8),
+            (25, -2),
+            (38, -2),
         )
         ground = ("rail", 0, "", "", False)
         nodes = tuple(RouteNode((i << 35, 0), ground) for i in range(len(points)))
-        edges = ((0, 1), (1, 2), (2, 3), (4, 2), (2, 5), (5, 6), (5, 7), (1, 8))
+        edges = (
+            (0, 1),
+            (1, 2),
+            (2, 3),
+            (4, 2),
+            (2, 5),
+            (5, 6),
+            (5, 7),
+            (1, 8),
+            (9, 10),
+        )
         courses = tuple(
             ((nodes[a], nodes[b]), shapely.LineString((points[a], points[b])))
             for a, b in edges
@@ -180,6 +192,7 @@ class RailDiamondTest(unittest.TestCase):
         self.assertEqual(first.main.coords[-1], diamond.axes[0].coords[0])
         self.assertEqual(diamond.axes[1].coords[-1], last.main.coords[0])
         self.assertEqual(last.main.coords[0], last.branch.coords[0])
+        self.assertEqual(bed.layout.ordinary, (courses[-1][1],))
         partition = bed.formation.surface.partition_heights
         np.testing.assert_allclose(
             partition(np.array([points[0]])), ballast_top, atol=1e-6, rtol=0
