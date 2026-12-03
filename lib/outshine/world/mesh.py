@@ -441,6 +441,8 @@ def assemble(
     for tunnel in architecture.rail_tunnels:
         for deck, opening in tunnel.gallery_portals:
             rail_portals[deck].append(opening)
+    for span in architecture.viaduct_rail_approaches:
+        rail_portals[span.owner].append(span.deck_opening)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
         road_tunnels = tuple(

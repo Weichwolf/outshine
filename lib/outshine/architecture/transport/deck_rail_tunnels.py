@@ -123,11 +123,37 @@ def _track_terminal(axis, mapped, expected):
     return None
 
 
+def outlined_deck_ports(deck, track, point, tangent, extent):
+    occupied = shapely.union_all([deck.lane_space, *(area for _, area in deck.walks)])
+    for bed, hardware, stations in _track_parts(track, deck, extent, occupied):
+        if not bed.dwithin(shapely.Point(point), CONTACT_TOLERANCE_M):
+            continue
+        if deck.deck_grade is None:
+            normal = hardware.plane_frame[:, 2]
+            origin = hardware.plane_origin
+            gradient = -normal[:2] / normal[2]
+            elevation = float(origin[2] + (point - origin[:2]) @ gradient)
+        else:
+            gradient = deck.surface_gradient(point)
+            elevation = float(deck.height(point) + BALLAST_DEPTH)
+        if abs(elevation - deck.height(point) - BALLAST_DEPTH) > CONTACT_TOLERANCE_M:
+            continue
+        ends = stations[[0, -1]] - point
+        delta = ends[np.linalg.norm(ends, axis=1).argmin()]
+        yield RailDeckPort(
+            track.recipe,
+            point,
+            tangent,
+            elevation,
+            float(tangent @ gradient),
+            owner=id(deck),
+            crossfall=float(tangent[::-1] @ (gradient * [-1, 1])),
+            seat_offset_m=float(delta @ tangent),
+        )
+
+
 def _outlined_ports(join, mapped, observed, decks, extent):
     for deck in decks:
-        occupied = shapely.union_all(
-            [deck.lane_space, *(area for _, area in deck.walks)]
-        )
         for track in deck.tracks:
             terminal = _track_terminal(track.axis, mapped, observed)
             if terminal is None:
@@ -135,33 +161,7 @@ def _outlined_ports(join, mapped, observed, decks, extent):
             point, tangent = terminal
             if track.terminal_layer(point, deck.outline_layer) != join.bridge.domain[1]:
                 continue
-            for bed, hardware, stations in _track_parts(track, deck, extent, occupied):
-                if not bed.dwithin(shapely.Point(point), CONTACT_TOLERANCE_M):
-                    continue
-                if deck.deck_grade is None:
-                    normal = hardware.plane_frame[:, 2]
-                    origin = hardware.plane_origin
-                    gradient = -normal[:2] / normal[2]
-                    elevation = float(origin[2] + (point - origin[:2]) @ gradient)
-                else:
-                    gradient = deck.surface_gradient(point)
-                    elevation = float(deck.height(point) + BALLAST_DEPTH)
-                if (
-                    abs(elevation - deck.height(point) - BALLAST_DEPTH)
-                    <= CONTACT_TOLERANCE_M
-                ):
-                    ends = stations[[0, -1]] - point
-                    delta = ends[np.linalg.norm(ends, axis=1).argmin()]
-                    yield RailDeckPort(
-                        track.recipe,
-                        point,
-                        tangent,
-                        elevation,
-                        float(tangent @ gradient),
-                        owner=id(deck),
-                        crossfall=float(tangent[::-1] @ (gradient * [-1, 1])),
-                        seat_offset_m=float(delta @ tangent),
-                    )
+            yield from outlined_deck_ports(deck, track, point, tangent, extent)
 
 
 def _elevated_ports(join, mapped, observed, decks):

@@ -565,7 +565,19 @@ crops. The crop origins differ by about 40 m. Both heads are present at
 all 3,699 samples in the crop containing the entire ramp. The peak
 sampled grade across both crops is 5.71%. The 3.95 m body sweep above
 the running rails stays clear. The mapped continuation after the east
-terrain tie and the western approach remain open.
+terrain tie is still open.
+
+The west approach meets the existing road viaduct and follows the light-rail
+course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
+remain below the crossing. Two side-column bents carry the deck above a
+longitudinal pedestrian route. In the crop centered at
+`-33.88099, 151.20596`, both rail heads are present at all 4,402 and 4,372
+samples at approximately 0.10 m, and at six probes on each head on either
+side of the viaduct contact, as close as 5 mm. The sampled head grade
+peaks at 5.30%. The surveyed mesh probes give at least 4.95 m over roads
+and 2.85 m over paths. The two crops fit the same course length to within
+0.01 m. The approach meets the terrain at the ballast depth of 0.18 m.
+Ground track beyond this tie is still open.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

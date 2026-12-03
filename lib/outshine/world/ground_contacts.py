@@ -81,6 +81,10 @@ from outshine.architecture.transport.rail_bridge_forks import (
     extend_fork_approach,
     retune_fork_to_ground_routes,
 )
+from outshine.architecture.transport.rail_crossing_approaches import (
+    draw_crossing_approach,
+    plan_crossing_approaches,
+)
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
@@ -559,19 +563,24 @@ def fit_ground_contacts(
             )
         ]
     )
-    reserved_decks = shapely.union_all(
+    other_deck_reservations = shapely.union_all(
         [
-            *(
-                deck.lower_reservation
-                if isinstance(deck, (Viaduct, RoadBridge))
-                else deck.footprint
-                for deck in viaducts
-            ),
             *(deck.footprint for deck in crossings),
             *(
                 pier
                 for deck in architecture.pedestrian_overpasses
                 for _, pier in deck.supports
+            ),
+        ]
+    )
+    reserved_decks = shapely.union_all(
+        [
+            other_deck_reservations,
+            *(
+                deck.lower_reservation
+                if isinstance(deck, (Viaduct, RoadBridge))
+                else deck.footprint
+                for deck in viaducts
             ),
         ]
     )
@@ -687,15 +696,14 @@ def fit_ground_contacts(
         water_height=partial(maximum_water_height, source, water) if water else None,
     )
     rail_approaches = {}
-    if rail_decks:
-        occupied = shapely.union_all(
-            [
-                bodies,
-                reserved_decks,
-                *structures,
-                *(item.footprint for item, _ in earthworks),
-                *(stair.footprint for stair in stairs),
-            ]
+    if rail_decks or viaducts:
+        occupied_ground = shapely.union_all(
+            [bodies, *structures, *(stair.footprint for stair in stairs)]
+        )
+        occupied = occupied_ground.union(
+            shapely.union_all(
+                [reserved_decks, *(item.footprint for item, _ in earthworks)]
+            )
         )
         rail_approaches = plan_rail_approaches(
             rail_decks,
@@ -711,10 +719,30 @@ def fit_ground_contacts(
             road_space=shapely.union_all(tuple(roads.values())),
             outside_height=source.height,
         )
+        architecture.viaduct_rail_approaches = plan_crossing_approaches(
+            source,
+            viaducts,
+            extent,
+            vertices,
+            paved,
+            shapely.union_all(
+                [
+                    occupied_ground,
+                    other_deck_reservations,
+                    cuts,
+                    *(item.footprint for item, _ in earthworks),
+                    *(deck.footprint for deck in rail_decks),
+                    *(item.footprint for item in rail_approaches.values()),
+                ]
+            ),
+        )
         claimed_roads = shapely.union_all(
             [
                 approach.replaced_road
-                for approach in rail_approaches.values()
+                for approach in (
+                    *rail_approaches.values(),
+                    *(span.formation for span in architecture.viaduct_rail_approaches),
+                )
                 if approach.replaced_road is not None
             ]
         )
@@ -725,6 +753,10 @@ def fit_ground_contacts(
             }
         earthworks.extend(
             (approach, "rail ballast") for approach in rail_approaches.values()
+        )
+        earthworks.extend(
+            (span.landing, "rail ballast")
+            for span in architecture.viaduct_rail_approaches
         )
     station_rails = shapely.union_all(
         [
@@ -743,6 +775,12 @@ def fit_ground_contacts(
         *(item.footprint for item, _ in earthworks),
         *(stair.footprint for stair in stairs),
         *(pier for deck in rail_decks for pier in deck.supports),
+        *(
+            pier
+            for span in architecture.viaduct_rail_approaches
+            for bent in span.supports
+            for pier in bent.columns
+        ),
     ]
     rail_obstacles = [junction_area, *rail_bed_obstacles]
     rail_reservations = [reserved_decks, *rail_obstacles]
@@ -2033,6 +2071,8 @@ def fit_ground_contacts(
             draw_rail_tunnel(meshes, tunnel, height)
         else:
             draw_gallery(meshes, tunnel)
+    for span in architecture.viaduct_rail_approaches:
+        draw_crossing_approach(meshes, span, extent)
     for route in architecture.funiculars:
         draw_funicular(meshes, route, height)
     for access in architecture.viaduct_stairs:
