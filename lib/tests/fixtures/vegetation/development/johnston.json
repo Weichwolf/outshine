@@ -25,10 +25,10 @@
     },
     {
       "id": "Johnston-BlowdownRidge",
-      "latitude": 46.2769813,
-      "longitude": -122.2397500,
-      "heading_deg": 151,
-      "pitch_deg": -11,
+      "latitude": 46.2766661,
+      "longitude": -122.2412574,
+      "heading_deg": 156,
+      "pitch_deg": -14,
       "vertical_fov_deg": 46,
       "utc": "2016-07-16T19:35:00Z",
       "weather": "clear",
@@ -83,10 +83,10 @@
     {
       "origin": "Johnston-BlowdownRidge",
       "id": "Johnston-BlowdownBend",
-      "latitude": 46.2766365,
-      "longitude": -122.2392565,
-      "heading_deg": 152,
-      "pitch_deg": -12
+      "latitude": 46.2765290,
+      "longitude": -122.2416812,
+      "heading_deg": 162,
+      "pitch_deg": -15
     }
   ],
   "deadwood": [

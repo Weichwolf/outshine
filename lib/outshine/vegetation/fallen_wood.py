@@ -3,11 +3,11 @@
 import numpy as np
 import shapely
 
-from outshine.materials.deadwood import FRACTURE_WOOD, REMNANT_BARK, WEATHERED_WOOD
+from outshine.materials.deadwood import FALLEN_WOOD, FRACTURE_WOOD, REMNANT_BARK
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_stem import broken_tip
 
-LOD_SIDES = 20
+LOD_SIDES = 28
 BURIAL_M = 0.026
 
 
@@ -55,8 +55,11 @@ def fitted_log(sample, domain, xy, bearing, length, radius, seed):
     vertices = broken_tip(mesh["vertices"], LOD_SIDES, 0.48 * tip, rng)
     rings = vertices[:-2].reshape(-1, LOD_SIDES, 3)
     azimuth = np.linspace(0, 2 * np.pi, LOD_SIDES, endpoint=False)
-    ribs = 1 + 0.044 * np.sin(5 * azimuth + rng.uniform(0, 2 * np.pi))
-    rings[..., (0, 2)] *= ribs[None, :, None]
+    phase = rng.uniform(0, 2 * np.pi)
+    roll = azimuth[None, :] + 0.074 * np.sin(stations[:, None] * 0.84 + phase)
+    ribs = 1 + 0.060 * np.sin(5 * roll + phase) + 0.028 * np.sin(9 * roll - phase)
+    flutes = np.maximum(np.cos(4 * roll - phase), 0) ** 14
+    rings[..., (0, 2)] *= (ribs - 0.093 * flutes)[..., None]
     rings[0, :, 1] -= radius * rng.uniform(-0.28, 0.48, LOD_SIDES)
     distance = vertices[:, 1] - 0.5 * length
     slope = (axis[-1] - axis[0]) / length
@@ -70,5 +73,5 @@ def fitted_log(sample, domain, xy, bearing, length, radius, seed):
     station = centres[:, 1] / length
     bark = (np.sin(3 * roll + 8 * station) + 0.56 * np.cos(16 * station - roll)) < -1.06
     return footprint, vertices, (
-        (WEATHERED_WOOD, body[~bark]), (REMNANT_BARK, body[bark]), (FRACTURE_WOOD, ends),
+        (FALLEN_WOOD, body[~bark]), (REMNANT_BARK, body[bark]), (FRACTURE_WOOD, ends),
     )

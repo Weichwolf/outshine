@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 from outshine.materials.deadwood import FRACTURE_WOOD, REMNANT_BARK, WEATHERED_WOOD
 from outshine.vegetation.deadwood import ROOT_BURIAL_M, deadwood_batches
-from outshine.vegetation.fallen_wood import fitted_log, supported_axis
+from outshine.vegetation.fallen_wood import LOD_SIDES, fitted_log, supported_axis
 
 
 class DeadwoodTest(unittest.TestCase):
@@ -20,7 +20,7 @@ class DeadwoodTest(unittest.TestCase):
         self.assertIsNotNone(result)
         footprint, vertices, materials = result
         self.assertTrue(domain.covers(footprint))
-        self.assertEqual(len(materials[-1][1]), 40)
+        self.assertEqual(len(materials[-1][1]), 2 * LOD_SIDES)
         clearance = vertices[:, 2] - height(vertices[:, :2])
         self.assertGreaterEqual(clearance.min(), -0.065)
         self.assertLess(clearance.min(), 0.025)
