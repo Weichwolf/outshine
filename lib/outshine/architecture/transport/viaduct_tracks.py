@@ -161,7 +161,8 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
     if not deck.tracks or np.linalg.norm(deck.gradient) > MAXIMUM_RAIL_GRADE:
         return shapely.Polygon()
     clip = deck.footprint.envelope if extent is None else extent
-    joined = {entry.track: entry.deck_bed for entry in landings}
+    landings = tuple(landings)
+    joined = {entry.track for entry in landings}
     products = [
         product
         for track in deck.tracks
@@ -171,7 +172,7 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
     beds = shapely.union_all(
         [
             *(area for area, _ in products),
-            *(joined[t.axis] for t in deck.tracks if t.axis in joined),
+            *(entry.deck_bed for entry in landings),
         ]
     )
     for polygon in shapely.get_parts(beds.intersection(clip)):

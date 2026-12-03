@@ -41,6 +41,8 @@ class ViaductRailLanding:
     carried: shapely.LineString
     ground: shapely.LineString
     maximum_axis_cut_m: float
+    rail_axis: shapely.LineString
+    sweep_bounds: shapely.Geometry
 
 
 def _end_candidates(source, deck, track, extent, ports):
@@ -153,6 +155,67 @@ def _trim_landing_profile(fit, continuation):
     return axis, ground_axis, tail, keep[0], bed
 
 
+def _landing_products(landings, recipe, extent):
+    first = landings[0]
+    deck = first.deck
+    axis = first.rail_axis
+    if len(landings) == 2:
+        second = landings[1].rail_axis
+        midpoint = first.track.interpolate(0.5, normalized=True)
+        start = axis.reverse()
+        left = substring(start, 0, start.project(midpoint))
+        right = substring(second, second.project(midpoint), second.length)
+        axis = shapely.remove_repeated_points(
+            shapely.LineString(
+                [*left.coords[:-1], midpoint.coords[0], *right.coords[1:]]
+            ),
+            tolerance=RAIL_CONTACT_TOLERANCE_M,
+        )
+    support = shapely.union_all(
+        [area for landing in landings for area in (landing.deck_bed, landing.land_bed)]
+    ).buffer(RAIL_CONTACT_TOLERANCE_M)
+    clip = shapely.union_all([extent, *(landing.sweep_bounds for landing in landings)])
+    axis = np.asarray(axis.coords)
+    hardware, _ = build_rail_hardware(axis, 0.0, recipe)
+    if not rail_hardware_is_supported(hardware, clip, support):
+        seated = seat_rail_ends(axis, support, recipe)
+        if seated is None:
+            return None
+        hardware, _ = build_rail_hardware(seated, 0.0, recipe)
+        if not rail_hardware_is_supported(hardware, clip, support):
+            return None
+    products = []
+    deck_zone = deck.footprint.buffer(RAIL_CONTACT_TOLERANCE_M)
+    shapely.prepare(deck_zone)
+    first_land = first.land_bed.buffer(RAIL_CONTACT_TOLERANCE_M)
+    for material, mesh in (
+        ("rail head", hardware.rails),
+        ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
+    ):
+        points, faces = crop_triangles(mesh.vertices, mesh.triangles, extent.bounds)
+        points = np.asarray(points).copy()
+        xy = points[:, :2]
+        on_deck = shapely.intersects_xy(deck_zone, *xy.T)
+        on_ground = ~on_deck
+        if len(landings) == 2:
+            on_ground &= shapely.intersects_xy(first_land, *xy.T)
+        for landing, mask in zip(landings, (on_ground, ~(on_deck | on_ground))):
+            land_z = landing.formation.surface.partition_heights(xy[mask])
+            if not np.isfinite(land_z).all():
+                return None
+            points[mask, 2] += land_z
+        points[on_deck, 2] += deck.height(xy[on_deck]) + BALLAST_DEPTH
+        products.append((material, points, faces))
+    return tuple(products)
+
+
+def _paired_landings(first, second, recipe, extent):
+    products = _landing_products((first, second), recipe, extent)
+    if products is None:
+        return None
+    return replace(first, products=products), replace(second, products=())
+
+
 def _fit_landing(
     source,
     deck,
@@ -196,16 +259,6 @@ def _fit_landing(
             shapely.union_all([deck.lane_space, *(area for _, area in deck.walks)])
         )
     )
-    support = deck_bed.union(land).buffer(RAIL_CONTACT_TOLERANCE_M)
-    clip = extent.union(corridor.envelope)
-    hardware, _ = build_rail_hardware(axis, 0.0, track.recipe)
-    if not rail_hardware_is_supported(hardware, clip, support):
-        seated = seat_rail_ends(axis, support, track.recipe)
-        if seated is None:
-            return None
-        hardware, _ = build_rail_hardware(seated, 0.0, track.recipe)
-        if not rail_hardware_is_supported(hardware, clip, support):
-            return None
     openings = local.boundary.intersection(
         shapely.union_all(
             [deck.footprint.boundary, extent.boundary, shapely.LineString(tail)]
@@ -222,34 +275,21 @@ def _fit_landing(
         ),
         gauge_m=track.recipe.gauge_m,
     )
-    products = []
-    deck_zone = deck.footprint.buffer(RAIL_CONTACT_TOLERANCE_M)
-    shapely.prepare(deck_zone)
-    for material, mesh in (
-        ("rail head", hardware.rails),
-        ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),
-    ):
-        points, faces = crop_triangles(mesh.vertices, mesh.triangles, extent.bounds)
-        points = np.asarray(points).copy()
-        xy = points[:, :2]
-        on_deck = shapely.intersects_xy(deck_zone, *xy.T)
-        land_z = profile.partition_heights(xy[~on_deck])
-        if not np.isfinite(land_z).all():
-            return None
-        points[~on_deck, 2] += land_z
-        points[on_deck, 2] += deck.height(xy[on_deck]) + BALLAST_DEPTH
-        products.append((material, points, faces))
-    return ViaductRailLanding(
+    landing = ViaductRailLanding(
         deck,
         track.axis,
         deck_bed,
         land,
         formation,
-        tuple(products),
+        (),
         carried,
         ground,
         maximum_axis_cut,
+        shapely.LineString(axis),
+        corridor.envelope,
     )
+    products = _landing_products((landing,), track.recipe, extent)
+    return None if products is None else replace(landing, products=products)
 
 
 def plan_viaduct_rail_landings(source, decks, extent, blocked):
@@ -272,13 +312,15 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
                 candidates.append((reach, deck, track, carried, ground))
     candidates.sort(key=lambda candidate: candidate[0] > BALLAST_WIDTH / 2)
     landings = []
-    fitted_tracks = set()
+    fitted_tracks = {}
+    fitted_ends = set()
     for maximum_axis_cut in (MAXIMUM_BALLAST_CUT, MAXIMUM_LANDING_AXIS_CUT_M):
         rejected = []
         for candidate in candidates:
             _, deck, track, carried, ground = candidate
             key = id(deck), track.axis
-            if key in fitted_tracks:
+            end = key, carried.coords[-1]
+            if end in fitted_ends:
                 continue
             fit = _fit_landing(
                 source,
@@ -293,8 +335,17 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
             if fit is None:
                 rejected.append(candidate)
                 continue
+            if key in fitted_tracks:
+                previous = fitted_tracks[key]
+                pair = _paired_landings(landings[previous], fit, track.recipe, extent)
+                if pair is None:
+                    rejected.append(candidate)
+                    continue
+                landings[previous], fit = pair
+            else:
+                fitted_tracks[key] = len(landings)
             landings.append(fit)
-            fitted_tracks.add(key)
+            fitted_ends.add(end)
             blocked = blocked.union(fit.formation.footprint)
         candidates = rejected
     return tuple(landings)
@@ -322,6 +373,9 @@ def connect_viaduct_turnouts(
         if nodes[-1].cut is None:
             terminals[axis.coords[-1]].append((i, axis.reverse()))
     resolved = list(landings)
+    track_landings = defaultdict(list)
+    for i, landing in enumerate(landings):
+        track_landings[id(landing.deck), landing.track].append(i)
     junctions = []
     for i, landing in enumerate(landings):
         ports = terminals.get(landing.ground.coords[-1], ())
@@ -394,8 +448,22 @@ def connect_viaduct_turnouts(
                 anchor,
                 source.rail_design_for,
             )
-            if junction is not None:
+            if junction is None:
+                continue
+            related = track_landings[id(landing.deck), landing.track]
+            if len(related) == 2:
+                a, b = related
+                pair = _paired_landings(
+                    shortened if a == i else resolved[a],
+                    shortened if b == i else resolved[b],
+                    track.recipe,
+                    extent,
+                )
+                if pair is None:
+                    continue
+                resolved[a], resolved[b] = pair
+            else:
                 resolved[i] = shortened
-                junctions.append(junction)
-                break
+            junctions.append(junction)
+            break
     return tuple(resolved), junctions

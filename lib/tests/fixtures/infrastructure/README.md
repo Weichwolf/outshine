@@ -491,7 +491,12 @@ endpoint, then diverge. They now share a fitted turnout at the projected
 endpoint. The previous 1.3 m gap on the yard route is closed. Both running
 heads are present at 2,421 samples over 241.99 m, and the sampled grade
 stays within 3.00%. Both service ramps retain their footprints and
-heights. The remaining deck terminals stay open under
+heights. A controlled viaduct with two landings carries both rail heads at
+all 1,491 samples over 298 m with a grade of at most 3.00%. The two landings
+share one rail and sleeper sweep. In Prague the two remaining western ramps
+need a shared grade solution with the yard. Independently extending the
+ramps left a vertical step of about 1.2 m at the yard handoff. The remaining
+deck terminals stay open under
 [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
