@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.deck_rail_tunnels import (
     DeckPortalSite,
+    _outlined_ports,
     plan_deck_tunnels,
 )
 from outshine.architecture.transport.elevated_rail import (
@@ -49,8 +50,9 @@ from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
-from outshine.architecture.transport.viaducts import Viaduct
+from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct, fit_viaduct
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
@@ -65,6 +67,77 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailTunnelTest(unittest.TestCase):
+    def test_light_rail_reaches_a_distinct_layer_port_on_an_outlined_road_deck(self):
+        layer_one = shapely.LineString([(-110, 0), (-20, 0)])
+        layer_two = shapely.LineString([(-20, 0), (0, 7)])
+        public = shapely.LineString([(-110, -7), (0, -7)])
+        lower = shapely.LineString([(-60, -20), (-60, 20)])
+        outline = shapely.box(-114, -12, 4, 13)
+        extent = shapely.box(-120, -25, 15, 25)
+        bridge = {"brunnel": "bridge"}
+        service = bridge | {"class": "service", "layer": 1}
+        transit = bridge | {"class": "transit", "subclass": "light_rail"}
+        common = (
+            (public, service),
+            (layer_one, transit | {"layer": 1}),
+            (layer_two, transit | {"layer": 2}),
+        )
+        height = lambda xy: 0.035 * xy[:, 0]
+        supports = ((lower, {"class": "secondary"}),)
+        water = shapely.Polygon()
+        deck = fit_viaduct(
+            outline, 1, (*common, (layer_one, service)), supports, water, height
+        )
+        self.assertEqual(deck.tracks, ())
+        service_bend = shapely.reverse(layer_two)
+        deck = fit_viaduct(
+            outline,
+            1,
+            (
+                *common,
+                (layer_one, service | {"access": "no"}),
+                (service_bend, service | {"access": "no", "layer": 2}),
+            ),
+            supports,
+            water,
+            height,
+        )
+        [track] = deck.tracks
+        point = np.array(layer_two.coords[-1])
+        inward = layer_two.coords[0] - point
+        inward /= np.linalg.norm(inward)
+        join = SimpleNamespace(
+            bridge=SimpleNamespace(domain=("light_rail", 2, "bridge", "", False))
+        )
+        [port] = _outlined_ports(join, point, inward, (deck,), extent)
+        self.assertAlmostEqual(port.elevation, deck.height(point) + BALLAST_DEPTH)
+        self.assertEqual(track.terminal_layer(point, deck.outline_layer), 2)
+        self.assertFalse(
+            tuple(
+                _outlined_ports(
+                    SimpleNamespace(
+                        bridge=SimpleNamespace(
+                            domain=("light_rail", 1, "bridge", "", False)
+                        )
+                    ),
+                    point,
+                    inward,
+                    (deck,),
+                    extent,
+                )
+            )
+        )
+        self.assertIn(id(service_bend), deck.carriageways)
+        self.assertTrue(deck.lane_space.covers(shapely.Point(-60, -7)))
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, deck, height, extent=extent)
+        heads = indexed_surface_elevations(meshes["rail head"])
+        half_pitch = track.recipe.gauge_m / 2 + RAIL_HEAD_WIDTH_M / 2
+        self.assertTrue(
+            np.isfinite(heads([[-60, -half_pitch], [-60, half_pitch]])).all()
+        )
+        self.assertTrue(support_height(meshes["road"], (-60, -7)).size)
+
     def test_subway_bore_ties_two_decks_across_a_mapped_crossover(self):
         subway = {"class": "transit", "subclass": "subway", "gauge": "1432"}
         graph = route_graph(
@@ -837,7 +910,9 @@ class RailTunnelTest(unittest.TestCase):
             "rail",
             (),
         )
-        with patch("outshine.world.ground_contacts.plan_elevated_rail", return_value=[deck]):
+        with patch(
+            "outshine.world.ground_contacts.plan_elevated_rail", return_value=[deck]
+        ):
             world = assemble(scene, 92)
         [tunnel] = world.architecture.rail_tunnels
         floor = indexed_surface_elevations(world["rail ballast"])
