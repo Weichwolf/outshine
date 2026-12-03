@@ -10,6 +10,7 @@ from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
 )
+from outshine.terrain.regional_tessellation import TerrainProjection
 from outshine.water.optics import SubmergedView, body_optics, water_contact
 from outshine.water.water_surface import WaterBody
 
@@ -35,6 +36,17 @@ class Projection:
             360 / math.tan(math.radians(fov) / 2),
             direction(place["heading_deg"], place["pitch_deg"]),
         )
+
+    def terrain_projection(self, place, eye, relief_anchor=None):
+        """Use the pinned regional sampling camera for a replay, when supplied."""
+        if (camera := place.get("regional_terrain_camera")) is not None:
+            view = self.from_camera(camera, {"vertical_fov_deg": self.fov_deg})
+            return TerrainProjection.from_view(
+                np.asarray(camera["eye_m"], dtype=float), view.look, view.focal_pixels,
+            )
+        if relief_anchor is not None:
+            eye = np.array([*relief_anchor.xy, relief_anchor.provisional_height])
+        return TerrainProjection.from_view(eye, self.look, self.focal_pixels)
 
 
 @dataclass(frozen=True, slots=True)

@@ -87,6 +87,11 @@ class RenderMetadataTest(TestCase):
                 exposure_ev=0.25,
                 weather="clear",
                 weather_state=None,
+                regional_terrain_projection=SimpleNamespace(
+                    eye=np.array([0.0, 0.0, 4.0]),
+                    basis=np.eye(3),
+                    focal=900.0,
+                ),
             )
             place = {"id": "test", "heading_deg": 270, "pitch_deg": -10}
             parameters = render_parameters(
@@ -107,6 +112,9 @@ class RenderMetadataTest(TestCase):
             self.assertEqual(decoded["resolved"]["camera"]["absolute_eye_m"], 105)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["latitude"], 19.9999)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["longitude"], 30.0002)
+            self.assertEqual(decoded["resolved"]["regional_terrain_camera"], {
+                "eye_m": [0.0, 0.0, 4.0], "look_enu": [0.0, 0.0, 1.0], "focal_pixels": 900.0,
+            })
             self.assertEqual(decoded["sources"]["snapshot"], "resolved")
             self.assertEqual(decoded["sources"]["receipts"][0]["tile"], [14, 1, 2])
             self.assertEqual(decoded["sources"]["vegetation_atlas"]["name"], "atlas.json")
