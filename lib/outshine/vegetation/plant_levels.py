@@ -39,6 +39,7 @@ class AxisLevel:
     length_scales: tuple[float, ...] = ()
     tip_bend: float | None = None
     branch_arrangement: str = "spiral"
+    leaf_whorl: int = 3
 
     def __post_init__(self):
         capacity = 64 if self.radius_parent_ratio is None else 256
@@ -174,6 +175,7 @@ class AxisLevel:
             last=self.leaf_last,
             leaf_angle=self.leaf_angle,
             arrangement=self.arrangement,
+            whorl=self.leaf_whorl,
             blade=Blade() if blade is None else blade,
             normal_hint=normal_hint,
             normal_alignment=0 if normal_hint is None else self.leaf_sky_alignment,

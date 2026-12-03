@@ -11,10 +11,10 @@ from ..contracts import immutable
 
 FIELDS = ("region", "introduced", "extinct", "doubtful", "source_ids")
 CATALOG_DATA = files(__package__) / "data"
-PILOT_CATALOG = CATALOG_DATA / "species-pilot-41.json"
+PILOT_CATALOG = CATALOG_DATA / "species-pilot-42.json"
 PREVIOUS_CATALOGS = tuple(
     CATALOG_DATA / f"species-pilot-{revision}.json"
-    for revision in range(40, 0, -1)
+    for revision in range(41, 0, -1)
 )
 
 

@@ -85,24 +85,47 @@ class ScrubSites:
     scales: np.ndarray
     footprint: shapely.Geometry
 
-    def rooted(self, products, bounds, eye):
+    def rooted(self, products, bounds, eye, *, batch=SCRUB_BATCH, burial=0.055, max_grade=None):
         low, high = np.asarray(bounds).reshape(2, 2)
         inside = np.all((self.xy >= low) & (self.xy < high), axis=1)
         if not inside.any():
             return
         xy, marks, scales = self.xy[inside], self.marks[inside], self.scales[inside]
         ground = [(v, f) for name, v, f in products if name in SUPPORT]
-        heights = ground_heights(ground, xy)
-        rooted = np.isfinite(heights)
+        if max_grade is None:
+            heights = ground_heights(ground, xy)
+            rooted = np.isfinite(heights)
+        else:
+            probes = xy[:, None, :] + np.array([[0, 0], [-0.25, 0], [0.25, 0], [0, -0.25], [0, 0.25]])
+            heights, left, right, near, far = ground_heights(ground, probes.reshape(-1, 2)).reshape(-1, 5).T
+            rooted = np.isfinite([heights, left, right, near, far]).all(axis=0)
+            valid = rooted.nonzero()[0]
+            grade = 2 * np.hypot(right[valid] - left[valid], far[valid] - near[valid])
+            rooted[valid] = grade <= max_grade
         if not rooted.any():
             return
         xy, marks, scales, heights = (a[rooted] for a in (xy, marks, scales, heights))
         variant = (4 * marks[:, 0]).astype(int)
         distance = np.linalg.norm(xy - eye, axis=1)
         form = variant + 4 * (distance <= 18 * scales) + 4 * (distance <= 8 * scales)
-        poses = np.column_stack((xy, heights - 0.055, 2 * np.pi * marks[:, 1], scales))
+        poses = np.column_stack((xy, heights - burial, 2 * np.pi * marks[:, 1], scales))
         for group in np.unique(form):
-            yield (SCRUB_BATCH, int(group)), poses[form == group].astype("f4")
+            yield (batch, int(group)), poses[form == group].astype("f4")
+
+
+def scrub_planting_area(extent, features, exclusion, clearance_m):
+    shapely.prepare(extent)
+    # Reserve the full crown footprint beside travel, shore and buildings.
+    reserves = [exclusion]
+    for layer, geometry, tags in features:
+        if not extent.dwithin(geometry, 10):
+            continue
+        if layer == "building":
+            reserves.append(geometry)
+        elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
+            reserves.append(route_area(geometry, width))
+    clearance = shapely.union_all(reserves).buffer(clearance_m, quad_segs=3)
+    return extent.difference(clearance)
 
 
 def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusion, fractions=()):
@@ -114,18 +137,7 @@ def coastal_scrub_sites(source, areas, eye, seed, *, receipts, features, exclusi
     )
     if not extent.area:
         return None
-    shapely.prepare(extent)
-    # Reserve the full crown footprint beside travel, shore and buildings.
-    reserves = [exclusion]
-    for layer, geometry, tags in features:
-        if not extent.dwithin(geometry, 10):
-            continue
-        if layer == "building":
-            reserves.append(geometry)
-        elif layer == "transportation" and (width := at_grade_width(tags)) is not None:
-            reserves.append(route_area(geometry, width))
-    clearance = shapely.union_all(reserves).buffer(2.0, quad_segs=3)
-    footprint = extent.difference(clearance)
+    footprint = scrub_planting_area(extent, features, exclusion, 2.0)
     if footprint.is_empty:
         return None
     planting = footprint.intersection(view.buffer(SCRUB_REACH_M + 4))

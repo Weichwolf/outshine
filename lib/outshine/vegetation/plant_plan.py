@@ -156,6 +156,8 @@ class PlantPlan:
         )
         levels = [asdict(level) for level in self.levels]
         for level in levels:
+            if level["leaf_whorl"] == 3:
+                level.pop("leaf_whorl")
             if not arranged:
                 level.pop("branch_arrangement")
             if not curved:
