@@ -154,6 +154,7 @@ from outshine.terrain.stone_cover import (
     RUNOFF_WARP_M,
     RUNOFF_WAVE_M,
     RUNOFF_WIDTH_M,
+    WALL_DEPOSIT_RGB,
     WALL_RUNOFF,
     wall_runoff_drop,
 )
@@ -653,6 +654,11 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
         )
     if surface == RETAINING_RUNOFF_SURFACE:
         reflectance = wall_runoff_tint(material, reflectance)
+        deposit = nodes.new("ShaderNodeMixRGB")
+        link(ground_blend_mask(material, "wall mineral deposit"), deposit.inputs[0])
+        link(reflectance, deposit.inputs[1])
+        deposit.inputs[2].default_value = (*WALL_DEPOSIT_RGB, 1)
+        reflectance = deposit.outputs[0]
     if surface == CHANNEL_BANK:
         reflectance, roughness = damp_channel_bank(material, reflectance, roughness)
     if ground_target is not None:
@@ -1015,12 +1021,10 @@ def upload(
         data = np.asarray(ground_blend)
         if array_mesh:
             data = data[used]
-        fields = (
-            (("ground blend", data),)
-            if data.ndim == 1
-            else (("ground blend", data[:, 0]), ("ground secondary blend", data[:, 1]))
-        )
-        for field, values in fields:
+        if data.ndim == 1:
+            data = data[:, None]
+        fields = ("ground blend", "ground secondary blend", "wall mineral deposit")
+        for field, values in zip(fields, data.T, strict=False):
             attribute = mesh.attributes.new(field, "FLOAT", "POINT")
             attribute.data.foreach_set("value", np.ascontiguousarray(values))
     if name == RETAINING_RUNOFF_SURFACE and len(faces):

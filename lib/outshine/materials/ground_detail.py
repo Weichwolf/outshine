@@ -136,6 +136,7 @@ from outshine.terrain.stone_cover import (
     STONE_BLEND_BASES,
     STONE_COVER,
     WALL_RUNOFF,
+    WALL_WATERLINE_FILM,
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.trail_stones import VERGE_STONE
@@ -217,6 +218,7 @@ DETAIL_SCALES = {
     CLAST_COVER: (0.92, 3.12, 0.024),
     CRUST_COVER: (0.83, 3.68, 0.0035),
     ROCK_COLONIES: (1.42, 6.13, 0.0035),
+    WALL_WATERLINE_FILM: (0.48, 2.7, 0.0013),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
@@ -392,6 +394,7 @@ SURFACE_DETAIL = {
     CLAST_COVER: CLAST_COVER,
     CRUST_COVER: CRUST_COVER,
     ROCK_COLONIES: ROCK_COLONIES,
+    WALL_WATERLINE_FILM: WALL_WATERLINE_FILM,
     MOSS_MAT: MOSS_MAT,
     BARK_MOSS: MOSS_MAT,
     LAVA_BLOCK: "granodiorite",
@@ -1125,6 +1128,7 @@ def ground_detail(name):
         SEPTARIAN_RIND,
         FRONT_RANGE_SANDSTONE_DETAIL,
         MANGROVE_SEDIMENT,
+        WALL_WATERLINE_FILM,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1206,6 +1210,12 @@ def ground_detail(name):
         tint, roughness, height, macro = volcanic_gravel(rng, fine, grain, patches)
     elif name == BASALT_BANK:
         tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
+    elif name == WALL_WATERLINE_FILM:
+        colonies = np.tanh(0.66 * noise(rng, 17) + 0.22 * patches)
+        tint = 0.88 + 0.21 * colonies + 0.052 * fine
+        roughness = np.zeros_like(fine)
+        height = 0.00046 * colonies + 0.0001 * grain
+        macro = np.clip(0.78 + 0.22 * colonies, 0, 1)
     elif name in COLONIZATION_MATERIALS:
         moss, lichen, areoles, shoots, height = stone_colonies(rng, fine, grain)
         if name in (CRUST_COVER, ROCK_COLONIES):
@@ -1518,7 +1528,9 @@ def ground_detail(name):
     pixels = np.stack(
         (
             np.clip(tint * 0.5, 0, 1),
-            np.clip(roughness, 0.0 if name in (CRUST_COVER, ROCK_COLONIES) else 0.05, 1),
+            np.clip(
+                roughness, 0.0 if name in (CRUST_COVER, ROCK_COLONIES, WALL_WATERLINE_FILM) else 0.05, 1,
+            ),
             np.clip(0.5 + height / detail_scale(name)[2], 0, 1),
             np.clip(macro, 0, 1),
         ),

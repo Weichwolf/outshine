@@ -2,6 +2,8 @@
 
 import numpy as np
 import shapely
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 from outshine.geometry.normals import vertex_normals
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK
@@ -19,7 +21,10 @@ STONE_COVER = "stone moss and lichen"
 CLAST_COVER = "clast moss and lichen"
 CRUST_COVER = "crustose lichen"
 ROCK_COLONIES = "exposed stone colonies"
-COLONIZATION_MATERIALS = frozenset((STONE_COVER, CLAST_COVER, CRUST_COVER, ROCK_COLONIES))
+WALL_WATERLINE_FILM = "waterline film"
+COLONIZATION_MATERIALS = frozenset((
+    STONE_COVER, CLAST_COVER, CRUST_COVER, ROCK_COLONIES, WALL_WATERLINE_FILM,
+))
 CLAST_SHELTER_M = 3.0
 MOSS_STONE_MOISTURE = 0.70
 SHORE_STONE_SUSCEPTIBILITY = {
@@ -52,14 +57,15 @@ DAMP_STONE_BASES = {mixed: base for base, mixed in DAMP_STONE_SURFACES.items()}
 STONE_BLEND_BASES = CRUST_BASES | DAMP_STONE_BASES | SHORE_STONE_BASES
 RETAINING_RUNOFF_SURFACE = SHORE_STONE_SURFACES["retaining wall"]
 WALL_RUNOFF = "wall runoff"
+WALL_DEPOSIT_RGB = (0.42, 0.39, 0.32)
 RUNOFF_WIDTH_M = 18.4
 RUNOFF_DROP_M = 4.8
 RUNOFF_WAVE_M = 7.3
 RUNOFF_WARP_M = 0.92
 
 
-def wall_runoff_drop(vertices, faces):
-    """Recover the exposed fall below the upper end of each vertical mesh edge."""
+def wall_columns(vertices, faces):
+    """Resolve the top and base of each connected vertical mesh column."""
     points = np.asarray(vertices)
     faces = np.asarray(faces)
     edges = np.stack((faces, np.roll(faces, -1, axis=1)), axis=-1).reshape(-1, 2)
@@ -67,11 +73,56 @@ def wall_runoff_drop(vertices, faces):
     upright = (np.linalg.norm(a[:, :2] - b[:, :2], axis=1) < 1e-5) & (
         np.abs(a[:, 2] - b[:, 2]) > 1e-3
     )
-    crest = np.full(len(points), -np.inf)
-    np.maximum.at(
-        crest, edges[upright].ravel(), np.repeat(np.maximum(a[upright, 2], b[upright, 2]), 2)
-    )
-    return np.where(np.isfinite(crest), crest - points[:, 2], RUNOFF_DROP_M).astype("f4")
+    row, column = edges[upright].T
+    size = (len(points), len(points))
+    links = coo_matrix((np.ones(len(row), dtype="i1"), (row, column)), shape=size)
+    count, owners = connected_components(links, directed=False)
+    bottom = np.full(count, np.inf)
+    top = np.full(count, -np.inf)
+    np.minimum.at(bottom, owners, points[:, 2])
+    np.maximum.at(top, owners, points[:, 2])
+    bottom, top = bottom[owners], top[owners]
+    full = top - bottom > 1e-3
+    return np.where(full, bottom, np.nan), np.where(full, top, np.nan)
+
+
+def wall_runoff_drop(vertices, faces):
+    """Preserve the crest of a wall column after adding waterline sample rows."""
+    _, top = wall_columns(vertices, faces)
+    return np.where(np.isfinite(top), top - np.asarray(vertices)[:, 2], RUNOFF_DROP_M).astype("f4")
+
+
+def retaining_wall_wash(shore, source, vertices, faces):
+    """Fit film, pale deposits and bryophyte splash to the matching water level."""
+    base, _ = wall_columns(vertices, faces)
+    xy = vertices[:, :2]
+    rise = np.full(len(xy), np.inf)
+    error = np.full(len(xy), 0.065)
+    inland = np.zeros(len(xy), dtype=bool)
+    index, owners = shore.coast_segments
+    hits, edges = index.query_nearest(shapely.points(xy), max_distance=0.42)
+    bodies = owners[edges]
+    for number in np.unique(bodies):
+        rows = np.unique(hits[bodies == number])
+        body = shore.bodies[number]
+        water = body.heights(source, xy[rows])
+        residual = abs(base[rows] - water)
+        use = residual < error[rows]
+        error[rows[use]] = residual[use]
+        rise[rows[use]] = vertices[rows[use], 2] - water[use]
+        inland[rows[use]] = body.water_class not in ("ocean", "swimming_pool")
+
+    def ramp(start, end, height):
+        return smoothstep(np.clip((height - start) / (end - start), 0, 1))
+
+    # Small persistent irregularities follow the wall in world coordinates.
+    patch = patch_density(source, xy, 0x7B71, scale=0.42)
+    height = rise + 0.065 * (patch - 0.50)
+    emerged = ramp(-0.035, 0.075, rise)
+    film = 0.91 * emerged * (1 - ramp(0.10, 0.29, height))
+    deposit = 0.68 * ramp(0.19, 0.32, height) * (1 - ramp(0.49, 0.72, height))
+    splash = 0.82 * inland * ramp(0.08, 0.20, rise) * (1 - ramp(0.29, 0.66, height))
+    return film.astype("f4"), deposit.astype("f4"), splash.astype("f4")
 
 
 def shore_stone_weights(shore, source, vertices, susceptibility, *, inland_only=False):

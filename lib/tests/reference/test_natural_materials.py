@@ -101,11 +101,14 @@ from outshine.terrain.stone_cover import (
     CRUST_SURFACES,
     CRUST_SUSCEPTIBILITY,
     DAMP_STONE_SURFACES,
+    RETAINING_RUNOFF_SURFACE,
     ROCK_COLONIES,
     RUNOFF_DROP_M,
     SHORE_STONE_SURFACES,
     STONE_COVER,
     WALL_RUNOFF,
+    WALL_WATERLINE_FILM,
+    retaining_wall_wash,
     shore_stone_weights,
     stone_cover_weights,
     stone_moss_weights,
@@ -126,6 +129,7 @@ from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
+from outshine.water.shore_mesh import retaining_faces
 from outshine.world.dry_pan import DryPan
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.sand_deposits import (
@@ -384,6 +388,42 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(np.ptp(texture[0]), 0.40)
         np.testing.assert_array_equal(texture[-10:], 0)
 
+    def test_retaining_wall_finishes_follow_the_fitted_waterline(self):
+        source = SimpleNamespace(lon=16.0, lat=48.0, metres=np.array([74_000.0, 111_000.0]))
+
+        def water(source, xy):
+            return 7.0 + 0.1 * xy[:, 0]
+
+        body = SimpleNamespace(heights=water, water_class="river")
+        shore = ShoreGrade(
+            (body,), (LineString([(0, 1), (4, 1)]),), ShoreProtection(shapely.Polygon()),
+        )
+        top = np.array([[[0, 1, 9], [4, 1, 10]]])
+        levels = np.array([[7.0, 7.4]]) - 0.005
+        meshes = MeshBuffers()
+        retaining_faces(meshes, top, levels)
+        retaining_faces(meshes, top + [0, 0, 5], levels + 5)
+        vertices, faces = map(np.asarray, meshes["retaining wall"])
+        x, y, z = vertices.T
+        rise = z - water(source, vertices[:, :2])
+        film, deposit, splash = retaining_wall_wash(shore, source, vertices, faces)
+        self.assertGreater(film.max(), 0.85)
+        self.assertGreater(deposit.max(), 0.63)
+        self.assertGreater(splash.max(), 0.75)
+        np.testing.assert_array_equal(film[rise > 0.33], 0)
+        np.testing.assert_array_equal(deposit[(rise < 0.15) | (rise > 0.76)], 0)
+        np.testing.assert_array_equal(splash[rise > 0.70], 0)
+        np.testing.assert_array_equal(y, 1)
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        signed_area = np.cross(b - a, c - a)[:, 1] * 0.5
+        self.assertTrue(np.all(signed_area < 0))
+        self.assertAlmostEqual(signed_area.sum(), -2 * 4 * ((2.0 + 2.6) / 2 + 0.005))
+        crest = 9 + 0.25 * x + 5 * (z > 11)
+        np.testing.assert_allclose(wall_runoff_drop(vertices, faces), crest - z, atol=2e-7)
+        texture = ground_detail(WALL_WATERLINE_FILM)
+        np.testing.assert_array_equal(texture[..., 1], 0)
+        self.assertGreater(np.ptp(texture[..., 3]), 0.1)
+
     def test_shore_stone_cover_uses_solved_water_and_preserves_base_detail(self):
         body = SimpleNamespace(heights=lambda source, xy: np.full(len(xy), 7.0))
         shore = ShoreGrade(
@@ -399,7 +439,9 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertNotIn("bridge deck", SHORE_STONE_SURFACES)
         for base, mixed in SHORE_STONE_SURFACES.items():
             self.assertEqual(SURFACE_DETAIL[mixed], SURFACE_DETAIL[base])
-            self.assertEqual(GROUND_BLENDS[mixed], STONE_COVER)
+            target = WALL_WATERLINE_FILM if mixed == RETAINING_RUNOFF_SURFACE else STONE_COVER
+            self.assertEqual(GROUND_BLENDS[mixed], target)
+        self.assertEqual(SECONDARY_GROUND_BLENDS[RETAINING_RUNOFF_SURFACE][0], bryophytes.MOSS_MAT)
         cover = ground_detail(STONE_COVER)
         self.assertTrue(np.any(cover[:, :, 3] == 0))
         self.assertTrue(np.any(cover[:, :, 3] > 0.7))

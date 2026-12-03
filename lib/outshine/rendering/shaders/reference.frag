@@ -38,6 +38,8 @@ uniform vec3 secondaryBroadOffset;
 uniform bool surfaceColonization;
 uniform sampler2D overlayMap;
 uniform bool hasWallRunoff;
+uniform sampler2D wallRunoffMap;
+uniform vec3 wallDepositColour;
 uniform vec2 wallRunoffSpan;
 uniform vec2 wallRunoffOffset;
 uniform vec2 wallRunoffWave;
@@ -142,6 +144,7 @@ in vec3 point;
 in vec3 smoothNormal;
 in float blendWeight;
 in float secondaryBlendWeight;
+in float wallDepositWeight;
 in float wallDrop;
 flat in vec2 rotation;
 out vec4 colour;
@@ -529,9 +532,11 @@ void main(){
       vec2 warp = wallRunoffWave.y * sin(metric / wallRunoffWave.x + wallRunoffPhase);
       vec2 anchor = (metric + wallRunoffOffset + warp) / wallRunoffSpan.x;
       vec3 section = vec3(anchor, clamp(wallDrop / wallRunoffSpan.y, .001, .999));
-      float stain = texture(shoreMap, detailCoordinates(geometricNormal, section)).r;
+      float stain = texture(wallRunoffMap, detailCoordinates(geometricNormal, section)).r;
       material.rgb *= 1. - .70 * stain;
     }
+    if (hasWallRunoff)
+      material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,wallDepositWeight));
     if (hasGroundBlend) {
       vec3 overlayPoint=overlayVaried ? variedDetailPosition(1.,fineWavePhase,overlayFineOffset) : point;
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;

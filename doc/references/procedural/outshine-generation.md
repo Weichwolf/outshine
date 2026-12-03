@@ -486,6 +486,13 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+On fitted retaining walls, sample the face more closely near the solved
+waterline while preserving the crest and face plane. Keep the thin contact
+film, pale deposits and suitable splash-zone moss independent. Measure
+vertical runoff from the crest of the same connected column. Use the
+retaining face's own water contact so elevated masonry stays outside the
+waterline bands.
+
 Use sheltered, exposed mats as a rooting proxy for small rock ferns.
 Cast toward the emitted support from outside the stone and project the
 individual stalks onto the nearby faces. Keep the whole frond clear of
