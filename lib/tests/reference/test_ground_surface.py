@@ -120,6 +120,12 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertGreater(rise[3], 8)
         self.assertTrue(np.all(fitted + rise <= ground[:, 2]))
 
+        protected = shore_grade((ocean,), region, box(4, -3, 6, 3))
+        protected_rise = coastal_bluff_rise(
+            source, protected, ground, protected.heights(source, ground), np.ones(len(ground)), 2226,
+        )
+        self.assertEqual(protected_rise[2], 0)
+
         low = ground.copy()
         low[:, 2] = -17.
         np.testing.assert_array_equal(
@@ -241,7 +247,7 @@ class GroundSurfaceTest(unittest.TestCase):
         dem = SimpleNamespace(sample_with_zoom=lambda lat, lon, **_: (
             np.clip(1.5 * metres[0] * (lon - origin[0]), 0, 62), None,
         ))
-        ocean = SimpleNamespace(water_class="ocean", footprint=box(-1000, -1000, 0, 1000))
+        ocean = WaterBody(box(-1000, -1000, 0, 1000), -source.datum, water_class="ocean")
         strata = coastal_strata(atlas, source, dem, [ocean])
         stations = np.array([[-20., 0.], [14., 0.], [39., 0.], [100., 0.]])
         sandstone, limestone = (strata[unit].sample(stations) for unit in (TUMBLAGOODA_UNIT, TAMALA_UNIT))
