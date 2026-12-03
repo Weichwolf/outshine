@@ -6999,7 +6999,9 @@
         "Kalbarri-IslandRock",
         "Kalbarri-SandstoneFace",
         "Kalbarri-BeddedCliff",
-        "Kalbarri-ClifftopCover"
+        "Kalbarri-ClifftopCover",
+        "Kalbarri-BreakerSurface",
+        "Kalbarri-BreakerUnderside"
       ],
       "reference_photos": [
         {
@@ -7062,7 +7064,8 @@
         "The 2008 geotag resolves below the clifftop on the coarse elevation. The Island Rock view uses a nearby path station and a nominal midday UTC. The offshore bedding view and the other headings and pitches are inferred.",
         "The coarse elevation underresolves the detached stack. The stack rise and crest setback use photographic estimates. Individual ledges, the far side and the limestone contact remain inferred.",
         "The Natural Bridge voucher records Westringia dampieri. The two other shrub species use nearby regional records and their precise local abundance is inferred. Clear 30 m Landsat cover from 15 November 2008 constrains the mix of vegetation and exposed ground.",
-        "All Kalbarri views use nominal mean sea level in the input elevation datum. The bed, historical tide and wave state at these camera positions remain inferred."
+        "All Kalbarri views use nominal mean sea level in the input elevation datum. Offshore ERA5 waves provide the dated boundary conditions. Local depth, tide, wave phase and nearshore refraction remain inferred.",
+        "The breaker surface and underside views use one diagnostic station in the inferred stack bed. Neither has a matched camera observation."
       ]
     },
     {
