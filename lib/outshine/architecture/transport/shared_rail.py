@@ -543,8 +543,16 @@ def fit_anchored_ground_turnouts(
                         patches[i] = original
             if candidate is not None:
                 selected.append(i)
-                if local is None:
-                    pending.append(i)
+                if local is not None:
+                    ends = shapely.points(_turnout_ends(local[0].turnouts[0]))
+                    neighbours[i] = [
+                        (j, point)
+                        for j, point in neighbours[i]
+                        if shapely.dwithin(
+                            ends, shapely.Point(point), RAIL_CONTACT_TOLERANCE_M
+                        ).any()
+                    ]
+                pending.append(i)
                 bed = candidate
     return bed.product()
 
