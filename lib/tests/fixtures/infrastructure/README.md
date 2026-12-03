@@ -551,6 +551,10 @@ windows. The elevated compound remains open under #2219.
 The bridge ballast sits at 6.96 m above the scene datum, while the
 blocking bank patch peaks at 2.50 m. The turnout requires a separate
 support and more than one mapped deck contact.
+In a bounded compound trial, selecting the existing crossover through two
+turnouts preserves the 58.53 m ground route on its fitted alignment.
+That stock route passes the running-surface check on its own. The whole
+compound still needs the remaining outlet joins and bank supports.
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
