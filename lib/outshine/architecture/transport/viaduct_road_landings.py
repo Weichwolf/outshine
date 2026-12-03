@@ -9,12 +9,17 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import route_area
 
-from .bridge_approaches import DESIGN_TIE_IN_M
+from .bridge_approaches import (
+    DESIGN_TIE_IN_M,
+    bridge_approach_sets,
+    bridge_contact_kind,
+    road_tie_in,
+)
 from .bridge_junctions import patch_mesh
-from .bridge_passages import route_sections
+from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import GUARD_POST_HALF_WIDTH_M
 from .road_bridge_networks import fit_bridge_surface
-from .road_bridges import _lower_routes
+from .road_bridges import APPROACH_SLOPE_SAMPLE_M, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .stacked_bridge_approaches import (
     StackedBridgeApproach,
@@ -27,28 +32,41 @@ from .viaducts import SLAB_DEPTH
 CONTACT_M = 5e-6
 PAVEMENT_MESH_STEP_M = 1.2
 EDGE_TRIM_M = 0.01
+MINIMUM_PAVED_SERVICE_WIDTH_M = 3.0
 
 
-def _candidates(deck, features, contacts, extent):
-    for name, axis, tags in features:
-        if (
-            name != "transportation"
-            or id(axis) not in deck.carriageways
-            or axis.geom_type != "LineString"
-            or tags.get("class") not in GRADE_LIMITS
-        ):
+def _candidates(deck, roads, contacts, extent):
+    for key, (axis, tags) in roads.items():
+        if key not in deck.carriageways:
             continue
         for carried in (axis, shapely.reverse(axis)):
             xy = carried.coords[0]
             key = tags.get("layer", 1), tuple(np.round(xy, 6))
-            ground = contacts.get(key)
+            ground = contacts[bridge_contact_kind(tags)].get(key)
             if (
                 ground is not None
                 and ground.road is not None
-                and ground.junction
                 and extent.covers(shapely.Point(xy))
             ):
                 yield carried, carriageway_width(tags), ground
+
+
+def _road_tie_candidates(source, deck, approach):
+    if approach.junction:
+        yield approach
+        return
+    arm = approach.road
+    look = arm.axis.interpolate(DESIGN_TIE_IN_M)
+    height = source.height(shapely.get_coordinates(look))[0]
+    rise = abs(deck.height(approach.points[:1])[0] - height)
+    if not np.isfinite(rise):
+        return
+    transition = rise / arm.grade + arm.grade / GRADE_CHANGE_PER_M
+    reach = max(DESIGN_TIE_IN_M, transition + 2 * APPROACH_SLOPE_SAMPLE_M)
+    for distance in (reach, reach + 6 * arm.width):
+        course = road_tie_in(arm.axis, arm.width, distance)
+        if course is not None:
+            yield replace(approach, road=replace(arm, axis=course))
 
 
 def _anchor(arm):
@@ -132,7 +150,11 @@ def _fit_landing(
     quads,
 ):
     main = approach.road
-    overlap = substring(carried, min(carried.length, width + main.width), 0)
+    deck_entry = carried.intersection(deck.footprint)
+    if deck_entry.geom_type != "LineString" or deck_entry.is_empty:
+        return None
+    entry = float(min(carried.project(shapely.Point(xy)) for xy in deck_entry.coords))
+    overlap = substring(carried, min(carried.length, entry + width + main.width), 0)
     axis = shapely.remove_repeated_points(
         shapely.LineString([*overlap.coords, *main.axis.coords]), tolerance=1e-7
     )
@@ -161,12 +183,32 @@ def _fit_landing(
     arms = tuple(_landing_arms(main, approach.junction, junction, blocked, lower))
     if len(arms) != len(approach.junction):
         return None
-    hub = junction.buffer(min(a.width for a in (*arms, main)) / 2, quad_segs=8)
+    hub = (
+        junction.buffer(min(a.width for a in (*arms, main)) / 2, quad_segs=8)
+        if arms
+        else shapely.Polygon()
+    )
     footprint = (
         shapely.union_all([strip, hub, *(route_area(a.axis, a.width) for a in arms)])
         .difference(deck.footprint)
         .difference(land_bed.buffer(CONTACT_M))
     )
+    crossings = _crossings(footprint, main, arms, lower, junction)
+    trim = (
+        not arms
+        and main.inferred_service_width
+        and min(width, main.width) > MINIMUM_PAVED_SERVICE_WIDTH_M
+    )
+    if trim:
+        blocked = shapely.union_all([blocked, *(area for area, _, _ in crossings)])
+        footprint = footprint.difference(blocked.buffer(CONTACT_M))
+        driving_strip = route_area(axis, MINIMUM_PAVED_SERVICE_WIDTH_M).difference(
+            deck.footprint
+        )
+        if not footprint.buffer(CONTACT_M).covers(driving_strip):
+            return None
+    elif crossings:
+        return None
     if (
         footprint.geom_type != "Polygon"
         or footprint.is_empty
@@ -176,7 +218,7 @@ def _fit_landing(
     width_sections = shapely.linestrings(
         sections[(station > 0) & (station < station[-1])]
     )
-    if np.any(
+    if not trim and np.any(
         shapely.length(
             shapely.difference(
                 width_sections, footprint.union(on_deck).buffer(CONTACT_M)
@@ -185,28 +227,44 @@ def _fit_landing(
         > EDGE_TRIM_M
     ):
         return None
-    anchors = tuple(_anchor(arm) for arm in arms)
+    anchors = tuple(_anchor(arm) for arm in (arms or (main,)))
     mouth = footprint.boundary.intersection(deck.footprint.boundary.buffer(CONTACT_M))
     if mouth.length < width - EDGE_TRIM_M:
         return None
-    if _crossings(footprint, main, arms, lower, junction):
-        return None
     ground = shore_ground(source, footprint, vertices, quads)
+    joins = (*anchors, mouth)
+    run = axis.intersection(footprint) if not arms else axis
+    if run.geom_type != "LineString" or run.is_empty:
+        return None
+    shoulders = ()
+    contact_bands = ()
+    if not arms:
+        bands = tuple(edge.buffer(APPROACH_SLOPE_SAMPLE_M) for edge in joins)
+        contact_bands = tuple(band.intersection(footprint) for band in bands)
+        shoulders = tuple(band.boundary.intersection(footprint) for band in bands)
     try:
-        top = patch_mesh(footprint, ground.height, np.zeros(2), PAVEMENT_MESH_STEP_M)
+        top = patch_mesh(
+            footprint,
+            ground.height,
+            np.zeros(2),
+            PAVEMENT_MESH_STEP_M,
+            breaks=shoulders,
+        )
         xyz = top.vertices.copy()
-        seam = shapely.dwithin(shapely.points(xyz[:, :2]), mouth, CONTACT_M)
+        deck_edge = shapely.union_all((mouth, *contact_bands[-1:]))
+        seam = shapely.dwithin(shapely.points(xyz[:, :2]), deck_edge, CONTACT_M)
         xyz[seam, 2] = deck.height(xyz[seam, :2])
         top = fit_bridge_surface(
             Mesh(xyz, top.triangles),
-            (axis, *(a.axis for a in arms)),
+            (run, *(a.axis for a in arms)),
             np.array([main.grade, *(a.grade for a in arms)]),
-            (*anchors, mouth),
+            (*joins, *contact_bands),
             (),
             (),
             ground,
             source,
             slab_depth=SLAB_DEPTH,
+            limit_grade_change=not arms,
         )
         if top is None:
             return None
@@ -214,9 +272,18 @@ def _fit_landing(
     except ValueError:
         return None
     retaining = _retaining_wall(top, footprint, ground)
-    openings = (*anchors, mouth)
+    openings = joins
     guards = _guard_runs(
         footprint, retaining, openings, blocked.union(land_bed).union(deck.footprint)
+    )
+    outside = next(
+        (
+            part
+            for part in shapely.get_parts(carried.difference(deck.footprint))
+            if part.geom_type == "LineString"
+            and part.dwithin(shapely.Point(carried.coords[0]), CONTACT_M)
+        ),
+        None,
     )
     return on_deck, StackedBridgeApproach(
         footprint,
@@ -226,6 +293,7 @@ def _fit_landing(
         top,
         solid,
         retaining,
+        relayered_axes=((deck.outline_layer, outside),) if outside is not None else (),
         replaced_surface=shapely.Polygon(),
         guard_runs=guards,
     )
@@ -237,7 +305,18 @@ def fit_viaduct_road_landings(
     if not rail_landings or not hasattr(source, "road_bridge_context"):
         return {}
     fitted = {}
-    contacts, lower = source.road_bridge_context
+    motor, lower = source.road_bridge_context
+    carried = frozenset().union(*(entry.deck.carriageways for entry in rail_landings))
+    roads = {
+        id(axis): (axis, tags)
+        for features in (source.features, source.viaduct_context)
+        for name, axis, tags in features
+        if name == "transportation"
+        and id(axis) in carried
+        and axis.geom_type == "LineString"
+        and tags.get("class") in GRADE_LIMITS
+    }
+    contacts = bridge_approach_sets(source, motor, roads.values())
     for deck in viaducts:
         rails = [rail for rail in rail_landings if rail.deck is deck]
         if not rails or deck.stack_spacing is not None or deck.shore_approaches:
@@ -257,28 +336,27 @@ def fit_viaduct_road_landings(
             or axis.intersection(extent).difference(track).length > CONTACT_M
         )
         landings, sweeps = [], []
-        for axis, width, ground in _candidates(
-            deck, source.viaduct_context, contacts, extent
-        ):
-            draft = _fit_landing(
-                source,
-                deck,
-                axis,
-                width,
-                ground,
-                reserved,
-                deck_bed,
-                land_bed,
-                context,
-                vertices,
-                quads,
-            )
-            if draft is None:
-                continue
-            cap, landing = draft
-            landings.append(landing)
-            sweeps.append(cap)
-            reserved = reserved.union(landing.footprint)
+        for axis, width, ground in _candidates(deck, roads, contacts, extent):
+            for candidate in _road_tie_candidates(source, deck, ground):
+                draft = _fit_landing(
+                    source,
+                    deck,
+                    axis,
+                    width,
+                    candidate,
+                    reserved,
+                    deck_bed,
+                    land_bed,
+                    context,
+                    vertices,
+                    quads,
+                )
+                if draft is not None:
+                    cap, landing = draft
+                    landings.append(landing)
+                    sweeps.append(cap)
+                    reserved = reserved.union(landing.footprint)
+                    break
         if landings:
             caps = shapely.union_all(sweeps)
             fitted[id(deck)] = replace(

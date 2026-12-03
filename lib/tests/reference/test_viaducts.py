@@ -293,6 +293,7 @@ class ViaductTest(unittest.TestCase):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             road_bridge_context=({(1, (0.15, 0)): approach}, ()),
+            features=(),
             viaduct_context=(
                 ("transportation", carried, {"class": "minor", "width": "1"}),
             ),
@@ -334,6 +335,67 @@ class ViaductTest(unittest.TestCase):
         guard = indexed_surface_elevations(meshes["bridge metal"])
         self.assertAlmostEqual(
             guard((middle[:2] + 0.016 * outside)[None])[0], middle[2] + 1.05
+        )
+
+    def test_service_road_landing_fits_an_inferred_edge_around_an_obstacle(self):
+        carried = shapely.LineString([(-50, 0), (0.3, 0)])
+        ground = shapely.LineString([(0.3, 0), (125, 0)])
+        outline = shapely.box(-50, -8, 0, 8)
+        pavement = shapely.box(-50, -1.7, 0, 1.7)
+        deck = Viaduct(
+            outline,
+            pavement,
+            1,
+            frozenset({id(carried)}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            50.0,
+            4.0,
+            0.0,
+            lane_space=pavement,
+        )
+        approach = BridgeApproach(
+            np.asarray(ground.coords),
+            True,
+            True,
+            road=GroundRoadArm(ground, 3.4, 0.17, inferred_service_width=True),
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=({}, ()),
+            service_bridge_approaches={(1, (0.3, 0)): approach},
+            viaduct_context=(),
+            features=(
+                ("transportation", carried, {"class": "service", "access": "no"}),
+            ),
+        )
+        rail = SimpleNamespace(
+            deck=deck,
+            deck_bed=shapely.box(-50, 3, 0, 6),
+            land_bed=shapely.box(0, 3, 120, 6),
+            formation=SimpleNamespace(centreline=np.array([[0, 4.5], [120, 4.5]])),
+        )
+        extent = shapely.box(-135, -135, 135, 135)
+        grid = terrain_grid(source, 135)
+        obstacle = shapely.box(30, 1.6, 32, 4)
+        fits = fit_viaduct_road_landings(
+            source, (rail,), (deck,), extent, obstacle, *grid
+        )
+        [landing] = fits[id(deck)].shore_approaches
+        self.assertGreater(landing.footprint.distance(obstacle), 0)
+        self.assertTrue(landing.footprint.covers(shapely.box(25, -1.5, 35, 1.5)))
+        [(layer, covered_axis)] = landing.owned_axes
+        self.assertEqual(layer, 1)
+        self.assertAlmostEqual(covered_axis.length, 0.3)
+        np.testing.assert_allclose(landing.heights([[0.25, 0], [1.75, 0]]), 4.0)
+
+        fixed = replace(
+            approach, road=replace(approach.road, inferred_service_width=False)
+        )
+        source.service_bridge_approaches[1, (0.3, 0)] = fixed
+        self.assertFalse(
+            fit_viaduct_road_landings(source, (rail,), (deck,), extent, obstacle, *grid)
         )
 
     def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
@@ -483,9 +545,7 @@ class ViaductTest(unittest.TestCase):
         carried = ViaductTrack(shapely.LineString([(-65, 0), (0, 0)]), recipe)
         ground = shapely.LineString([(0.25, 0), (240, 0)])
         deck = SimpleNamespace(
-            footprint=shapely.Polygon(
-                [(-64.4, -5), (0.6, -5), (-0.6, 5), (-65.6, 5)]
-            ),
+            footprint=shapely.Polygon([(-64.4, -5), (0.6, -5), (-0.6, 5), (-65.6, 5)]),
             outline_layer=1,
             tracks=(carried,),
             lane_space=shapely.Polygon(),
