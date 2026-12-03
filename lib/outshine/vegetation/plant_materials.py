@@ -2,6 +2,7 @@
 
 from types import MappingProxyType
 
+from outshine.materials import deadwood
 from outshine.vegetation.plants import _mangrove
 from outshine.vegetation.plants.alsophila import manniana
 from outshine.vegetation.plants.ambrosia import deltoidea
@@ -158,6 +159,7 @@ def _collect_materials():
         brevifolia,
         elata,
         schidigera,
+        deadwood,
     ):
         duplicates = records.keys() & recipe.MATERIALS.keys()
         if duplicates:

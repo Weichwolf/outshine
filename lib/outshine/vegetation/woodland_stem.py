@@ -11,6 +11,19 @@ ROOT_COLLAR_RADII = 3.2
 GROUND_BLEND_RADII = 6.0
 
 
+def broken_tip(vertices, sides, radius, rng):
+    vertices = vertices.copy()
+    rings = vertices[:-2].reshape(-1, sides, 3)
+    tangent = vertices[-1] - rings[-2].mean(axis=0)
+    tangent /= np.linalg.norm(tangent)
+    angle = np.arange(sides) * 2 * np.pi / sides
+    split = np.maximum(np.cos(angle + rng.uniform(0, 2 * np.pi)), 0) ** 3
+    fracture = radius * (2.5 * split + rng.uniform(0.0, 0.88, sides))
+    rings[-1] += fracture[:, None] * tangent
+    vertices[-1] += 0.55 * fracture.mean() * tangent
+    return vertices
+
+
 def scaffold_mesh(length, bend, base_radius, tip_radius, segments, sides, *, tip_bend=None):
     """Broaden the visible branch collar while keeping its buried cap the same size."""
     t = np.linspace(0, 1, segments + 1)

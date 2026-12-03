@@ -9,6 +9,7 @@ from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, PlantPlan
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.woodland_stem import (
+    broken_tip,
     lean_tree,
     scaffold_mesh,
     template_stem,
@@ -80,19 +81,6 @@ def dead_plan(form):
         radius_parent_ratio=0.57,
     )
     return PlantPlan(0xCA617 + 463 * form, (stem, scaffolds, forks), ())
-
-
-def broken_tip(vertices, sides, radius, rng):
-    vertices = vertices.copy()
-    rings = vertices[:-2].reshape(-1, sides, 3)
-    tangent = vertices[-1] - rings[-2].mean(axis=0)
-    tangent /= np.linalg.norm(tangent)
-    angle = np.arange(sides) * 2 * np.pi / sides
-    split = np.maximum(np.cos(angle + rng.uniform(0, 2 * np.pi)), 0) ** 3
-    fracture = radius * (2.5 * split + rng.uniform(0.0, 0.88, sides))
-    rings[-1] += fracture[:, None] * tangent
-    vertices[-1] += 0.55 * fracture.mean() * tangent
-    return vertices
 
 
 def limb_deflection(axis, fraction):

@@ -300,6 +300,13 @@ height interval. Keep one spacing and clearance pass for both cohorts.
 Record the conifer taxon as a representative recipe and the individual
 form assignments as inferred.
 
+Use disturbance evidence for concentrations of deadwood. Date the
+disturbance and bound its footprint, then fit old root collars to the
+solved soil. Reserve fitted routes, water and structures. Keep exposed
+weathered fibres, remaining bark and fractured faces distinct. A field
+photograph can constrain form and condition while leaving individual
+locations and density inferred.
+
 For both mapped and inferred woodland, exclude stem anchors from the
 full at-grade road and path footprints plus a 0.6 m root-collar margin.
 Use the route width resolver shared with the terrain. Keep the woodland
