@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain import surface_relief
+from outshine.terrain.basalt_relief import MAX_RELIEF_M, basalt_bank_relief
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
@@ -37,6 +38,7 @@ from outshine.terrain.surface_relief import (
     refine_surface_relief,
     refine_surface_reliefs,
 )
+from outshine.terrain.volcanic import BASALT_BANK_FORM, basalt_bank_weights
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.scene import SurfaceDraw, shade_continuous_ground
 
@@ -435,6 +437,54 @@ class NaturalReliefTest(TestCase):
             np.testing.assert_allclose(
                 east(np.column_stack((x, np.full_like(x, edge)))), 0.14 * x, atol=1e-7,
             )
+
+    def test_basalt_bank_forms_ledges_and_preserves_fitted_contacts(self):
+        def bank(xy):
+            return 1.18 * xy[:, 1]
+
+        def mesh(east):
+            points, cells = lattice(east, [0, 3, 6, 9], bank)
+            return points, terrain_triangles(cells)
+
+        atlas = SimpleNamespace(
+            geology_forms={BASALT_BANK_FORM: (1,)},
+            geology_cells=lambda lat, lon: np.ones_like(lat),
+        )
+        water = SimpleNamespace(water_class="lake", heights=lambda source, xy: np.zeros(len(xy)))
+        shore = SimpleNamespace(
+            bodies=(water,), contacts=(shapely.LineString([(-14, 0), (14, 0)]),),
+            protection=SimpleNamespace(footprint=shapely.box(7, 1, 10, 5)),
+        )
+        path = mesh([-7.0, -6.0])
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=mesh([-13, 0]), grass=mesh([0, 13]), **{"unpaved path": path}),
+            support=SupportProducts(shore=shore),
+        )
+        result = basalt_bank_relief(atlas, self.source, local, np.zeros(2), 844, 1.7, 2699)
+        self.assertEqual(result.keys(), {"ground", "grass"})
+        west = indexed_surface_elevations(result["ground"])
+        east = indexed_surface_elevations(result["grass"])
+        seam = np.column_stack((np.zeros(47), np.linspace(0, 9, 47)))
+        np.testing.assert_allclose(west(seam), east(seam), atol=1e-8)
+        marks = np.column_stack((np.full(50, 3.0), np.linspace(1.1, 6.5, 50)))
+        self.assertLess(np.max(np.abs(east(marks) - bank(marks))), MAX_RELIEF_M + 1e-8)
+        grade = np.abs(east(marks + [0, 0.13]) - east(marks - [0, 0.13])) / 0.26
+        self.assertGreater(np.count_nonzero(grade < 0.58), 5)
+        water_and_protected = np.array([[3.0, 0.0], [8.0, 3.0], [4.0, 8.0]])
+        np.testing.assert_allclose(east(water_and_protected), bank(water_and_protected), atol=1e-8)
+        tread = np.array([[-6.8, 1.3], [-6.2, 4.1]])
+        np.testing.assert_allclose(west(tread), bank(tread), atol=1e-8)
+
+        shelf, triangles = plane(1, 2, 4, 3)
+        shelf[:, 2] = 2.32
+        coast = shapely.STRtree(shore.contacts)
+        np.testing.assert_array_equal(
+            basalt_bank_weights(atlas, self.source, shelf, triangles, coast), 0,
+        )
+        inherited = basalt_bank_weights(
+            atlas, self.source, shelf, triangles, coast, parent_height=bank,
+        )
+        self.assertGreater(inherited.min(), 0.99)
 
     def test_releases_a_separate_deck_and_keeps_pavement_contacts_and_low_soffits(self):
         ground = self.ground
