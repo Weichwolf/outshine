@@ -8,6 +8,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
 
 from .bridge_passages import PROFILE_SPACING_M
@@ -260,7 +261,9 @@ def seat_rail_bridge_fork(
         )
     free = occupied.difference(strip.intersection(support), grid_size=1e-6)
     if protected is not None:
-        free = free.union(protected, grid_size=1e-6)
+        free = shapely.union_all(
+            [*polygons(free), *polygons(protected)], grid_size=1e-6
+        )
     courses = (*courses, ((replace(fork.ground, cut=()), fork.ground), stem))
     product = fit_anchored_ground_turnouts(
         courses,

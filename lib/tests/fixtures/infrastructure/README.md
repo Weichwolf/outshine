@@ -602,18 +602,21 @@ At six interior footway contacts, the local render meshes have pavement
 and both flangeways at all nine samples on each rail. The heads rise
 7.0–7.5 mm above the pavement.
 
-The fit ends at source station 909.83 m. The next independent cycleway
-contact at 919.83 m is beyond it. The ground-only crop at
-`-33.87984, 151.20335` now builds embedded rails from the mapped light-rail
-paths and pedestrian outlines. It uses the shared tile pavement solver.
-At a narrow plaza edge, a paved shoulder carries the full rail bed for
-the mapped centreline. Both heads are present at all 585 probes per
-head across a 58 m run that formerly had a 31 m gap.
-Across the 122 m overlap with the deck-connected crop, its meshes hit both
-rail heads at all 2,441 matching horizontal probes. The two fits still
-differ in absolute height by up to 0.17 m. They need a common vertical
-profile through the overlap. Some nearby routes also exceed the current
-6% grade limit locally, with one sampled grade of 6.66%.
+The shared source-tile fit joins the plaza outlet to two footways and a
+cycleway at source stations 905.40, 913.96 and 919.84 m in the farther
+crop. It reaches 941.11 m in the near crop and 941.12 m at
+`-33.87984, 151.20335`. The farther crop uses the same deck contact
+outside its draw extent. The local meshes cover both heads at all 7,083
+and 7,051 probes in the near crop and all 5,000 and 5,009 probes in the
+farther crop, spaced about 0.10 m apart. The sampled grades peak at
+6.00% and 5.81% respectively.
+
+At 2,440 common probes across the 122 m overlap, the height difference
+peaks at 1.72 mm, down from 0.17 m with independent fits. At the three
+new outlet contacts, all nine samples per head find paving and
+flangeways. Median head rise is 7.00–7.26 mm. A paved shoulder still
+carries the adjacent track along the narrow plaza edge. The shared
+turnout contact and the grade of some adjacent tracks remain open.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

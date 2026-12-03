@@ -239,6 +239,8 @@ def _local_switch_outlines(turnouts, allowed, blocked, covered):
         if not any(path.intersects(covered) for path in paths):
             continue
         axes = _clip_axes(paths, allowed)
+        if not len(axes):
+            continue
         beds = shapely.buffer(
             axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
         )
