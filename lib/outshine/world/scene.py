@@ -84,6 +84,7 @@ from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SIDEWALK_DUST_FRACTION,
     SIDEWALK_DUST_MARGIN_M,
+    SOIL_MATERIALS,
     dirt_road_weights,
     indexed_surface_elevations,
     margin_weights,
@@ -192,6 +193,7 @@ from outshine.terrain.stone_cover import (
     STONE_BLEND_BASES,
     shore_stone_weights,
     stone_cover_weights,
+    stone_moss_weights,
 )
 from outshine.terrain.stone_treads import (
     QUARTZ_TREAD,
@@ -1594,9 +1596,9 @@ class SceneView:
             if self.submerged is not None:
                 yield from below
         if self.rocks is not None:
-            yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh)
+            yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh, detached=True)
         if self.talus is not None:
-            yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh)
+            yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh, detached=True)
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
         if self.moraine is not None:
@@ -1606,7 +1608,7 @@ class SceneView:
         if self.basalt_blocks is not None:
             yield self.basalt_blocks.material, *self.basalt_blocks.field.mesh
         if self.glacial_rocks is not None:
-            yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh)
+            yield from self.colonized_stone(GLACIAL_BLOCK, *self.glacial_rocks.mesh, detached=True)
         for material, field in self.coastal_rock_fields.items():
             yield material, *field.mesh
         if self.local_coastal_granite is not None:
@@ -2192,26 +2194,69 @@ class SceneView:
                     self.substrate_blends[id(vertices)] = weights
                 yield material, vertices, indices
 
-    def colonized_stone(self, name, vertices, faces):
+    @cached_property
+    def stone_soil_height(self):
+        soil = planting_surface(self.local, self.eye[:2], SOIL_MATERIALS, reach=LOCAL_RADIUS_M)
+        return indexed_surface_elevations(soil) if soil is not None else None
+
+    @cached_property
+    def stone_woodland_edge(self):
+        woodland = self.woodland_floor
+        if woodland is not None and not woodland.is_empty:
+            return indexed_boundary_distance(woodland.boundary)
+
+    @cached_property
+    def stone_trail_edge(self):
+        trail = self.local.support.trail_litter_edges
+        return indexed_boundary_distance(trail) if trail is not None and not trail.is_empty else None
+
+    def colonized_stone(self, name, vertices, faces, *, detached=False):
         if name not in CRUST_SURFACES or not len(faces):
             yield name, vertices, faces
             return
         points = np.asarray(vertices)
         moisture = self.ground_vegetation_prior.stone_moisture
+        susceptibility = CRUST_SUSCEPTIBILITY[name]
         weights = stone_cover_weights(
-            self.source, points, faces, self.water_plan, CRUST_SUSCEPTIBILITY[name],
-            self.canopy_seed, moisture,
+            self.source, points, faces, self.water_plan, susceptibility, self.canopy_seed, moisture
         )
-        material = (
-            DAMP_STONE_SURFACES[name] if moisture >= MOSS_STONE_MOISTURE else CRUST_SURFACES[name]
-        )
-        if name in SHORE_STONE_SURFACES and self.local.support.shore.contacts:
+        material = CRUST_SURFACES[name]
+        contact = self.local.support.shore
+        if name in SHORE_STONE_SURFACES and contact.contacts:
             shore = shore_stone_weights(
-                self.local.support.shore, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
+                contact, self.source, points, SHORE_STONE_SUSCEPTIBILITY[name],
             )
             if shore.any():
                 weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
                 material = SHORE_STONE_SURFACES[name]
+        if material == CRUST_SURFACES[name]:
+            xy = points[:, :2]
+            shelter = soil_contact = wet_margin = 0.0
+            disturbance = 1.0
+            if moisture >= 0.18 and self.stone_woodland_edge is not None:
+                wooded = shapely.intersects_xy(self.woodland_floor, *xy.T)
+                shelter = np.zeros(len(xy))
+                shelter[wooded] = 0.4 + 0.6 * smooth_ramp(
+                    self.stone_woodland_edge(xy[wooded], 5.0), 0, 5.0
+                )
+            if moisture >= 0.35 and detached and self.stone_soil_height is not None:
+                rise = points[:, 2] - self.stone_soil_height(xy)
+                soil_contact = smooth_ramp(rise, -0.05, 0.12) * (1 - smooth_ramp(rise, 0.20, 0.95))
+            if contact.contacts:
+                wet_margin = shore_stone_weights(
+                    contact, self.source, points, 1.0, inland_only=True
+                )
+            if self.stone_trail_edge is not None:
+                disturbance = smooth_ramp(self.stone_trail_edge(xy, 0.60), 0.07, 0.60)
+            moss = stone_moss_weights(
+                self.source, points, np.asarray(faces), self.water_plan,
+                min(1.0, 1.36 * susceptibility), self.canopy_seed, moisture,
+                shelter=shelter, wet_margin=wet_margin, soil_contact=soil_contact,
+                disturbance=disturbance,
+            )
+            if moss.any() or moisture >= MOSS_STONE_MOISTURE:
+                material = DAMP_STONE_SURFACES[name]
+                weights = np.column_stack((weights, moss))
         if weights.any():
             self.substrate_blends[id(points)] = weights
             yield material, points, faces

@@ -4260,6 +4260,7 @@
           "url": "https://commons.wikimedia.org/wiki/File:Moss-Covered_Rocks_(32190383762).jpg",
           "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Moss-Covered_Rocks_%2832190383762%29.jpg",
           "sha256": "c2a9ac1bed414edf76c8d2b8171fec935b1c1c35091d56c5eb4184a1066ea69f",
+          "camera": {"latitude": 30.376855, "longitude": 130.57399},
           "use": "David Stanley, CC BY 2.0. Moss draping granite blocks around flowing water in the ravine."
         },
         {

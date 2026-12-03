@@ -72,7 +72,7 @@ def wall_runoff_drop(vertices, faces):
     return np.where(np.isfinite(crest), crest - points[:, 2], RUNOFF_DROP_M).astype("f4")
 
 
-def shore_stone_weights(shore, source, vertices, susceptibility):
+def shore_stone_weights(shore, source, vertices, susceptibility, *, inland_only=False):
     """Use persistent water contact and elevation above it as habitat proxies."""
     index, owners = shore.coast_segments
     vertices = np.asarray(vertices)
@@ -84,9 +84,12 @@ def shore_stone_weights(shore, source, vertices, susceptibility):
     hits, edges = matches
     bodies = owners[edges]
     for number in np.unique(bodies):
+        body = shore.bodies[number]
+        if inland_only and body.water_class in ("ocean", "swimming_pool"):
+            continue
         use = bodies == number
         rows = hits[use]
-        rise = vertices[rows, 2] - shore.bodies[number].heights(source, xy[rows])
+        rise = vertices[rows, 2] - body.heights(source, xy[rows])
         dry = smoothstep(np.clip((rise + 0.08) / 0.09, 0, 1))
         low = 1 - smoothstep(np.clip((rise - 0.40) / 2.6, 0, 1))
         near = 1 - smoothstep(np.clip((distance[use] - 0.75) / 7.25, 0, 1))
@@ -94,14 +97,15 @@ def shore_stone_weights(shore, source, vertices, susceptibility):
     return weights
 
 
-def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, seed, moisture):
-    """Weight exposed stone colonies by recurring moisture and surface orientation."""
+def _stone_patch(source, vertices, seed, scale, direction):
     xy = vertices[:, :2]
     altitude = vertices[:, 2] + source.datum
-    # Oblique projections give a vertical face different colonies at each height.
     phase = altitude[:, None] * (source.metres / [111319.49, 111132.0])
-    broad = patch_density(source, xy + phase * [0.47, -0.28], seed ^ 0x7B01, scale=1.3)
-    local = patch_density(source, xy + phase * [-0.31, 0.61], seed ^ 0xC469, scale=0.36)
+    return patch_density(source, xy + phase * direction, seed, scale=scale)
+
+
+def _emerged_stone(source, vertices, water_bodies):
+    xy = vertices[:, :2]
     exposed = np.ones(len(xy))
     for body in water_bodies:
         overlap = shapely.intersects_xy(body.footprint, *xy.T)
@@ -110,6 +114,14 @@ def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, s
             exposed[overlap] = np.minimum(
                 exposed[overlap], smoothstep(np.clip(rise / 0.50, 0, 1))
             )
+    return exposed
+
+
+def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, seed, moisture):
+    """Weight exposed stone colonies by recurring moisture and surface orientation."""
+    broad = _stone_patch(source, vertices, seed ^ 0x7B01, 1.3, [0.47, -0.28])
+    local = _stone_patch(source, vertices, seed ^ 0xC469, 0.36, [-0.31, 0.61])
+    exposed = _emerged_stone(source, vertices, water_bodies)
     normal = vertex_normals(vertices, np.asarray(faces))
     polar = normal[:, 1] * np.clip(source.lat / 15.0, -1, 1)
     equator_facing = np.maximum(0, -polar)
@@ -117,6 +129,31 @@ def stone_cover_weights(source, vertices, faces, water_bodies, susceptibility, s
     signal = 0.67 * broad + 0.33 * local
     patch = smoothstep(np.clip((signal + 0.60 * moisture - 0.55) / 0.54, 0, 1))
     return (susceptibility * exposed * exposure * patch).astype("f4")
+
+
+def stone_moss_weights(
+    source, vertices, faces, water_bodies, susceptibility, seed, moisture, *,
+    shelter=0.0, wet_margin=0.0, soil_contact=0.0, disturbance=1.0,
+):
+    """Fit a separate bryophyte cover field to the exposed faces of stable stone."""
+    normal = vertex_normals(vertices, faces)
+    upward = smoothstep(np.clip((normal[:, 2] + 0.13) / 0.87, 0, 1))
+    polar = normal[:, 1] * np.clip(source.lat / 15.0, -1, 1)
+    humidity = (
+        moisture - 0.19 + 0.26 * shelter + 0.39 * wet_margin
+        + 0.30 * soil_contact + 0.07 * polar
+    )
+    damp = smoothstep(np.clip((humidity - 0.56) / 0.38, 0, 1))
+    side = 0.38 + 0.62 * np.maximum(shelter, wet_margin)
+    retention = side + (1 - side) * upward
+    attachment = smoothstep(np.clip((normal[:, 2] + 0.68) / 0.52, 0, 1))
+    large = _stone_patch(source, vertices, seed ^ 0xAC06, 0.49, [0.47, -0.28])
+    small = _stone_patch(source, vertices, seed ^ 0x4D29, 0.13, [-0.31, 0.61])
+    patches = smoothstep(np.clip((0.76 * large + 0.24 * small - 0.31) / 0.39, 0, 1))
+    emerged = _emerged_stone(source, vertices, water_bodies)
+    return (
+        susceptibility * damp * retention * attachment * disturbance * patches * emerged
+    ).astype("f4")
 
 
 def clast_stone_weights(source, vertices, faces, height_at, woodland, seed):

@@ -214,7 +214,7 @@ DETAIL_SCALES = {
     STONE_COVER: (6.37, 29.1, 0.085),
     CLAST_COVER: (0.92, 3.12, 0.024),
     CRUST_COVER: (0.83, 3.68, 0.0035),
-    ROCK_COLONIES: (1.42, 6.13, 0.047),
+    ROCK_COLONIES: (1.42, 6.13, 0.0035),
     MOSS_MAT: (0.57, 1.72, 0.012),
     PAHOEHOE_DETAIL: (4.20, 42.9, 0.102),
     "sidewalk concrete": (2.67, 33.2, 0.012),
@@ -1204,7 +1204,7 @@ def ground_detail(name):
         tint, roughness, height, macro = jointed_basalt(rng, fine, grain, patches)
     elif name in COLONIZATION_MATERIALS:
         moss, lichen, areoles, shoots, height = stone_colonies(rng, fine, grain)
-        if name == CRUST_COVER:
+        if name in (CRUST_COVER, ROCK_COLONIES):
             moss = np.zeros_like(lichen)
             height = 0.0012 * lichen * areoles
         if name == CLAST_COVER:
@@ -1514,7 +1514,7 @@ def ground_detail(name):
     pixels = np.stack(
         (
             np.clip(tint * 0.5, 0, 1),
-            np.clip(roughness, 0.0 if name == CRUST_COVER else 0.05, 1),
+            np.clip(roughness, 0.0 if name in (CRUST_COVER, ROCK_COLONIES) else 0.05, 1),
             np.clip(0.5 + height / detail_scale(name)[2], 0, 1),
             np.clip(macro, 0, 1),
         ),

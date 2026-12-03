@@ -102,6 +102,7 @@ from outshine.terrain.stone_cover import (
     WALL_RUNOFF,
     shore_stone_weights,
     stone_cover_weights,
+    stone_moss_weights,
     wall_runoff_drop,
 )
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
@@ -425,9 +426,10 @@ class NaturalMaterialsTest(unittest.TestCase):
         block = "glacial granodiorite block"
         self.assertEqual(GROUND_BLENDS[DAMP_STONE_SURFACES[block]], ROCK_COLONIES)
         self.assertEqual(SURFACE_DETAIL[DAMP_STONE_SURFACES[block]], SURFACE_DETAIL[block])
+        self.assertEqual(SECONDARY_GROUND_BLENDS[DAMP_STONE_SURFACES[block]][0], bryophytes.MOSS_MAT)
         colonies = ground_detail(ROCK_COLONIES)
         self.assertGreater(colonies[..., 3].max(), 0.8)
-        self.assertGreater(colonies[..., 1].max(), 0.8)
+        np.testing.assert_array_equal(colonies[..., 1], 0)
         texture = ground_detail(CRUST_COVER)
         np.testing.assert_array_equal(texture[..., 1], 0)
         self.assertGreater(texture[..., 3].max(), 0.7)
@@ -446,6 +448,52 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
         self.assertGreater(np.ptp(weights[::2]), 0.05)
         np.testing.assert_allclose(weights, relocated, atol=1e-8)
+
+    def test_moss_on_stone_uses_local_humidity_and_respects_surface_reservations(self):
+        metres = np.array([67200.0, 111132.0])
+        source = SimpleNamespace(lon=-6.0, lat=53.0, metres=metres, datum=17.0)
+        east = SimpleNamespace(lon=source.lon + 10 / metres[0], lat=53.0, metres=metres, datum=11.0)
+        x, z = np.meshgrid(np.linspace(0, 8, 33), np.linspace(1, 3, 9))
+        points = np.column_stack((x.ravel(), np.zeros(x.size), z.ravel()))
+        a = np.arange(x.size).reshape(x.shape)[:-1, :-1].ravel()
+        faces = np.vstack((np.c_[a, a + 33, a + 1], np.c_[a + 1, a + 33, a + 34]))
+        fresh = SimpleNamespace(
+            footprint=box(-1, -1, 9, 1), water_class="river",
+            heights=lambda source, xy: np.full(len(xy), 1.4),
+        )
+        shore = ShoreGrade(
+            (fresh,), (LineString([(0, 0), (8, 0)]),), ShoreProtection(shapely.Polygon())
+        )
+        wet_margin = shore_stone_weights(shore, source, points, 1.0, inland_only=True)
+        sea = ShoreGrade(
+            (SimpleNamespace(water_class="ocean", heights=fresh.heights),),
+            shore.contacts, shore.protection,
+        )
+        np.testing.assert_array_equal(
+            shore_stone_weights(sea, source, points, 1.0, inland_only=True), 0
+        )
+        stone = stone_moss_weights(
+            source, points, faces, (fresh,), CRUST_SUSCEPTIBILITY["bare rock"],
+            59, 0.54, shelter=0.9, wet_margin=wet_margin, disturbance=(points[:, 0] >= 1),
+        )
+        self.assertGreater(stone.max(), 0.10)
+        submerged = points[:, 2] <= 1.4
+        np.testing.assert_array_equal(stone[submerged | (points[:, 0] < 1)], 0)
+        dry = stone_moss_weights(
+            source, points, faces, (), CRUST_SUSCEPTIBILITY["bare rock"], 59, 0.54,
+        )
+        np.testing.assert_array_equal(dry, 0)
+        masonry = stone_moss_weights(
+            source, points, faces, (), CRUST_SUSCEPTIBILITY["retaining wall"],
+            59, 0.84, shelter=0.9,
+        )
+        self.assertGreater(masonry.max(), 0.16)
+        relocated = stone_moss_weights(
+            east, points + [-10, 0, 6], faces, (), CRUST_SUSCEPTIBILITY["retaining wall"],
+            59, 0.84, shelter=0.9,
+        )
+        np.testing.assert_allclose(masonry, relocated, atol=1e-7)
+        self.assertNotIn("bridge deck", DAMP_STONE_SURFACES)
 
     def test_lava_moss_prefers_sheltered_upper_faces_and_respects_the_path_edge(self):
         scene = object.__new__(SceneView)
