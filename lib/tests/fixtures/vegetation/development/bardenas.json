@@ -22,5 +22,20 @@
       "eye_height_m": 1.15,
       "pitch_deg": -19
     }
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 48,
+    "elevation": {
+      "url": "https://idena.navarra.es/ogc/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=IDENA.WCS__ELEVAC_Ras_MDT_2M_VE2017&SUBSET=E(622050,622950)&SUBSET=N(4673800,4674700)&FORMAT=image/tiff",
+      "sha256": "9d92f37e0b7b563359370782d560dde3a99930a590ca10e623a4f34c2dff5423",
+      "crs": 25830,
+      "window": [0, 0, 450, 450],
+      "transform": [2.0, 0.0, 622050.0, 0.0, -2.0, 4674700.0],
+      "source": "Navarra 2017 LiDAR digital terrain model, 2 m",
+      "metadata_url": "https://datosabiertos.navarra.es/dataset/spasitnaelevac_ras_mdt_2m_ve2017-xml",
+      "attribution": "Infraestructura de Datos Espaciales de Navarra, CC BY 4.0",
+      "download": true
+    }
+  }
 }

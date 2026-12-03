@@ -7127,8 +7127,8 @@
         "Check the fitted water contact against the sparse pasture and exposed sediment at the bank."
       ],
       "evidence_gaps": [
-        "Replay uses the original JPEG's EXIF date and time, interpreted as local. The Commons description gives a different date. Heading, pitch and field of view are inferred.",
-        "The lower camera moves 20 m toward the fitted bank. The photo supplies visible winter conditions. Lake stage, snow depth and substrate fractions are unsurveyed."
+        "The original JPEG gives 2 January 2009 at 17:28 with no time zone. The Commons description gives a different date. The camera time is unverified, so the replay uses an estimated daylight time on the EXIF date. Heading, pitch and field of view are inferred.",
+        "The landscape camera moves 24 m from the geotag to frame the fitted lake. The lower camera stays about 5 m back from that station to examine the bank. Lake stage, snow depth and substrate fractions are unsurveyed."
       ]
     },
     {
@@ -7161,7 +7161,8 @@
       ],
       "habitat_references": [
         "https://bardenasreales.es/vegetacion-y-flora/",
-        "https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=10"
+        "https://bardenasreales.es/wp-content/uploads/2022/09/Bardenas-Reales-Geologia-Guia-del-Visitante-CASTELLANO.pdf#page=24",
+        "https://datosabiertos.navarra.es/dataset/spasitnaelevac_ras_mdt_2m_ve2017-xml"
       ],
       "checks": [
         "Separate eroded marl or clay slopes from sparse scrub on the surrounding flats.",
@@ -7169,7 +7170,7 @@
       ],
       "evidence_gaps": [
         "The pinned file is the 1280-pixel Wikimedia rendition. Camera orientation is approximate.",
-        "The elevation grid does not resolve every narrow gully or the caprock at the photographed scale. The close view is a diagnostic around the camera station."
+        "The 2017 terrain survey follows the photo by about one year. The two-metre grid limits evidence for narrow gullies and the caprock. The close view is a diagnostic around the camera station."
       ]
     },
     {
@@ -7202,7 +7203,8 @@
       ],
       "habitat_references": [
         "https://www.nps.gov/chir/learn/nature/plants.htm",
-        "https://home.nps.gov/im/sodn/chir.htm"
+        "https://home.nps.gov/im/sodn/chir.htm",
+        "https://irma.nps.gov/DataStore/Reference/Profile/2307909"
       ],
       "checks": [
         "Check continuity between open woodland, bare ribs and low woody plants at the overlook.",
@@ -7210,7 +7212,7 @@
       ],
       "evidence_gaps": [
         "Camera orientation and field of view are inferred from the photograph. The lower view is a diagnostic.",
-        "The elevation grid may omit individual tuff columns. The scene has no field inventory tied to the photo station."
+        "The elevation grid may omit individual tuff columns. The park inventory supplies vegetation context. Individual crowns at the photo station remain unmeasured."
       ]
     },
     {
@@ -7250,7 +7252,7 @@
         "Check the path from disturbed shoulder to continuous tussock without an artificial colour edge."
       ],
       "evidence_gaps": [
-        "The pinned file is the Wikimedia rendition at 1280 pixels. Orientation is inferred from valley and road alignment.",
+        "The pinned file is the Wikimedia rendition at 1280 pixels. Orientation is inferred from the northwest bend of the mapped road. The lower camera moves 27 m toward the verge.",
         "The exact cloud shadows and species-level cover near the camera are unknown."
       ]
     },

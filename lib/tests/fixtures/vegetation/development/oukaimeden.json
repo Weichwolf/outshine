@@ -1,6 +1,6 @@
 {
   "seed": 2226,
-  "utc": "2009-01-02T17:28:09Z",
+  "utc": "2009-01-02T11:30:00Z",
   "weather": "clear",
   "eye_height_m": 1.7,
   "vertical_fov_deg": 45,
@@ -12,6 +12,7 @@
       "latitude": 31.209094,
       "longitude": -7.851385,
       "heading_deg": 211,
+      "offset_east_north_m": [-12, -21],
       "pitch_deg": 0
     }
   ],

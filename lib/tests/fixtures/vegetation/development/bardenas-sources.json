@@ -1,4 +1,5 @@
 {
+  "https://idena.navarra.es/ogc/wcs?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=IDENA.WCS__ELEVAC_Ras_MDT_2M_VE2017&SUBSET=E(622050,622950)&SUBSET=N(4673800,4674700)&FORMAT=image/tiff": "9d92f37e0b7b563359370782d560dde3a99930a590ca10e623a4f34c2dff5423",
   "https://tiles.mapterhorn.com/10/506/378.webp": "560d3b0bb7296ca457f44cd00d6f74a497f53e56dca642ff6b577ba57737ecac",
   "https://tiles.mapterhorn.com/10/506/379.webp": "121366c9e5c3396e49501c9200189ee63ab082828ba50c16b17241970441275a",
   "https://tiles.mapterhorn.com/10/506/380.webp": "3c9f975bf4a9930e73f4644aaa8c6c2623a893567fd3fba35fde69a24759eee7",
