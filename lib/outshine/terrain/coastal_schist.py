@@ -6,7 +6,6 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
-from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import PolygonExposure
 from outshine.terrain.natural_relief import relief_contacts
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import SCHIST_SURFACES
@@ -74,9 +73,10 @@ class CoastalSchist:
             return contact * self.displacement(points)
 
         return refine_surface_reliefs(
-            substrates, centre, displacement, reach_m=reach, step_m=0.36,
-            clearance_m=0.13, reserve=reserve, exclusion=exclusion,
-            habitat=self.exposure.footprint, frame=DetailFrame.from_source(self.source),
+            substrates, centre, displacement, reach_m=reach, step_m=None, clearance_m=0,
+            reserve=reserve, exclusion=exclusion,
+            habitat=self.exposure.footprint, retain_coarse=True, coarse_error_m=0.028,
+            coarse_levels=4, coarse_edge_bounds_m=(0.24, 0.48),
         )
 
 
