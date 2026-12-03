@@ -7399,6 +7399,260 @@
         "The pinned file is the 1280-pixel Wikimedia rendition. The 172 mm equivalent EXIF focal length sets the landscape field of view. Camera direction and pitch are inferred from relief. The lower view keeps a wider field of view.",
         "No mapped grain-scale mineral colours or stratigraphic interfaces are pinned."
       ]
+    },
+    {
+      "id": "ke-lake-magadi-soda-shore",
+      "continent": "Africa",
+      "name": "Lake Magadi, southern Kenya Rift",
+      "stratum": "Low alkaline lake margin with exposed evaporite, shallow brine and sparse dry scrub",
+      "latitude": -1.87,
+      "longitude": 36.27,
+      "partition": "development",
+      "capture": "development/magadi.json",
+      "views": [
+        "Magadi-SodaShore",
+        "Magadi-EvaporiteEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-06-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Magadi-2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/Lake_Magadi-2.jpg",
+          "sha256": "5f1b20d9bb1ce00692e86428f824ef4a9f1d187fbff37ecc0a8ee7291d36dd97",
+          "author": "Kurt Thomas Hunt",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": -1.87,
+            "longitude": 36.27
+          },
+          "use": "Compare the broad shallow lake, pale exposed mineral margin and low dry vegetation in the basin."
+        }
+      ],
+      "habitat_references": [
+        "https://pubs.usgs.gov/of/2015/1092/pdf/ofr2015-1092.pdf#page=149"
+      ],
+      "checks": [
+        "Keep large evaporite flats open and distinguish the dry salt surface from wetted sediment.",
+        "Inspect the low-relief transition into saline shallows."
+      ],
+      "evidence_gaps": [
+        "The lake-core study identifies basin sediments. The rounded photo tag falls in the fitted lake, so the two cameras use dry stations on the adjacent mapped bank.",
+        "Historical brine extent, water level, viewing direction and field of view are unresolved."
+      ]
+    },
+    {
+      "id": "tw-yangmingshan-xiaoyoukeng-fumaroles",
+      "continent": "Asia",
+      "name": "Xiaoyoukeng, Yangmingshan",
+      "stratum": "Hydrothermally altered andesite with exposed sulfur-bearing material and grass on outer volcanic slopes",
+      "latitude": 25.176391,
+      "longitude": 121.546821,
+      "partition": "development",
+      "capture": "development/xiaoyoukeng.json",
+      "views": [
+        "Xiaoyoukeng-AlteredSlope",
+        "Xiaoyoukeng-GrassMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-06-08",
+          "url": "https://commons.wikimedia.org/wiki/File:202506_%E4%B8%83%E6%98%9F%E5%B1%B1%E9%A0%82%E7%99%BC%E7%94%9F%E6%BF%83%E9%9C%A7%E6%99%82%E7%9A%84%E5%B0%8F%E6%B2%B9%E5%9D%91_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/62/202506_%E4%B8%83%E6%98%9F%E5%B1%B1%E9%A0%82%E7%99%BC%E7%94%9F%E6%BF%83%E9%9C%A7%E6%99%82%E7%9A%84%E5%B0%8F%E6%B2%B9%E5%9D%91_02.jpg",
+          "sha256": "b9c261b0043f81108fa06417fe822d5935b50753e6679b221f829fe504f1171d",
+          "author": "Junyu-K",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 25.176025,
+            "longitude": 121.547143
+          },
+          "use": "Compare the colour and extent of exposed vent rock, the outer grass fringe and the contrast with vegetated ridges."
+        }
+      ],
+      "habitat_references": [
+        "https://www.ymsnp.gov.tw/en/sglarticle/park-introduction",
+        "https://www.ymsnp.gov.tw/en/sglarticle/plant-variety"
+      ],
+      "checks": [
+        "Keep the core vent slopes largely exposed and use the grass canopy to check the natural transition into colonized soil.",
+        "Inspect the shape and texture of altered andesite separately from airborne steam."
+      ],
+      "evidence_gaps": [
+        "The park describes acid-tolerant silvergrass in exposed terrain. Local vegetation plots, alteration boundary and vent flow at photo time are unavailable.",
+        "The landscape camera uses the published overlook geotag. The lower diagnostic is near the road-side view. Heading, pitch and exact eye height are inferred."
+      ]
+    },
+    {
+      "id": "it-braies-frozen-forest-shore",
+      "continent": "Europe",
+      "name": "Lago di Braies, South Tyrol",
+      "stratum": "Winter Alpine lake with a frozen surface, conifer belt and snow over exposed Dolomite terrain",
+      "latitude": 46.698872,
+      "longitude": 12.084613,
+      "partition": "development",
+      "capture": "development/braies.json",
+      "views": [
+        "Braies-FrozenBasin",
+        "Braies-WinterShore"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-01-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Lago_di_Braies_ghiacciato_2011.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f2/Lago_di_Braies_ghiacciato_2011.jpg",
+          "sha256": "05d6c5e2d466ee485048d2a6aac21ade9cb567eb3011bc957dc364714b59e00c",
+          "author": "M-Car",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 46.698872,
+            "longitude": 12.084613
+          },
+          "use": "Compare the frozen lake plane, the dark conifer belt, and the elevation and exposure of snow on steep terrain."
+        }
+      ],
+      "habitat_references": [
+        "https://www.suedtirol.info/en/en/experiences-and-events/nature/national-park-and-nature-parks/fanes-sennes-prags-nature-park"
+      ],
+      "checks": [
+        "Separate lake ice from land snow and preserve dark exposed faces and conifers above the bank.",
+        "Compare the shoreline and the altitude-dependent winter cover in one landscape."
+      ],
+      "evidence_gaps": [
+        "The image gives frozen-surface and snow evidence for one date. Ice thickness, weather history and exact snow-water equivalent are unavailable.",
+        "The published point of view anchors the station. Heading, pitch, field of view and exact eye height are inferred."
+      ]
+    },
+    {
+      "id": "us-yellowstone-mammoth-minerva-terraces",
+      "continent": "North America",
+      "name": "Minerva Terrace, Mammoth Hot Springs",
+      "stratum": "Active carbonate terraces with scarce rooted cover on deposits and woody vegetation farther from the flow",
+      "latitude": 44.9702,
+      "longitude": -110.70638,
+      "partition": "development",
+      "capture": "development/mammoth.json",
+      "views": [
+        "Mammoth-MinervaTerrace",
+        "Mammoth-TravertineRims"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-09-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Mammoth_Hot_Springs_Terraces_Yellowstone_NP_2024.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/33/Mammoth_Hot_Springs_Terraces_Yellowstone_NP_2024.jpg",
+          "sha256": "5b58092f58847af43b49bfb19640138f216a851dfa8cdf1e909de18c793083a0",
+          "author": "Larry D. Moore",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 44.9702,
+            "longitude": -110.70638,
+            "heading_deg": 112.5
+          },
+          "use": "Compare the pale ledges, darker wet areas and the plants outside the active terrace footprint."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/places/000/mammoth-hot-springs-lower-terraces.htm"
+      ],
+      "checks": [
+        "Check terrace outline, relief and coherent mineral material across dry and wet faces.",
+        "Keep ordinary terrestrial plants away from active deposits and preserve outside ground cover."
+      ],
+      "evidence_gaps": [
+        "The terraces change as flows shift. The dated photo constrains visible geometry and cover at its scale. Flow, film depth and local deposit thickness are unavailable.",
+        "The landscape heading follows the published camera direction. Pitch and field of view are estimated."
+      ]
+    },
+    {
+      "id": "nz-waimangu-frying-pan-lake",
+      "continent": "Oceania",
+      "name": "Frying Pan Lake, Waimangu Volcanic Valley",
+      "stratum": "Geothermal crater water against exposed mineral terraces and dense humid forest",
+      "latitude": -38.284186,
+      "longitude": 176.396128,
+      "partition": "development",
+      "capture": "development/waimangu.json",
+      "views": [
+        "Waimangu-FryingPanLake",
+        "Waimangu-WesternTerraces"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-04-27",
+          "url": "https://commons.wikimedia.org/wiki/File:View_over_Frying_Pan_Lake_towards_terraces_on_the_western_shore_%28Waimangu_Volcanic_Valley%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cd/View_over_Frying_Pan_Lake_towards_terraces_on_the_western_shore_%28Waimangu_Volcanic_Valley%29.jpg",
+          "sha256": "dfcda3d831563e4feb3ae6f87c7e9ddd83f58a4e1cd2545b9f01c29cc0fbc920",
+          "author": "Pseudopanax",
+          "license": "Public domain (author release)",
+          "camera": {
+            "latitude": -38.284186,
+            "longitude": 176.396128
+          },
+          "use": "Compare the water, pale geothermal benches and abrupt limit of taller vegetation on the opposite shore."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.1016/0375-6505(94)90019-1",
+        "https://www.doc.govt.nz/documents/science-and-technical/drds281entire.pdf#page=56"
+      ],
+      "checks": [
+        "Keep tall stands off the exposed hot margin while retaining continuous forest behind it.",
+        "Compare the basin silhouette and mineral transitions independent of steam."
+      ],
+      "evidence_gaps": [
+        "Water level, temperature, clarity and the history of steam at photo time are unavailable. There is no surveyed submerged camera.",
+        "The published point of view anchors the station. Heading, pitch, field of view and exact eye height are inferred."
+      ]
+    },
+    {
+      "id": "cl-atacama-laguna-tebenquiche-salt-margin",
+      "continent": "South America",
+      "name": "Laguna Tebenquiche, Salar de Atacama",
+      "stratum": "High-desert hypersaline lagoon with exposed gypsum and halite crust and shallow mineral margins",
+      "latitude": -23.139167,
+      "longitude": -68.253833,
+      "partition": "development",
+      "capture": "development/tebenquiche.json",
+      "views": [
+        "Tebenquiche-SaltLagoon",
+        "Tebenquiche-ShallowMargin",
+        "Tebenquiche-ShallowBed"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-12-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Laguna_Tebinquinche_-_Atacama_-_Chile_-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/45/Laguna_Tebinquinche_-_Atacama_-_Chile_-_panoramio.jpg",
+          "sha256": "ac615735d6b454f3506f80dc6d5d874433a4cf82ff85d5eab79a2f3a48ee4092",
+          "author": "Paulo JC Nogueira",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -23.139167,
+            "longitude": -68.253833
+          },
+          "use": "Compare the pale shallow bed, the low evaporite margin and the scant vegetation around the lagoon."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.3389/fmicb.2016.01284"
+      ],
+      "bathymetry_observations": {
+        "source": "Fernández et al. 2016, sample MA2",
+        "url": "https://doi.org/10.3389/fmicb.2016.01284",
+        "survey_month": "2013-11",
+        "comparison_view": "Tebenquiche-ShallowBed",
+        "latitude": -23.13984444,
+        "longitude": -68.24830278,
+        "depth_m": 0.05,
+        "interpretation": "Approximate water depth above the sampled mat, at one station. Depth at other water levels and surrounding soundings are unknown."
+      },
+      "checks": [
+        "Preserve white mineral crust and broken low relief at both distances.",
+        "Distinguish documented shallow benthic mats and mineral concretions from generic rooted aquatic cover."
+      ],
+      "evidence_gaps": [
+        "The panoramic photograph constrains visible banks and broad cover. The above- and below-water cameras are synthetic and share Fernández et al.'s MA2 station, where sampling in November 2013 found a mat beneath about 5 cm of water. The photograph and the fitted level describe different evidence.",
+        "The published point of view anchors the station. Heading, pitch, field of view and exact eye height are inferred."
+      ]
     }
   ]
 }
