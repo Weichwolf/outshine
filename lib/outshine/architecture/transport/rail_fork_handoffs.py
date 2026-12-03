@@ -11,7 +11,7 @@ from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
 from .rail_formation_contacts import retain_rail_tail
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
-from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TURN_CHORD_ERROR_M
 from .shared_rail import fit_rail_bed, retained_bed_ends
 
 
@@ -38,10 +38,10 @@ def _matching_axis(terminal, retained):
     outward = centre - inside
     outward /= np.linalg.norm(outward)
     point = shapely.Point(centre)
-    if not retained.footprint.dwithin(point, tolerance):
+    if not retained.footprint.dwithin(point, TURN_CHORD_ERROR_M):
         return None
     axis = shapely.LineString(retained.centreline)
-    if not axis.is_simple or not axis.dwithin(point, tolerance):
+    if not axis.is_simple or not axis.dwithin(point, TURN_CHORD_ERROR_M):
         return None
     start = axis.project(point)
     probe = min(PROFILE_SPACING_M, start, axis.length - start)
@@ -57,7 +57,7 @@ def _matching_axis(terminal, retained):
     if tangent @ outward < 0:
         axis = axis.reverse()
         start = axis.length - start
-    if not retained.footprint.buffer(tolerance).covers(terminal.section):
+    if not retained.footprint.buffer(TURN_CHORD_ERROR_M).covers(terminal.section):
         return None
     return axis, start
 
@@ -97,10 +97,13 @@ def _extension(terminal, axis, start, stop, retained, blocked):
     ).covers(collar):
         return None
     branch = list(substring(axis, start, stop).coords)
-    branch[0] = terminal.continuation.coords[0]
     centre, inner = np.asarray(branch)[[-1, -2]]
     direction = inner - centre
     direction /= np.linalg.norm(direction)
+    contact = terminal.continuation.coords[0]
+    if len(branch) == 2 and branch[0] != contact:
+        branch.insert(1, axis.interpolate((start + stop) / 2).coords[0])
+    branch[0] = contact
     section = shapely.LineString(
         centre + np.array([-half, half])[:, None] * direction[::-1] * [-1, 1]
     )
@@ -121,7 +124,13 @@ def _rail_joins(terminal, axis, start, retained, blocked):
     forward = np.subtract(tail.coords[1], tail.coords[0])
     outward /= np.linalg.norm(outward)
     forward /= np.linalg.norm(forward)
-    if np.linalg.norm(outward - forward) * BALLAST_WIDTH <= RAIL_CONTACT_TOLERANCE_M:
+    exact_contact = (
+        shapely.dwithin(shapely.Point(centre), axis, RAIL_CONTACT_TOLERANCE_M)
+        and retained.footprint.buffer(RAIL_CONTACT_TOLERANCE_M).covers(terminal.section)
+        and np.linalg.norm(outward - forward) * BALLAST_WIDTH
+        <= RAIL_CONTACT_TOLERANCE_M
+    )
+    if exact_contact:
         yield _RailJoin(
             replace(terminal, retained=retained.surface, reference_inward=False),
             tail,

@@ -688,6 +688,11 @@ def draw_elevated_rail(
     meshes, deck, height, approaches, station_tracks, shared_hardware=(), *, forks=()
 ):
     fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
+    coupled = defaultdict(list)
+    for fork in forks:
+        if fork.crossover is not None:
+            coupled[fork.crossover.track].append(fork)
+    fork_tracks.update(coupled)
     turnouts = defaultdict(list)
     for turnout in deck.turnouts:
         track, end = turnout.track, turnout.end
@@ -733,10 +738,15 @@ def draw_elevated_rail(
         if line in aliases:
             continue
         owned = tuple(fork for fork in forks if fork.track == line)
+        joined = coupled.get(line, ())
         branches = turnouts.get(line, ())
         bed = line.buffer(
             BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
         ).intersection(deck.footprint)
+        if joined:
+            bed = bed.difference(
+                shapely.union_all([fork.deck_bed for fork in joined]), grid_size=1e-6
+            )
         if owned or branches:
             bed = shapely.union_all(
                 [
@@ -756,9 +766,10 @@ def draw_elevated_rail(
                     lambda xy, z=top: np.full(len(xy), z),
                     BALLAST_DEPTH,
                 )
-        if owned or (id(deck), line) not in shared_hardware:
+        if owned or joined or (id(deck), line) not in shared_hardware:
             stems = (
                 *(fork.stem for fork in owned),
+                *(fork.crossover.turnout.main for fork in joined),
                 *(turnout.turnout.main for turnout in branches),
             )
             remainder = track_without_fork_stems(line, stems) if stems else line

@@ -862,7 +862,28 @@ def fit_ground_contacts(
             covered_tunnels,
             rail_overpasses,
         )
+    rail_fork_height = height
     if has_forks and rail_decks:
+        banks = any(
+            deck.turnouts and junction_area.intersects(deck.footprint)
+            for deck in rail_decks
+        )
+        fork_blockers = rail_blockers
+        if banks:
+            rail_fork_height = bridge_ground().heights
+            fork_blockers = surface_rail_blockers(
+                (
+                    *ground_rail_blockers,
+                    platforms,
+                    *(head.lower_pavement for head in architecture.water_bridgeheads),
+                    *(
+                        walk.ground_apron
+                        for head in architecture.water_bridgeheads
+                        for walk in head.walks
+                    ),
+                ),
+                rail_overpasses,
+            )
         architecture.elevated_rail_forks = connect_elevated_rail_forks(
             source,
             rail_decks,
@@ -872,14 +893,15 @@ def fit_ground_contacts(
             extent,
             shapely.union_all(
                 [
-                    rail_blockers,
+                    fork_blockers,
                     *(entry.land_bed for entry in architecture.viaduct_rail_landings),
                     *(formation.footprint for formation, _ in turnouts),
                 ]
             ),
-            height,
+            rail_fork_height,
             covered_tunnels,
             rail_overpasses,
+            check_ground=banks,
         )
     landing_formations = {
         id(entry.formation) for entry in architecture.viaduct_rail_landings
@@ -984,8 +1006,15 @@ def fit_ground_contacts(
                 )
                 if rail_courses and graph is not None:
                     fitted = join_linked_diamonds(
-                        fitted, rail_courses, graph.rail_paths, extent, bank_height,
-                        bank_clearance, covered_tunnels, rail_overpasses, rail_design_for,
+                        fitted,
+                        rail_courses,
+                        graph.rail_paths,
+                        extent,
+                        bank_height,
+                        bank_clearance,
+                        covered_tunnels,
+                        rail_overpasses,
+                        rail_design_for,
                     )
             else:
                 fitted = [*fitted, *bank]
@@ -1003,14 +1032,14 @@ def fit_ground_contacts(
         approved = []
         changed = False
         for fork in forks:
-            gaps = []
-            if fork.handoff is None or preserves_ground_rail_routes(
-                fork, baseline, products, gaps=gaps
-            ):
+            if fork.handoff is None:
                 approved.append(fork)
                 continue
-            changed = True
-            retuned = retune_fork_to_ground_routes(fork, gaps)
+            gaps = []
+            preserves = preserves_ground_rail_routes(
+                fork, baseline, products, gaps=gaps
+            )
+            retuned = retune_fork_to_ground_routes(fork, gaps, previous=baseline)
             if retuned is not None:
                 posed = (
                     (retuned.formation, retuned.products),
@@ -1022,11 +1051,16 @@ def fit_ground_contacts(
                 )
                 if preserves_ground_rail_routes(retuned, baseline, posed):
                     approved.append(retuned)
+                    changed = True
                     continue
+            if preserves:
+                approved.append(fork)
+                continue
+            changed = True
             if fork.retained_ground:
                 continue
             extended = extend_fork_approach(
-                fork, baseline, height, covered_tunnels, rail_overpasses
+                fork, baseline, rail_fork_height, covered_tunnels, rail_overpasses
             )
             if extended is not None:
                 occupied = shapely.union_all(

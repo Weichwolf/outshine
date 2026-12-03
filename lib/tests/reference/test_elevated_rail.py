@@ -28,6 +28,7 @@ from outshine.architecture.transport.rail_bridge_forks import (
     DeckRailFork,
     retune_fork_to_ground_routes,
 )
+from outshine.architecture.transport.rail_deck_routes import deck_turnout_courses
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
     support_footprints,
@@ -52,9 +53,13 @@ from outshine.architecture.transport.rail_turnouts import (
     RailDiamond,
     TrackLayout,
     Turnout,
+    track_layout,
 )
 from outshine.architecture.transport.route_graph import RouteNode
-from outshine.architecture.transport.route_portals import RouteRailBridgeFork
+from outshine.architecture.transport.route_portals import (
+    RoutePortal,
+    RouteRailBridgeFork,
+)
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import (
     _track_patch_group,
@@ -77,6 +82,19 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_ballast_heights_batch_a_long_earthwork(self):
+        deck = Mesh([(0, 0, 1), (8, 0, 1.08), (0, 8, 1)], [(0, 1, 2)])
+        axis = np.array([(0, 0), (8, 0)])
+        formation = RailFormation(
+            shapely.Polygon(deck.vertices[:, :2]), axis, SurfaceSampler(deck)
+        )
+        x = np.linspace(0.1, 6, 11)
+        ground = np.c_[x, np.ones(len(x)), np.zeros(len(x))]
+        with patch(
+            "outshine.architecture.transport.rail_approaches.SURFACE_QUERY_LIMIT", 3
+        ):
+            np.testing.assert_allclose(formation.heights(ground), 1 + 0.01 * x)
+
     def test_parallel_tracks_share_ballast_without_losing_sleepers(self):
         extent = shapely.box(-35, -10, 35, 10)
         tracks = (
@@ -371,7 +389,7 @@ class ElevatedRailTest(unittest.TestCase):
             return RailFormation(footprint, np.asarray(line.coords), surface)
 
         axis = shapely.LineString([(-25, 0), (0, 0)])
-        prior = shapely.LineString([(-10, -0.5), (36, 1.8)])
+        prior = shapely.LineString([(-10, -0.49995), (36, 1.80005)])
         retained = formation(prior, BALLAST_DEPTH)
         hardware, _ = build_rail_hardware(retained.centreline, BALLAST_DEPTH)
         previous = (
@@ -958,6 +976,35 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertEqual(turnout.turnout.branch.coords[-1], branch.coords[-1])
         self.assertTrue(deck.footprint.buffer(1e-6).covers(turnout.footprint))
         self.assertEqual(turnout.hardware.positions, (False,))
+
+        ground = ("rail", 0, "", "", False)
+        elevated = ("rail", 1, "bridge", "", False)
+        nodes = tuple(RouteNode((i << 35, 0), ground) for i in range(4))
+        rail_mode = frozenset(("rail",))
+        portals = tuple(
+            RoutePortal(
+                nodes[i],
+                replace(nodes[i], domain=elevated),
+                nodes[i + 1].point,
+                (-1, 0),
+                rail_mode,
+                rail_mode,
+            )
+            for i in (0, 2)
+        )
+        continuations = (
+            (nodes[:2], shapely.LineString([(52, 0), (81, 0)])),
+            (nodes[2:], shapely.LineString([(52, -0.52), (82, -2)])),
+        )
+        self.assertIsNone(
+            deck_turnout_courses(continuations, portals[:1], turnout.turnout)
+        )
+        courses = deck_turnout_courses(continuations, portals, turnout.turnout)
+        [joined] = track_layout(courses, 0.2).turnouts
+        self.assertEqual(
+            {joined.main.coords[-1], joined.branch.coords[-1]}, {(81, 0), (82, -2)}
+        )
+        self.assertEqual(joined.main.coords[0], turnout.turnout.main.coords[0])
 
         world = assemble(source, 60)
         rail_head = indexed_surface_elevations(world["rail head"])
