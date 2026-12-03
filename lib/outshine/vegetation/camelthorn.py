@@ -20,7 +20,6 @@ from outshine.vegetation.plants.vachellia.erioloba import (
     CAMELTHORN_TAXON,
     FORMS,
     add_limbs,
-    broken_tip,
     dead_geometry,
     dead_limbs,
     dead_plan,
@@ -28,6 +27,7 @@ from outshine.vegetation.plants.vachellia.erioloba import (
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.woodland_stem import (
+    broken_tip,
     rooted_stem,
 )
 

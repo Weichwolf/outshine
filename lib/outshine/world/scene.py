@@ -270,6 +270,7 @@ from outshine.vegetation.coastal_scrub import (
 )
 from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
+from outshine.vegetation.deadwood import stump_batches
 from outshine.vegetation.default_cover import GroundVegetationPrior, grass_batches
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -549,6 +550,7 @@ class SceneView:
         approaches = region.approaches
         crossings = region.crossings
         self.canopy_survey = region.canopy_survey
+        self.deadwood = config.get("deadwood", ())
         self.bridgeheads = region.bridgeheads
         self.far = region.far
         self.faces = region.faces
@@ -3460,6 +3462,10 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.deadwood:
+            yield from stump_batches(
+                self.deadwood, self.source, self.local, self.plant_exclusion, self.utc, seed,
+            )
         if self.vereda is not None:
             yield from vereda_woody(
                 self.open_cover, self.vereda, self.local, self.eye[:2], seed,

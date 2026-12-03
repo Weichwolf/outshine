@@ -3,7 +3,7 @@ import unittest
 from importlib import import_module
 from pathlib import Path
 
-from outshine.materials import ground_detail, palette
+from outshine.materials import deadwood, ground_detail, palette
 from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import plants
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
@@ -52,4 +52,5 @@ class PlantMaterialsTest(unittest.TestCase):
                     if recipe.blend_to is not None:
                         self.assertEqual(palette.GROUND_BLENDS[name], recipe.blend_to)
                         self.assertIn(recipe.blend_to, owner.MATERIALS)
-        self.assertEqual(authors, PLANT_MATERIALS)
+        self.assertFalse(authors.keys() & deadwood.MATERIALS.keys())
+        self.assertEqual(authors | deadwood.MATERIALS, PLANT_MATERIALS)

@@ -53,6 +53,20 @@
       "pitch_deg": -90
     }
   ],
+  "deadwood": [
+    {
+      "disturbed_on": "1980-05-18",
+      "footprint_lon_lat": [
+        [-122.21673, 46.27631],
+        [-122.21586, 46.27633],
+        [-122.21483, 46.27708],
+        [-122.21537, 46.27737],
+        [-122.21620, 46.27714],
+        [-122.21665, 46.27678]
+      ],
+      "stumps_per_ha": 41
+    }
+  ],
   "canopy_height_raster": {
     "url": "https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/chm/0212302122.tif",
     "sha256": "2e9dc5103c7dc342001b81bc5193fee83914791fcbed9cd63a9ea82bdca9aaf1",
