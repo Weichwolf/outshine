@@ -283,7 +283,7 @@ def fit_ground_contacts(
     building_volumes=(),
     surface_stations=None,
     surface_rail_routes=None,
-    canopy_rails=(),
+    platform_canopies=(),
     rail_enclosures=None,
     viaducts=(),
     blend_mineral_trails=False,
@@ -706,7 +706,10 @@ def fit_ground_contacts(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )
     station_rails = shapely.union_all(
-        [*canopy_rails, *(hall.rail_space for hall in surface_stations.values())]
+        [
+            *(canopy.rail_space for canopy in platform_canopies),
+            *(hall.rail_space for hall in surface_stations.values()),
+        ]
     )
     rail_obstacles = [
         bodies,
@@ -765,6 +768,7 @@ def fit_ground_contacts(
             and geometry.geom_type.endswith("Polygon")
             for polygon in polygons(shapely.make_valid(geometry))
         ]
+        + [canopy.platform for canopy in platform_canopies if canopy.platform_layer > 0]
     )
     platforms = mapped_platforms
     rail_road_reservations = tuple(roads.values())
@@ -874,7 +878,7 @@ def fit_ground_contacts(
     }
 
     def rail_surfaces(forks):
-        continuations = tuple(fork.continuation for fork in forks if fork.continuation)
+        retained = tuple(bed for fork in forks for bed in fork.retained_ground)
         fitted = plan_surface_rail(
             rail_features,
             extent,
@@ -889,7 +893,7 @@ def fit_ground_contacts(
             reserved_beds=(
                 *(formation.footprint for formation, _ in turnouts),
                 *(fork.land_bed for fork in forks),
-                *(formation.footprint for formation, _ in continuations),
+                *(formation.footprint for formation, _ in retained),
             ),
             platforms=platforms,
             tunnels=covered_tunnels,
@@ -912,7 +916,7 @@ def fit_ground_contacts(
             ),
             design_for=rail_design_for,
         )
-        return [*fitted, *continuations]
+        return [*fitted, *retained]
 
     forks = architecture.elevated_rail_forks
     retained = tuple(fork for fork in forks if fork.handoff is None)
@@ -932,7 +936,7 @@ def fit_ground_contacts(
                 approved.append(fork)
                 continue
             changed = True
-            if fork.continuation:
+            if fork.retained_ground:
                 continue
             extended = extend_fork_approach(
                 fork, baseline, height, covered_tunnels, rail_overpasses
@@ -946,13 +950,21 @@ def fit_ground_contacts(
                             if other is not fork
                         ),
                         *(
-                            other.continuation[0].footprint
+                            formation.footprint
                             for other in approved
-                            if other.continuation
+                            for formation, _ in other.retained_ground
                         ),
                     ]
                 )
-                region = extended.land_bed.union(extended.continuation[0].footprint)
+                region = shapely.union_all(
+                    [
+                        extended.land_bed,
+                        *(
+                            formation.footprint
+                            for formation, _ in extended.retained_ground
+                        ),
+                    ]
+                )
                 if region.intersection(occupied).area <= 1e-6:
                     approved.append(extended)
         if not changed:

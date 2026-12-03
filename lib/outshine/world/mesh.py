@@ -1,6 +1,7 @@
 """Assemble source geometry in local east/north/up metres for Blender."""
 
 import itertools
+from collections import defaultdict
 from dataclasses import replace
 from functools import cache, partial
 from types import SimpleNamespace
@@ -333,7 +334,7 @@ def assemble(
         ],
         surface_stations=surface_stations,
         surface_rail_routes=sites.surface_rail_routes,
-        canopy_rails=tuple(canopy.rail_space for canopy in building_survey.canopies),
+        platform_canopies=building_survey.canopies,
         rail_enclosures={
             form.polygon: form.top
             for form, tags in zip(forms, form_tags, strict=True)
@@ -503,9 +504,14 @@ def assemble(
             )
     support.suspended_route_decks = tuple(
         SuspendedRouteDeck(
-            deck.material, draw_pedestrian_overpass(meshes, deck, grade),
-            deck.footprint, deck.elevation - DECK_DEPTH_M,
-            (deck.lower_routes.intersection(deck.footprint), *(pier for _, pier in deck.supports)),
+            deck.material,
+            draw_pedestrian_overpass(meshes, deck, grade),
+            deck.footprint,
+            deck.elevation - DECK_DEPTH_M,
+            (
+                deck.lower_routes.intersection(deck.footprint),
+                *(pier for _, pier in deck.supports),
+            ),
         )
         for deck in architecture.pedestrian_overpasses
     )
@@ -646,6 +652,21 @@ def assemble(
     station_platforms = shapely.union_all(
         [hall.platform for hall in station_halls.values() if hall.platform is not None]
     )
+    canopy_platforms = defaultdict(list)
+    for canopy in building_survey.canopies:
+        if canopy.platform_layer > 0:
+            canopy_platforms[canopy.platform_layer].append(canopy.platform)
+    fitted_platforms = (
+        shapely.union_all(
+            [platform.footprint for platform in architecture.surface_platforms]
+        )
+        if canopy_platforms
+        else None
+    )
+    fitted_layered_platforms = {
+        layer: shapely.union_all(platforms).intersection(fitted_platforms)
+        for layer, platforms in canopy_platforms.items()
+    }
     profiled_roads = {
         way
         for deck in (*architecture.road_bridges, *architecture.bridge_networks)
@@ -852,6 +873,8 @@ def assemble(
                 clipped = clipped.difference(bridgehead_claims[level])
             if level > 0 and prop.get("subclass") == "platform":
                 clipped = clipped.difference(station_platforms)
+                if level in fitted_layered_platforms:
+                    clipped = clipped.difference(fitted_layered_platforms[level])
             if bridge and (
                 kind == "bridge" or (kind in ROAD_WIDTH and material == "road")
             ):

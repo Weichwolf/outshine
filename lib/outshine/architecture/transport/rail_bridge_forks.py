@@ -14,6 +14,7 @@ from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
 from .rail_fork_handoffs import RailForkHandoff, fit_rail_fork_handoff
+from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from .route_tiles import geography
@@ -35,7 +36,7 @@ class DeckRailFork:
     stem: shapely.LineString
     aliases: tuple[shapely.LineString, ...] = ()
     handoff: RailForkHandoff | None = None
-    continuation: tuple[RailFormation, tuple] | None = None
+    retained_ground: tuple[tuple[RailFormation, tuple], ...] = ()
 
 
 def extend_fork_approach(fork, previous, height, tunnels, overpasses):
@@ -55,14 +56,46 @@ def extend_fork_approach(fork, previous, height, tunnels, overpasses):
     if seated is None:
         return None
     deck_bed, land = seated
+    kept = [continuation]
+    bearing = shapely.union_all(
+        [
+            bed.hardware.sleepers.buffer(RAIL_CONTACT_TOLERANCE_M),
+            *shapely.buffer(
+                bed.layout.axes,
+                rail_foot_reach(land.gauge_m) + RAIL_CONTACT_TOLERANCE_M,
+                cap_style="flat",
+                join_style="mitre",
+            ),
+        ]
+    )
+    ground = land.footprint
+    for formation, products in previous:
+        if formation.running_axes or formation.deck_hardware:
+            continue
+        if not formation.footprint.intersects(ground):
+            continue
+        shared = formation.footprint.intersection(ground)
+        if (
+            shared.area <= 1e-6
+            or bearing.intersects(shared)
+            or formation.footprint.intersection(continuation[0].footprint).area > 1e-6
+            or formation.footprint.intersection(deck_bed).area > 1e-6
+        ):
+            continue
+        room = ground.difference(shared, grid_size=1e-6)
+        if room.geom_type == "Polygon":
+            ground = room
+            kept.append((formation, products))
     _, hardware = bed.product()
     return replace(
         fork,
         deck_bed=deck_bed,
-        land_bed=land.footprint,
-        formation=replace(land, deck_hardware=fork.formation.deck_hardware),
+        land_bed=ground,
+        formation=replace(
+            land, footprint=ground, deck_hardware=fork.formation.deck_hardware
+        ),
         products=hardware,
-        continuation=continuation,
+        retained_ground=tuple(kept),
     )
 
 
