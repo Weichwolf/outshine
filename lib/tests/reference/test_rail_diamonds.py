@@ -35,6 +35,7 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.shared_rail import _rail_terminal_clearance
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_SPACING_M,
@@ -49,6 +50,15 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_deck_terminal_with_no_clear_approach_leaves_the_ground_blocked(self):
+        axis = shapely.LineString([(0, 0), (20, 0)])
+        extent = shapely.box(-25, -10, 25, 10)
+        allowed = shapely.box(-22, 4, 22, 8)
+        remaining = _rail_terminal_clearance(
+            (axis,), allowed, extent.difference(allowed), extent, {(0, 0)}
+        )
+        self.assertTrue(remaining.equals(allowed))
+
     def test_deck_edge_diamond_keeps_stock_and_crossover_as_distinct_routes(self):
         stock = {"class": "rail", "subclass": "rail"}
         crossover = stock | {"service": "crossover"}

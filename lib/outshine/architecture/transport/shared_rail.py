@@ -658,7 +658,7 @@ def _rail_terminal_clearance(axes, allowed, blocked, extent, terminals):
             stations = [
                 course.project(shapely.Point(end))
                 for part in parts
-                if part.geom_type == "LineString"
+                if part.geom_type == "LineString" and not part.is_empty
                 for end in (part.coords[0], part.coords[-1])
             ]
             if not stations:
