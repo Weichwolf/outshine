@@ -55,6 +55,7 @@ from outshine.vegetation.plants.retama import _materials as retama_materials
 from outshine.vegetation.plants.rhizophora import apiculata, mangle, mucronata
 from outshine.vegetation.plants.rhus import aromatica
 from outshine.vegetation.plants.scaevola import taccada
+from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.vegetation.plants.sequoia import sempervirens
 from outshine.vegetation.plants.spinifex import sericeus
 from outshine.vegetation.plants.sporobolus import airoides
@@ -127,6 +128,7 @@ def _collect_materials():
         munitum,
         azurea,
         crassipes,
+        californicus,
         oceanica,
         menziesii,
         tridentata,
