@@ -11,8 +11,9 @@
       "id": "Braies-FrozenBasin",
       "latitude": 46.698872,
       "longitude": 12.084613,
-      "heading_deg": 190,
-      "pitch_deg": 2
+      "offset_east_north_m": [31, -25],
+      "heading_deg": 186,
+      "pitch_deg": 3
     }
   ],
   "comparison_views": [
