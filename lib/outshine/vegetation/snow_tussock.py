@@ -3,8 +3,10 @@
 from functools import cache
 
 import numpy as np
+import shapely
 from scipy.ndimage import distance_transform_edt
 
+from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import (
     LANDSCAPE_MATERIALS,
@@ -14,7 +16,6 @@ from outshine.vegetation.landscape_cover import (
     reserved_routes,
     smooth_ramp,
 )
-from outshine.vegetation.open_cover import rooted_open_sites
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.chionochloa import rigida
 from outshine.vegetation.woodland_sites import spaced_sites
@@ -114,18 +115,17 @@ def batches(cover, surfaces, eye, seed, dem):
         return
     density, cured = community_fields(cover, xy, seed, dem)
     chosen = marks[:, 2] < density
-    rooted = rooted_open_sites(
-        cover,
-        surfaces,
-        centre,
-        reach,
-        xy[chosen],
-        np.column_stack((marks[chosen], cured[chosen])),
-        materials=SOIL_SUPPORT,
+    support = rock_support(
+        surfaces, centre, reach + 4, cover.exclusion, materials=SOIL_SUPPORT
     )
-    if rooted is None:
+    if support is None:
         return
-    xy, marks, height, clearance = rooted
+    heights_at, domain = support
+    xy, marks = xy[chosen], np.column_stack((marks[chosen], cured[chosen]))
+    height = heights_at(xy)
+    supported = np.isfinite(height) & shapely.contains_xy(domain, *xy.T)
+    xy, marks, height = xy[supported], marks[supported], height[supported]
+    clearance = shapely.distance(domain.boundary, shapely.points(xy))
     scale = 0.63 + 0.49 * np.mod(13 * marks[:, 1], 1)
     variants = np.floor(3 * np.mod(7 * marks[:, 0], 1)).astype(int)
     radius = np.array([crown_extent(int(v)) for v in variants]) * scale

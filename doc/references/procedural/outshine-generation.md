@@ -1009,6 +1009,8 @@ geometric share. The unresolved opacity is
 `1 - exp(-retained_intensity * crown_area * (1 - geometric_share))`.
 This preserves expected total crown cover when the two layers overlap.
 Blend dry sheaths and gaps underneath the crowns, and keep the road clear.
+Use the solved triangles for root heights and the shared support query to
+close numerical seams in the projected clearance mask.
 The crown area, season and microsite intensities are inferred from field
 observations and the dated ground view.
 
