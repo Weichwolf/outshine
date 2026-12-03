@@ -202,8 +202,9 @@ def _track_parts(track, deck, clip, occupied):
             )
             if seated is not None and not np.array_equal(seated, stations):
                 hardware = _hardware_on_bed(seated, deck, track.recipe, clip, allowed)
+                stations = seated
         if hardware is not None:
-            yield bed, hardware
+            yield bed, hardware, stations
 
 
 def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
@@ -220,7 +221,7 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
     ]
     beds = shapely.union_all(
         [
-            *(area for area, _ in products),
+            *(area for area, _, _ in products),
             *(entry.deck_bed for entry in landings),
         ]
     )
@@ -234,7 +235,7 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
                 BALLAST_DEPTH,
                 span=deck.deck_grade,
             )
-    for _, hardware in products:
+    for _, hardware, _ in products:
         for material, mesh in (
             ("rail head", hardware.rails),
             ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),

@@ -650,7 +650,15 @@ def track_without_fork_stems(track, stems):
 
 
 def draw_elevated_rail(
-    meshes, deck, height, approaches, station_tracks, shared_hardware=(), *, forks=()
+    meshes,
+    deck,
+    height,
+    approaches,
+    station_tracks,
+    shared_hardware=(),
+    *,
+    forks=(),
+    guard_openings=(),
 ):
     fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
     coupled = defaultdict(list)
@@ -680,7 +688,11 @@ def draw_elevated_rail(
         meshes,
         shapely.orient_polygons(deck.footprint),
         deck,
-        (*openings, *(edge for fork in forks for edge in fork.formation.open_ends)),
+        (
+            *openings,
+            *(edge for fork in forks for edge in fork.formation.open_ends),
+            *guard_openings,
+        ),
     )
     if deck.arch is not None:
         draw_rail_arch(

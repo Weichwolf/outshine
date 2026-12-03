@@ -437,6 +437,10 @@ def assemble(
     bridge_footing = bed_contact_height(
         source, water_plan, bearing_space, bridge_height
     )
+    rail_portals = defaultdict(list)
+    for tunnel in architecture.rail_tunnels:
+        for deck, opening in tunnel.gallery_portals:
+            rail_portals[deck].append(opening)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
         road_tunnels = tuple(
@@ -455,6 +459,7 @@ def assemble(
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(original)),
             road_tunnels=road_tunnels,
+            guard_openings=rail_portals.get(id(original), ()),
             ground_minimum=lambda area: (
                 architecture.landing_ground or station_ground()
             ).minimum(area),
@@ -551,6 +556,7 @@ def assemble(
             fitted.rail_approaches,
             station_tracks,
             architecture.rail_deck_hardware,
+            guard_openings=rail_portals.get(id(deck), ()),
             forks=tuple(
                 fork for fork in architecture.elevated_rail_forks if fork.deck is deck
             ),

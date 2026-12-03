@@ -82,6 +82,7 @@ from outshine.architecture.transport.rail_bridge_forks import (
     retune_fork_to_ground_routes,
 )
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
@@ -1190,6 +1191,7 @@ def fit_ground_contacts(
             bodies,
             shapely.union_all([bodies, junction_area, *structures, *roads.values()]),
             frozenset(locked),
+            rail_enclosures or {},
         )
         deck_tunnels = plan_deck_tunnels(
             graph,
@@ -2013,7 +2015,10 @@ def fit_ground_contacts(
         for name, points, faces in submerged_ford_surfaces(ford):
             meshes.add(name, points, faces)
     for tunnel in architecture.rail_tunnels:
-        draw_rail_tunnel(meshes, tunnel, height)
+        if tunnel.gallery_base_m is None:
+            draw_rail_tunnel(meshes, tunnel, height)
+        else:
+            draw_gallery(meshes, tunnel)
     for route in architecture.funiculars:
         draw_funicular(meshes, route, height)
     for access in architecture.viaduct_stairs:

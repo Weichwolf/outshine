@@ -1,7 +1,7 @@
 """Fit a mapped rail bore from an emitted bridge deck to a buried continuation."""
 
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 
 import numpy as np
 import shapely
@@ -13,6 +13,7 @@ from .elevated_rail import ElevatedRailDeck
 from .passage_pavement import GroundSections
 from .rail_approaches import MAXIMUM_GRADE_CHANGE
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M
+from .rail_gallery import fit_rail_gallery
 from .rail_hardware import RailRecipe, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
 from .rail_routes import rail_course_topology
@@ -42,6 +43,8 @@ class RailDeckPort:
     elevation: float
     grade: float
     owner: int | None = None
+    crossfall: float = 0.0
+    seat_offset_m: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -50,6 +53,7 @@ class DeckPortalSite:
     water: shapely.Geometry
     protected: shapely.Geometry
     locked: frozenset[int] = frozenset()
+    gallery_bases: dict[shapely.Polygon, float] = field(default_factory=dict)
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,7 +135,7 @@ def _outlined_ports(join, mapped, observed, decks, extent):
             point, tangent = terminal
             if track.terminal_layer(point, deck.outline_layer) != join.bridge.domain[1]:
                 continue
-            for bed, hardware in _track_parts(track, deck, extent, occupied):
+            for bed, hardware, stations in _track_parts(track, deck, extent, occupied):
                 if not bed.dwithin(shapely.Point(point), CONTACT_TOLERANCE_M):
                     continue
                 if deck.deck_grade is None:
@@ -146,12 +150,17 @@ def _outlined_ports(join, mapped, observed, decks, extent):
                     abs(elevation - deck.height(point) - BALLAST_DEPTH)
                     <= CONTACT_TOLERANCE_M
                 ):
+                    ends = stations[[0, -1]] - point
+                    delta = ends[np.linalg.norm(ends, axis=1).argmin()]
                     yield RailDeckPort(
                         track.recipe,
                         point,
                         tangent,
                         elevation,
                         float(tangent @ gradient),
+                        owner=id(deck),
+                        crossfall=float(tangent[::-1] @ (gradient * [-1, 1])),
+                        seat_offset_m=float(delta @ tangent),
                     )
 
 
@@ -351,10 +360,12 @@ def plan_deck_tunnels(
         last = _direct_deck_port(
             opposite, reverse, decks, elevated_decks, extent, project
         )
-        courses.append((axis, reverse, first, last, opposite is not None))
+        courses.append(
+            (axis, reverse, first, last, opposite is not None, join.bridge.domain[0])
+        )
     counts = Counter(
         port.owner
-        for _, _, first, last, _ in courses
+        for _, _, first, last, _, _ in courses
         for port in (first, last)
         if port is not None
     )
@@ -368,7 +379,21 @@ def plan_deck_tunnels(
         and deck.minimum_elevation < deck.elevation
     }
     tunnels, revisions = [], {}
-    for axis, reverse, first, last, has_opposite in courses:
+    for axis, reverse, first, last, has_opposite, mode in courses:
+        if (
+            site is not None
+            and site.gallery_bases
+            and mode == "light_rail"
+            and first is not None
+            and last is not None
+        ):
+            gallery = fit_rail_gallery(
+                axis, first, last, site.gallery_bases, occupied, extent
+            )
+            if gallery is not None:
+                tunnels.append(gallery)
+                occupied = occupied.union(gallery.bore.footprint)
+                continue
         if not has_opposite:
             attempts = [(axis, first, None)]
         else:
