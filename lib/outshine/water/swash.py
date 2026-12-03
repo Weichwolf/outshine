@@ -75,7 +75,8 @@ class ShoreSwash:
             return film, foam
         feet = coast_feet(edges.geometries[links[1]], points[rows])
         scale = np.clip(self.profile.reach_m / 2, 0.5, 4.5)
-        along = patch_density(source, shapely.get_coordinates(feet), seed, scale=scale)
+        bank_xy = shapely.get_coordinates(feet)
+        along = patch_density(source, bank_xy, seed, scale=scale)
         phase = tau * self.seconds / self.profile.period_s
         local_phase = phase + self.profile.phase_spread_rad * (along - 0.5)
         pulse = (0.5 + 0.5 * np.cos(local_phase)) ** 1.5
@@ -91,9 +92,11 @@ class ShoreSwash:
         wet = binary_propagation(starts, mask=mask)
         film[rows] = smoothstep(np.clip(depth / FILM_DEPTH_M, 0, 1)) * wet.flat[indices[rows]]
         if self.profile.foam_fraction > 0:
-            broken = patch_density(source, xy[rows], seed ^ 0xBD6C, scale=0.29)
-            patches = smoothstep(np.clip((broken - 0.33) / 0.43, 0, 1))
-            front = 1 - smoothstep(np.clip((depth - 0.010) / 0.031, 0, 1))
+            groups = patch_density(source, bank_xy, seed ^ 0xB6D3, scale=0.61)
+            flecks = patch_density(source, xy[rows], seed ^ 0xBD6C, scale=0.21)
+            gaps = smoothstep(np.clip((groups - 0.40) / 0.27, 0, 1))
+            patches = gaps * smoothstep(np.clip((flecks - 0.32) / 0.36, 0, 1))
+            front = 1 - smoothstep(np.clip((depth - 0.008) / 0.024, 0, 1))
             advance = np.clip(-np.sin(local_phase), 0, 1)
             foam[rows] = self.profile.foam_fraction * film[rows] * front * patches * (
                 0.22 + 0.78 * advance

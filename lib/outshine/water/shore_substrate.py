@@ -117,7 +117,7 @@ class MineralShore:
             if swash.profile.foam_fraction > 0:
                 # Sample a thin advancing edge without forcing the ocean strip
                 # or an aerial view onto the same grid.
-                reference_pitch = max(0.08, swash.profile.reach_m / 27)
+                reference_pitch = max(0.08, swash.profile.reach_m / 40)
                 texel_m = min(texel_m, reference_pitch * view_reach_m / SHORE_VIEW_M)
         contact = self.contact.intersection(view.buffer(reach, quad_segs=2))
         if contact.is_empty:
