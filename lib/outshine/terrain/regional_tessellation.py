@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 
 from outshine.geometry.triangulation import split_edges
+from outshine.terrain.ground_surface import terrain_triangles
 from outshine.water.shore_grade import smoothstep
 
 EDGES = np.array(((0, 1), (1, 2), (2, 0)))
@@ -58,41 +59,47 @@ def minimum_angle(triangles):
     ).min(axis=-1)
 
 
-def join_tile_edge(vertices, faces, labels, axis, side, stations, heights):
-    """Insert the common height samples into the triangles along one tile edge."""
-    along = 1 - axis
-    xy = vertices[:, :2]
-    on_edge = xy[:, axis] == side
-    border = np.flatnonzero(on_edge[faces].sum(axis=1) == 2)
-    boundary = faces[border]
-    column = on_edge[boundary].argmin(axis=1)
-    order = (column[:, None] + [1, 2, 0]) % 3
-    a, b, opposite = np.take_along_axis(boundary, order, axis=1).T
-    start, end = xy[a, along], xy[b, along]
-    lo = np.searchsorted(stations, np.minimum(start, end) + 1e-8, side="right")
-    hi = np.searchsorted(stations, np.maximum(start, end) - 1e-8, side="left")
-    inserted, replacements, parents = [], [], []
-    keep = np.ones(len(faces), dtype=bool)
-    next_vertex = len(vertices)
-    for i in np.flatnonzero(hi > lo):
-        positions = np.arange(lo[i], hi[i])
-        if start[i] > end[i]:
-            positions = positions[::-1]
-        points = np.full((len(positions), 3), side)
-        points[:, along], points[:, 2] = stations[positions], heights[positions]
-        ids = np.r_[a[i], np.arange(next_vertex, next_vertex + len(points)), b[i]]
-        next_vertex += len(points)
-        inserted.append(points)
-        replacements.append(np.column_stack((ids[:-1], ids[1:], np.full(len(ids) - 1, opposite[i]))))
-        parents.append(np.full(len(ids) - 1, border[i]))
-        keep[border[i]] = False
-    if not inserted:
-        return vertices, faces, labels
-    return (
-        np.vstack((vertices, *inserted)),
-        np.vstack((faces[keep], *replacements)),
-        np.r_[labels[keep], labels[np.concatenate(parents)]],
-    )
+def stitch_tile_edges(vertices, quads, labels, edges):
+    """Triangulate 2:1 transitions around the centre of each affected cell."""
+    boundary_splits = {}
+    inserted = []
+    for column, axis, side, stations, heights in edges:
+        along = 1 - axis
+        corners = quads[:, [column, (column + 1) % 4]]
+        border = np.flatnonzero((vertices[corners, axis] == side).all(axis=1))
+        start, end = vertices[corners[border], along].T
+        lo = np.searchsorted(stations, np.minimum(start, end) + 1e-8, side="right")
+        hi = np.searchsorted(stations, np.maximum(start, end) - 1e-8, side="left")
+        for i in np.flatnonzero(hi > lo):
+            positions = np.arange(lo[i], hi[i])
+            if start[i] > end[i]:
+                positions = positions[::-1]
+            points = np.full((len(positions), 3), side)
+            points[:, along], points[:, 2] = stations[positions], heights[positions]
+            first = len(vertices) + len(inserted)
+            boundary_splits.setdefault(border[i], {})[column] = range(first, first + len(points))
+            inserted.extend(points)
+
+    regular = np.ones(len(quads), dtype=bool)
+    transitions, transition_labels = [], []
+    for row, splits in boundary_splits.items():
+        quad = quads[row]
+        boundary = []
+        for column, vertex in enumerate(quad):
+            boundary.append(vertex)
+            boundary.extend(splits.get(column, ()))
+        centre = len(vertices) + len(inserted)
+        inserted.append(vertices[quad[[0, 2]]].mean(axis=0))
+        transitions.append(np.column_stack((boundary, np.roll(boundary, -1), np.full(len(boundary), centre))))
+        transition_labels.extend([labels[row]] * len(boundary))
+        regular[row] = False
+    triangles = terrain_triangles(quads[regular])
+    materials = np.repeat(labels[regular], 2)
+    if transitions:
+        vertices = np.vstack((vertices, inserted))
+        triangles = np.vstack((triangles, *transitions))
+        materials = np.r_[materials, transition_labels]
+    return vertices, triangles, materials
 
 
 def refine_regional_triangles(vertices, faces, labels, eligible, surface_height, view):

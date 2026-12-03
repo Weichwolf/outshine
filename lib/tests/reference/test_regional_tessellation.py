@@ -15,7 +15,7 @@ from outshine.terrain.regional_tessellation import (
     refine_regional_triangles,
 )
 from outshine.water.water_surface import WaterBody
-from outshine.world.regional import tile_surface
+from outshine.world.regional import regional_tile_grid, tile_surface
 from outshine.world.view import Projection, direction
 
 
@@ -174,7 +174,23 @@ class RegionalTessellationTest(unittest.TestCase):
         for vertices, faces in meshes:
             used = vertices[np.unique(faces)]
             self.assertTrue(np.isin(stations, used[used[:, 0] == 1000., 1]).all())
+        coarse_vertices, coarse_faces = meshes[1]
+        coarse_triangles = coarse_vertices[coarse_faces]
+        border = (coarse_triangles[:, :, 0] == 1000.).sum(axis=1) == 2
+        self.assertGreaterEqual(minimum_angle(coarse_triangles[border]).min(), np.deg2rad(30))
         probes = np.column_stack((np.full(2001, 1000.), np.linspace(-100, 900, 2001)))
         heights = [indexed_surface_elevations(mesh)(probes) for mesh in meshes]
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(*heights, atol=1e-9, rtol=0)
+
+    def test_adjacent_tiles_use_an_intermediate_grid_when_two_levels_apart(self):
+        def tile_bounds(_source, tile):
+            _, x, y = tile
+            west, north = 800.0 + 1000.0 * x, 900.0 - 1000.0 * y
+            return np.array([[west, north], [west + 1000., north - 1000.]])
+
+        with patch("outshine.world.regional.tile_rect", side_effect=tile_bounds):
+            left, left_edges = regional_tile_grid(None, (14, 0, 0), (800., -100., 1800., 900.), 315)
+            right, right_edges = regional_tile_grid(None, (14, 1, 0), (1800., -100., 2800., 900.), 315)
+        self.assertEqual((left, right), (256, 128))
+        np.testing.assert_array_equal(left_edges[2][3], right_edges[0][3])
