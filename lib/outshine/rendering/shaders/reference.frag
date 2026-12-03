@@ -9,7 +9,6 @@ const int kBlendTreadEdge=2;
 #include "clear_air.glsl"
 #include "cloud_veil.glsl"
 #include "skyViewLookup.glsl"
-#include "display.glsl"
 #include "environmentSampling.glsl"
 #include "archived_sky.glsl"
 #include "shadow_atlas.glsl"
@@ -170,8 +169,6 @@ uniform vec3 skyIrradiance[9];
 uniform sampler2DArray waterSky;
 uniform sampler2D skySpecularMap;
 uniform sampler2D skyBrdf;
-uniform bool linearOutput;
-uniform float cameraExposure;
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
 #include "local_skylight.glsl"
 #endif
@@ -735,7 +732,7 @@ void main(){
     } else
       light += solar * causticChange(vec3(point.xy, hitDepth));
     light = underwaterSegment(light, length(offset), waterEyeDepth, hitDepth);
-    colour = vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
+    colour = vec4(light, 1.0);
     return;
   }
   if (waterSurface) {
@@ -778,5 +775,5 @@ void main(){
   light = mix(airlight, light, transmission);
   if (visibilityLayers[0].z > 0.)
     light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
-  colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * max(light,vec3(0.))),vec3(1./2.2)),1.);
+  colour = vec4(light, 1.0);
 }

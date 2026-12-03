@@ -45,7 +45,12 @@ public:
   [[nodiscard]] Native::Result<void> Encode(const FrameContext &ctx, const PassRecording &into);
 
 private:
+  [[nodiscard]] Native::Result<void> LoadLookup(const Gpu &gpu);
+
   std::unique_ptr<Native::GraphicsPipeline> Pipe;
+  std::unique_ptr<Native::Texture> Lookup;
+  std::unique_ptr<Native::Sampler> LookupSampler;
+  Native::Device *LookupDevice = nullptr;
   DisplayOptions Display_;
   Native::Texture *Scene = nullptr;
   Native::Texture *Depth = nullptr;

@@ -1,11 +1,16 @@
 #include "TonemapStage.h"
 #include "PipelineFactory.h"
+#include "ReadTextFile.h"
 #include "TransformMatrix.h"
+#include "UploadQueue.h"
+#include <SDL3/SDL_filesystem.h>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <expected>
 #include <span>
+#include <string>
 #include <utility>
 
 namespace outshine::Render {
@@ -62,6 +67,53 @@ ImageBinding(uint32_t slot, const Native::Texture *image, const Native::Sampler 
 
 }
 
+Native::Result<void> TonemapStage::LoadLookup(const Gpu &gpu) {
+  if (LookupDevice == gpu.Device) { return {}; }
+  constexpr uint32_t side = 512;
+  constexpr uint32_t rowBytes = side * 4 * sizeof(uint16_t);
+  constexpr uint32_t bytes = rowBytes * side;
+  const char *const base = SDL_GetBasePath();
+  if (base == nullptr) {
+    return std::unexpected(Native::Error{.Kind = Native::ErrorKind::Invalid,
+                                         .Message = "could not locate the AgX display package"});
+  }
+  const auto data = ReadTextFile(std::string(base) + "shaders/agx-medium-high-1.rgba16f", bytes);
+  if (!data || data->size() != bytes) {
+    return std::unexpected(Native::Error{
+        .Kind = Native::ErrorKind::Invalid,
+        .Message = data ? "the AgX display lookup has an invalid byte count" : data.error()});
+  }
+  auto &device = *gpu.Device;
+  auto image = device.CreateTexture(
+      {.Width = side,
+       .Height = side,
+       .Texels = Native::Format::Rgba16Float,
+       .Use = Native::TextureUse::Sampled | Native::TextureUse::CopyDestination});
+  if (!image) { return std::unexpected(image.error()); }
+  auto sampler = device.CreateSampler({.MaxLod = 0});
+  if (!sampler) { return std::unexpected(sampler.error()); }
+  auto transfer = device.CreateBuffer(
+      {.Bytes = bytes, .Use = Native::BufferUse::CopySource, .Placement = Native::Memory::Upload});
+  if (!transfer) { return std::unexpected(transfer.error()); }
+  auto mapped = device.MapWrite(**transfer, {.Bytes = bytes});
+  if (!mapped) { return std::unexpected(mapped.error()); }
+  std::memcpy(mapped->data(), data->data(), bytes);
+  if (const auto unmapped = device.Unmap(**transfer); !unmapped) {
+    return std::unexpected(unmapped.error());
+  }
+  auto commands = BeginUpload(device, gpu.Uploads);
+  if (!commands) { return std::unexpected(commands.error()); }
+  const auto copied = (*commands)->Copy(
+      **transfer, **image, {.RowBytes = rowBytes, .Region = {.Width = side, .Height = side}});
+  if (!copied) { return std::unexpected(copied.error()); }
+  const auto submitted = SubmitUpload(device, gpu.Uploads, std::move(*commands));
+  if (!submitted) { return std::unexpected(submitted.error()); }
+  Lookup = std::move(*image);
+  LookupSampler = std::move(*sampler);
+  LookupDevice = gpu.Device;
+  return {};
+}
+
 Native::Result<void>
 TonemapStage::Configure(const Gpu &gpu, const Feeds &from, const DisplayOptions &options) {
   if (gpu.Device == nullptr || from.Scene == nullptr || from.Depth == nullptr ||
@@ -78,6 +130,9 @@ TonemapStage::Configure(const Gpu &gpu, const Feeds &from, const DisplayOptions 
                                options.Temporal ? "temporalResolve.frag.spv" : "tonemap.frag.spv",
                                std::span(targets.data(), options.Temporal ? 2u : 1u));
   if (!pipeline) { return std::unexpected(pipeline.error()); }
+  if (options.Curve == Transfer::Filmic) {
+    if (const auto ready = LoadLookup(gpu); !ready) { return ready; }
+  }
   Pipe = std::move(*pipeline);
   Scene = from.Scene;
   Depth = from.Depth;
@@ -105,7 +160,11 @@ Native::Result<void> TonemapStage::Encode(const FrameContext &ctx, const PassRec
 
   static_assert(sizeof(display) == 16);
   const Native::Uniform displayData{.Bytes = std::as_bytes(std::span{&display, size_t{1}})};
-  std::array<Native::Binding, 6> bindings{};
+  const auto agx = Display_.Curve == Transfer::Filmic;
+  // The linear diagnostic uses the same pipeline layout without loading the LUT.
+  const auto lookup = ImageBinding(
+      Temporal ? 4u : 2u, agx ? Lookup.get() : Scene, agx ? LookupSampler.get() : Exact);
+  std::array<Native::Binding, 7> bindings{};
   bindings[0] = ImageBinding(0, Scene, Exact);
   bindings[1] = ImageBinding(1, Depth, Exact);
   TemporalUniform temporal{};
@@ -113,16 +172,18 @@ Native::Result<void> TonemapStage::Encode(const FrameContext &ctx, const PassRec
     temporal = TemporalParameters(ctx, JitterDelta, Width, Height, HistoryHeld);
     bindings[2] = ImageBinding(2, History, Exact);
     bindings[3] = ImageBinding(3, Velocity, Exact);
-    bindings[4] = {.Set = 3,
+    bindings[4] = lookup;
+    bindings[5] = {.Set = 3,
                    .Slot = 0,
                    .Value =
                        Native::Uniform{.Bytes = std::as_bytes(std::span{&temporal, size_t{1}})}};
-    bindings[5] = {.Set = 3, .Slot = 1, .Value = displayData};
+    bindings[6] = {.Set = 3, .Slot = 1, .Value = displayData};
   } else {
-    bindings[2] = {.Set = 3, .Slot = 0, .Value = displayData};
+    bindings[2] = lookup;
+    bindings[3] = {.Set = 3, .Slot = 0, .Value = displayData};
   }
   return into.Commands->Draw({.State = {.Pipeline = Pipe.get(),
-                                        .Bindings = std::span(bindings.data(), Temporal ? 6u : 3u),
+                                        .Bindings = std::span(bindings.data(), Temporal ? 7u : 4u),
                                         .Vertices = {},
                                         .Area = into.Area,
                                         .Clip = into.Clip},

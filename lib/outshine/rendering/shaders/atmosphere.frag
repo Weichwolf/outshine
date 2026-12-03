@@ -4,14 +4,11 @@
 #include "cloud_veil.glsl"
 #include "reference_cloud.glsl"
 #include "skyViewLookup.glsl"
-#include "display.glsl"
 const float kPi = OUTSHINE_PI;
 #include "archived_sky.glsl"
 in vec2 ndc;
 out vec4 colour;
 uniform int stage;
-uniform bool linearOutput;
-uniform float cameraExposure;
 uniform bool submergedBackground;
 uniform vec3 waterBackground;
 uniform vec2 extent;
@@ -85,7 +82,7 @@ void main() {
     colour = vec4(mix(transmission, cloudObserverSun, smoothstep(.85, 1., edge)), 1.);
   } else {
     if (stage == 3 && submergedBackground) {
-      colour = vec4(linearOutput ? waterBackground : pow(filmic(exp2(cameraExposure) * waterBackground), vec3(1./2.2)), 1.);
+      colour = vec4(waterBackground, 1.0);
       return;
     }
     vec3 dir;
@@ -157,6 +154,6 @@ void main() {
         light = mix(fogAirlight, light, exp(-depth));
       }
     }
-    colour=vec4(linearOutput ? light : pow(filmic(exp2(cameraExposure) * light),vec3(1./2.2)),1.);
+    colour = vec4(light, 1.0);
   }
 }

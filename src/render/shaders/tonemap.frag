@@ -1,6 +1,7 @@
 #version 450
 #extension GL_GOOGLE_include_directive : require
 #define DISPLAY_BINDING 0
+#define DISPLAY_LUT_BINDING 2
 #include "display.glsl"
 layout(set = 2, binding = 0) uniform sampler2D scene;
 layout(set = 2, binding = 1) uniform sampler2D sceneDepth;
