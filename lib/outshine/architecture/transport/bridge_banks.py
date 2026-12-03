@@ -1,6 +1,7 @@
 """Grade the open bank beside a mapped route without moving its pavement."""
 
 from dataclasses import dataclass, replace
+from itertools import chain
 from typing import TYPE_CHECKING
 
 import numpy as np
@@ -9,6 +10,7 @@ import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage
 from outshine.architecture.transport.heights import HeightBudget, fit_surface_heights
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.surface import _sorted_boundary
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygons
@@ -325,6 +327,20 @@ def rail_approach_bands(path, ground, occupied):
             yield contact, shapely.union_all(areas, grid_size=1e-6)
 
 
+def _rail_bed_pockets(path, occupied):
+    if len(path.running_axes) < 2:
+        return
+    radius = BALLAST_WIDTH / 2
+    footprint = path.footprint
+    closed = footprint.buffer(radius, quad_segs=4).buffer(-radius, quad_segs=4)
+    for area in polygons(closed.difference(footprint, grid_size=1e-6)):
+        if area.area < 1 or area.intersection(occupied, grid_size=1e-6).area > 1e-6:
+            continue
+        contact = boundary_contact(area, path.retaining_edge)
+        if contact.length >= 2 * (area.length - contact.length):
+            yield contact, area
+
+
 def approach_banks(
     paths, ground, protected, extent, *, rail=False, allow_fill=False, abutments=None
 ):
@@ -334,7 +350,10 @@ def approach_banks(
     )
     for path in paths:
         bands = (
-            rail_approach_bands(path, ground, occupied)
+            chain(
+                _rail_bed_pockets(path, occupied),
+                rail_approach_bands(path, ground, occupied),
+            )
             if rail
             else approach_bands(path, ground, occupied, support)
         )

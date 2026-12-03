@@ -4,11 +4,13 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_banks import (
+    APPROACH_BANK_GRADE,
     approach_banks,
     bank_protection,
     bank_rim,
     fit_approach_bank,
 )
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
@@ -180,6 +182,37 @@ class BridgePassageTest(unittest.TestCase):
         )
         toe = np.asarray([[0, bank.footprint.bounds[3], 0]])
         np.testing.assert_allclose(bank.heights(toe), [0], atol=3e-6)
+
+    def test_rail_bank_fills_a_free_pocket_and_keeps_an_occupied_route_clear(self):
+        domain = box(-24, -24, 24, 24)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 24)
+        ground = GroundSections(vertices, quads, terrain, ())
+        footprint = Polygon(
+            [(-6, -4), (16, -4), (16, -2), (0, 0), (16, 2), (16, 4), (-6, 4)]
+        )
+        axes = tuple(LineString([(-6, 0), (0, 0), (16, y)]) for y in (-3, 3))
+        mesh = patch_mesh(footprint, lambda xy: np.full(len(xy), 2.0), np.zeros(2), 1)
+        rail = RailFormation(
+            footprint,
+            np.asarray(axes[0].coords),
+            SurfaceSampler(mesh, xy_tolerance_m=4e-6, height_tolerance_m=4e-6),
+            running_axes=axes,
+        )
+        probe = Point(3, 0)
+        banks = tuple(approach_banks([rail], ground, footprint, domain, rail=True))
+        [pocket] = [bank for bank in banks if bank.footprint.covers(probe)]
+        self.assertGreater(pocket.heights(np.array([[3, 0, 0]]))[0], 1.9)
+        self.assertLessEqual(pocket.footprint.intersection(footprint).area, 1e-6)
+        mesh = pocket.surface.mesh
+        u, v, w = mesh.vertices[mesh.triangles].transpose(1, 0, 2)
+        normal = np.cross(v - u, w - u)
+        grade = np.linalg.norm(normal[:, :2], axis=1) / abs(normal[:, 2])
+        self.assertLessEqual(max(grade), APPROACH_BANK_GRADE + 1e-6)
+        road = box(2, -0.45, 18, 0.45)
+        occupied = footprint.union(road)
+        banks = approach_banks([rail], ground, occupied, domain, rail=True)
+        self.assertTrue(all(bank.footprint.disjoint(road) for bank in banks))
 
     def test_shared_rail_bed_limits_grade_at_the_ballast_shoulder(self):
         axis = LineString([(-14, 0.4), (14, 0.4)])
