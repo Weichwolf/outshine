@@ -1,10 +1,14 @@
 """Trace physical rail courses across mapped bridge mouths."""
 
 from collections import defaultdict
+from dataclasses import replace
 from itertools import chain
 
+import shapely
+from shapely.ops import substring
+
 from .rail_routes import project_rail_courses, trace_rail_chains
-from .rail_turnouts import track_layout
+from .rail_turnouts import common_switch_stem, track_layout
 from .route_tiles import opposing_spokes
 
 _GROUND = ("rail", 0, "", "", False)
@@ -18,6 +22,58 @@ def _bridge(domain):
         and level > 0
         and (structure, floor, indoor) == ("bridge", "", False)
     )
+
+
+def deck_turnout_courses(courses, portals, turnout):
+    structure_nodes = {
+        portal.ground: portal.structure
+        for portal in portals
+        if portal.ground.domain == _GROUND
+        and _bridge(portal.structure.domain)
+        and "rail" in portal.enter_modes & portal.exit_modes
+    }
+    matched = []
+    for exit in (turnout.main, turnout.branch):
+        mouth = exit.coords[-1]
+        continuations = [
+            (
+                i,
+                nodes if side == 0 else nodes[::-1],
+                axis if side == 0 else axis.reverse(),
+            )
+            for i, (nodes, axis) in enumerate(courses)
+            for side in (0, -1)
+            if axis.coords[side] == mouth and nodes[side] in structure_nodes
+        ]
+        if len(continuations) != 1:
+            return None
+        (continuation,) = continuations
+        matched.append((exit, *continuation))
+    (_, main_index, main_nodes, _), (_, branch_index, branch_nodes, _) = matched
+    junction = structure_nodes[main_nodes[0]]
+    if (
+        main_index == branch_index
+        or junction.domain != structure_nodes[branch_nodes[0]].domain
+    ):
+        return None
+    station = common_switch_stem(turnout.main, turnout.branch) / 2
+    if station <= 0:
+        return None
+    stem = substring(turnout.main, 0, station)
+    pivot = shapely.Point(stem.coords[-1])
+    attached = [((replace(junction, cut=()), junction), stem)]
+    for exit, _, nodes, axis in matched:
+        prefix = substring(exit, exit.project(pivot), exit.length)
+        continuous = shapely.LineString(
+            [pivot.coords[0], *prefix.coords[1:], *axis.coords[1:]]
+        )
+        attached.append(((junction, *nodes), continuous))
+    remaining = tuple(
+        course
+        for i, course in enumerate(courses)
+        if i not in (main_index, branch_index)
+    )
+    return (*remaining, *attached)
 
 
 def _crossing_pairs(paths, aliases):

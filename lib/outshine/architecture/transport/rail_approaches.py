@@ -7,16 +7,25 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import terrain_triangles
 from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.elevated_rail import deck_rail_mode, track_centreline
+from outshine.architecture.transport.elevated_rail import (
+    deck_rail_mode,
+    track_centreline,
+)
 from outshine.architecture.transport.endpoint_grades import plan_endpoint_transition
 from outshine.architecture.transport.passage_pavement import profile_triangles
-from outshine.architecture.transport.rail_hardware import RailRecipe, build_rail_hardware
-from outshine.architecture.transport.rail_parameters import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from outshine.architecture.transport.rail_hardware import (
+    RailRecipe,
+    build_rail_hardware,
+)
+from outshine.architecture.transport.rail_parameters import (
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+)
 from outshine.architecture.transport.rail_turnouts import TrackLayout
+from outshine.contracts import Mesh
+from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
+from outshine.terrain.ground_surface import terrain_triangles
 
 MAXIMUM_BALLAST_CUT = 0.08
 RAIL_CONTACT_TOLERANCE_M = 4e-6
@@ -53,7 +62,10 @@ class RailFormation:
         )
 
     def heights(self, ground):
-        z = self.surface.partition_heights(ground[:, :2])
+        z = np.empty(len(ground))
+        for start in range(0, len(ground), SURFACE_QUERY_LIMIT):
+            batch = slice(start, start + SURFACE_QUERY_LIMIT)
+            z[batch] = self.surface.partition_heights(ground[batch, :2])
         if not np.isfinite(z).all():
             raise ValueError("Unresolved rail approach surface")
         return z

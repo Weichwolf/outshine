@@ -13,6 +13,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M, RailFormation
 from .rail_ballast import RailBallastAnchor
+from .rail_deck_turnouts import DeckRailTurnout
 from .rail_fork_handoffs import RailForkHandoff, fit_rail_fork_handoff
 from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
@@ -38,13 +39,53 @@ class DeckRailFork:
     aliases: tuple[shapely.LineString, ...] = ()
     handoff: RailForkHandoff | None = None
     retained_ground: tuple[tuple[RailFormation, tuple], ...] = ()
+    crossover: DeckRailTurnout | None = None
 
 
-def retune_fork_to_ground_routes(fork, gaps):
+def _crossover_pose(fork, layout, previous):
+    if fork.crossover is None:
+        return ()
+    carried = fork.crossover.turnout
+    mouths = tuple(
+        shapely.Point(axis.coords[-1]) for axis in (carried.main, carried.branch)
+    )
+    covered = [False, False]
+    for formation, _ in previous:
+        if formation.gauge_m != fork.formation.gauge_m:
+            continue
+        for axis in formation.running_axes or (
+            shapely.LineString(formation.centreline),
+        ):
+            for i, point in enumerate(mouths):
+                covered[i] |= axis.boundary.dwithin(point, RAIL_CONTACT_TOLERANCE_M)
+    if covered[0] == covered[1]:
+        return ()
+    mouth = mouths[int(covered[1])]
+    for i, switch in enumerate(layout.turnouts):
+        if switch.main.coords[0] != carried.main.coords[0]:
+            continue
+        matches = tuple(
+            axis.dwithin(mouth, RAIL_CONTACT_TOLERANCE_M)
+            for axis in (switch.main, switch.branch)
+        )
+        if matches[0] != matches[1]:
+            return ((i, matches[1]),)
+    return ()
+
+
+def retune_fork_to_ground_routes(fork, gaps, *, previous=()):
     full = fork.handoff.formation
     layout = full.layout
-    if layout is None or not layout.turnouts or not gaps:
+    if layout is None or not layout.turnouts:
         return None
+    crossover = _crossover_pose(fork, layout, previous)
+    if not gaps:
+        if not crossover:
+            return None
+        ((index, branch),) = crossover
+        switch = layout.turnouts[index]
+        if (switch.branch if branch else switch.main) in fork.formation.running_axes:
+            return None
     corridors = shapely.union_all(
         shapely.buffer(gaps, ALIGNMENT_ALLOWANCE_M, cap_style="flat")
     )
@@ -59,7 +100,11 @@ def retune_fork_to_ground_routes(fork, gaps):
     if not required:
         return None
     hardware = plan_switch_hardware(
-        layout, layout.axes, full.footprint, DEFAULT_RECIPE, required_positions=required
+        layout,
+        layout.axes,
+        full.footprint,
+        DEFAULT_RECIPE,
+        required_positions=(*required, *crossover),
     )
     if hardware is None:
         return None
@@ -186,6 +231,8 @@ def seat_rail_bridge_fork(
     support,
     protected=None,
     recover_group=False,
+    crossover=None,
+    check_ground=False,
 ):
     start, neighbour = np.asarray(stem.coords[:2])
     tangent = neighbour - start
@@ -207,6 +254,10 @@ def seat_rail_bridge_fork(
     )
     anchor = RailBallastAnchor(stem, shapely.LineString(edge), reference)
     strip = stem.buffer(BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M, cap_style="square")
+    if crossover is not None:
+        strip = strip.union(
+            crossover.footprint.buffer(BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M)
+        )
     free = occupied.difference(strip.intersection(support), grid_size=1e-6)
     if protected is not None:
         free = free.union(protected, grid_size=1e-6)
@@ -226,22 +277,39 @@ def seat_rail_bridge_fork(
     )
     if product is None:
         return None
+    if crossover is not None:
+        paths = next(
+            (
+                turn
+                for turn in product.layout.turnouts
+                if turn.main.coords[0] == crossover.turnout.main.coords[0]
+            ),
+            None,
+        )
+        if paths is None or not shapely.union_all((paths.main, paths.branch)).buffer(
+            ALIGNMENT_ALLOWANCE_M
+        ).covers(
+            shapely.MultiLineString((crossover.turnout.main, crossover.turnout.branch))
+        ):
+            return None
     seated = _seated_formation(product.formation, deck.footprint, support)
     if seated is None:
         return None
     deck_bed, land = seated
     _, hardware = product.product()
+    owners = (track,) if crossover is None else (track, crossover.track)
     return DeckRailFork(
         deck,
         track,
         deck_bed,
         land.footprint,
-        replace(land, deck_hardware=((id(deck), track),)),
+        replace(land, deck_hardware=tuple((id(deck), owner) for owner in owners)),
         hardware,
         stem,
         handoff=RailForkHandoff(product.formation, anchor, free, extent, support)
-        if product.recovered_group
+        if product.recovered_group or crossover is not None or check_ground
         else None,
+        crossover=crossover,
     )
 
 

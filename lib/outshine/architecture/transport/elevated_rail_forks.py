@@ -16,6 +16,8 @@ from .rail_bridge_forks import (
     matches_fork_legs,
     seat_rail_bridge_fork,
 )
+from .rail_deck_routes import deck_turnout_courses
+from .rail_hardware import rail_foot_reach
 from .rail_parameters import BALLAST_WIDTH, MAXIMUM_RAIL_GRADE
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, TURN_CHORD_ERROR_M
 from .tram_rails import RAIL_HEAD_WIDTH_M
@@ -51,6 +53,8 @@ def connect_elevated_rail_forks(
     height,
     tunnels,
     overpasses,
+    *,
+    check_ground=False,
 ):
     mouths = bridge_fork_mouths(source, graph)
     if not mouths:
@@ -84,38 +88,71 @@ def connect_elevated_rail_forks(
                 if not matches_fork_legs(fork, courses, source, recipe):
                     continue
                 aliases = _coincident_deck_tracks(deck, track, approaches, mouths)
-                protected = shapely.union_all(
-                    [
-                        other_decks,
-                        *(
-                            line.buffer(
-                                deck.track_recipe(line).sleeper_length_m / 2,
-                                cap_style="flat",
-                                join_style="mitre",
-                            )
-                            for line in deck.tracks
-                            if line != track and line not in aliases
-                        ),
-                    ]
-                )
                 stem = substring(axis, axis.length - reach, axis.length)
-                product = seat_rail_bridge_fork(
-                    source,
-                    deck,
-                    track,
-                    stem,
-                    fork,
-                    courses,
-                    graph,
-                    extent,
-                    occupied,
-                    height,
-                    tunnels,
-                    overpasses,
-                    support=deck.footprint,
-                    protected=protected,
-                    recover_group=True,
-                )
+                owned = {
+                    line
+                    for planned in found
+                    if planned.deck is deck
+                    for _, line in planned.formation.deck_hardware
+                }
+                alternatives = [
+                    (crossover, attached)
+                    for crossover in deck.turnouts
+                    if crossover.track != track
+                    and crossover.track not in owned
+                    and crossover.track not in aliases
+                    and all((crossover.track, end) not in approaches for end in (0, -1))
+                    and (
+                        attached := deck_turnout_courses(
+                            courses, graph.portals, crossover.turnout
+                        )
+                    )
+                    is not None
+                ]
+                alternatives.append((None, courses))
+                for crossover, attached in alternatives:
+                    reserved = {track, *aliases}
+                    if crossover is not None:
+                        reserved.add(crossover.track)
+                    protected = shapely.union_all(
+                        [
+                            other_decks,
+                            *(
+                                line.buffer(
+                                    deck.track_recipe(line).sleeper_length_m / 2
+                                    if crossover is None
+                                    else rail_foot_reach(
+                                        deck.track_recipe(line).gauge_m
+                                    ),
+                                    cap_style="flat",
+                                    join_style="mitre",
+                                )
+                                for line in deck.tracks
+                                if line not in reserved
+                            ),
+                        ]
+                    )
+                    product = seat_rail_bridge_fork(
+                        source,
+                        deck,
+                        track,
+                        stem,
+                        fork,
+                        attached,
+                        graph,
+                        extent,
+                        occupied,
+                        height,
+                        tunnels,
+                        overpasses,
+                        support=deck.footprint,
+                        protected=protected,
+                        recover_group=True,
+                        crossover=crossover,
+                        check_ground=check_ground,
+                    )
+                    if product is not None:
+                        break
                 if product is not None:
                     if aliases:
                         formation = replace(

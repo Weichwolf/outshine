@@ -538,7 +538,7 @@ clearance over its rail heads is 5.40 m. The small cross-track building
 remains unresolved under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
-the 250 m crop fits surface rails to the solved bank elevation. Existing
+the original 250 m bank fit seated surface rails at the solved elevation. Existing
 pavement and bridge accesses retain their footprints. Eleven additional
 formations cover 463.78 m of mapped courses on the bank. Both heads are
 present at all 4,650 bank stations sampled at approximately 0.10 m, with a
@@ -547,14 +547,13 @@ retain both heads. Four 1.30 m gaps between bank and adjacent formations
 close on their common mapped courses. Both heads are present at all 1,318
 probes on the fitted transition windows and at each probe 2 mm before and
 after the stock contacts. The peak mean head grade is 3.00% across these
-windows. The elevated compound remains open under #2219.
-The bridge ballast sits at 6.96 m above the scene datum, while the
-blocking bank patch peaks at 2.50 m. The turnout requires a separate
-support and more than one mapped deck contact.
-In a bounded compound trial, selecting the existing crossover through two
-turnouts preserves the 58.53 m ground route on its fitted alignment.
-That stock route passes the running-surface check on its own. The whole
-compound still needs the remaining outlet joins and bank supports.
+windows. The elevated fit uses the solved bank and couples both mouths
+of the mapped deck crossover to their ground courses. The 350 m crop
+preserves the retained routes after refitting both ground exits and
+selecting the compatible turnout positions. A sample of the crossover
+through the deck mouth into the approach has both heads at 301 stations
+over 29.97 m, with a peak mean head grade of 2.58%.
+Further infrastructure acceptance stays open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
