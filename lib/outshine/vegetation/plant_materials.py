@@ -39,6 +39,7 @@ from outshine.vegetation.plants.macrocystis import pyrifera
 from outshine.vegetation.plants.maireana import pyramidata
 from outshine.vegetation.plants.mauritia import flexuosa
 from outshine.vegetation.plants.metrosideros import polymorpha
+from outshine.vegetation.plants.neoregelia import cruenta
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
@@ -100,6 +101,7 @@ def _collect_materials():
         ramosissima,
         americana,
         elliptica,
+        cruenta,
         pluvialis,
         nigrum,
         _crown,

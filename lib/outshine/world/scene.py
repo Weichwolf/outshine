@@ -18,6 +18,7 @@ from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
     COASTAL_IRONSAND,
     ECOREGION_SAND,
+    RESTINGA_SAND,
     SAND_BED_BLENDS,
     SAND_PARENT_BLENDS,
     SAND_PROFILES,
@@ -240,6 +241,7 @@ from outshine.vegetation import (
     fynbos,
     guinean_forest,
     paramo,
+    restinga,
 )
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
@@ -3628,6 +3630,10 @@ class SceneView:
                 )
             if self.sand is not None and self.sand.sand == WADI_VALLEY_SAND:
                 yield from wadi_shrubs(
+                    self.open_cover, self.local, self.sand_area, self.eye[:2], seed
+                )
+            if self.sand is not None and self.sand.sand == RESTINGA_SAND:
+                yield from restinga.bromeliad_batches(
                     self.open_cover, self.local, self.sand_area, self.eye[:2], seed
                 )
         yield from summit_shrubs(self.summit_sites)
