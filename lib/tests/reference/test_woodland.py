@@ -7,16 +7,21 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.vegetation import PlantPlan
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
-from outshine.vegetation.guinean_forest import guinean_plan
+from outshine.vegetation.guinean_forest import (
+    CROWN_WIDTHS_M,
+    GUINEAN_TREE,
+    guinean_plan,
+)
 from outshine.vegetation.montane_trees import conifer_sites
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.polylepis import reticulata
-from outshine.vegetation.regional_canopy import crown_template
+from outshine.vegetation.regional_canopy import broadleaf_crown, crown_template
 from outshine.vegetation.trunk_climbers import bole_contact, climbing_bole
 from outshine.vegetation.woodland import (
     avenue_plan,
@@ -47,6 +52,24 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_guinean_canopy_crowns_cover_their_stand_width(self):
+        form = 2
+        width = CROWN_WIDTHS_M[form]
+        spacing = 0.25
+        axis = np.arange(-width, width, spacing)
+        xy = np.stack(np.meshgrid(axis, axis), axis=-1).reshape(-1, 2)
+        local = geometry(guinean_plan(form), 32, has_stem=False, species=GUINEAN_TREE)
+        for name, mesh in (
+            ("grouped", local["foliage"]),
+            ("regional", broadleaf_crown(GUINEAN_TREE, form)),
+        ):
+            with self.subTest(name=name):
+                vertices, _ = mesh
+                self.assertGreater(np.ptp(vertices, axis=0)[:2].min(), 0.85 * width)
+                top = indexed_surface_elevations(mesh)(xy)
+                covered_area = np.count_nonzero(np.isfinite(top)) * spacing**2
+                self.assertGreater(covered_area, 0.28 * width**2)
+
     def test_climbers_follow_rendered_bark_and_respect_the_path(self):
         plan = guinean_plan(2)
         forest = shapely.box(-5, -5, 5, 5)
