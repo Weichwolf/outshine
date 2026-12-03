@@ -570,6 +570,14 @@ stand scale and apply the observed height and cover to the appropriate
 growth forms. Keep the tall-canopy returns and clearings identifiable. Fit
 the generated roots to the final terrain and its use reservations.
 
+For generic woodland stems and saplings, use native terrain surveys with
+cell spacing up to 1.5 m to distinguish rock faces from ledges. On a 1.75 m
+ring, find the 90° sector with the smallest maximum rise or drop from the
+stem. Thin candidates before spacing as the rise or drop across that
+sector exceeds the root-zone allowance. Weight the decision by survey
+coverage and seed it in geographic coordinates. Use the same eligible
+mature sites near the camera and farther away.
+
 A pinned raster of heights above ground can supply the same stand inputs on
 its native grid. Apply the selected height band within the observation
 footprint and respect the exposed rock, shore and route reserves. Keep

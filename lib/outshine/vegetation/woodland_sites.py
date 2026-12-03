@@ -17,6 +17,12 @@ POLYLEPIS_EDGE_SPACING_M = 2.24
 POLYLEPIS_INTERIOR_SPACING_M = (1.28, 1.62)
 POLYLEPIS_INTERIOR_DEPTH_M = 4.8
 POLYLEPIS_CANOPY_DENSITY_M2 = 0.22
+ROOT_SECTOR_RADIUS_M = 1.75
+ROOT_SECTOR_GRADE_RANGE = (0.82, 1.28)
+ROOT_SECTOR_ANGLES = np.arange(8) * np.pi / 4
+ROOT_SECTOR_OFFSETS = ROOT_SECTOR_RADIUS_M * np.column_stack(
+    (np.cos(ROOT_SECTOR_ANGLES), np.sin(ROOT_SECTOR_ANGLES))
+)
 
 
 @dataclass(frozen=True)
@@ -24,6 +30,35 @@ class DenseCanopy:
     footprint: shapely.Geometry
     additional_candidates_m2: float
     spacing_m: float
+
+
+def woodland_footholds(source, xy, seed):
+    """Thin inferred stems where a native survey resolves a face without a bench."""
+    keep = np.ones(len(xy), dtype=bool)
+    detail = getattr(source, "terrain_detail", None)
+    spacing = getattr(detail, "spacing", None)
+    if spacing is None or max(spacing) > 1.5 or not len(xy):
+        return keep
+    nearby = np.flatnonzero(source.raster_coverage(xy) > 0)
+    if not len(nearby):
+        return keep
+    centres = xy[nearby]
+    ring = centres[:, None] + ROOT_SECTOR_OFFSETS
+    probes = np.concatenate((centres[:, None], ring), axis=1).reshape(-1, 2)
+    confidence = source.raster_coverage(probes).reshape(-1, 9).min(axis=1)
+    heights = source.covered_height(probes).reshape(-1, 9)
+    valid = np.isfinite(heights).all(axis=1)
+    # A stem on a rim can root into a bench on one side. Compare each
+    # 90-degree sector and use the one with the smallest height variation.
+    relief = np.abs(heights[valid, 1:] - heights[valid, :1])
+    sectors = np.maximum.reduce((np.roll(relief, 1, axis=1), relief, np.roll(relief, -1, axis=1)))
+    grade = sectors.min(axis=1) / ROOT_SECTOR_RADIUS_M
+    low, high = ROOT_SECTOR_GRADE_RANGE
+    t = np.clip((grade - low) / (high - low), 0, 1)
+    face = confidence[valid] * t**2 * (3 - 2 * t)
+    mark = patch_density(source, centres[valid], seed ^ 0xC219, scale=0.6)
+    keep[nearby[valid]] = mark >= face
+    return keep
 
 
 def stem_reservations(features, bounds, *, margin):
@@ -81,6 +116,8 @@ def cohort_sites(
     if density is None:
         habitat = shapely.contains_xy(domain, *xy.T)
         xy, marks = xy[habitat], marks[habitat]
+        foothold = woodland_footholds(source, xy, seed)
+        xy, marks = xy[foothold], marks[foothold]
     if canopy:
         low, high = CANOPY_SCALE
         marks[:, 2] = low + marks[:, 2] * (high - low)
