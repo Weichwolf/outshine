@@ -693,7 +693,6 @@ def fit_ground_contacts(
                 bodies,
                 reserved_decks,
                 *structures,
-                *roads.values(),
                 *(item.footprint for item, _ in earthworks),
                 *(stair.footprint for stair in stairs),
             ]
@@ -708,7 +707,22 @@ def fit_ground_contacts(
             height,
             BALLAST_WIDTH,
             BALLAST_DEPTH,
+            paved=paved,
+            road_space=shapely.union_all(tuple(roads.values())),
+            outside_height=source.height,
         )
+        claimed_roads = shapely.union_all(
+            [
+                approach.replaced_road
+                for approach in rail_approaches.values()
+                if approach.replaced_road is not None
+            ]
+        )
+        if not claimed_roads.is_empty:
+            roads = {
+                material: area.difference(claimed_roads)
+                for material, area in roads.items()
+            }
         earthworks.extend(
             (approach, "rail ballast") for approach in rail_approaches.values()
         )

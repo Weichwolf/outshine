@@ -1131,6 +1131,51 @@ class ElevatedRailTest(unittest.TestCase):
         self.assertEqual(support_height(blocked["rail ballast"], (100, 0)).size, 0)
         self.assertAlmostEqual(support_height(blocked["road"], (75, 0)).max(), 0)
 
+    def test_light_rail_approach_fits_past_crop_and_preserves_public_roads(self):
+        guide = shapely.LineString([(15, 0), (58, 0), (93, 8), (240, 44)])
+        rail = {"class": "transit", "subclass": "light_rail"}
+        alias = {"class": "service", "access": "no"}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.array([111000, 111000]),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-15, 0), (15, 0)]),
+                    rail | {"brunnel": "bridge"},
+                ),
+                ("transportation", guide, rail),
+                ("transportation", guide, alias),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -12), (0, 12)]),
+                    {"class": "minor"},
+                ),
+            ],
+        )
+        world = assemble(source, 95)
+        self.assertTrue(support_height(world["rail ballast"], (40, 0)).size)
+        self.assertFalse(support_height(world["road"], (40, 0)).size)
+        self.assertAlmostEqual(support_height(world["road"], (0, 0)).max(), 0)
+        heads = indexed_surface_elevations(world["rail head"])
+        half_pitch = RAIL_HEAD_SPACING_M / 2
+        self.assertTrue(np.isfinite(heads([[45, -half_pitch], [45, half_pitch]])).all())
+        self.assertLessEqual(np.asarray(world["rail head"][0])[:, 0].max(), 95.000001)
+
+        source.features.append(
+            (
+                "transportation",
+                shapely.LineString([(40, -12), (40, 12)]),
+                {"class": "minor"},
+            )
+        )
+        blocked = assemble(source, 95)
+        self.assertFalse(support_height(blocked["rail ballast"], (42, 0)).size)
+        self.assertAlmostEqual(support_height(blocked["road"], (40, 0)).max(), 0)
+
     def test_station_opens_rail_level_and_preserves_the_storey_below(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
