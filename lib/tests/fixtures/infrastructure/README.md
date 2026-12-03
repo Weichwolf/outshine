@@ -444,8 +444,13 @@ longitudinal grade is at most 3.00%. The eastern road ramp follows the mapped
 service approach for 93.91 m from the deck edge. It retains a clear 3.00 m
 driving corridor beside the building and footway. The emitted road samples
 reach 14.02% grade and 0.00594 m⁻¹ grade change over the 2 m grade sample.
-Both seams are height-matched. The western road terminal and the other rail
-terminals still need fitted profiles under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+Both seams are height-matched. The western road ramp adds 80.11 m of continuous
+profile to the existing three-arm junction and reaches 17.00% grade. The
+longitudinal grade change on its through course stays within 0.006 m⁻¹. The
+compact junction pavement matches the existing ground along 7.53 m of exposed
+edge. Each measured turn has a swept 2.00 m envelope at 4.00 m centreline radius.
+The remaining rail terminals still need fitted profiles under
+[#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
