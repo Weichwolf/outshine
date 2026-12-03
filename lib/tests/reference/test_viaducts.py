@@ -616,6 +616,23 @@ class ViaductTest(unittest.TestCase):
         points, _ = whole.products[0][1:]
         support = whole.deck_bed.union(whole.land_bed).buffer(4e-6)
         self.assertTrue(support.covers(shapely.MultiPoint(points[:, :2])))
+
+        source.covered_height = lambda xy: np.maximum(
+            0.0, 0.75 - 0.2 * np.abs(xy[:, 0] - 222.0)
+        )
+        (cut,) = plan_viaduct_rail_landings(
+            source, (deck,), shapely.box(-20, -10, 245, 10), free
+        )
+        xy = cut.formation.centreline
+        bed = cut.formation.surface.partition_heights(xy)
+        excavation = source.covered_height(xy) + BALLAST_DEPTH - bed
+        self.assertGreater(excavation.max(), 0.08)
+        self.assertLessEqual(excavation.max(), 0.08 + BALLAST_DEPTH + 1e-6)
+        self.assertAlmostEqual(bed[-1], BALLAST_DEPTH)
+        self.assertLessEqual(
+            np.max(np.abs(np.diff(bed)) / np.linalg.norm(np.diff(xy, axis=0), axis=1)),
+            MAXIMUM_RAIL_GRADE + 1e-6,
+        )
         source.transport_graph.portals = ()
         self.assertFalse(plan_viaduct_rail_landings(source, (deck,), extent, free))
 

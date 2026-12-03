@@ -23,6 +23,9 @@ from .route_tiles import geography
 from .viaduct_tracks import rail_hardware_is_supported, seat_rail_ends
 from .viaducts import Viaduct
 
+# Allow one ballast layer of additional formation cut at a viaduct approach.
+MAXIMUM_LANDING_AXIS_CUT_M = MAXIMUM_BALLAST_CUT + BALLAST_DEPTH
+
 
 @dataclass(frozen=True, slots=True)
 class ViaductRailLanding:
@@ -66,7 +69,9 @@ def _end_candidates(source, deck, track, extent, ports):
                     yield carried, axis
 
 
-def _land_profile(deck, carried, ground, height):
+def _land_profile(
+    deck, carried, ground, height, *, maximum_axis_cut=MAXIMUM_BALLAST_CUT
+):
     split = max(0, carried.length - BALLAST_WIDTH)
     overlap = substring(carried, split, carried.length)
     lead = shapely.remove_repeated_points(
@@ -86,7 +91,7 @@ def _land_profile(deck, carried, ground, height):
         stations,
         sections,
         prior,
-        prior - MAXIMUM_BALLAST_CUT,
+        prior - maximum_axis_cut,
         fixed_stations=(
             *enumerate(deck.height(pinned) + BALLAST_DEPTH),
             (len(xy) - 1, prior[-1]),
@@ -98,8 +103,12 @@ def _land_profile(deck, carried, ground, height):
     return np.vstack((prefix, xy)), xy, sections[-1], footprint, bed
 
 
-def _fit_landing(source, deck, track, carried, ground, extent, blocked):
-    fit = _land_profile(deck, carried, ground, source.covered_height)
+def _fit_landing(
+    source, deck, track, carried, ground, extent, blocked, *, maximum_axis_cut
+):
+    fit = _land_profile(
+        deck, carried, ground, source.covered_height, maximum_axis_cut=maximum_axis_cut
+    )
     if fit is None:
         return None
     axis, ground_axis, tail, ribbon, bed = fit
@@ -180,15 +189,30 @@ def plan_viaduct_rail_landings(source, decks, extent, blocked):
     }
     if not ports:
         return ()
-    landings = []
+    candidates = []
     for deck in decks:
         for track in deck.tracks:
-            candidates = tuple(_end_candidates(source, deck, track, extent, ports))
-            if len(candidates) != 1:
+            ends = tuple(_end_candidates(source, deck, track, extent, ports))
+            if len(ends) == 1:
+                candidates.append((deck, track, *ends[0]))
+    landings = []
+    for maximum_axis_cut in (MAXIMUM_BALLAST_CUT, MAXIMUM_LANDING_AXIS_CUT_M):
+        rejected = []
+        for deck, track, carried, ground in candidates:
+            fit = _fit_landing(
+                source,
+                deck,
+                track,
+                carried,
+                ground,
+                extent,
+                blocked,
+                maximum_axis_cut=maximum_axis_cut,
+            )
+            if fit is None:
+                rejected.append((deck, track, carried, ground))
                 continue
-            carried, ground = candidates[0]
-            fit = _fit_landing(source, deck, track, carried, ground, extent, blocked)
-            if fit is not None:
-                landings.append(fit)
-                blocked = blocked.union(fit.formation.footprint)
+            landings.append(fit)
+            blocked = blocked.union(fit.formation.footprint)
+        candidates = rejected
     return tuple(landings)
