@@ -516,5 +516,18 @@ stay within 3.00% grade. The 350 m crop retains the bridge switch and the
 yard switch. Farther yard connections and the retaining-wall finish stay
 open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
+The same fork fit also applies to standalone rail decks. In the Brisbane
+development tile, the approach at `-27.47778783, 153.02033007` keeps both
+heads at all 2,053 stations over the 205.19 m main path and all 1,989 stations
+over the 198.76 m yard path in the 250 m crop. At Washington Union
+(`38.90785749, -77.00248182`), a 44.58 m source trace shares the other end of
+the 45.60 m stem and stays within the 0.20 m alignment band. The fork uses one
+set of rails there. Both heads are present at all 2,428 stations on its
+242.69 m selected path. Both sites keep the deck seam in the 160 m and 250 m
+crops and stay within 3.00% grade. Additional independent tracks at the
+Melbourne Southern Cross and Sydney Central mouths intersect the proposed
+switch formations. Those junctions need a shared fit under
+[#2219](https://github.com/Weichwolf/outshine/issues/2219).
+
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
