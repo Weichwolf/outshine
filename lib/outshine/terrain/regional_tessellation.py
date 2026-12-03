@@ -102,10 +102,38 @@ def stitch_tile_edges(vertices, quads, labels, edges):
     return vertices, triangles, materials
 
 
+def projected_height_error(points, sampled, view):
+    projected, _ = view.pixels(points)
+    target, _ = view.pixels(sampled)
+    return np.linalg.norm(target - projected, axis=1) / HEIGHT_ERROR_PX
+
+
+def outer_edge_error(vertices, triangles, columns, pending, surface_height, view):
+    """Probe edges that can become shared longest edges after bisection."""
+    other = (columns[..., None] + (1, 2)) % 3
+    edges = np.take_along_axis(triangles[..., EDGES], other[..., None], axis=2)
+    endpoints = np.sort(edges, axis=-1).reshape(-1, 2)
+    keys, inverse, counts = np.unique(
+        endpoints[:, 0].astype(np.int64) * len(vertices) + endpoints[:, 1],
+        return_inverse=True, return_counts=True,
+    )
+    pending_edges = inverse.reshape(-1, 4)[pending]
+    probes = np.unique(pending_edges)
+    # Both sides need an eligible pair to make the shorter edge splittable.
+    probes = probes[counts[probes] == 2]
+    a, b = np.divmod(keys[probes], len(vertices))
+    points = (vertices[a] + vertices[b]) * 0.5
+    sampled = points.copy()
+    sampled[:, 2] = surface_height(points[:, :2])
+    error = np.zeros(len(keys))
+    error[probes] = projected_height_error(points, sampled, view)
+    return error[pending_edges].max(axis=1)
+
+
 def refine_regional_triangles(vertices, faces, labels, eligible, surface_height, view):
     """Refine fitted terrain using projected spacing and height residuals."""
     budget = EXTRA_FACES_PER_TILE // 2
-    for _ in range(BISECTION_LEVELS):
+    for level in range(BISECTION_LEVELS):
         screen, depth = view.pixels(vertices)
         projected = screen[faces]
         # Leave a margin for features that cross the image boundary.
@@ -124,15 +152,22 @@ def refine_regional_triangles(vertices, faces, labels, eligible, surface_height,
         original = vertices[edges].mean(axis=1)
         sampled = original.copy()
         sampled[:, 2] = surface_height(sampled[:, :2])
-        original_pixel, _ = view.pixels(original)
-        sampled_pixel, _ = view.pixels(sampled)
-        error_score = np.linalg.norm(sampled_pixel - original_pixel, axis=1) / HEIGHT_ERROR_PX
-        priority = np.maximum(span_score, error_score)
+        direct_priority = np.maximum(span_score, projected_height_error(original, sampled, view))
+        priority = direct_priority.copy()
+        # A gully crossing the shorter edges can leave the current diagonal
+        # flat. Open the pair so its children can resolve that height error.
+        pending = np.flatnonzero(priority <= 1)
+        if level + 1 < BISECTION_LEVELS and len(pending):
+            error = outer_edge_error(
+                vertices, faces[parents], columns, pending, surface_height, view,
+            )
+            priority[pending] = np.maximum(priority[pending], error)
         active = np.flatnonzero(priority > 1)
         if not len(active):
             break
+        # A look-ahead split opens the topology at the current height.
         sampled[:, 2] = original[:, 2] + (sampled[:, 2] - original[:, 2]) * smoothstep(
-            np.clip((priority - 1) / 0.5, 0, 1)
+            np.clip((direct_priority - 1) / 0.5, 0, 1)
         )
 
         parent_faces = vertices[faces[parents[active]]]
@@ -145,7 +180,8 @@ def refine_regional_triangles(vertices, faces, labels, eligible, surface_height,
         floor = np.minimum(minimum_angle(parent_faces), np.deg2rad(30))
         shape_ok = np.minimum(minimum_angle(left), minimum_angle(right)) >= floor - 1e-7
         active = active[shape_ok.all(axis=1)]
-        active = active[np.argsort(-priority[active], kind="stable")[:budget]]
+        order = np.lexsort((-priority[active], direct_priority[active] <= 1))
+        active = active[order[:budget]]
         if not len(active):
             break
 

@@ -899,8 +899,13 @@ setbacks near deep channels, covered beds and fitted support contacts.
 Refine visible regional terrain before material partition and rooting.
 Bisect shared longest edges when a fitted triangle exceeds the 28-pixel
 edge target or the sampled midpoint differs by more than 0.75 pixels from
-its linear interpolation. Use the shared elevation and relief functions at
-the inserted points. Check the shapes of both child pairs in metric 3D and
+its linear interpolation. If another split can follow, also probe the
+shorter edges between eligible pairs. This detects narrow relief that
+crosses those edges while leaving the first split's midpoint unchanged.
+Retain the parent height at a split made for its children and give direct
+spacing and height errors first claim on the budget. Sample the shared
+elevation and relief functions when inserting a displaced point.
+Check the shapes of both child pairs in metric 3D and
 leave the tile and local boundaries, reserved supports and wetted banks on
 their fitted geometry. Limit refinement to four bisection levels and
 48,000 added triangles per tile in the Python reference. Fade the height
