@@ -530,9 +530,18 @@ class SceneView:
     rocky_trails = ()
     stone_treads = None
     clay_badland = None
+    vegetation_detail_path = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
+        if (detail_path := place.get("vegetation_detail_path_m")) is not None:
+            points = np.asarray(detail_path, dtype=float)
+            if (
+                points.ndim != 2 or points.shape[1] != 3
+                or not len(points) or not np.isfinite(points).all()
+            ):
+                raise ValueError("vegetation_detail_path_m requires finite east, north and up stations")
+            self.vegetation_detail_path = points
         self.regional_ground_transitions = config.get("regional_ground_transitions", True)
         activity = place.get("geomagnetic_activity", config.get("geomagnetic_activity"))
         self.geomagnetic_activity = (
@@ -3691,14 +3700,16 @@ class SceneView:
             if (scrub := self.coastal_scrub) is not None:
                 shrub_domain = shrub_domain.difference(scrub.footprint)
             projection = self.regional_terrain_projection
-            detail_eye = self.eye if projection is None else projection.eye
+            view_path = self.vegetation_detail_path
+            if view_path is None:
+                view_path = (self.eye if projection is None else projection.eye)[None]
             sapling_evidence = None
             if self.guinean_forest is not None and guinean_forest.saplings_available(
-                self.open_cover, detail_eye[:2],
+                self.open_cover, view_path,
             ):
                 sapling_evidence = self.guinean_forest
                 yield from guinean_forest.sapling_batches(
-                    self.local["forest floor"], self.source, shrub_domain, detail_eye,
+                    self.local["forest floor"], self.source, shrub_domain, view_path,
                     seed, sapling_evidence,
                     mature=self.stands.woodland[0],
                 )

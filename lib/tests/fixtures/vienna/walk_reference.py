@@ -94,7 +94,7 @@ def plan_walk(world, config, profile):
     )
 
 
-def walk_view(view, world, suffix, xy):
+def walk_view(view, world, suffix, xy, detail_path):
     """Move the eye while retaining the source camera's terrain relief window."""
     terrain = world.regional_terrain_projection
     camera = view.get("regional_terrain_camera")
@@ -110,6 +110,7 @@ def walk_view(view, world, suffix, xy):
         "id": f"{view['id']}-Walk{suffix}",
         "offset_east_north_m": list(xy),
         "regional_terrain_camera": camera,
+        "vegetation_detail_path_m": detail_path,
         "terrain_relief_origin_east_north_m": view.get(
             "terrain_relief_origin_east_north_m",
             view.get("offset_east_north_m", [0.0, 0.0]),
@@ -120,12 +121,13 @@ def walk_view(view, world, suffix, xy):
 def walk_keyframes(view, config, profile):
     """Sample the solved route using the capture's original coordinate frame."""
     world = prepare_view(view, config)
-    route = plan_walk(world, config, profile).route
+    walk = plan_walk(world, config, profile)
+    detail_path = walk.eyes.tolist()
     for suffix, fraction in (("Start", 0), ("Middle", 0.5), ("End", 1)):
-        point = route.interpolate(fraction, normalized=True).coords[0]
+        point = walk.route.interpolate(fraction, normalized=True).coords[0]
         if suffix == "Start" and np.allclose(point, world.eye[:2], rtol=0, atol=0.001):
             continue
-        yield walk_view(view, world, suffix, point)
+        yield walk_view(view, world, suffix, point, detail_path)
 
 
 def walk_samples(view, config, profile, stations):
@@ -135,5 +137,6 @@ def walk_samples(view, config, profile, stations):
     indices = sorted(set(stations))
     if indices and (indices[0] < 0 or indices[-1] >= len(eyes)):
         raise ValueError(f"{view['id']}: walk sample must be between 0 and {len(eyes) - 1}")
+    detail_path = eyes.tolist()
     for index in indices:
-        yield walk_view(view, world, f"{index:04d}", eyes[index, :2].tolist())
+        yield walk_view(view, world, f"{index:04d}", eyes[index, :2].tolist(), detail_path)
