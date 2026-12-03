@@ -442,7 +442,7 @@ from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore, sandy_beds
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
-from outshine.water.swash import ShoreSwash, SwashProfile
+from outshine.water.swash import fitted_swashes
 from outshine.water.water_bed import (
     nearshore_bed,
 )
@@ -663,6 +663,7 @@ class SceneView:
                 self.source,
                 (*self.source.receipts, *self.transport.receipts),
                 domain.union(view_sector(place, self.focal, HORIZON_RANGE_M)),
+                local=domain,
             )
             if atlas
             else (None, None, None)
@@ -1027,6 +1028,7 @@ class SceneView:
             if atlas
             else None
         )
+        self.swashes = self.fit_swashes(config)
         self.water_bed = nearshore_bed(
             shore,
             domain,
@@ -1036,11 +1038,7 @@ class SceneView:
             sediment=self.sediment,
             seed=self.canopy_seed,
             coastal_survey=self.coastal_survey,
-            sandy_contact=(
-                self.mineral_shore.contact
-                if self.mineral_shore is not None and self.mineral_shore.wet_sand is not None
-                else None
-            ),
+            swashes=self.swashes,
         )
         if (
             self.sand_edge is not None
@@ -2649,31 +2647,27 @@ class SceneView:
         reach_m = float(np.clip(2 * height, SHORE_VIEW_M, 220))
         return self.mineral_shore.appearance(
             self.source, self.eye, self.canopy_seed, view_reach_m=reach_m,
-            swash=self.shore_swash(),
+            swashes=self.swashes if self.submerged is None else (),
         )
 
-    def shore_swash(self):
-        survey = self.coastal_survey
+    def fit_swashes(self, config):
         if (
-            self.submerged is not None or self.sand_area is None or survey is None
-            or survey.key[0] != "ocean" or "swash" not in survey.recipe
-            or "ground" not in self.local or self.mineral_shore.wet_sand is None
+            self.sand_area is None or self.mineral_shore is None
+            or self.mineral_shore.wet_sand is None or "ground" not in self.local
         ):
-            return None
-        shore = self.local.support.shore
-        for body, contact in zip(shore.bodies, shore.contacts, strict=True):
-            if (body.water_class, body.source_id) == survey.key:
-                row = survey.recipe["swash"]
-                origin = datetime.fromisoformat(row["phase_utc"])
-                return ShoreSwash(
-                    SwashProfile.from_recipe(row),
-                    body,
-                    contact.intersection(self.mineral_shore.contact),
-                    self.sand_area.difference(shore.protection.footprint),
-                    indexed_surface_elevations(self.local["ground"]),
-                    (self.utc - origin).total_seconds(),
-                )
-        return None
+            return ()
+        records = tuple(config.get("shore_swashes", ()))
+        survey = self.coastal_survey
+        if survey is not None and survey.key[0] == "ocean" and "swash" in survey.recipe:
+            records += (survey.recipe["swash"] | {
+                "water_class": survey.key[0], "source_id": survey.key[1],
+            },)
+        if not records:
+            return ()
+        return fitted_swashes(
+            self.local.support.shore, self.mineral_shore.contact, self.sand_area,
+            indexed_surface_elevations(self.local["ground"]), self.utc, records,
+        )
 
     @property
     def source_coverage(self):

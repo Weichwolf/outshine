@@ -29,6 +29,7 @@ from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
 from outshine.water.shore_mesh import shore_walls
+from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_bed import (
     BED_TEXEL_M,
     bed_contact_height,
@@ -38,7 +39,12 @@ from outshine.water.water_bed import (
     natural_depth,
     nearshore_bed,
 )
-from outshine.water.water_surface import WaterBody, clipped_water, water_bodies, with_still_water_beds
+from outshine.water.water_surface import (
+    WaterBody,
+    clipped_water,
+    water_bodies,
+    with_still_water_beds,
+)
 from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
 from outshine.world.sources import LocalScene
@@ -595,7 +601,11 @@ class WaterSurfaceTests(TestCase):
                 np.where(xy[:, 1] > -12, 0.08, 0.80), np.ones(len(xy)),
             )),
         )
-        bed = nearshore_bed(grade, extent, source=source, coastal_survey=survey, sandy_contact=sand)
+        swash = ShoreSwash(
+            SwashProfile.from_recipe(survey.recipe["swash"]),
+            sea, sand, box(-12, 0, 12, 11), lambda xy: 0.1 * xy[:, 1], 0,
+        )
+        bed = nearshore_bed(grade, extent, source=source, coastal_survey=survey, swashes=(swash,))
         baseline = nearshore_bed(grade, extent, source=source)
         self.assertIsNone(baseline.ripple_loss)
         self.assertFalse(baseline.packed[..., 3].any())
@@ -612,6 +622,31 @@ class WaterSurfaceTests(TestCase):
         self.assertEqual(station(-8, 3), 0)
         self.assertEqual(station(5, -0.5), 0)
         self.assertEqual(station(37, -5), 0)
+
+    def test_lagoon_runup_damps_only_its_sandy_contact(self):
+        source = SimpleNamespace(lon=-41.49, lat=-22.21, metres=np.array([103110, 110733]), datum=0)
+        lagoon = WaterBody(box(-22, -32, 8, 0), 0, water_class="lake", source_id="1")
+        pond = WaterBody(box(12, -23, 40, 0), 0, water_class="pond", source_id="2")
+        lagoon, pond = with_still_water_beds((lagoon, pond), ({
+            "water_class": "lake", "source_id": "1", "shore_grade": 0.10, "max_depth_m": 1.7,
+        },))
+        grade = shore_grade((lagoon, pond), box(-42, -42, 52, 12), Polygon())
+        swash = ShoreSwash(
+            SwashProfile(0.19, 3.2, 1.8, 4.1, 0.78), lagoon,
+            LineString([(-18, 0), (3, 0)]), box(-18, 0, 3, 6), lambda xy: 0.1 * xy[:, 1], 0,
+        )
+        extent = box(-42, -42, 52, 12)
+        bed = nearshore_bed(grade, extent, source=source, swashes=(swash,))
+        baseline = nearshore_bed(grade, extent, source=source)
+        np.testing.assert_array_equal(bed.transmission, baseline.transmission)
+
+        def loss(x, y):
+            col, row = np.floor((np.array([x, y]) - bed.origin) / BED_TEXEL_M).astype(int)
+            return bed.ripple_loss[row, col]
+
+        self.assertGreater(loss(-9, -1), 0.8)
+        self.assertEqual(loss(-9, -8), 0)
+        self.assertEqual(loss(20, -1), 0)
 
     def test_still_water_diffuse_attenuation_limits_sediment_tessellation(self):
         source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0)

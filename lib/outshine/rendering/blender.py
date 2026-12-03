@@ -84,6 +84,7 @@ from outshine.rendering.blender_reflection import (
     apply_submerged_interface,
     apply_swash_reflection,
     capture_images,
+    scalar,
 )
 from outshine.rendering.blender_render import configure_gpu, render_png
 from outshine.rendering.blender_transmission import capture_transmission
@@ -172,6 +173,7 @@ from outshine.water.shore_substrate import (
     MINERAL_GRAVEL,
 )
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
+from outshine.water.swash import FOAM_SURFACE
 from outshine.water.waves import filter_water_sky
 
 SUN_SHADOW_MIN_TEXEL_M = 0.016
@@ -938,7 +940,8 @@ def apply_shore_appearance(appearance):
         fields = tree.nodes.new("ShaderNodeSeparateColor")
         tree.links.new(texture["Color"], fields.inputs[0])
         crust = fields.outputs["Green"]
-        if detail := SURFACE_DETAIL.get(name):
+        detail = SURFACE_DETAIL.get(name) if not appearance.has_foam else None
+        if detail:
             fine, _ = detail_texels(material, detail)
             grains = tree.nodes.new("ShaderNodeSeparateColor")
             tree.links.new(fine.outputs["Color"], grains.inputs[0])
@@ -956,9 +959,14 @@ def apply_shore_appearance(appearance):
             crust = mask.outputs[0]
         mix_material_surface(material, fields.outputs["Blue"], *MINERAL_GRAVEL)
         mix_material_surface(material, fields.outputs["Red"], *appearance.wet)
-        mix_material_surface(material, crust, *MINERAL_CRUST)
+        mix_material_surface(
+            material, crust, *(FOAM_SURFACE if appearance.has_foam else MINERAL_CRUST),
+        )
         if appearance.has_film:
-            film.append((material, texture["Alpha"]))
+            weight = texture["Alpha"]
+            if appearance.has_foam:
+                weight = scalar(tree, "MULTIPLY", weight, scalar(tree, "SUBTRACT", 1, crust))
+            film.append((material, weight))
     return film
 
 

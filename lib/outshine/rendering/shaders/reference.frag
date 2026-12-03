@@ -52,11 +52,13 @@ uniform vec3 overlayTint;
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
 uniform bool hasSwashFilm;
+uniform bool hasSwashFoam;
 uniform float swashReflectionTolerance;
 uniform vec4 shoreTransform;
 uniform vec4 wetMineral;
 uniform vec4 crustMineral;
 uniform vec4 gravelMineral;
+uniform vec4 swashFoam;
 uniform vec2 crustGrain;
 uniform int terrainCoverMode;
 uniform vec2 landscapeBlend;
@@ -631,9 +633,11 @@ void main(){
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec4 weights=texture(shoreMap,uv);
     material=mix(material,gravelMineral,weights.b);
-    material=mix(mix(material,wetMineral,weights.r),crustMineral,weights.g*mineralGrain);
+    material=mix(material,wetMineral,weights.r);
+    material=hasSwashFoam ? mix(material,swashFoam,weights.g)
+                         : mix(material,crustMineral,weights.g*mineralGrain);
     if (hasSwashFilm)
-      swash = weights.a;
+      swash = weights.a * (1. - (hasSwashFoam ? weights.g : 0.));
   }
   float moisture = surfaceMoisture.w > 0. ? smoothstep(0.,1.,blendWeight) : 1.;
   material.rgb *= mix(1.,surfaceMoisture.x,moisture);

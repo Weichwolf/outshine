@@ -9,8 +9,9 @@ from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
-from outshine.water.swash import ShoreSwash, SwashProfile
+from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
 from outshine.water.water_surface import WaterBody
+from outshine.world.sand_deposits import sand_deposit
 from shapely.geometry import Point, box
 
 
@@ -24,6 +25,23 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_grazing_view_keeps_local_lagoon_sand_over_a_distant_dune(self):
+        dune = box(-410, -700, -375, -650)
+        bank = box(-4, -20, 18, 8)
+        source = SimpleNamespace(
+            lon=0, lat=0, metres=np.ones(2), metric=lambda x, y: np.column_stack((x, y)),
+        )
+        atlas = SimpleNamespace(
+            sand_deposits=lambda _: (("restinga-dune", dune), ("restinga-lagoon", bank)),
+            sand_vegetation=lambda _: (),
+            sand_tiles={},
+        )
+        local = box(-30, -30, 30, 30)
+        for visible in (local, box(-450, -750, 30, 30)):
+            profile, footprint, _ = sand_deposit(atlas, source, (), visible, local=local)
+            self.assertEqual(profile, SAND_PROFILES["restinga-lagoon"])
+            self.assertTrue(footprint.equals(bank))
+
     def test_swash_film_follows_solved_sand_and_recedes_with_the_pulse(self):
         sea = WaterBody(box(-30, -20, 30, 0), 0, water_class="ocean")
         pavement = box(4, 0, 8, 2)
@@ -47,9 +65,9 @@ class ShoreSubstrateTest(unittest.TestCase):
             sand.difference(pavement), ground, 0,
         )
         eye = np.array([0., 3., 1.])
-        peak = shore.appearance(source, eye, 2083, swash=swash)
-        low = shore.appearance(source, eye, 2083, swash=replace(swash, seconds=4))
-        opposite = shore.appearance(source, eye + [8, 0, 0], 2083, swash=swash)
+        peak = shore.appearance(source, eye, 2083, swashes=(swash,))
+        low = shore.appearance(source, eye, 2083, swashes=(replace(swash, seconds=4),))
+        opposite = shore.appearance(source, eye + [8, 0, 0], 2083, swashes=(swash,))
         self.assertTrue(peak.has_film)
         self.assertFalse(low.has_film)
         self.assertEqual(weights_at(peak, (-12, 3.4), 3), 255)
@@ -61,6 +79,34 @@ class ShoreSubstrateTest(unittest.TestCase):
             weights_at(peak, (-12, 3.4), slice(None)),
             weights_at(opposite, (-12, 3.4), slice(None)),
         )
+
+    def test_inferred_lagoon_swash_keeps_broken_foam_on_connected_film(self):
+        lake = WaterBody(box(-44, -25, 44, 0), 0, water_class="lake", source_id="bay")
+        other = WaterBody(box(-22, 5, 22, 15), 0, water_class="pond", source_id="pool")
+        blocked = box(2, 0, 5, 2)
+        grade = shore_grade((lake, other), box(-52, -40, 52, 22), blocked)
+        sand = box(-42, -1, 42, 6)
+        shore = mineral_shore(grade, {}, sand=SAND_PROFILES["restinga-lagoon"], sand_area=sand)
+        utc = datetime.fromisoformat("2017-01-18T17:08:13Z")
+        recipe = {
+            "water_class": "lake", "source_id": "bay", "runup_m": 0.19,
+            "reach_m": 3.2, "period_s": 1.8, "phase_spread_rad": 4.1,
+            "foam_fraction": 0.78, "phase_utc": "2017-01-18T17:08:13.32Z",
+        }
+        source = SimpleNamespace(
+            lon=-41.4925, lat=-22.20884839, metres=np.array([103110, 110733]), datum=0,
+        )
+        [swash] = fitted_swashes(grade, shore.contact, sand, lambda xy: 0.06 * xy[:, 1],
+                                utc, (recipe,))
+        eye = np.array([0., 2., 1.])
+        advancing = shore.appearance(source, eye, 2226, swashes=(swash,))
+        retreat = shore.appearance(source, eye, 2226, swashes=(replace(swash, seconds=0.8),))
+        self.assertTrue(advancing.has_foam)
+        self.assertTrue(np.all(advancing.pixels[..., 1] <= advancing.pixels[..., 3]))
+        self.assertGreater(advancing.pixels[..., 3].sum(), retreat.pixels[..., 3].sum())
+        for point in ((3, 0.3), (-12, -0.6), (0, 4.5)):
+            self.assertEqual(weights_at(advancing, point, 3), 0)
+            self.assertEqual(weights_at(advancing, point, 1), 0)
 
     def test_local_seabed_sand_feathers_to_background_sediment(self):
         source = SimpleNamespace(lon=167.44, lat=-22.66, metres=np.array([103000, 111000]))

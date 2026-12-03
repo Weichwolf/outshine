@@ -16,6 +16,20 @@
       "interpretation": "The published maximum depth bounds the bed prior. The slope and shoreline-normal transition are inferred in the absence of soundings."
     }
   ],
+  "shore_swashes": [
+    {
+      "water_class": "lake",
+      "source_id": "219693348",
+      "runup_m": 0.19,
+      "reach_m": 3.2,
+      "period_s": 1.8,
+      "phase_spread_rad": 4.1,
+      "foam_fraction": 0.78,
+      "phase_utc": "2017-01-18T17:08:13.320000Z",
+      "provenance": "https://commons.wikimedia.org/wiki/File:Vegeta%C3%A7%C3%A3o_de_restinga_e_lagoa_-_Jurubatiba.jpg",
+      "interpretation": "Short wind-driven waves on the north bank. The dated image supports intermittent pale foam and wet sand. The pulse height, reach, period, phase and patchiness are inferred."
+    }
+  ],
   "places": [
     {
       "id": "Jurubatiba-LagoonMargin",
@@ -23,6 +37,17 @@
       "longitude": -41.4925,
       "heading_deg": 192,
       "pitch_deg": -8,
+      "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
+    },
+    {
+      "id": "Jurubatiba-LagoonSwash",
+      "latitude": -22.20884839,
+      "longitude": -41.4925,
+      "offset_east_north_m": [-0.7, -2.0],
+      "eye_height_m": 0.78,
+      "heading_deg": 247,
+      "pitch_deg": -14,
+      "terrain_relief_origin_east_north_m": [0, 0],
       "water_wind": {"speed_m_s": 3.2, "towards_deg": 353}
     },
     {
