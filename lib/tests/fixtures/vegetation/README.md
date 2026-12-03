@@ -9,9 +9,11 @@ the photographer's pose where available.
 
 Use `lib.tests.compare_colours` for a first comparison of display images.
 It applies embedded ICC profiles and assumes sRGB for untagged files.
-Whole-frame results also reflect composition. Pair areas of comparable
-cover with normalized coordinates, and mark a surface as neutral only
-where its colour is known. The report reads EXIF and Outshine PNG settings.
+Whole-frame numbers describe composition and carry no screening flags.
+Pair patches of the same cover at the same site with normalized
+coordinates. Match season, lighting and exposure. Mark a region as neutral
+only where it contains a known neutral surface under comparable light.
+The report reads EXIF and Outshine PNG settings.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.compare_colours \

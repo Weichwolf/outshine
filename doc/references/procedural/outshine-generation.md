@@ -735,27 +735,31 @@ white point. Compare
 lightness separately from the joint chroma histogram. For normalized
 histograms `p, q`, agreement is
 `S(p, q) = sum_i min(p_i, q_i) = 1 - sum_i abs(p_i - q_i)/2`.
-Report the full-footprint score and the area-weighted score in fixed
-8, 32 and 64 m windows. Stable landmarks constrain registration, and known
-shadow, glare, water level and seasonal changes limit colour use.
-Calibrate reflectance from colour only when exposure and illumination
-are comparable. Where the aerial image supports labels, apply the same
+Report the full-footprint score as a composition diagnostic and the
+area-weighted score in fixed 8, 32 and 64 m windows. Stable landmarks constrain
+registration, and known shadow, glare, water level and seasonal changes
+limit colour use. Where the aerial image supports labels, apply the same
 histogram comparison to class area fractions in each window and report
 intersection-over-union for visible classes. For reliably traced contacts,
 also report the 95th percentile of nearest-boundary distances in both
 directions, in metres. Inspect against the image and registration error.
 
-Measure colour on independently identified cover patches as well as the
-whole scene. Compare the 10th, 50th and 90th percentiles of `L*`, `a*` and
-`b*` and the joint chroma overlap where a common class mask is reliable.
+Base colour calibration on paired patches at the same site, with the same
+cover class and comparable season, illumination and exposure. Compare the
+10th, 50th and 90th percentiles of `L*`, `a*` and `b*` and the joint chroma
+overlap where a common class mask is reliable. Use a known, comparably lit
+neutral surface to assess white balance.
 Use separate samples for live or cured plants, litter, mineral ground,
 bare rock, snow and ice where observable. Keep the illumination, exposure
 and display transform fixed between Cycles and GLSL and through the
 distance sweep. Use Cycles as the quality reference for material colour
 and illumination. Record date, lighting and white-balance uncertainty in
 the source.
-Use class coverage and contact checks alongside colour so a similar global
-histogram cannot compensate for the wrong material or a misplaced patch.
+Check class coverage and contacts independently of colour. Use the monthly
+NASA Blue Marble composites for broad land-cover plausibility checks at
+continental scale. Their RGB values describe a composite appearance and
+carry no weight in local colour fits.
+[NASA Blue Marble Next Generation](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/)
 
 **Spatial frequency.** Remove the weighted mean lightness, apply a 2D Hann
 window, take the two-dimensional FFT and sum squared magnitudes by

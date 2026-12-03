@@ -1,4 +1,4 @@
-"""Screen colour differences between a dated photo and display-referred renders."""
+"""Screen colour differences on paired patches of a dated photo and its renders."""
 
 import argparse
 import io
@@ -26,6 +26,7 @@ SCREENING = {
     "clipping_pp": 5.0,
 }
 FRAME = (0.0, 0.0, 1.0, 1.0)
+WHOLE_FRAME = "whole frame"
 EXIF_FIELDS = {
     "DateTimeOriginal": "time_local",
     "OffsetTimeOriginal": "utc_offset",
@@ -130,10 +131,21 @@ def summary(rgb, lab):
     }
 
 
-def compare(reference, render, ref_lab, render_lab, *, neutral):
+def compare(reference, render, ref_lab, render_lab, *, neutral, screen=True):
     delta = np.array(render["lab_p10_p50_p90"][1]) - reference["lab_p10_p50_p90"][1]
     chroma = render["chroma_p10_p50_p90"][1] - reference["chroma_p10_p50_p90"][1]
     overlap = colour_agreement(ref_lab, render_lab)
+    result = {
+        "delta_median_lab_render_minus_photo": delta.round(3).tolist(),
+        "delta_median_chroma": round(chroma, 3),
+        "lightness_histogram_overlap": overlap[0],
+        "joint_chroma_histogram_overlap": overlap[1],
+        "screening_hints": None,
+        "neutral_patch": neutral,
+    }
+    if not screen:
+        return result
+
     hints = []
     if abs(delta[0]) >= SCREENING["lightness"]:
         hints.append("lighter" if delta[0] > 0 else "darker")
@@ -151,14 +163,8 @@ def compare(reference, render, ref_lab, render_lab, *, neutral):
     ):
         if abs(render[field] - reference[field]) >= SCREENING["clipping_pp"]:
             hints.append(f"different {label} fraction")
-    return {
-        "delta_median_lab_render_minus_photo": delta.round(3).tolist(),
-        "delta_median_chroma": round(chroma, 3),
-        "lightness_histogram_overlap": overlap[0],
-        "joint_chroma_histogram_overlap": overlap[1],
-        "screening_hints": hints,
-        "neutral_patch": neutral,
-    }
+    result["screening_hints"] = hints
+    return result
 
 
 def format_line(name, photo, render, result):
@@ -168,7 +174,12 @@ def format_line(name, photo, render, result):
         result["lightness_histogram_overlap"],
         result["joint_chroma_histogram_overlap"],
     )
-    findings = ", ".join(result["screening_hints"]) or "within screening thresholds"
+    hints = result["screening_hints"]
+    findings = (
+        "composition diagnostic"
+        if hints is None
+        else ", ".join(hints) or "within screening thresholds"
+    )
     print(
         f"  {name}: ΔL* {dl:+.1f}  Δa* {da:+.1f}  Δb* {db:+.1f}  ΔC* {dc:+.1f}"
         f"  overlap L*/a*b* {l_hist:.2f}/{ab_hist:.2f}  {findings}"
@@ -205,13 +216,13 @@ def main():
     )
     args = parser.parse_args()
     try:
-        regions = {"whole frame": (FRAME, FRAME)}
+        regions = {WHOLE_FRAME: (FRAME, FRAME)}
         for name, first, second in args.region:
             if name in regions:
                 raise ValueError(f"duplicate region name {name!r}")
             regions[name] = region_box(first), region_box(second)
         neutral = set(args.neutral_region)
-        if not neutral.issubset(regions.keys() - {"whole frame"}):
+        if not neutral.issubset(regions.keys() - {WHOLE_FRAME}):
             raise ValueError("neutral regions must be named comparison rectangles")
         reference, metadata = read_image(args.reference)
         first = {name: sample(reference, boxes[0]) for name, boxes in regions.items()}
@@ -250,6 +261,7 @@ def main():
                     first[name][1],
                     lab,
                     neutral=name in neutral,
+                    screen=name != WHOLE_FRAME,
                 )
                 format_line(name, first_summary[name], current, result)
                 findings[name] = {
@@ -266,7 +278,8 @@ def main():
     except (OSError, ValueError, ImageCms.PyCMSError) as error:
         parser.error(str(error))
     print(
-        "Screening only. Check framing, time, lighting, exposure and source processing before changing materials."
+        "Review colour on paired patches under comparable light, season and exposure. "
+        "Check source processing before changing materials."
     )
 
 
