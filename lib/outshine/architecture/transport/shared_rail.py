@@ -19,6 +19,7 @@ from .rail_ballast import (
 )
 from .rail_deck_alignment import align_deck_terminals
 from .rail_deck_crossing import fit_deck_crossing
+from .rail_hardware import rail_foot_reach
 from .rail_switch_hardware import (
     DEFAULT_RECIPE,
     SwitchHardware,
@@ -341,6 +342,32 @@ def _adjoining_track_patches(patches, memberships):
     return neighbours
 
 
+def _trim_turnout_shoulders(outline, original, axes, tracks, members):
+    extension = outline.difference(original, grid_size=1e-6)
+    reach = DEFAULT_RECIPE.sleeper_length_m / 2 + 2 * RAIL_CONTACT_TOLERANCE_M
+    neighbours = [
+        tracks.geometries[i]
+        for i in tracks.query(extension, "dwithin", reach)
+        if i not in members
+    ]
+    if not neighbours:
+        return outline
+    seats = shapely.buffer(neighbours, reach, cap_style="flat", join_style="mitre")
+    trim = extension.intersection(shapely.union_all(seats), grid_size=1e-6)
+    if trim.area <= 1e-6:
+        return outline
+    bearing = shapely.buffer(
+        axes,
+        rail_foot_reach(DEFAULT_RECIPE.gauge_m),
+        cap_style="flat",
+        join_style="mitre",
+    )
+    if np.any(shapely.area(shapely.intersection(bearing, trim)) > 1e-6):
+        return None
+    clipped = outline.difference(trim, grid_size=1e-6)
+    return clipped if clipped.geom_type == "Polygon" else None
+
+
 def _fit_turnout_group(
     patches,
     blocked,
@@ -357,6 +384,12 @@ def _fit_turnout_group(
     outline = shapely.union_all([area for _, area in patches], grid_size=1e-6)
     if outline.geom_type != "Polygon" or outline.intersection(blocked).area > 1e-6:
         return None
+    if len(patches) > 1:
+        outline = _trim_turnout_shoulders(
+            outline, patches[0][1], layout.axes, tracks, members
+        )
+        if outline is None:
+            return None
     if overlaps_tunnel_lead(outline, tunnel_leads):
         return None
     band = shapely.union_all(layout.axes).buffer(
@@ -365,15 +398,6 @@ def _fit_turnout_group(
     for axis in tracks.geometries[tracks.query(outline, "intersects")]:
         if axis.intersection(outline).difference(band).length > STEM_TOLERANCE_M:
             return None
-    if len(patches) > 1:
-        extension = outline.difference(patches[0][1], grid_size=1e-6)
-        half = DEFAULT_RECIPE.sleeper_length_m / 2
-        for i in tracks.query(extension, "dwithin", half):
-            if i in members:
-                continue
-            hardware = tracks.geometries[i].buffer(half, cap_style="flat")
-            if extension.intersection(hardware).area > 1e-6:
-                return None
     for axis in layout.axes:
         design = design_for(axis)
         if design is None or design.track != DEFAULT_RECIPE:
