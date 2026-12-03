@@ -1354,7 +1354,7 @@ class SceneView:
         )
         ground = {name: self.local[name] for name in CLIFF_MATERIALS if name in self.local}
         self.local.geometry.update(cliffs.refine(
-            ground, domain, self.focal, reserve=reserve, exclusion=exclusion,
+            ground, domain, reserve=reserve, exclusion=exclusion,
         ))
 
     def refine_beach_terrain(self, centre, altitude_m, habitat):

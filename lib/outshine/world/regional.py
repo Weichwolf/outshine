@@ -622,7 +622,7 @@ def tile_surface(
     if sandstone_cliffs is not None and sandstone_cliffs.habitat.intersects(tile):
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
         exclusion = shapely.union_all(shapely.make_valid(buildings))
-        products = sandstone_cliffs.regional(products, tile, focal, exclusion)
+        products = sandstone_cliffs.regional(products, tile, exclusion)
     return products, tile
 
 

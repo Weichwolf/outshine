@@ -71,6 +71,7 @@ from outshine.terrain.sandstone import PENINSULA_SANDSTONE_UNIT
 from outshine.terrain.sandstone_relief import (
     CLIFF_LIMIT_M,
     SandstoneCliffs,
+    bed_recess,
     bedding_relief,
     cliff_displacement,
     peninsula_sandstone_relief,
@@ -114,13 +115,15 @@ class GroundSurfaceTest(unittest.TestCase):
         rock = build(-30, 0)
         soil = build(0, 30)
         path = box(12, -28, 16, 28)
-        refined = cliffs.refine({"bare rock": rock, "regional soil": soil}, domain, 760, exclusion=path)
+        refined = cliffs.refine({"bare rock": rock, "regional soil": soil}, domain, exclusion=path)
         left = indexed_surface_elevations(refined["bare rock"])
         right = indexed_surface_elevations(refined["regional soil"])
         north = np.linspace(-30, 30, 81)
         seam = np.c_[np.zeros_like(north), north]
         np.testing.assert_allclose(left(seam), right(seam), atol=1e-7)
-        self.assertGreater(np.ptp(left(seam) - 0.03 * north), 2)
+        east, along = np.meshgrid(np.arange(-28, -1), north[1:-1])
+        interior = np.c_[east.ravel(), along.ravel()]
+        self.assertGreater(np.ptp(left(interior) - interior @ [0.75, 0.03]), 2)
         protected_north = north[abs(north) <= 28]
         for sample, east, along in ((left, -30., north), (right, 14., protected_north), (right, 30., north)):
             stations = np.c_[np.full_like(along, east), along]
@@ -134,6 +137,16 @@ class GroundSurfaceTest(unittest.TestCase):
         repeated = cliff_displacement(points - shift, moved, DetailFrame.from_source(moved), 2083)
         self.assertLessEqual(abs(original).max(), CLIFF_LIMIT_M)
         np.testing.assert_allclose(original, repeated, atol=1e-8, rtol=0)
+
+    def test_cliff_bedding_keeps_the_fitted_grade_between_recesses(self):
+        elevation = np.linspace(610, 1240, 63001)
+        wear = np.full_like(elevation, 0.9)
+        correction = bed_recess(elevation, wear, 22.4, 0.30, 2083)
+        correction += bed_recess(elevation, wear, 7.1, 0.12, 2084)
+        self.assertLess(correction.min(), -0.65)
+        self.assertGreater(np.mean(correction == 0), 0.24)
+        grade = np.diff(elevation + correction) / np.diff(elevation)
+        self.assertGreaterEqual(grade.min(), 1 - 1.5 * (0.30 + 0.12))
 
     def test_sandstone_ledges_follow_steep_bedrock_and_preserve_contacts(self):
         source = SimpleNamespace(lon=18, lat=-34, metres=np.array([92000, 111132]), datum=443)
