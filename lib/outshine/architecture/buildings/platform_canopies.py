@@ -6,7 +6,10 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import slab
-from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
+from outshine.architecture.transport.elevated_rail import (
+    TRACK_HALF_WIDTH,
+    deck_rail_mode,
+)
 from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
@@ -26,6 +29,7 @@ class PlatformCanopy:
     axis: tuple[float, float]
     roof_height: float
     rail_space: shapely.Geometry
+    platform_layer: int
 
 
 def _alias(footprint, roof):
@@ -40,29 +44,51 @@ def _alias(footprint, roof):
     return edges.length >= 0.5 * footprint.length
 
 
+def _parallel_offsets(tracks, footprint, width, span, centre, axis):
+    vicinity = footprint.buffer(width)
+    across = axis[::-1] * [-1, 1]
+    for rail in tracks.geometries[tracks.query(footprint, "dwithin", width)]:
+        for part in shapely.get_parts(rail.intersection(vicinity)):
+            if part.geom_type != "LineString" or part.length < span / 2:
+                continue
+            points = shapely.get_coordinates(part)
+            if abs((points[-1] - points[0]) @ axis) >= 0.75 * part.length:
+                yield float(np.median((points - centre) @ across))
+
+
 def platform_canopies(features, footprints, routes=None):
-    platforms = shapely.STRtree(
-        [
-            p
-            for name, geom, tags in features
-            if name == "transportation"
-            and tags.get("subclass") == "platform"
-            and not tags.get("layer")
-            and not tags.get("brunnel")
-            and not tags.get("level")
-            for p in polygons(shapely.make_valid(geom))
-        ]
-    )
+    boarding = [
+        (p, tags.get("layer", 0))
+        for name, geom, tags in features
+        if name == "transportation"
+        and tags.get("subclass") == "platform"
+        and tags.get("layer", 0) >= 0
+        and not tags.get("brunnel")
+        and not tags.get("level")
+        for p in polygons(shapely.make_valid(geom))
+    ]
+    platforms = shapely.STRtree([p for p, _ in boarding])
     if not len(platforms.geometries):
         return {}
     tracks = rail_neighbors(features)[1] if routes is None else shapely.STRtree(routes)
+    elevated = shapely.STRtree(
+        [
+            part
+            for name, geom, tags in features
+            if name == "transportation"
+            and deck_rail_mode(tags)
+            and (tags.get("layer", 0) > 0 or tags.get("brunnel") == "bridge")
+            for part in shapely.get_parts(geom)
+            if part.geom_type == "LineString"
+        ]
+    )
     canopies = {}
     full_roofs = []
     for footprint, tags in sorted(footprints, key=lambda pair: -pair[0].area):
         roof_height = tags.get("render_height", 0)
         if tags.get("render_min_height", 0) != 0 or not 3.5 <= roof_height <= 7.0:
             continue
-        candidates = platforms.geometries[platforms.query(footprint, "intersects")]
+        candidates = platforms.query(footprint, "intersects")
         if not len(candidates):
             continue
         existing = next(
@@ -76,9 +102,13 @@ def platform_canopies(features, footprints, routes=None):
         if existing is not None:
             canopies[footprint] = existing
             continue
-        cover = shapely.area(shapely.intersection(footprint, candidates))
-        match = candidates[cover.argmax()]
+        cover = shapely.area(
+            shapely.intersection(footprint, platforms.geometries[candidates])
+        )
+        match, layer = boarding[candidates[cover.argmax()]]
         if cover.max() < MINIMUM_PLATFORM_OVERLAP * footprint.area:
+            continue
+        if layer and tags.get("building") not in (None, "yes", "roof", "train_station"):
             continue
         box = np.asarray(footprint.minimum_rotated_rectangle.exterior.coords)[:4]
         edges = np.diff(box[:3], axis=0)
@@ -87,20 +117,18 @@ def platform_canopies(features, footprints, routes=None):
         if span < MINIMUM_ROOF_ASPECT * width:
             continue
         axis = edges[lengths.argmax()] / span
-        across = axis[::-1] * [-1, 1]
-        rails = tracks.geometries[tracks.query(footprint, "dwithin", width)]
-        if not len(rails):
-            continue
-        parallel = []
         centre = box.mean(axis=0)
-        for line in rails:
-            for part in shapely.get_parts(line.intersection(footprint.buffer(width))):
-                if part.geom_type != "LineString" or part.length < span / 2:
-                    continue
-                points = shapely.get_coordinates(part)
-                offset = (points - centre) @ across
-                if abs((points[-1] - points[0]) @ axis) >= 0.75 * part.length:
-                    parallel.append(float(np.median(offset)))
+        if (
+            layer
+            and next(
+                _parallel_offsets(elevated, footprint, width, span, centre, axis), None
+            )
+            is not None
+        ):
+            continue
+        parallel = tuple(
+            _parallel_offsets(tracks, footprint, width, span, centre, axis)
+        )
         edge = max(width / 2 - TRACK_HALF_WIDTH, width / 4)
         if not parallel or min(parallel) >= -edge or max(parallel) <= edge:
             continue
@@ -114,7 +142,7 @@ def platform_canopies(features, footprints, routes=None):
         if support_zone.buffer(-SUPPORT_RADIUS).is_empty:
             continue
         plan = PlatformCanopy(
-            footprint, match, tuple(axis), float(roof_height), rail_space
+            footprint, match, tuple(axis), float(roof_height), rail_space, layer
         )
         full_roofs.append(plan)
         canopies[footprint] = plan
@@ -145,18 +173,32 @@ def _draw_canopy(meshes, canopy, extent, height, rail_index, rail_tops):
         available = platform_floor.buffer(-SUPPORT_RADIUS)
         if available.is_empty:
             continue
-        centre = np.asarray(available.representative_point().coords)[0]
-        stations = np.arange(lo + SUPPORT_SPACING / 2, hi, SUPPORT_SPACING)
-        points = centre + (stations - centre @ axis)[:, None] * axis
-        supports = shapely.buffer(shapely.points(points), SUPPORT_RADIUS, quad_segs=2)
-        supports = supports[shapely.covers(platform_floor, supports)]
-        if not len(supports):
-            foot = platform_floor.representative_point().buffer(SUPPORT_RADIUS)
-            if not platform_floor.covers(foot):
-                continue
-            supports = [foot]
+        across = axis[::-1] * [-1, 1]
+        span = xy @ across
+        stations = np.arange(
+            np.ceil(lo / SUPPORT_SPACING) * SUPPORT_SPACING, hi, SUPPORT_SPACING
+        )
+        cuts = stations[:, None, None] * axis + np.outer(
+            [span.min(), span.max()], across
+        )
+        spans = shapely.intersection(shapely.linestrings(cuts), available)
+        points = [
+            shapely.line_interpolate_point(longest, 0.5, normalized=True)
+            for cut in spans
+            if (
+                longest := max(shapely.get_parts(cut), key=shapely.length, default=None)
+            )
+            is not None
+            and longest.length > 0
+        ]
+        supports = shapely.buffer(
+            points or [available.representative_point()], SUPPORT_RADIUS, quad_segs=2
+        )
         top = (
-            max(height(xy).max(), float(height(centre[None, :])[0]))
+            max(
+                height(xy).max(),
+                height(shapely.get_coordinates(supports)).max(),
+            )
             + canopy.roof_height
         )
         if rail_index is not None:

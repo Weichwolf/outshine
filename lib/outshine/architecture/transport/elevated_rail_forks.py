@@ -176,10 +176,9 @@ def _continuous_rail_samples(axis, gauge, before, after, rebuilt):
 
 
 def preserves_ground_rail_routes(fork, previous, proposed):
-    influence = fork.land_bed
-    if fork.continuation is not None:
-        influence = influence.union(fork.continuation[0].footprint)
-    influence = influence.buffer(BALLAST_WIDTH)
+    influence = shapely.union_all(
+        [fork.land_bed, *(formation.footprint for formation, _ in fork.retained_ground)]
+    ).buffer(BALLAST_WIDTH)
     rebuilt = fork.land_bed.union(fork.deck_bed)
     shapely.prepare(rebuilt)
     affected = tuple(

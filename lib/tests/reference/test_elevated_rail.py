@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.platform_canopies import platform_canopies
 from outshine.architecture.buildings.rail_station import StationHall
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.elevated_rail import (
@@ -84,7 +85,7 @@ class ElevatedRailTest(unittest.TestCase):
         rebuild = SimpleNamespace(
             land_bed=shapely.box(0, -2, 9, 2),
             deck_bed=shapely.Polygon(),
-            continuation=None,
+            retained_ground=(),
         )
 
         def rail(start, end, elevation):
@@ -901,3 +902,43 @@ class ElevatedRailTest(unittest.TestCase):
                     self.assertGreaterEqual(soffit - rail, 5.4 - 1e-6)
         self.assertTrue(support_height(world["roof"], (4, 0)).size)
         self.assertFalse(support_height(world["roof"], (-9, 0)).size)
+
+    def test_layered_platform_canopy_uses_the_adjacent_surface_tracks(self):
+        roof = shapely.box(-16, -5, 16, 5)
+        platform = shapely.box(-17, -3.0, 17, 3.0)
+        buildings = [(roof, {"render_height": 5})]
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", *buildings[0]),
+                (
+                    "transportation",
+                    platform,
+                    {"class": "path", "subclass": "platform", "layer": 1},
+                ),
+                *(
+                    (
+                        "transportation",
+                        shapely.LineString([(-40, y), (40, y)]),
+                        {"class": "rail", "subclass": "rail"},
+                    )
+                    for y in (-4.9, 4.9)
+                ),
+            ],
+        )
+        world = assemble(source, 48)
+        (boarding,) = world.architecture.surface_platforms
+        self.assertTrue(boarding.boarding_edges)
+        self.assertTrue(boarding.footprint.equals(platform))
+        for station in (-13.0, 2.0, 13.0):
+            for y in (-4.9, 4.9):
+                head = y - np.sign(y) * RAIL_HEAD_SPACING_M / 2
+                rail = support_height(world["rail head"], (station, head)).max()
+                soffit = support_height(world["bridge deck"], (station, head)).min()
+                self.assertGreaterEqual(soffit - rail, 5.4 - 1e-6)
+        elevated = (
+            "transportation",
+            shapely.LineString([(-40, 4.9), (40, 4.9)]),
+            {"class": "rail", "subclass": "rail", "brunnel": "bridge", "layer": 1},
+        )
+        self.assertFalse(platform_canopies([*source.features, elevated], buildings))

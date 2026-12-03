@@ -526,14 +526,17 @@ set of rails there. Both heads are present at all 2,428 stations on its
 242.69 m selected path. Both sites keep the deck seam in the 160 m and 250 m
 crops and stay within 3.00% grade.
 
-The Sydney Central fork shares its formation with a neighboring track in
-the 160 m verification crop. Both heads are present at 667 stations over
-the 66.55 m selected bridge route and at 214 stations over the 21.29 m
-neighboring route. Both stay within 3.00% grade. The 250 m candidate cuts
-18 samples of a previous route near its ground handoff and is rolled back.
-The Melbourne Southern Cross candidate also removes existing running
-surface. Its prior rail-head mesh is retained exactly. The affected longer
-connections remain open under [#2219](https://github.com/Weichwolf/outshine/issues/2219).
+At Sydney Central (`-33.88317998, 151.20787024`), the 250 m crop joins the
+compound bridge turnout to the retained ground track. The neighboring
+platforms tagged with a positive layer have parallel surface tracks on
+both sides. Their elongated roof footprints now produce open canopies,
+and the mapped platform areas fit the boarding edges. The turnout and
+adjacent track keep separate hardware and share a boundary where an
+overlapping ballast shoulder was trimmed. Both heads are present at all
+2,430 samples over the 242.84 m adjacent track. The lowest measured roof
+clearance over its rail heads is 5.40 m. The small cross-track building
+and the Melbourne Southern Cross junction remain unresolved under
+[#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation
 tiles are from Mapterhorn.
