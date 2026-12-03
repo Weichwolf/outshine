@@ -67,6 +67,12 @@ from outshine.terrain.mineral_roads import (
     mineral_road_draws,
 )
 from outshine.terrain.open_trails import TrailObservation
+from outshine.terrain.ravine_blocks import (
+    AXIS_CLEARANCE_M,
+    RAVINE_GRANITE,
+    RAVINE_GRANITE_FORM,
+    ravine_blocks,
+)
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -678,6 +684,32 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(relief[1, 0], 0.015)
         self.assertEqual(GROUND_BLENDS[bryophytes.MOSS_MAT], "forest floor")
         self.assertIn(bryophytes.MOSS_MAT, VARIED_DETAILS)
+
+    def test_ravine_blocks_require_granite_and_reserve_the_channel_and_path(self):
+        surfaces = MeshBuffers()
+        surfaces["forest floor"] = ground(-23, 23)
+        surfaces["unpaved path"] = ground(5, 6)
+        axis = LineString([(0, -22), (0, 22)])
+        source = SimpleNamespace(
+            lon=130.574, lat=30.378, metres=np.array([96031.0, 111132.0]),
+            features=(("waterway", axis, {"class": "stream"}),),
+        )
+        atlas = SimpleNamespace(
+            geology_forms={RAVINE_GRANITE_FORM: (1,)},
+            geology_cells=lambda lat, lon: (lon < source.lon + 13 / source.metres[0]).astype(int),
+        )
+        water = SimpleNamespace(footprint=box(8, -2, 10, 2))
+        candidates = np.array([[-8, 0], [0, 0], [5.5, 0], [9, 0], [16, 0]])
+        marks = np.column_stack((np.linspace(0.13, 0.40, 5), np.full(5, 0.8), np.zeros(5)))
+        with patch("outshine.terrain.ravine_blocks.tile_sites", return_value=[(candidates, marks)]):
+            field = ravine_blocks(atlas, source, surfaces, np.zeros(2), 2083, water=(water,))
+        self.assertEqual([block.centre[:2] for block in field.blocks], [(-8, 0)])
+        self.assertGreater(field.footprints.distance(axis), AXIS_CLEARANCE_M)
+        self.assertTrue(field.footprints.disjoint(water.footprint))
+        relief = field.mesh[0][:, 2] - field.mesh[0][:, :2] @ [0.11, 0.02]
+        self.assertLess(relief.min(), 0.0)
+        self.assertGreater(relief.max(), 0.4)
+        self.assertEqual(SURFACE_DETAIL[RAVINE_GRANITE], "granodiorite")
 
     def test_bryophyte_fringe_varies_inside_the_reserved_radius(self):
         marks = np.random.default_rng(2229).random((64, 3))

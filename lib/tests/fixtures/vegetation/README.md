@@ -348,6 +348,14 @@ The Shiratani photographs support moss on cedar roots and granite, with
 open water visible between blocks. The test cameras follow mapped trails.
 The site records give the offsets from the photo geotags and the limits
 of the comparison. Use the dated photographs for cover and relief checks.
+The Shiratani atlas uses the pinned 1:200,000 GSJ granite polygons. The
+ravine recipe samples bank blocks inside these polygons along mapped open
+channels and seats them on solved terrain outside route and water reserves.
+The bank view compares form, weathering and plant attachment at a mapped
+tributary crossing. The photograph supplies growth form and block-scale
+evidence. Individual blocks and the historical wetted width are unresolved.
+Use `--fetch` on the first atlas build to cache the geological archive.
+[Geological Survey of Japan, AIST, Seamless Digital Geological Map of Japan V2](https://gbank.gsj.jp/seamless/use_en.html)
 On the first Lynn Canyon atlas build use `--fetch` to cache the pinned 2021
 Statistics Canada cartographic provincial boundary archive. Its British
 Columbia polygon fills missing WGSRPD assignments on mapped land.
