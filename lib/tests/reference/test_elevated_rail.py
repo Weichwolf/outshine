@@ -12,7 +12,7 @@ from outshine.architecture.buildings.platform_canopies import (
     platform_canopies,
 )
 from outshine.architecture.buildings.rail_station import StationHall
-from outshine.architecture.transport.bridge_junctions import BridgeJunction
+from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
@@ -25,6 +25,8 @@ from outshine.architecture.transport.elevated_rail_forks import (
     connect_elevated_rail_forks,
     preserves_ground_rail_routes,
 )
+from outshine.architecture.transport.paved_rail_approaches import _pavement_masks
+from outshine.architecture.transport.paved_rail_profile import fit_paved_rail_profile
 from outshine.architecture.transport.rail_approaches import (
     RailFormation,
     _light_rail_curve,
@@ -93,6 +95,63 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_only_the_coincident_part_of_a_service_way_belongs_to_the_track(self):
+        guide = shapely.LineString([(0, 0), (50, 0)])
+        service = shapely.LineString([(5, 0), (23, 0), (33, 7), (40, 7)])
+        street = shapely.LineString([(35, -8), (35, 3)])
+        road, _, aliases, public = _pavement_masks(
+            [
+                (service, {"class": "service", "access": "no"}),
+                (street, {"class": "minor"}),
+            ],
+            guide,
+            shapely.box(-10, -15, 60, 15),
+        )
+        self.assertTrue(aliases.covers(shapely.Point(12, 0)))
+        self.assertFalse(road.covers(shapely.Point(12, 0)))
+        self.assertTrue(road.covers(shapely.Point(36, 7)))
+        self.assertFalse(public.covers(shapely.Point(36, 7)))
+        self.assertTrue(public.covers(shapely.Point(35, 0)))
+
+    def test_deck_approach_and_public_crossing_share_a_fitted_height(self):
+        station = np.arange(0.0, 62.0, 2)
+        sections = np.stack(
+            (
+                np.c_[station, np.full(len(station), -1.65)],
+                np.c_[station, np.full(len(station), 1.65)],
+            ),
+            axis=1,
+        )
+        area = shapely.box(16, -14, 44, 14)
+        road = shapely.box(28, -14, 32, 14)
+        zone = shapely.box(28, -0.85, 32, 0.85)
+        patch = patch_mesh(
+            area,
+            lambda xy: np.zeros(len(xy)),
+            np.zeros(2),
+            1,
+            breaks=(road.boundary, zone.boundary),
+        )
+        result = fit_paved_rail_profile(
+            station,
+            sections,
+            np.linspace(1.1, 0.53, len(station)),
+            (1.1, 1.1, 0.53, 0.53),
+            np.full(len(station), -np.inf),
+            patch,
+            area,
+            zone,
+            road,
+            shapely.Polygon(),
+        )
+        self.assertIsNotNone(result)
+        heads, fitted = result
+        sample = indexed_surface_elevations((fitted.vertices, fitted.triangles))
+        np.testing.assert_allclose(
+            sample([[30, -0.75], [30, 0.75]]), heads[15] - 0.007, atol=2e-6
+        )
+        np.testing.assert_allclose(sample([[30, -14], [30, 14]]), 0, atol=2e-6)
+
     def test_ballast_heights_batch_a_long_earthwork(self):
         deck = Mesh([(0, 0, 1), (8, 0, 1.08), (0, 8, 1)], [(0, 1, 2)])
         axis = np.array([(0, 0), (8, 0)])

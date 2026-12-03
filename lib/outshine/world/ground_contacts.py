@@ -70,6 +70,9 @@ from outshine.architecture.transport.funicular import (
 )
 from outshine.architecture.transport.level_crossings import plan_level_crossings
 from outshine.architecture.transport.passage_pavement import GroundSections
+from outshine.architecture.transport.paved_rail_approaches import (
+    plan_paved_rail_approaches,
+)
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
@@ -697,6 +700,7 @@ def fit_ground_contacts(
         water_height=partial(maximum_water_height, source, water) if water else None,
     )
     rail_approaches = {}
+    paved_rail_approaches = {}
     if rail_decks or viaducts:
         occupied_ground = shapely.union_all(
             [bodies, *structures, *(stair.footprint for stair in stairs)]
@@ -719,6 +723,12 @@ def fit_ground_contacts(
             paved=paved,
             road_space=shapely.union_all(tuple(roads.values())),
             outside_height=source.height,
+        )
+        paved_rail_approaches = plan_paved_rail_approaches(
+            source, rail_decks, rail_approaches, paved, vertices, occupied
+        )
+        rail_approaches.update(
+            (key, joined.formation) for key, joined in paved_rail_approaches.items()
         )
         architecture.viaduct_rail_approaches = plan_crossing_approaches(
             source,
@@ -753,7 +763,13 @@ def fit_ground_contacts(
                 for material, area in roads.items()
             }
         earthworks.extend(
-            (approach, "rail ballast") for approach in rail_approaches.values()
+            (
+                paved_rail_approaches[key].earthwork
+                if key in paved_rail_approaches
+                else approach,
+                "rail ballast",
+            )
+            for key, approach in rail_approaches.items()
         )
         earthworks.extend(
             (span.landing, "rail ballast")
@@ -1615,6 +1631,10 @@ def fit_ground_contacts(
             )
     names.update({i: i for i in stair_tops.keys() | graded.keys()})
     surface, indices = compound_ground(vertices, quads, junctions, junction_area)
+    for joined in paved_rail_approaches.values():
+        patch = joined.terrain_patch
+        clipped = crop_triangles(patch.vertices, patch.triangles, extent.bounds)
+        surface, indices = replace_terrain_patch(surface, indices, *clipped)
     if architecture.landing_ground is not None:
         patch = architecture.landing_ground.patch.mesh
         vertices_in_crop, faces_in_crop = crop_triangles(
@@ -1725,6 +1745,13 @@ def fit_ground_contacts(
         surface,
         indices,
     )
+    rail_grooves = shapely.union_all(
+        [joined.grooves for joined in paved_rail_approaches.values()]
+    ).intersection(extent)
+    if not rail_grooves.is_empty:
+        tram["tram flangeway"] = rail_grooves.union(
+            tram.get("tram flangeway", shapely.Polygon())
+        )
     first_tram = first_stair + len(pieces) + len(earthworks)
     tram_footprints = {}
     for label, (name, area) in enumerate(tram.items(), first_tram):
