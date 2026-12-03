@@ -785,7 +785,9 @@ def fit_ground_contacts(
         platform_areas = shapely.union_all(
             list(polygons(platforms.intersection(walks)))
         )
-        platforms = platform_areas.difference(station_rails, grid_size=1e-6)
+        platforms = shapely.union_all(
+            list(polygons(platform_areas.difference(station_rails, grid_size=1e-6)))
+        )
         rail_road_reservations = (
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
             walks.difference(platforms.union(station_rails), grid_size=1e-6),
