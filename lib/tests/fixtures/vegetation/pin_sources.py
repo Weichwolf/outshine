@@ -7,7 +7,7 @@ from pathlib import Path
 from outshine.world.scene import prepare_view
 
 from ..vienna.catalog import available_views
-from .catalog import SOURCE_CACHE
+from .catalog import SOURCE_CACHE, read_capture
 
 
 def collect_pins(config, places):
@@ -26,7 +26,7 @@ def main():
     parser.add_argument("capture", type=Path)
     parser.add_argument("--cache", type=Path, default=SOURCE_CACHE)
     args = parser.parse_args()
-    config = json.loads(args.capture.read_text())
+    config = read_capture(args.capture)
     if config["source_snapshot"] == "latest":
         parser.error("capture requires a dated OpenFreeMap snapshot")
     config.pop("source_pins", None)

@@ -3,7 +3,7 @@
   "utc": "2020-06-06T17:21:29Z",
   "weather": "broken-cloud",
   "eye_height_m": 1.7,
-  "vertical_fov_deg": 43,
+  "vertical_fov_deg": 29.86,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "bastei-sources.json",
   "places": [
@@ -11,8 +11,8 @@
       "id": "Bastei-Felsentor",
       "latitude": 50.96216833,
       "longitude": 14.072455,
-      "heading_deg": 99,
-      "pitch_deg": -7
+      "heading_deg": 138.3,
+      "pitch_deg": -3.5
     }
   ],
   "comparison_views": [
@@ -21,5 +21,58 @@
       "origin": "Bastei-Felsentor",
       "pitch_deg": -24
     }
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 36,
+    "max_native_relief_m": 24,
+    "elevation": {
+      "windows": [
+        {
+          "url": "https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/JCcXyifaNdLDnxZ/dgm1_33434_5646_2_sn_tiff.zip",
+          "archive_member": "dgm1_33434_5646_2_sn.tif",
+          "sha256": "b78b649868941c71aab5b2438581ea038dc7e41f0796902c0cc56f1695e1b740",
+          "crs": 25833,
+          "window": [
+            704,
+            1736,
+            512,
+            264
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            434704.0,
+            0.0,
+            -1.0,
+            5646264.0
+          ],
+          "window_snapshot": "bastei-dgm1_33434_5646_2_sn.f32.gz"
+        },
+        {
+          "url": "https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/JCcXyifaNdLDnxZ/dgm1_33434_5644_2_sn_tiff.zip",
+          "archive_member": "dgm1_33434_5644_2_sn.tif",
+          "sha256": "887b12842154dcd90099a6bbe87c029b63fac6069b7ac96a27f8fdc256571469",
+          "crs": 25833,
+          "window": [
+            704,
+            0,
+            512,
+            248
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            434704.0,
+            0.0,
+            -1.0,
+            5646000.0
+          ],
+          "window_snapshot": "bastei-dgm1_33434_5644_2_sn.f32.gz"
+        }
+      ],
+      "vertical_datum": "DHHN2016",
+      "attribution": "Geodaten Sachsen, Landesamt für Geobasisinformation Sachsen (GeoSN), Datenlizenz Deutschland – Namensnennung 2.0."
+    }
+  }
 }

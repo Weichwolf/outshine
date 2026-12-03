@@ -6541,12 +6541,12 @@
         "Compare rock crevice cover, ledge trees and clearance around the mapped bridge."
       ],
       "evidence_gaps": [
-        "The in-camera GPS and the named rock gate constrain the viewpoint. Bearing and pitch are estimated.",
-        "Sub-metre ledges, deck contacts and the species of individual crowns require separate surveys."
+        "The in-camera GPS pins the viewpoint. The 45 mm focal length and full-height image constrain the field of view. DGM1 tower crests guide the estimated bearing and pitch.",
+        "The GeoSN 1 m bare-earth grid resolves steep tower profiles. Sub-metre ledges, overhangs, masonry deck contacts and the species of individual crowns require separate surveys."
       ],
       "visual_review": {
         "verdict": "open",
-        "finding": "Both renderers show continuous wooded slopes and foreground trees at the photographed position. The narrow sandstone towers and masonry arches are missing from the near silhouette. Cliff relief, masonry contact and framing remain open."
+        "finding": "The surveyed relief restores separate sandstone towers and gullies near the bridge. The historic masonry arches, fine rock ledges and the distribution of exposed faces and crowns are unresolved."
       }
     },
     {

@@ -1,6 +1,8 @@
+import gzip
 from hashlib import sha256
 from io import BytesIO
 from json import dumps
+from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -10,12 +12,60 @@ import numpy as np
 from affine import Affine
 from outshine.sources.contour_elevation import interpolate_contours
 from outshine.sources.raster import pinned_raster_window
+from outshine.sources.raster_elevation import RasterElevationDetail
 from outshine.sources.terrain_tile_package import display_terrain_window
 from PIL import Image
 from rasterio.io import MemoryFile
 
 
 class TerrainRasterTest(TestCase):
+    def test_zipped_native_windows_interpolate_across_their_shared_edge(self):
+        transform = Affine(1, 0, 434000, 0, -1, 5646004)
+        windows, downloads = [], {}
+        for row in (4, 0):
+            affine = transform @ Affine.translation(0, row)
+            heights = np.broadcast_to(np.arange(row, row + 4, dtype="<f4")[:, None], (4, 6))
+            url = f"https://example.org/{row}.zip"
+            with MemoryFile() as memory:
+                with memory.open(
+                    driver="GTiff", width=6, height=4, count=1, dtype="float32",
+                    crs=25833, transform=affine,
+                ) as dataset:
+                    dataset.write(heights, 1)
+                buffer = BytesIO()
+                with ZipFile(buffer, "w") as package:
+                    package.writestr("terrain.tif", memory.read())
+                downloads[url] = buffer.getvalue()
+            windows.append({
+                "url": url, "archive_member": "terrain.tif",
+                "sha256": sha256(heights.tobytes()).hexdigest(),
+                "window": [0, 0, 6, 4], "transform": tuple(affine)[:6], "crs": 25833,
+            })
+        recipe = {"elevation": {"windows": windows}, "zoom": 17, "feather_m": 2}
+        pins = {window["url"]: window["sha256"] for window in windows}
+        with (
+            TemporaryDirectory() as cache,
+            patch("outshine.sources.raster.urlopen",
+                  side_effect=lambda request, **_: BytesIO(downloads[request.full_url])),
+        ):
+            detail = RasterElevationDetail(recipe, cache, pins=pins)
+            with self.assertRaisesRegex(ValueError, "must match the capture source pins"):
+                RasterElevationDetail(recipe, cache, pins={windows[0]["url"]: windows[0]["sha256"]})
+            for window in windows:
+                payload = Path(cache) / "surveys" / window["sha256"]
+                snapshot = payload.with_suffix(".gz")
+                snapshot.write_bytes(gzip.compress(payload.read_bytes()))
+                window["window_snapshot"] = str(snapshot)
+            with TemporaryDirectory() as empty, patch("outshine.sources.raster.urlopen") as network:
+                frozen = RasterElevationDetail(recipe, empty, pins=pins)
+                network.assert_not_called()
+        self.assertEqual(detail.elevation.affine, transform)
+        self.assertEqual(detail.elevation.shape, (8, 6))
+        np.testing.assert_array_equal(detail.elevation.values, frozen.elevation.values)
+        pixels = np.array([[3.75, 4, 4.25], [3, 3, 3]])
+        np.testing.assert_allclose(detail.elevation.sample(pixels), [3.25, 3.5, 3.75])
+        np.testing.assert_allclose(detail._weight(pixels), 1)
+
     def test_calibrated_terrain_cache_retains_opaque_black_and_masks_empty_tiles(self):
         buffer = BytesIO()
         pixels = np.zeros((256, 256, 4), dtype=np.uint8)

@@ -55,11 +55,21 @@ def load_holdout_captures():
     return captures
 
 
+def read_capture(path):
+    config = json.loads(path.read_text())
+    if terrain := config.get("terrain_detail_raster"):
+        elevation = terrain["elevation"]
+        for window in elevation.get("windows", (elevation,)):
+            if snapshot := window.get("window_snapshot"):
+                window["window_snapshot"] = str((path.parent / snapshot).resolve())
+    return config
+
+
 def site_views(site, vienna):
     config = vienna
     if "capture" in site:
         path = MANIFEST.parent / site["capture"]
-        config = json.loads(path.read_text())
+        config = read_capture(path)
         config["source_pins"] = json.loads(
             path.with_name(config["source_pins"]).read_text()
         )

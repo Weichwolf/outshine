@@ -6,7 +6,7 @@ from scipy.ndimage import distance_transform_edt, map_coordinates
 
 from outshine.geometry.geodesy import ecef
 
-from .raster import pinned_raster_window
+from .raster import pinned_raster_mosaic, pinned_raster_window
 
 
 class RasterSamples:
@@ -25,6 +25,8 @@ class RasterSamples:
             from .lidar_canopy import lidar_canopy_window
 
             values, self.affine, self.crs = lidar_canopy_window(recipe, cache)
+        elif "windows" in recipe:
+            values, self.affine, self.crs = pinned_raster_mosaic(recipe["windows"], cache)
         else:
             values, self.affine, self.crs = pinned_raster_window(recipe, cache)
         self.valid = np.isfinite(values)
@@ -63,9 +65,10 @@ class RasterElevationDetail:
     def __init__(self, recipe, cache, *, pins=None, fallback=None):
         elevation = recipe["elevation"]
         geoid = recipe.get("geoid")
+        windows = elevation.get("windows", (elevation,))
         self.receipts = [
             {"kind": "terrain raster", "url": row["url"], "sha256": row["sha256"]}
-            for row in (elevation, geoid)
+            for row in (*windows, geoid)
             if row is not None
         ]
         if pins is not None and any(
