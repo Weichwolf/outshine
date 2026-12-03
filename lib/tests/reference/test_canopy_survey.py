@@ -9,6 +9,10 @@ from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.sideroxylon import spinosum
+from outshine.vegetation.sparse_canopy import (
+    regional_sparse_crowns,
+    sparse_tree_variant,
+)
 from pyproj import Transformer
 from rasterio.crs import CRS
 from shapely.geometry import LineString, box
@@ -133,6 +137,26 @@ class CanopySurveyTest(unittest.TestCase):
             survey = CanopySurvey(None, recipe, None, pins=self.pins)
         np.testing.assert_allclose(survey.crowns[:, :3], [(24, 16, 5), (24, 28, 7), (46, 45, 4)])
         np.testing.assert_allclose(survey.crowns[:, 3], 2 * np.sqrt(np.array([113, 112, 49]) / np.pi))
+
+    def test_regional_sparse_crowns_follow_fitted_soil_and_keep_routes_clear(self):
+        xy = np.array([(260, 65), (273, 76), (286, 87), (315, 95), (342, 97)])
+        corners = np.array([(250, 30), (330, 30), (330, 110), (250, 110)])
+        ground = np.c_[corners, 1 + 0.1 * corners[:, 0]]
+        products = [
+            ("regional soil", ground, np.array([[0, 1, 2, 3]])),
+            ("regional water", ground + (75, 0, 0), np.array([[0, 1, 2, 3]])),
+        ]
+        crowns = np.c_[np.arange(len(xy)), np.zeros(len(xy)), np.full(len(xy), 5), np.full(len(xy), 9)]
+        groups = list(regional_sparse_crowns(
+            spinosum.TAXON_ID, xy, crowns, products,
+            box(245, 20, 355, 112), box(272, 20, 274, 112), 900,
+        ))
+        poses = np.concatenate([placements for _, placements in groups])
+        poses = poses[np.argsort(poses[:, 0])]
+        np.testing.assert_array_equal(poses[:, :2], xy[[0, 2, 3]])
+        np.testing.assert_allclose(poses[:, 2], 1 + 0.1 * poses[:, 0] - 0.026)
+        for (taxon, group), _ in groups:
+            self.assertEqual(set(sparse_tree_variant(taxon, group)), {spinosum.BARK, spinosum.LEAVES})
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
         to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)

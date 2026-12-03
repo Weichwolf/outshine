@@ -413,6 +413,7 @@ from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
+from outshine.vegetation.sparse_canopy import survey_replaces_tree
 from outshine.vegetation.understory import woodland_cover
 from outshine.vegetation.vereda import vereda_banks, vereda_graminoids, vereda_woody
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
@@ -1907,6 +1908,7 @@ class SceneView:
             250,
             self.water_plan,
             crown_sites=crown_sites,
+            canopy_survey=self.canopy_survey,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
@@ -3053,9 +3055,8 @@ class SceneView:
         if self.shoreline_strand is not None:
             excluded |= shapely.intersects_xy(self.shoreline_strand.replaced_woodland, *xy.T)
         if self.surveyed_woodland is not None:
-            confidence, _ = self.canopy_survey.sample(self.source, xy)
-            excluded |= (confidence >= 0.43) & shapely.contains_xy(
-                self.surveyed_woodland, *xy.T
+            excluded |= survey_replaces_tree(
+                self.canopy_survey, self.source, self.surveyed_woodland, xy,
             )
         return excluded
 

@@ -34,9 +34,11 @@ Use the dated photographs to check crown shape, spacing, visible ground
 and corridor width. Camera gaps identify inferred headings and the
 Gloucester and Vila Velha limits on registration to individual trees.
 
-The Essaouira pair pins a native window of the WRI and Meta canopy height
-dataset under CC BY 4.0, derived from Vantor imagery dated 2019-08-04 at the
-cameras. Crown patches guide the placement and scale of inferred argan.
+The Essaouira capture pins a native window of the WRI and Meta canopy height
+dataset under CC BY 4.0, derived from Vantor imagery dated 2019-08-04
+throughout the window. Crown patches guide the placement and scale of inferred
+argan on the local ground and surrounding hills. Use the elevated oblique
+camera to compare crown-group distribution and open fields.
 The field photo shows the grove in 2015.
 [Dataset](https://registry.opendata.aws/dataforgood-fb-forestsv2/) ·
 [Acquisition metadata](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0331300103.geojson) ·

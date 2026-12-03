@@ -10,7 +10,7 @@ from .raster import pinned_raster_mosaic, pinned_raster_window
 
 
 class RasterSamples:
-    def __init__(self, recipe, cache):
+    def __init__(self, recipe, cache, *, max_dimension=512):
         from pyproj import Transformer
 
         if recipe.get("format") == "contour_geojson":
@@ -28,7 +28,9 @@ class RasterSamples:
         elif "windows" in recipe:
             values, self.affine, self.crs = pinned_raster_mosaic(recipe["windows"], cache)
         else:
-            values, self.affine, self.crs = pinned_raster_window(recipe, cache)
+            values, self.affine, self.crs = pinned_raster_window(
+                recipe, cache, max_dimension=max_dimension,
+            )
         self.valid = np.isfinite(values)
         self.values = np.where(self.valid, values, 0)
         self.shape = values.shape
