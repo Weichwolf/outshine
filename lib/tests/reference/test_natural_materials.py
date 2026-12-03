@@ -43,6 +43,7 @@ from outshine.materials.mangrove_floor import (
     MangroveFloor,
 )
 from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
+from outshine.materials.soil_palette import ACACIA_ARGANIA_WOODLAND, soil_palette
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     GRANITE_LICHEN,
@@ -114,6 +115,7 @@ from outshine.terrain.stone_cover import (
     stone_moss_weights,
     wall_runoff_drop,
 )
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
     PAHOEHOE_DETAIL,
@@ -123,7 +125,7 @@ from outshine.terrain.volcanic import (
     coherent_lava_footprint,
 )
 from outshine.vegetation import bryophytes, default_cover
-from outshine.vegetation.atlas import CoastalBoulder
+from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
@@ -179,6 +181,31 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_argan_woodland_uses_ochre_clay_loam_on_qualified_mineral_soil(self):
+        soil = SoilPrior(435, 288, 277, 11.3, 16.7)
+        sample = SimpleNamespace(
+            ecoregion_id=ACACIA_ARGANIA_WOODLAND, soil=soil, potential_community=None,
+        )
+        scene_time = datetime(2015, 11, 4, 14, 7)
+        self.assertEqual(soil_palette(sample, scene_time).surfaces, {
+            "ground": OCHRE_CLAY_LOAM_SURFACE,
+        })
+        for unsuitable in (
+            replace(soil, sand_g_kg=790),
+            replace(soil, coarse_fragments_pct=2),
+            replace(soil, clay_g_kg=None),
+        ):
+            sample.soil = unsuitable
+            self.assertEqual(soil_palette(sample, scene_time).surfaces, {})
+        sample.ecoregion_id, sample.soil = 0, soil
+        self.assertEqual(soil_palette(sample, scene_time).surfaces, {})
+
+        detail = SURFACE_DETAIL[OCHRE_CLAY_LOAM_SURFACE]
+        self.assertIn(detail, VARIED_DETAILS)
+        height = (ground_detail(detail)[..., 2] - 0.5) * detail_scale(detail)[2]
+        self.assertGreater(np.ptp(np.quantile(height, (0.05, 0.95))), 0.008)
+        self.assertLess(np.max(height), 0.018)
+
     def test_mangrove_sediment_blends_on_fitted_ground_and_preserves_the_channel_bank(self):
         scene = object.__new__(SceneView)
         scene.source = SimpleNamespace(lon=39.4, lat=-6.2, metres=np.array([111000, 111132]))

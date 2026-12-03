@@ -12,7 +12,7 @@ from .bedrock.sedimentary.siltstone import GREY_GREEN_SILTSTONE, SILTSTONE
 from .sediment.gravel import ANGULAR_GRAVEL, GRAVEL, ROUNDED_GRAVEL
 from .sediment.mud import MUD
 from .sediment.sand import COLLUVIAL_SAND, SAND
-from .soil.mineral import MINERAL
+from .soil.mineral import MINERAL, OCHRE_CLAY_LOAM
 from .soil.organic import ORGANIC
 
 SUBSTRATES = {
@@ -35,5 +35,6 @@ SUBSTRATES = {
     "sediment.sand": SAND,
     "sediment.sand.colluvial": COLLUVIAL_SAND,
     "soil.mineral": MINERAL,
+    "soil.mineral.clay_loam.gravelly.ochre": OCHRE_CLAY_LOAM,
     "soil.organic": ORGANIC,
 }

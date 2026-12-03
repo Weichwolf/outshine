@@ -149,7 +149,11 @@ from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
 from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
 from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
 from outshine.terrain.substrates.sediment.mud import MUD
-from outshine.terrain.substrates.soil.mineral import MINERAL
+from outshine.terrain.substrates.soil.mineral import (
+    MINERAL,
+    OCHRE_CLAY_LOAM,
+    OCHRE_CLAY_LOAM_SURFACE,
+)
 from outshine.terrain.substrates.soil.organic import ORGANIC
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
@@ -328,6 +332,7 @@ SURFACES = {
     "weir overflow": ((0.18, 0.225, 0.195), 0.37),
     "distant terrain": ((0.11, 0.16, 0.10), 0.95),
     "ground": MINERAL.optical,
+    OCHRE_CLAY_LOAM_SURFACE: OCHRE_CLAY_LOAM.optical,
     EVAPORITE_GROUND: ((0.174, 0.108, 0.073), 0.94),
     EVAPORITE_TREAD: ((0.204, 0.133, 0.089), 0.90),
     SANDSTONE_DETAIL: SANDSTONE.optical,
