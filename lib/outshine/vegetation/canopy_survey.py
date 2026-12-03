@@ -1,5 +1,6 @@
 """Fit regenerating woodland to observed canopy heights on solved ground."""
 
+from dataclasses import replace
 from functools import cache
 
 import numpy as np
@@ -10,6 +11,7 @@ from scipy.ndimage import gaussian_filter
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation import AxisLevel, Blade, PlantPlan
+from outshine.vegetation.forest_inventory import CONIFER_RECIPES
 from outshine.vegetation.open_cover import rooted_open_sites
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import geometry
@@ -19,6 +21,8 @@ LOW_CANOPY_M = (2.4, 8.7)
 SITE_SPACING_M = 1.45
 STAND_REACH_M = 250.0
 LEAF_STEPS = (2, 8, 32)
+CONIFER_STEPS = (4, 16, 32)
+CONIFER_TAXA = {recipe.TAXON_ID: recipe for recipe in CONIFER_RECIPES.values()}
 
 
 class CanopySurvey:
@@ -65,6 +69,16 @@ class CanopySurvey:
             raise ValueError("minimum canopy return must be within the lower height bound")
         if self.habitat is not None and (self.habitat.is_empty or not self.habitat.is_valid):
             raise ValueError("canopy habitat requires a valid polygon")
+        cohort = surface_recipe.get("conifer_regrowth")
+        self.conifer = None
+        if cohort is not None:
+            taxon = cohort["taxon_id"]
+            start, end = cohort["transition_m"]
+            if taxon not in CONIFER_TAXA:
+                raise ValueError("conifer regrowth requires an available taxon recipe")
+            if not np.isfinite((start, end)).all() or not low <= start < end <= high:
+                raise ValueError("conifer transition must lie within the survey height band")
+            self.conifer = (taxon, start, end)
         supported = self.valid & (self.height >= low) & (self.height < high)
         affine = self.grid.affine
         rows, columns = self.grid.shape
@@ -221,6 +235,17 @@ def regrowth_prototype(form, step, *, scrub=False):
     return meshes, radius, height
 
 
+@cache
+def conifer_prototype(taxon, form, step):
+    recipe = CONIFER_TAXA[taxon]
+    plant = recipe.plan(0)
+    if form:
+        plant = replace(plant, wood=replace(plant.wood, seed=plant.wood.seed + 757))
+    meshes = geometry(plant, step, has_stem=True, species=recipe.SPECIES)
+    vertices = np.concatenate([product[0] for product in meshes.values()])
+    return meshes, np.linalg.norm(vertices[:, :2], axis=1).max(), vertices[:, 2].max()
+
+
 def surveyed_regrowth(
     survey, source, domain, cover, surfaces, eye, seed, *, eye_route=None
 ):
@@ -269,23 +294,34 @@ def surveyed_regrowth(
         else shapely.distance(shapely.points(xy), eye_route)
     )
     lods = np.searchsorted((13.0, 46.0), distance, side="right")
-    model = np.array(
-        [
-            [regrowth_prototype(form, step, scrub=survey.scrub)[1:] for step in LEAF_STEPS]
-            for form in range(4)
-        ]
-    )
+    prototypes = [
+        tuple(regrowth_prototype(form, step, scrub=survey.scrub) for step in LEAF_STEPS)
+        for form in range(4)
+    ]
+    conifer = survey.conifer
+    if conifer is not None:
+        taxon, start, end = conifer
+        # This is a local composition prior. Heights bound stature while the
+        # stable site mark selects an inferred growth form in the overlap.
+        fraction = np.clip((marks[:, 3] - start) / (end - start), 0, 1)
+        needled = np.mod(29 * marks[:, 0], 1) < fraction
+        forms[needled] = 4 + forms[needled] % 2
+        if needled.any():
+            prototypes.extend(
+                tuple(conifer_prototype(taxon, form, step) for step in CONIFER_STEPS)
+                for form in range(2)
+            )
+    model = np.array([[prototype[1:] for prototype in lod] for lod in prototypes])
     radius = model[:, :, 0].max(axis=1)[forms]
     height = model[:, 1, 1][forms]
     preferred = target / height
     fitted = np.minimum(preferred, (clearance - 0.075) / radius)
     eligible = np.flatnonzero(fitted >= 0.72 * preferred)
     selected = eligible[spaced_sites(xy[eligible], marks[eligible, 0], spacing)]
-    for form in range(4):
-        for lod, step in enumerate(LEAF_STEPS):
+    for form, variants in enumerate(prototypes):
+        for lod, (meshes, _, _) in enumerate(variants):
             group = selected[(forms[selected] == form) & (lods[selected] == lod)]
             if len(group):
-                meshes, _, _ = regrowth_prototype(form, step, scrub=survey.scrub)
                 yield (
                     "surveyed woodland regrowth",
                     len(LEAF_STEPS) * form + lod,

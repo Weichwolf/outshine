@@ -292,6 +292,14 @@ resolved openings across local and regional canopy, recruitment, exposed
 ground and low vegetation so the same place keeps its habitat as camera
 distance changes. Place fallback grasses and low shrubs on solved soil
 and keep their full footprints clear of routes, structures and water.
+
+Where regional succession evidence supports young conifers above scrub,
+use reliable canopy returns to constrain both cohorts on the same site
+grid. Increase the conifer share smoothly over the locally selected
+height interval. Keep one spacing and clearance pass for both cohorts.
+Record the conifer taxon as a representative recipe and the individual
+form assignments as inferred.
+
 For both mapped and inferred woodland, exclude stem anchors from the
 full at-grade road and path footprints plus a 0.6 m root-collar margin.
 Use the route width resolver shared with the terrain. Keep the woodland

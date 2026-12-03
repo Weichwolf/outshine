@@ -70,7 +70,11 @@
     ],
     "minimum_return_m": 0.65,
     "smoothing_m": 1.25,
-    "growth_form": "scrub"
+    "growth_form": "scrub",
+    "conifer_regrowth": {
+      "taxon_id": "outshine:taxon:wcvp:379633",
+      "transition_m": [2.6, 4.7]
+    }
   },
   "terrain_detail_raster": {
     "zoom": 17,
