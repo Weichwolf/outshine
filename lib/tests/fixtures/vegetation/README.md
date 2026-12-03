@@ -7,6 +7,24 @@ photographic references and habitat checks. Use the Python image driver with
 record cases where that URL serves a smaller rendition. Its `camera` records
 the photographer's pose where available.
 
+Use `lib.tests.compare_colours` for a first comparison of display images.
+It applies embedded ICC profiles and assumes sRGB for untagged files.
+Whole-frame results also reflect composition. Pair areas of comparable
+cover with normalized coordinates, and mark a surface as neutral only
+where its colour is known. The report reads EXIF and Outshine PNG settings.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.compare_colours \
+  reference.jpg scene-eevee.png scene-glsl.png \
+  --region grass 0.6,0.85,0.9,0.98 0.4,0.9,0.8,0.98 --json build/colour-report.json
+```
+
+Initial screening flags median differences of 8 `L*` or 5 `C*` units,
+an `a*b*` shift of 5 units, histogram overlap below 0.55 or a clipping
+difference of 5 percentage points. Review the light, time, frame and source
+processing before adjusting recipes. These thresholds flag differences and
+do not determine acceptance.
+
 Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba
 sample low cover over exposed ground. Their close and landscape cameras
 compare spring annuals, summit grass and dwarf bamboo, grazed limestone
