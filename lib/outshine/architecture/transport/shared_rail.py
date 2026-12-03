@@ -371,6 +371,10 @@ def _trim_turnout_shoulders(outline, original, axes, tracks, members):
     return clipped if clipped.geom_type == "Polygon" else None
 
 
+def _turnout_ends(turnout):
+    return turnout.main.coords[0], turnout.main.coords[-1], turnout.branch.coords[-1]
+
+
 def _turnout_before_obstruction(patch, tracks, members, contact):
     layout, outline = patch
     if not layout.turnouts:
@@ -386,17 +390,13 @@ def _turnout_before_obstruction(patch, tracks, members, contact):
     if len(switches) != 1:
         return None
     ((switch, area),) = switches
-    if (
-        switch.main.hausdorff_distance(layout.turnouts[0].main)
-        > RAIL_CONTACT_TOLERANCE_M
+    if not any(
+        previous == contact
+        and np.linalg.norm(np.subtract(current, previous)) <= RAIL_CONTACT_TOLERANCE_M
+        for previous, current in zip(
+            _turnout_ends(layout.turnouts[0]), _turnout_ends(switch), strict=True
+        )
     ):
-        return None
-    ends = shapely.points(
-        (switch.main.coords[0], switch.main.coords[-1], switch.branch.coords[-1])
-    )
-    if not shapely.dwithin(
-        ends, shapely.Point(contact), RAIL_CONTACT_TOLERANCE_M
-    ).any():
         return None
     return TrackLayout((), (switch,)), area
 
@@ -471,14 +471,7 @@ def fit_anchored_ground_turnouts(
     terminal = anchor.continuation.coords[0]
     mapped = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
     anchored = tuple(
-        turnout
-        for turnout in mapped.turnouts
-        if terminal
-        in (
-            turnout.main.coords[0],
-            turnout.main.coords[-1],
-            turnout.branch.coords[-1],
-        )
+        turnout for turnout in mapped.turnouts if terminal in _turnout_ends(turnout)
     )
     if not anchored:
         return None

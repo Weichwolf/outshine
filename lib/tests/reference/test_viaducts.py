@@ -765,14 +765,6 @@ class ViaductTest(unittest.TestCase):
             + np.array([-0.02, 0.02])[:, None, None] * direction
             + np.array([-y, y])[None, :, None] * side
         ).reshape(-1, 2)
-        rail_parts = [
-            indexed_surface_elevations((points, faces))(xy)
-            for material, points, faces in components
-            if material == "rail head" and len(faces)
-        ]
-        np.testing.assert_allclose(
-            np.max(rail_parts, axis=0), BALLAST_DEPTH + RAIL_TOP_ABOVE_BED, atol=1e-6
-        )
         _, [(fallback, _)] = connect_viaduct_turnouts(
             source,
             landings,
@@ -791,10 +783,32 @@ class ViaductTest(unittest.TestCase):
             *linked,
             (tuple(RouteNode(xy, domain) for xy in parallel.coords), parallel),
         )
-        _, [(protected, _)] = connect_viaduct_turnouts(
+        _, [(protected, protected_components)] = connect_viaduct_turnouts(
             source, landings, adjacent, graph, extent, free, level, (), ()
         )
-        self.assertEqual(len(protected.layout.turnouts), 1)
+        self.assertEqual(len(protected.layout.turnouts), 2)
+        shortened = protected.layout.turnouts[-1]
+        self.assertGreater(
+            shapely.Point(shortened.main.coords[0]).distance(
+                shapely.Point(second.main.coords[0])
+            ),
+            1.0,
+        )
+        stock_seats = parallel.buffer(
+            stock.recipe.sleeper_length_m / 2, cap_style="flat"
+        )
+        self.assertLess(stock_seats.intersection(protected.footprint).area, 1e-6)
+        for geometry in (components, protected_components):
+            rail_parts = [
+                indexed_surface_elevations((points, faces))(xy)
+                for material, points, faces in geometry
+                if material == "rail head" and len(faces)
+            ]
+            np.testing.assert_allclose(
+                np.max(rail_parts, axis=0),
+                BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
+                atol=1e-6,
+            )
 
         intrusion = shapely.LineString([(117, 13.1), (143, 16)])
         adjacent = (
