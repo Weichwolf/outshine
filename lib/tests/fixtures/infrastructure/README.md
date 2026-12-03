@@ -493,10 +493,17 @@ heads are present at 2,421 samples over 241.99 m, and the sampled grade
 stays within 3.00%. Both service ramps retain their footprints and
 heights. A controlled viaduct with two landings carries both rail heads at
 all 1,491 samples over 298 m with a grade of at most 3.00%. The two landings
-share one rail and sleeper sweep. In Prague the two remaining western ramps
-need a shared grade solution with the yard. Independently extending the
-ramps left a vertical step of about 1.2 m at the yard handoff. The remaining
-deck terminals stay open under
+share one rail and sleeper sweep.
+
+The remaining two western tracks now share one grade solution with the
+existing Prague yard turnouts. In the 250 m crop the running paths are
+199.34 m and 193.46 m long and stay within 3.00% grade. Both rail heads are
+present at 1,994 and 1,936 stations respectively. At each handoff all 4,001
+samples per rail over 0.40 m have running surface. The maximum difference
+across the two ballast seams is below 0.001 mm. Three existing paths retain
+both heads at all 6,041 comparison stations. Both road ramps retain their
+shapes and heights. Enlarging the crop to 350 m retains both joints and the
+3.00% grade limit. The north track's eastern split stays open under
 [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation

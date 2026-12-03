@@ -12,6 +12,7 @@ from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .bridge_passages import PROFILE_SPACING_M, route_sections
+from .elevated_rail import DECK_SAMPLE_SPACING
 from .rail_approaches import (
     MAXIMUM_BALLAST_CUT,
     RAIL_CONTACT_TOLERANCE_M,
@@ -22,7 +23,7 @@ from .rail_hardware import bake_rail_sleepers, build_rail_hardware
 from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .rail_profiles import fit_ballast
 from .route_tiles import geography
-from .shared_rail import fit_anchored_ground_turnouts
+from .shared_rail import fit_anchored_ground_turnouts, seat_bridge_approaches
 from .viaduct_tracks import rail_hardware_is_supported, seat_rail_ends
 from .viaducts import Viaduct
 
@@ -89,7 +90,9 @@ def _end_candidates(source, deck, track, extent, ports):
                 if incoming @ outgoing > 0:
                     ground = shapely.LineString([*tail.coords, *axis.coords[1:]])
                     if ground.is_simple:
-                        ends[carried.coords[-1]].add((tail.length, carried, ground))
+                        ends[carried.coords[-1]].add(
+                            (tail.length, carried, ground, axis.coords[0])
+                        )
     for options in ends.values():
         if len(options) == 1:
             yield next(iter(options))
@@ -130,7 +133,7 @@ def _land_profile(
     return np.vstack((prefix, xy)), xy, sections[-1], footprint, bed
 
 
-def _trim_landing_profile(fit, continuation):
+def _trim_landing_profile(fit, continuation, *, match_heading=False):
     axis, ground_axis, tail, ribbon, bed = fit
     start, neighbour = np.asarray(continuation.coords[:2])
     direction = neighbour - start
@@ -144,14 +147,26 @@ def _trim_landing_profile(fit, continuation):
     if len(keep) != 1:
         return None
     tail = start + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
-    axis_line = shapely.LineString(axis)
-    ground_line = shapely.LineString(ground_axis)
     station = shapely.Point(start)
-    axis = np.asarray(substring(axis_line, 0, axis_line.project(station)).coords)
-    ground_axis = np.asarray(
-        substring(ground_line, 0, ground_line.project(station)).coords
-    )
-    axis[-1] = ground_axis[-1] = start
+
+    def end_at_section(points):
+        line = shapely.LineString(points)
+        selection = substring(line, 0, line.project(station))
+        points = shapely.get_coordinates(selection)
+        points[-1] = start
+        if len(points) < 2:
+            return points
+        distinct = shapely.remove_repeated_points(
+            shapely.LineString(points[::-1]), tolerance=RAIL_CONTACT_TOLERANCE_M
+        )
+        return shapely.get_coordinates(distinct)[::-1]
+
+    axis, ground_axis = end_at_section(axis), end_at_section(ground_axis)
+    if min(len(axis), len(ground_axis)) < 2:
+        return None
+    if match_heading:
+        reach = np.linalg.norm(axis[-1] - axis[-2]) / 2
+        axis = np.vstack((axis[:-1], start - reach * direction, start))
     return axis, ground_axis, tail, keep[0], bed
 
 
@@ -227,14 +242,21 @@ def _fit_landing(
     *,
     maximum_axis_cut,
     continuation=None,
+    ground_height=None,
 ):
     fit = _land_profile(
-        deck, carried, ground, source.covered_height, maximum_axis_cut=maximum_axis_cut
+        deck,
+        carried,
+        ground,
+        source.covered_height if ground_height is None else ground_height,
+        maximum_axis_cut=maximum_axis_cut,
     )
     if fit is None:
         return None
     if continuation is not None:
-        fit = _trim_landing_profile(fit, continuation)
+        fit = _trim_landing_profile(
+            fit, continuation, match_heading=ground_height is not None
+        )
         if fit is None:
             return None
     axis, ground_axis, tail, ribbon, bed = fit
@@ -292,21 +314,25 @@ def _fit_landing(
     return None if products is None else replace(landing, products=products)
 
 
-def plan_viaduct_rail_landings(source, decks, extent, blocked):
-    graph = getattr(source, "transport_graph", None)
-    if graph is None:
-        return ()
-    ports = {
+def _bridge_rail_portals(source, graph):
+    return {
         (p.structure.domain[1], tuple(source.metric(*geography(p.ground.point))[0]))
         for p in graph.portals
         if p.ground.domain[0] == "rail" and p.structure.domain[2] == "bridge"
     }
+
+
+def plan_viaduct_rail_landings(source, decks, extent, blocked):
+    graph = getattr(source, "transport_graph", None)
+    if graph is None:
+        return ()
+    ports = _bridge_rail_portals(source, graph)
     if not ports:
         return ()
     candidates = []
     for deck in decks:
         for track in deck.tracks:
-            for reach, carried, ground in _end_candidates(
+            for reach, carried, ground, _ in _end_candidates(
                 source, deck, track, extent, ports
             ):
                 candidates.append((reach, deck, track, carried, ground))
@@ -359,6 +385,112 @@ def _switch_seats(axis, neighbours, extent):
     free &= shapely.covers(extent.buffer(-BALLAST_WIDTH), points)
     for station in stations[free][:3]:
         yield shapely.reverse(substring(axis, 0, station))
+
+
+def _unseated_bed_contacts(source, landings, turnouts, extent, blocked, ports):
+    terminals = defaultdict(dict)
+    for index, (formation, _) in enumerate(turnouts):
+        if formation.layout is None:
+            continue
+        rim = formation.footprint.boundary.buffer(RAIL_CONTACT_TOLERANCE_M)
+        for axis in formation.layout.axes:
+            for inward in (axis, axis.reverse()):
+                point = inward.coords[0]
+                if rim.covers(shapely.Point(point)):
+                    terminals[point].setdefault(index, inward)
+    if not terminals:
+        return {}
+    occupied = shapely.union_all(
+        [
+            blocked,
+            *(a.formation.footprint for a in landings),
+            *(f.footprint for f, _ in turnouts),
+        ]
+    )
+    seated = {(id(a.deck), a.carried.coords[-1]) for a in landings}
+    proposals = defaultdict(list)
+    decks = {id(a.deck): a.deck for a in landings}
+    for deck in decks.values():
+        for track in deck.tracks:
+            for reach, carried, ground, portal in _end_candidates(
+                source, deck, track, extent, ports
+            ):
+                choices = terminals.get(portal, {})
+                if len(choices) != 1 or (id(deck), carried.coords[-1]) in seated:
+                    continue
+                if not RAIL_CONTACT_TOLERANCE_M < reach < ground.length:
+                    continue
+                ((index, inward),) = choices.items()
+                formation = turnouts[index][0]
+                if formation.gauge_m != track.recipe.gauge_m:
+                    continue
+                short = substring(
+                    ground, 0, min(ground.length, reach + DECK_SAMPLE_SPACING)
+                )
+                inward_start = substring(
+                    inward, 0, min(inward.length, PROFILE_SPACING_M)
+                )
+                if not ground.buffer(RAIL_CONTACT_TOLERANCE_M).covers(inward_start):
+                    continue
+                lead = _fit_landing(
+                    source,
+                    deck,
+                    track,
+                    carried,
+                    short,
+                    extent,
+                    occupied.difference(formation.footprint, grid_size=1e-6),
+                    maximum_axis_cut=MAXIMUM_LANDING_AXIS_CUT_M,
+                    continuation=inward,
+                    ground_height=deck.height,
+                )
+                if (
+                    lead is None
+                    or lead.land_bed.intersection(formation.footprint).area > 1e-6
+                ):
+                    continue
+                section = lead.formation.open_ends[-1]
+                anchor = RailBallastAnchor(inward, section, lead.formation.surface)
+                proposals[index].append((lead, anchor, track.recipe))
+                occupied = occupied.union(lead.formation.footprint, grid_size=1e-6)
+                seated.add((id(deck), carried.coords[-1]))
+    return proposals
+
+
+def _refit_beds_at_landings(
+    source, landings, turnouts, extent, blocked, graph, height, tunnels, overpasses
+):
+    ports = _bridge_rail_portals(source, graph)
+    proposals = _unseated_bed_contacts(
+        source, landings, turnouts, extent, blocked, ports
+    )
+    for index, contacts in proposals.items():
+        anchors = tuple(anchor for _, anchor, _ in contacts)
+        bed = seat_bridge_approaches(
+            turnouts[index][0], anchors, extent, height, tunnels, overpasses
+        )
+        if bed is None:
+            continue
+        staged = list(landings)
+        for lead, _, recipe in contacts:
+            paired = next(
+                (
+                    k
+                    for k, previous in enumerate(staged)
+                    if previous.deck is lead.deck and previous.track == lead.track
+                ),
+                None,
+            )
+            if paired is not None:
+                pair = _paired_landings(staged[paired], lead, recipe, extent)
+                if pair is None:
+                    break
+                staged[paired], lead = pair
+            staged.append(lead)
+        else:
+            landings = staged
+            turnouts[index] = bed.product()
+    return tuple(landings), turnouts
 
 
 def connect_viaduct_turnouts(
@@ -466,4 +598,8 @@ def connect_viaduct_turnouts(
                 resolved[i] = shortened
             junctions.append(junction)
             break
-    return tuple(resolved), junctions
+    if not junctions:
+        return tuple(resolved), junctions
+    return _refit_beds_at_landings(
+        source, resolved, junctions, extent, blocked, graph, height, tunnels, overpasses
+    )
