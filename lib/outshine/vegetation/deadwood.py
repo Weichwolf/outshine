@@ -34,6 +34,23 @@ def stump_meshes(meshes, domain, sample, position, radius, length, angle, seed):
     stem = rooted_stem(plan, domain, sample, position, angle, 1, oak=False)
     vertices = broken_tip(stem["vertices"], STEM_SIDES, 0.56 * bole.tip_radius, rng)
     exterior, fracture = stem["faces"][:-STEM_SIDES], stem["faces"][-STEM_SIDES:]
+    rim = vertices[fracture[:, 2]]
+    rim_angles = np.linspace(0, 2 * np.pi, STEM_SIDES, endpoint=False)
+    ridges = np.maximum(np.cos(rim_angles[:, None] - rng.uniform(0, 2 * np.pi, 3)), 0)
+    rim[:, 2] += radius * (ridges**18 @ np.array([1.56, 0.98, 0.64]))
+    vertices[fracture[:, 2]] = rim
+    # Expose jagged fibres around a recessed, darkened core.
+    centre = vertices[-1].copy()
+    centre[2] -= min(0.45 * radius, 0.18 * length)
+    inner = 0.62 * rim + 0.38 * centre
+    inner[:, 2] -= 0.38 * radius
+    vertices[-1] = centre
+    inner_ids = np.arange(len(vertices), len(vertices) + STEM_SIDES)
+    vertices = np.vstack((vertices, inner))
+    outer_a, outer_b = fracture[:, 2], fracture[:, 1]
+    inner_a, inner_b = inner_ids, np.roll(inner_ids, -1)
+    edge = np.stack((np.c_[inner_a, outer_b, outer_a], np.c_[inner_a, inner_b, outer_b]))
+    fracture = np.c_[fracture[:, 0], inner_b, inner_a]
     centres = vertices[exterior].mean(axis=1) - position
     bearing = np.arctan2(centres[:, 1], centres[:, 0]) - angle
     height = centres[:, 2] / length
@@ -41,7 +58,7 @@ def stump_meshes(meshes, domain, sample, position, radius, length, angle, seed):
         height < 0.27 + 0.18 * np.cos(3 * bearing) + 0.11 * np.sin(7 * bearing)
     )
     for material, faces in (
-        (WEATHERED_WOOD, exterior[~remaining_bark]),
+        (WEATHERED_WOOD, np.vstack((exterior[~remaining_bark], edge.reshape(-1, 3)))),
         (REMNANT_BARK, exterior[remaining_bark]),
         (FRACTURE_WOOD, fracture),
     ):

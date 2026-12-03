@@ -6884,10 +6884,13 @@
         "https://pubs.usgs.gov/publication/70217353",
         "https://www.usgs.gov/data/high-resolution-digital-elevation-model-mount-st-helens-and-upper-north-fork-toutle-river",
         "https://hdl.handle.net/2376/102531",
+        "https://www.mshslc.org/gallery/lateral-blast/",
+        "https://pubs.usgs.gov/sir/2017/5022/f/sir20175022f_.pdf#page=56",
         "https://registry.opendata.aws/dataforgood-fb-forestsv2/"
       ],
       "checks": [
         "Check variation in conifer stature, low succession cover and retained exposed ground around dead wood.",
+        "Use the oblique view to check weathered fibres, irregular stump fractures and slope contact. Keep the fitted way clear.",
         "Compare the regionally continuous pale deposits and locally established plant patches at landscape scale.",
         "Use CHMv2 returns from 20 August 2018 at the ridge to constrain low woody patches and check them against the dated photographs.",
         "Compare the extent and spatial scale of vegetation patches against the same NAIP mosaic at two overlapping footprints registered to the solved surface."
@@ -6895,6 +6898,7 @@
       "evidence_gaps": [
         "The two photographs show different years, parts of the ridge and views. The first heading and both pitches are inferred.",
         "The survey documents regional volcanic deposits and succession. It does not fix the position and age of every plant at the two cameras.",
+        "The dated ground photo supports fractured stumps around the site. Their render density and individual positions are inferred.",
         "The CHMv2 window estimates the top of cover. A zero return is ambiguous, and a positive return does not identify a species or individual stem.",
         "The NAIP-derived local green fraction is an interpretation of four image bands, with limits under shadow and on cured plants. It guides coverage while recipes supply the near and distant appearance.",
         "The orthophoto date is fixed. The exact local collection time, temporary vehicles and seasonal cover may differ from the replay. Register to the solved elevation at each sample."
