@@ -169,7 +169,8 @@
         "https://whc.unesco.org/en/list/8/",
         "https://whc.unesco.org/archive/advisory_body_evaluation/008.pdf",
         "https://doi.org/10.7717/peerj.7296",
-        "https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1"
+        "https://catalogue.ceh.ac.uk/documents/4e36cdfa-0281-423f-99a8-e7c331b2e0d1",
+        "https://doi.org/10.1127/1863-9135/2007/0168-0243"
       ],
       "checks": [
         "Compare cover height and continuity on the seasonal marsh against the spring photograph, including the shallow water and the change into woody slopes.",
@@ -180,8 +181,13 @@
         "Camera coordinates come from the photographs. Heading, pitch and focal length are estimates, and the broken cloud preset approximates the documented lighting. Photo times are interpreted in local Tunis time.",
         "At the spring stations OpenFreeMap maps wetland and ESA WorldCover indicates cropland. The pinned hydrography omits the small pools in the photo.",
         "The winter geotag puts the camera on ground inland of the mapped bank.",
-        "The two photographs show different viewpoints and years. They constrain visible habitats qualitatively. A matched seasonal water-level series and a surveyed lake bed are missing."
-      ]
+        "The two photographs show different viewpoints and years. They constrain visible habitats qualitatively. A matched seasonal water-level series and a surveyed lake bed are missing.",
+        "The 1993–94 lake survey distinguishes sheltered rooted macrophyte beds from the vegetation-free center. Exact cover and water-column optics at the two photograph dates remain unresolved."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Both spring renderers show short marsh grasses through the 7.20 m advance. Cover remains sparser than the photographed sward, the small pools are absent, and the slope has a broad, sharp colour change where the photo shows more woody texture. The winter image recovers the backlit mountain silhouette. The near shore is simplified and both renderers show an isolated dark patch inside the mapped lake. Aquatic coverage and the cause of the patch remain unresolved."
+      }
     },
     {
       "id": "whc-1400",
@@ -2789,7 +2795,9 @@
       "habitat_references": [
         "https://whc.unesco.org/en/list/1751/",
         "https://www.fws.gov/locations/okefenokee-national-wildlife-refuge/hiking",
-        "https://www.fws.gov/locations/okefenokee-national-wildlife-refuge/auto-tour"
+        "https://www.fws.gov/locations/okefenokee-national-wildlife-refuge/auto-tour",
+        "https://www.fws.gov/sites/default/files/documents/Okefenokee_CCP.pdf#page=51",
+        "https://data.usgs.gov/usnvc-explorer/unitDetails/856872"
       ],
       "checks": [
         "Compare low wet-prairie scrub and intermittent conifer crowns with the denser cypress and epiphytes near Owl's Roost.",
@@ -2800,8 +2808,13 @@
       "evidence_gaps": [
         "The paired spring ground and tower views are tied to the documented trail, with approximate camera headings and no attraction-wide stem or cover survey. The scene sun time is a daytime estimate.",
         "The 2026 vector snapshot renders the mapped boardwalk as a sidewalk. The two prairie stations use its solved support as a fallback.",
-        "The original April album JPEGs were unavailable from the linked pages. The manifest pins the 1,024-pixel public image URLs. Local water levels, bed depths and water optical observations at the camera date are unresolved."
-      ]
+        "The original April album JPEGs were unavailable from the linked pages. The manifest pins the 1,024-pixel public image URLs. Local water levels, bed depths and water optical observations at the camera date are unresolved.",
+        "Refuge habitat sources describe peat mats and aquatic prairies with native floating leaves. The photographed walk and fixed Seagrove view leave the exact aquatic cover at their stations unresolved."
+      ],
+      "assessment": {
+        "status": "open",
+        "summary": "Both renderers show closed broadleaf cover over the prairie stations. The photographs show a much more open canopy, dense low shrubs and scattered conifers and snags. The 5.99 m advance retains the fitted path as a flush paved sidewalk. The photographs show a raised wood deck. The tower-side view lacks the photographed hanging epiphytes. Trees obscure Seagrove Lake, so its aquatic cover remains unassessed."
+      }
     },
     {
       "id": "whc-1410",
