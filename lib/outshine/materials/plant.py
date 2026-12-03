@@ -25,3 +25,4 @@ class PlantMaterial:
     bake_detail: DetailBaker | None = None
     detail_seed: int | None = None
     blend_to: str | None = None
+    smooth: bool = False
