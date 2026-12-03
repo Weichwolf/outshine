@@ -481,14 +481,17 @@ axis, within the source quantization. Seating that end as a turnout gives
 the fourth switch a connected stock route. Its connecting course and the
 preceding branch carry both heads at 1,385 samples on 138.45 m. The fifth
 turnout retains its through route and a shortened divergent path. Both rail
-heads are present at 2,289 samples on the 228.86 m through course. The
-remaining yard alignment approaches a separate rail axis within 0.38 m.
+heads are present at 2,289 samples on the 228.86 m through course.
 In the crop shifted 110 m west, a newly included track crowds the turnout's
 shared stem. Shortening that stem preserves its existing junction contact
 and restores both heads at all 2,289 through-course sample stations. The
-adjacent routes retain every previously covered station in the measured
-windows. Both service ramps retain their footprints and heights. The yard
-continuation and remaining deck terminals stay open under
+adjacent routes retain every previously covered station in the measured windows.
+Two yard lines in feature `81028980` approach within 0.38 m at an unjoined
+endpoint, then diverge. They now share a fitted turnout at the projected
+endpoint. The previous 1.3 m gap on the yard route is closed. Both running
+heads are present at 2,421 samples over 241.99 m, and the sampled grade
+stays within 3.00%. Both service ramps retain their footprints and
+heights. The remaining deck terminals stay open under
 [#2219](https://github.com/Weichwolf/outshine/issues/2219).
 
 OSM data © OpenStreetMap contributors, distributed by OpenFreeMap. Elevation

@@ -120,18 +120,101 @@ def _derived_node(template, point):
     return replace(template, point=tuple(round(c) for c in point))
 
 
-def _branch_terminal(
-    path, cell, axis, hosts, cells, tree, maximum, incidence, protected
-):
-    contacts = []
+def _branch_ends(path, cell, axis, hosts, cells, tree, maximum, incidence, protected):
     for side, station in ((0, 0.0), (-1, axis.length)):
         end = path.nodes[side]
         if end.cut is not None or end in protected or len(incidence[end]) != 1:
             continue
         contact = _terminal(axis, side, cell, hosts, cells, tree, maximum)
-        if contact is not None and contact.station != station:
-            contacts.append((side, contact))
-    return contacts[0] if len(contacts) == 1 else None
+        if contact is not None:
+            yield side, station, contact
+
+
+def _rail_axes(paths, cells, stock):
+    by_domain = defaultdict(list)
+    for i in stock:
+        if (axis := route_axis(paths[i])) is not None:
+            by_domain[paths[i].attributes.domain].append((i, axis))
+    return {
+        domain: (
+            ids,
+            {owner: index for index, owner in enumerate(ids)},
+            shapely.STRtree(lines),
+            max(cells[i] for i in ids),
+        )
+        for domain, entries in by_domain.items()
+        for ids, lines in [zip(*entries, strict=True)]
+    }
+
+
+def _rail_incidence(paths, ground):
+    incidence = defaultdict(set)
+    for i in ground:
+        for node in paths[i].nodes:
+            incidence[node].add(i)
+    return incidence
+
+
+def _yard_fork_contacts(paths, cells, ground, stock, branches, protected):
+    bundles = Counter((paths[i].source, paths[i].attributes.domain) for i in branches)
+    eligible = [
+        i
+        for i in sorted(branches)
+        if bundles[paths[i].source, paths[i].attributes.domain] > 1
+    ]
+    if not eligible:
+        return paths, ()
+    indices = _rail_axes(paths, cells, stock)
+    incidence = _rail_incidence(paths, ground)
+    changes = {}
+    for i in eligible:
+        path = paths[i]
+        domain = path.attributes.domain
+        if domain not in indices or (axis := route_axis(path)) is None:
+            continue
+        hosts, _, tree, largest = indices[domain]
+        maximum = hypot(1, 1) * (cells[i] + largest) / 2
+        choices = []
+        for side, station, contact in _branch_ends(
+            path, cells[i], axis, hosts, cells, tree, maximum, incidence, protected
+        ):
+            [host] = contact.hosts
+            owner = hosts[host]
+            if (
+                contact.station != station
+                or owner not in branches
+                or paths[owner].source != path.source
+            ):
+                continue
+            target = tree.geometries[host]
+            end, adjacent = (
+                shapely.Point(axis.coords[k]) for k in (side, 1 if side == 0 else -2)
+            )
+            if target.distance(adjacent) - target.distance(end) < max(
+                cells[i], cells[owner]
+            ):
+                continue
+            node = _derived_node(path.nodes[side], contact.point.coords[0])
+            if incidence.get(node, set()) - {i, owner}:
+                continue
+            nodes = list(path.nodes)
+            nodes[side] = node
+            revised = replace(path, nodes=tuple(nodes))
+            if route_axis(revised) is not None:
+                choices.append((owner, target.project(contact.point), node, revised))
+        if len(choices) == 1:
+            changes[i] = choices[0]
+    claims = Counter(node for _, _, node, _ in changes.values())
+    additions, joins = defaultdict(list), []
+    for i, (owner, station, node, revised) in changes.items():
+        if owner in changes or claims[node] != 1:
+            continue
+        paths[i] = revised
+        additions[owner].append((station, node))
+        joins.append(node)
+    for owner, nodes in additions.items():
+        paths[owner] = insert_route_nodes(paths[owner], route_axis(paths[owner]), nodes)
+    return paths, tuple(joins)
 
 
 def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=()):
@@ -154,25 +237,10 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
     }
     if not crossovers and not branches:
         return None
-    stock = defaultdict(list)
     crossover_set = set(crossovers)
-    for i in ground:
-        if i not in crossover_set and (axis := route_axis(paths[i])) is not None:
-            stock[paths[i].attributes.domain].append((i, axis))
-    indices = {
-        domain: (
-            ids,
-            {owner: index for index, owner in enumerate(ids)},
-            shapely.STRtree(lines),
-            max(cells[i] for i in ids),
-        )
-        for domain, entries in stock.items()
-        for ids, lines in [zip(*entries, strict=True)]
-    }
-    incidence = defaultdict(set)
-    for i in ground:
-        for node in paths[i].nodes:
-            incidence[node].add(i)
+    stock = [i for i in ground if i not in crossover_set]
+    indices = _rail_axes(paths, cells, stock)
+    incidence = _rail_incidence(paths, ground)
     candidates = []
     for i in crossovers:
         path = paths[i]
@@ -239,12 +307,24 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
             continue
         hosts, _, tree, largest = indices[domain]
         maximum = hypot(1, 1) * (cells[i] + largest) / 2
-        terminal = _branch_terminal(
-            path, cells[i], axis, hosts, cells, tree, maximum, incidence, protected_ends
-        )
-        if terminal is None:
+        ends = [
+            (side, contact)
+            for side, station, contact in _branch_ends(
+                path,
+                cells[i],
+                axis,
+                hosts,
+                cells,
+                tree,
+                maximum,
+                incidence,
+                protected_ends,
+            )
+            if contact.station != station
+        ]
+        if len(ends) != 1:
             continue
-        side, contact = terminal
+        ((side, contact),) = ends
         [host] = contact.hosts
         owner = hosts[host]
         if owner in branches:
@@ -260,12 +340,12 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
         ).size:
             staged = [(owner, tree.geometries[host].project(contact.point), node)]
             candidates.append((i, line, staged, revised, node))
-    if not candidates:
-        return None
     claims = Counter(n for _, _, staged, _, _ in candidates for _, _, n in staged)
-    lines = [line for _, line, _, _, _ in candidates]
-    left, right = shapely.STRtree(lines).query(lines, "intersects")
-    conflicts = set(left[left != right])
+    conflicts = set()
+    if candidates:
+        lines = [line for _, line, _, _, _ in candidates]
+        left, right = shapely.STRtree(lines).query(lines, "intersects")
+        conflicts.update(left[left != right])
     geometry = list(paths)
     additions = defaultdict(list)
     reports, terminal_joins = [], []
@@ -279,10 +359,14 @@ def recover_rail_geometry(paths, cells, structure_joints=(), *, protected_ends=(
             reports if isinstance(report, RailCrossover) else terminal_joins
         )
         reports_for_type.append(report)
-    if not reports and not terminal_joins:
-        return None
     for owner, nodes in additions.items():
         geometry[owner] = insert_route_nodes(
             paths[owner], route_axis(paths[owner]), nodes
         )
+    geometry, forks = _yard_fork_contacts(
+        geometry, cells, ground, stock, branches, protected_ends
+    )
+    terminal_joins.extend(forks)
+    if not reports and not terminal_joins:
+        return None
     return RailGeometry(tuple(geometry), tuple(reports), tuple(terminal_joins))
