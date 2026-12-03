@@ -11,9 +11,10 @@
       "id": "Kalbarri-IslandRock",
       "latitude": -27.8275,
       "longitude": 114.111111,
-      "heading_deg": 334,
-      "pitch_deg": -12,
-      "offset_east_north_m": [70, -30]
+      "heading_deg": 8,
+      "pitch_deg": -13,
+      "vertical_fov_deg": 32,
+      "offset_east_north_m": [40, -43]
     },
     {
       "id": "Kalbarri-SandstoneFace",
@@ -27,10 +28,22 @@
   ],
   "comparison_views": [
     {
+      "id": "Kalbarri-BeddedCliff",
+      "origin": "Kalbarri-IslandRock",
+      "offset_east_north_m": [-145, 90],
+      "water_eye_offset_m": 37,
+      "heading_deg": 61,
+      "pitch_deg": -4,
+      "vertical_fov_deg": 30,
+      "utc": "2011-07-23T06:35:34Z"
+    },
+    {
       "id": "Kalbarri-ClifftopCover",
       "origin": "Kalbarri-IslandRock",
       "heading_deg": 22,
       "pitch_deg": -21,
+      "vertical_fov_deg": 47,
+      "offset_east_north_m": [70, -30],
       "eye_height_m": 1.1
     }
   ]

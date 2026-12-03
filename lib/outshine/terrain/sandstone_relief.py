@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from scipy.ndimage import distance_transform_edt, maximum_filter
 
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.aeolian_sand import WADI_REGOLITH
@@ -11,7 +12,9 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.sandstone import (
+    COASTAL_STRATA_UNITS,
     PENINSULA_SANDSTONE_UNIT,
+    SANDSTONE_SURFACES,
     WADI_SANDSTONE_SURFACES,
     WADI_SANDSTONE_UNIT,
     mapped_sandstone,
@@ -35,6 +38,8 @@ CLIFF_REACH_M = 1550.0
 CLIFF_LIMIT_M = 10.0
 CLIFF_CONTACT_M = 6.0
 CLIFF_MATERIALS = frozenset(WADI_SANDSTONE_SURFACES) - {WADI_REGOLITH}
+COASTAL_CLIFF_REACH_M = 850.0
+COASTAL_CLIFF_WIDTH_M = 90.0
 
 
 def bedding_relief(points, source, seed):
@@ -137,15 +142,97 @@ def cliff_displacement(points, source, frame, seed):
     return np.maximum(bedding - depth * cut, -CLIFF_LIMIT_M)
 
 
+def coastal_cliff_displacement(points, source, frame, seed):
+    xy = points[:, :2]
+    broad = patch_density(source, xy, seed ^ 0xA74, scale=6.8)
+    fine = patch_density(source, xy, seed ^ 0xBC0, scale=2.5)
+    elevation = points[:, 2] + source.datum
+    bed = elevation + 0.64 * (broad - 0.5)
+    recess = bed_recess(bed, 0.35 + 0.65 * broad, 5.8, 0.48, seed ^ 0x897)
+    recess += bed_recess(bed + 0.23 * fine, fine, 2.9, 0.18, seed ^ 0x8E6)
+    east, north = (frame.origin[:2] + xy * frame.scale[:2]).T
+    across = 0.421 * east + 0.907 * north + 4.3 * broad + 0.036 * elevation
+    spacing = 23.5
+    cell = np.floor(across / spacing).astype(np.int64)
+    joint = spacing * (cell + 0.26 + 0.48 * cliff_marks(cell, seed ^ 0xF29))
+    width = 0.77 + 1.61 * cliff_marks(cell, seed ^ 0xA95)
+    split = 1 - smooth_ramp(abs(across - joint), 0.18 * width, width)
+    joint_depth = 2.6 * smooth_ramp(0.53 * broad + 0.47 * cliff_marks(cell, seed ^ 0x73D2), 0.31, 0.79)
+    return recess - joint_depth * split
+
+
+def coastal_strata(atlas, source, dem, water_plan):
+    """Expose mapped coastal rock on the land side of the fitted shoreline."""
+    if not any(mapped_sandstone(atlas, source, unit) for unit in COASTAL_STRATA_UNITS):
+        return {}
+    window = shapely.box(*([-COASTAL_CLIFF_REACH_M] * 2), *([COASTAL_CLIFF_REACH_M] * 2))
+    ocean = shapely.union_all(
+        [body.footprint for body in water_plan if body.water_class == "ocean"]
+    ).intersection(window)
+    if ocean.is_empty:
+        return {}
+    origin = np.array([source.lon, source.lat])
+    reach = COASTAL_CLIFF_REACH_M / source.metres
+    points, pitch, _ = geographic_cover_grid(source, origin - reach, origin + reach, 32400)
+    lon, lat = np.moveaxis(origin + points / source.metres, -1, 0)
+    wet = shapely.intersects_xy(ocean, points[..., 0], points[..., 1])
+    if not wet.any():
+        return {}
+    distance = distance_transform_edt(~wet, sampling=pitch[::-1])
+    indices = [atlas.geology_indices.get(unit, -1) for unit in COASTAL_STRATA_UNITS]
+    mapped = atlas.geology_cells(lat, lon)
+    # The 1:1M contacts and the fitted shore have different horizontal resolutions.
+    known = np.isin(mapped, indices)
+    if not known.any():
+        return {}
+    map_distance, nearest = distance_transform_edt(~known, sampling=pitch[::-1], return_indices=True)
+    mapped = mapped[tuple(nearest)]
+    height, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+    valid = np.isfinite(height)
+    elevation = np.where(valid, height, -1e4)
+    gy, gx = np.gradient(height, *pitch[::-1])
+    grade = np.hypot(gx, gy)
+    exposure = np.where(
+        ~wet & valid & np.isfinite(grade) & (map_distance <= 26),
+        smooth_ramp(grade, 0.43, 1.13) * (1 - smooth_ramp(distance, 40, COASTAL_CLIFF_WIDTH_M)),
+        0,
+    )
+    # A mapped Tamala surface is a cap over the older cliff beds. The crest
+    # proxy and cap thickness are local priors for the unsurveyed contact.
+    below_crest = maximum_filter(np.where(wet, -1e4, elevation), size=19) - elevation
+    cap = (mapped == indices[1]) * (1 - smooth_ramp(below_crest, 4, 11))
+    return {
+        unit: TerrainExposure(weights.astype("f4"), points[0, 0], pitch)
+        for unit, weights in zip(COASTAL_STRATA_UNITS, (exposure * (1 - cap), exposure * cap), strict=True)
+        if weights.any()
+    }
+
+
 @dataclass(frozen=True, slots=True)
 class SandstoneCliffs:
     source: object
     exposure: TerrainExposure
     habitat: shapely.Geometry
     seed: int
+    coastal: bool = False
+
+    @property
+    def materials(self):
+        return SANDSTONE_SURFACES if self.coastal else CLIFF_MATERIALS
 
     @classmethod
-    def from_scene(cls, atlas, source, dem, seed):
+    def from_scene(cls, atlas, source, dem, seed, *, strata=None):
+        if strata:
+            raster = next(iter(strata.values()))
+            weights = sum(exposure.weights for exposure in strata.values())
+            row, col = np.nonzero(weights > 0.045)
+            if not len(row):
+                return None
+            centres = raster.centre + np.column_stack((col, row)) * raster.pitch
+            boxes = shapely.box(*(centres - raster.pitch / 2).T, *(centres + raster.pitch / 2).T)
+            footprint = shapely.union_all(boxes, grid_size=1e-4).buffer(5, quad_segs=2)
+            exposure = TerrainExposure(weights, raster.centre, raster.pitch)
+            return cls(source, exposure, footprint, seed, coastal=True)
         if not mapped_sandstone(atlas, source, WADI_SANDSTONE_UNIT):
             return None
         origin = np.array([source.lon, source.lat])
@@ -172,31 +259,35 @@ class SandstoneCliffs:
         lo, hi = np.asarray(habitat.bounds).reshape(2, 2)
         centre = (lo + hi) / 2
         frame = DetailFrame.from_source(self.source)
+        reach_m = COASTAL_CLIFF_REACH_M if self.coastal else CLIFF_REACH_M
+        relief = coastal_cliff_displacement if self.coastal else cliff_displacement
 
         def displacement(points, distance_to_boundary, _):
             xy = points[:, :2]
             reach = np.max(abs(xy), axis=1)
-            fade = 1 - smooth_ramp(reach, CLIFF_REACH_M - 180.0, CLIFF_REACH_M)
+            fade = 1 - smooth_ramp(reach, reach_m - 180.0, reach_m)
             contact = smooth_ramp(distance_to_boundary(xy, CLIFF_CONTACT_M), 0.25, CLIFF_CONTACT_M)
             rock = smooth_ramp(self.exposure.sample(xy), 0.045, 0.74)
-            return fade * contact * rock * cliff_displacement(points, self.source, frame, self.seed)
+            return fade * contact * rock * relief(points, self.source, frame, self.seed)
 
-        triangles = {
-            name: (v, terrain_triangles(f)) if f.shape[1] == 4 else (v, f)
-            for name, (v, f) in meshes.items()
-        }
+        triangles = {}
+        for name, (vertices, faces) in meshes.items():
+            if len(faces):
+                faces = np.asarray(faces)
+                triangles[name] = (np.asarray(vertices), terrain_triangles(faces) if faces.shape[1] == 4 else faces)
         refined = refine_surface_reliefs(
             triangles, centre, displacement, reach_m=float(max(hi - lo)) / 2,
             step_m=None, clearance_m=0.25, reserve=reserve, exclusion=exclusion,
-            habitat=habitat, retain_coarse=True, coarse_error_m=0.53, coarse_levels=2,
+            habitat=habitat, retain_coarse=True, coarse_error_m=0.22 if self.coastal else 0.53,
+            coarse_levels=3 if self.coastal else 2,
         )
-        return {
+        return meshes | {
             name: meshes[name] if mesh is triangles[name] else index_triangles(*mesh)
             for name, mesh in refined.items()
         }
 
     def regional(self, products, tile, exclusion):
-        meshes = {i: (v, f) for i, (name, v, f) in enumerate(products) if name in CLIFF_MATERIALS}
+        meshes = {i: (v, f) for i, (name, v, f) in enumerate(products) if name in self.materials}
         refined = self.refine(meshes, tile, exclusion=exclusion)
         return [
             (name, *refined[i]) if i in refined else (name, v, f)
