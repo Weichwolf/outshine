@@ -80,6 +80,9 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    OCHRE_AGGREGATE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
     PAVEMENT_MARGIN,
     ROADSIDE_AGGREGATE,
 )
@@ -336,6 +339,7 @@ SURFACE_DETAIL = {
     **{name: recipe.detail for name, recipe in PLANT_MATERIALS.items() if recipe.detail is not None},
     "road": "asphalt",
     PAVEMENT_MARGIN: "asphalt",
+    OCHRE_PAVEMENT_MARGIN: "asphalt",
     SALT_ROAD: SALT_ROAD,
     PALE_GRAVEL: FINE_GRAVEL,
     LOOSE_GRAVEL: "gravelly soil",
@@ -361,6 +365,8 @@ SURFACE_DETAIL = {
     "window sill": "concrete",
     "ground": "soil",
     OCHRE_CLAY_LOAM_SURFACE: OCHRE_CLAY_LOAM_SURFACE,
+    OCHRE_ROADSIDE: OCHRE_CLAY_LOAM_SURFACE,
+    OCHRE_AGGREGATE: "compacted road",
     WEATHERED_CLAY_ROCK: "soil",
     "regional soil": "soil",
     CHANNEL_BANK: "soil",

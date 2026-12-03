@@ -55,6 +55,9 @@ from outshine.terrain.evaporite import (
 )
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    OCHRE_AGGREGATE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
     PAVEMENT_MARGIN,
     ROADSIDE_AGGREGATE,
 )
@@ -150,6 +153,7 @@ from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
 from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
 from outshine.terrain.substrates.sediment.mud import MUD
 from outshine.terrain.substrates.soil.mineral import (
+    COMPACTED_OCHRE,
     MINERAL,
     OCHRE_CLAY_LOAM,
     OCHRE_CLAY_LOAM_SURFACE,
@@ -447,6 +451,9 @@ SURFACES.update({worn: SURFACES[sand] for sand, worn in SAND_WEAR_MATERIALS.item
 SURFACES[SAND_ACCESS] = (tuple(0.97 * c for c in SURFACES["sand"][0]), 0.91)
 SURFACES[FOREST_ROADSIDE] = SURFACES["forest floor"]
 SURFACES[PAVEMENT_MARGIN] = SURFACES["road"]
+SURFACES[OCHRE_PAVEMENT_MARGIN] = SURFACES["road"]
+SURFACES[OCHRE_ROADSIDE] = OCHRE_CLAY_LOAM.optical
+SURFACES[OCHRE_AGGREGATE] = COMPACTED_OCHRE.optical
 SURFACES[NEEDLE_FLOOR] = SURFACES["forest floor"]
 SURFACES[NEEDLE_LITTER] = ((0.154, 0.087, 0.043), 0.90)
 SURFACES[NEEDLE_TRAIL] = SURFACES["unpaved path"]
@@ -491,6 +498,8 @@ GROUND_BLENDS = {
     **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     PAVEMENT_MARGIN: ROADSIDE_AGGREGATE,
+    OCHRE_PAVEMENT_MARGIN: OCHRE_AGGREGATE,
+    OCHRE_ROADSIDE: OCHRE_AGGREGATE,
     CLAY_FOOTPATH: WEATHERED_CLAY_ROCK,
     COASTAL_GRANITE: TIDAL_GRANITE,
     SHEETED_GRANITE: TIDAL_GRANITE,

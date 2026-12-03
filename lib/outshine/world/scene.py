@@ -76,6 +76,8 @@ from outshine.terrain.evaporite import (
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
+    OCHRE_PAVEMENT_MARGIN,
+    OCHRE_ROADSIDE,
     PAVEMENT_MARGIN,
     PAVEMENT_MARGIN_M,
     SHOULDER_WIDTH_M,
@@ -222,6 +224,7 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST_BLENDS,
     SCHIST_SURFACES,
 )
+from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.surface_relief import (
     indexed_boundary_distance,
     subdivide_visible_edges,
@@ -686,6 +689,7 @@ class SceneView:
         )
         palette = soil_palette(sample, utc)
         self.soil_surfaces = palette.surfaces
+        self.mineral_roadside = self.soil_surfaces.get("ground") == OCHRE_CLAY_LOAM_SURFACE
         self.cedar_glade_atlas = (
             atlas if mapped_cedar_glades(atlas, self.source) else None
         )
@@ -969,6 +973,7 @@ class SceneView:
                 and self.sand.tread_transition_m is not None
             ),
             dryland_tracks=self.native_road_material in DRY_TREAD_MATERIALS,
+            mineral_roadside=self.mineral_roadside,
             trail_track_observations=config.get("trail_track_observations", ()),
             sand_area=self.sand_area,
             substrate_breaks=substrate_breaks,
@@ -1796,7 +1801,7 @@ class SceneView:
                 *SHINGLE_BLENDS,
                 *SCHIST_BLENDS,
                 *MANGROVE_FLOOR_BLENDS,
-                "regional wood", "distant terrain",
+                "regional wood", "distant terrain", OCHRE_ROADSIDE,
             }
             if getattr(self, "sandstone_cliffs", None) is not None:
                 materials.update(WADI_SANDSTONE_SURFACES.values())
@@ -1901,6 +1906,7 @@ class SceneView:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
+        roadside_edges = {} if self.mineral_roadside else None
         for products, tile in regional_meshes(
             self.source,
             self.transport,
@@ -1928,6 +1934,7 @@ class SceneView:
             coastal_stacks=self.coastal_stacks,
             natural_terrain_relief=self.natural_terrain_relief,
             terrain_projection=self.regional_terrain_projection,
+            roadside_edges=roadside_edges,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None
@@ -1951,6 +1958,9 @@ class SceneView:
                 )
                 if granite is not None:
                     yield SHEETED_GRANITE, *granite.mesh
+            road_distance = None
+            if roadside_edges is not None and (edges := roadside_edges.get(tile.bounds)) is not None:
+                road_distance = indexed_boundary_distance(edges)
             for name, verts, faces in products:
                 if name == "sand" and self.sand and self.sand_footprint is None:
                     name = self.sand.sand
@@ -1974,7 +1984,8 @@ class SceneView:
                         )
                     ):
                         for surface in self.mediterranean_surfaces(*batch):
-                            yield from self.colonized_stone(*surface)
+                            for draw in self.mineral_roadside_surfaces(*surface, road_distance):
+                                yield from self.colonized_stone(*draw)
             bounds.append(tile)
         covered = shapely.union_all(bounds)
         terrain, ocean, extension = ocean_horizon(
@@ -2428,6 +2439,13 @@ class SceneView:
         return self.pavement_blend(self.local["road"][0])
 
     def roadside_surfaces(self, name, vertices, faces):
+        if self.mineral_roadside and self.local.support.natural_pavement_edges is not None and name in (
+            "road", OCHRE_CLAY_LOAM_SURFACE,
+        ):
+            yield from self.mineral_roadside_surfaces(
+                name, vertices, faces, self.pavement_edge_distance,
+            )
+            return
         material = weights = None
         if len(faces) and vertices is self.local.get(name, (None,))[0]:
             if name == "forest floor" and self.local.support.forest_road_contacts is not None:
@@ -2442,6 +2460,38 @@ class SceneView:
                 faces = faces[~shoulder]
         if len(faces):
             yield name, vertices, faces
+
+    def mineral_roadside_surfaces(self, name, vertices, faces, distance):
+        if distance is None or name not in ("road", "regional soil", OCHRE_CLAY_LOAM_SURFACE):
+            yield name, vertices, faces
+            return
+        triangles = np.asarray(faces, dtype=int)
+        if not len(triangles):
+            return
+        if triangles.shape[1] == 4:
+            triangles = terrain_triangles(triangles)
+        used, indices = np.unique(triangles, return_inverse=True)
+        points = np.asarray(vertices)[used]
+        xy = points[:, :2]
+        indices = indices.reshape(triangles.shape)
+        asphalt = name == "road"
+        extent = PAVEMENT_MARGIN_M if asphalt else SHOULDER_WIDTH_M
+        edge = distance(xy, extent)
+        near = np.isfinite(edge)
+        weights = np.zeros(len(points), dtype="f4")
+        if near.any():
+            exposure = patch_density(self.source, xy[near], self.canopy_seed ^ 0x53C7, scale=0.42)
+            blend = pavement_margin_weights if asphalt else shoulder_weights
+            weights[near] = blend(edge[near], exposure)
+        affected = (weights[indices] > 0).any(axis=1)
+        if affected.any():
+            picked, remap = np.unique(indices[affected], return_inverse=True)
+            visible = points[picked]
+            self.substrate_blends[id(visible)] = weights[picked]
+            surface = OCHRE_PAVEMENT_MARGIN if asphalt else OCHRE_ROADSIDE
+            yield surface, visible, remap.reshape(-1, 3)
+        if not affected.all():
+            yield name, vertices, triangles[~affected]
 
     def gravel_surfaces(self, vertices, faces):
         edge = self.local.support.trail_litter_edges
@@ -3585,6 +3635,8 @@ class SceneView:
             if vertices is self.local["road"][0]:
                 return self.local_pavement_blend
             return self.pavement_blend(vertices)
+        if name in (OCHRE_ROADSIDE, OCHRE_PAVEMENT_MARGIN):
+            return self.substrate_blends[id(vertices)]
         if name in MAQUIS_SURFACES.values() or name in MAQUIS_FLOORS.values():
             return self.substrate_blends[id(vertices)]
         if name in SAND_RUT_BASES:

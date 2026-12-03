@@ -7666,7 +7666,8 @@
       "views": [
         "EssaouiraArgan-Stand",
         "EssaouiraArgan-SoilEdge",
-        "EssaouiraArgan-HillsOblique"
+        "EssaouiraArgan-HillsOblique",
+        "EssaouiraArgan-Roadside"
       ],
       "reference_photos": [
         {
@@ -7695,10 +7696,11 @@
       ],
       "checks": [
         "Compare open fields and crown groups across the surrounding hills from the oblique camera and the native canopy window.",
-        "Distinguish ochre, stony cultivated topsoil and low weeds from an unbroken grass cover."
+        "Distinguish ochre, stony cultivated topsoil and low weeds from an unbroken grass cover.",
+        "Use the roadside diagnostic to check the aggregate shoulder, asphalt edge and fitted travel surface."
       ],
       "evidence_gaps": [
-        "The photographer heading is inferred. The close and elevated diagnostics are synthetic.",
+        "The photographer heading is inferred. The close, elevated and roadside diagnostics are synthetic.",
         "CHMv2 canopy heights use imagery from 2019-08-04 across the local and regional window. Positive patches constrain crown distribution and stature. Individual stems and species assignments are inferred. Grazing and cultivation dates remain unresolved.",
         "Sentinel-2 visible bands constrain a broad November reflectance range. Mixed pixels can include cured plants and shadow. SoilGrids gives a coarse texture prior. Grain size, mineralogy and photo exposure at the site remain unresolved."
       ]

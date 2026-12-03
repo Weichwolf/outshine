@@ -7,6 +7,9 @@ from outshine.terrain.ground_surface import shared_edges
 FOREST_ROADSIDE = "forest roadside"
 ROADSIDE_AGGREGATE = "forest shoulder aggregate"
 PAVEMENT_MARGIN = "mineral pavement margin"
+OCHRE_PAVEMENT_MARGIN = "ochre pavement margin"
+OCHRE_ROADSIDE = "ochre roadside"
+OCHRE_AGGREGATE = "compacted ochre aggregate"
 SHOULDER_WIDTH_M = 1.45
 PAVEMENT_MARGIN_M = 0.52
 

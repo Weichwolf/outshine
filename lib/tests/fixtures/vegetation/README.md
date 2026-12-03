@@ -40,6 +40,9 @@ throughout the window. Crown patches guide the placement and scale of inferred
 argan on the local ground and surrounding hills. Use the elevated oblique
 camera to compare crown-group distribution and open fields.
 The field photo shows the grove in 2015.
+[Corridor footage](https://www.youtube.com/watch?v=xfTP0l4715M) shows the
+asphalt edge and mineral shoulder along the N8. The synthetic roadside
+camera checks the fitted contacts. Shoulder width and local wear are inferred.
 [Dataset](https://registry.opendata.aws/dataforgood-fb-forestsv2/) ·
 [Acquisition metadata](https://dataforgood-fb-data.s3.amazonaws.com/forests/v2/global/dinov3_global_chm_v2_ml3/metadata/0331300103.geojson) ·
 [Capture and window](development/essaouira-argan.json)
