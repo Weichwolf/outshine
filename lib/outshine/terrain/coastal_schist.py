@@ -14,6 +14,12 @@ from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
 
 SCHIST_PROFILE = "lapataia-coastal-schist"
+BED_SPACING_M = 0.81
+
+
+def _bed_boundary(index):
+    # Keep shifts below half a bed so boundaries remain ordered.
+    return BED_SPACING_M * (index + 0.20 * np.sin(index * 2.39996) + 0.08 * np.sin(index * 5.27934))
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,16 +36,17 @@ class CoastalSchist:
         along = points @ self.strike
         across = points @ np.array([-self.strike[1], self.strike[0]])
         bend = patch_density(self.source, xy, self.seed ^ 0xFE12, scale=3.2) - 0.5
-        folded = across + 1.12 * bend + 0.31 * np.sin(along / 4.1)
-        joints = abs(np.sin(np.pi * (along / 6.7 + 0.75 * bend)))
-        return folded, smoothstep(np.clip((joints - 0.10) / 0.54, 0, 1))
+        blocks = patch_density(self.source, xy, self.seed ^ 0xC87E, scale=6.8) - 0.5
+        folded = across + 1.34 * bend + 3.6 * blocks
+        joints = abs(np.sin(np.pi * (along / 5.4 + 0.68 * bend + 1.45 * blocks)))
+        return folded, smoothstep(np.clip((joints - 0.14) / 0.67, 0, 1)), blocks
 
     def sample(self, xy):
         weights = self.exposure.sample(xy)
         present = weights > 0
         if present.any():
             xy = xy[present]
-            _, joints = self.foliation(xy)
+            _, joints, _ = self.foliation(xy)
             cover = patch_density(self.source, xy, self.seed ^ 0x447C, scale=2.8)
             pockets = smoothstep(np.clip((cover - 0.22) / 0.46, 0, 1))
             weights[present] *= 0.16 + 0.84 * pockets * (0.52 + 0.48 * joints)
@@ -47,14 +54,18 @@ class CoastalSchist:
 
     def displacement(self, points):
         xy = points[:, :2]
-        folded, joints = self.foliation(xy)
+        folded, joints, blocks = self.foliation(xy)
         # Shape broad cleavage faces on the inherited slope. Heights use the
         # geographic datum to keep the ledges fixed across local scene frames.
         station = points[:, 2] + self.source.datum + 0.19 * folded
-        phase = np.remainder(station / 0.81, 1.0)
-        riser = smoothstep(np.clip((phase - 0.59) / 0.34, 0, 1))
-        ledges = (riser - phase) * 0.73 + 0.43
-        laminations = 0.060 * np.sin(2 * np.pi * (station / 0.41 + folded / 6.5))
+        bed = np.floor(station / BED_SPACING_M)
+        bed += (station >= _bed_boundary(bed + 1)).astype(int) - (station < _bed_boundary(bed))
+        lower = _bed_boundary(bed)
+        thickness = _bed_boundary(bed + 1) - lower
+        phase = (station - lower) / thickness
+        riser = smoothstep(np.clip((phase - 0.50 - 0.15 * blocks) / 0.42, 0, 1))
+        ledges = (riser - phase + 0.62) * (0.51 + 0.26 * blocks)
+        laminations = 0.04 * np.sin(2 * np.pi * (station / 0.41 + folded / 6.5))
         height = 0.065 + joints * (ledges + laminations)
         return height * self.exposure.sample(xy)
 

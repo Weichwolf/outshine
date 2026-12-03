@@ -4,7 +4,14 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
-from outshine.terrain.coastal_schist import SCHIST_PROFILE, coastal_schist
+from outshine.terrain.coastal_schist import (
+    BED_SPACING_M,
+    SCHIST_PROFILE,
+    CoastalSchist,
+    _bed_boundary,
+    coastal_schist,
+)
+from outshine.terrain.exposure import PolygonExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
 from outshine.water.water_surface import WaterBody
@@ -63,6 +70,26 @@ class CoastalShorelineTest(TestCase):
         np.testing.assert_allclose(rises[[0, 2, 3]], 0, atol=1e-5)
         self.assertGreater(rises[1], 0.05)
         self.assertLess(rises[1], 0.90)
+
+    def test_schist_relief_is_continuous_at_uneven_bed_boundaries(self):
+        metres = metres_at(-54.85)
+        source = LocalMetricFrame(-54.85, -68.48, 6.0, metres)
+        footprint = shapely.box(-12, -12, 12, 12)
+        schist = CoastalSchist(
+            PolygonExposure(footprint, footprint.boundary, 2.1),
+            source, 2083, metres, np.array([1.0, 0.0]),
+        )
+        xy = np.column_stack((np.linspace(-5, 5, 40), np.zeros(40)))
+        folded, _, _ = schist.foliation(xy)
+        first = np.floor((source.datum + 0.19 * folded[0]) / BED_SPACING_M)
+        boundaries = _bed_boundary(first + np.arange(-20, 20))
+        self.assertGreater(np.ptp(np.diff(boundaries)), 0.3)
+        z = boundaries - source.datum - 0.19 * folded
+        points = np.column_stack((xy, z))
+        vertical = np.array([0., 0., 1e-6])
+        before = schist.displacement(points - vertical)
+        after = schist.displacement(points + vertical)
+        np.testing.assert_allclose(before, after, atol=6e-6)
 
     def test_refines_only_the_target_island_arc_across_the_ring_origin(self):
         bodies, changes = refine_coastal_shorelines(
