@@ -33,7 +33,7 @@ DAMP_SOIL_MATERIALS = frozenset((
 )) - {CHANNEL_BANK}
 MINERAL_BED_BLENDS = {MICRITE_BED: MICRITE_SURFACE}
 MINERAL_BEDS = {"carbonate-mud": MICRITE_BED}
-COASTAL_SAND_DEPTH_M = (0.15, 0.65)
+CONTACT_SAND_DEPTH_M = (0.15, 0.65)
 
 
 @dataclass(frozen=True)
@@ -164,8 +164,8 @@ class MineralShore:
         points = shapely.points(xy)
         distance = shapely.distance(points, contact)
         weight = 1 - smoothstep(np.clip((distance - 3.0) / 7.0, 0, 1))
-        if coastal:
-            shallow, deep = COASTAL_SAND_DEPTH_M
+        if source is not None:
+            shallow, deep = CONTACT_SAND_DEPTH_M
             depth = body.heights(source, xy) - vertices[:, 2]
             weight *= 1 - smoothstep(np.clip((depth - shallow) / (deep - shallow), 0, 1))
         weight *= self.protection.weight(points, xy, distance)

@@ -4,7 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import numpy as np
-from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.evaporite_mat import EVAPORITE_MAT, EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import ground_detail
@@ -41,7 +41,12 @@ from outshine.water.optics import (
     water_path_terms,
 )
 from outshine.water.scene_detail import AquaticView
-from outshine.water.shore_substrate import mineral_bed_deposits
+from outshine.water.shore_grade import shore_grade
+from outshine.water.shore_substrate import (
+    BedDeposit,
+    mineral_bed_deposits,
+    mineral_shore,
+)
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_bed import shallow_still_water_weight
@@ -65,6 +70,32 @@ class WaterTransmissionTest(TestCase):
             at_surface, at_surface, 0., (1., 1., 1.), DEFAULT_OPTICS, 1.,
         )
         np.testing.assert_array_equal(dark, 0.)
+
+    def test_saturated_sand_crosses_a_mapped_deposit_edge_at_the_waterline(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+        extent = box(-25, -25, 25, 10)
+        body = WaterBody(box(-20, -20, 20, 0), 0, water_class="lake", source_id="lake")
+        grade = shore_grade((body,), extent, box(4, -2, 7, 2))
+        profile = SAND_PROFILES["granitic-shore"]
+        shore = mineral_shore(grade, {}, sand=profile, sand_area=box(-15, 0, 11, 4))
+        deposit = BedDeposit(box(-16, -14, 11, 0), SAND_BED_MATERIALS[profile.sand], 3)
+        aquatic = AquaticView(
+            source=source, domain=extent, water_plan=(body,), mapped_lagoons={}, surface=None,
+            shore_exclusion=grade.protection.footprint, plant_exclusion=None,
+            mineral_shore=shore, coastal_survey=None, aquatic_profiles={}, rocky_habitats={},
+            water_optics={}, eye=np.array([0., 2., 1.7]), focal=700, submerged=None,
+            canopy_seed=0, bed_deposits={("lake", "lake"): deposit},
+        )
+        xy = np.array([[-11, 0], [-11, -0.25], [-11, -0.25], [-11, -0.25], [-11, -8], [5, 0]])
+        depth = np.array([0, 0.14, 0.40, 0.8, 1.2, 0])
+        vertices = np.column_stack((xy, body.heights(source, xy) - depth))
+        aquatic.water_beds = [(body, (vertices, np.empty((0, 3), dtype=int)))]
+        material, weights = aquatic.bed_material(vertices)
+        self.assertEqual(material, deposit.material)
+        np.testing.assert_allclose(
+            weights, [1, 1, 0.5, deposit.weights(source, body, vertices)[3], 1, 0],
+            atol=1e-6,
+        )
 
     def test_mineral_deposit_uses_the_same_bed_and_detail_with_default_optics(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)

@@ -70,6 +70,12 @@ texture. Soundings take precedence within their supported area. Optical
 priors attach to the mapped water-body key and can carry separate beam
 extinction, diffuse attenuation and scattering. [Lagoa das Garças depth, chapter 6](https://www.gov.br/cnpq/pt-br/centrais-de-conteudo/publicacoes/Dimensoes_ecologicas_ebook_lowres.pdf#page=148) · [Caliman et al., table 1](2010-caliman-coastal-lagoons.pdf#page=3)
 
+Where the bank and a mapped bed deposit identify the same sand, carry
+the saturated sand across the fitted contact. Combine the shallow
+contact weight with the deposit weight using their maximum. When depth
+is available, the contact contribution fades between 0.15 m and 0.65 m.
+The submerged view and the transmission capture use the same bed weights.
+
 ## Fetch-limited wind waves
 
 A shallow basin can supply a fixed geographic station, mapped water ID
