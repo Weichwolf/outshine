@@ -5,17 +5,18 @@ import shapely
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.crossing_profiles import (
     ProfileCrossing,
+    ProfileJoin,
     fit_crossing_profiles,
 )
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 
-def profile(axis, width, grade, change, *, pin_all=False):
+def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
     station, sections, _, _ = route_sections(shapely.LineString(axis), width)
-    pins = (
-        range(len(station)) if pin_all else (0, 1, len(station) - 2, len(station) - 1)
-    )
+    pins = range(len(station)) if pin_all else (len(station) - 2, len(station) - 1)
+    if not pin_all and not open_start:
+        pins = (0, 1, *pins)
     return ballast_profile(
         station,
         sections,
@@ -56,3 +57,52 @@ class CrossingProfilesTest(unittest.TestCase):
         road = profile([(0, -30), (0, 30)], 6.0, 0.08, 0.006, pin_all=True)
         crossing = ProfileCrossing(1, 0, shapely.box(-8, -8, 8, 8), 4.7)
         self.assertEqual(fit_crossing_profiles((rail, road), (crossing,)), ())
+
+    def test_grade_separated_crossing_carries_its_connected_road(self):
+        rail = profile([(-55, -1), (55, -1)], 4.0, 0.03, 0.002)
+        road = profile([(0, -60), (0, 60)], 6.0, 0.08, 0.006)
+        branch = profile([(0, 2), (60, 8)], 3.0, 0.08, 0.006, open_start=True)
+        short = profile([(0, 2), (12, 3.2)], 3.0, 0.08, 0.006, open_start=True)
+        crossing = ProfileCrossing(1, 0, shapely.box(-6, -5, 6, 5), 3.9)
+        edge = shapely.LineString([(0.15, 0.75), (-0.1, 3.2)])
+        join = ProfileJoin(1, 2, edge)
+        meshes = fit_crossing_profiles((rail, road, branch), (crossing,), joins=(join,))
+        self.assertEqual(len(meshes), 3)
+        _, road_mesh, branch_mesh = meshes
+        xy, a, b = surface_overlay(road_mesh, branch_mesh, edge, boundary=True)
+        self.assertGreater(len(xy), 2)
+        np.testing.assert_allclose(
+            face_height(road_mesh, a, xy), face_height(branch_mesh, b, xy), atol=1e-7
+        )
+        self.assertGreater(branch_mesh.vertices[:, 2].max(), 0.5)
+        self.assertEqual(
+            fit_crossing_profiles((rail, road, short), (crossing,), joins=(join,)), ()
+        )
+
+    def test_rejects_a_partially_owned_seam(self):
+        first = profile([(-40, 0), (0, 0)], 4.0, 0.08, 0.006)
+        second = profile([(0, 0), (40, 0)], 6.0, 0.08, 0.006)
+        good = ProfileJoin(0, 1, shapely.LineString([(0, -2), (0, 2)]))
+        bad = ProfileJoin(0, 1, shapely.LineString([(0, -2), (0, 2.1)]))
+        self.assertEqual(
+            len(fit_crossing_profiles((first, second), (), joins=(good,))), 2
+        )
+        self.assertEqual(fit_crossing_profiles((first, second), (), joins=(bad,)), ())
+
+    def test_point_join_resolves_station_rounding_without_bridging_a_gap(self):
+        first = profile([(-40, 0), (-1e-6, 0)], 4.0, 0.08, 0.006)
+        second = profile([(1e-6, 0), (40, 0)], 6.0, 0.08, 0.006)
+        self.assertEqual(
+            len(
+                fit_crossing_profiles(
+                    (first, second), (), joins=(ProfileJoin(0, 1, shapely.Point(0, 0)),)
+                )
+            ),
+            2,
+        )
+        self.assertEqual(
+            fit_crossing_profiles(
+                (first, second), (), joins=(ProfileJoin(0, 1, shapely.Point(1e-3, 0)),)
+            ),
+            (),
+        )
