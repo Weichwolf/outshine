@@ -1,5 +1,6 @@
 """Patch-weighted stand sites with locally inhibited stems."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -13,6 +14,7 @@ CANOPY_CANDIDATES_PER_M2 = 0.012
 MIN_STEM_SPACING_M = 2.9
 EDGE_REGENERATION_M = 8.0
 CANOPY_SCALE = (0.95, 1.90)
+WOODLAND_SCALE_SAMPLES = np.linspace(*CANOPY_SCALE, 11)[1::2]
 POLYLEPIS_EDGE_SPACING_M = 2.24
 POLYLEPIS_INTERIOR_SPACING_M = (1.28, 1.62)
 POLYLEPIS_INTERIOR_DEPTH_M = 4.8
@@ -30,6 +32,7 @@ class DenseCanopy:
     footprint: shapely.Geometry
     additional_candidates_m2: float
     spacing_m: float
+    recruitment_fraction: Callable[[np.ndarray], np.ndarray] | None = None
 
 
 def woodland_footholds(source, xy, seed):
@@ -142,6 +145,13 @@ def canopy_sites(
             source, domain.intersection(dense_canopy.footprint), centre, reach, seed ^ 0x2C53,
             canopy=True, receipts=receipts, density=dense_canopy.additional_candidates_m2,
         )
+        if dense_canopy.recruitment_fraction is not None:
+            # The fine part of yaw gives a geographic rank independent of tree size.
+            rank = np.remainder(256 * extra_marks[:, 1], 1.0)
+            keep = (rank < dense_canopy.recruitment_fraction(extra)) & woodland_footholds(
+                source, extra, seed,
+            )
+            extra, extra_marks = extra[keep], extra_marks[keep]
         xy = np.concatenate((xy, extra))
         marks = np.concatenate((marks, extra_marks))
     if polylepis is None:

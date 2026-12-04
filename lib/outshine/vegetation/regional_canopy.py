@@ -88,7 +88,7 @@ from outshine.vegetation.woodland import (
     stand_plan,
 )
 from outshine.vegetation.woodland_leaves import grouped_blades, leaf_area_centre
-from outshine.vegetation.woodland_sites import CANOPY_SCALE
+from outshine.vegetation.woodland_sites import CANOPY_SCALE, WOODLAND_SCALE_SAMPLES
 from outshine.vegetation.woodland_stem import lean_tree
 
 CROWN_HEIGHT_M = 14.0
@@ -100,7 +100,6 @@ WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5
 WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7}
-WOODLAND_SCALE_SAMPLES = np.linspace(*CANOPY_SCALE, 11)[1::2]
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 

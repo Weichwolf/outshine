@@ -29,10 +29,8 @@ from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import DLR_FORMS, STRUCTURE_HEIGHTS_M
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.regional_canopy import (
-    WOODLAND_SCALE_SAMPLES,
-    unresolved_woodland_share,
-)
+from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 from outshine.world.regional import tile_rect, view_sector
 
 COVER_TILE_ZOOM = 10

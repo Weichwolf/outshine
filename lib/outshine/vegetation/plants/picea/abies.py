@@ -3,6 +3,7 @@
 from functools import cache
 
 import numpy as np
+import shapely
 
 from outshine.materials.plant import PlantMaterial, conifer_shoot
 from outshine.vegetation import (
@@ -103,6 +104,17 @@ def regional_crown(variant, compact):
     vertices[:, :2] *= (0.90, 1.0, 1.11)[variant]
     offsets = 6 * np.arange(len(lobes))
     return vertices, (triangles + offsets[:, None, None]).reshape(-1, 3)
+
+
+@cache
+def projected_crown_area():
+    """Mean plan-view foliage area of the unscaled mature crown variants."""
+    areas = []
+    for variant in range(3):
+        vertices, faces = regional_crown(variant, False)
+        triangles = shapely.polygons(vertices[faces, :2])
+        areas.append(shapely.union_all(triangles[shapely.area(triangles) > 0]).area)
+    return float(np.mean(areas))
 
 
 def spruce_plan(form):
