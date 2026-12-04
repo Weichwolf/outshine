@@ -10,6 +10,7 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.lattice import terrain_grid, terrain_height
+from outshine.terrain.microrelief import MAX_MICRORELIEF_M, terrain_microrelief
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
@@ -27,7 +28,7 @@ FITTED_GROUND_SURFACES = (
     "ground", "grass", "meadow", "forest floor", "scrub", "sand", "scree", "bare rock", "wetland",
 )
 SOURCE_RELIEF_LIMIT_M = 0.35
-SOURCE_RELIEF_ERROR_M = 0.04
+SOURCE_RELIEF_ERROR_M = 0.03
 SOURCE_RELIEF_CONTACT_M = 2.0
 
 
@@ -72,7 +73,7 @@ def resample_fitted_ground(local, source, radius):
     centre = np.zeros(2)
     detail = getattr(source, "terrain_detail", None)
     native_limit = getattr(detail, "max_native_relief_m", None)
-    maximum_rise = max(SOURCE_RELIEF_LIMIT_M, native_limit or 0)
+    maximum_rise = max(SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M, native_limit or 0)
     reserve, exclusion = relief_contacts(
         local, centre, radius, meshes, maximum_rise,
         exclusion=local.support.shore.protection.footprint,
@@ -88,6 +89,7 @@ def resample_fitted_ground(local, source, radius):
         height = source.covered_height(xy) - terrain_height(lattice, xy)
         height = np.where(np.isfinite(height), height, 0.0)
         relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
+        relief += terrain_microrelief(source, xy)
         if native_limit is not None:
             native_relief = np.clip(height, -native_limit, native_limit)
             relief += source.raster_coverage(xy) * (native_relief - relief)

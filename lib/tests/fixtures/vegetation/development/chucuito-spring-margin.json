@@ -6,6 +6,19 @@
   "vertical_fov_deg": 49,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "chucuito-spring-margin-sources.json",
+  "terrain_shorelines": [
+    {
+      "water_class": "lake",
+      "source_id": "3000330",
+      "source": "https://www.openstreetmap.org/way/316109195/history/15",
+      "reference": "The anchors bound the original straight OSM reach. Sentinel-2 products S2B_19LCC_20250614_0_L2A and S2C_19LCC_20250619_0_L2A show the littoral setting at 10 m resolution. The metre-scale contour is inferred from terrain relief.",
+      "max_offset_m": 1.4,
+      "coordinates_lon_lat": [
+        [-69.8855476, -15.8882429],
+        [-69.8875153, -15.8869366]
+      ]
+    }
+  ],
   "water_vegetation": [
     {
       "water_class": "lake",
