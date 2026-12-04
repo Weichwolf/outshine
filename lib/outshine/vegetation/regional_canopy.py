@@ -452,6 +452,8 @@ def rooted_crowns(
     if distant_woodland and profile is None:
         ordinary = ~(cedars | tropical | guineans | floodplain_stand | coihues | andean)
         ordinary &= np.isin(surveyed, ("", *WOODLAND_FORMS))
+        # Stature recipes can reduce ordinary anchors to the low coastal canopy.
+        ordinary &= marks[:, 2] >= CANOPY_SCALE[0]
         minimum = np.where(ordinary, WOODLAND_MIN_PIXELS, minimum)
         full = np.where(ordinary, WOODLAND_FULL_PIXELS, full)
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)

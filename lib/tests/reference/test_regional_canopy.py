@@ -65,12 +65,13 @@ class RegionalCanopyTest(unittest.TestCase):
             metres=np.array([73_000, 111_000]), lat=48.60, lon=8.20, datum=1100, features=(),
             metric_features=lambda *args: (),
         )
-        xy = np.array([[350, 1], [2300, 1], [2315, 1], [7000, 1]], dtype=float)
+        xy = np.array([[350, 1], [1100, 1], [2300, 1], [2315, 1], [7000, 1]], dtype=float)
         marks = np.tile((0.1, 0.25, 1.5), (len(xy), 1))
+        marks[1, 2] = 0.64
         terrain = [
             (np.array([[x - 5, -5, 3], [x + 5, -5, 3], [x + 5, 5, 3], [x - 5, 5, 3]]),
              np.array([[0, 1, 2, 3]]))
-            for x in (350, 2300, 7000)
+            for x in (350, 1100, 2300, 7000)
         ]
         arguments = (source, {}, {}, terrain, 760, 12, (xy, marks), (0, -10, 8000, 10))
         near = list(rooted_crowns(*arguments))
