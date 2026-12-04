@@ -559,6 +559,44 @@ class ViaductTest(unittest.TestCase):
         )
         self.assertLess(expected.difference(built).area, 1e-6)
 
+    def test_stacked_deck_keeps_mapped_path_width_and_surface(self):
+        outline = shapely.box(-30, -10, 30, 10)
+        deck_tags = {"class": "bridge", "brunnel": "bridge", "layer": 1}
+        road_tags = {"class": "primary", "brunnel": "bridge", "width": "7.5"}
+        path_tags = {"class": "path", "brunnel": "bridge", "layer": 1, "width": "3.8"}
+        features = [
+            ("transportation", outline, deck_tags),
+            ("water", shapely.box(-8, -12, 8, 12), {}),
+            *(
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 0), (30, 0)]),
+                    road_tags | {"layer": level},
+                )
+                for level in (1, 2)
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-30, 7), (30, 7)]),
+                path_tags | {"subclass": "cycleway", "surface": "concrete"},
+            ),
+            (
+                "transportation",
+                shapely.LineString([(-30, -7), (30, -7)]),
+                path_tags | {"subclass": "pedestrian", "surface": "paving_stones"},
+            ),
+        ]
+        height = lambda xy: np.zeros(len(xy))
+        lower, upper = local_viaducts(features, outline, height)
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, lower, height, extent=outline)
+        draw_viaduct(meshes, upper, height, extent=outline, lower=lower)
+        for material, y in (("sidewalk", 7), ("paving", -7)):
+            points = np.array([[0, y + 1.8], [0, y - 1.8], [0, y + 2.0]])
+            levels = indexed_surface_elevations(meshes[material])(points)
+            np.testing.assert_allclose(levels[:2], lower.height(points[:2]))
+            self.assertFalse(np.isfinite(levels[2]))
+
     def test_stacked_viaduct_markings_keep_their_level_and_dash_phase(self):
         outline = shapely.box(-20, -8, 20, 8)
         wet = shapely.box(-7, -12, 7, 12)
