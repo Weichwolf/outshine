@@ -73,6 +73,7 @@ def resample_fitted_ground(local, source, radius):
     centre = np.zeros(2)
     detail = getattr(source, "terrain_detail", None)
     native_limit = getattr(detail, "max_native_relief_m", None)
+    has_native_coverage = native_limit is not None or callable(getattr(detail, "coverage", None))
     maximum_rise = max(SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M, native_limit or 0)
     reserve, exclusion = relief_contacts(
         local, centre, radius, meshes, maximum_rise,
@@ -88,10 +89,12 @@ def resample_fitted_ground(local, source, radius):
         xy = points[:, :2]
         height = source.covered_height(xy) - terrain_height(lattice, xy)
         height = np.where(np.isfinite(height), height, 0.0)
-        relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
-        relief += terrain_microrelief(source, xy)
-        if native_limit is not None:
-            native_relief = np.clip(height, -native_limit, native_limit)
+        coarse_relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
+        relief = coarse_relief + terrain_microrelief(source, xy)
+        if has_native_coverage:
+            native_relief = (
+                coarse_relief if native_limit is None else np.clip(height, -native_limit, native_limit)
+            )
             relief += source.raster_coverage(xy) * (native_relief - relief)
         clearance = contact_distance(xy, SOURCE_RELIEF_CONTACT_M)
         contact = smoothstep(np.clip(clearance / SOURCE_RELIEF_CONTACT_M, 0, 1))
