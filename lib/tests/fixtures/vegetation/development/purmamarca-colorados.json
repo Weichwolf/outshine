@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2017-10-23T19:29:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "purmamarca-colorados-sources.json",
+  "places": [
+    {
+      "id": "Purmamarca-Colorados",
+      "latitude": -23.745553,
+      "longitude": -65.501359,
+      "heading_deg": 80,
+      "pitch_deg": 3
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Purmamarca-DrySediment",
+      "origin": "Purmamarca-Colorados",
+      "pitch_deg": -20
+    }
+  ]
+}

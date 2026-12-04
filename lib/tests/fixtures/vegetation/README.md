@@ -149,6 +149,23 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/river-valleys
 ```
 
+The dryland substrate cases cover Keetmanshoop, Hunder, Ille-sur-Têt,
+Schulman Grove, Nambung and Purmamarca. Compare the photographed
+plant spacing, exposed sediment, boulder contacts and erosion forms.
+Hunder has separate cameras and dates for the dune margin and the
+ephemeral pool. The sources support the setting and visible cover.
+They leave individual plant locations, subgrid pillars and pool stage
+unresolved.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site na-keetmanshoop-quiver-grove --site in-hunder-nubra-dune-margin \
+  --site fr-ille-sur-tet-orgues --site us-schulman-grove-bristlecones \
+  --site au-nambung-pinnacle-desert --site ar-purmamarca-colorados-margin \
+  --check-pins lib/tests/fixtures/vegetation/atlas-dryland-substrates-pins.json \
+  --output build/vegetation-atlas/dryland-substrates
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.
