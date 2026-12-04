@@ -1,0 +1,61 @@
+import unittest
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.retaining_contacts import (
+    pavement_retaining_contacts,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
+
+
+def strip(stations, heights, half_width):
+    xy = np.c_[
+        np.repeat(stations, 2), np.tile([-half_width, half_width], len(stations))
+    ]
+    offsets = 2 * np.arange(len(stations) - 1)
+    faces = np.vstack((offsets[:, None] + [0, 2, 1], offsets[:, None] + [1, 2, 3]))
+    return Mesh(np.c_[xy, np.repeat(heights, 2)], faces)
+
+
+class RetainingContactTest(unittest.TestCase):
+    def test_faces_follow_ground_breaks_and_keep_opening_clear(self):
+        pavement = strip([-4, 4], [0.5, 0.5], 1)
+        ground = strip([-5, 0, 5], [-0.5, 0.25, 2.0], 3)
+        opening = shapely.box(-1.4, -1.5, -0.7, -0.5)
+        permitted = shapely.box(-3, -1.5, 3, -0.5).difference(opening)
+        segments, native = pavement_retaining_contacts(pavement, ground, permitted)
+        lines = shapely.linestrings(segments[:, :, :2])
+        np.testing.assert_allclose(segments[:, :, 1], -1.0)
+        self.assertAlmostEqual(
+            shapely.length(shapely.intersection(lines, opening)).sum(), 0.0
+        )
+        self.assertAlmostEqual(shapely.length(lines).sum(), 5.3)
+        self.assertTrue(np.any(np.isclose(segments[:, :, 0], 0.0)))
+        difference = segments[:, :, 2] - native
+        self.assertGreaterEqual((difference[:, 0] * difference[:, 1]).min(), 0.0)
+        self.assertLess(difference.min(), 0.0)
+        self.assertGreater(difference.max(), 0.0)
+        meshes = MeshBuffers()
+        vertical_faces(meshes, "retaining wall", segments, native)
+        vertices, faces = meshes["retaining wall"]
+        triangles = np.asarray(vertices)[faces]
+        area = np.linalg.norm(
+            np.cross(
+                triangles[:, 1] - triangles[:, 0], triangles[:, 2] - triangles[:, 0]
+            ),
+            axis=1,
+        )
+        self.assertTrue((area > 0).all())
+
+    def test_wall_cannot_span_a_gap_in_the_native_support(self):
+        pavement = strip([-4, 4], [1, 1], 1)
+        first = strip([-5, -1], [0, 0], 3)
+        last = strip([1, 5], [0, 0], 3)
+        gap = Mesh(
+            np.concatenate((first.vertices, last.vertices)),
+            np.concatenate((first.triangles, last.triangles + len(first.vertices))),
+        )
+        self.assertIsNone(
+            pavement_retaining_contacts(pavement, gap, shapely.box(-3, -1.5, 3, -0.5))
+        )
