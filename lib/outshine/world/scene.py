@@ -2113,6 +2113,7 @@ class SceneView:
             terrain_projection=self.regional_terrain_projection,
             roadside_edges=roadside_edges,
             salt_area=self.salt_footprint,
+            sand_area=self.sand_footprint if self.sand_footprint is not None else self.sand_area,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None

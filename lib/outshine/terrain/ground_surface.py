@@ -320,6 +320,7 @@ def at_grade_routes(
     carried_road_axes=None,
     carried_routes=(),
     walk_cuts=None,
+    sand_area=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
@@ -367,6 +368,17 @@ def at_grade_routes(
             path_material(props) if kind == "path" else carriageway_material(props)
         )
         if geom.geom_type.endswith("LineString"):
+            if (
+                sand_area is not None
+                and kind == "path"
+                and props.get("subclass") == "footway"
+                and not props.get("surface")
+                and props.get("footway") not in {"sidewalk", "crossing"}
+                and not props.get("brunnel")
+            ):
+                # Walking across sand does not require a separately fitted
+                # tread. Keep the mapped route usable over the natural support.
+                blocked = sand_area if blocked is None else blocked.union(sand_area)
             for part in shapely.get_parts(geom):
                 if part.is_empty:
                     continue
@@ -424,8 +436,10 @@ def metric_at_grade_features(group, nw, se):
     )
 
 
-def route_footprints(group, nw, se, domain, focal):
-    return at_grade_routes(metric_at_grade_features(group, nw, se), domain, focal=focal)
+def route_footprints(group, nw, se, domain, focal, *, sand_area=None):
+    return at_grade_routes(
+        metric_at_grade_features(group, nw, se), domain, focal=focal, sand_area=sand_area,
+    )
 
 
 def indexed_surface_elevations(mesh):
