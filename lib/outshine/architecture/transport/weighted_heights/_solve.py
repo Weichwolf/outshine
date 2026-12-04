@@ -41,6 +41,7 @@ def solve(
     *,
     excess_limits=None,
     smoothing=None,
+    fill_only=(),
 ):
     import clarabel
     from scipy import sparse
@@ -62,6 +63,14 @@ def solve(
     cones = [clarabel.SecondOrderConeT(3) for _ in faces]
     if len(fixed):
         cones.append(clarabel.ZeroConeT(len(fixed)))
+    if len(fill_only):
+        retained = sparse.csc_matrix(
+            (-np.ones(len(fill_only)), (np.arange(len(fill_only)), fill_only)),
+            shape=(len(fill_only), count),
+        )
+        matrix = sparse.vstack((matrix, retained)).tocsc()
+        rhs = np.r_[rhs, centre - target[fill_only]]
+        cones.append(clarabel.NonnegativeConeT(len(fill_only)))
     cost = _height_cost(faces, weights, smoothing)
     objective = -cost @ (target - centre)
     if excess_limits is not None:

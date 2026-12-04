@@ -636,6 +636,16 @@ faces with free vertices next to fixed contacts. Farther north, two
 148 m courses still reach 6.72%. Local steep faces near their plaza
 entrance overlap reserved light-rail land or the underlying rail tunnel.
 
+Where the source marks layered rail tunnels, the street-rail fit can add
+cover while keeping the ends of each mapped tunnel segment fixed. The
+fixed end length is 30 m, the distance for a 6 percentage point grade
+reversal at the rail recipe's 0.2 percentage points per metre. All
+vertices of terrain triangles that intersect the mapped bore footprint
+stay at or above their input height. In the same crop the number of
+0.10 m intervals above 6.001% drops from 2,119 to 847 across the four
+heads on the two northern courses. The highest remaining grade is 6.72%.
+The crop has mapped underground rails but no fitted bores for those lines.
+
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
 remain below the crossing. Two side-column bents carry the deck above a

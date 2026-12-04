@@ -33,6 +33,7 @@ from .rail_approaches import (
 from .rail_ballast import RailBoreConnection
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
+from .rail_parameters import RAIL_BORE_WIDTH_M
 from .rail_routes import ground_rail_extensions, surface_rail_courses
 from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
@@ -56,7 +57,6 @@ from .surface_rail import plan_surface_rail
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import tunnel_routes, upper_routes
 
-RAIL_BORE_WIDTH_M = 3.85
 RAIL_BORE_CLEARANCE_M = 4.70
 AREA_TOLERANCE_M2 = 1e-5
 RAIL_APPROACH_REACH_M = (
