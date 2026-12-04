@@ -29,6 +29,7 @@ from outshine.architecture.transport.road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     _lower_routes,
 )
+from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteNode,
@@ -1727,6 +1728,32 @@ class ViaductTest(unittest.TestCase):
         girders = indexed_surface_elevations(world["bridge metal"])(xy)
         asphalt = indexed_surface_elevations(world["road"])(xy)
         np.testing.assert_allclose(girders - asphalt, 1.05, atol=0.05)
+
+    def test_short_ground_contact_still_constrains_the_ramp_bend(self):
+        width = 4.0
+        course = shapely.LineString([(-3, 0), (12, 0)])
+        contact = shapely.LineString([(0, -width / 2), (0, width / 2)])
+        surface = patch_mesh(
+            shapely.box(0, -width / 2, 12, width / 2),
+            lambda xy: 0.08 * xy[:, 0],
+            np.zeros(2),
+            2.0,
+        )
+        samples = tuple(
+            fixed_join_curvature(
+                course,
+                contact,
+                (0, 0),
+                width,
+                surface,
+                lambda xy: np.zeros(len(xy)),
+                lambda _: True,
+            )
+        )
+        self.assertGreater(len(samples), 1)
+        for rows, bias in samples:
+            grade_change = rows @ surface.vertices[:, 2] + bias
+            self.assertAlmostEqual(grade_change.max(), 0.04)
 
     def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
         span = shapely.box(-80, -14, 100, 14)

@@ -68,12 +68,13 @@ def _join_tracks(course, edge, endpoint, width):
         if crossing.geom_type != "Point" or crossing.is_empty:
             continue
         station = path.project(crossing)
-        if min(station, path.length - station) < 2 * step:
+        if min(station, path.length - station) < step:
             continue
-        yield substring(path, station - 2 * step, station + 2 * step)
+        start = max(0.0, station - 2 * step)
+        yield substring(path, start, station + 2 * step), station - start
 
 
-def _join_samples(path, *indices):
+def _join_samples(path, contact, *indices):
     step = APPROACH_SLOPE_SAMPLE_M
     cuts = np.concatenate(
         (
@@ -84,21 +85,25 @@ def _join_samples(path, *indices):
     breaks = shapely.line_locate_point(path, shapely.points(cuts))
     # The moving difference is affine between shifted mesh crossings.
     shifted = (breaks[:, None] + [-step, 0, step]).round(7)
-    centres = np.unique(np.r_[step, 3 * step, np.clip(shifted, step, 3 * step).ravel()])
+    first = max(step, contact - step)
+    last = min(path.length - step, contact + step)
+    centres = np.unique(
+        np.r_[first, contact, last, np.clip(shifted, first, last).ravel()]
+    )
     samples = (centres[:, None] + [-step, 0, step]).ravel()
     xy = shapely.get_coordinates(shapely.line_interpolate_point(path, samples))
-    return xy, samples >= 2 * step - 1e-7, len(centres)
+    return xy, samples >= contact - 1e-7, len(centres)
 
 
 def _join_curvature(link, terrain, ground_index, deck):
     deck_index = _surface_index(deck)
-    for path in _join_tracks(
+    for path, contact in _join_tracks(
         link.course,
         link.ground_edge,
         link.ground_axis.coords[0],
         min(link.width, link.ground_width),
     ):
-        xy, on_ground, count = _join_samples(path, ground_index, deck_index)
+        xy, on_ground, count = _join_samples(path, contact, ground_index, deck_index)
         soil = _curvature_part(terrain, ground_index, xy, on_ground, count)
         slab = _curvature_part(deck, deck_index, xy, ~on_ground, count)
         if soil is not None and slab is not None:
@@ -108,10 +113,10 @@ def _join_curvature(link, terrain, ground_index, deck):
 def fixed_join_curvature(course, edge, endpoint, width, top, height, valid_track):
     index = _surface_index(top)
     step = APPROACH_SLOPE_SAMPLE_M
-    for path in _join_tracks(course, edge, endpoint, width):
-        if not valid_track(substring(path, 0, 2 * step)):
+    for path, contact in _join_tracks(course, edge, endpoint, width):
+        if not valid_track(substring(path, 0, contact)):
             continue
-        xy, on_link, count = _join_samples(path, index)
+        xy, on_link, count = _join_samples(path, contact, index)
         rows = _curvature_part(top, index, xy, on_link, count)
         if rows is not None:
             fixed = np.zeros(len(xy))

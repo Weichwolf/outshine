@@ -16,7 +16,10 @@ from outshine.architecture.transport.road_bridge_networks import (
     fit_bridge_surface,
 )
 from outshine.architecture.transport.road_bridge_piers import _span_piers
-from outshine.architecture.transport.road_bridges import _lower_routes
+from outshine.architecture.transport.road_bridges import (
+    APPROACH_SLOPE_SAMPLE_M,
+    _lower_routes,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.stacked_bridge_approaches import (
@@ -392,7 +395,7 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             continue
         start = shapely.get_coordinates(road.interpolate(6))[0]
         street = shapely.LineString(ramp.ground.points)
-        reach = min(25.0, street.length - 5.0)
+        reach = min(25.0, street.length - 1.5 * APPROACH_SLOPE_SAMPLE_M)
         if reach < 6:
             continue
         widest = carriageway_width(tags)
@@ -404,7 +407,13 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             and widest > lanes * LOCAL_LANE_WIDTH_M
         ):
             widths.append(lanes * LOCAL_LANE_WIDTH_M)
-        lengths = sorted({reach, min(reach, 18.0), min(reach, 8.0)}, reverse=True)
+        lengths = {
+            reach,
+            min(reach, street.length - 5.0),
+            min(reach, 18.0),
+            min(reach, 8.0),
+        }
+        lengths = sorted((length for length in lengths if length >= 6.0), reverse=True)
         for depth, width, length in product(
             (SLAB_DEPTH, EDGE_GIRDER_SLAB_DEPTH_M), widths, lengths
         ):
