@@ -16,6 +16,7 @@ from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
     TRACK_HALF_WIDTH,
+    canonical_rail_deck_features,
     deck_groups,
     deck_rail_mode,
     plan_elevated_rail,
@@ -45,6 +46,8 @@ from outshine.architecture.transport.rail_plaza_tracks import pedestrian_plazas
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.lattice import terrain_height
 from outshine.water.water_surface import clipped_water, maximum_water_height
+
+from .rail_deck_context import rail_deck_profiles
 
 
 def _plaza_connections(features, paved, plazas, extent):
@@ -122,6 +125,54 @@ def _site_buildings(features, domain, extent, height):
         else:
             unknown.append(polygon)
     return volumes, shapely.union_all(unknown)
+
+
+def contextual_rail_deck_height(source, point, gauge, reach):
+    window = source.route_window(point, reach)
+    if window is None or (grid := window.road_terrain.grid(reach)) is None:
+        return None
+    extent = shapely.box(-reach, -reach, reach, reach)
+    features = tuple(
+        canonical_rail_deck_features(
+            window.features, window.transport_graph, window.metric
+        )
+    )
+    origin = shapely.Point(0, 0)
+    water = shapely.union_all([area for name, area, _ in features if name == "water"])
+    buildings, unknown = _site_buildings(
+        features, extent, shapely.Polygon(), window.covered_height
+    )
+    vertices, quads = grid
+    height = partial(terrain_height, vertices)
+    roads = at_grade_routes(
+        [(area, tags) for name, area, tags in features if name == "transportation"],
+        extent,
+    )
+    decks = plan_elevated_rail(
+        features,
+        extent,
+        water,
+        buildings,
+        unknown,
+        vertices,
+        quads,
+        height,
+        ground_routes=roads,
+        profile_for=rail_deck_profiles(window),
+    )
+    matches = [
+        deck.height([0, 0])
+        for deck in decks
+        if deck.mode == "rail"
+        and extent.boundary.distance(deck.footprint) > TRACK_HALF_WIDTH
+        for track in deck.tracks
+        if deck.track_recipe(track).gauge_m == gauge
+        for end in (0, -1)
+        if origin.dwithin(shapely.Point(track.coords[end]), RAIL_CONTACT_TOLERANCE_M)
+    ]
+    if len(matches) == 1:
+        return float(matches[0]) + window.datum - source.datum
+    return None
 
 
 def _water_span_workspace(tracks, water, extent):

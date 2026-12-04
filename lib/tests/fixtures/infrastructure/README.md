@@ -112,6 +112,10 @@ and their additional sources. To replay, pass each `views` entry to
 camera settings, time and seed, the corpus snapshot, and the context's
 `rail_designs`. Combine the corpus and context receipt hashes with the review
 `source_pins`. Both views belong to the existing development cases.
+The southern approach meets a profiled dry rail deck. A crop at the opposite
+portal must use the same deck level and gauge. Compare fitted ballast heights
+at common geographic stations and sample the emitted lining against the floor.
+Verify a network structure gauge separately from the recipe's lining height.
 
 The Rabat Bouregreg context extends the existing approach crop to both river
 spans and uses the same manifest pins. Check the emitted soffits against the

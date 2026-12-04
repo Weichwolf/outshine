@@ -325,8 +325,8 @@ def _deck_aligned_approach(lead, outgoing):
     return None
 
 
-def _deck_ports(graph, project, decks, approaches):
-    proven = {}
+def _deck_connections(graph, project):
+    proven = defaultdict(list)
     for portal in graph.portals:
         mode, _, role, _, _ = portal.structure.domain
         if mode != "rail" or role != "bridge":
@@ -343,10 +343,21 @@ def _deck_ports(graph, project, decks, approaches):
         )
         anchor, neighbour, ground_next = project(*points.T)
         along = neighbour - anchor
-        proven[tuple(anchor)] = (
-            along / np.linalg.norm(along),
-            shapely.Point(ground_next),
+        proven[tuple(anchor)].append(
+            (along / np.linalg.norm(along), shapely.Point(ground_next))
         )
+    return {point: options[0] for point, options in proven.items() if len(options) == 1}
+
+
+def _ballast_cap(point, tangent):
+    normal = tangent[::-1] * [1, -1]
+    return shapely.LineString(
+        point + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
+    )
+
+
+def _deck_ports(graph, project, decks, approaches):
+    proven = _deck_connections(graph, project)
     ports = defaultdict(list)
     if not proven:
         return ports
@@ -376,10 +387,7 @@ def _deck_ports(graph, project, decks, approaches):
                     > CONTACT_TOLERANCE_M
                 ):
                     continue
-                normal = tangent[::-1] * [1, -1]
-                cap = shapely.LineString(
-                    point + np.array([-1, 1])[:, None] * normal * BALLAST_WIDTH / 2
-                )
+                cap = _ballast_cap(point, tangent)
                 if bed.boundary.buffer(CONTACT_TOLERANCE_M).covers(cap):
                     ports[tuple(point)].append(
                         (
@@ -697,7 +705,14 @@ def _context_terrain(corridor, vertices, outside_height):
 
 
 def _context_tie(
-    lead, extent, formations, ports, outside_height, design=DEFAULT_RAIL_DESIGN
+    lead,
+    extent,
+    formations,
+    ports,
+    outside_height,
+    design=DEFAULT_RAIL_DESIGN,
+    *,
+    outside_bridge=None,
 ):
     if extent.covers(shapely.Point(lead.coords[0])):
         tie = _matching_tie(lead, formations, ports, design)
@@ -717,6 +732,8 @@ def _context_tie(
     approach = substring(lead, 0, min(lead.length, RAIL_APPROACH_REACH_M))
     if not extent.disjoint(approach.buffer(RAIL_BORE_WIDTH_M / 2)):
         return None
+    if outside_bridge is not None and (tie := outside_bridge(lead, design)) is not None:
+        return tie
     return _source_tunnel_tie(lead, approach, outside_height, design)
 
 
@@ -1014,9 +1031,30 @@ def _context_bores(
     retained,
     design_for,
     portal_enclosures,
+    outside_deck,
 ):
     courses = tuple(surface_rail_courses(graph, project))
     extend = ground_rail_extensions(graph, project)
+    connections = _deck_connections(graph, project) if outside_deck is not None else {}
+
+    def bridge_tie(lead, design):
+        point = lead.coords[-1]
+        connection = connections.get(point)
+        if connection is None:
+            return None
+        tangent, ground_next = connection
+        if not lead.dwithin(ground_next, CONTACT_TOLERANCE_M):
+            return None
+        approach = _deck_aligned_approach(lead, tangent)
+        if approach is None:
+            return None
+        height = outside_deck(point, design.track.gauge_m, RAIL_APPROACH_REACH_M)
+        if height is None:
+            return None
+        return RailTie(
+            None, height + BALLAST_DEPTH, 0.0, approach, _ballast_cap(point, tangent)
+        )
+
     for axis, leads, ways in tunnel_alignments(
         graph, project, courses, include_ways=True
     ):
@@ -1037,7 +1075,15 @@ def _context_bores(
             ):
                 continue
             ties = tuple(
-                _context_tie(lead, extent, formations, ports, outside_height, design)
+                _context_tie(
+                    lead,
+                    extent,
+                    formations,
+                    ports,
+                    outside_height,
+                    design,
+                    outside_bridge=bridge_tie,
+                )
                 for lead in trial
             )
             if any(tie is None for tie in ties):
@@ -1087,6 +1133,7 @@ def plan_rail_tunnels(
     overpasses=(),
     context_graph=None,
     outside_height=None,
+    outside_deck=None,
     design_for=default_rail_design,
     portal_enclosures=None,
 ):
@@ -1228,6 +1275,7 @@ def plan_rail_tunnels(
                 retained,
                 design_for,
                 portal_enclosures or {},
+                outside_deck,
             )
         )
     return tuple(result), refitted
