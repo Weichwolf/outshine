@@ -24,7 +24,7 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.viaducts import elevated_outline
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import MeshBuffers, index_triangles
 from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import (
     acquire,
@@ -162,6 +162,26 @@ REGIONAL_GROUND = set(REGIONAL_LAND) - {"regional water", "regional deck"}
 def tile_rect(source, tile):
     lat, lon = tile_geography([[0, 0], [1, 1]], 1, tile)
     return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
+
+
+def partition_bank_cover(parts, names, cover):
+    """Node land-cover cuts on fitted banks and their at-grade route edges together."""
+    natural = REGIONAL_CODES["regional soil"]
+    by_name = {name: i for i, name in enumerate(names)}
+    corners = np.concatenate([vertices[faces] for _, vertices, faces in parts])
+    base = np.concatenate([
+        np.full(len(faces), natural if name in REGIONAL_GROUND else by_name[name], dtype=int)
+        for name, _, faces in parts
+    ])
+    faces = np.arange(3 * len(corners)).reshape(-1, 3)
+    vertices, faces = index_triangles(corners.reshape(-1, 3), faces)
+    for name, points, triangles in partition_triangles(
+        vertices, faces, base, names, cover, cover_base=natural,
+    ):
+        if points is vertices:
+            used, packed = np.unique(triangles, return_inverse=True)
+            points, triangles = points[used], packed.reshape(-1, 3)
+        yield name, points, triangles
 
 
 def regional_grid_size(bounds, focal):
@@ -762,6 +782,7 @@ def tile_surface(
         terrain, cells, labels = seam.join(terrain, cells, labels, radius)
     if detail or tile_water:
         shore_parts = MeshBuffers()
+        banks = []
         seam_band = local.boundary.buffer(SHORE_REACH_M, quad_segs=2)
         seam_band = seam_band.intersection(tile.difference(local))
         breaks = shore.breaks(water, seam_band) if detail and seam is not None else []
@@ -813,13 +834,15 @@ def tile_surface(
                 fitted = shore.deform(source, vertices[used])
                 triangles = inverse.reshape(-1, 3)
                 if bank_cover:
-                    products.extend(partition_triangles(
-                        fitted, triangles, np.zeros(len(triangles), dtype=int), names, bank_cover,
-                    ))
+                    banks.append((name, fitted, triangles))
                 else:
                     products.append((name, fitted, triangles))
+            elif bank_cover and name in ROUTE_MATERIALS:
+                banks.append((name, vertices, triangles))
             else:
                 products.append((name, vertices, triangles))
+        if banks:
+            products.extend(partition_bank_cover(banks, names, bank_cover))
         if granite_relief:
             meshes = {
                 index: (v, f) for index, (name, v, f) in enumerate(products)

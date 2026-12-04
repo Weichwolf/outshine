@@ -104,7 +104,13 @@ from outshine.water.shore_mesh import dry_shore_edges, join_water_window
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
-from outshine.world.regional import REGIONAL_LAND, class_fields, tile_surface
+from outshine.world.regional import (
+    REGIONAL_CODES,
+    REGIONAL_LAND,
+    class_fields,
+    partition_bank_cover,
+    tile_surface,
+)
 from outshine.world.scene import SceneView, SurfaceDraw
 from outshine.world.view import support_height
 from shapely.affinity import translate
@@ -112,6 +118,60 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_regional_bank_cover_shares_cut_stations_with_at_grade_road(self):
+        vertices = np.array([
+            [0., 0., 3.], [10., 0., 5.], [0., 4., 4.], [0., -4., 2.],
+        ])
+        parts = [
+            ("regional soil", vertices, np.array([[0, 1, 2]])),
+            ("road", vertices, np.array([[1, 0, 3]])),
+        ]
+        cover = {REGIONAL_CODES["meadow"]: box(4, -2, 8, 4)}
+        by_material = {}
+        for name, points, faces in partition_bank_cover(parts, (*REGIONAL_LAND, "road"), cover):
+            corners = points[faces]
+            np.testing.assert_allclose(
+                corners[..., 2], 3 + 0.2 * corners[..., 0] + 0.25 * corners[..., 1],
+            )
+            edges = corners[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2, 3)
+            rim = edges[(edges[:, :, 1] == 0.).all(axis=1)]
+            by_material.setdefault(name, set()).update(
+                tuple(sorted(edge[:, 0])) for edge in rim
+            )
+        self.assertEqual(by_material["road"], {(0., 4.), (4., 8.), (8., 10.)})
+        self.assertEqual(by_material["road"], by_material["meadow"] | by_material["regional soil"])
+        self.assertEqual(by_material["meadow"], {(4., 8.)})
+
+    def test_at_grade_sidewalk_shares_the_final_ground_window_stations(self):
+        local = np.array([[0., -250., 2.], [10., -250., 7.], [2., -240., 3.]])
+        regional = np.array([
+            [0., -250., 2.], [6., -250., 5.], [10., -250., 7.], [4., -260., 4.],
+        ])
+        local_faces = np.array([[0, 1, 2]])
+        regional_faces = np.array([[1, 0, 3], [2, 1, 3]])
+        deck = local + [0., 0., 2.]
+        world = SimpleNamespace(
+            soil_surfaces={},
+            clay_badland=None,
+            floodplain_forest=None,
+            herbaceous_wetland=None,
+            weather_state=None,
+            local=None,
+            surfaces=lambda **_: iter((
+                ("sidewalk", local, local_faces),
+                ("regional wood", regional, regional_faces),
+                ("bridge deck", deck, local_faces),
+            )),
+            ground_blend=lambda *_: None,
+        )
+        sidewalk, wood, bridge = SceneView.surface_draws(world, crown_sites=None)
+        edges = sidewalk.vertices[sidewalk.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+        rim = edges[(edges[:, :, 1] == -250.).all(axis=1)]
+        np.testing.assert_array_equal(np.sort(rim[:, :, 0], axis=1), [[0., 6.], [6., 10.]])
+        np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
+        np.testing.assert_array_equal(wood.vertices[wood.faces], regional[regional_faces])
+        self.assertIs(bridge.vertices, deck)
+
     def test_final_ground_window_shares_stations_without_joining_separate_levels(self):
         local = np.array([
             [0., -250., 2.], [4., -250., 4.], [10., -250., 7.], [2., -240., 3.],

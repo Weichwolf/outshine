@@ -1993,7 +1993,7 @@ class SceneView:
                 if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
                     draw = subdivide_ground_draw(draw, projection)
                 finished.append(draw)
-            fitted = materials | coastal
+            fitted = materials | coastal | set(ROUTE_MATERIALS)
             fitted.update(name for name, base in STONE_BLEND_BASES.items() if base in fitted)
             fitted.discard("distant terrain")
             yield from join_ground_window(finished, fitted, LOCAL_RADIUS_M)
