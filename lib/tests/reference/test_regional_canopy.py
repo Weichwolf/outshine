@@ -25,6 +25,7 @@ from outshine.vegetation.regional_canopy import (
     broadleaf_crown,
     crown_batches,
     crown_template,
+    hull_mesh,
     rooted_crowns,
 )
 from outshine.vegetation.sparse_canopy import WIDTH_STEPS, _width_variant
@@ -61,7 +62,7 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 class RegionalCanopyTest(unittest.TestCase):
     def test_distant_norway_spruce_retains_whorls_and_varies_the_crown(self):
-        anchors = np.array([[0, 0, 0, 0.2, 1], [20, 0, 0, 2.8, 1], [40, 0, 0, 5.4, 1]])
+        anchors = np.array([[0, 0, 0, 0.1, 1], [20, 0, 0, 2.0, 1], [40, 0, 0, 5.6, 1]])
         batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))
         np.testing.assert_array_equal(np.concatenate([row[2] for row in batches]), anchors)
         for variant, (_, surfaces, _) in enumerate(batches):
@@ -69,15 +70,15 @@ class RegionalCanopyTest(unittest.TestCase):
             crown = surfaces[abies.FOLIAGE]
             vertices, faces = crown
             self.assertLessEqual(len(faces), 72)
-            rings = np.linalg.norm(vertices[:-2, :2], axis=1).reshape(-1, 6).mean(axis=1)
-            self.assertGreater(rings[0], rings[1])
-            self.assertGreater(rings[2], rings[1])
+            envelope = hull_mesh(vertices)
             expanded = abies.regional_crown(variant, False)
-            for heading in (0, 47, 114):
-                compact_area = projected_pixels(crown, heading, 10)
-                detailed_area = projected_pixels(expanded, heading, 10)
-                self.assertGreater(compact_area, 0.78 * detailed_area)
+            self.assertLessEqual(len(expanded[1]), 144)
+            for heading, pitch in ((0, 10), (47, 10), (114, 10), (0, 33), (0, 90)):
+                compact_area = projected_pixels(crown, heading, pitch)
+                detailed_area = projected_pixels(expanded, heading, pitch)
+                self.assertGreater(compact_area, 0.85 * detailed_area)
                 self.assertLess(compact_area, 1.15 * detailed_area)
+                self.assertLess(compact_area, 0.88 * projected_pixels(envelope, heading, pitch))
         areas = [projected_pixels(row[1][abies.FOLIAGE], 15, 10) for row in batches]
         self.assertEqual(len(set(areas)), 3)
 
@@ -627,17 +628,28 @@ class RegionalCanopyTest(unittest.TestCase):
         local = geometry(
             sylvestris.pine_plan(1), DISTANT_LEAF_STEP, has_stem=False, species=species,
         )[f"{species} foliage"]
-        [(_, meshes, _)] = crown_batches([((species, 1), np.array([[0, 0, 0, 0, 1]]))])
+        anchor = np.array([[0, 0, 0, 0, 1]])
+        [(_, meshes, _), (_, distant, _)] = crown_batches([
+            ((species, 1), anchor), ((species, 1, "compact"), anchor),
+        ])
         crown = meshes[f"{species} foliage"]
+        compact = distant[f"{species} foliage"]
+        envelope = hull_mesh(compact[0])
         self.assertLessEqual(len(crown[1]), 64)
+        self.assertLessEqual(len(compact[1]), 32)
         for heading in (0, 45, 90, 135):
             for pitch in (0, 15, 90):
                 with self.subTest(heading=heading, pitch=pitch):
-                    ratio = projected_pixels(crown, heading, pitch) / projected_pixels(
+                    regional_area = projected_pixels(crown, heading, pitch)
+                    ratio = regional_area / projected_pixels(
                         local, heading, pitch,
                     )
                     self.assertGreater(ratio, 0.73)
                     self.assertLess(ratio, 1.35)
+                    compact_area = projected_pixels(compact, heading, pitch)
+                    self.assertGreater(compact_area, 0.78 * regional_area)
+                    self.assertLess(compact_area, 1.26 * regional_area)
+                    self.assertLess(compact_area, 0.85 * projected_pixels(envelope, heading, pitch))
 
     def test_scots_pine_silhouette_survives_local_detail_changes(self):
         for form in range(len(sylvestris.HEIGHTS_M)):
