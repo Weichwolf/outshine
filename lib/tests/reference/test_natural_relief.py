@@ -13,6 +13,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
+from outshine.terrain.microrelief import terrain_microrelief
 from outshine.terrain.natural_relief import (
     BEACH_RELIEF,
     DRY_RELIEF,
@@ -78,13 +79,14 @@ class NaturalReliefTest(TestCase):
             support=support,
         )
         local.geometry["unpaved path"] = mesh([-24, -16])
-        source = SimpleNamespace(height=source_height, covered_height=source_height)
+        source = SimpleNamespace(**vars(self.source), height=source_height, covered_height=source_height)
         refined = resample_fitted_ground(local, source, 24)
         west = indexed_surface_elevations(refined["ground"])
         east = indexed_surface_elevations(refined["meadow"])
         stations = np.column_stack((np.zeros(41), np.linspace(-12, 12, 41)))
         np.testing.assert_allclose(west(stations), east(stations), atol=1e-8)
-        self.assertAlmostEqual(west([[0, 8]])[0], 0.28)
+        relief = terrain_microrelief(source, np.array([[0, 8]]))[0]
+        self.assertAlmostEqual(west([[0, 8]])[0], 0.28 + relief)
         np.testing.assert_allclose(west([[-16, 8]]), [-16 * 0.14])
         np.testing.assert_allclose(east([[16, 8], [20, 8]]), [16 * 0.14, 20 * 0.14])
         self.assertNotIn("unpaved path", refined)
@@ -100,15 +102,36 @@ class NaturalReliefTest(TestCase):
             support=SupportProducts(terrain_lattice=points, shore=shore),
         )
         source = SimpleNamespace(
+            **vars(self.source),
             height=height,
             covered_height=height,
             terrain_detail=SimpleNamespace(max_native_relief_m=1.25),
             raster_coverage=lambda xy: np.clip(xy[:, 0] / 16, 0, 1),
         )
         sample = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
-        np.testing.assert_allclose(
-            sample([[-8, 8], [8, 8], [8, -8], [16, 8]]), [0.35, 0.8, -0.8, 0], atol=1e-12,
+        stations = np.array([[-8, 8], [8, 8], [8, -8], [16, 8]])
+        residual = terrain_microrelief(source, stations) * (1 - source.raster_coverage(stations))
+        np.testing.assert_allclose(sample(stations), [0.35, 0.8, -0.8, 0] + residual, atol=1e-12)
+
+        source.terrain_detail = SimpleNamespace(coverage=source.raster_coverage)
+        sample = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        np.testing.assert_allclose(sample(stations), [0.35, 0.35, -0.35, 0] + residual, atol=1e-12)
+
+    def test_flat_coarse_surface_is_tessellated_to_resolve_microrelief(self):
+        height = lambda xy: np.zeros(len(xy))
+        points, cells = lattice(np.arange(-24, 25, 8), np.arange(-24, 25, 8), height)
+        faces = terrain_triangles(cells)
+        protection = SimpleNamespace(footprint=shapely.box(0, -24, 8, 24))
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, faces)),
+            support=SupportProducts(terrain_lattice=points, shore=SimpleNamespace(protection=protection)),
         )
+        source = SimpleNamespace(**vars(self.source), height=height, covered_height=height)
+        vertices, refined = resample_fitted_ground(local, source, 24)["ground"]
+        self.assertGreater(len(refined), len(faces))
+        self.assertGreater(np.ptp(vertices[:, 2]), 0.03)
+        sample = indexed_surface_elevations((vertices, refined))
+        np.testing.assert_array_equal(sample([[0, 4], [4, 4], [8, 4]]), 0)
 
     def test_default_normals_match_across_ground_materials_and_keep_vertical_faces(self):
         left, left_faces = plane(-2, -1, 0, 1)

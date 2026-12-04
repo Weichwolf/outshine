@@ -462,6 +462,24 @@ Anchor their variation to the mapped trail edge and use the litter field
 to vary deposition. Fade the relief into the fitted tread and other
 protected contacts. Plant placement consumes the refined soil surface.
 
+Add centimetre-scale, world-anchored height variation where the local
+terrain data lack fine detail. Subdivide shared edges by height error and
+fade the inferred relief into native surveyed surfaces and reservations.
+On an eligible natural shore, sample this same height field on a narrow
+strip with a grade estimated from the bank. The intersection with the
+water level gives the shoreline inside the mapped corridor. Pin the ends
+of the strip to the original contact. Check intersections with civil
+surfaces and neighbouring water bodies before publishing the contour to
+land, water and bed meshes. Use registered waterline observations where
+available. Wave runup uses the resulting contact as its starting point.
+
+Along an ordinary natural bank, use the distance to the fitted waterline
+and the ground height above the local water level to fade dampness into
+the surrounding soil. Darken the existing reflectance and vary its
+roughness through the same mask in GLSL and Blender. Retain authored sand
+and mineral profiles and respect protected civil contacts.
+[Soil moisture and reflectance](https://doi.org/10.2136/sssaj2002.7220)
+
 Refine shallow soft beds before evaluating their optical depth and rock or
 plant attachment. Use mapped sand on reef flats and a smaller sediment
 prior for inferred beds of still lakes and ponds. Infer low rolls from a

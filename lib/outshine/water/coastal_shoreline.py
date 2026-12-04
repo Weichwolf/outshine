@@ -1,4 +1,4 @@
-"""Insert registered waterline observations into fitted coastal footprints."""
+"""Fit observed or terrain-derived waterlines within mapped shoreline corridors."""
 
 from dataclasses import dataclass, replace
 
@@ -7,9 +7,12 @@ import shapely
 from shapely.ops import substring
 
 from outshine.terrain.ground_surface import at_grade_routes
+from outshine.terrain.microrelief import terrain_microrelief
+from outshine.water.connected_water import STILL_WATER
 from outshine.water.shore_grade import smoothstep
 
 JOIN_M = 12.0
+RELIEF_STATION_M = 0.75
 
 
 @dataclass(frozen=True, slots=True)
@@ -26,7 +29,30 @@ def ring_arc(ring, start, stop):
     return np.concatenate((first, last[1:]))
 
 
-def fitted_ring(ring, coordinates, max_offset, *, join_m=None):
+def terrain_waterline(source, base, offset, join_m, wet_left):
+    """Intersect a sampled bank profile with still water across the shore strip."""
+    count = int(np.ceil(base.length / RELIEF_STATION_M)) + 1
+    distance = np.linspace(0, base.length, count)
+    anchors = shapely.get_coordinates(shapely.line_interpolate_point(base, distance))
+    tangent = np.gradient(anchors, axis=0)
+    across = tangent[:, ::-1] * ([1, -1] if wet_left else [-1, 1])
+    across /= np.maximum(np.linalg.norm(across, axis=1, keepdims=True), 1e-10)
+    dry_rise = source.covered_height(anchors + 4 * across) - source.covered_height(anchors)
+    slope = np.clip(np.where(np.isfinite(dry_rise), dry_rise / 4, 0.08), 0.05, 0.65)
+    edge = smoothstep(np.clip(np.minimum(distance, base.length - distance) / join_m, 0, 1))
+    offsets = np.linspace(-offset, offset, 9)
+    xy = anchors[:, None] + offsets[None, :, None] * across[:, None]
+    heights = terrain_microrelief(source, xy.reshape(-1, 2)).reshape(xy.shape[:2])
+    heights *= edge[:, None] * (1 - (offsets / offset) ** 2)
+    heights += offsets * slope[:, None]
+    rows = np.arange(len(anchors))
+    upper = np.argmax(heights >= 0, axis=1)
+    lo, hi = heights[rows, upper - 1], heights[rows, upper]
+    root = offsets[upper - 1] - lo * (offsets[upper] - offsets[upper - 1]) / (hi - lo)
+    return anchors + across * root[:, None]
+
+
+def fitted_ring(ring, coordinates, max_offset, *, join_m=None, terrain_source=None, wet_left=True):
     end_points = shapely.points(coordinates[[0, -1]])
     if (shapely.distance(end_points, ring) > max_offset).any():
         return None
@@ -45,10 +71,13 @@ def fitted_ring(ring, coordinates, max_offset, *, join_m=None):
         > max_offset
     ):
         return None
+    width = JOIN_M if join_m is None else join_m
+    if terrain_source is not None:
+        trace = terrain_waterline(terrain_source, base, max_offset, width, wet_left)
+        return np.concatenate((trace, ring_arc(ring, stop, start)[1:]))
     if join_m is not None:
         # Resolve the taper even when observations are widely spaced.
         coordinates = shapely.get_coordinates(shapely.segmentize(observed, 2.0))
-    width = JOIN_M if join_m is None else join_m
     distance = np.r_[0, np.cumsum(np.linalg.norm(np.diff(coordinates, axis=0), axis=1))]
     length = distance[-1]
     if length <= 0:
@@ -60,12 +89,15 @@ def fitted_ring(ring, coordinates, max_offset, *, join_m=None):
     return np.concatenate((trace, ring_arc(ring, stop, start)[1:]))
 
 
-def splice_waterline(footprint, coordinates, max_offset, *, join_m=None):
+def splice_waterline(footprint, coordinates, max_offset, *, join_m=None, terrain_source=None):
     if footprint.geom_type != "Polygon":
         return footprint
     rings = [footprint.exterior, *footprint.interiors]
     for index, ring in enumerate(rings):
-        fitted = fitted_ring(shapely.LineString(ring), coordinates, max_offset, join_m=join_m)
+        fitted = fitted_ring(
+            shapely.LineString(ring), coordinates, max_offset, join_m=join_m,
+            terrain_source=terrain_source, wet_left=bool(shapely.is_ccw(ring)) == (index == 0),
+        )
         if fitted is None:
             continue
         rings[index] = fitted
@@ -91,12 +123,18 @@ def civil_contacts(source, extent):
 
 
 def refine_coastal_shorelines(source, bodies, recipes):
-    """Publish a shared contact for a bounded observation away from civil works."""
+    """Publish a shared natural contact away from protected civil works."""
     changes = []
     for recipe in recipes:
         xy = np.asarray(recipe["coordinates_lon_lat"], dtype=float)
         offset = float(recipe["max_offset_m"])
-        if xy.ndim != 2 or xy.shape[1] != 2 or len(xy) < 3 or not np.isfinite(xy).all():
+        water_class = recipe.get("water_class", "ocean")
+        terrain_source = source if recipe.get("terrain_relief", False) else None
+        minimum_points = 2 if terrain_source is not None else 3
+        if (
+            xy.ndim != 2 or xy.shape[1] != 2 or len(xy) < minimum_points
+            or not np.isfinite(xy).all()
+        ):
             raise ValueError(
                 "coastal waterline requires finite longitude/latitude points"
             )
@@ -112,13 +150,16 @@ def refine_coastal_shorelines(source, bodies, recipes):
         coordinates = source.metric(*xy.T)
         trace = shapely.LineString(coordinates)
         for index, body in enumerate(bodies):
-            if body.water_class != "ocean" or body.source_id != str(
-                recipe["source_id"]
+            if (
+                body.water_class != water_class or body.source_id != str(recipe["source_id"])
+                or body.water_class not in STILL_WATER | {"ocean"} or body.control is not None
             ):
                 continue
             if body.footprint.boundary.distance(trace) > offset:
                 continue
-            updated = splice_waterline(body.footprint, coordinates, offset, join_m=join_m)
+            updated = splice_waterline(
+                body.footprint, coordinates, offset, join_m=join_m, terrain_source=terrain_source,
+            )
             if updated is body.footprint:
                 continue
             dry = body.footprint.difference(updated)

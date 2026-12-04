@@ -8,6 +8,8 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
+from outshine.materials.channel_bank import CHANNEL_BANK, SOIL_WET_ALBEDO_FACTOR, SOIL_WET_ROUGHNESS
+from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.substrates.sediment.carbonate import MICRITE_BED, MICRITE_SURFACE
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import ShoreProtection, segment_index, smoothstep
@@ -16,6 +18,7 @@ MARGIN_REACH_M = 9.0
 BARE_WIDTH_M = 7.0
 SHORE_VIEW_M = 76.0
 SHORE_TEXEL_M = 0.20
+SOIL_DAMP_REACH_M = 3.0
 MAPPED_SAND_CONTACT_M = 0.75
 MINERAL_WET = ((0.024, 0.030, 0.029), 0.59)
 MINERAL_CRUST = ((0.48, 0.46, 0.37), 0.94)
@@ -24,6 +27,9 @@ CRUST_GRAIN = (13.0, -5.85)
 SHORE_MATERIALS = frozenset(
     ("ground", "grass", "patagonian gravel soil", "regional soil")
 )
+DAMP_SOIL_MATERIALS = frozenset((
+    *SOIL_MATERIALS, "scrub", "wetland", "scree", "bare rock", "sand",
+)) - {CHANNEL_BANK}
 MINERAL_BED_BLENDS = {MICRITE_BED: MICRITE_SURFACE}
 MINERAL_BEDS = {"carbonate-mud": MICRITE_BED}
 
@@ -117,6 +123,7 @@ class ShoreAppearance:
     materials: frozenset[str] = SHORE_MATERIALS
     has_film: bool = False
     has_foam: bool = False
+    relative_wet: bool = False
 
 
 @dataclass(frozen=True)
@@ -127,10 +134,11 @@ class MineralShore:
     sand_material: str | None = None
     wet_span_m: tuple[float, float] | None = None
     sand_treads: frozenset[str] = frozenset()
+    soil_banks: tuple = ()
 
     @cached_property
     def bare(self):
-        if self.wet_sand is not None:
+        if self.wet_sand is not None or self.soil_banks:
             return shapely.Polygon()
         return self.contact.buffer(BARE_WIDTH_M, quad_segs=4)
 
@@ -152,10 +160,12 @@ class MineralShore:
         weight *= self.protection.weight(points, xy, distance)
         return weight.astype("f4")
 
-    def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M, swashes=()):
+    def appearance(self, source, eye, seed, *, view_reach_m=SHORE_VIEW_M, swashes=(), height=None):
         texel_m = min(0.40, SHORE_TEXEL_M * view_reach_m / SHORE_VIEW_M)
         view = shapely.box(*(eye[:2] - view_reach_m), *(eye[:2] + view_reach_m))
         reach = self.wet_span_m[1] if self.wet_span_m else MARGIN_REACH_M
+        if self.soil_banks:
+            reach = SOIL_DAMP_REACH_M
         for swash in swashes:
             reach = max(reach, swash.profile.reach_m)
             if swash.profile.foam_fraction > 0:
@@ -163,7 +173,8 @@ class MineralShore:
                 # or an aerial view onto the same grid.
                 reference_pitch = max(0.08, swash.profile.reach_m / 40)
                 texel_m = min(texel_m, reference_pitch * view_reach_m / SHORE_VIEW_M)
-        contact = self.contact.intersection(view.buffer(reach, quad_segs=2))
+        extent = view.buffer(reach, quad_segs=2)
+        contact = self.contact.intersection(extent)
         if contact.is_empty:
             return None
         strip = contact.buffer(reach, quad_segs=4).intersection(view)
@@ -179,7 +190,11 @@ class MineralShore:
         xx, yy = np.meshgrid(x, y)
         mask = shapely.contains_xy(strip, xx, yy)
         points = shapely.points(xx[mask], yy[mask])
-        index, _ = segment_index((contact,))
+        banks = (
+            tuple(line.intersection(extent) for _, line in self.soil_banks)
+            if self.soil_banks else (contact,)
+        )
+        index, owners = segment_index(banks)
         if not len(index):
             return None
         rows, distance = index.query_nearest(
@@ -194,11 +209,17 @@ class MineralShore:
         # Saturated sand extends through an unpaved tread while civil materials keep their own response.
         if self.wet_span_m is None:
             fade *= self.protection.weight(points[chosen], xy, distance)
-        weights = (
-            sand_shore_weights(source, xy, distance, seed, span_m=self.wet_span_m)
-            if self.wet_sand is not None
-            else substrate_weights(source, xy, distance, seed)
-        )
+        if self.soil_banks:
+            water_level = np.empty(len(xy))
+            nearest = owners[rows[1]]
+            for owner in np.unique(nearest):
+                active = nearest == owner
+                water_level[active] = self.soil_banks[owner][0].heights(source, xy[active])
+            weights = soil_shore_weights(source, xy, distance, height(xy) - water_level, seed)
+        elif self.wet_sand is not None:
+            weights = sand_shore_weights(source, xy, distance, seed, span_m=self.wet_span_m)
+        else:
+            weights = substrate_weights(source, xy, distance, seed)
         pixels = np.zeros((len(y), len(x), 4), dtype=np.uint8)
         indices = np.flatnonzero(mask)[chosen]
         has_film = False
@@ -227,6 +248,9 @@ class MineralShore:
         pixels.reshape(-1, 4)[indices, :3] = packed
         span = texel_m * (stop - first)
         transform = (*(first * texel_m), *(1 / span))
+        if self.soil_banks:
+            wet_soil = ((SOIL_WET_ALBEDO_FACTOR,) * 3, SOIL_WET_ROUGHNESS)
+            return ShoreAppearance(pixels, transform, wet_soil, DAMP_SOIL_MATERIALS, relative_wet=True)
         if self.wet_sand is not None:
             return ShoreAppearance(
                 pixels, transform, self.wet_sand, self.sand_treads | {self.sand_material},
@@ -257,6 +281,24 @@ def sand_shore_weights(source, xy, distance, seed, *, span_m=None):
     wet = 1 - smoothstep(np.clip(progress, 0, 1))
     dry = np.zeros_like(wet)
     return wet, dry, dry
+
+
+def soil_shore_weights(source, xy, distance, rise, seed):
+    soak = patch_density(source, xy, seed ^ 0x6C27, scale=0.42)
+    width = 1.25 + 1.65 * soak
+    saturated = 1 - smoothstep(np.clip((distance - 0.15) / width, 0, 1))
+    low_ground = 1 - smoothstep(np.clip((rise - 0.025) / 0.28, 0, 1))
+    dry = np.zeros_like(saturated)
+    return saturated * low_ground, dry, dry
+
+
+def damp_soil_shore(grade):
+    if not grade.contacts:
+        return None
+    return MineralShore(
+        shapely.union_all(grade.contacts), grade.protection,
+        soil_banks=tuple(zip(grade.bodies, grade.contacts, strict=True)),
+    )
 
 
 def mineral_shore(grade, substrates, *, sand=None, sand_area=None):

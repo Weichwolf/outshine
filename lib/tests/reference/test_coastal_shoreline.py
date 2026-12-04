@@ -122,6 +122,29 @@ class CoastalShorelineTest(TestCase):
             self.assertEqual(changes, ())
             self.assertIs(bodies[0], self.body)
 
+    def test_terrain_intersection_breaks_a_straight_lake_shore(self):
+        source = self.source()
+        source.lon, source.lat = -69.886, -15.888
+        source.metres = metres_at(source.lat)
+        source.covered_height = lambda xy: -0.09 * xy[:, 1]
+        footprint = shapely.box(0, 0, 160, 100)
+        lake = WaterBody(footprint, 0, water_class="lake", source_id="lake")
+        trace = {
+            "water_class": "lake",
+            "source_id": "lake",
+            "terrain_relief": True,
+            "max_offset_m": 1.4,
+            "coordinates_lon_lat": [[12, 0], [148, 0]],
+        }
+        (body,), (change,) = refine_coastal_shorelines(source, (lake,), (trace,))
+        self.assertEqual(body.level, lake.level)
+        self.assertTrue(body.footprint.is_valid)
+        self.assertGreater(change.dry.area, 1)
+        self.assertGreater(change.wet.area, 1)
+        self.assertTrue(footprint.boundary.buffer(1.4).covers(change.dry.union(change.wet)))
+        for point in ((12, 0), (148, 0), (80, 100)):
+            self.assertLess(body.footprint.boundary.distance(shapely.Point(point)), 1e-8)
+
     def test_sand_follows_the_new_contact_across_a_precision_gap(self):
         original = shapely.box(0, 0, 10, 10)
         dry = shapely.union_all(

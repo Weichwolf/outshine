@@ -322,8 +322,14 @@ def prepare_region(place, config, fov, focal):
         inventory=config.get("water_inventory_footprints", ()),
         still_water_levels=still_water_levels,
     )
+    shorelines = tuple(config.get("coastal_shorelines", ()))
+    if config.get("natural_terrain_relief", True):
+        terrain_shorelines = tuple(
+            row | {"terrain_relief": True} for row in config.get("terrain_shorelines", ())
+        )
+        shorelines = terrain_shorelines + shorelines
     water_plan, shoreline_changes = refine_coastal_shorelines(
-        source, water_plan, config.get("coastal_shorelines", ()),
+        source, water_plan, shorelines,
     )
     coastal_survey = None
     if survey_id := place.get("coastal_survey"):
