@@ -117,6 +117,30 @@ class NaturalReliefTest(TestCase):
         sample = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
         np.testing.assert_allclose(sample(stations), [0.35, 0.35, -0.35, 0] + residual, atol=1e-12)
 
+    def test_coarse_relief_keeps_separate_terrain_levels_at_a_retained_cut(self):
+        upper, upper_faces = plane(-8, -8, 0, 8)
+        lower, lower_faces = plane(0, -8, 8, 8)
+        upper[:, 2] = 2.0
+        lower[:, 2] = 0.0
+        meshes = {"grass": (upper, upper_faces), "ground": (lower, lower_faces)}
+        refined = refine_surface_reliefs(
+            meshes,
+            np.zeros(2),
+            lambda xyz, *_: np.full(len(xyz), 0.15),
+            reach_m=12,
+            step_m=None,
+            clearance_m=0,
+            retain_coarse=True,
+            coarse_error_m=0.02,
+            coarse_levels=2,
+        )
+        seam = np.column_stack((np.zeros(17), np.linspace(-8, 8, 17)))
+        for name, height, centre in (("grass", 2, -4), ("ground", 0, 4)):
+            with self.subTest(material=name):
+                sample = indexed_surface_elevations(refined[name])
+                np.testing.assert_allclose(sample(seam), height, atol=1e-9)
+                self.assertAlmostEqual(sample([[centre, 0]])[0], height + 0.15)
+
     def test_native_grid_spacing_recovers_a_narrow_ridge_between_fitted_vertices(self):
         def height(xy):
             return 2.5 * np.maximum(0, 1 - abs(xy[:, 0] - 3) / 2.4)

@@ -317,11 +317,20 @@ def coarse_face_coverage(vertices, faces, coverage, *, split_contacts):
     return inside, contacts
 
 
-def coarse_vertex_relief(vertices, faces, inside, displacement, distance_to_boundary, sample, sampled):
-    # A face crossing a reservation must keep its fitted vertex heights.
+def coarse_vertex_relief(
+    vertices,
+    faces,
+    inside,
+    boundary,
+    displacement,
+    distance_to_boundary,
+    sample,
+    sampled,
+):
     movable = np.zeros(len(vertices), dtype=bool)
     movable[faces] = True
     movable[faces[~inside]] = False
+    movable[boundary] = False
     pending = movable & np.isnan(sampled)
     if pending.any():
         sampled[pending] = displacement(vertices[pending], distance_to_boundary, sample)
@@ -394,6 +403,8 @@ def coarse_reliefs(
     valid = (np.diff(np.sort(faces, axis=1), axis=1) != 0).all(axis=1)
     parents = np.flatnonzero(valid)
     faces = faces[valid]
+    pairs, _, counts = triangle_edge_index(fitted, faces)
+    boundary = np.unique(pairs[counts == 1])
     split_contacts = levels > 1
     # Allow for micron rounding when classifying faces. Height samples still
     # measure clearance to the original boundary.
@@ -402,7 +413,14 @@ def coarse_reliefs(
     sampled = np.full(len(fitted), np.nan)
     inside, contacts = coarse_face_coverage(fitted, faces, coverage, split_contacts=split_contacts)
     dz = coarse_vertex_relief(
-        fitted, faces, inside, displacement, distance_to_boundary, sample, sampled,
+        fitted,
+        faces,
+        inside,
+        boundary,
+        displacement,
+        distance_to_boundary,
+        sample,
+        sampled,
     )
     if error is not None:
         minimum_edge, maximum_edge = edge_bounds
@@ -437,7 +455,14 @@ def coarse_reliefs(
                 )
                 sampled = np.r_[sampled, np.full(len(fitted) - old_size, np.nan)]
                 dz = coarse_vertex_relief(
-                    fitted, faces, inside, displacement, distance_to_boundary, sample, sampled,
+                    fitted,
+                    faces,
+                    inside,
+                    boundary,
+                    displacement,
+                    distance_to_boundary,
+                    sample,
+                    sampled,
                 )
             else:
                 # Every incident parent of a marked edge lies on unreserved ground.
