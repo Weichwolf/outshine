@@ -33,9 +33,10 @@ def emergent_bank_cover(source, stands, water, exclusion, eye, seed):
         subset = xy[take]
         residual = 1 - bank_mesh_share(subset, eye, growth)
         density = bank_density(source, subset, patch, seed, growth)
-        fraction = density * (0.27 + 0.73 * residual)
+        fraction = density * (growth.ground_cover + (1 - growth.ground_cover) * residual)
         live, dry = np.asarray(growth.colours)
-        colour = dry + residual[:, None] * (0.74 * (live - dry))
+        green = growth.ground_live + (0.74 - growth.ground_live) * residual
+        colour = dry + green[:, None] * (live - dry)
         pixels[take, :3] += 0.76 * colour * fraction[:, None]
         pixels[take, 3] += fraction
     pixels /= np.maximum(1, pixels[:, 3:4])

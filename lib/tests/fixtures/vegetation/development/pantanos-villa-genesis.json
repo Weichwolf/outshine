@@ -113,7 +113,15 @@
             0.47
           ],
           "shoots_per_m2": 4.1,
-          "depth_fade_m": 0.16
+          "depth_fade_m": 0.16,
+          "understory": [
+            {
+              "form": "outshine:taxon:wcvp:432445",
+              "depth_m": [0.0, 0.08],
+              "shoots_per_m2": 6.2,
+              "depth_fade_m": 0.05
+            }
+          ]
         },
         {
           "form": "outshine:taxon:wcvp:409971",
@@ -143,7 +151,7 @@
         }
       ],
       "source": "https://www.scielo.cl/pdf/gbot/v78n2/0717-6643-gbot-78-02-184.pdf#page=3",
-      "reference": "Figure 1 supplies generalized Totoral, Juncal and Gramadal Mixto envelopes at Laguna Mayor. Extent is read from the printed graticule. The Juncal and Gramadal Mixto overlap at the uncertain interface east of the lagoon. Local density, dry stem fraction and bed depths are inferred."
+      "reference": "Figure 1 supplies generalized Totoral, Juncal and Gramadal Mixto envelopes at Laguna Mayor. Extent is read from the printed graticule. The Juncal and Gramadal Mixto overlap at the uncertain interface east of the lagoon. Pulido and Bermúdez report seashore paspalum with junco in low sedge beds. Local density, dry stem fraction and bed depths are inferred."
     }
   ]
 }

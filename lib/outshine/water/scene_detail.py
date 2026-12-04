@@ -386,6 +386,7 @@ class AquaticView:
                 yield taxon, roots, poses
 
     def aquatic_plants(self):
+        yield from self._waterline[1]
         for groups in self.floating_geometry.values():
             for taxon, leaves, roots, poses in groups:
                 yield taxon, leaves, poses
@@ -425,9 +426,14 @@ class AquaticView:
             [self.aquatic_exclusion, *(rock.footprint for rock in rocks)]
         )
 
-    @cached_property
+    @property
     def waterline_geometry(self):
+        return self._waterline[0]
+
+    @cached_property
+    def _waterline(self):
         result = {}
+        dry = []
         survey = self.coastal_survey
         kelp_key = (
             survey.key if survey is not None and "kelp" in survey.recipe else None
@@ -435,7 +441,7 @@ class AquaticView:
         if kelp_key is None and not any(
             profile.waterline_stands for profile in self.aquatic_profiles.values()
         ):
-            return result
+            return result, dry
         beds = {id(body): mesh for body, mesh in self.water_beds}
         used_banks = set()
         for body in self.water_plan:
@@ -478,7 +484,9 @@ class AquaticView:
                     profile.waterline_stands,
                     focal_px=self.focal,
                     bank=bank,
+                    instance_dry=True,
                 )
+                dry.extend(parts[0].batches())
             else:
                 continue
             result[id(body)] = tuple(
@@ -488,4 +496,4 @@ class AquaticView:
                 )
                 for part in parts
             )
-        return result
+        return result, dry

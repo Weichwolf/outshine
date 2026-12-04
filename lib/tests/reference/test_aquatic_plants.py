@@ -27,6 +27,7 @@ from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.distichlis import spicata
 from outshine.vegetation.plants.gomphrena import elegans
+from outshine.vegetation.plants.paspalum import vaginatum
 from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.schoenoplectus import californicus
@@ -442,6 +443,9 @@ class WaterlinePlantsTest(TestCase):
             above, below = waterline_meshes(
                 source, body, bed, excluded, eye, 17, (stand,), bank=bank,
             )
+            instanced, instanced_bed = waterline_meshes(
+                source, body, bed, excluded, eye, 17, (stand,), bank=bank, instance_dry=True,
+            )
         aerial = np.asarray(above[domingensis.LEAF][0])
         submerged = np.asarray(below[domingensis.LEAF][0])
         self.assertTrue((aerial[:, 0] > -5).all())
@@ -454,6 +458,14 @@ class WaterlinePlantsTest(TestCase):
         np.testing.assert_array_equal(
             np.unique(waterline_above, axis=0), np.unique(waterline_below, axis=0),
         )
+        [(_, dry, poses)] = instanced.batches()
+        fitted = np.asarray(instanced[domingensis.LEAF][0])
+        self.assertTrue((fitted[:, 0] > 0).all())
+        np.testing.assert_array_equal(fitted, aerial[aerial[:, 0] > 0])
+        np.testing.assert_array_equal(instanced_bed[domingensis.LEAF][0], submerged)
+        dry_vertices, dry_faces = scatter_mesh(dry[domingensis.LEAF], poses[:, :3], poses[:, 3], poses[:, 4])
+        np.testing.assert_allclose(dry_vertices, aerial[aerial[:, 0] < 0], atol=2e-7)
+        self.assertEqual(len(dry_faces) + len(instanced[domingensis.LEAF][1]), len(above[domingensis.LEAF][1]))
 
     def test_cattail_separates_the_two_spikes_on_the_same_culm(self):
         meshes, _ = domingensis.tuft(6, True)
@@ -493,6 +505,26 @@ class WaterlinePlantsTest(TestCase):
             inverse_width * far.pixels.shape[1]
         )
         self.assertFalse(far.pixels[:, (longitude >= 0.) & (longitude < 12.), 3].any())
+
+    def test_mapped_understory_inherits_the_envelope_and_covers_the_ground(self):
+        ring = ((16.506, 48.225), (16.508, 48.225), (16.508, 48.227), (16.506, 48.227))
+        profiles = aquatic_profiles(({
+            "water_class": "lake", "source_id": "34",
+            "waterline_stands": [{
+                "form": domingensis.TAXON_ID, "lon_lat": ring,
+                "depth_m": (0., .7), "shoots_per_m2": 5.,
+                "understory": [{
+                    "form": vaginatum.TAXON_ID, "depth_m": (0., .08), "shoots_per_m2": 6.,
+                }],
+            }],
+        },))
+        parent, grass = profiles["lake", "34"].waterline_stands
+        self.assertEqual(grass.lon_lat, parent.lon_lat)
+        self.assertFalse(grass.banks.flooded)
+        cover = emergent_bank_cover(
+            self.source, (grass,), shapely.Polygon(), shapely.Polygon(), np.zeros(2), 73,
+        )
+        self.assertGreater(cover.pixels[..., 3].max(), 170)
 
     def setUp(self):
         lat, lon = 48.226, 16.507

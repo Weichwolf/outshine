@@ -8,9 +8,11 @@ import shapely
 
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.vegetation.emergent_mesh import EmergentMeshes
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.distichlis import spicata
 from outshine.vegetation.plants.gomphrena import elegans
+from outshine.vegetation.plants.paspalum import vaginatum
 from outshine.vegetation.plants.pontederia import azurea
 from outshine.vegetation.plants.schoenoplectus import americanus, californicus
 from outshine.vegetation.plants.typha import domingensis
@@ -30,6 +32,8 @@ class BankGrowth:
     edge_m: float
     colours: tuple[tuple[float, ...], tuple[float, ...]]
     flooded: bool = True
+    ground_cover: float = 0.27
+    ground_live: float = 0.0
 
 
 BANK_FORMS = {
@@ -45,6 +49,11 @@ BANK_FORMS = {
         44, 67, 0.013, 1.7,
         tuple(spicata.MATERIALS[name].colour for name in (spicata.GREEN, spicata.STRAW)),
         flooded=False,
+    ),
+    vaginatum.TAXON_ID: BankGrowth(
+        37, 62, 0.033, 2.3,
+        tuple(vaginatum.MATERIALS[name].colour for name in (vaginatum.LEAF, vaginatum.DRY)),
+        flooded=False, ground_cover=0.88, ground_live=0.65,
     ),
 }
 
@@ -94,6 +103,20 @@ class WaterlineStand:
         return self.banks.reach_m if self.banks else REACH_M
 
 
+def waterline_stands(recipes):
+    for recipe in recipes:
+        outline = tuple(map(tuple, recipe["lon_lat"]))
+        for stand in (recipe, *recipe.get("understory", ())):
+            yield WaterlineStand(
+                stand["form"], outline, tuple(stand["depth_m"]), stand["shoots_per_m2"],
+                stand.get("depth_fade_m", 0.23),
+                emergent_height_m=tuple(heights)
+                if (heights := stand.get("emergent_height_m")) is not None
+                else None,
+                senescent_fraction=stand.get("senescent_fraction", 0.0),
+            )
+
+
 def bank_density(source, xy, patch, seed, growth):
     edge = shapely.distance(shapely.points(xy), patch.boundary)
     cluster = patch_density(source, xy, seed ^ 29881, scale=0.48)
@@ -106,8 +129,11 @@ def bank_mesh_share(xy, eye, growth):
     return smoothstep(np.clip((growth.reach_m - distance) / fade, 0, 1))
 
 
-def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands, *, focal_px=np.inf, bank=None):
-    above, below = MeshBuffers(), MeshBuffers()
+def waterline_meshes(
+    source, body, mesh, exclusion, eye, seed, stands, *, focal_px=np.inf, bank=None, instance_dry=False,
+):
+    above = EmergentMeshes() if instance_dry else MeshBuffers()
+    below = MeshBuffers()
     if not stands or (mesh is None and bank is None):
         return above, below
     habitat = body.footprint.difference(exclusion)
@@ -363,4 +389,5 @@ WATERLINE_SHOOTS = {
     domingensis.TAXON_ID: domingensis.shoot,
     americanus.TAXON_ID: americanus.shoot,
     spicata.TAXON_ID: spicata.shoot,
+    vaginatum.TAXON_ID: vaginatum.shoot,
 }

@@ -66,7 +66,10 @@ class SpeciesCatalogTests(unittest.TestCase):
         cattail = current.aliases["Typha domingensis"]
         self.assertTrue(all(
             current.aliases[name] in current.candidate_ids(("PER",))
-            for name in ("Typha domingensis", "Schoenoplectus americanus", "Distichlis spicata")
+            for name in (
+                "Typha domingensis", "Schoenoplectus americanus", "Distichlis spicata",
+                "Paspalum vaginatum",
+            )
         ))
         strand_plants = {
             current.aliases["Ipomoea pes-caprae"], current.aliases["Cyperus pedunculatus"],
@@ -183,12 +186,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 134)
+        self.assertEqual(len(catalog.records), 135)
         self.assertIn(catalog.aliases["Yushania niitakayamensis"], catalog.candidate_ids(("TAI",)))
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 157)
+        self.assertEqual(len(catalog.aliases), 158)
         self.assertIn(catalog.aliases["Pinus banksiana"], catalog.candidate_ids(("ONT",)))
         self.assertNotIn(catalog.aliases["Pinus banksiana"], catalog.candidate_ids(("SWE",)))
         speargrass = catalog.aliases["Heteropogon contortus"]

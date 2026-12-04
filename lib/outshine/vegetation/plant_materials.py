@@ -54,6 +54,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
+from outshine.vegetation.plants.paspalum import vaginatum
 from outshine.vegetation.plants.picea import abies, engelmannii, mariana
 from outshine.vegetation.plants.pilosocereus import arrabidae
 from outshine.vegetation.plants.pinus import (
@@ -176,6 +177,7 @@ def _collect_materials():
         domingensis,
         americanus,
         spicata,
+        vaginatum,
         oceanica,
         illinoensis,
         menziesii,

@@ -14,7 +14,7 @@ from outshine.vegetation.aquatic_shoots import (
 )
 from outshine.vegetation.floating_plants import FloatingMat
 from outshine.vegetation.plant_sites import patch_density, tile_sites
-from outshine.vegetation.waterline_plants import WaterlineStand
+from outshine.vegetation.waterline_plants import WaterlineStand, waterline_stands
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 27
@@ -121,20 +121,7 @@ def aquatic_profiles(recipes):
                 )
                 for zone in row.get("cover_zones", ())
             ),
-            tuple(
-                WaterlineStand(
-                    stand["form"],
-                    tuple(map(tuple, stand["lon_lat"])),
-                    tuple(stand["depth_m"]),
-                    stand["shoots_per_m2"],
-                    stand.get("depth_fade_m", 0.23),
-                    emergent_height_m=tuple(heights)
-                    if (heights := stand.get("emergent_height_m")) is not None
-                    else None,
-                    senescent_fraction=stand.get("senescent_fraction", 0.0),
-                )
-                for stand in row.get("waterline_stands", ())
-            ),
+            tuple(waterline_stands(row.get("waterline_stands", ()))),
             CoverZone(tuple(map(tuple, habitat["lon_lat"])), 1.0, habitat["transition_m"])
             if (habitat := row.get("rooted_habitat")) is not None
             else None,
