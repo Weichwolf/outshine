@@ -1,0 +1,42 @@
+{
+  "seed": 2226,
+  "utc": "2019-05-12T03:50:17Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "towada-yasumiya-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "253938",
+      "secchi_depth_m": 8.0,
+      "reference": "An inferred caldera-lake clarity scenario. The monitoring and plant surveys do not give a matching nearshore Secchi observation for the photograph."
+    }
+  ],
+  "places": [
+    {
+      "id": "TowadaYasumiya-Shore",
+      "latitude": 40.426843,
+      "longitude": 140.892657,
+      "heading_deg": 296,
+      "pitch_deg": -7
+    },
+    {
+      "id": "TowadaYasumiya-Above",
+      "latitude": 40.426906,
+      "longitude": 140.892522,
+      "heading_deg": 296,
+      "pitch_deg": -20.57,
+      "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "TowadaYasumiya-Below",
+      "latitude": 40.426906,
+      "longitude": 140.892522,
+      "heading_deg": 296,
+      "pitch_deg": -30.8,
+      "water_eye_offset_m": -0.25
+    }
+  ]
+}

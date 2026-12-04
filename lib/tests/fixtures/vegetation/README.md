@@ -60,6 +60,25 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.buil
   --output build/vegetation-atlas/woodland-structure
 ```
 
+Sand Harbor, the upper Rio Sucuri and Yasumiya add a clear freshwater
+comparison across North America, South America and Asia. The paired views
+look at the same fitted bed from above and below the surface. Use the Tahoe
+photos for exposed granite and intervening sand, the Sucuri photographs for
+the riparian edge and the transparent channel, and the Yasumiya photograph
+for the built shore beneath the forested caldera. The camera-specific water
+level and depth remain inferred from the shared fitted scene.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site us-tahoe-sand-harbor --site br-bonito-rio-sucuri --site jp-towada-yasumiya-littoral \
+  --check-pins lib/tests/fixtures/vegetation/atlas-clear-freshwater-pins.json \
+  --output build/vegetation-atlas/clear-freshwater
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site us-tahoe-sand-harbor --vegetation-site br-bonito-rio-sucuri \
+  --vegetation-site jp-towada-yasumiya-littoral \
+  --vegetation-atlas build/vegetation-atlas/clear-freshwater --paired --engine eevee
+```
+
 Magadi, Xiaoyoukeng, Braies, Mammoth, Waimangu and Tebenquiche add
 development comparisons for evaporite margins, winter lake ice and active
 geothermal ground. Use the dated ground photographs for exposed substrate,

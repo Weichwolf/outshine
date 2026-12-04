@@ -1,0 +1,42 @@
+{
+  "seed": 2226,
+  "utc": "2010-09-02T17:02:23Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "tahoe-sand-harbor-sources.json",
+  "water_optics": [
+    {
+      "water_class": "lake",
+      "source_id": "1823287",
+      "secchi_depth_m": 19.6,
+      "reference": "The 2010 annual Lake Tahoe Secchi mean reported by UC Davis. It is a basin-scale prior for the comparison rather than a Sand Harbor measurement at capture time."
+    }
+  ],
+  "places": [
+    {
+      "id": "TahoeSandHarbor-Shore",
+      "latitude": 39.19649,
+      "longitude": -119.93354,
+      "heading_deg": 238,
+      "pitch_deg": -7
+    },
+    {
+      "id": "TahoeSandHarbor-Above",
+      "latitude": 39.1964,
+      "longitude": -119.933541,
+      "heading_deg": 238,
+      "pitch_deg": -11.36,
+      "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "TahoeSandHarbor-Below",
+      "latitude": 39.1964,
+      "longitude": -119.933541,
+      "heading_deg": 238,
+      "pitch_deg": -22.58,
+      "water_eye_offset_m": -0.42
+    }
+  ]
+}
