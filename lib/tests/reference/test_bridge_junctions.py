@@ -176,6 +176,12 @@ class BridgeJunctionTest(unittest.TestCase):
         contact = box(-1, -1, 1, 1)
         cut = pavement_excavation(road, terrain, ground, contact)
         self.assertTrue(cut.equals(box(0, -1, 1, 1)))
+        touching = pavement_excavation(
+            road, terrain, ground, contact, contact_margin_m=0.002
+        )
+        self.assertAlmostEqual(touching.area, 10 / 3, places=6)
+        self.assertTrue(touching.covers(box(-0.5, -1, 0, 1)))
+        self.assertTrue(touching.disjoint(box(-1, -1, -0.75, 1)))
 
     def test_deck_link_seats_both_ends_and_preserves_crossing_rail_clearance(self):
         parent = LineString([(-50, 0), (0, 0)])
