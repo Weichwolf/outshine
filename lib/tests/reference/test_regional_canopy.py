@@ -60,6 +60,31 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self):
+        source = SimpleNamespace(
+            metres=np.array([73_000, 111_000]), lat=48.60, lon=8.20, datum=1100, features=(),
+            metric_features=lambda *args: (),
+        )
+        xy = np.array([[350, 1], [1100, 1], [2300, 1], [2315, 1], [7000, 1]], dtype=float)
+        marks = np.tile((0.1, 0.25, 1.5), (len(xy), 1))
+        marks[1, 2] = 0.64
+        terrain = [
+            (np.array([[x - 5, -5, 3], [x + 5, -5, 3], [x + 5, 5, 3], [x - 5, 5, 3]]),
+             np.array([[0, 1, 2, 3]]))
+            for x in (350, 1100, 2300, 7000)
+        ]
+        arguments = (source, {}, {}, terrain, 760, 12, (xy, marks), (0, -10, 8000, 10))
+        near = list(rooted_crowns(*arguments))
+        near_and_far = list(rooted_crowns(*arguments, distant_woodland=True))
+        [compact, detailed] = near_and_far
+        self.assertEqual(compact[0], ("oak", 0, "compact"))
+        np.testing.assert_allclose(compact[1][0, :3], (2300, 1, 2.9))
+        self.assertEqual(detailed[0], near[0][0])
+        np.testing.assert_array_equal(detailed[1], near[0][1])
+        _, meshes, _ = next(crown_batches([compact]))
+        self.assertEqual(tuple(meshes), ("foliage",))
+        self.assertLessEqual(len(meshes["foliage"][1]), 24)
+
     def test_rocky_mountain_stands_keep_their_anchors_across_aspen_leaf_drop(self):
         source = SimpleNamespace(
             lat=39.0, lon=-107.0, datum=2900, metres=np.array([86_000, 111_000]),
