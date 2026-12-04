@@ -61,6 +61,42 @@ def _projected_faces(surface):
     return shapely.polygons(surface.vertices[surface.triangles, :2])
 
 
+def _profile_outline(profile):
+    if profile is None:
+        return None
+    faces = shapely.polygons(profile.points[profile.faces])
+    return (
+        shapely.coverage_union_all(faces) if shapely.coverage_is_valid(faces) else None
+    )
+
+
+def junction_window_at_join(profiles, join, *, maximum_grade, spacing_m=1.5):
+    """Reserve one mesh spacing around the overlap touching an explicit join."""
+    ids = join.first, join.second
+    if len(set(ids)) != 2 or any(not 0 <= i < len(profiles) for i in ids):
+        raise ValueError("join must identify two distinct profiles")
+    if (
+        not np.isfinite([maximum_grade, spacing_m]).all()
+        or min(maximum_grade, spacing_m) <= 0
+    ):
+        raise ValueError("positive finite grade and junction mesh spacing required")
+    first, second = (_profile_outline(profiles[i]) for i in ids)
+    if first is None or second is None:
+        return None
+    shared = shapely.get_parts(first.intersection(second))
+    shared = shared[shapely.area(shared) > 0]
+    touching = shapely.dwithin(shared, join.contact, CONTACT_TOLERANCE_M)
+    if np.count_nonzero(touching) != 1:
+        return None
+    bounds = np.asarray(shared[touching][0].bounds) + spacing_m * np.array(
+        [-1, -1, 1, 1]
+    )
+    window = shapely.box(*bounds)
+    if np.any(shapely.area(shapely.intersection(shared[~touching], window)) > 0):
+        return None
+    return ProfileJunctionWindow(ids, window, maximum_grade, spacing_m)
+
+
 def fit_crossing_profiles_with_junctions(
     profiles,
     crossings,
@@ -93,11 +129,10 @@ def fit_crossing_profiles_with_junctions(
         return None
     outlines = {}
     for index in sorted(indices):
-        profile = profiles[index]
-        faces = shapely.polygons(profile.points[profile.faces])
-        if not shapely.coverage_is_valid(faces):
+        outline = _profile_outline(profiles[index])
+        if outline is None:
             return None
-        outlines[index] = shapely.coverage_union_all(faces)
+        outlines[index] = outline
     contacts = list(joins)
     for junction in junctions:
         boundary = junction.footprint.boundary
