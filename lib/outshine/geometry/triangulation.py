@@ -44,6 +44,77 @@ def minimum_angle(triangles):
     ).min(axis=-1)
 
 
+def _cross_xy(a, b):
+    return a[:, 0] * b[:, 1] - a[:, 1] * b[:, 0]
+
+
+def _diagonal_height_difference(vertices, corners, along, across):
+    a, b, c, d = vertices[corners, 2].T
+    return np.abs(a + along * (b - a) - (c + across * (d - c)))
+
+
+def _acute_area(triangles, angles, target):
+    a, b, c = np.moveaxis(triangles, -2, 0)
+    area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=-1)
+    return (area * (angles < target)).sum(axis=1)
+
+
+def improve_terrain_diagonals(fitted, surface, faces, material, eligible, height_tolerance_m):
+    """Improve displaced terrain angles with a bounded change to the height field."""
+    _, edges, counts = triangle_edge_index(fitted, faces)
+    start = np.cumsum(counts) - counts
+    occurrences = np.argsort(edges.ravel(), kind="stable")
+    adjacent, side = np.divmod(occurrences[start[counts == 2, None] + [0, 1]], 3)
+    left, right = adjacent.T
+    changed = (fitted[faces, 2] != surface[faces, 2]).any(axis=1)
+    compatible = eligible[left] & eligible[right] & (material[left] == material[right])
+    compatible &= changed[left] | changed[right]
+    adjacent, side = adjacent[compatible], side[compatible]
+    left, right = adjacent.T
+    i, j = side.T
+    a, b = faces[left, i], faces[left, (i + 1) % 3]
+    c, d = faces[left, (i + 2) % 3], faces[right, (j + 2) % 3]
+    corners = np.column_stack((a, b, c, d))
+    pa, pb, pc, pd = fitted[corners, :2].transpose(1, 0, 2)
+    old, new = pb - pa, pd - pc
+    determinant = _cross_xy(old, new)
+    nonparallel = abs(determinant) > 1e-12
+    along = np.divide(_cross_xy(pc - pa, new), determinant, where=nonparallel,
+                      out=np.zeros_like(determinant))
+    across = np.divide(_cross_xy(pc - pa, old), determinant, where=nonparallel,
+                       out=np.zeros_like(determinant))
+    convex = (along > 1e-6) & (along < 1 - 1e-6) & (across > 1e-6) & (across < 1 - 1e-6)
+    opposite = (faces[right, j] == b) & (faces[right, (j + 1) % 3] == a)
+    # Both height fields are piecewise planar. Their maximum difference
+    # within this quad occurs at the intersection of the two diagonals.
+    allowed = convex & opposite
+    for vertices in (fitted, surface):
+        allowed &= _diagonal_height_difference(vertices, corners, along, across) <= height_tolerance_m
+    adjacent = adjacent[allowed]
+    a, b, c, d = corners[allowed].T
+    alternative = np.stack((np.column_stack((c, a, d)), np.column_stack((c, d, b))), axis=1)
+    original, revised = surface[faces[adjacent]], surface[alternative]
+    before, after = minimum_angle(original), minimum_angle(revised)
+    target = np.deg2rad(30)
+    gain = after.min(axis=1) - before.min(axis=1)
+    improvement = (before.min(axis=1) < target) & (gain > np.deg2rad(0.15))
+    improvement &= _acute_area(revised, after, target) <= _acute_area(original, before, target) + 1e-8
+    candidates = np.flatnonzero(improvement)
+    if not len(candidates):
+        return faces
+
+    # Nonoverlapping flips retain the stated tolerance across the whole
+    # surface. Give the larger improvements priority at a shared face.
+    order = candidates[np.argsort(-gain[candidates], kind="stable")]
+    priority = np.arange(len(order))
+    best = np.full(len(faces), len(order))
+    np.minimum.at(best, adjacent[order].ravel(), np.repeat(priority, 2))
+    chosen = order[(best[adjacent[order]] == priority[:, None]).all(axis=1)]
+    result = faces.copy()
+    result[adjacent[chosen]] = alternative[chosen]
+    return result
+
+
 def split_edges(vertices, faces, active, *, return_parents=False, prefer_compact=False):
     """Bisect marked edges, sharing each new midpoint with adjacent faces."""
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)

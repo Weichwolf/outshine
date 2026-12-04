@@ -951,6 +951,11 @@ error, triangle size and cost measurements into the
 Balance a short-side split in the coarse local relief by splitting the
 longest edge where it is free of fitted contacts. Share the midpoint with
 neighbouring faces and propagate the marking inside the allowed ground.
+For a completed coarse relief mesh, compare the two diagonals of an
+interior convex quad after displacement. Keep the replacement when it
+improves the smallest metric angle and reduces or retains the area below
+30°. Keep material and fitted contact edges fixed. Bound the height
+change at the diagonal crossing on both the fitted and displaced planes.
 For a split on two edges, choose the diagonal with the greater minimum
 angle in 3D.
 Measure the final faces after the fine relief and the fitted contact cuts.

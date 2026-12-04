@@ -4,7 +4,11 @@ import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles, weld_triangle_corners
-from outshine.geometry.triangulation import split_edges, triangle_edge_index
+from outshine.geometry.triangulation import (
+    improve_terrain_diagonals,
+    split_edges,
+    triangle_edge_index,
+)
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     partition_triangles,
@@ -225,6 +229,7 @@ def refine_surface_reliefs(
         details = coarse_reliefs(
             targets, refined, base, coarse_area, displacement, coarse_distance,
             coarse_sample, coarse_error_m, coarse_levels, coarse_edge_bounds_m,
+            final_surface=step_m is None,
         )
         if lod_residual_m is not None and adaptive_projection is not None:
             focal, altitude, tolerance, _ = adaptive_projection
@@ -396,7 +401,7 @@ def relief_nodes(corners):
 
 def coarse_reliefs(
     targets, refined, base, area, displacement, distance_to_boundary, sample, error, levels,
-    edge_bounds,
+    edge_bounds, *, final_surface=False,
 ):
     vertices, triangles = base
     fitted, faces = relief_nodes(vertices[triangles].reshape(-1, 3))
@@ -445,8 +450,9 @@ def coarse_reliefs(
                 fitted, faces, active, return_parents=True, prefer_compact=True,
             )
             parents = parents[ancestors]
+            inside = inside[ancestors]
             if split_contacts:
-                inside, contacts = inside[ancestors], contacts[ancestors]
+                contacts = contacts[ancestors]
                 # Children of wholly covered or disjoint faces inherit their
                 # classification. Recheck only children of contact faces.
                 recheck = np.flatnonzero(contacts)
@@ -472,6 +478,13 @@ def coarse_reliefs(
         return targets
     coarse = fitted.copy()
     coarse[:, 2] += dz
+    if final_surface and error is not None and not callable(error):
+        material = np.searchsorted(
+            np.cumsum([len(mesh[1]) for mesh in targets.values()]), parents, side="right",
+        )
+        faces = improve_terrain_diagonals(
+            fitted, coarse, faces, material, inside, min(0.05, 0.5 * error),
+        )
     details = {}
     start = 0
     for name, (_, original_faces, near) in targets.items():

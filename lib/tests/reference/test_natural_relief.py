@@ -5,7 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.geometry.triangulation import minimum_angle
+from outshine.geometry.triangulation import improve_terrain_diagonals, minimum_angle
 from outshine.terrain import surface_relief
 from outshine.terrain.basalt_relief import MAX_RELIEF_M, basalt_bank_relief
 from outshine.terrain.ground_surface import (
@@ -474,6 +474,37 @@ class NaturalReliefTest(TestCase):
         np.testing.assert_array_equal(np.sort(used[used[:, 0] == 0, 1]), [0, 3, 6])
         self.assertGreater(len(refined), len(faces))
         self.assertGreater(used[:, 2].max(), 0)
+
+    def test_terrain_diagonal_uses_displaced_angles_and_preserves_height_bounds(self):
+        xy = np.array([[0., 0.], [2., 2.], [-0.2, 2.4], [2.7, 0.2]])
+        fitted = np.c_[xy, np.zeros(len(xy))]
+        surface = np.c_[xy, xy @ [0.5, 1.75]]
+        faces = np.array([[0, 1, 2], [1, 0, 3]])
+        alternate = np.array([[2, 0, 3], [2, 3, 1]])
+        material = np.zeros(2, dtype=int)
+        interior = np.ones(2, dtype=bool)
+        self.assertGreater(
+            minimum_angle(fitted[faces]).min(), minimum_angle(fitted[alternate]).min(),
+        )
+        self.assertLess(minimum_angle(surface[faces]).min(), np.deg2rad(30))
+        chosen = improve_terrain_diagonals(fitted, surface, faces, material, interior, 0.05)
+        np.testing.assert_array_equal(chosen, alternate)
+        self.assertGreater(minimum_angle(surface[chosen]).min(), np.deg2rad(30))
+
+        for groups, movable in (([0, 1], interior), (material, [True, False])):
+            kept = improve_terrain_diagonals(
+                fitted, surface, faces, np.asarray(groups), np.asarray(movable), 0.05,
+            )
+            np.testing.assert_array_equal(kept, faces)
+
+        uneven_fit, uneven_surface = fitted.copy(), surface.copy()
+        uneven_fit[3, 2] += 0.20
+        uneven_surface[3, 2] += 0.20
+        for first, last in ((fitted, uneven_surface), (uneven_fit, surface)):
+            kept = improve_terrain_diagonals(first, last, faces, material, interior, 0.05)
+            allowed = improve_terrain_diagonals(first, last, faces, material, interior, 0.20)
+            np.testing.assert_array_equal(kept, faces)
+            np.testing.assert_array_equal(allowed, alternate)
 
     def test_coarse_short_edge_refinement_retains_compact_triangles(self):
         axis = np.arange(-4, 5, 2, dtype=float)
