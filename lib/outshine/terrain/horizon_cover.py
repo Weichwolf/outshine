@@ -14,7 +14,9 @@ from outshine.materials.far_vegetation import (
     SPARSE_COVER_LIMIT,
     SPARSE_VEGETATION,
     filtered_vegetation_surface,
+    unresolved_canopy_cover,
     vegetation_fractions,
+    woodland_optics,
 )
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
@@ -252,7 +254,8 @@ def regional_reach(focal):
 
 
 def regional_vegetation(
-    codes, palette, contrast, lower, pitch, focal, *, sparse_cover=0.0, source=None, structure=None,
+    codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
+    source=None, structure=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -287,14 +290,31 @@ def regional_vegetation(
         if code in CANOPY_CODES:
             species = CANOPY_CODES[code]
             rows, cols = np.nonzero(fraction)
-            if inverse is not None and species in STRUCTURE_HEIGHTS_M:
+            if inverse is not None:
                 lon, lat = inverse(x[cols], y[rows], inverse=True)
+            if inverse is not None and species in STRUCTURE_HEIGHTS_M:
                 sizes = structure.scales(
                     lon[:, None], lat[:, None], species, WOODLAND_SCALE_SAMPLES,
                 )
                 transfer = unresolved_woodland_share(distance[rows, cols], focal, species, sizes=sizes)
             else:
                 transfer = unresolved_woodland_share(distance[rows, cols], focal, species)
+            if code in woodland:
+                closure, crown, ground = woodland[code]
+                if inverse is not None:
+                    closure = structure.closure(lon, lat, closure)
+                canopy = unresolved_canopy_cover(closure, transfer)
+                soil = (1 - canopy) * transfer
+                amount = canopy + soil
+                mixture = canopy[:, None] * crown + soil[:, None] * ground
+                roughness = np.divide(
+                    mixture[:, 3], amount, out=np.zeros_like(amount), where=amount > 0,
+                )
+                mixture[:, 3] = amount * roughness**0.25
+                area = fraction[rows, cols]
+                alpha[rows, cols] += area * amount
+                optical[rows, cols] += 255 * area[:, None] * mixture
+                continue
             fraction[rows, cols] *= transfer
             weight = fraction
         else:
@@ -314,6 +334,32 @@ def regional_vegetation(
         frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland")),
         roughness=roughness,
     )
+
+
+def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structure, woodland):
+    """Apply the same dated cover to the material-only horizon."""
+    height, width = pixels.shape[:2]
+    subpixels = codes.reshape(height, 2, width, 2)
+    stands = np.isin(codes, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
+    west, south, east, north = structure.bounds
+    for rows, cols, lat, lon in atlas_cells(stands, source, lower, upper):
+        used = (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
+        if not used.any():
+            continue
+        rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
+        labels = subpixels[rows, :, cols, :]
+        delta = np.zeros((len(rows), 4))
+        for code, (prior, crown, ground) in woodland.items():
+            fraction = (labels == code).mean(axis=(1, 2))
+            if not (selected := fraction > 0).any():
+                continue
+            closure = structure.closure(lon[selected], lat[selected], prior)
+            old = ground + prior * (crown - ground)
+            new = ground + closure[:, None] * (crown - ground)
+            old[3] = old[3]**0.25
+            new[:, 3] = new[:, 3]**0.25
+            delta[selected] += fraction[selected, None] * (new - old)
+        pixels[rows, cols] = np.rint(np.clip(pixels[rows, cols] + 255 * delta, 0, 255))
 
 
 def rasterize_codes(
@@ -424,6 +470,7 @@ def rasterize_cover(
     codes = rasterize_codes(footprints, lower, upper, (size, size), **raster_options)
     values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
+    woodland = {}
     if vegetation_prior is not None:
         vegetation_straw = vegetation_prior.straw if straw is None else straw
         for name in FAR_LAYER_COVER:
@@ -436,6 +483,10 @@ def rasterize_cover(
                 "wood", SURFACES["forest floor"], vegetation_prior, vegetation_straw, source.lat,
                 wood_species=species,
             )
+        woodland = {
+            COVER_CODES[name]: woodland_optics(vegetation_prior, vegetation_straw, source.lat, species)
+            for name, species in {"wood": None, **WOODLAND_STANDS}.items()
+        }
     for code, (colour, roughness) in enumerate(surfaces.values()):
         palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.
@@ -444,6 +495,8 @@ def rasterize_cover(
         for channel in palette.T
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
+    if woodland and forest_structure is not None:
+        apply_observed_horizon_closure(pixels, codes, lower, upper, source, forest_structure, woodland)
     contrast = None
     sparse_cover = 0.0
     pitch = (upper - lower) / size
@@ -474,6 +527,6 @@ def rasterize_cover(
             lower_regional = lower
         regional = regional_vegetation(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
-            source=source, structure=forest_structure,
+            source=source, structure=forest_structure, woodland=woodland,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional)
