@@ -199,12 +199,12 @@ def redcedar_crown(form):
     return needle_lobe((0, 0, base), profile)
 
 
-def pine_crown(form):
+def pine_crown(form, *, compact=False):
     plant = sylvestris.pine_plan(form)
     sprays, _ = needle_sprays(plant, 32, spray_width=sylvestris.SPRAY_WIDTH_M)
     sprays = lean_tree(plant.wood, sprays, oak=False)
     if form == 1:
-        return open_pine_crown(sprays)
+        return open_pine_crown(sprays, compact=compact)
     base, top = sprays[:, 2].min(), sprays[:, 2].max()
     rise = top - base
     fractions = (sprays[:, 2] - base) / rise
@@ -216,13 +216,14 @@ def pine_crown(form):
     )
 
 
-def open_pine_crown(sprays):
+def open_pine_crown(sprays, *, compact):
     # The two crossed quads per spray have eight vertices. Fit separate
     # lobes to their clusters to retain the open spaces in the mature crown.
     sprays = sprays.reshape(-1, 8, 3)
     centres = sprays.mean(axis=1)
     quadrant = (centres[:, 0] >= 0).astype(int) + 2 * (centres[:, 1] >= 0)
-    bands = quadrant + 4 * (centres[:, 2] > np.median(centres[:, 2]))
+    bands = quadrant if compact else quadrant + 4 * (centres[:, 2] > np.median(centres[:, 2]))
+    fill = 0.93 if compact else 0.97
     directions = np.concatenate((np.eye(3), -np.eye(3)))
     vertices, faces, offset = [], [], 0
     for label in np.unique(bands):
@@ -230,7 +231,7 @@ def open_pine_crown(sprays):
         origin = points.mean(axis=0)
         _, axes = np.linalg.eigh(np.cov(points.T))
         lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
-        lobes = ((lo + hi) / 2 + 0.97 * directions * (hi - lo) / 2) @ axes.T + origin
+        lobes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T + origin
         points, triangles = hull_mesh(lobes)
         vertices.append(points)
         faces.append(triangles + offset)
@@ -316,6 +317,8 @@ def crown_template(species, form):
 def compact_woodland_crown(species, form):
     if species == abies.SPECIES:
         return abies.regional_crown(1, True)
+    if species == sylvestris.SPECIES:
+        return pine_crown(form, compact=True)
     crown, _ = crown_template(species, form)
     vertices, _ = crown
     centre = vertices[:, :2].mean(axis=0)
@@ -584,7 +587,8 @@ def crown_batches(sites):
     for (species, form, *detail), placements in groups.items():
         if species == abies.SPECIES:
             anchors = np.concatenate(placements)
-            variants = np.floor(anchors[:, 3] * (3 / (2 * np.pi))).astype(int) % 3
+            # Interleave crown variants around the compass so each can face any bearing.
+            variants = np.floor(anchors[:, 3] * (33 / (2 * np.pi))).astype(int) % 3
             for variant in np.unique(variants):
                 meshes = {abies.FOLIAGE: abies.regional_crown(int(variant), bool(detail))}
                 if not detail:

@@ -75,51 +75,32 @@ def foliage_mesh(plant, step):
 
 @cache
 def regional_crown(variant, compact):
-    """Keep whorl openings and drooping skirt tips at regional screen sizes."""
+    """Fit crossed foliage lobes to the spatial groups of actual needle sprays."""
     sprays, _ = needle_sprays(spruce_plan(1), 32)
-    base, top = sprays[:, 2].min(), sprays[:, 2].max()
-    height = top - base
-    fraction = (sprays[:, 2] - base) / height
-    radii = np.linalg.norm(sprays[:, :2], axis=1)
-    if compact:
-        levels = np.array((0.09, 0.22, 0.36, 0.52, 0.68, 0.83))
-        whorls = np.array((0.94, 0.68, 1.0, 0.70, 0.93, 0.76))
-        sides = 6
-    else:
-        levels = np.array((0.07, 0.17, 0.27, 0.38, 0.50, 0.62, 0.73, 0.84, 0.92))
-        whorls = np.array((0.88, 1.00, 0.62, 0.98, 0.72, 0.94, 0.70, 0.93, 0.78))
-        sides = 8
-    rng = np.random.default_rng(0xAC49 + variant)
-    levels += rng.uniform(-0.027, 0.027, len(levels))
-    profile = np.array([
-        np.quantile(radii[np.abs(fraction - level) < 0.11], 0.88)
-        for level in levels
-    ])
-    # The widest tips are slightly lower than the inner branchlets in the lower crown.
-    angles = np.arange(sides) * (2 * np.pi / sides)
-    azimuth = angles + rng.uniform(-0.15, 0.15, (len(levels), sides))
-    spread = rng.uniform(0.79, 1.13, azimuth.shape)
-    radius = profile[:, None] * whorls[:, None] * spread * (0.91, 1.03, 1.11)[variant]
-    rise = levels[:, None] - 0.12 * (0.64 - levels[:, None]) * (spread - 0.90)
-    rise += rng.uniform(-0.014, 0.014, azimuth.shape)
-    lean = (levels**2 * rng.uniform(-0.42, 0.42, (2, 1))).T
-    rings = np.stack((
-        radius * np.cos(azimuth) + lean[:, 0, None],
-        radius * np.sin(azimuth) + lean[:, 1, None],
-        base + height * rise,
-    ), axis=-1)
-    vertices = np.vstack((rings.reshape(-1, 3), (0, 0, base), (*lean[-1], top)))
-    indices = np.arange(rings.size // 3).reshape(-1, sides)
-    around = np.roll(indices, -1, axis=1)
-    sides_a = np.stack((indices[:-1], around[:-1], indices[1:]), axis=-1)
-    sides_b = np.stack((around[:-1], around[1:], indices[1:]), axis=-1)
-    bottom, top = np.broadcast_to(np.array([len(vertices) - 2, len(vertices) - 1])[:, None], (2, sides))
-    return vertices, np.vstack((
-        sides_a.reshape(-1, 3),
-        sides_b.reshape(-1, 3),
-        np.column_stack((bottom, around[0], indices[0])),
-        np.column_stack((top, indices[-1], around[-1])),
-    ))
+    sprays = sprays.reshape(-1, 8, 3)
+    centres = sprays.mean(axis=1)
+    azimuth = np.arctan2(centres[:, 1], centres[:, 0])
+    height = centres[:, 2]
+    fraction = (height - height.min()) / np.ptp(height)
+    tiers, sectors = (6, 3) if compact else (9, 4)
+    row = np.minimum((fraction * tiers).astype(int), tiers - 1)
+    phase = (row + 0.67 * variant) * 0.38
+    column = np.floor((azimuth + phase) * (sectors / (2 * np.pi))).astype(int) % sectors
+    group = sectors * row + column
+    directions = np.concatenate((np.eye(3), -np.eye(3)))
+    triangles = np.array([[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]])
+    lobes = []
+    for label in np.unique(group):
+        points = sprays[group == label].reshape(-1, 3)
+        centre = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        low, high = np.quantile((points - centre) @ axes, (0.02, 0.98), axis=0)
+        extent = 0.5 * (high - low) * (1.11 if compact else 1.10)
+        lobes.append((0.5 * (low + high) + directions * extent) @ axes.T + centre)
+    vertices = np.concatenate(lobes)
+    vertices[:, :2] *= (0.90, 1.0, 1.11)[variant]
+    offsets = 6 * np.arange(len(lobes))
+    return vertices, (triangles + offsets[:, None, None]).reshape(-1, 3)
 
 
 def spruce_plan(form):
