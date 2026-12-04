@@ -982,15 +982,19 @@ def mix_material_surface(material, weight, colour, roughness, *, relative=False)
     ):
         tree.links.new(weight, factor)
         if destination.is_linked:
-            tree.links.new(destination.links[0].from_socket, previous)
+            dry = destination.links[0].from_socket
+            tree.links.new(dry, previous)
         else:
-            previous.default_value = destination.default_value
+            dry = destination.default_value
+            previous.default_value = dry
         deposit.default_value = target
+        if relative and destination == bsdf.inputs["Roughness"]:
+            tree.links.new(scalar(tree, "MULTIPLY", dry, target), deposit)
         tree.links.new(output, destination)
 
 
 def apply_shore_appearance(appearance):
-    image = cover_image("Mineral shore weights", appearance)
+    image = cover_image("Shore material weights", appearance)
     film = []
     for name in sorted(appearance.materials):
         material = bpy.data.materials.get(name)

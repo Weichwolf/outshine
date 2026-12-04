@@ -8,7 +8,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
-from outshine.materials.channel_bank import CHANNEL_BANK, SOIL_WET_ALBEDO_FACTOR, SOIL_WET_ROUGHNESS
+from outshine.materials.channel_bank import CHANNEL_BANK, SOIL_WET_ALBEDO_FACTOR
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.substrates.sediment.carbonate import MICRITE_BED, MICRITE_SURFACE
 from outshine.vegetation.plant_sites import patch_density
@@ -19,6 +19,7 @@ BARE_WIDTH_M = 7.0
 SHORE_VIEW_M = 76.0
 SHORE_TEXEL_M = 0.20
 SOIL_DAMP_REACH_M = 3.0
+SOIL_WET_ROUGHNESS_FACTOR = 0.72
 MAPPED_SAND_CONTACT_M = 0.75
 MINERAL_WET = ((0.024, 0.030, 0.029), 0.59)
 MINERAL_CRUST = ((0.48, 0.46, 0.37), 0.94)
@@ -249,7 +250,7 @@ class MineralShore:
         span = texel_m * (stop - first)
         transform = (*(first * texel_m), *(1 / span))
         if self.soil_banks:
-            wet_soil = ((SOIL_WET_ALBEDO_FACTOR,) * 3, SOIL_WET_ROUGHNESS)
+            wet_soil = ((SOIL_WET_ALBEDO_FACTOR,) * 3, SOIL_WET_ROUGHNESS_FACTOR)
             return ShoreAppearance(pixels, transform, wet_soil, DAMP_SOIL_MATERIALS, relative_wet=True)
         if self.wet_sand is not None:
             return ShoreAppearance(
