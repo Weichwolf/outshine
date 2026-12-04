@@ -1,0 +1,32 @@
+{
+  "seed": 2226,
+  "utc": "2023-07-22T16:46:48Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "pantanos-villa-genesis-sources.json",
+  "places": [
+    {
+      "id": "PantanosVilla-GenesisLagoon",
+      "latitude": -12.2091886,
+      "longitude": -76.9906204,
+      "heading_deg": 69,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 54,
+      "utc": "2023-07-22T16:46:48Z",
+      "eye_height_m": 3.2,
+      "weather": "overcast"
+    },
+    {
+      "id": "PantanosVilla-MuddyEntrance",
+      "latitude": -12.210277778,
+      "longitude": -76.990555556,
+      "heading_deg": 26,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 50,
+      "utc": "2023-07-22T17:06:30Z",
+      "weather": "overcast"
+    }
+  ]
+}
