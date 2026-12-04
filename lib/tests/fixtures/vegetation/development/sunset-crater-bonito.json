@@ -27,6 +27,11 @@
       "id": "BonitoFlow-Clasts",
       "origin": "BonitoFlow-Stand",
       "pitch_deg": -24
+    },
+    {
+      "id": "BonitoFlow-LavaFront",
+      "origin": "BonitoFlow-AaTrail",
+      "pitch_deg": 6
     }
   ],
   "terrain_detail_raster": {

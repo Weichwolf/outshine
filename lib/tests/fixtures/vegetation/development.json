@@ -8945,7 +8945,8 @@
       "views": [
         "BonitoFlow-Stand",
         "BonitoFlow-Clasts",
-        "BonitoFlow-AaTrail"
+        "BonitoFlow-AaTrail",
+        "BonitoFlow-LavaFront"
       ],
       "reference_photos": [
         {
@@ -8972,7 +8973,7 @@
       "checks": [
         "Keep prominent coarse basalt blocks and deep openings between clasts.",
         "Check that pioneer trees and shrubs are concentrated in gaps and that exposed lava stays extensive.",
-        "Inspect the exposed lava from the mapped trail and compare its front with the native 1 m survey."
+        "Inspect the exposed lava and the crest of its front from the mapped trail and compare them with the native 1 m survey."
       ],
       "evidence_gaps": [
         "EXIF gives the camera position, focal length and local Arizona time. The rock detail photo has no distant landmark to resolve bearing.",
