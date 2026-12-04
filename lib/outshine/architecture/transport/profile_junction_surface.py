@@ -1,5 +1,6 @@
 """Build one grade-limited road surface between fitted approach profiles."""
 
+from dataclasses import dataclass
 from itertools import combinations
 
 import numpy as np
@@ -13,6 +14,14 @@ from .heights import HeightBudget, fit_surface_heights
 
 CONTACT_TOLERANCE_M = 2e-6
 DEFAULT_BUDGET = HeightBudget()
+
+
+@dataclass(frozen=True, slots=True)
+class ProfileJunctionWindow:
+    approaches: tuple[int, ...]
+    footprint: shapely.Polygon
+    maximum_grade: float
+    spacing_m: float = 1.5
 
 
 def _heights(samplers, xy):
@@ -33,56 +42,69 @@ def _projected_faces(surface):
     return shapely.polygons(surface.vertices[surface.triangles, :2])
 
 
-def fit_crossing_profiles_with_junction(
+def fit_crossing_profiles_with_junctions(
     profiles,
     crossings,
-    approach_ids,
-    window,
+    junctions,
     *,
-    maximum_grade,
     joins=(),
-    spacing_m=1.5,
     budget=DEFAULT_BUDGET,
 ):
-    profiles, approach_ids = tuple(profiles), tuple(approach_ids)
-    if len(set(approach_ids)) != len(approach_ids) or any(
-        not 0 <= index < len(profiles) for index in approach_ids
-    ):
-        raise ValueError("junction approaches must identify distinct profiles")
-    if len(approach_ids) < 2 or window.is_empty:
+    profiles, junctions = tuple(profiles), tuple(junctions)
+    if any(profile is None for profile in profiles):
         return None
-    approaches = [profiles[index] for index in approach_ids]
-    if any(profile is None for profile in approaches):
-        return None
-    if sum(len(profile.faces) for profile in approaches) > budget.max_faces:
+    indices = set()
+    for junction in junctions:
+        identifiers = set(junction.approaches)
+        if len(identifiers) != len(junction.approaches) or any(
+            not 0 <= index < len(profiles) for index in identifiers
+        ):
+            raise ValueError("junction approaches must identify distinct profiles")
+        if len(identifiers) < 2 or junction.footprint.is_empty:
+            return None
+        indices.update(identifiers)
+    if sum(len(profiles[index].faces) for index in indices) > budget.max_faces:
         return None
     outlines = {}
-    for index, profile in zip(approach_ids, approaches, strict=True):
+    for index in sorted(indices):
+        profile = profiles[index]
         faces = shapely.polygons(profile.points[profile.faces])
         if not shapely.coverage_is_valid(faces):
             return None
         outlines[index] = shapely.coverage_union_all(faces)
     contacts = list(joins)
-    boundary = window.boundary
-    for first, second in combinations(approach_ids, 2):
-        overlap = outlines[first].intersection(outlines[second])
-        seam = overlap.intersection(boundary)
-        contacts.extend(
-            ProfileJoin(first, second, line)
-            for line in shapely.get_parts(seam)
-            if line.geom_type == "LineString" and line.length > CONTACT_TOLERANCE_M
-        )
+    for junction in junctions:
+        boundary = junction.footprint.boundary
+        ports = {
+            index: outlines[index].intersection(boundary)
+            for index in junction.approaches
+        }
+        for first, second in combinations(junction.approaches, 2):
+            contacts.extend(
+                ProfileJoin(first, second, line)
+                for line in shapely.get_parts(ports[first].intersection(ports[second]))
+                if line.geom_type == "LineString" and line.length > CONTACT_TOLERANCE_M
+            )
     surfaces = fit_crossing_profiles(profiles, crossings, joins=contacts, budget=budget)
     if not surfaces:
         return None
-    junction = fit_profile_junction(
-        (surfaces[index] for index in approach_ids),
-        window,
-        maximum_grade=maximum_grade,
-        spacing_m=spacing_m,
-        budget=budget,
-    )
-    return (surfaces, junction) if junction is not None else None
+    patches = []
+    for junction in junctions:
+        patch = fit_profile_junction(
+            (surfaces[index] for index in junction.approaches),
+            junction.footprint,
+            maximum_grade=junction.maximum_grade,
+            spacing_m=junction.spacing_m,
+            budget=budget,
+        )
+        if patch is None or any(
+            patch.footprint.intersection(previous.footprint).area
+            > CONTACT_TOLERANCE_M**2
+            for previous in patches
+        ):
+            return None
+        patches.append(patch)
+    return surfaces, tuple(patches)
 
 
 def fit_profile_junction(
@@ -113,9 +135,15 @@ def fit_profile_junction(
 
     boundary = window.boundary
     ports = [part.intersection(boundary) for part in outlines]
-    if any(port.length <= CONTACT_TOLERANCE_M for port in ports):
+    open_ports = [port.length > CONTACT_TOLERANCE_M for port in ports]
+    if not any(open_ports) or any(
+        not open_port and not window.covers(part)
+        for part, open_port in zip(outlines, open_ports, strict=True)
+    ):
         return None
-    joins = shapely.union_all(ports)
+    joins = shapely.union_all(
+        [port for port in ports if port.length > CONTACT_TOLERANCE_M]
+    )
     breaks = []
     for faces in panels:
         edges = shapely.boundary(faces)
@@ -174,6 +202,8 @@ def fit_profile_junction(
     patch = SurfaceSampler(fitted, xy_tolerance_m=CONTACT_TOLERANCE_M)
     output = shapely.get_coordinates(patch_edge)
     for sample, faces, port in zip(samplers, panels, ports, strict=True):
+        if port.length <= CONTACT_TOLERANCE_M:
+            continue
         steps = shapely.get_coordinates(
             shapely.intersection(shapely.boundary(faces), port)
         )
