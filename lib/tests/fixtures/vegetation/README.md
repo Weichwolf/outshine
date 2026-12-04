@@ -105,6 +105,9 @@ to show slab edges and loose fragments against the fitted ground. Use these
 two flank cameras to compare cured grasses and low scrub rooted in soil
 pockets between slabs, with species mixtures informed by the regional
 flora. The pan camera checks the distant cover and exposed salt.
+At the flank, compare residual granitic sand and fine gravel in the soil
+pockets and where the slabs meet the ground. Use the oblique view for
+grain, colour and interruptions in the deposit.
 The tread station moves forward from the pan camera.
 Use its down-looking view to inspect the estimated October 2009 tyre marks
 and the intact crust between them.

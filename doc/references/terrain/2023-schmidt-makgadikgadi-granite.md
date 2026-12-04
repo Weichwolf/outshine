@@ -14,3 +14,14 @@ Use those features to guide relative dimensions, exposed height and
 spacing. Use the atlas mineral envelope for the placement extent.
 Individual rock positions, dimensions and strikes remain inferred.
 [May 2008 photograph](https://commons.wikimedia.org/wiki/File:KubuIsland_02.jpg)
+
+The Botswana Roads Department describes sandy and gravel-sized quartz and
+feldspar in comparable residual granite materials. Twidale and Vidal
+Romani document the granular weathering mantle at granite corestones.
+Use these analogues for a rough, fine mineral matrix in the photograph's
+soil pockets and a narrow apron at fitted stone contacts. Use the site's
+granite envelope and actual slab contacts to place the deposit. Its
+thickness, grain-size distribution and mineral fractions are inferred at
+Lekhubu.
+[Botswana residual gravels, §3.2.1](https://vegvesen.brage.unit.no/vegvesen-xmlui/handle/11250/3167616) ·
+[Twidale and Vidal Romani, 2004](https://doi.org/10.3166/ga.17.107-123)

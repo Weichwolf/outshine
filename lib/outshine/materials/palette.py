@@ -139,6 +139,7 @@ from outshine.terrain.stone_cover import (
     CLAST_COVER,
     CRUST_BASES,
     CRUST_COVER,
+    CRUST_SURFACES,
     DAMP_STONE_BASES,
     RETAINING_RUNOFF_SURFACE,
     ROCK_COLONIES,
@@ -159,7 +160,12 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
 from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
 from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
 from outshine.terrain.substrates.sediment.carbonate import MICRITE, MICRITE_SURFACE
-from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
+from outshine.terrain.substrates.sediment.gravel import (
+    GRANITIC_GRUS,
+    GRANITIC_GRUS_SURFACE,
+    GRAVEL,
+    ROUNDED_GRAVEL,
+)
 from outshine.terrain.substrates.sediment.mud import MUD
 from outshine.terrain.substrates.soil.mineral import (
     COMPACTED_OCHRE,
@@ -257,6 +263,7 @@ SURFACES = {
     SALT_CRUST: ((0.67, 0.626, 0.526), 0.88),
     SALT_TREAD: ((0.44, 0.409, 0.348), 0.84),
     WEATHERED_GRANITE: ((0.38, 0.371, 0.356), 0.90),
+    GRANITIC_GRUS_SURFACE: GRANITIC_GRUS.optical,
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
     "grass pale blades": ((0.147, 0.201, 0.058), 0.87),
@@ -607,6 +614,7 @@ SECONDARY_GROUND_BLENDS = {
         (SALT_TREAD, SHOULDER_TARGET_BLEND),
     ),
     SHEETED_GRANITE: (GRANITE_LICHEN, TREAD_EDGE_BLEND),
+    CRUST_SURFACES[WEATHERED_GRANITE]: (GRANITIC_GRUS_SURFACE, TREAD_EDGE_BLEND),
     **dict.fromkeys(DAMP_STONE_BASES, (MOSS_MAT, TREAD_EDGE_BLEND)),
     RETAINING_RUNOFF_SURFACE: (MOSS_MAT, TREAD_EDGE_BLEND),
     **dict.fromkeys(SCHIST_BLENDS, (MOSS_MAT, SHOULDER_TARGET_BLEND)),

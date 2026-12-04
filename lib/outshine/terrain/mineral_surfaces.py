@@ -7,6 +7,7 @@ import shapely
 
 from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.exposure import PolygonExposure
+from outshine.terrain.substrates.sediment.gravel import GRANITIC_GRUS_SURFACE
 from outshine.vegetation.plant_sites import patch_density
 
 WEATHERED_GRANITE = "pale weathered granite"
@@ -33,6 +34,11 @@ MINERAL_BASES = {name: base for (base, _), name in MINERAL_SURFACES.items()}
 MINERAL_BASES.update({worn: MINERAL_BASES[mixed] for mixed, worn in SALT_WORN_SURFACES.items()})
 MINERAL_BASES[SALT_ROAD_SURFACE] = "unpaved road"
 MINERAL_BLENDS = {name: target for (_, target), name in MINERAL_SURFACES.items()}
+GRUS_BLENDS = frozenset(
+    mixed for (base, target), mixed in MINERAL_SURFACES.items()
+    if target == WEATHERED_GRANITE and base not in ("bare rock", "scree")
+)
+MINERAL_BLENDS.update(dict.fromkeys(GRUS_BLENDS, GRANITIC_GRUS_SURFACE))
 MINERAL_BLENDS.update(dict.fromkeys((*SALT_WORN_SURFACES.values(), SALT_ROAD_SURFACE), SALT_CRUST))
 
 
