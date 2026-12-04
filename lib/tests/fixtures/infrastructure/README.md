@@ -615,8 +615,17 @@ At 2,440 common probes across the 122 m overlap, the height difference
 peaks at 1.72 mm, down from 0.17 m with independent fits. At the three
 new outlet contacts, all nine samples per head find paving and
 flangeways. Median head rise is 7.00–7.26 mm. A paved shoulder still
-carries the adjacent track along the narrow plaza edge. The shared
-turnout contact and the grade of some adjacent tracks remain open.
+carries the adjacent track along the narrow plaza edge.
+
+A mapped diverging course crosses the fitted through track at 20.6°.
+The switch and crossing use the same projected heads and flangeways
+in both crops. The flangeways cut through the affected through-rail
+hardware while the remaining hardware retains the fitted profile.
+The four running paths at the crossing have their intended heads or
+clear slots at 801 probes per head in each crop over 8 m. Sampled grade
+in that window peaks at 4.32%. Across the 54.63 m fitted diverging
+course, both sides have rail or flangeway at all 1,101 probes per side
+in the farther crop. The grade of some nearby tracks remains open.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

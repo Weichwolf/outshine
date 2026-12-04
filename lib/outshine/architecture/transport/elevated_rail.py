@@ -38,6 +38,7 @@ from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     at_grade_width,
+    cut_terrain,
     route_area,
     terrain_triangles,
 )
@@ -618,7 +619,17 @@ def track_centreline(line, start, end, station=(None, None)):
     )
 
 
-def draw_track_hardware(meshes, line, elevation, approaches, station, recipe, extent):
+def draw_track_hardware(
+    meshes,
+    line,
+    elevation,
+    approaches,
+    station,
+    recipe,
+    extent,
+    *,
+    head_replacement=None,
+):
     hardware, _ = build_rail_hardware(
         track_centreline(line, *approaches, station), elevation, recipe
     )
@@ -639,6 +650,8 @@ def draw_track_hardware(meshes, line, elevation, approaches, station, recipe, ex
         faces = product.triangles
         if extent is not None and any(a is not None for a in approaches):
             vertices, faces = crop_triangles(vertices, faces, extent.bounds)
+        if material == "rail head" and head_replacement is not None:
+            vertices, faces = cut_terrain(vertices, faces, head_replacement)
         meshes.add(material, vertices, faces)
 
 
@@ -664,6 +677,7 @@ def draw_elevated_rail(
     forks=(),
     guard_openings=(),
     extent=None,
+    head_replacements=None,
 ):
     fork_tracks = {line for fork in forks for line in (fork.track, *fork.aliases)}
     coupled = defaultdict(list)
@@ -776,6 +790,9 @@ def draw_elevated_rail(
                 ),
                 deck.track_recipe(line),
                 extent,
+                head_replacement=head_replacements.get(line)
+                if head_replacements
+                else None,
             )
         for turnout in branches:
             for material, vertices, faces in turnout.products(deck):
