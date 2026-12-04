@@ -3,4 +3,4 @@
 from ...recipe import Substrate
 
 GLACIATED_GRANITE_SURFACE = "glaciated granite"
-GLACIATED_GRANITE = Substrate((0.344, 0.355, 0.361), 0.86, 0.16)
+GLACIATED_GRANITE = Substrate((0.285, 0.299, 0.302), 0.86, 0.16)

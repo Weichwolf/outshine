@@ -65,6 +65,10 @@ SEDIMENTARY_RELIEF = TerrainRelief(
     105.0, 7.2, (0.04,), 0.55, 0.1, 4.5, adaptive_levels=3,
     height_error_m=0.035, retain_coarse=True, coarse_error_m=0.15,
 )
+GLACIATED_GRANITE_RELIEF = TerrainRelief(
+    74.0, 2.3, (), 0.20, 0.045, 0.8, adaptive_levels=3,
+    height_error_m=0.014, retain_coarse=True, coarse_error_m=0.044,
+)
 
 
 def resample_fitted_ground(local, source, radius):

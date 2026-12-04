@@ -285,6 +285,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    GLACIATED_GRANITE_SURFACE: (3.6, 32.0, 0.048),
     SEPTARIAN_RIND: (0.83, 7.46, 0.009),
     VERGE_STONE: (0.82, 3.09, 0.014),
     LIMESTONE_GLADES: (2.32, 17.8, 0.022),
@@ -328,6 +329,7 @@ DETAIL_TINTS = {
         if recipe.detail_tint is not None
     },
     BASALT_BANK: (0.76, 1.025, 0.53),
+    GLACIATED_GRANITE_SURFACE: (0.79, 0.93, 0.71),
     SALT_ROAD: (1.12, 1.035, 0.89),
     EVAPORITE_GROUND: (0.97, 1.11, 1.34),
     WADI_FRACTURE_DETAIL: (1.07, 0.92, 0.83),
@@ -450,7 +452,7 @@ SURFACE_DETAIL = {
     "glacial granodiorite block": "granodiorite",
     RAVINE_GRANITE: "granodiorite",
     WEATHERED_GRANITE: "granodiorite",
-    GLACIATED_GRANITE_SURFACE: "granodiorite",
+    GLACIATED_GRANITE_SURFACE: GLACIATED_GRANITE_SURFACE,
     GRANITIC_GRUS_SURFACE: GRANITIC_GRUS_SURFACE,
     VERGE_STONE: VERGE_STONE,
     "bare rock": "granodiorite",
@@ -1246,6 +1248,7 @@ def ground_detail(name):
         SALT_CRUST,
         SALT_TREAD,
         GRANITIC_GRUS_SURFACE,
+        GLACIATED_GRANITE_SURFACE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1478,7 +1481,7 @@ def ground_detail(name):
         height = 0.0031 * chips - 0.0040 * partings + 0.0015 * rind
         height += 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
         macro = 0.50 + 0.21 * patches
-    elif name == "granodiorite":
+    elif name in ("granodiorite", GLACIATED_GRANITE_SURFACE):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)
         weathering = np.tanh(0.72 * noise(rng, 21) + 0.31 * patches)
@@ -1487,6 +1490,14 @@ def ground_detail(name):
         roughness = 0.86 - 0.05 * quartz + 0.047 * weathering + 0.032 * mafic
         height = 0.0012 * quartz + 0.0021 * chips + 0.00028 * fine
         macro = 0.5 + 0.12 * noise(rng, 27)
+        if name == GLACIATED_GRANITE_SURFACE:
+            joints = weathered_joints(rng, fine, (((19, 4.5), 1.0), ((6, 18), 0.7)))
+            pockets = np.tanh(0.64 * noise(rng, 16) + 0.42 * patches)
+            moss, lichen, areoles, _, growth = stone_colonies(rng, fine, grain, joints, pockets)
+            tint += 0.12 * pockets - 0.47 * joints - 0.58 * moss - 0.29 * lichen * areoles
+            roughness += 0.11 * moss + 0.09 * lichen + 0.06 * joints
+            height += 0.005 * pockets - 0.011 * joints + growth
+            macro = np.clip(0.10 + 0.80 * moss + 0.48 * lichen, 0, 1)
     elif name == SEPTARIAN_RIND:
         film = np.clip(0.67 * noise(rng, 19) + 0.31 * patches + 0.19, 0, 1)
         pits = np.clip(-noise(rng, 2.4) - 0.25 * grain - 0.69, 0, 1.2)
