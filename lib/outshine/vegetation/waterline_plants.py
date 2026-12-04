@@ -9,6 +9,7 @@ import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.pontederia import azurea
 from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.water.shore_grade import smoothstep
@@ -25,6 +26,7 @@ class WaterlineStand:
     lon_lat: tuple[tuple[float, float], ...]
     depth: tuple[float, float]
     shoots_per_m2: float
+    depth_fade_m: float = 0.23
 
     def __post_init__(self):
         if self.form not in WATERLINE_SHOOTS:
@@ -33,6 +35,8 @@ class WaterlineStand:
             raise ValueError("waterline stands require ordered finite depths")
         if not (0 < self.shoots_per_m2 < np.inf):
             raise ValueError("waterline stands require finite positive density")
+        if not (0 < self.depth_fade_m < np.inf):
+            raise ValueError("waterline stands require a finite positive depth fade")
         polygon = shapely.Polygon(self.lon_lat)
         if not polygon.is_valid or polygon.area == 0:
             raise ValueError("waterline stands require a valid footprint")
@@ -79,7 +83,7 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
             density = smoothstep(np.clip((density - 0.24) / 0.60, 0, 1))
         depth_margin = np.minimum(depth - low, high - depth)
         density *= smoothstep(np.clip(edge / 1.6, 0, 1))
-        density *= smoothstep(np.clip(depth_margin / 0.23, 0, 1))
+        density *= smoothstep(np.clip(depth_margin / stand.depth_fade_m, 0, 1))
         keep = marks[:, 2] < density
         shoot = WATERLINE_SHOOTS[stand.form]
         for root, base, water_depth, mark, free in zip(
@@ -251,6 +255,7 @@ def spikelets(meshes, centre, height, direction, size):
 WATERLINE_SHOOTS = {
     "water lily": lily,
     "lake bulrush": bulrush,
+    elegans.TAXON_ID: elegans.shoot,
     azurea.TAXON_ID: azurea.shoot,
     californicus.TAXON_ID: californicus.shoot,
 }
