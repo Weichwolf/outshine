@@ -301,6 +301,27 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertEqual(SURFACES["regional soil"], SURFACES["ground"])
         self.assertEqual(SURFACE_DETAIL["regional soil"], SURFACE_DETAIL["ground"])
 
+    def test_beach_sand_normals_keep_the_flat_surface_separate_from_steep_faces(self):
+        points = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0], [0, 0, -1]], dtype=float)
+        faces = np.array([[0, 1, 2], [1, 0, 3]])
+        slot = ("granitic shore sand", points, faces)
+        world = SimpleNamespace(
+            soil_surfaces={},
+            clay_badland=None,
+            floodplain_forest=None,
+            herbaceous_wetland=None,
+            weather_state=None,
+            local=None,
+            surfaces=lambda **_: iter((slot,)),
+            ground_blend=lambda *_: None,
+        )
+        surface, steep = SceneView.surface_draws(world, crown_sites=None)
+
+        np.testing.assert_array_equal(surface.vertices[surface.faces], points[faces[:1]])
+        np.testing.assert_array_equal(surface.normals[surface.faces], [[[0, 0, 1]] * 3])
+        np.testing.assert_array_equal(steep.vertices[steep.faces], points[faces[1:]])
+        self.assertIsNone(steep.normals)
+
     def test_floodplain_cover_uses_one_woodland_response_across_mesh_lods(self):
         near = ground(150, 250)
         regional = ground(250, 1200)

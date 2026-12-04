@@ -1958,6 +1958,7 @@ class SceneView:
             materials = {
                 *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
                 *FITTED_GROUND_SURFACES,
+                *BEACH_SAND_SURFACES,
                 *SANDSTONE_OUTCROP_SURFACES,
                 *MINERAL_BASES,
                 *COASTAL_GRANITE_BASES,
