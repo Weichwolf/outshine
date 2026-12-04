@@ -429,6 +429,28 @@ class NaturalReliefTest(TestCase):
             self.assertGreater(len(refined[name][1]), len(meshes[name][1]))
             self.assertLess(len(refined[name][1]), 2 * len(meshes[name][1]))
 
+    def test_coarse_contact_refinement_keeps_unsplit_route_edge(self):
+        vertices, quads = lattice(
+            np.arange(0, 7, 3, dtype=float), np.arange(0, 7, 3, dtype=float),
+            lambda xy: np.zeros(len(xy)),
+        )
+        faces = terrain_triangles(quads)
+        reserve = plane(-1, 0.5, 1, 3.5)
+
+        def displacement(points, _distance, _sample):
+            x, y = points[:, :2].T
+            return 0.2 * np.exp(-0.25 * ((x - 2) ** 2 + (y - 2) ** 2))
+
+        points, refined = refine_surface_relief(
+            (vertices, faces), np.array([3, 3]), displacement, reach_m=10, step_m=None,
+            clearance_m=0, reserve=reserve, retain_coarse=True,
+            coarse_error_m=0.005, coarse_levels=2,
+        )
+        used = points[np.unique(refined)]
+        np.testing.assert_array_equal(np.sort(used[used[:, 0] == 0, 1]), [0, 3, 6])
+        self.assertGreater(len(refined), len(faces))
+        self.assertGreater(used[:, 2].max(), 0)
+
     def test_coarse_short_edge_refinement_retains_compact_triangles(self):
         axis = np.arange(-4, 5, 2, dtype=float)
         vertices, quads = lattice(axis, axis, lambda xy: np.zeros(len(xy)))
