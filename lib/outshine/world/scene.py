@@ -1662,6 +1662,7 @@ class SceneView:
             shingle_beds=shingle_beds(self.local.support.shore, self.shingle),
             benthic_covers=self.benthic_covers,
             swashes=self.swashes,
+            land=self.local,
         )
 
     def refine_sand_scarp(self, domain):
@@ -3159,6 +3160,8 @@ class SceneView:
     def habitat_cover(self):
         if self.yushan_cane is not None and (cane_cover := self.yushan_cane.landscape()) is not None:
             return cane_cover
+        if self.has_emergent_banks and (bank_cover := self.aquatic.emergent_bank_cover) is not None:
+            return bank_cover
         if self.sedimentary_cover is not None:
             return self.sedimentary_cover
         if (rocky := self.rocky_grassland) is not None:
@@ -3176,6 +3179,13 @@ class SceneView:
             return None
         return coastal_scrub_landscape(
             self.open_cover, scrub.footprint, self.canopy_seed, self.scrub_fractions,
+        )
+
+    @cached_property
+    def has_emergent_banks(self):
+        return any(
+            stand.banks for profile in getattr(self, "aquatic_profiles", {}).values()
+            for stand in profile.waterline_stands
         )
 
     @cached_property
