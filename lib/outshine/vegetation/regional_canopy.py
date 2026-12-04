@@ -598,15 +598,13 @@ def crown_batches(sites):
             # Interleave crown variants around the compass so each can face any bearing.
             variants = np.floor(anchors[:, 3] * (33 / (2 * np.pi))).astype(int) % 3
             for variant in np.unique(variants):
-                meshes = {abies.FOLIAGE: abies.regional_crown(int(variant), bool(detail))}
+                meshes = {abies.CROWN: abies.regional_crown(int(variant), bool(detail))}
                 if not detail:
                     meshes[abies.BARK] = crown_template(species, form)[1]
                 yield f"Regional {species} {form} variant {variant}", meshes, anchors[variants == variant]
             continue
         if detail:
-            material = {sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage"}.get(
-                species, "foliage",
-            )
+            material = sylvestris.CROWN if species == sylvestris.SPECIES else "foliage"
             yield (
                 f"Distant {species} {form}",
                 {material: compact_woodland_crown(species, form)},
@@ -680,7 +678,8 @@ def crown_batches(sites):
             continue
         crown, stem = crown_template(species, form)
         if species in (*CONIFER_RECIPES, reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
-            meshes = MeshBuffers({f"{species} foliage": crown, f"{species} bark": stem})
+            material = sylvestris.CROWN if species == sylvestris.SPECIES else f"{species} foliage"
+            meshes = MeshBuffers({material: crown, f"{species} bark": stem})
             if species == sylvestris.SPECIES:
                 meshes.surface_blends[sylvestris.BARK] = sylvestris.bark_transition(
                     stem[0], sylvestris.HEIGHTS_M[form],

@@ -168,6 +168,7 @@ uniform float solarIrradianceScale = 1.;
 uniform vec4 surface;
 uniform float metalness;
 uniform float diffuseTransmission;
+uniform float specularWeight = 1.;
 uniform vec3 backfaceReflectance;
 uniform vec3 skyIrradiance[9];
 uniform sampler2DArray waterSky;
@@ -751,8 +752,9 @@ void main(){
   float nl=max(0.,dot(n,sun)),nv=max(.001,dot(n,view));
   float glassF0=(glassIor-1.)/(glassIor+1.);
   vec3 dielectricF0=vec3(glassIor>1. ? glassF0*glassF0 : .04);
-  vec3 f0=mix(dielectricF0,material.rgb,metalness);
-  Brdf b=metalRoughBrdf(material.rgb*(1.-metalness),f0,1.,pow(material.a,4.),nl,nv,max(0.,dot(n,h)),max(0.,dot(view,h)));
+  vec3 f0 = specularWeight * mix(dielectricF0, material.rgb, metalness);
+  Brdf b = metalRoughBrdf(material.rgb * (1. - metalness), f0, specularWeight,
+      pow(material.a, 4.), nl, nv, max(0., dot(n, h)), max(0., dot(view, h)));
   float visibility = sunVisibility(point, geometricNormal);
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
@@ -761,7 +763,7 @@ void main(){
   if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
     vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
-    vec3 reflectance = clamp(f0 * brdf.x + vec3(brdf.y), 0., 1.);
+    vec3 reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
     front = (1. - reflectance) * front +
             reflectance * filteredSky(reflect(-view, n), roughness);
   }
@@ -791,8 +793,8 @@ void main(){
     vec3 halfVector = view + moonDirection;
     halfVector /= max(length(halfVector), 1e-6);
     float moonNl = max(0., dot(n, moonDirection));
-    Brdf moonBrdf = metalRoughBrdf(diffuseColour, f0,
-        1., pow(material.a,4.), moonNl, nv, max(0.,dot(n,halfVector)), max(0.,dot(view,halfVector)));
+    Brdf moonBrdf = metalRoughBrdf(diffuseColour, f0, specularWeight,
+        pow(material.a, 4.), moonNl, nv, max(0., dot(n, halfVector)), max(0., dot(view, halfVector)));
     vec3 lunarBeam = directMoonRadiance * lunarVisibility;
     vec3 lunarTransmission = material.rgb * (max(0., dot(n,-moonDirection)) / kPi);
     moonIrradiance = lunarBeam * moonNl;
@@ -803,7 +805,7 @@ void main(){
   float waterF0 = (waterIor - 1.) / (waterIor + 1.);
   vec3 spotlightRadiance = localSpotlightRadiance(point, n, view, geometricNormal,
       waterSurface ? vec3(0.) : diffuseColour, waterSurface ? vec3(waterF0 * waterF0) : f0,
-      material.a, nv, diffuseTransmission);
+      material.a, nv, diffuseTransmission, specularWeight);
   light += spotlightRadiance;
 #endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);

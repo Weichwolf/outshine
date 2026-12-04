@@ -74,7 +74,7 @@ void main() {
   vec3 receiver = vec3(pixel == 2 ? 8. : float(pixel), 0., 0.);
   float visibility = spotlightVisibility(light, receiver, up);
   vec3 direct = localSpotlightRadiance(
-      receiver, up, up, up, vec3(1.), vec3(0.), .6, 1., 0.);
+      receiver, up, up, up, vec3(1.), vec3(0.), .6, 1., 0., 1.);
   colour = vec4(visibility, direct);
 }
 """,

@@ -8,9 +8,9 @@ from outshine.vegetation.grass_season import STRAW_BLADES
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 
-FOLIAGE_BY_WOOD_SPECIES = {
-    abies.SPECIES: abies.FOLIAGE,
-    sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage",
+CROWN_BY_WOOD_SPECIES = {
+    abies.SPECIES: abies.CROWN,
+    sylvestris.SPECIES: sylvestris.CROWN,
 }
 SPARSE_VEGETATION = "sparse vegetation"
 SPARSE_COVER_LIMIT = 0.10  # ESA WorldCover 2021 class 60.
@@ -35,8 +35,11 @@ def visible_fractions(overlap):
     return np.r_[remaining[:-1] * overlap, remaining[-1]]
 
 
-def vegetation_fractions(name, prior):
+def vegetation_fractions(name, prior, *, wood_species=None):
     overlap = np.array(FAR_LAYER_COVER[name])
+    if name == "wood" and wood_species == abies.SPECIES:
+        # Closed spruce stand prior inside the mapped footprint.
+        overlap[0] = 0.82
     overlap[2] *= prior.grass if name not in ("wetland", "mangrove") else 0.92
     overlap[3] *= 0.50 + prior.moss
     weight = visible_fractions(overlap)
@@ -50,7 +53,7 @@ def vegetation_fractions(name, prior):
 
 def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
     """Area-weight optics with the given substrate, or foliage alone if omitted."""
-    weight = vegetation_fractions(name, prior)
+    weight = vegetation_fractions(name, prior, wood_species=wood_species)
     green, green_r = SURFACES["grass blades"]
     dry, dry_r = SURFACES[STRAW_BLADES]
     green = np.asarray(green)
@@ -59,14 +62,14 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     grass = (0.82 * green + 0.18 * np.asarray(forb)) * (1 - straw) + straw * np.asarray(dry)
     grass_r = (0.82 * green_r**4 + 0.18 * forb_r**4) * (1 - straw) + straw * dry_r**4
     broadleaf, broadleaf_r = SURFACES["foliage"]
-    conifer, conifer_r = SURFACES[abies.FOLIAGE]
+    conifer, conifer_r = SURFACES[abies.CROWN]
     needle = np.clip((abs(latitude) - 31) / 27, 0.1, 0.94) if name == "wood" else 0.0
     if wood_species is not None:
-        foliage = FOLIAGE_BY_WOOD_SPECIES.get(wood_species)
-        needle = float(foliage is not None)
-        if foliage is not None:
-            conifer, conifer_r = SURFACES[foliage]
-    crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + 0.72 * needle * np.asarray(conifer)
+        crown_material = CROWN_BY_WOOD_SPECIES.get(wood_species)
+        needle = float(crown_material is not None)
+        if crown_material is not None:
+            conifer, conifer_r = SURFACES[crown_material]
+    crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + needle * np.asarray(conifer)
     crown_r = (1 - needle) * broadleaf_r**4 + needle * conifer_r**4
     moss, moss_r = SURFACES[MOSS_MAT]
     colours = [crown, 0.70 * np.asarray(forb), grass, moss]

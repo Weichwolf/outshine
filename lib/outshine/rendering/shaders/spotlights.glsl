@@ -21,7 +21,7 @@ float spotlightVisibility(int index, vec3 position, vec3 normal) {
 
 vec3 localSpotlightRadiance(vec3 position, vec3 normal, vec3 view, vec3 shadowNormal,
                             vec3 diffuse, vec3 f0, float roughness, float nv,
-                            float transmission) {
+                            float transmission, float f90) {
   vec3 radiance = vec3(0.);
   for (int index = 0; index < spotlightCount; ++index) {
     vec4 centre = texelFetch(spotlightData, ivec2(0, index), 0);
@@ -45,7 +45,7 @@ vec3 localSpotlightRadiance(vec3 position, vec3 normal, vec3 view, vec3 shadowNo
     vec3 irradiance = intensity.rgb * (fade * fade * beam * attenuation);
     vec3 mid = view + toward;
     mid /= max(length(mid), 1e-6);
-    Brdf terms = metalRoughBrdf(diffuse, f0, 1., pow(roughness, 4.), max(0., nl), nv,
+    Brdf terms = metalRoughBrdf(diffuse, f0, f90, pow(roughness, 4.), max(0., nl), nv,
                                max(0., dot(normal, mid)), max(0., dot(view, mid)));
     vec3 front = (terms.diffuse + terms.specular) * max(0., nl);
     vec3 back = diffuse * (max(0., -nl) / kPi);

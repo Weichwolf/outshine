@@ -1077,9 +1077,11 @@ and trunk detail has dropped below the pixel scale. Thin those instances by
 projected size and distance while keeping the underlying woodland material.
 For Norway spruce, retain different whorl widths and drooping lower branch
 tips after simplification. Keep the projected area of the compact crown
-comparable to the detailed crown. Use the same species foliage reflectance
-through the crown representations and account for unresolved shading in
-the terrain material.
+comparable to the detailed crown. Derive the regional Scots pine and Norway
+spruce reflectance from their needle materials using shoot-level light
+recollision. Use a broad, weak highlight for the unresolved needle angles.
+Feed the same shoot reflectance into the terrain mixture with the exposed
+understory and substrate. [Hovi et al. 2024](https://doi.org/10.1111/2041-210X.14402)
 Prefer the fuller end of plausible cover where woodland is supported and
 spacing is uncertain. Documented openings and fitted water constrain placement.
 

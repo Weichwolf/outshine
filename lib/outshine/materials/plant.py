@@ -26,3 +26,12 @@ class PlantMaterial:
     detail_seed: int | None = None
     blend_to: str | None = None
     smooth: bool = False
+    specular: float = 1.0
+
+
+def conifer_shoot(needle: PlantMaterial) -> PlantMaterial:
+    # Some light scattered by a needle meets another needle in the same shoot.
+    # Hovi et al. (2024) use an escape probability of 0.6 for conifer shoots.
+    escape = 0.60
+    colour = tuple(escape * c / (1 - (1 - escape) * c) for c in needle.colour)
+    return PlantMaterial(colour, 0.90, transmission=escape * (needle.transmission or 0), specular=0.28)
