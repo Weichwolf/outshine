@@ -224,7 +224,7 @@ def inferred_ring(source, ring, extent, protected, *, wet_left):
     rise = source.covered_height(stations + 4 * across) - source.covered_height(stations)
     grade = np.clip(np.where(np.isfinite(rise), rise / 4, 0.12), 0.07, 0.65)
     # Resolve an inferred low bank contour while keeping all mapped vertices.
-    rolls = 0.12 * (2 * patch_density(source, stations, 0x431D, scale=0.22) - 1)
+    rolls = 0.12 * (2 * patch_density(source, stations, 0x431D, scale=0.90) - 1)
     height = rolls + terrain_microrelief(source, stations)
     offset = -INFERRED_OFFSET_M * np.tanh(height / (grade * INFERRED_OFFSET_M)) * taper
     anchors[active] += offset[:, None] * across

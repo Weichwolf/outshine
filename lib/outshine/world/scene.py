@@ -161,7 +161,6 @@ from outshine.terrain.natural_relief import (
     DRY_RELIEF,
     FITTED_GROUND_SURFACES,
     FOREST_RELIEF,
-    GLACIATED_GRANITE_RELIEF,
     SEDIMENTARY_RELIEF,
     dry_relief_field,
     dry_relief_prior,
@@ -1055,7 +1054,7 @@ class SceneView:
         self.coastal_stacks = ()
         if self.natural_terrain_relief:
             self.local.geometry.update(
-                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M)
+                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M, granite=slab)
             )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
@@ -1103,8 +1102,6 @@ class SceneView:
             self.refine_dry_terrain(atlas, relief_centre, altitude_m, beach)
             self.refine_beach_terrain(relief_centre, altitude_m, beach)
             self.refine_sedimentary_terrain(relief_centre, altitude_m)
-            if slab is not None:
-                self.refine_glaciated_granite(slab.footprint, relief_centre, altitude_m)
             if self.clay_badland is not None:
                 self.local.geometry.update(
                     self.clay_badland.refine(
@@ -1769,18 +1766,6 @@ class SceneView:
             substrates, self.source, centre, self.focal, altitude_m,
             self.canopy_seed, DRY_RELIEF, reserve=reserve, exclusion=exclusion,
             prior=prior, field=dry_relief_field, reference_ground=ground,
-        ))
-
-    def refine_glaciated_granite(self, footprint, centre, altitude_m):
-        recipe = GLACIATED_GRANITE_RELIEF
-        substrates = {name: self.local[name] for name in FITTED_GROUND_SURFACES if name in self.local}
-        reserve, exclusion = relief_contacts(
-            self.local, centre, recipe.reach_m, substrates, recipe.broad_m + recipe.narrow_m,
-            exclusion=self.local.support.shore.protection.footprint,
-        )
-        self.local.geometry.update(natural_surface_reliefs(
-            substrates, self.source, centre, self.focal, altitude_m, self.canopy_seed,
-            recipe, reserve=reserve, exclusion=exclusion, habitat=footprint,
         ))
 
     def refine_woodland_floor(self, atlas, centre, *, exclusion=None, altitude_m=None):
