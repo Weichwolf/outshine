@@ -102,7 +102,6 @@ class BridgeFeeder(StackedBridgeApproach):
     grades: np.ndarray
     lower_routes: tuple
     trusses: tuple[FootbridgeTruss, ...] = ()
-    road_paint: shapely.Geometry | None = None
     ground_paint: shapely.Geometry | None = None
     walk_landing: WalkLanding | None = None
 

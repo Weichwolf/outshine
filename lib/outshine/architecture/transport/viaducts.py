@@ -1258,6 +1258,15 @@ def draw_viaduct(
             if paint is not None and not shore.crosses_deck
             else None
         )
+        if shore.road_paint is not None:
+            markings = (
+                shore.road_paint.intersection(extent)
+                if extent is not None
+                else shore.road_paint
+            )
+            shore_paint = (
+                markings if shore_paint is None else markings.union(shore_paint)
+            )
         _draw_shore(meshes, shore, paved, walks, shore_paint)
         if shore.source_layer is not None:
             shore_outline = shapely.orient_polygons(shore.footprint)
