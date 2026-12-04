@@ -977,13 +977,13 @@ class ViaductTest(unittest.TestCase):
 
         self.assertFalse(local_viaducts(visible, east, height))
         (from_east,) = local_viaducts(
-            visible, east, height, truss_context=lambda: context
+            visible, east, height, bridge_context=lambda: context
         )
         (from_west,) = local_viaducts(
             context,
             shapely.box(-100, -20, 10, 20),
             height,
-            truss_context=lambda: context,
+            bridge_context=lambda: context,
         )
         self.assertTrue(from_east.footprint.equals(outline))
         self.assertEqual(from_east.tracks[0].recipe.gauge_m, 1.0)
@@ -1986,6 +1986,57 @@ class ViaductTest(unittest.TestCase):
             self.assertTrue(continuous.footprint.equals(span.union(approach)))
             self.assertTrue(continuous.pavement.covers(shapely.LineString(points)))
             np.testing.assert_allclose(continuous.height(points), original.elevation)
+
+    def test_stacked_profile_remains_at_same_height_from_dry_and_wet_views(self):
+        outline = shapely.box(-80, -8, 100, 8)
+        bridge = {"class": "bridge", "brunnel": "bridge", "id": 19, "layer": 2}
+        context = [
+            ("transportation", outline, bridge),
+            ("water", shapely.box(-60, -25, -15, 25), {"class": "river"}),
+            (
+                "transportation",
+                shapely.LineString([(-35, -24), (-35, 24)]),
+                {"class": "ferry"},
+            ),
+            *(
+                (
+                    "transportation",
+                    shapely.LineString([(-80, 0), (100, 0)]),
+                    {"class": "primary", "brunnel": "bridge", "layer": level},
+                )
+                for level in (2, 3)
+            ),
+        ]
+        height = lambda xy: np.full(len(xy), 3.0)
+        samples = np.array([[0, 0], [8, 0]])
+        profiles = []
+        for extent in (shapely.box(-70, -20, 10, 20), shapely.box(-8, -20, 90, 20)):
+            visible = [
+                (name, geometry.intersection(extent), tags)
+                for name, geometry, tags in context
+                if geometry.intersects(extent)
+            ]
+            decks = local_viaducts(
+                visible, extent, height, bridge_context=lambda: context
+            )
+            lower, upper = decks
+            meshes = MeshBuffers()
+            for deck in decks:
+                self.assertTrue(deck.footprint.equals(outline))
+                [source] = [
+                    id(g)
+                    for _, g, t in visible
+                    if t["class"] == "primary" and t["layer"] == deck.outline_layer
+                ]
+                self.assertEqual(deck.carriageways, {source})
+                draw_viaduct(meshes, deck, height, extent=extent)
+            self.assertGreaterEqual(lower.soffit([[-35, 0]])[0] - 3, 16)
+            np.testing.assert_allclose(
+                support_height(meshes["road"], samples[0]),
+                [lower.elevation, upper.elevation],
+            )
+            profiles.append([deck.height(samples) for deck in decks])
+        np.testing.assert_array_equal(*profiles)
 
     def test_overlapping_mapped_water_decks_keep_road_rail_and_ferry_envelopes(self):
         outline = shapely.box(-50, -10, 50, 10)
