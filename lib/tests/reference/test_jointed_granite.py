@@ -74,6 +74,26 @@ class JointedGraniteTest(unittest.TestCase):
         for identifier in common:
             self.assertEqual(small[identifier], large[identifier])
 
+    def test_fitted_slope_changes_burial_but_preserves_shared_centres(self):
+        vertices, triangles = self.ground["ground"]
+        variant = vertices.copy()
+        variant[:, 2] += 0.03 * vertices[:, 1]
+        fields = []
+        for ground in (self.ground, {"ground": (variant, triangles)}):
+            with self.candidates():
+                fields.append(jointed_granite(
+                    self.atlas, self.exposure, self.source, ground,
+                    np.zeros(2), 1000, 480, exclusion=None,
+                ))
+        first, second = (
+            {block.identifier: block for block in field.blocks} for field in fields
+        )
+        common = first.keys() & second.keys()
+        self.assertTrue(any(identifier & 7 for identifier in common))
+        for identifier in common:
+            self.assertEqual(first[identifier].centre[:2], second[identifier].centre[:2])
+            self.assertEqual(first[identifier].radii, second[identifier].radii)
+
 
 if __name__ == "__main__":
     unittest.main()

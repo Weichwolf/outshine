@@ -94,12 +94,10 @@ def jointed_granite(atlas, exposure, source, surfaces, eye, focal, seed, *, excl
         radii = length * np.array((1.0, rng.uniform(0.51, 0.94), thickness))
         if not add(point, radii, bearing, rng, token << 3, 0.86 * grade):
             continue
-        slope_length = np.linalg.norm(grade)
-        uphill = (
-            grade / slope_length if slope_length > 0.06
-            else np.array((np.cos(bearing), np.sin(bearing)))
-        )
-        for i, (chip, size) in enumerate(daughter_fragments(point, uphill, radii, rng), 1):
+        # Use the joint direction for the breakdown apron. Fitted slope controls
+        # burial but can vary with the terrain tessellation at each camera.
+        apron = np.array((np.cos(bearing), np.sin(bearing)))
+        for i, (chip, size) in enumerate(daughter_fragments(point, apron, radii, rng), 1):
             identifier = (token << 3) | i
             fragment_rng = np.random.default_rng(identifier ^ seed)
             add(
