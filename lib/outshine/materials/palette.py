@@ -150,6 +150,7 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
 )
 from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
 from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
+from outshine.terrain.substrates.sediment.carbonate import MICRITE, MICRITE_SURFACE
 from outshine.terrain.substrates.sediment.gravel import GRAVEL, ROUNDED_GRAVEL
 from outshine.terrain.substrates.sediment.mud import MUD
 from outshine.terrain.substrates.soil.mineral import (
@@ -185,6 +186,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
 from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
+from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
@@ -318,6 +320,7 @@ SURFACES = {
     "needle crown": ((0.035, 0.064, 0.025), 0.86),
     "regional water": ((0.028, 0.084, 0.095), 0.09),
     BED_MATERIAL: MUD.optical,
+    MICRITE_SURFACE: MICRITE.optical,
     EVAPORITE_MAT_BED: MUD.optical,
     EVAPORITE_MAT: (MAT_ALBEDO, 0.79),
     MATTE_BED: (BED_ALBEDO, 0.92),
@@ -430,6 +433,7 @@ for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     )
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_VEGETATION_BASES.items()})
+SURFACES.update(dict.fromkeys(MINERAL_BED_BLENDS, SURFACES[BED_MATERIAL]))
 for profile in SAND_PROFILES.values():
     if mixed := SAND_BED_MATERIALS.get(profile.sand):
         SURFACES[mixed] = SURFACES[BED_MATERIAL]
@@ -513,6 +517,7 @@ GROUND_BLENDS = {
     **SAND_PARENT_BLENDS,
     **SAND_VEGETATION_BLENDS,
     **SAND_BED_BLENDS,
+    **MINERAL_BED_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,

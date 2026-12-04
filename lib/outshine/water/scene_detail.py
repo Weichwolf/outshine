@@ -48,7 +48,7 @@ class AquaticView:
         submerged,
         canopy_seed,
         sediment=None,
-        sandy_beds=None,
+        bed_deposits=None,
         shingle_beds=None,
         benthic_covers=None,
     ):
@@ -69,7 +69,7 @@ class AquaticView:
         self.submerged = submerged
         self.canopy_seed = canopy_seed
         self.sediment = sediment
-        self.sandy_beds = {} if sandy_beds is None else sandy_beds
+        self.bed_deposits = {} if bed_deposits is None else bed_deposits
         self.shingle_beds = {} if shingle_beds is None else shingle_beds
         self.benthic_covers = {} if benthic_covers is None else benthic_covers
 
@@ -91,7 +91,7 @@ class AquaticView:
             "sediment": self.sediment,
             "optics": self.water_optics,
             "shingle": {key: bed for key, bed in self.shingle_beds.items()
-                        if key not in self.sandy_beds},
+                        if key not in self.bed_deposits},
         }
         if self.submerged is not None:
             return tuple(inferred_beds(self.source, self.water_plan, domain, **options))
@@ -99,7 +99,7 @@ class AquaticView:
             key
             for key, profile in self.aquatic_profiles.items()
             if profile.waterline_stands or profile.habitat is not None
-        } | self.sandy_beds.keys() | self.benthic_covers.keys()
+        } | self.bed_deposits.keys() | self.benthic_covers.keys()
         nearby = shapely.Point(self.eye[:2])
         rooted |= {
             key for key, bed in self.shingle_beds.items()
@@ -210,7 +210,7 @@ class AquaticView:
             and matte is None
             and not self.bed_outcrops
             and not self.mapped_lagoons
-            and not self.sandy_beds
+            and not self.bed_deposits
             and not self.shingle_beds
             and not self.benthic_covers
             and (survey is None or survey.substrate is None)
@@ -254,10 +254,10 @@ class AquaticView:
                 if blend.any():
                     result[id(vertices)] = observed[0].material, blend
                     continue
-            if sandy_bed := self.sandy_beds.get(key):
-                blend = sandy_bed.blend(self.source, vertices[:, :2])
+            if deposit := self.bed_deposits.get(key):
+                blend = deposit.weights(self.source, body, vertices)
                 if blend.any():
-                    result[id(vertices)] = sandy_bed.material, blend
+                    result[id(vertices)] = deposit.material, blend
                     continue
             if shingle := self.shingle_beds.get(key):
                 blend = shingle.sample(self.source, body, vertices, self.canopy_seed)

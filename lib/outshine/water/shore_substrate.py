@@ -8,6 +8,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
+from outshine.terrain.substrates.sediment.carbonate import MICRITE_BED, MICRITE_SURFACE
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import ShoreProtection, segment_index, smoothstep
 
@@ -23,13 +24,16 @@ CRUST_GRAIN = (13.0, -5.85)
 SHORE_MATERIALS = frozenset(
     ("ground", "grass", "patagonian gravel soil", "regional soil")
 )
+MINERAL_BED_BLENDS = {MICRITE_BED: MICRITE_SURFACE}
+MINERAL_BEDS = {"carbonate-mud": MICRITE_BED}
 
 
 @dataclass(frozen=True)
-class SandyBed:
+class BedDeposit:
     footprint: shapely.Polygon | shapely.MultiPolygon
     material: str
     transition_m: float
+    shore_depth_m: tuple[float, float] | None = None
 
     def __post_init__(self):
         if not (
@@ -37,7 +41,11 @@ class SandyBed:
             and self.footprint.area > 0
             and 0 < self.transition_m < np.inf
         ):
-            raise ValueError("valid sand-bed polygon and finite transition required")
+            raise ValueError("valid bed deposit polygon and finite transition required")
+        if self.shore_depth_m is not None:
+            shallow, full = self.shore_depth_m
+            if not 0 <= shallow < full < np.inf:
+                raise ValueError("bed deposit depth fade requires ordered finite depths")
 
     def blend(self, source, xy):
         local = shapely.transform(
@@ -51,13 +59,34 @@ class SandyBed:
         blend[inside] = smoothstep(np.clip(distance / self.transition_m, 0, 1))
         return blend
 
+    def weights(self, source, body, vertices):
+        blend = self.blend(source, vertices[:, :2])
+        if self.shore_depth_m is not None:
+            shallow, full = self.shore_depth_m
+            active = blend > 0
+            depth = body.heights(source, vertices[active, :2]) - vertices[active, 2]
+            blend[active] *= smoothstep(np.clip((depth - shallow) / (full - shallow), 0, 1))
+        return blend
+
 
 def sandy_beds(rows):
     return {
-        (row["water_class"], str(row["source_id"])): SandyBed(
+        (row["water_class"], str(row["source_id"])): BedDeposit(
             shapely.Polygon(row["lon_lat"]),
             SAND_BED_MATERIALS[SAND_PROFILES[row["sand_profile"]].sand],
             float(row["transition_m"]),
+        )
+        for row in rows
+    }
+
+
+def mineral_bed_deposits(rows):
+    return {
+        (row["water_class"], str(row["source_id"])): BedDeposit(
+            shapely.Polygon(row["lon_lat"]),
+            MINERAL_BEDS[row["sediment"]],
+            float(row["transition_m"]),
+            tuple(row.get("shore_depth_m", (0.0, 0.45))),
         )
         for row in rows
     }
@@ -71,7 +100,7 @@ def observed_sandy_beds(source, grade, profile, footprint):
         return {}
     anchor = np.array([source.lon, source.lat])
     geographic = shapely.transform(area, lambda xy: anchor + xy / source.metres)
-    bed = SandyBed(geographic, SAND_BED_MATERIALS[profile.sand], profile.bed_transition_m)
+    bed = BedDeposit(geographic, SAND_BED_MATERIALS[profile.sand], profile.bed_transition_m)
     return {
         (body.water_class, body.source_id): bed
         for body in grade.bodies if body.footprint.intersection(area).area > 0

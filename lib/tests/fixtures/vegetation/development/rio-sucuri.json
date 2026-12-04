@@ -14,6 +14,23 @@
       "reference": "Synthetic clarity setting for shallow carbonate water. Costa-Pereira (2012) reports long horizontal underwater visibility; that quantity is distinct from the modeled Secchi depth."
     }
   ],
+  "mineral_bed_deposits": [
+    {
+      "water_class": "river",
+      "source_id": "229638187",
+      "sediment": "carbonate-mud",
+      "reference": "Almeida et al. measured calcite-rich unconsolidated micrite and mixed carbonate grains in the Sucuri. The photos guide appearance. The local extent and submerged reflectance are inferred.",
+      "lon_lat": [
+        [-56.55905, -21.26580],
+        [-56.55846, -21.26573],
+        [-56.55775, -21.26624],
+        [-56.55797, -21.26664],
+        [-56.55866, -21.26662]
+      ],
+      "transition_m": 8.0,
+      "shore_depth_m": [0.05, 0.50]
+    }
+  ],
   "water_vegetation": [
     {
       "water_class": "river",

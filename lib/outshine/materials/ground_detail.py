@@ -156,6 +156,11 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST,
     SCHIST_SURFACES,
 )
+from outshine.terrain.substrates.sediment.carbonate import (
+    MICRITE_DETAIL_SCALE,
+    MICRITE_SURFACE,
+    bake_micrite,
+)
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
@@ -186,6 +191,7 @@ from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
+from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import (
     CARBONATE_REEF_BED,
     CARBONATE_REEF_STONE,
@@ -205,7 +211,7 @@ CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
-SMOOTH_HEIGHT_DETAILS = frozenset((BED_MATERIAL, EVAPORITE_MAT))
+SMOOTH_HEIGHT_DETAILS = frozenset((BED_MATERIAL, EVAPORITE_MAT, MICRITE_SURFACE))
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
     BASALT_BANK: 75.0,
@@ -252,6 +258,7 @@ DETAIL_SCALES = {
     "vault brick": (2.56, 23.0, 0.007),
     "limestone ashlar": (3.60, 23.0, 0.006),
     BED_MATERIAL: (0.81, 17.9, 0.009),
+    MICRITE_SURFACE: MICRITE_DETAIL_SCALE,
     EVAPORITE_MAT: MAT_DETAIL_SCALE,
     DEAD_MATTE: (MATTE_SPAN_M, 18.3, 0.046),
     "rail ballast": (DETAIL_SPAN_M, 31.0, 0.034),
@@ -385,6 +392,8 @@ SURFACE_DETAIL = {
     "patagonian gravel soil": "gravelly soil",
     "patagonian footpath": "gravelly soil",
     BED_MATERIAL: BED_MATERIAL,
+    MICRITE_SURFACE: MICRITE_SURFACE,
+    **dict.fromkeys(MINERAL_BED_BLENDS, BED_MATERIAL),
     EVAPORITE_MAT_BED: BED_MATERIAL,
     EVAPORITE_MAT: EVAPORITE_MAT,
     SHINGLE_BED: BED_MATERIAL,
@@ -1231,6 +1240,7 @@ def ground_detail(name):
         SCHIST,
         EVAPORITE_MAT,
         OCHRE_CLAY_LOAM_SURFACE,
+        MICRITE_SURFACE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1420,6 +1430,8 @@ def ground_detail(name):
         roughness = 0.92 - 0.05 * grains + 0.018 * silt
         height = 0.0022 * grains + 0.00064 * silt + 0.00034 * fine
         macro = 0.5 + 0.18 * noise(rng, 18)
+    elif name == MICRITE_SURFACE:
+        tint, roughness, height, macro = bake_micrite(partial(noise, rng), fine, grain, patches)
     elif name == EVAPORITE_MAT:
         tint, roughness, height, macro = bake_evaporite_mat(partial(noise, rng), fine, grain, patches)
     elif name == DEAD_MATTE:

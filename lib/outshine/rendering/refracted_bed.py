@@ -20,6 +20,7 @@ from outshine.water.bed_outcrops import OUTCROP_BED_MATERIAL
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shingle_bed import SHINGLE_BED
+from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 
 BED_SURFACES = frozenset(
@@ -33,6 +34,7 @@ BED_SURFACES = frozenset(
         SHINGLE_BED,
         *REEF_BED_MATERIALS,
         *SAND_BED_BLENDS,
+        *MINERAL_BED_BLENDS,
     )
 )
 

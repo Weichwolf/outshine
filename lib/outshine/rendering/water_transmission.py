@@ -36,6 +36,7 @@ from outshine.water.optics import body_optics, caustic_decay, daylight, water_pa
 from outshine.water.rock_bed import ROCK_BED_MATERIAL
 from outshine.water.shingle_bed import SHINGLE_BED
 from outshine.water.shore_grade import smoothstep
+from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.water_bed import (
     SHALLOW_STILL_WATER_DEPTH_M,
@@ -333,7 +334,10 @@ def aperture_geometry(world, direct_sun):
         full_reach = 0.86 * reach if lagoon is not None else 17.0
         weight = 1.0 if configured else shallow_still_water_weight(body, eye)
         local_shingle = key in getattr(world.aquatic, "shingle_beds", {})
-        local_cover = key in getattr(world.aquatic, "benthic_covers", {})
+        deposit = getattr(world.aquatic, "bed_deposits", {}).get(key)
+        local_cover = key in getattr(world.aquatic, "benthic_covers", {}) or (
+            deposit is not None and deposit.material in MINERAL_BED_BLENDS
+        )
         if weight <= 0 and not local_shingle and not local_cover and not fords:
             continue
         level = float(body.heights(world.frame, world.eye[None, :2])[0])
@@ -368,7 +372,9 @@ def aperture_geometry(world, direct_sun):
                 bed_opacity = shallow_weight * (
                     1 - smoothstep(np.clip((depth - start) / (stop - start), 0, 1))
                 )
-                if name in (SHINGLE_BED, EVAPORITE_MAT_BED) and blend is not None:
+                if blend is not None and (
+                    name in (SHINGLE_BED, EVAPORITE_MAT_BED) or name in MINERAL_BED_BLENDS
+                ):
                     bed_opacity = np.maximum(bed_opacity, blend)
                 opacity *= bed_opacity
             visible = (forward > 0.05) & (opacity > 0)
