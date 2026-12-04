@@ -79,6 +79,7 @@ from outshine.materials.salt_crust import (
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
+    COASTAL_GRANITE_BASES,
     GRANITE_LICHEN,
     SHEETED_GRANITE,
     TIDAL_GRANITE,
@@ -588,7 +589,9 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in (SAND_PARENT_BASES | SAND_VEGETATION_BASES | MINERAL_BASES).items()
+        for mixed, base in (
+            SAND_PARENT_BASES | SAND_VEGETATION_BASES | MINERAL_BASES | COASTAL_GRANITE_BASES
+        ).items()
         if base in SURFACE_DETAIL
     }
 )
