@@ -53,7 +53,7 @@ def _join_tracks(course, edge, endpoint, width):
     step = APPROACH_SLOPE_SAMPLE_M
     station = course.project(shapely.Point(endpoint))
     reach = 2 * step + width
-    approach = substring(course, station - reach, station + reach)
+    approach = substring(course, max(0.0, station - reach), station + reach)
     if approach.geom_type != "LineString":
         return
     tracks = np.arange(-TRACKS_PER_SIDE, TRACKS_PER_SIDE + 1) / TRACKS_PER_SIDE
@@ -105,33 +105,45 @@ def _join_curvature(link, terrain, ground_index, deck):
             yield soil, slab
 
 
-def parent_join_curvature(link, parent, top):
+def fixed_join_curvature(course, edge, endpoint, width, top, height, valid_track):
     index = _surface_index(top)
-    paved = parent.pavement.union(link.deck_fill).buffer(TOLERANCE_M)
-    shapely.prepare(paved)
     step = APPROACH_SLOPE_SAMPLE_M
-    for path in _join_tracks(
-        link.course, link.deck_edge, link.axis.coords[0], link.width
-    ):
-        parent_track = substring(path, 0, 2 * step)
-        if not paved.covers(parent_track) or any(
-            shore.footprint.intersects(parent_track)
-            for shore in parent.shore_approaches
-        ):
+    for path in _join_tracks(course, edge, endpoint, width):
+        if not valid_track(substring(path, 0, 2 * step)):
             continue
-        if (span := parent.deck_grade) is not None:
-            station = (
-                shapely.get_coordinates(parent_track) - span.origin
-            ) @ span.direction
-            if station.max() > 0 and station.min() < span.transition:
-                continue
         xy, on_link, count = _join_samples(path, index)
         rows = _curvature_part(top, index, xy, on_link, count)
         if rows is not None:
             fixed = np.zeros(len(xy))
-            fixed[~on_link] = parent.height(xy[~on_link])
+            fixed[~on_link] = height(xy[~on_link])
             bias = np.diff(fixed.reshape(-1, 3), n=2, axis=1).ravel() / step**2
             yield rows, bias
+
+
+def parent_join_curvature(link, parent, top):
+    paved = parent.pavement.union(link.deck_fill).buffer(TOLERANCE_M)
+    shapely.prepare(paved)
+
+    def valid_track(track):
+        if not paved.covers(track) or any(
+            shore.footprint.intersects(track) for shore in parent.shore_approaches
+        ):
+            return False
+        if (span := parent.deck_grade) is not None:
+            station = (shapely.get_coordinates(track) - span.origin) @ span.direction
+            if station.max() > 0 and station.min() < span.transition:
+                return False
+        return True
+
+    return fixed_join_curvature(
+        link.course,
+        link.deck_edge,
+        link.axis.coords[0],
+        link.width,
+        top,
+        parent.height,
+        valid_track,
+    )
 
 
 def _terrain_free(terrain, ground_index, links, fixed, reach):
