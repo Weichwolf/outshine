@@ -79,7 +79,7 @@ from outshine.vegetation.mountain_birch import birch_sites
 from outshine.vegetation.plants.betula.pubescens import BIRCH_PROFILE
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_PROFILE
 from outshine.vegetation.redwood import redwood_sites
-from outshine.vegetation.regional_canopy import crown_reach, rooted_crowns
+from outshine.vegetation.regional_canopy import rooted_crowns, woodland_crown_reach
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
 from outshine.vegetation.sparse_canopy import (
     regional_sparse_crowns,
@@ -1134,7 +1134,7 @@ def regional_meshes(
         if local_terrain is not None
         else None
     )
-    reach = crown_reach(focal)
+    reach = woodland_crown_reach(focal)
     if floodplain_forest is not None:
         reach = max(reach, floodplain_forest.reach_m)
     origin = shapely.Point(0, 0)
@@ -1259,6 +1259,7 @@ def regional_meshes(
                         boreal=boreal,
                         inventory=inventory,
                         eye_xy=eye_xy,
+                        distant_woodland=sites is stands.woodland,
                     ):
                         if observed:
                             placements = placements[~survey_replaces_tree(

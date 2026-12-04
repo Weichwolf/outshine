@@ -94,12 +94,19 @@ from outshine.vegetation.woodland_stem import lean_tree
 CROWN_HEIGHT_M = 14.0
 MIN_CROWN_PIXELS = 12.0
 FULL_CROWN_PIXELS = 16.0
+WOODLAND_MIN_PIXELS = 2.2
+WOODLAND_FULL_PIXELS = 6.0
+WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
 
 def crown_reach(focal):
     return focal * CROWN_HEIGHT_M * CANOPY_SCALE[1] / MIN_CROWN_PIXELS
+
+
+def woodland_crown_reach(focal):
+    return max(crown_reach(focal), min(8000, 7.75 * focal))
 
 
 def hull_mesh(vertices):
@@ -303,6 +310,24 @@ def crown_template(species, form):
 
 
 @cache
+def compact_woodland_crown(species, form):
+    crown, _ = crown_template(species, form)
+    if species == "spruce":
+        return crown
+    vertices, _ = crown
+    centre = vertices[:, :2].mean(axis=0)
+    bottom, top = vertices[:, 2].min(), vertices[:, 2].max()
+    height = top - bottom
+    fraction = (vertices[:, 2] - bottom) / height
+    radius = np.linalg.norm(vertices[:, :2] - centre, axis=1)
+    shoulder = np.quantile(radius[(fraction >= 0.2) & (fraction <= 0.8)], 0.85)
+    return needle_lobe(
+        (*centre, bottom),
+        ((0, 0), (0.33 * height, shoulder), (0.68 * height, 0.88 * shoulder), (height, 0)),
+    )
+
+
+@cache
 def aspen_crown(form, season):
     species = tremuloides.SPECIES
     plan = tremuloides.plan(form)
@@ -339,6 +364,7 @@ def rooted_crowns(
     boreal=None,
     inventory=None,
     eye_xy=(0, 0),
+    distant_woodland=False,
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -422,8 +448,21 @@ def rooted_crowns(
             distance[members] = np.linalg.norm(xy[members] - eye_xy, axis=1)
             minimum = np.where(members, MONTANE_MIN_PIXELS, minimum)
             full = np.where(members, MONTANE_FULL_PIXELS, full)
+    ordinary = np.zeros(len(xy), dtype=bool)
+    if distant_woodland and profile is None:
+        ordinary = ~(cedars | tropical | guineans | floodplain_stand | coihues | andean)
+        ordinary &= np.isin(surveyed, ("", *WOODLAND_FORMS))
+        minimum = np.where(ordinary, WOODLAND_MIN_PIXELS, minimum)
+        full = np.where(ordinary, WOODLAND_FULL_PIXELS, full)
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
+    compact = ordinary.copy()
+    if ordinary.any():
+        reach = woodland_crown_reach(focal)
+        edge = np.clip((reach - distance[ordinary]) / (0.25 * reach), 0, 1)
+        visibility[ordinary] *= edge**2 * (3 - 2 * edge)
+        rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
+        compact[ordinary] = projected[ordinary] < 10 + 4 * rank
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
     if not keep.any():
         return
@@ -434,6 +473,7 @@ def rooted_crowns(
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     surveyed = surveyed[keep]
+    compact = compact[keep]
     xy, marks, scale = xy[keep], marks[keep], scale[keep]
     height = ground_heights(forest, xy)
     keep = np.isfinite(height)
@@ -446,6 +486,7 @@ def rooted_crowns(
     coihues, coihue_cohorts = coihues[keep], coihue_cohorts[keep]
     andean, forms = andean[keep], forms[keep]
     surveyed = surveyed[keep]
+    compact = compact[keep]
     xy, marks, scale, height = xy[keep], marks[keep], scale[keep], height[keep]
     bury = {
         REDWOOD_PROFILE: 0.12,
@@ -476,6 +517,15 @@ def rooted_crowns(
         pines &= ~(cedars | andean)
         conifers |= spruces
     conifers &= ~(pines | cedars | andean)
+
+    def batches(species, form, selected):
+        simple = selected & compact
+        detailed = selected & ~compact
+        if simple.any():
+            yield (species, form, "compact"), placements[simple]
+        if detailed.any():
+            yield (species, form), placements[detailed]
+
     inventoried = surveyed != ""
     if inventoried.any():
         inventory_forms = inventoried_forms(surveyed, marks)
@@ -490,7 +540,7 @@ def rooted_crowns(
                     yield (species, int(form)), placements[selected][forms_by_season == form]
                 continue
             for form in np.unique(inventory_forms[selected]):
-                yield (species, int(form)), placements[selected & (inventory_forms == form)]
+                yield from batches(species, int(form), selected & (inventory_forms == form))
     tropical &= ~inventoried
     guineans &= ~inventoried
     coihues &= ~inventoried
@@ -523,15 +573,24 @@ def rooted_crowns(
             if species != reticulata.SPECIES:
                 retained &= ~andean
             if retained.any():
-                yield (species, form), placements[retained]
+                yield from batches(species, form, retained)
 
 
 def crown_batches(sites):
     groups = {}
-    for (species, form), placements in sites:
-        key = species, form
+    for key, placements in sites:
         groups.setdefault(key, []).append(placements)
-    for (species, form), placements in groups.items():
+    for (species, form, *detail), placements in groups.items():
+        if detail:
+            material = {"spruce": "needle crown", sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage"}.get(
+                species, "foliage",
+            )
+            yield (
+                f"Distant {species} {form}",
+                {material: compact_woodland_crown(species, form)},
+                np.concatenate(placements),
+            )
+            continue
         if species in SPARSE_TREE_RECIPES:
             yield (
                 f"Surveyed regional {SPARSE_TREE_RECIPES[species].SPECIES} {form}",

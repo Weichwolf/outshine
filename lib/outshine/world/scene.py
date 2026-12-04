@@ -429,7 +429,7 @@ from outshine.vegetation.redwood import (
     redwood_forms,
     redwood_mask,
 )
-from outshine.vegetation.regional_canopy import crown_reach
+from outshine.vegetation.regional_canopy import woodland_crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.rocky_grassland import RockyGrassland
@@ -879,7 +879,7 @@ class SceneView:
             atlas, self.source, sample, self.focal,
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
-        self.stand_reach = max(250, crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
+        self.stand_reach = max(250, woodland_crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
         coast = coastal_habitat_footprints(
             atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
         )

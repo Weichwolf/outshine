@@ -1017,6 +1017,13 @@ including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
 
+Keep the ordinary woodland anchors on the solved forest surface through the
+simplified crown range. Use compact crowns where silhouettes still resolve
+and trunk detail has dropped below the pixel scale. Thin those instances by
+projected size and distance while keeping the underlying woodland material.
+Prefer the fuller end of plausible cover where woodland is supported and
+spacing is uncertain. Documented openings and fitted water constrain placement.
+
 For tall snow tussock, use the inventoried grassland mask and native-range
 evidence on the solved ground. Sample one geographic stand intensity and
 curing field for both crowns and material. Estimate the retained intensity
