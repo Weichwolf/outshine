@@ -8,6 +8,7 @@ import shapely
 from scipy.spatial import cKDTree
 
 from outshine.materials.palette import SURFACES
+from outshine.sources.tiles import covering_tiles
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.open_cover import rooted_open_sites
@@ -40,15 +41,20 @@ class RockyScrub:
     def place(cls, cover, domain, exposure, straw, seed):
         lower, upper = np.asarray(domain.bounds).reshape(2, 2)
         source = cover.source
+        centre = (lower + upper) * 0.5
+        reach = np.linalg.norm(upper - lower) * 0.5 + 1
+        lon, lat = (source.lon, source.lat) + centre / source.metres
+        tiles = covering_tiles(lat, lon, reach, 14)
         candidates = list(
             tile_sites(
                 source,
-                (lower + upper) * 0.5,
-                np.linalg.norm(upper - lower) * 0.5 + 1,
+                centre,
+                reach,
                 seed ^ 0x32DA,
                 density=0.158,
                 cell_size=8.0,
                 footprint=domain,
+                tiles=tiles,
             )
         )
         if not candidates:

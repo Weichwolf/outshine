@@ -12,6 +12,7 @@ from outshine.vegetation.rocky_grassland import (
     RockyGrassland,
     summer_rain_straw,
 )
+from outshine.vegetation.rocky_scrub import RockyScrub
 
 
 class RockyGrasslandTest(unittest.TestCase):
@@ -106,6 +107,21 @@ class RockyGrasslandTest(unittest.TestCase):
         self.assertGreater(summer_rain_straw(cold, -21), 0.85)
         self.assertGreater(summer_rain_straw(warm, 21), 0.85)
         self.assertLess(summer_rain_straw(cold, 21), 0.35)
+
+    def test_shrub_candidates_without_local_vector_tiles_match_near_layout(self):
+        distant = self.sward.scrub
+        self.assertIsNotNone(distant)
+        self.cover.source.receipts = ({"kind": "vector", "tile": (14, 9330, 9169)},)
+        close = RockyScrub.place(
+            self.cover,
+            self.sward.domain,
+            self.sward.exposure,
+            self.sward.straw,
+            self.sward.seed,
+        )
+        self.assertIsNotNone(close)
+        np.testing.assert_array_equal(distant.xy, close.xy)
+        np.testing.assert_array_equal(distant.named, close.named)
 
     def test_shrub_instances_and_filtered_cover_follow_the_same_anchors(self):
         xy = np.array([[-12.0, 0.0], [14.0, 8.0]])
