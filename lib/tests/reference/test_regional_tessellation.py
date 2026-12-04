@@ -245,6 +245,51 @@ class RegionalTessellationTest(unittest.TestCase):
         self.assertTrue(np.isfinite(heights).all())
         np.testing.assert_allclose(*heights, atol=1e-9, rtol=0)
 
+    def test_regional_water_reuses_terrain_edges_and_keeps_each_basin_level(self):
+        source = SimpleNamespace(lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.full(len(lat), 156.0))
+        bounds = np.array([[300., 100.], [400., 0.]])
+        shore = 337.123456
+        basins = (
+            WaterBody(shapely.box(shore, 17., 385., 47.), 3.0),
+            WaterBody(shapely.box(shore, 47., 385., 83.), 4.0),
+        )
+        with patch("outshine.world.regional.tile_rect", return_value=bounds):
+            products, _ = tile_surface(
+                source, {"tile": (14, 10, 10)}, dem, 250, 250, {}, (), (), water_plan=basins,
+            )
+
+        def coast_edges(vertices, faces):
+            segments = vertices[faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+            along = (segments[:, :, 0] == shore).all(axis=1)
+            return segments[along]
+
+        dry = np.concatenate([
+            coast_edges(vertices, faces) for name, vertices, faces in products
+            if name == "regional soil"
+        ])
+        for body in basins:
+            lo, hi = body.footprint.bounds[1::2]
+            water = []
+            panels = []
+            for name, vertices, faces in products:
+                if name == "regional water" and ((vertices[:, 1] >= lo) & (vertices[:, 1] <= hi)).all():
+                    np.testing.assert_array_equal(vertices[:, 2], body.heights(source, vertices[:, :2]))
+                    water.append(coast_edges(vertices, faces))
+                    panels.append(shapely.polygons(vertices[faces, :2]))
+            panels = np.concatenate(panels)
+            self.assertTrue(shapely.coverage_is_valid(panels))
+            self.assertAlmostEqual(shapely.area(panels).sum(), body.footprint.area, places=6)
+            wet = np.concatenate(water)
+            interior = (wet[:, :, 1] > lo + 1.) & (wet[:, :, 1] < hi - 1.)
+            wet = wet[interior.all(axis=1)]
+            self.assertGreater(len(wet), 10)
+            span = (dry[:, :, 1] > lo + 1.) & (dry[:, :, 1] < hi - 1.)
+            np.testing.assert_array_equal(
+                np.unique(dry[span.all(axis=1)].reshape(-1, 3), axis=0),
+                np.unique(wet.reshape(-1, 3), axis=0),
+            )
+
     def test_adjacent_tiles_use_an_intermediate_grid_when_two_levels_apart(self):
         def tile_bounds(_source, tile):
             _, x, y = tile
