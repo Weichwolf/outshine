@@ -13,6 +13,13 @@
       "longitude": -111.523137,
       "heading_deg": 103,
       "pitch_deg": -1
+    },
+    {
+      "id": "BonitoFlow-AaTrail",
+      "latitude": 35.3641382,
+      "longitude": -111.522578,
+      "heading_deg": 35,
+      "pitch_deg": -14
     }
   ],
   "comparison_views": [

@@ -303,6 +303,29 @@ INFERNO_GEOLOGY = {
     "map_scale": 24000,
     "horizontal_accuracy_m": 12.2,
 }
+FOGO_FLOW_EXTENT = box(-24.387, 14.923, -24.353, 14.980)
+FOGO_FLOW_GEOLOGY = {
+    "url": "https://zenodo.org/records/4718520/files/lava_2014-15.zip?download=1",
+    "metadata_url": "https://doi.org/10.5281/zenodo.4718520",
+    "release": "Vieira et al., 2016 UAV delineation of the 2014–2015 lava field",
+    "attribution": "Vieira, Mora, Pina, Ramalho and Fernandes (2021)",
+    "license": "CC BY 4.0",
+    "sha256": "fbf2e576a2311400c7a52f50016f52cab509b82e4d239987cd57acd7fcac2759",
+    "bounds_wgs84": FOGO_FLOW_EXTENT.bounds,
+}
+SUNSET_CRATER_EXTENT = box(-111.55, 35.345, -111.48, 35.40)
+SUNSET_CRATER_GEOLOGY = {
+    "url": "https://ngmdb.usgs.gov/docs/gis/NGMDB_103857_shp.zip",
+    "metadata_url": "https://pubs.usgs.gov/publication/ds961",
+    "release": "USGS Data Series 961, May 2024 NGMDB shapefile conversion",
+    "attribution": "U.S. Geological Survey, Bard et al. (2016), after Moore and Wolfe",
+    "license": "United States government public domain",
+    "sha256": "c1062254538195e1f852b7344f85b5d028f3b45328da3a32d6e9b8a270df2f3a",
+    "bounds_wgs84": SUNSET_CRATER_EXTENT.bounds,
+    "crs": "EPSG:26749",
+    "map_scale": 50000,
+}
+BONITO_FLOW_INTERIOR = shapely.Point(-111.53, 35.376)
 CRMO_EXTENT = box(-114.041, 42.669, -113.053, 43.604)
 CRMO_OBSERVATIONS = {
     "url": "https://irma.nps.gov/DataStore/DownloadFile/610643?Reference=2233271",
@@ -2017,6 +2040,61 @@ def inferno_geology(cache, keys, fetch, offset):
     return records, shapes, {"inferno_geology": INFERNO_GEOLOGY}
 
 
+def fogo_flow_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(FOGO_FLOW_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "fogo-2014-15-flow.zip", FOGO_FLOW_GEOLOGY, fetch)
+    with ZipFile(archive) as package:
+        parts = {suffix: io.BytesIO(package.read(f"Flows.{suffix}")) for suffix in ("shp", "shx", "dbf")}
+    with shapefile.Reader(**parts) as layer:
+        # The archived .prj and coordinates are geographic WGS 84.
+        polygons = [
+            (shapely.make_valid(shape(row.__geo_interface__)).intersection(region), "2014-15")
+            for row in layer.iterShapes(bbox=region.bounds)
+        ]
+    units = {"2014-15": ("Chã das Caldeiras 2014–2015 lava", "Mafic lava flow")}
+    records, shapes = geology_records(
+        units, [(part, code) for part, code in polygons if part.area > 0], "FOGO-UAV", offset,
+        {"2014-15": BASALT_FORM},
+    )
+    return records, shapes, {"fogo_flow_geology": FOGO_FLOW_GEOLOGY}
+
+
+def sunset_crater_geology(cache, keys, fetch, offset):
+    region = shapely.union_all(
+        [box(*tile_bounds(key)).intersection(SUNSET_CRATER_EXTENT) for key in keys]
+    )
+    if region.area == 0:
+        return [], [], {}
+    archive = pinned_source(cache, "usgs-ds961-shapefiles.zip", SUNSET_CRATER_GEOLOGY, fetch)
+    crs = SUNSET_CRATER_GEOLOGY["crs"]
+    forms = {"Qbsb": BASALT_FORM, "Qbsbp": SCORIA_FORM, "Qbsb-Bonito": BLOCK_LAVA_FORM}
+    units, polygons = {}, []
+    with ZipFile(archive) as package:
+        parts = {suffix: io.BytesIO(package.read(f"geounits.{suffix}")) for suffix in ("shp", "shx", "dbf")}
+    with shapefile.Reader(**parts, encoding="utf-8") as layer:
+        for row in layer.iterShapeRecords(bbox=transform_bounds("EPSG:4326", crs, *region.bounds)):
+            symbol = row.record["UNIT"]
+            if symbol not in forms or row.shape.shapeType == shapefile.NULL:
+                continue
+            projected = transform_geom(crs, "EPSG:4326", row.shape.__geo_interface__)
+            geographic = shapely.make_valid(shape(projected))
+            name = row.record["UNIT_DMU"]
+            if symbol == "Qbsb" and geographic.covers(BONITO_FLOW_INTERIOR):
+                symbol = "Qbsb-Bonito"
+                name = "Bonito Lava Flow, western Qbsb polygon"
+            polygon = geographic.intersection(region)
+            if polygon.area > 0:
+                lithology = "Basaltic tephra" if symbol == "Qbsbp" else "Basaltic lava"
+                units[symbol] = name, lithology
+                polygons.append((polygon, symbol))
+    records, shapes = geology_records(units, polygons, "USGS-DS961", offset, forms)
+    return records, shapes, {"sunset_crater_geology": SUNSET_CRATER_GEOLOGY}
+
+
 def pinacate_geology(cache, keys, fetch, offset):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(PINACATE_GEOLOGY_EXTENT) for key in keys]
@@ -2954,6 +3032,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     geology_records.extend(inferno_records)
     geology.extend(inferno_shapes)
     geology_sources.update(inferno_sources)
+    for load_geology in (fogo_flow_geology, sunset_crater_geology):
+        records, shapes, sources = load_geology(cache, keys, fetch, len(geology_records))
+        geology_records.extend(records)
+        geology.extend(shapes)
+        geology_sources.update(sources)
     fuji_records, fuji_shapes, fuji_sources = fuji_geology(cache, keys, fetch, len(geology_records))
     geology_records.extend(fuji_records)
     geology.extend(fuji_shapes)

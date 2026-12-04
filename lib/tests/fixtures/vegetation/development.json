@@ -8808,7 +8808,8 @@
       "capture": "development/fogo-cha-lava.json",
       "views": [
         "FogoCha-Stand",
-        "FogoCha-Scoria"
+        "FogoCha-Scoria",
+        "FogoCha-YoungFlow"
       ],
       "reference_photos": [
         {
@@ -8832,7 +8833,8 @@
       ],
       "checks": [
         "Compare the open caldera floor, low vegetation and the contrast between loose cinders and the rough flow.",
-        "Inspect ground relief and check that colonizing plants leave broad areas of the youngest surfaces exposed."
+        "Inspect ground relief and check that colonizing plants leave broad areas of the youngest surfaces exposed.",
+        "From the geotag, look southwest toward the nearest mapped 2014–2015 flow. Compare its extent with the 2016 survey."
       ],
       "evidence_gaps": [
         "The GPS time and location are embedded in the original photo. Heading and field of view are estimated.",
@@ -8942,7 +8944,8 @@
       "capture": "development/sunset-crater-bonito.json",
       "views": [
         "BonitoFlow-Stand",
-        "BonitoFlow-Clasts"
+        "BonitoFlow-Clasts",
+        "BonitoFlow-AaTrail"
       ],
       "reference_photos": [
         {
@@ -8960,16 +8963,19 @@
         }
       ],
       "habitat_references": [
+        "https://pubs.usgs.gov/publication/ds961",
         "https://home.nps.gov/sucr/learn/nature/geology.htm",
+        "https://www.nps.gov/sucr/planyourvisit/hikes-and-trails.htm",
         "https://home.nps.gov/sucr/learn/historyculture/places.htm"
       ],
       "checks": [
         "Keep prominent coarse basalt blocks and deep openings between clasts.",
-        "Check that pioneer trees and shrubs are concentrated in gaps and that exposed lava stays extensive."
+        "Check that pioneer trees and shrubs are concentrated in gaps and that exposed lava stays extensive.",
+        "Inspect the exposed lava from the mapped trail in a separate near view."
       ],
       "evidence_gaps": [
         "EXIF gives the camera position, focal length and local Arizona time. The rock detail photo has no distant landmark to resolve bearing.",
-        "The replay bearing is inferred toward the flow. Fine blocks and the location of soil-filled pockets are not surveyed at the photo position."
+        "The replay bearing is inferred toward the flow. The USGS map groups flow textures in one unit. Fine blocks and soil-filled pockets are procedural."
       ]
     },
     {

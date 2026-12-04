@@ -51,7 +51,11 @@ from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.bank_cover import GRASS_BANK
-from outshine.terrain.basalt_relief import BANK_REACH_M, basalt_bank_relief
+from outshine.terrain.basalt_relief import (
+    BANK_REACH_M,
+    basalt_bank_relief,
+    refine_block_lava,
+)
 from outshine.terrain.clay_badland import ClayBadland
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
@@ -1125,6 +1129,11 @@ class SceneView:
                 )
         if slab_support is not None:
             self.refine_slab_lava(relief_centre, altitude_m)
+        if altitude_m is not None:
+            self.local.geometry.update(refine_block_lava(
+                atlas, self.source, self.local, relief_centre, self.focal, altitude_m,
+                self.canopy_seed,
+            ))
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
@@ -1894,6 +1903,7 @@ class SceneView:
                 *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain", OCHRE_ROADSIDE,
             }
+            materials.update(name for name, base in VOLCANIC_BASES.items() if base in materials)
             if getattr(self, "sandstone_cliffs", None) is not None:
                 materials.update(WADI_SANDSTONE_SURFACES.values())
             coastal = {

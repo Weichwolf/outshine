@@ -25,6 +25,7 @@ BASALT_TREAD = "compacted basaltic ground"
 PAHOEHOE_GROUND = "pahoehoe lava crust"
 VOLCANIC_GRAVEL_DETAIL = "volcanic gravel"
 PAHOEHOE_DETAIL = "folded lava crust"
+EXPOSED_VOLCANIC_COVER = (20, 30, 60)
 VOLCANIC_PATHS = (
     "unpaved path",
     *TRAIL_BLEND_TARGETS,
@@ -96,7 +97,7 @@ def volcanic_weights(atlas, source, points):
     lon, lat = (points / source.metres + [source.lon, source.lat]).transpose(2, 0, 1)
     units = atlas.geology_cells(lat, lon)
     cover, _ = atlas.land_cells(lat, lon)
-    mineral = np.isin(cover, (20, 30, 60))
+    mineral = np.isin(cover, EXPOSED_VOLCANIC_COVER)
     weights = {}
     for form in VOLCANIC_MATERIALS:
         indices = atlas.geology_forms.get(form, ())
@@ -145,7 +146,7 @@ def basalt_bank_weights(atlas, source, vertices, faces, coast, *, parent_height=
     return weights
 
 
-def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM, unit=None):
+def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM, unit=None, land_classes=None):
     """Return the observed crust cells in the local metric frame."""
     forms = atlas.geology_forms.get(form, ())
     if unit is not None:
@@ -159,7 +160,11 @@ def coherent_lava_footprint(atlas, source, radius, *, form=PAHOEHOE_FORM, unit=N
     x, y = np.meshgrid(np.arange(west, east + 1), np.arange(north, south + 1))
     lon = (x + 0.5) / CELLS_PER_DEGREE - 180
     lat = 90 - (y + 0.5) / CELLS_PER_DEGREE
-    selected = np.isin(atlas.geology_cells(lat, (lon + 180) % 360 - 180), forms)
+    longitude = (lon + 180) % 360 - 180
+    selected = np.isin(atlas.geology_cells(lat, longitude), forms)
+    if land_classes is not None and selected.any():
+        land, _ = atlas.land_cells(lat[selected], longitude[selected])
+        selected[selected] = np.isin(land, land_classes)
     lonlat = np.stack((lon, lat), axis=-1)
     lo = (lonlat[selected] - (0.5 / CELLS_PER_DEGREE) - origin) * source.metres
     hi = lo + source.metres / CELLS_PER_DEGREE

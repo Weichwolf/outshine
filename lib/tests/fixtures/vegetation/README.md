@@ -1409,14 +1409,19 @@ to the procedural recipes.
 [NPS geology](https://irma.nps.gov/DataStore/Reference/Profile/2209598) ·
 [Park vegetation inventory](https://www.nps.gov/im/vmi-jotr.htm)
 
-The Inferno Cone, Devils Orchard, North Crater Flow and El Pinacate windows
-include mapped volcanic units. `geology.surface_form` separates cinders,
-general basalt, block lava and mapped pāhoehoe. The atlas retains the original
-unit and scale. WorldCover limits the recipes to exposed or lightly vegetated
+The volcanic windows use mapped units to distinguish cinders, general
+basalt, block lava and mapped pāhoehoe. The atlas retains the original unit
+and scale. WorldCover limits the recipes to exposed or lightly vegetated
 ground. The pāhoehoe recipe supplies folded crust, while block lava supports
-larger angular fragments than general basalt.
+larger angular fragments than general basalt. The western Sunset Crater
+`Qbsb` polygon uses a block-lava prior from Bonito field evidence. The map
+groups different flow textures. Chã das Caldeiras uses the UAV survey's
+2014–2015 flow footprint and a general mafic lava recipe. The survey
+outline leaves older caldera surfaces available to their own evidence.
 [Inferno Cone GRI](https://irma.nps.gov/DataStore/Reference/Profile/2306759) ·
-[INEGI H1201](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip)
+[INEGI H1201](https://www.inegi.org.mx/contenidos/productos/prod_serv/contenidos/espanol/bvinegi/productos/geografia/tematicas/Geologia_hist/1_250_000/702825675424_s.zip) ·
+[USGS DS 961](https://pubs.usgs.gov/publication/ds961) ·
+[Chã das Caldeiras survey](https://doi.org/10.5281/zenodo.4718520)
 
 The two Idaho captures also use `CRMO-VMI` plant communities from the 2009
 NPS release based on 2007 aerial imagery. These units distinguish limber pine
