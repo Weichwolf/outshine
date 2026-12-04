@@ -56,6 +56,7 @@ from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.plants.posidonia import oceanica
+from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.purshia import tridentata
 from outshine.vegetation.plants.quercus import cornelius_mulleri, rotundifolia, suber
@@ -149,6 +150,7 @@ def _collect_materials():
         crassipes,
         californicus,
         oceanica,
+        illinoensis,
         menziesii,
         tridentata,
         cornelius_mulleri,

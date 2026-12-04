@@ -14,6 +14,38 @@
       "reference": "Synthetic clarity setting for shallow carbonate water. Costa-Pereira (2012) reports long horizontal underwater visibility; that quantity is distinct from the modeled Secchi depth."
     }
   ],
+  "water_vegetation": [
+    {
+      "water_class": "river",
+      "source_id": "229638187",
+      "reference": "Pott and Pott recorded rooted Potamogeton illinoensis in scattered reaches in April 1999. This upper-reach shoal envelope and shoot density are inferred from the fitted bed and photographed patch structure.",
+      "forms": [
+        {
+          "form": "outshine:taxon:wcvp:308594",
+          "depth_m": [0.30, 1.64],
+          "depth_fade_m": [0.22, 0.48],
+          "shoots_per_m2": 12
+        }
+      ],
+      "rooted_habitat": {
+        "lon_lat": [
+          [-56.5585316, -21.2660277],
+          [-56.5584777, -21.2660938],
+          [-56.5584177, -21.2661335],
+          [-56.5583523, -21.2661927],
+          [-56.5582613, -21.2663124],
+          [-56.5582053, -21.2663697],
+          [-56.5582476, -21.2664259],
+          [-56.5583278, -21.2663453],
+          [-56.5583986, -21.2662665],
+          [-56.5584566, -21.2662180],
+          [-56.5585166, -21.2661784],
+          [-56.5585691, -21.2661495]
+        ],
+        "transition_m": 1.4
+      }
+    }
+  ],
   "places": [
     {
       "id": "RioSucuri-Shore",
