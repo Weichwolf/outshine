@@ -18,7 +18,8 @@
       "id": "MaroonLake-Basin",
       "latitude": 39.099538,
       "longitude": -106.943299,
-      "heading_deg": 232,
+      "offset_east_north_m": [-40, -137],
+      "heading_deg": 233,
       "pitch_deg": 3
     }
   ]
