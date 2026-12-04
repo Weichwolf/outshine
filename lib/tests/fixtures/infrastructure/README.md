@@ -706,8 +706,7 @@ crops have matching section positions and floor levels at all three ports.
 Each crop retains 4.70 m of clearance at all 9,980 room samples on a 0.25 m
 grid and all 80 centreline samples per port at 0.025 m spacing. Both heads
 of the selected route are present at all 1,228 samples per head at 0.10 m
-spacing within the room. The incoming bore joins the southern handoff,
-and the yard bore stops under cover ahead of the second mapped turnout.
+spacing within the room. The incoming bore joins the southern handoff.
 
 The through bore now reaches the north deck via 385.37 m of fitted rail
 and an existing 20 m ballast approach. The deck courses come from the
@@ -718,6 +717,17 @@ above the ballast and below the slab. Both heads are present at all 200
 probes per contact in each crop, within 0.25 m of the joint at 5 mm spacing.
 Both track profiles stay within 3.00% grade. Their joint elevations agree
 between crops within 0.001 mm.
+
+A 44.77 m bore connects the two mapped yard turnouts. The second room
+has 469 m² of ballast floor and 4.70 m of clearance at every interior
+probe on a 0.25 m grid in both crops. Both rail heads are continuous
+at all 997 stations on the selected route. The 95.30 m and 130.26 m
+storage tracks end with buffer stops and closed walls. One terminal
+shifts by 0.16 m between crops. The lower main bore remains connected
+under the west storage track. Across 14,467 vertices of the overlapping
+floor triangles, the minimum vertical separation is 5.11 m, including
+its 4.70 m airspace and 0.30 m lining allowance. Both northern deck
+joints still pass the head and road clearance checks.
 
 The dry elevated deck uses the longitudinal profile of the complete
 417 m source group. The emitted underside clears the road by at least
