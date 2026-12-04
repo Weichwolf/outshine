@@ -30,6 +30,15 @@ class RouteRailBridgeFork:
 
 
 @dataclass(frozen=True, slots=True)
+class RouteRoadBridgeFork:
+    ground: RouteNode
+    structure: RouteNode
+    structure_next: tuple[int, int]
+    ground_spokes: tuple[tuple[int, int], tuple[int, int]]
+    leaves_bridge: bool
+
+
+@dataclass(frozen=True, slots=True)
 class RouteBridgeJoint:
     lower: RouteNode
     upper: RouteNode
@@ -98,6 +107,31 @@ def _lower_path(path):
     )
 
 
+def _oneway_ramps(paths):
+    return (
+        path
+        for path in paths
+        if len(path.attributes.directions) == 1
+        and dict(path.attributes.tags).get("ramp") in (1, "1", "yes")
+    )
+
+
+def _road_fork(land, structure, structure_next, choices, ramps):
+    motor = "motor"
+    enter = [link.ground_next for link in choices if motor in link.enter_modes]
+    leave = [link.ground_next for link in choices if motor in link.exit_modes]
+    arms = leave or enter
+    if (enter and leave) or len(arms) != 2:
+        return None
+    arriving = 0 if leave else 1
+    if motor not in ramps[structure].get(structure_next, ((), ()))[arriving] or any(
+        motor not in ramps[land].get(peer, ((), ()))[1 - arriving] for peer in arms
+    ):
+        return None
+    a, b = sorted(arms)
+    return RouteRoadBridgeFork(land, structure, structure_next, (a, b), bool(leave))
+
+
 def route_mouths(paths, *, modes_in=_public_modes_in):
     """Link the source topology at clear mouths. Grade and clearance belong to the surface fit."""
     ends = {
@@ -107,14 +141,16 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
         if _structure_end(node) or (node.cut is None and _lower_path(path))
     }
     if not ends:
-        return (), ()
+        return (), (), ()
     spokes = _spokes(paths, ends, modes_in)
     ground = {
         (node.point, node.domain[0]): node
         for node in spokes
         if node.domain[1:] == (0, "", "", False)
     }
-    candidates, forks = [], defaultdict(list)
+    candidates, forks, road_forks = [], defaultdict(list), []
+    competing = Counter((node.point, node.domain[0]) for node in ends)
+    ramps = None
     for structure in sorted(ends, key=lambda node: (node.point, node.domain)):
         approaches = spokes[structure]
         land = ground.get((structure.point, structure.domain[0]))
@@ -148,6 +184,18 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
         ):
             a, b = sorted(link.ground_next for link in choices)
             forks[land].append(RouteRailBridgeFork(land, structure, (a, b)))
+        elif (
+            structure.domain[0] == "land"
+            and structure.domain[1] > 0
+            and structure.domain[2] == "bridge"
+            and competing[structure.point, "land"] == 1
+            and sum("motor" in a or "motor" in b for a, b in spokes[land].values()) == 2
+        ):
+            if ramps is None:
+                ramps = _spokes(_oneway_ramps(paths), ends, modes_in)
+            fork = _road_fork(land, structure, structure_next, choices, ramps)
+            if fork is not None:
+                road_forks.append(fork)
     counts = Counter(portal.ground for portal in candidates)
     portals = tuple(portal for portal in candidates if counts[portal.ground] == 1)
     switches = tuple(
@@ -155,7 +203,7 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
         for node, choices in forks.items()
         if len(choices) == 1 and not counts[node]
     )
-    return portals, switches
+    return portals, switches, tuple(road_forks)
 
 
 def route_portals(paths, *, modes_in=_public_modes_in):

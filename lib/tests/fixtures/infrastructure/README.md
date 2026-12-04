@@ -772,6 +772,14 @@ before the old end to 25 m beyond the crossing. The two crops agree to
 0.23 mm vertically at 465 common stations. The rail grade stays within
 6.00%. The emitted deck soffit leaves at least 9.22 m over ballast at
 all 106 tested vertices.
+
+The same road deck has a separate off-ramp terminal at
+`-33.87780455, 151.20081067`. Way `31880152` and both ground arms
+(`1966274022` and `3848042422`) carry the one-way ramp tags. The source
+graph retains both exits through one directed bridge fork. The other
+bridge and ground paths keep their existing connections. The 9.80 m
+step from the current deck to the ground requires a separate profile fit
+starting on the deck. The source fork alone establishes no surface join.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
