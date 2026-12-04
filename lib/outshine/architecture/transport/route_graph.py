@@ -11,10 +11,12 @@ from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
     RouteRailBridgeFork,
+    RouteRailLayerJoin,
     RouteRailTunnelJoint,
     route_bridge_joints,
     route_mouths,
     route_portals,
+    route_rail_layer_joins,
     route_rail_tunnel_joints,
     shared_bridge_approaches,
 )
@@ -100,6 +102,7 @@ class RouteGraph:
     road_bridge_geometry: RoadBridgeGeometry | None = None
     rail_tunnel_joints: tuple[RouteRailTunnelJoint, ...] = ()
     rail_bridge_forks: tuple[RouteRailBridgeFork, ...] = ()
+    rail_layer_joins: tuple[RouteRailLayerJoin, ...] = ()
 
     @property
     def rail_paths(self):
@@ -146,6 +149,11 @@ class RouteGraph:
             for fork in self.rail_bridge_forks:
                 yield fork.ground, fork.structure
                 yield fork.structure, fork.ground
+            for join in self.rail_layer_joins:
+                if join.to_upper:
+                    yield join.lower, join.upper
+                if join.to_lower:
+                    yield join.upper, join.lower
         for joint in self.bridge_transitions(mode):
             if joint.to_upper:
                 yield joint.lower, joint.upper
@@ -351,6 +359,7 @@ def route_graph(tiles, *, bounds=None):
         road_bridge_geometry,
         route_rail_tunnel_joints(paths),
         rail_bridge_forks,
+        route_rail_layer_joins(paths, portals),
     )
 
 

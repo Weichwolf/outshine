@@ -48,6 +48,14 @@ class RouteRailTunnelJoint:
     exit_modes: frozenset[str]
 
 
+@dataclass(frozen=True, slots=True)
+class RouteRailLayerJoin:
+    lower: RouteNode
+    upper: RouteNode
+    to_upper: bool
+    to_lower: bool
+
+
 def _structure_end(node):
     _, level, role, floor, indoor = node.domain
     if node.cut is not None or level is None or floor or indoor:
@@ -266,6 +274,54 @@ def shared_bridge_approaches(paths):
     return result
 
 
+def _gauges(path):
+    gauge = str(dict(path.attributes.tags).get("gauge", ""))
+    return {value.strip() for value in gauge.split(";") if value.strip().isdecimal()}
+
+
+def route_rail_layer_joins(paths, portals):
+    tunnel_paths = [
+        path
+        for path in paths
+        if path.attributes.domain[0] == "rail" and path.attributes.domain[2] == "tunnel"
+    ]
+    gauges = defaultdict(set)
+    interior = set()
+    for path in tunnel_paths:
+        interior.update(n.point for n in path.nodes[1:-1] if n.cut is None)
+        for node in (path.nodes[0], path.nodes[-1]):
+            if _structure_end(node):
+                gauges[node].update(_gauges(path))
+    if not gauges:
+        return ()
+    occupied = interior | {
+        p.structure.point for p in portals if p.structure.domain[0] == "rail"
+    }
+    sites = defaultdict(list)
+    for node in sorted(gauges, key=lambda n: (n.point, n.domain[1])):
+        if node.point not in occupied:
+            sites[node.point].append(node)
+    pairs = [(nodes[0], nodes[1]) for nodes in sites.values() if len(nodes) == 2]
+    if not pairs:
+        return ()
+    spokes = _spokes(tunnel_paths, {n for pair in pairs for n in pair})
+    result = []
+    for lower, upper in pairs:
+        if len(spokes[lower]) != 1 or len(spokes[upper]) != 1:
+            continue
+        if gauges[lower] and gauges[upper] and gauges[lower].isdisjoint(gauges[upper]):
+            continue
+        ((a, (arrive_lower, leave_lower)),) = spokes[lower].items()
+        ((b, (arrive_upper, leave_upper)),) = spokes[upper].items()
+        if not opposing_spokes(lower.point, a, b):
+            continue
+        to_upper = "rail" in arrive_lower & leave_upper
+        to_lower = "rail" in arrive_upper & leave_lower
+        if to_upper or to_lower:
+            result.append(RouteRailLayerJoin(lower, upper, to_upper, to_lower))
+    return tuple(result)
+
+
 def route_rail_tunnel_joints(paths):
     gauges = defaultdict(set)
     for path in paths:
@@ -274,10 +330,7 @@ def route_rail_tunnel_joints(paths):
             path.attributes.kind == "rail" or mode in {"subway", "light_rail", "tram"}
         ):
             continue
-        gauge = str(dict(path.attributes.tags).get("gauge", ""))
-        known = {
-            value.strip() for value in gauge.split(";") if value.strip().isdecimal()
-        }
+        known = _gauges(path)
         for node in (path.nodes[0], path.nodes[-1]):
             if _structure_end(node):
                 gauges[node].update(known)
