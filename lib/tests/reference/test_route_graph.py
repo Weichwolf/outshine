@@ -668,6 +668,40 @@ class RouteGraphTest(unittest.TestCase):
             route_graph({WEST: layer(street, ramp, approach, deck, fork)}).bridge_joints
         )
 
+    def test_opposite_one_way_bridge_legs_join_one_bidirectional_deck(self):
+        ramp = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1}
+        trunk = ROAD | {"brunnel": "bridge", "layer": 2}
+        entering = way(1, [(3, 7), (8, 8)], ramp)
+        leaving = way(2, [(8, 8), (3, 9)], ramp)
+        deck = way(3, [(8, 8), (14, 8)], trunk)
+        lower_road = way(4, [(5, 4), (5, 12)], ROAD)
+        incoming = way(5, [(1, 6), (3, 7)], ROAD | {"oneway": 1})
+        outgoing = way(6, [(3, 9), (1, 10)], ROAD | {"oneway": 1})
+        graph = route_graph(
+            {WEST: layer(entering, leaving, deck, lower_road, incoming, outgoing)}
+        )
+        self.assertEqual(len(graph.bridge_joints), 2)
+        enter = next(joint for joint in graph.bridge_joints if joint.to_upper)
+        leave = next(joint for joint in graph.bridge_joints if joint.to_lower)
+        self.assertEqual(enter.lower, leave.lower)
+        self.assertEqual(enter.upper, leave.upper)
+        self.assertNotEqual(enter.lower_next, leave.lower_next)
+        edges = list(graph.connections("motor"))
+        self.assertEqual(edges.count((enter.lower, enter.upper)), 1)
+        self.assertEqual(edges.count((leave.upper, leave.lower)), 1)
+        project = lambda lon, lat: np.c_[lon * 1e5, lat * 1e5]
+        approaches = mapped_approaches(graph, project)
+        self.assertEqual(len(approaches), 2)
+        self.assertFalse(mapped_bridge_ramps(graph, project, approaches))
+
+        for other in (
+            way(2, [(3, 9), (8, 8)], ramp),
+            way(2, [(8, 8), (13, 9)], ramp),
+        ):
+            with self.subTest(other=other):
+                graph = route_graph({WEST: layer(entering, other, deck, lower_road)})
+                self.assertFalse(graph.bridge_joints)
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})
