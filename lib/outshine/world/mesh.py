@@ -99,7 +99,7 @@ from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     add_polygon_cap,
 )
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
@@ -910,6 +910,9 @@ def assemble(
                 if kind in ("transit", "rail"):
                     continue
                 clipped = clipped.buffer(width / 2, cap_style="flat")
+            clipped = polygonal_area(clipped)
+            if clipped.is_empty:
+                continue
             if bridge and level in bridges:
                 clipped = clipped.difference(bridges[level])
             if bridge and level in bridgehead_claims:
