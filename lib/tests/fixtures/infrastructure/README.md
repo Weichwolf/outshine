@@ -799,6 +799,11 @@ around deck `10989531732`. Way `2259086842` is a 55.88 m eastbound
 approach and way `1724112420` supplies 50.24 m and 48.57 m bidirectional
 approaches at opposite ends of the deck. The graph keeps their source
 layers and links each approach to its mapped bridge and ground junction.
+The surface fit joins the west approach and both east arms. The east
+arms share the same profiled deck junction. Each approach reaches the
+finished ground surface before crossing footway `27615490`. The emitted
+mesh covers all 1,551 road probes and all 303 footway probes. The maximum
+sampled road grade is 11.98%.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

@@ -1,14 +1,14 @@
 """Fit mapped road transitions between a viaduct and ground."""
 
 from collections import defaultdict
-from dataclasses import dataclass, replace
+from dataclasses import replace
 
 import numpy as np
 import shapely
 from shapely.ops import split, substring
 
 from outshine.geometry.polygons import polygonal_area
-from outshine.terrain.ground_surface import ROAD_WIDTH, path_width, route_area
+from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 
 from .bridge_junctions import patch_mesh
 from .bridge_passages import GRADE_CHANGE_PER_M
@@ -23,22 +23,13 @@ from .stacked_bridge_approaches import (
     shore_ground,
 )
 from .surface import _sorted_boundary, close_surface
+from .viaduct_ramp_layout import RampLayout, first_walking_crossing, walking_crossings
+from .viaduct_relay_layouts import layered_ramp_groups, relay_layouts
 from .viaducts import SLAB_DEPTH, Viaduct, viaduct_columns
 
 CONTACT_M = 3e-6
 SURFACE_SPACING_M = 1.7
 PAVING_HEIGHT_M = 0.035
-
-
-@dataclass(frozen=True, slots=True)
-class _RampLayout:
-    courses: tuple
-    ground: tuple
-    carried: shapely.LineString
-    root: shapely.Geometry
-    toes: tuple
-    junction: shapely.Point
-    rise_m: float
 
 
 def _fork_courses(graph, project):
@@ -231,14 +222,23 @@ def _fit_ramp(
         top_area.difference(root).intersection(adjacent).area > CONTACT_M
     ):
         return None
-    abandoned = _isolated_deck_end(
-        layout.carried, deck.footprint, adjacent.union(walks), rims[0], root
+    protected = adjacent.union(walks)
+    abandoned = shapely.union_all(
+        [
+            _isolated_deck_end(axis, deck.footprint, protected, width, root)
+            for axis, width in zip(
+                layout.carried, rims[: len(layout.carried)], strict=True
+            )
+        ]
     ).difference(top_area)
-    low = _ground_routes(source, top_area, layout.ground, rims[-len(layout.ground) :])
+    toe = shapely.union_all(layout.toes)
+    clearance_area = top_area.difference(toe) if toe.area else top_area
+    low = _ground_routes(
+        source, clearance_area, layout.ground, rims[-len(layout.ground) :]
+    )
     openings = (*layout.toes, root)
     ground = shore_ground(source, top_area, vertices, quads)
     lattice = np.asarray(axes[0].coords[0])
-    toe = shapely.union_all(layout.toes)
 
     def seated(xy):
         elevation = ground.height(xy) + layout.rise_m
@@ -270,6 +270,7 @@ def _fit_ramp(
             source,
             clearance_floors=floors,
             limit_grade_change=True,
+            profile_axes=layout.profile_axes,
         )
         if top is None:
             return None
@@ -292,6 +293,18 @@ def _fit_ramp(
     lower = shapely.union_all([area for area, _, _ in low])
     earth = top_area.difference(deck.footprint.union(lower))
     pavement = _ramp_area(axes, widths, layout.junction)
+    crossing_walks = shapely.Polygon()
+    if toe.area:
+        contacts = shapely.union_all(
+            [
+                area
+                for axis, width in zip(
+                    layout.ground, rims[-len(layout.ground) :], strict=True
+                )
+                for area in walking_crossings(source, axis, width)
+            ]
+        )
+        crossing_walks = polygonal_area(contacts.intersection(toe).difference(pavement))
     approach = StackedBridgeApproach(
         top_area,
         pavement,
@@ -301,8 +314,9 @@ def _fit_ramp(
         solid,
         _retaining_wall(top, earth, ground),
         supports=tuple(supports),
-        relayered_axes=((deck.outline_layer, layout.carried),),
+        relayered_axes=tuple((deck.outline_layer, axis) for axis in layout.carried),
         replaced_surface=replacement,
+        walks=crossing_walks,
         guard_runs=_raised_edges(top, ground, shapely.union_all(openings)),
     )
     return replace(
@@ -320,10 +334,10 @@ def _fit_fork(source, deck, courses, adjacent, blocked, vertices, quads, earthwo
     root = _parent_seat(stem, width, adjacent)
     if root is None:
         return None
-    layout = _RampLayout(
+    layout = RampLayout(
         courses,
         tuple(axis for axis, _ in arms),
-        stem,
+        (stem,),
         root,
         tuple(
             _end_edge(axis, carriageway_width(row) + 2 * ROAD_GUARD_SHOULDER_M)
@@ -383,35 +397,13 @@ def _fit_viaduct_ramp_forks(
     return fitted
 
 
-def _walking_crossing(source, axis, width):
-    road = route_area(axis, width)
-    first = axis.length
-    for name, path, tags in source.viaduct_context:
-        if (
-            name != "transportation"
-            or tags.get("class") != "path"
-            or tags.get("subclass") not in {"footway", "path", "pedestrian"}
-            or tags.get("layer", 0)
-            or tags.get("brunnel")
-            or not axis.crosses(path)
-        ):
-            continue
-        crossing = route_area(path, path_width(tags)).intersection(road)
-        stations = shapely.line_locate_point(
-            axis, shapely.points(shapely.get_coordinates(crossing))
-        )
-        if len(stations):
-            first = min(first, float(stations.min()))
-    return first if first < axis.length else None
-
-
 def _crossing_ramp_layouts(source, deck, carried, tags, ground):
     width = carriageway_width(tags)
     if ground.road.width != width:
         return
     rim = width + 2 * ROAD_GUARD_SHOULDER_M
     axis = ground.road.axis
-    contact = _walking_crossing(source, axis, rim)
+    contact = first_walking_crossing(source, axis, rim)
     band = APPROACH_SLOPE_SAMPLE_M
     if contact is None or contact <= 2 * band:
         return
@@ -442,8 +434,8 @@ def _crossing_ramp_layouts(source, deck, carried, tags, ground):
         if not course.is_simple:
             continue
         root = route_area(substring(course, 0, band), rim)
-        yield _RampLayout(
-            ((course, tags),), (tail,), lead, root, (toe,), shapely.Point(), 0.0
+        yield RampLayout(
+            ((course, tags),), (tail,), (lead,), root, (toe,), shapely.Point(), 0.0
         )
 
 
@@ -501,6 +493,55 @@ def _fit_crossing_ramps(
     return deck
 
 
+def _fit_layered_ramps(
+    source, deck, graph, extent, blocked, vertices, quads, earthworks, ground_sections
+):
+    for group in layered_ramp_groups(source, deck, graph):
+        trunk = group[0]
+        carried = trunk.bridge.intersection(deck.pavement).length
+        if (
+            carried
+            < min(trunk.bridge.length, 2 * carriageway_width(trunk.tags)) - CONTACT_M
+        ):
+            continue
+        hosts = tuple(row.bridge.buffer(CONTACT_M) for row in group)
+        adjacent = shapely.union_all(
+            [
+                route_area(axis, carriageway_width(tags))
+                for _, axis, tags in source.features
+                if id(axis) in deck.carriageways
+                and not any(
+                    axis.intersection(host).length
+                    >= 0.5 * min(axis.length, row.bridge.length)
+                    for host, row in zip(hosts, group, strict=True)
+                )
+            ]
+        )
+        obstacles = blocked.union(
+            shapely.union_all([a.footprint for a in deck.shore_approaches])
+        )
+        for layout in relay_layouts(source, deck, group):
+            if not any(axis.intersects(extent) for axis, _ in layout.courses):
+                continue
+            fitted = _fit_ramp(
+                source,
+                deck,
+                layout,
+                adjacent,
+                obstacles,
+                vertices,
+                quads,
+                earthworks,
+                receiving_ground=ground_sections()
+                if ground_sections is not None
+                else None,
+            )
+            if fitted is not None:
+                deck = fitted
+                break
+    return deck
+
+
 def fit_viaduct_ramps(
     source, decks, extent, blocked, vertices, quads, earthworks, ground_sections=None
 ):
@@ -508,7 +549,9 @@ def fit_viaduct_ramps(
         source, decks, extent, blocked, vertices, quads, earthworks
     )
     motors, _ = getattr(source, "road_bridge_context", ({}, ()))
-    if not motors:
+    graph = getattr(source, "road_bridge_graph", None)
+    layered = getattr(graph, "road_bridge_relays", ())
+    if not (motors or layered):
         return fitted
     for original in decks:
         deck = fitted.get(id(original), original)
@@ -537,6 +580,18 @@ def fit_viaduct_ramps(
             earthworks,
             ground_sections,
         )
+        if layered:
+            revised = _fit_layered_ramps(
+                source,
+                revised,
+                graph,
+                extent,
+                obstacles,
+                vertices,
+                quads,
+                earthworks,
+                ground_sections,
+            )
         if revised is not original:
             fitted[id(original)] = revised
     return fitted
