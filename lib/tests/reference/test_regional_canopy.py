@@ -15,6 +15,7 @@ from outshine.vegetation.forest_inventory import (
 )
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
+from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
@@ -27,6 +28,7 @@ from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     broadleaf_crown,
+    compact_woodland_crown,
     crown_batches,
     crown_template,
     hull_mesh,
@@ -65,6 +67,31 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_mapped_taiwan_fir_keeps_its_layered_crown_and_filtered_material(self):
+        source = SimpleNamespace(lat=24.17, lon=121.28, metres=np.array([102000, 111000]))
+        inventory = ForestInventory(
+            [({"taiwan_formation": 1}, shapely.box(121.27, 24.16, 121.29, 24.18))], source,
+        )
+        species, sizes = inventory.classify(
+            np.array([[0, 0], [2000, 0]]), np.array([[0.1, 0.5, 1.425]] * 2), True,
+        )
+        np.testing.assert_array_equal(species, [kawakamii.SPECIES, ""])
+        np.testing.assert_allclose(sizes, [np.mean(kawakamii.ADULT_SCALE), 1.425])
+
+        detail = crown_template(kawakamii.SPECIES, 1)[0]
+        compact = compact_woodland_crown(kawakamii.SPECIES, 1)
+        self.assertLess(len(compact[1]), len(detail[1]))
+        for azimuth, elevation in ((0, 15), (35, 15), (110, 30), (0, 90)):
+            with self.subTest(azimuth=azimuth, elevation=elevation):
+                ratio = projected_pixels(compact, azimuth, elevation) / projected_pixels(
+                    detail, azimuth, elevation,
+                )
+                self.assertTrue(0.8 < ratio < 1.25, ratio)
+        anchor = np.array([[0, 0, 0, 0, 1]])
+        keys = [(kawakamii.SPECIES, 1), (kawakamii.SPECIES, 1, "compact")]
+        for _, meshes, _ in crown_batches((key, anchor) for key in keys):
+            self.assertIn(kawakamii.CROWN, meshes)
+
     def test_spruce_recruitment_responds_to_observed_cover_and_keeps_shared_anchors(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
         grid = (0.0001, 0, 8.1968, 0, -0.0001, 48.6032)

@@ -1,11 +1,11 @@
-"""Two-ranked hemlock needle ribbons on canonical shoots."""
+"""Two-ranked flattened needles on canonical conifer shoots."""
 
 import numpy as np
 
 from outshine.vegetation.curve_frame import arc_frame
 
 
-def needle_ribbons(wood, path, pattern, stride, lengths, widths):
+def needle_ribbons(wood, path, pattern, stride, lengths, widths, *, blunt_tip):
     axis = wood.axis(path)
     count = pattern.count(axis.length)
     station = np.arange(count)
@@ -39,25 +39,29 @@ def needle_ribbons(wood, path, pattern, stride, lengths, widths):
     normal *= upright
     tip = anchor + length * (direction - 0.10 * normal)
     middle = anchor + 0.52 * length * direction
+    # A narrow chord at the rounded apex is sufficient at needle scale.
+    apex = (tip + 0.22 * width * width_axis, tip - 0.22 * width * width_axis) if blunt_tip else (tip,)
     return np.stack(
         (
             anchor,
             middle + 0.5 * width * width_axis,
-            tip,
+            *apex,
             middle - 0.5 * width * width_axis,
         ),
         axis=1,
     )
 
 
-def ribbon_mesh(plant, *, stride, lengths, widths):
+def ribbon_mesh(plant, *, stride, lengths, widths, blunt_tip=False):
     ribbons = np.concatenate(
         [
-            needle_ribbons(plant.wood, path, pattern, stride, lengths, widths)
+            needle_ribbons(plant.wood, path, pattern, stride, lengths, widths, blunt_tip=blunt_tip)
             for path in plant.wood.paths()
             if (pattern := plant.patterns[len(path)]) is not None
         ]
     )
-    offsets = 4 * np.arange(len(ribbons), dtype=np.int32)
-    faces = np.array([[0, 1, 2], [0, 2, 3]], dtype=np.int32)
+    count = ribbons.shape[1]
+    offsets = count * np.arange(len(ribbons), dtype=np.int32)
+    rim = np.arange(1, count - 1, dtype=np.int32)
+    faces = np.column_stack((np.zeros_like(rim), rim, rim + 1))
     return ribbons.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)

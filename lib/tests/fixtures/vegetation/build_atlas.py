@@ -1064,6 +1064,34 @@ def dlr_forest_structure(cache, output, keys, fetch):
     }, source
 
 
+def taiwan_vegetation_evidence(cache, output, keys, fetch):
+    source = json.loads(
+        (Path(__file__).parent / "development/hehuanshan-vegetation-evidence.json").read_text()
+    )
+    extent = box(*source["bounds"])
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return None
+    path = pinned_source(cache, "taiwan-natural-vegetation-hehuanshan.geojson", source, fetch)
+    classes = defaultdict(list)
+    for feature in json.loads(path.read_text())["features"]:
+        code = feature["properties"]["code"]
+        if code in (1, 30):
+            footprint = shapely.make_valid(shape(feature["geometry"])).intersection(extent)
+            classes[code].append(footprint)
+    rows = []
+    for code, areas in sorted(classes.items()):
+        footprint = shapely.normalize(shapely.union_all(areas))
+        profile = f"taiwan-natural-vegetation-{code}"
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", payload)
+        rows.append({
+            "profile": profile, "bounds": footprint.bounds, "sha256": digest,
+            "taiwan_formation": code,
+        })
+    return rows, source
+
+
 def chile_communities(cache, keys, fetch):
     selection = [box(*tile_bounds(key)) for key in keys]
     relevant = [tile for tile in selection if tile.intersects(CHILE_EXTENT)]
@@ -3261,6 +3289,15 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         window, source = structure
         manifest["forest_structure"] = window
         manifest["sources"]["dlr_forest_structure"] = source
+    if evidence := taiwan_vegetation_evidence(cache, output, keys, fetch):
+        formations, source = evidence
+        manifest.setdefault("forest_stands", []).extend(
+            row for row in formations if row["taiwan_formation"] == 1
+        )
+        manifest["surveyed_woodland_openings"] = [
+            row for row in formations if row["taiwan_formation"] == 30
+        ]
+        manifest["sources"]["taiwan_natural_vegetation"] = source
     coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders

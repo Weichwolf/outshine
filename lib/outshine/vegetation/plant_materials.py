@@ -4,6 +4,7 @@ from types import MappingProxyType
 
 from outshine.materials import deadwood
 from outshine.vegetation.plants import _mangrove
+from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.adansonia import digitata
 from outshine.vegetation.plants.alsophila import manniana
 from outshine.vegetation.plants.ambrosia import deltoidea
@@ -147,6 +148,7 @@ def _collect_materials():
         oregana,
         microphylla,
         abies,
+        kawakamii,
         engelmannii,
         mariana,
         flexilis,

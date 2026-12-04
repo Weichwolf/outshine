@@ -438,6 +438,12 @@ class VegetationAtlas:
         ):
             yield footprint.intersection(extent)
 
+    def surveyed_woodland_openings(self, extent):
+        for _, footprint in self._surface_shapes(
+            extent, "surveyed_woodland_openings", "surveyed woodland opening",
+        ):
+            yield footprint.intersection(extent)
+
     def _surface_shapes(self, extent, field, label, *, select=None):
         for row in self.manifest.get(field, ()):
             if not extent.intersects(shapely.box(*row["bounds"])) or (select and not select(row)):
