@@ -30,6 +30,11 @@ from outshine.architecture.transport.bridge_junctions import (
     junction_pavement,
 )
 from outshine.architecture.transport.bridge_passages import CLEARANCE_M
+from outshine.architecture.transport.bridge_seats import (
+    fit_bridge_seat,
+    seat_ground_mesh,
+    seat_joins_ground,
+)
 from outshine.architecture.transport.construction_closures import (
     draw_construction_closures,
 )
@@ -296,6 +301,36 @@ def _fit_deck_landings(
     return result, revisions
 
 
+def _install_bridge_seats(networks, vertices, faces, extent, protected):
+    revised = []
+    work = shapely.Polygon()
+    for deck in networks:
+        seats = []
+        for seat in deck.ground_seats:
+            area = seat.work_area
+            if (
+                not extent.covers(area)
+                or area.intersection(protected).area > 0
+                or area.intersection(work).area > 0
+            ):
+                continue
+            ground = seat_ground_mesh(vertices, faces, area)
+            if not seat_joins_ground(seat, ground):
+                seat = fit_bridge_seat(deck.top, ground, seat.footprint, area)
+                if seat is None:
+                    continue
+            patch = seat.terrain
+            vertices, faces = replace_terrain_patch(
+                vertices, faces, patch.vertices, patch.triangles
+            )
+            seats.append(seat)
+            work = work.union(area)
+        revised.append(
+            replace(deck, ground_seats=tuple(seats)) if deck.ground_seats else deck
+        )
+    return tuple(revised), vertices, faces
+
+
 def fit_ground_contacts(
     meshes,
     source,
@@ -355,11 +390,14 @@ def fit_ground_contacts(
         for deck in architecture.bridge_networks
         for part in deck.ground_replacements
     )
+    pending_seats = any(deck.ground_seats for deck in architecture.bridge_networks)
     ground_routes = partial(
         at_grade_routes,
         carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
         carried_routes=ground_replacements,
-        walk_cuts=pedestrian_bridge_clearance(
+        walk_cuts=None
+        if pending_seats
+        else pedestrian_bridge_clearance(
             paved, architecture.bridge_networks, vertices, quads, extent
         ),
     )
@@ -655,6 +693,7 @@ def fit_ground_contacts(
         height,
         portal_approaches=getattr(source, "road_tunnel_approaches", None),
     )
+    road_widths = {}
     if tunnels:
         road_widths = {
             line: width for tunnel in tunnels for line, width in tunnel.road_widths
@@ -669,6 +708,7 @@ def fit_ground_contacts(
         for tunnel in tunnels:
             if tunnel.lift is not None:
                 vertices[tunnel.lift.vertices, 2] += tunnel.lift.displacement
+    claimed_roads = shapely.Polygon()
     graph = getattr(source, "transport_graph", None)
     if graph is not None:
         occupied = shapely.union_all(
@@ -1822,6 +1862,46 @@ def fit_ground_contacts(
         surface, indices = replace_terrain_patch(
             surface, indices, vertices_in_crop, faces_in_crop
         )
+    seated = shapely.Polygon()
+    if pending_seats:
+        protected = shapely.union_all(
+            [
+                bodies,
+                cuts,
+                crossing_cuts,
+                junction_area,
+                track_paving,
+                *structures,
+                *(work.footprint for work, _ in earthworks),
+                *(stair.footprint for stair in stairs),
+            ]
+        )
+        architecture.bridge_networks, surface, indices = _install_bridge_seats(
+            architecture.bridge_networks, surface, indices, extent, protected
+        )
+        seated = shapely.union_all(
+            [
+                seat.footprint
+                for deck in architecture.bridge_networks
+                for seat in deck.ground_seats
+            ]
+        )
+        walk_cuts = pedestrian_bridge_clearance(
+            paved,
+            architecture.bridge_networks,
+            surface,
+            quads,
+            extent,
+            faces=indices,
+        )
+        if walk_cuts:
+            options = {"replaced_paths": replaced_paths, "road_widths": road_widths}
+            before = ground_routes(paved, extent, **options)
+            after = ground_routes(paved, extent, walk_cuts=walk_cuts, **options)
+            for name in ROUTE_MATERIALS:
+                retained = roads[name].difference(before[name].difference(after[name]))
+                added = after[name].difference(before[name]).difference(claimed_roads)
+                roads[name] = retained.union(added)
     cut_banks = [
         pavement_excavation(
             deck.top,
@@ -1871,6 +1951,9 @@ def fit_ground_contacts(
         cut_banks.append(road_cut)
     if cut_banks:
         bridge_cuts = shapely.union_all([bridge_cuts, *cut_banks], grid_size=1e-7)
+    if not seated.is_empty:
+        bridge_cuts = bridge_cuts.union(seated)
+        road_cut = road_cut.union(seated)
     footprints = {}
     if architecture.water_bridgeheads:
         names[-5] = "fitted lower pavement"

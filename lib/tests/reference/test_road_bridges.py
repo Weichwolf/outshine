@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -11,6 +12,7 @@ from outshine.architecture.transport.bridge_approaches import (
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
+from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
@@ -52,7 +54,10 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    terrain_triangles,
+)
 from outshine.terrain.lattice import lattice, terrain_grid
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
@@ -62,6 +67,55 @@ from shapely.affinity import translate
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_seated_bridge_end_opens_the_guard_and_joins_the_ground(self):
+        footprint = shapely.box(-15, -1.5, 15, 1.5)
+        seat_area = shapely.box(12, -1.5, 15, 1.5)
+        native = lambda xy: np.zeros(len(xy))
+
+        def deck_height(xy):
+            return 0.03 + 0.1 * np.maximum(12 - xy[:, 0], 0)
+
+        source = SimpleNamespace(features=(), height=native)
+        vertices, quads = terrain_grid(source, 25)
+        ground = Mesh(vertices, terrain_triangles(quads))
+        hinge = shapely.LineString([(12, -1.5), (12, 1.5)])
+        top = patch_mesh(footprint, deck_height, np.zeros(2), 1.25, breaks=(hinge,))
+        self.assertIsNone(
+            fit_bridge_seat(top, ground, seat_area, seat_area.buffer(0.1))
+        )
+        seat = fit_bridge_seat(top, ground, seat_area, seat_area.buffer(0.75))
+        self.assertIsNotNone(seat)
+        empty = shapely.Polygon()
+        deck = RoadBridgeNetwork(
+            footprint,
+            empty,
+            empty,
+            1,
+            frozenset(),
+            None,
+            top,
+            close_surface(top, SLAB_DEPTH),
+            (),
+            (),
+            piers=(),
+            ground_seats=(seat,),
+        )
+        with patch(
+            "outshine.world.mesh.plan_road_bridge_networks", return_value=(deck,)
+        ):
+            world = assemble(source, 25)
+        [installed] = world.architecture.bridge_networks[0].ground_seats
+        self.assertTrue(installed.footprint.equals(seat_area))
+        self.assertAlmostEqual(support_height(world["road"], (13.15, 0.35)).max(), 0.03)
+        self.assertFalse(len(support_height(world["ground"], (13.15, 0.35))))
+        self.assertAlmostEqual(
+            support_height(world["ground"], (13.15, -1.5)).max(), 0.03
+        )
+        self.assertFalse(len(support_height(world["bridge deck"], (13.15, -1.55))))
+        self.assertGreater(
+            support_height(world["bridge deck"], (11.25, -1.55)).max(), 0.9
+        )
+
     def test_short_mapped_span_uses_full_ground_approaches_for_clearance(self):
         axis = shapely.LineString([(-12, 0), (12, 0)])
         entry = shapely.LineString([(-12, 0), (-108, 0)])
