@@ -673,7 +673,23 @@ within 3.00%, and the tunnel roofs clear it by 4.70 m at all 1,941 and 1,923
 interior probes. The lowest hosted roof envelope is 6.55 m above the ballast
 after allowing for the lining. A crop at `-33.89884, 151.18798` repeats the
 checks. Matching the common alignments gives at most 7.1 mm difference in
-absolute ballast elevation. The full connection farther north remains open.
+absolute ballast elevation.
+
+The track with a mapped northern surface lead now continues under Central.
+Its continuation in the southern handoff crop is 5,112.64 m, including
+5,046.16 m of covered bore. The southern and northern reaches use the same
+buried cross-section and grade. At `-33.89759009, 151.19055143` their end
+sections coincide. Both heads are present at all 200 samples per head on
+each side of the handoff at 0.10 m spacing, and both roofs give 4.70 m
+above the ballast. The crop at `-33.87694, 151.20599` contains the same
+continuation. Across the 300 m overlap tested, the height difference peaks
+at 28 mm and the handoff elevation differs by 1.1 mm.
+
+At the northern daylight connection, the mapped surface lead meets an
+elevated rail deck. The fitted deck contact is available. The ground-cover
+fit through the protected service-road crossing rejects the connection at
+that site. Its surface crossing and rail profile still need a joint fit.
+The other Sydney course still reaches the unresolved yard junction.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
