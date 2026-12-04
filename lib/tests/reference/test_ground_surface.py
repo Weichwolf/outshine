@@ -99,6 +99,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.shore_grade import shore_grade
+from outshine.water.shore_mesh import dry_shore_edges
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
@@ -1452,6 +1453,27 @@ class GroundSurfaceTest(unittest.TestCase):
             a = support_height(meshes["grass"], (east, 0)).max()
             b = support_height(meshes["ground"], (east, 0)).max()
             self.assertAlmostEqual(a, b, places=6)
+
+    def test_local_water_rim_uses_the_partitioned_bank_edges(self):
+        water = WaterBody(Polygon([(-30, -30), (-2.3, -30), (4.7, 30), (-30, 30)]), 0.0)
+        source = SimpleNamespace(
+            height=lambda xy: np.full(len(xy), 1.5),
+            lon=16.4,
+            lat=48.2,
+            metres=np.array([74300, 111180]),
+            datum=160,
+            features=[],
+        )
+        meshes = assemble(source, 12, water_plan=(water,))
+        vertices, faces = map(np.asarray, meshes["ground"])
+        bank = dry_shore_edges(meshes.support.shore, vertices, faces)
+        wet, faces = map(np.asarray, meshes["water"])
+        edges = wet[faces[:, [0, 1, 1, 2, 2, 0]], :2].reshape(-1, 2, 2)
+        wet_pairs = {tuple(sorted(map(tuple, edge))) for edge in edges}
+        # Exclude the local window's endpoints, shared with the regional mesh.
+        bank = bank[(abs(bank[..., 1]) < 11.9).all(axis=1)]
+        self.assertGreater(len(bank), 4)
+        self.assertTrue(all(tuple(sorted(map(tuple, edge[:, :2]))) in wet_pairs for edge in bank))
 
     def test_regional_meadow_remains_distinct_under_wood_priority(self):
         def feature(geometry, **properties):
