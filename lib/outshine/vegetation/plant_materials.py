@@ -36,6 +36,7 @@ from outshine.vegetation.plants.frankenia import pauciflora
 from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.haloxylon import persicum
+from outshine.vegetation.plants.heteropogon import contortus
 from outshine.vegetation.plants.howea import forsteriana
 from outshine.vegetation.plants.hymenophyllum import umbratile
 from outshine.vegetation.plants.ipomoea import imperati, pes_caprae
@@ -125,6 +126,7 @@ def _collect_materials():
         cupressoides,
         wrightii,
         persicum,
+        contortus,
         forsteriana,
         umbratile,
         imperati,

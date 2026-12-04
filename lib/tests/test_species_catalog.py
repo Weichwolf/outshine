@@ -178,11 +178,14 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 124)
+        self.assertEqual(len(catalog.records), 125)
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 147)
+        self.assertEqual(len(catalog.aliases), 148)
+        speargrass = catalog.aliases["Heteropogon contortus"]
+        self.assertEqual(speargrass, "outshine:taxon:wcvp:418712")
+        self.assertIn(speargrass, catalog.candidate_ids(("BOT",)))
         gomphrena = catalog.aliases["Gomphrena elegans"]
         self.assertIn(gomphrena, catalog.candidate_ids(("BZC",)))
         pondweed = catalog.aliases["Potamogeton illinoensis"]
@@ -345,6 +348,7 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
                 "Frankenia pauciflora": "frankenia-pauciflora-1",
+                "Heteropogon contortus": "heteropogon-contortus-1",
                 "Ipomoea imperati": "ipomoea-imperati-1",
                 "Ipomoea pes-caprae": "ipomoea-pes-caprae-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
