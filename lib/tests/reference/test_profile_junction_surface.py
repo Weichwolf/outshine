@@ -29,6 +29,45 @@ def ribbon(points, widths, rise):
 
 
 class ProfileJunctionSurfaceTest(unittest.TestCase):
+    def test_replacement_keeps_the_cycle_approach_grade_inside_the_junction(self):
+        profiles = []
+        outlines = []
+        for points, width, grade, target, ends in (
+            ([(-30, 0), (30, 0)], 6.0, 0.10, lambda xy: 0.085 * xy[:, 0], (0, -1)),
+            ([(4, 0), (4, 24)], 3.0, 0.04, lambda xy: 0.34 - 0.004 * xy[:, 1], (-1,)),
+        ):
+            station, sections, _, outline = route_sections(
+                shapely.LineString(points), width
+            )
+            prior = target(sections.mean(axis=1))
+            profiles.append(
+                ballast_profile(
+                    station,
+                    sections,
+                    prior,
+                    np.full(len(station), -np.inf),
+                    fixed_stations=[(i % len(station), prior[i]) for i in ends],
+                    maximum_grade=grade,
+                )
+            )
+            outlines.append(outline)
+        window = ProfileJunctionWindow(
+            (0, 1),
+            shapely.box(-10, -4, 10, 10),
+            0.10,
+            approach_grade_limits=((1, 0.04),),
+        )
+        result = fit_crossing_profiles_with_junctions(profiles, (), (window,))
+        self.assertIsNotNone(result)
+        _, (patch,) = result
+        v, f = patch.mesh.vertices, patch.mesh.triangles
+        triangles = shapely.polygons(v[f, :2])
+        cycle = shapely.area(shapely.intersection(triangles, outlines[1])) > 0.0
+        grade = np.linalg.norm(_face_gradients(v[:, :2], f, v[:, 2]), axis=1)
+        self.assertTrue(cycle.any())
+        self.assertLessEqual(grade[cycle].max(), 0.04 + 1e-8)
+        self.assertGreater(grade[~cycle].max(), 0.06)
+
     def test_joint_fit_moves_ports_and_keeps_clearance_under_the_replacement(self):
         profiles = []
         for axis, width, height, anchor_ends in (
