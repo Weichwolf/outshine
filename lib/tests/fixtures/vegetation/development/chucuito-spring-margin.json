@@ -6,6 +6,47 @@
   "vertical_fov_deg": 49,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "chucuito-spring-margin-sources.json",
+  "water_vegetation": [
+    {
+      "water_class": "lake",
+      "source_id": "3000330",
+      "source": "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers15-08/37968.pdf#page=278",
+      "reference": "Titicaca transects report a preferred depth of 2.5–4.5 m and a shift to 0.8–2.5 m in a shallower year. The envelope follows the 2021 WorldCover herbaceous wetland cells near the mapped station, intersected with the lake and fitted depth. The assigned species, local bed, emergent stature and rendered shoot density are inferred at this station.",
+      "waterline_stands": [
+        {
+          "form": "outshine:taxon:wcvp:262943",
+          "depth_m": [0.8, 4.5],
+          "depth_fade_m": 0.48,
+          "emergent_height_m": [0.75, 1.9],
+          "shoots_per_m2": 314,
+          "lon_lat": [
+            [-69.886416667, -15.8875],
+            [-69.886583333, -15.8875],
+            [-69.886583333, -15.887333333],
+            [-69.886666667, -15.887333333],
+            [-69.886666667, -15.887083333],
+            [-69.886416667, -15.887083333],
+            [-69.886416667, -15.887166667],
+            [-69.886333333, -15.887166667],
+            [-69.886333333, -15.887083333],
+            [-69.8855, -15.887083333],
+            [-69.8855, -15.88725],
+            [-69.885416667, -15.88725],
+            [-69.885416667, -15.887583333],
+            [-69.8855, -15.887583333],
+            [-69.8855, -15.887666667],
+            [-69.885583333, -15.887666667],
+            [-69.885583333, -15.88775],
+            [-69.88625, -15.88775],
+            [-69.88625, -15.887666667],
+            [-69.886333333, -15.887666667],
+            [-69.886333333, -15.887583333],
+            [-69.886416667, -15.887583333]
+          ]
+        }
+      ]
+    }
+  ],
   "places": [
     {
       "id": "Titicaca-ChucuitoReedPocket",

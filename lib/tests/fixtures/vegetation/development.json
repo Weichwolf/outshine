@@ -8744,14 +8744,16 @@
         }
       ],
       "habitat_references": [
-        "https://www.gob.pe/institucion/sernanp/informes-publicaciones/1749491-reserva-nacional-del-titicaca"
+        "https://www.gob.pe/institucion/sernanp/informes-publicaciones/1749491-reserva-nacional-del-titicaca",
+        "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers15-08/37968.pdf#page=278",
+        "https://repositorio.unap.edu.pe/handle/20.500.14082/20671"
       ],
       "checks": [
-        "Compare the reed enclosure and small water opening at the geotag.",
-        "Inspect the nearest mapped wetland band at the lake edge, about 325 m north of the photo tag."
+        "Replay the photo geotag as a dry control and compare the photographed stem form with the stand at the mapped inspection camera.",
+        "Inspect the emergent stand and open water at the nearest mapped wetland band, about 325 m north of the photo tag."
       ],
       "evidence_gaps": [
-        "The close photo is portrait. The replay records a landscape inspection of the same pocket. Bearing and water depth are inferred.",
+        "The close photo is portrait and its pocket is not registered to the landscape camera. Bearing, fitted bed and local emergence are inferred.",
         "The phone geotag resolves to dry ground in the pinned atlas and its altitude conflicts with the published lake elevation. Keep that geotag as a separate control. Treat the nearby WorldCover wetland edge as an inferred inspection station."
       ]
     },
