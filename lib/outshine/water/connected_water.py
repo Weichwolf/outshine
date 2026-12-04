@@ -28,11 +28,15 @@ def is_water_feature(name, tags):
     return name in ("water", "waterway") or is_water_control(tags)
 
 
+def is_intermittent(tags):
+    return tags.get("intermittent") in (1, "1", "yes")
+
+
 def dry_still_water(feature, observed_dry_ids):
     tags = feature["properties"]
     return (
         tags.get("class") in STILL_WATER
-        and tags.get("intermittent") in (1, "1", "yes")
+        and is_intermittent(tags)
         and str(tags.get("id", feature.get("id", ""))) in observed_dry_ids
     )
 

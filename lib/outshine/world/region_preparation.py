@@ -29,6 +29,7 @@ from outshine.water.coastal_shoreline import (
 )
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
+from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.mapped_lagoon import lagoon_profiles
 from outshine.water.river_control import RiverControl
@@ -375,6 +376,10 @@ def prepare_region(place, config, fov, focal):
             ),
         )
         shoreline_changes += inferred
+    water_plan = with_dry_channel_footprints(
+        source, water_plan,
+        place.get("dry_channel_footprints", config.get("dry_channel_footprints", ())),
+    )
     water_plan = with_still_water_beds(water_plan, config.get("still_water_beds", ()))
     water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
     transport.build_bridges(source, water_plan)

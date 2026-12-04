@@ -14,6 +14,7 @@ from outshine.water.connected_water import (
     STILL_WATER,
     InletProfile,
     fit_open_inlets,
+    is_intermittent,
     is_open_waterway,
     is_water_control,
 )
@@ -50,6 +51,7 @@ class WaterBody:
     source_id: str = ""
     bed_soundings: "BedSoundings | PointBedSoundings | None" = None
     bed_profile: StillWaterBed | None = None
+    intermittent: bool = False
 
     def level_at(self, lonlat):
         if self.profile is None:
@@ -143,11 +145,14 @@ def water_bodies(
 ):
     surfaces, waterways, barriers = [], [], []
     inventory = set()
+    intermittent = set()
     for name, geometry, tags in features:
         if name == "water":
             surfaces.append((geometry, tags))
             if tags.get("inventory"):
                 inventory.add((tags["class"], str(tags["id"])))
+            if is_intermittent(tags):
+                intermittent.add((tags.get("class", ""), str(tags.get("id", ""))))
         if is_water_control(tags):
             barriers.append(shapely.make_valid(geometry))
         elif name == "waterway" and is_open_waterway(tags):
@@ -182,7 +187,10 @@ def water_bodies(
                 level = control.downstream_m if downstream else control.upstream_m
                 profile = control.profile if downstream else None
                 bodies.append(
-                    WaterBody(part, level - source.datum, profile, control, *key)
+                    WaterBody(
+                        part, level - source.datum, profile, control, *key,
+                        intermittent=key in intermittent,
+                    )
                 )
             continue
         local = footprint.intersection(domain)
@@ -196,7 +204,10 @@ def water_bodies(
             level = water_level(local, samples, local_height)
         if level is not None:
             bodies.append(
-                WaterBody(footprint, level, water_class=key[0], source_id=key[1])
+                WaterBody(
+                    footprint, level, water_class=key[0], source_id=key[1],
+                    intermittent=key in intermittent,
+                )
             )
     yield from fit_open_inlets(bodies, waterways, barriers, source)
 

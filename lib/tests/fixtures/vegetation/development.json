@@ -9754,15 +9754,16 @@
       ],
       "habitat_references": [
         "https://www.parks.sa.gov.au/insider-tips/drive-brachina-gorge",
-        "https://www.parks.sa.gov.au/parks/ikara-flinders-ranges-national-park"
+        "https://www.parks.sa.gov.au/parks/ikara-flinders-ranges-national-park",
+        "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_54JTL_20180813_1_L2A"
       ],
       "checks": [
         "Keep the dry wash and track substrate legible without a uniform colour strip.",
         "Compare riparian tree spacing with the smaller, sparser foothill vegetation."
       ],
       "evidence_gaps": [
-        "The foothill panorama records the heading. Framing and the gorge camera orientation are estimated.",
-        "The photograph shows a dry bed in August. The mapped drainage line supplies channel position. The photographed stage remains unresolved in the replay.",
+        "The foothill panorama records the heading. The gorge bearing and framing use the elevation skyline and track orientation as estimates.",
+        "The photograph and same-day Sentinel-2 window support a bounded dry reach. Small pools and water conditions beyond that extent remain unresolved.",
         "The image URLs serve 960 px renditions."
       ]
     }
