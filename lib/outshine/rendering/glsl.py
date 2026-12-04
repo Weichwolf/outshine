@@ -119,6 +119,7 @@ from outshine.rendering.water_reflection import (
     reflection_planes,
 )
 from outshine.rendering.water_transmission import (
+    APERTURE_BORDER_FRAGMENT,
     CAPTURE_FRAGMENT,
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
@@ -1237,6 +1238,29 @@ def bind_caustics(ctx, program, field):
     return image
 
 
+def aperture_border(ctx, image):
+    padded = ctx.texture(image.size, 4, dtype="f2")
+    padded.repeat_x = padded.repeat_y = False
+    target = ctx.framebuffer([padded])
+    program = ctx.program(
+        vertex_shader=SCREEN,
+        fragment_shader="""#version 410 core
+uniform sampler2D apertureImage;
+out vec4 fragColor;
+""" + APERTURE_BORDER_FRAGMENT,
+    )
+    quad = ctx.vertex_array(program, [])
+    try:
+        target.use()
+        image.use(TRANSMISSION_TEXTURE_UNIT)
+        program["apertureImage"].value = TRANSMISSION_TEXTURE_UNIT
+        quad.render(moderngl.TRIANGLES, vertices=3)
+    finally:
+        for resource in (quad, program, target):
+            resource.release()
+    return padded
+
+
 def capture_transmission(ctx, world, direct_sun, textures):
     geometry = aperture_geometry(world, direct_sun)
     first = next(geometry, None)
@@ -1297,7 +1321,10 @@ out vec4 fragColor;
         resource.release()
     if caustics is not None:
         caustics.release()
-    return image
+    try:
+        return aperture_border(ctx, image)
+    finally:
+        image.release()
 
 
 def save_view(ctx, target, path, *, linear, exposure_ev):
