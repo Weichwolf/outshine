@@ -336,13 +336,14 @@ def relief_edges(vertices, faces):
 
 
 def available_relief_edges(edges, counts, inside, split_fixed_edges):
-    movable = np.ones(len(counts), dtype=bool)
+    shared = counts == 2
+    movable = shared.copy()
     movable[edges[~inside]] = False
     if not split_fixed_edges:
         return movable, movable
     available = np.zeros(len(counts), dtype=bool)
     available[edges[inside]] = True
-    return available & (counts == 2), movable
+    return available & shared, movable
 
 
 def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=False):
@@ -350,6 +351,9 @@ def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=
     pairs, edges, counts = relief_edges(vertices, faces)
     selected = np.zeros(len(pairs), dtype=bool)
     selected[edges[active]] = True
+    # The other side of an exterior edge may belong to an unsplit fitted route
+    # or water mesh. Preserve its exact raster edge, including at contacts.
+    selected &= counts == 2
     available, _ = available_relief_edges(edges, counts, inside, split_fixed_edges)
     a, b = pairs.T
     length2 = ((vertices[b, :2] - vertices[a, :2]) ** 2).sum(axis=1)
@@ -426,6 +430,8 @@ def coarse_reliefs(
                 break
             old_size = len(fitted)
             active = balance_relief_splits(fitted, faces, active, inside)
+            if not active.any():
+                break
             fitted, faces, ancestors = split_edges(
                 fitted, faces, active, return_parents=True, prefer_compact=True,
             )
