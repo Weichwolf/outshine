@@ -51,6 +51,7 @@ uniform vec3 overlayScale;
 uniform vec3 overlayTint;
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
+uniform bool relativeShoreWet;
 uniform bool hasSwashFilm;
 uniform bool hasSwashFoam;
 uniform float swashReflectionTolerance;
@@ -714,7 +715,8 @@ void main(){
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec4 weights=texture(shoreMap,uv);
     material=mix(material,gravelMineral,weights.b);
-    material=mix(material,wetMineral,weights.r);
+    vec4 wet = relativeShoreWet ? vec4(material.rgb * wetMineral.rgb, wetMineral.a) : wetMineral;
+    material=mix(material,wet,weights.r);
     material=hasSwashFoam ? mix(material,swashFoam,weights.g)
                          : mix(material,crustMineral,weights.g*mineralGrain);
     if (hasSwashFilm)

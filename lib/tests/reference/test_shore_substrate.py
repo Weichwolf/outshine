@@ -16,6 +16,7 @@ from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_substrate import (
     BARE_WIDTH_M,
+    damp_soil_shore,
     mineral_shore,
     observed_sandy_beds,
     sandy_beds,
@@ -37,6 +38,26 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
 
 
 class ShoreSubstrateTest(unittest.TestCase):
+    def test_unmapped_soil_dampness_fades_with_distance_and_height(self):
+        water = WaterBody(box(-30, -30, 30, 0), 0, water_class="lake", source_id="lake")
+        civil = box(6, -1, 11, 2)
+        grade = shore_grade((water,), box(-40, -40, 40, 40), civil)
+        source = SimpleNamespace(lon=-69.88, lat=-15.88, datum=0, metres=np.array([107000, 111000]))
+        shore = damp_soil_shore(grade)
+        product = shore.appearance(
+            source, np.array([0, 0, 2]), 2226,
+            height=lambda xy: np.where(xy[:, 0] < -6, 0.5, 0.02 * xy[:, 1]),
+        )
+        near, damp, dry = (weights_at(product, (0, y))[0] for y in (0.08, 1.2, 3.0))
+        self.assertGreater(near, damp)
+        self.assertGreater(damp, dry)
+        self.assertEqual(dry, 0)
+        self.assertEqual(weights_at(product, (8, 0.25))[0], 0)
+        self.assertEqual(weights_at(product, (-8, 0.25))[0], 0)
+        self.assertTrue(shore.bare.is_empty)
+        self.assertTrue(product.relative_wet)
+        self.assertFalse(product.has_film)
+
     def test_shingle_uses_only_the_evidenced_shallow_natural_contact(self):
         ocean = WaterBody(box(-30, -30, 30, 0), 0, water_class="ocean", source_id="shore")
         pond = WaterBody(box(12, 10, 20, 15), 0, water_class="pond", source_id="pool")

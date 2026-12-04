@@ -954,10 +954,12 @@ def apply_landscape_cover(cover, *, ground_transition=False):
             link(blend.outputs[0], roughness)
 
 
-def mix_material_surface(material, weight, colour, roughness):
+def mix_material_surface(material, weight, colour, roughness, *, relative=False):
     tree = material.node_tree
     bsdf = tree.nodes["Principled BSDF"]
     paint = tree.nodes.new("ShaderNodeMixRGB")
+    if relative:
+        paint.blend_type = "MULTIPLY"
     fade = tree.nodes.new("ShaderNodeMix")
     fade.data_type = "FLOAT"
     for destination, factor, previous, deposit, output, target in (
@@ -998,6 +1000,9 @@ def apply_shore_appearance(appearance):
         tree = material.node_tree
         fields = tree.nodes.new("ShaderNodeSeparateColor")
         tree.links.new(texture["Color"], fields.inputs[0])
+        if appearance.relative_wet:
+            mix_material_surface(material, fields.outputs["Red"], *appearance.wet, relative=True)
+            continue
         crust = fields.outputs["Green"]
         detail = SURFACE_DETAIL.get(name) if not appearance.has_foam else None
         if detail:

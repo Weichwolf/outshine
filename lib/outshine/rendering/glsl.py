@@ -1600,6 +1600,7 @@ def render(
     surf_map.release()
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
+    prog["relativeShoreWet"].value = shore is not None and shore.relative_wet
     prog["hasSwashFilm"].value = shore is not None and shore.has_film
     prog["hasSwashFoam"].value = shore is not None and shore.has_foam
     prog["swashReflectionTolerance"].value = FILM_REFLECTION_TOLERANCE_M

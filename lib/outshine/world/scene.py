@@ -488,9 +488,11 @@ from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_substrate import (
+    DAMP_SOIL_MATERIALS,
     MINERAL_BED_BLENDS,
     SHORE_VIEW_M,
     mineral_bed_deposits,
+    damp_soil_shore,
     mineral_shore,
     observed_sandy_beds,
     sandy_beds,
@@ -3049,15 +3051,24 @@ class SceneView:
 
     @cached_property
     def shore_appearance(self):
-        if self.mineral_shore is None:
+        grade = self.local.support.shore
+        shore = self.mineral_shore or damp_soil_shore(grade)
+        if shore is None:
             return None
         height = max(
-            (self.eye[2] - body.level for body in self.local.support.shore.bodies), default=0
+            (self.eye[2] - body.level for body in grade.bodies), default=0
         )
         reach_m = float(np.clip(2 * height, SHORE_VIEW_M, 220))
-        return self.mineral_shore.appearance(
+        ground_height = None
+        if shore.soil_banks:
+            ground = planting_surface(self.local, self.eye[:2], DAMP_SOIL_MATERIALS, reach=reach_m)
+            if ground is None:
+                return None
+            ground_height = indexed_surface_elevations(ground)
+        return shore.appearance(
             self.source, self.eye, self.canopy_seed, view_reach_m=reach_m,
             swashes=self.swashes if self.submerged is None else (),
+            height=ground_height,
         )
 
     def fit_swashes(self, config):
