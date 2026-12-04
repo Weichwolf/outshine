@@ -661,12 +661,19 @@ each at 0.10 m spacing and stay within the 3.00% grade limit. The portal
 preserves 4.70 m above the ballast. The 42 m and 61 m crop radii agree at
 all 117 sampled ballast elevations within 0.1 µm.
 
-At the Sydney leads, the first protected building footprints cross the
-alignments about 47 m before the two tagged tunnel mouths. With the current
-surface ties and terrain, optimizing for roof clearance under those
-footprints yields 1.68 m and 0.12 m above the ballast. Both fall short of
-4.70 m, so no lead geometry is emitted for this case. The roof and formation
-must be fitted together before site acceptance.
+At the Sydney leads, mapped buildings span the cuttings about 47 m before
+the tagged tunnel mouths. The rail profiles fit below the modelled flat
+roof envelopes. The open shoulders narrow between the two tracks near
+the surface junction, while both bores retain their running clearance.
+
+The crop at `-33.89849, 151.18761` fits 430.42 m and 432.12 m from the two
+surface formations into the covered tunnel. Each head is present at all
+4,303 and 4,320 probes per track at roughly 0.10 m. The ballast profile stays
+within 3.00%, and the tunnel roofs clear it by 4.70 m at all 1,941 and 1,923
+interior probes. The lowest hosted roof envelope is 6.55 m above the ballast
+after allowing for the lining. A crop at `-33.89884, 151.18798` repeats the
+checks. Matching the common alignments gives at most 7.1 mm difference in
+absolute ballast elevation. The full connection farther north remains open.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

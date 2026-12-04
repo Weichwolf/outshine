@@ -765,7 +765,7 @@ class RailTunnelTest(unittest.TestCase):
                 np.max(abs(np.diff(heads) / np.diff(x))), MAXIMUM_RAIL_GRADE + 1e-6
             )
 
-    def test_open_cut_connects_surface_rail_to_a_covered_bore(self):
+    def _open_cut_scene(self):
         scene = self._scene((64,), 8)
         rail = {"class": "rail", "subclass": "rail"}
         scene.transport_graph = route_graph(
@@ -786,6 +786,10 @@ class RailTunnelTest(unittest.TestCase):
             surface_rail_courses(scene.transport_graph, scene.metric)
         )
         scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
+        return scene
+
+    def test_open_cut_connects_surface_rail_to_a_covered_bore(self):
+        scene = self._open_cut_scene()
         world = assemble(scene, 61)
         [product] = world.architecture.rail_tunnels
         self.assertEqual(len(scene.transport_graph.rail_cut_links), 2)
@@ -815,6 +819,27 @@ class RailTunnelTest(unittest.TestCase):
             atol=1e-7,
             rtol=0,
         )
+
+    def test_open_rail_cut_can_pass_below_a_verified_building_roof(self):
+        host = shapely.box(-25, -4, -15, 4)
+        tags = {"roof:shape": "flat", "render_min_height": 0}
+        low = self._open_cut_scene()
+        low.features.append(("building", host, tags | {"render_height": 1.0}))
+        self.assertEqual(assemble(low, 61).architecture.rail_tunnels, ())
+
+        scene = self._open_cut_scene()
+        scene.features.append(("building", host, tags | {"render_height": 6.5}))
+        world = assemble(scene, 61)
+        [tunnel] = world.architecture.rail_tunnels
+        self.assertEqual(tunnel.enclosures, (host,))
+        self.assertTrue(tunnel.bore.openings.covers(shapely.Point(-20, 0)))
+        floor = indexed_surface_elevations(world["rail ballast"])([[-25, 0]])[0]
+        vertices, faces = world["foundation"]
+        panels = np.asarray(vertices)[faces]
+        front = panels[np.isclose(panels[:, :, 0], -25).all(axis=1), :, 1:]
+        wall = shapely.union_all(shapely.polygons(front))
+        self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
+        self.assertTrue(shapely.intersects_xy(wall, 3, floor + 1.7))
 
     def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)
