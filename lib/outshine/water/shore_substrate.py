@@ -27,7 +27,7 @@ SHORE_MATERIALS = frozenset(
 
 @dataclass(frozen=True)
 class SandyBed:
-    footprint: shapely.Polygon
+    footprint: shapely.Polygon | shapely.MultiPolygon
     material: str
     transition_m: float
 
@@ -60,6 +60,21 @@ def sandy_beds(rows):
             float(row["transition_m"]),
         )
         for row in rows
+    }
+
+
+def observed_sandy_beds(source, grade, profile, footprint):
+    if profile is None or profile.bed_transition_m is None or footprint is None:
+        return {}
+    area = footprint.difference(grade.protection.footprint)
+    if area.is_empty:
+        return {}
+    anchor = np.array([source.lon, source.lat])
+    geographic = shapely.transform(area, lambda xy: anchor + xy / source.metres)
+    bed = SandyBed(geographic, SAND_BED_MATERIALS[profile.sand], profile.bed_transition_m)
+    return {
+        (body.water_class, body.source_id): bed
+        for body in grade.bodies if body.footprint.intersection(area).area > 0
     }
 
 

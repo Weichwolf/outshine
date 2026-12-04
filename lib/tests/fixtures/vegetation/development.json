@@ -7946,7 +7946,10 @@
       "views": [
         "TahoeSandHarbor-Shore",
         "TahoeSandHarbor-Above",
-        "TahoeSandHarbor-Below"
+        "TahoeSandHarbor-Below",
+        "TahoeSandHarbor-CoveShore",
+        "TahoeSandHarbor-CoveAbove",
+        "TahoeSandHarbor-CoveBelow"
       ],
       "reference_photos": [
         {
@@ -7982,16 +7985,20 @@
         }
       ],
       "habitat_references": [
+        "https://maps.trpa.org/server/rest/services/LTInfo_Monitoring/MapServer/104",
+        "https://doi.org/10.1029/2018WR023742",
         "https://tahoe.ucdavis.edu/sites/g/files/dgvnsk4286/files/inline-files/StateOfTheLake2011_0.pdf#page=73",
         "https://tahoe.ucdavis.edu/sites/g/files/dgvnsk4286/files/inline-files/Sand%20Harbor%20Asian%20Clam%20Survey%20Annual%20Report%202021_FINAL.pdf#page=3"
       ],
       "checks": [
         "Separate pale rock, visible sand and deeper blue water at the bank and against the same bed above and below the surface.",
-        "Check shoreline boulder silhouettes and their contacts. Use the USGS underwater image for a qualitative lake-wide rock film comparison."
+        "Check shoreline boulder silhouettes and their contacts. Use the USGS underwater image for a qualitative lake-wide rock film comparison.",
+        "Compare the sandy cove and the boulder headland under the same scenario. Check the continuity of the cove sand from dry ground across the wet edge and down to the bed."
       ],
       "evidence_gaps": [
         "The published geotag falls offshore in the pinned shoreline map. The comparison cameras use a mapped Sand Harbor shore segment and synthetic headings.",
-        "The lake level is fitted from the pinned terrain. The 2021 depth contours guide interpretation of nearshore slopes but are not applied as soundings. Local clarity, plant cover and individual boulder locations remain unresolved."
+        "The lake level is fitted from the pinned terrain. The 2021 depth contours guide interpretation of nearshore slopes but are not applied as soundings. Local clarity, plant cover and individual boulder locations remain unresolved.",
+        "The 2015 substrate mapping and 2018 orthophoto capture different lake stages. The cove station and its model bed depth are inferred."
       ]
     },
     {

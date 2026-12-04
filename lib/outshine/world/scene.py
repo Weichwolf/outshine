@@ -471,7 +471,12 @@ from outshine.water.rock_bed import (
 from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
-from outshine.water.shore_substrate import SHORE_VIEW_M, mineral_shore, sandy_beds
+from outshine.water.shore_substrate import (
+    SHORE_VIEW_M,
+    mineral_shore,
+    observed_sandy_beds,
+    sandy_beds,
+)
 from outshine.water.surveyed_reef import REEF_BED_MATERIALS
 from outshine.water.swash import fitted_swashes
 from outshine.water.water_bed import (
@@ -760,6 +765,13 @@ class SceneView:
             self.sand_area = None
             if self.sand_footprint is None:
                 self.sand = None
+        if self.sand_area is not None and self.sand and self.sand.bed_transition_m is not None:
+            water = shapely.union_all([body.footprint for body in self.water_plan])
+            dry = self.sand_area.difference(water)
+            self.source.features.extend(
+                ("landcover", shape, {"class": "sand"})
+                for shape in shapely.get_parts(dry) if shape.area > 0
+            )
         self.sand_vegetation_margin = (
             SandVegetationMargin(
                 self.sand, self.sand_footprint, self.source, self.canopy_seed ^ 0xEA63
@@ -1098,9 +1110,11 @@ class SceneView:
             (*atlas_optics, *config.get("water_optics", ()), *survey_optics)
         )
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
-        self.sandy_beds = sandy_beds(config.get("sandy_beds", ()))
         self.benthic_covers = benthic_covers(config.get("benthic_covers", ()))
         shore = self.local.support.shore
+        self.sandy_beds = observed_sandy_beds(
+            self.source, shore, self.sand, self.sand_footprint,
+        ) | sandy_beds(config.get("sandy_beds", ()))
         excluded_beds = set(self.rocky_habitats)
         if self.coastal_survey is not None:
             excluded_beds.add(self.coastal_survey.key)

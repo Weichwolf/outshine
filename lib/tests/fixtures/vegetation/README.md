@@ -70,6 +70,10 @@ level and depth remain inferred from the shared fitted scene.
 At Sand Harbor, the 2018 TRPA orthophoto locates the granite groups. Their
 atlas records share terrain and bed support across the waterline. Block
 height, burial and individual underwater positions are inferred.
+The `CoveShore`, `CoveAbove` and `CoveBelow` suffixes identify the sandy
+cove views. The dissolved TRPA sand class and the photo-interpreted beach
+share a substrate recipe. The existing waterline pair faces the boulder
+headland and provides a coarse-bottom comparison.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

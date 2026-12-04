@@ -47,6 +47,7 @@ class SandProfile:
     wet_span_m: tuple[float, float] | None = None
     tread_reflectance_scale: float = 0.93
     margin_surfaces: tuple[str, ...] = ("grass", "meadow", "scrub")
+    bed_transition_m: float | None = None
 
     @property
     def parent_surfaces(self):
@@ -154,6 +155,20 @@ SAND_PROFILES = {
         detail=BEACH_DETAIL,
         tread_detail=BEACH_TREAD_DETAIL,
         transition_variation_m=1.2,
+    ),
+    "granitic-shore": SandProfile(
+        "granitic shore sand",
+        "granitic sand tread",
+        (0.50, 0.437, 0.347),
+        (0.295, 0.250, 0.192),
+        transition_m=2.5,
+        vegetation_margin_m=2.8,
+        margin_surfaces=("ground", "regional soil", "grass", "meadow", "scrub"),
+        wet_roughness=0.69,
+        detail=BEACH_DETAIL,
+        tread_detail=BEACH_TREAD_DETAIL,
+        transition_variation_m=0.72,
+        bed_transition_m=6.0,
     ),
     "pale-mixed-beach": SandProfile(
         "pale mixed beach sand",
