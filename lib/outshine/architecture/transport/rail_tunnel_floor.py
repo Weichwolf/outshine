@@ -1,9 +1,17 @@
 """Fit a smooth fixed-end rail profile within the emitted facet bounds."""
 
+from dataclasses import replace
+
 import numpy as np
 from scipy.optimize import brentq
 
 from .passage_pavement import section_grade_bounds
+from .rail_parameters import (
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_BORE_CLEARANCE_M,
+)
+from .road_tunnels import LINING_DEPTH, fit_floor, tunnel_surface
 
 GRADE_ROUNDOFF = 1e-9
 
@@ -57,3 +65,85 @@ def fit_context_floor(section, end_grades, *, grade, grade_change):
     ):
         return None
     return heights
+
+
+def fit_bore_floor(
+    section,
+    terrain,
+    first,
+    last,
+    terminal_minima,
+    *,
+    grade=MAXIMUM_RAIL_GRADE,
+    floor_maxima=(),
+):
+    prior = section.pavement.prior.copy()
+    covered = np.flatnonzero(section.required)
+    prior[covered[0] : covered[-1] + 2] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
+    prior[0] = first.elevation
+    if last is not None:
+        prior[-1] = last.elevation
+    section = replace(section, pavement=replace(section.pavement, prior=prior))
+    trials = [(None, None)]
+    if any(minimum is not None for minimum in terminal_minima):
+        trials.append(terminal_minima)
+    for minima in trials:
+        fit = fit_floor(
+            section,
+            (first.grade, None if last is None else -last.grade),
+            terrain,
+            None,
+            (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
+            grade=grade,
+            grade_change=MAXIMUM_GRADE_CHANGE,
+            terminal_minima=minima,
+            floor_maxima=floor_maxima,
+        )
+        if fit is not None:
+            return tunnel_surface(section, *fit[:2])
+    return None
+
+
+def fit_covered_suffix(
+    section,
+    terrain,
+    first,
+    terminal_minima,
+    *,
+    grade=MAXIMUM_RAIL_GRADE,
+    floor_maxima=(),
+):
+    fallback = fit_bore_floor(
+        section,
+        terrain,
+        first,
+        None,
+        terminal_minima,
+        grade=grade,
+        floor_maxima=floor_maxima,
+    )
+    if fallback is None:
+        return None
+    lo = int(np.flatnonzero(section.coverable)[0])
+    hi = fallback.covered[0]
+    panels = np.arange(len(section.cells))
+    for _ in range(5):
+        if lo >= hi:
+            break
+        middle = (lo + hi) // 2
+        earlier = replace(section, required=section.required | (panels >= middle))
+        bore = fit_bore_floor(
+            earlier,
+            terrain,
+            first,
+            None,
+            terminal_minima,
+            grade=grade,
+            floor_maxima=floor_maxima,
+        )
+        if bore is None:
+            lo = middle + 1
+        else:
+            fallback = bore
+            hi = bore.covered[0]
+    return fallback

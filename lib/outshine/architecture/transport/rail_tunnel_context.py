@@ -5,6 +5,7 @@ from collections import defaultdict
 from outshine.sources.tiles import SOURCE_WINDOW_TILE_LIMIT
 
 from .route_graph import route_graph
+from .route_portals import is_rail_cut
 
 
 def is_rail_tunnel(domain):
@@ -21,15 +22,18 @@ def rail_layer(layer):
 
 
 def _connected_nodes(graph, seeds):
-    joined = {
-        node: peer
-        for join in graph.rail_layer_joins
-        for node, peer in ((join.lower, join.upper), (join.upper, join.lower))
-    }
+    joined = defaultdict(set)
+    for a, b in (
+        *((join.lower, join.upper) for join in graph.rail_layer_joins),
+        *((link.ground, link.structure) for link in graph.rail_cut_links),
+    ):
+        joined[a].add(b)
+        joined[b].add(a)
     incidence = defaultdict(list)
     pending = []
     for path in graph.paths:
-        if not is_rail_tunnel(path.attributes.domain):
+        domain = path.attributes.domain
+        if not (is_rail_tunnel(domain) or is_rail_cut(domain)):
             continue
         for node in path.nodes:
             incidence[node].append(path)
@@ -45,13 +49,17 @@ def _connected_nodes(graph, seeds):
             if node not in nodes:
                 nodes.add(node)
                 pending.extend(incidence[node])
-                if node in joined:
-                    pending.extend(incidence[joined[node]])
+                for peer in joined.get(node, ()):
+                    pending.extend(incidence[peer])
     return nodes
 
 
 def extend_tunnel_graph(graph, layers, local_graph, read, within_range):
-    seeds = {p.source for p in local_graph.paths if is_rail_tunnel(p.attributes.domain)}
+    seeds = {
+        p.source
+        for p in local_graph.paths
+        if is_rail_tunnel(p.attributes.domain) or is_rail_cut(p.attributes.domain)
+    }
     if not seeds:
         return graph
     layers = dict(layers)

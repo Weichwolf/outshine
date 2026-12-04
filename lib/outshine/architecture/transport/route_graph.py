@@ -16,6 +16,7 @@ from .route_portals import (
     route_bridge_joints,
     route_mouths,
     route_portals,
+    route_rail_cut_links,
     route_rail_layer_joins,
     route_rail_tunnel_joints,
     shared_bridge_approaches,
@@ -103,6 +104,7 @@ class RouteGraph:
     rail_tunnel_joints: tuple[RouteRailTunnelJoint, ...] = ()
     rail_bridge_forks: tuple[RouteRailBridgeFork, ...] = ()
     rail_layer_joins: tuple[RouteRailLayerJoin, ...] = ()
+    rail_cut_links: tuple[RoutePortal, ...] = ()
 
     @property
     def rail_paths(self):
@@ -146,6 +148,11 @@ class RouteGraph:
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
         if mode == "rail":
+            for link in self.rail_cut_links:
+                if mode in link.enter_modes:
+                    yield link.ground, link.structure
+                if mode in link.exit_modes:
+                    yield link.structure, link.ground
             for fork in self.rail_bridge_forks:
                 yield fork.ground, fork.structure
                 yield fork.structure, fork.ground
@@ -360,6 +367,7 @@ def route_graph(tiles, *, bounds=None):
         route_rail_tunnel_joints(paths),
         rail_bridge_forks,
         route_rail_layer_joins(paths, portals),
+        route_rail_cut_links(paths),
     )
 
 
