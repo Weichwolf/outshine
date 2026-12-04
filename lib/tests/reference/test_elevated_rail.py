@@ -105,7 +105,10 @@ from outshine.terrain.ground_surface import indexed_surface_elevations, route_ar
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
-from outshine.world.rail_approach_context import _plaza_connections
+from outshine.world.rail_approach_context import (
+    _plaza_connections,
+    plan_contextual_water_decks,
+)
 from outshine.world.view import support_height
 from shapely.affinity import rotate
 
@@ -1059,6 +1062,56 @@ class ElevatedRailTest(unittest.TestCase):
         ballast = bank_only["rail ballast"]
         self.assertGreater(support_height(ballast, (-70, 3)).size, 0)
         self.assertEqual(support_height(ballast, (0, 3)).size, 0)
+
+    def test_wet_rail_span_uses_dry_bearings_beyond_the_draw_extent(self):
+        water = shapely.box(40, -150, 130, 150)
+        tags = {
+            "class": "transit",
+            "subclass": "subway",
+            "brunnel": "bridge",
+            "layer": 1,
+        }
+        tracks = tuple(
+            ("transportation", shapely.LineString([(-40, y), (205, y)]), tags)
+            for y in (-3, 3)
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.where((xy[:, 0] > 40) & (xy[:, 0] < 130), -2.0, 0.0),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            road_terrain=SimpleNamespace(vectors={}),
+            viaduct_context=tracks,
+        )
+        source.road_terrain.grid = partial(terrain_grid, source)
+        source.covered_height = source.height
+        bodies = (WaterBody(water, 0.0),)
+        extents = (shapely.box(-100, -100, 100, 100), shapely.box(-10, -100, 190, 100))
+        first, second = (
+            plan_contextual_water_decks(
+                source, extent, bodies, (), (), shapely.Polygon(), ()
+            )[0]
+            for extent in extents
+        )
+        self.assertTrue(first.footprint.equals_exact(second.footprint, 1e-8))
+        np.testing.assert_allclose(first.arch.ribs, second.arch.ribs)
+        np.testing.assert_allclose(first.support_sole_m, second.support_sole_m)
+        self.assertGreaterEqual(min(first.support_sole_m), -2.0)
+        self.assertLess(min(first.support_sole_m), 0.0)
+        self.assertTrue(any(pier.bounds[0] > 130 for pier in first.supports))
+        self.assertTrue(all(pier.disjoint(water) for pier in first.supports))
+        for route in first.tracks:
+            self.assertAlmostEqual(route.intersection(water).length, 90.0)
+
+        source.viaduct_context = tuple(
+            (name, axis.intersection(extents[0]), tags) for name, axis, tags in tracks
+        )
+        self.assertFalse(
+            plan_contextual_water_decks(
+                source, extents[0], bodies, (), (), shapely.Polygon(), ()
+            )
+        )
 
     def test_light_rail_bend_uses_one_deck_across_the_mapped_layer_change(self):
         first = shapely.LineString([(-40, 0), (0, 0)])

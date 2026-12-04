@@ -1,8 +1,10 @@
-"""Fit deck-connected plaza rail from its source tiles before clipping it for a view."""
+"""Fit rail structures and approaches from the source tiles they need."""
 
+from dataclasses import replace
 from functools import partial
 from math import isfinite
 
+import numpy as np
 import shapely
 from shapely.ops import substring
 
@@ -13,6 +15,8 @@ from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    TRACK_HALF_WIDTH,
+    deck_groups,
     deck_rail_mode,
     plan_elevated_rail,
 )
@@ -28,9 +32,19 @@ from outshine.architecture.transport.rail_approaches import (
     plan_rail_approaches,
     rail_neighbors,
 )
+from outshine.architecture.transport.rail_arch import (
+    MAXIMUM_ARCH_M,
+    MAXIMUM_BANK_REACH_M,
+    MINIMUM_ARCH_M,
+)
+from outshine.architecture.transport.rail_deck_supports import (
+    SUPPORT_RADIUS,
+    SUPPORT_SPACING,
+)
 from outshine.architecture.transport.rail_plaza_tracks import pedestrian_plazas
 from outshine.terrain.ground_surface import at_grade_routes
 from outshine.terrain.lattice import terrain_height
+from outshine.water.water_surface import clipped_water, maximum_water_height
 
 
 def _plaza_connections(features, paved, plazas, extent):
@@ -108,6 +122,104 @@ def _site_buildings(features, domain, extent, height):
         else:
             unknown.append(polygon)
     return volumes, shapely.union_all(unknown)
+
+
+def _water_span_workspace(tracks, water, extent):
+    banks = SUPPORT_SPACING + MAXIMUM_BANK_REACH_M
+    traces = []
+    for axis in tracks:
+        for reach in shapely.get_parts(axis.intersection(water)):
+            if reach.geom_type != "LineString" or reach.length < MINIMUM_ARCH_M:
+                continue
+            ends = shapely.points(np.asarray(reach.coords)[[0, -1]])
+            first, last = sorted(shapely.line_locate_point(axis, ends))
+            if first <= 0 or last >= axis.length:
+                continue
+            traces.append(
+                substring(axis, max(0.0, first - banks), min(axis.length, last + banks))
+            )
+    if not traces or not any(line.intersects(extent) for line in traces):
+        return shapely.Polygon()
+    return shapely.union_all(
+        shapely.buffer(
+            traces, TRACK_HALF_WIDTH + 2 * SUPPORT_RADIUS, cap_style="square"
+        )
+    )
+
+
+def plan_contextual_water_decks(
+    source, extent, bodies, visible_decks, buildings, reserved, crossings
+):
+    terrain = getattr(source, "road_terrain", None)
+    if terrain is None or not bodies:
+        return ()
+    context = getattr(source, "viaduct_context", ())
+    if not context:
+        return ()
+    water = shapely.union_all([body.footprint for body in bodies])
+    if water.is_empty:
+        return ()
+    reach = MAXIMUM_BANK_REACH_M + SUPPORT_SPACING
+    search = extent.buffer(MAXIMUM_ARCH_M + 2 * reach, join_style="mitre")
+    covered = shapely.union_all(
+        [deck.footprint for deck in visible_decks if deck.arch is not None]
+    )
+    occupied = shapely.union_all(
+        [reserved, *(deck.superstructure for deck in visible_decks)]
+    )
+    decks = []
+    for _, _, group, _, _ in deck_groups(context, search, water, allow_wet=True):
+        workspace = _water_span_workspace(group, water, extent)
+        if workspace.is_empty or all(
+            covered.covers(line.intersection(water)) for line in group
+        ):
+            continue
+        grid = terrain.grid(max(map(abs, workspace.bounds)))
+        if grid is None:
+            continue
+        vertices, quads = grid
+        features = [
+            row
+            for row in context
+            if row[0] == "transportation"
+            and row[2].get("brunnel") == "bridge"
+            and deck_rail_mode(row[2]) is not None
+            and row[1].intersects(workspace)
+        ]
+        features.extend(
+            row
+            for tile, layers in terrain.vectors.items()
+            for row in source.metric_features(
+                {"tile": tile}, ("transportation", "building"), layers
+            )
+            if row[1].intersects(workspace)
+            and (row[0] != "transportation" or row[2].get("brunnel") != "bridge")
+        )
+        outer, unknown = _site_buildings(
+            features, workspace, extent, source.covered_height
+        )
+        clipped = tuple(clipped_water(bodies, workspace))
+        height = partial(terrain_height, vertices)
+        for deck in plan_elevated_rail(
+            features,
+            workspace,
+            water,
+            [*buildings, *outer],
+            occupied.union(unknown),
+            vertices,
+            quads,
+            height,
+            water_crossings=crossings,
+            water_height=partial(maximum_water_height, source, clipped),
+        ):
+            if deck.arch is not None and deck.footprint.intersects(extent):
+                soles = tuple(
+                    float(height(shapely.get_coordinates(pier)).min())
+                    for pier in deck.supports
+                )
+                decks.append(replace(deck, support_sole_m=soles))
+                occupied = occupied.union(deck.superstructure)
+    return tuple(decks)
 
 
 def plan_contextual_plaza_approaches(

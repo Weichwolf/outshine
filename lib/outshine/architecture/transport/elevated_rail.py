@@ -77,6 +77,7 @@ class ElevatedRailDeck:
     minimum_elevation: float | None = None
     turnouts: tuple[DeckRailTurnout, ...] = ()
     profile: RailDeckProfile | None = None
+    support_sole_m: tuple[float, ...] = ()
 
     @cached_property
     def superstructure(self):
@@ -539,10 +540,10 @@ def plan_elevated_rail(
         if wet.area > 1e-6:
             if water_height is None:
                 continue
-            level = water_height(wet)
-            if not np.isfinite(level):
+            wet_level = water_height(wet)
+            if not np.isfinite(wet_level):
                 continue
-            required.append(level + WATERWAY_HEADROOM_M)
+            required.append(wet_level + WATERWAY_HEADROOM_M)
         else:
             wet = shapely.Polygon()
         if not required:
@@ -817,10 +818,15 @@ def draw_elevated_rail(
         draw_rail_arch(
             meshes, deck.arch, deck.elevation, BALLAST_DEPTH + STATION_CLEARANCE
         )
-    for support in deck.supports:
+    for index, support in enumerate(deck.supports):
         samples = shapely.get_coordinates(support)
         top = deck.height(samples) - SLAB_DEPTH + 0.02
-        depth = float(np.max(top) - np.min(height(samples))) + 0.3
+        sole = (
+            deck.support_sole_m[index]
+            if deck.support_sole_m
+            else np.min(height(samples))
+        )
+        depth = float(np.max(top) - sole) + 0.3
         if depth > 0:
             slab(
                 meshes,
