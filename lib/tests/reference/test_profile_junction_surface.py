@@ -3,7 +3,10 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.crossing_profiles import fit_crossing_profiles
+from outshine.architecture.transport.crossing_profiles import (
+    ProfileCrossing,
+    fit_crossing_profiles,
+)
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.profile_junction_surface import (
@@ -14,6 +17,7 @@ from outshine.architecture.transport.profile_junction_surface import (
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 
 def ribbon(points, widths, rise):
@@ -25,6 +29,49 @@ def ribbon(points, widths, rise):
 
 
 class ProfileJunctionSurfaceTest(unittest.TestCase):
+    def test_joint_fit_moves_ports_and_keeps_clearance_under_the_replacement(self):
+        profiles = []
+        for axis, width, height, anchor_ends in (
+            ([(-50, 0), (50, 0)], 6.0, 0.5, (0, -1)),
+            ([(0, 0), (0, 45)], 4.0, 3.0, (-1,)),
+            ([(0, -30), (0, 30)], 3.0, -2.5, (0, -1)),
+        ):
+            station, sections, _, _ = route_sections(shapely.LineString(axis), width)
+            anchors = [(end % len(station), height) for end in anchor_ends]
+            if len(profiles) == 2:
+                anchors = list(enumerate(np.full(len(station), height)))
+            profiles.append(
+                ballast_profile(
+                    station,
+                    sections,
+                    np.full(len(station), height),
+                    np.full(len(station), -np.inf),
+                    fixed_stations=anchors,
+                    maximum_grade=0.10,
+                )
+            )
+        window = shapely.box(-8, -8, 8, 8)
+        crossing = ProfileCrossing(0, 2, shapely.box(-1.4, -2.7, 1.4, 2.7), 3.25)
+        independent = fit_crossing_profiles(profiles, (crossing,))
+        self.assertTrue(independent)
+        self.assertIsNone(
+            fit_profile_junction(independent[:2], window, maximum_grade=0.10)
+        )
+        result = fit_crossing_profiles_with_junctions(
+            profiles, (crossing,), (ProfileJunctionWindow((0, 1), window, 0.10),)
+        )
+        self.assertIsNotNone(result)
+        (main, branch, rail), (patch,) = result
+        xy, a, b = surface_overlay(patch.mesh, rail, crossing.area)
+        self.assertGreater(len(xy), 0)
+        gap = face_height(patch.mesh, a, xy) - face_height(rail, b, xy)
+        self.assertGreaterEqual(gap.min(), 3.25 - 1e-7)
+        np.testing.assert_allclose(main.vertices[[0, -1], 2], 0.5, atol=1e-7)
+        self.assertAlmostEqual(branch.vertices[-1, 2], 3.0)
+        v, f = patch.mesh.vertices, patch.mesh.triangles
+        grade = np.linalg.norm(_face_gradients(v[:, :2], f, v[:, 2]), axis=1)
+        self.assertLessEqual(grade.max(), 0.10 + 1e-8)
+
     def test_overlapping_ports_are_coupled_before_fitting_the_surface(self):
         profiles = []
         for points, width, height in (
