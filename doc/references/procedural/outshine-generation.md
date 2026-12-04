@@ -1042,9 +1042,9 @@ patterns and simulate illumination in the renderer.
 
 Carry tree crowns through local meshes and regional representations into
 the filtered canopy material. Preserve openings, woodland boundaries,
-seasonal crown appearance and unresolved crown shading. Use crown height
-and projected size to retain geometric silhouettes along ridges and exposed
-slopes. Inspect the same world footprints across representation changes,
+seasonal crown appearance and unresolved crown shading. Use projected crown
+width to retain geometric silhouettes along ridges and exposed slopes.
+Inspect the same world footprints across representation changes,
 including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
@@ -1055,9 +1055,14 @@ use conditional fractions from the top layer down through the ground.
 Combine linear reflectance and filter the fourth power of roughness before
 converting to the renderer's roughness input. Preserve mapped water and
 woodland openings. The same filtered material blends into regional terrain.
-Ordinary tree stands use the geometry visibility curve averaged over the
-crown-size prior, weighted by projected area. Low cover also waits until
-the horizon texel footprint can be resolved without a grid near the camera.
+Ordinary stands blend over projected crown diameters of 1.5 to 3.5 pixels.
+For focal length `f` in pixels, crown diameter `w` in metres and distance
+`d` in metres, the diameter in pixels is `f * w / d`. Average the complement
+of the shared geometry visibility curve over crown sizes weighted by area.
+Where the atlas provides a dominant group, use its crown width and foliage
+reflectance. Compute each cover class's residual weight before filtering
+mixed texels. Low cover also waits until the horizon texel footprint can be
+resolved without a grid near the camera.
 Regional habitat materials take precedence where there is local evidence.
 
 Keep the ordinary woodland anchors on the solved forest surface through the
