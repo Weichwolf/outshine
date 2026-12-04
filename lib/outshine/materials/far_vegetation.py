@@ -6,6 +6,12 @@ from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.grass_season import STRAW_BLADES
 from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.plants.pinus import sylvestris
+
+FOLIAGE_BY_WOOD_SPECIES = {
+    abies.SPECIES: abies.FOLIAGE,
+    sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage",
+}
 
 # Conditional cover, from the topmost visible layer to the substrate.
 # Rows describe canopy, shrubs, herbs and grasses, and thin cover.
@@ -27,7 +33,7 @@ def visible_fractions(overlap):
     return np.r_[remaining[:-1] * overlap, remaining[-1]]
 
 
-def filtered_vegetation_surface(name, substrate, prior, straw, latitude):
+def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
     """Area-weight optical inputs after resolving overlap from crowns to ground."""
     overlap = np.array(FAR_LAYER_COVER[name])
     overlap[2] *= prior.grass if name not in ("wetland", "mangrove") else 0.92
@@ -43,6 +49,11 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude):
     broadleaf, broadleaf_r = SURFACES["foliage"]
     conifer, conifer_r = SURFACES[abies.FOLIAGE]
     needle = np.clip((abs(latitude) - 31) / 27, 0.1, 0.94) if name == "wood" else 0.0
+    if wood_species is not None:
+        foliage = FOLIAGE_BY_WOOD_SPECIES.get(wood_species)
+        needle = float(foliage is not None)
+        if foliage is not None:
+            conifer, conifer_r = SURFACES[foliage]
     crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + 0.72 * needle * np.asarray(conifer)
     crown_r = (1 - needle) * broadleaf_r**4 + needle * conifer_r**4
     moss, moss_r = SURFACES[MOSS_MAT]
