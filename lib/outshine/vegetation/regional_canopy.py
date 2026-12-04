@@ -101,7 +101,7 @@ WOODLAND_FULL_PIXELS = 2.65
 WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES, kawakamii.SPECIES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5
-WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.6}
+WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.0}
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
@@ -299,6 +299,7 @@ def crown_template(species, form):
                 lean_tree(plant.wood, sprays, oak=False),
                 conifer_recipe.CROWN_SPRAY_FILL,
                 sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
+                bands=getattr(conifer_recipe, "CROWN_SPRAY_BANDS", 10),
                 closed=species == kawakamii.SPECIES,
             )
         return crown, (rooted, stem["faces"])
@@ -336,7 +337,7 @@ def compact_woodland_crown(species, form):
         sprays, _ = kawakamii.foliage_mesh(plant, 32)
         return coastal_crown_sprays(
             lean_tree(plant.wood, sprays, oak=False), kawakamii.CROWN_SPRAY_FILL,
-            sectors=3, bands=7, closed=True,
+            sectors=kawakamii.CROWN_SPRAY_SECTORS, bands=5, closed=True,
         )
     crown, _ = crown_template(species, form)
     vertices, _ = crown
