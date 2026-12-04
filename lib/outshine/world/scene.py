@@ -101,8 +101,9 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
-from outshine.terrain.jointed_granite import jointed_granite
+from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
 from outshine.terrain.mineral_surfaces import (
+    GRUS_BLENDS,
     MINERAL_BASES,
     MINERAL_SURFACES,
     SALT_ROAD_SURFACE,
@@ -1966,6 +1967,7 @@ class SceneView:
         if self.jointed_granite is not None:
             yield from self.colonized_stone(
                 WEATHERED_GRANITE, *self.jointed_granite.mesh, detached=True, allow_moss=False,
+                deposit=self.jointed_granite.blend,
             )
         if self.talus is not None:
             yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh, detached=True)
@@ -2138,6 +2140,13 @@ class SceneView:
                 faces = triangles[~occupied]
         yield name, vertices, faces
 
+    @cached_property
+    def granite_apron(self):
+        field = getattr(self, "jointed_granite", None)
+        if field is None:
+            return None
+        return granite_grus_apron(field.footprints, self.source, self.eye[:2], self.canopy_seed)
+
     def substrate_surfaces(self, surfaces, *, local=False):
         if self.dry_pan is not None:
             apply = (
@@ -2219,6 +2228,7 @@ class SceneView:
             yield from self.blended_substrate(
                 name, vertices, faces, candidates,
                 salt_wear=self.observed_salt_wear if local else None,
+                grus_apron=self.granite_apron if local and GRUS_BLENDS.intersection(candidates) else None,
             )
 
     def jointed_basalt_surface(self, name, vertices, faces):
@@ -2256,7 +2266,7 @@ class SceneView:
         if len(faces):
             yield name, vertices, faces
 
-    def blended_substrate(self, name, vertices, faces, candidates, *, salt_wear=None):
+    def blended_substrate(self, name, vertices, faces, candidates, *, salt_wear=None, grus_apron=None):
         if len(faces):
             points = np.asarray(vertices)
             triangles = np.asarray(faces)
@@ -2264,6 +2274,11 @@ class SceneView:
                 mixed: exposure.sample(points[:, :2])
                 for mixed, exposure in candidates.items()
             }
+            if grus_apron is not None:
+                for mixed in GRUS_BLENDS.intersection(weights):
+                    weight = weights[mixed]
+                    exposed = weight > 0
+                    weight[exposed] += grus_apron(points[exposed, :2]) * (1 - weight[exposed])
             scores = np.array([weight[triangles].mean(axis=1) for weight in weights.values()])
             owners = scores.argmax(axis=0)
             occupied = (scores > 0).any(axis=0)
@@ -2706,7 +2721,7 @@ class SceneView:
             disturbance=disturbance,
         )
 
-    def colonized_stone(self, name, vertices, faces, *, detached=False, allow_moss=True):
+    def colonized_stone(self, name, vertices, faces, *, detached=False, allow_moss=True, deposit=None):
         if name not in CRUST_SURFACES or not len(faces):
             yield name, vertices, faces
             return
@@ -2737,6 +2752,8 @@ class SceneView:
             if moss.any() or moisture >= MOSS_STONE_MOISTURE:
                 material = DAMP_STONE_SURFACES[name]
                 weights = np.column_stack((weights, moss))
+        if deposit is not None:
+            weights = np.column_stack((weights, deposit))
         if weights.any():
             self.substrate_blends[id(points)] = weights
             yield material, points, faces

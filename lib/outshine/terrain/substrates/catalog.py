@@ -9,7 +9,7 @@ from .bedrock.sedimentary.marl import MARL
 from .bedrock.sedimentary.mudstone import MUDSTONE, RED_MUDSTONE
 from .bedrock.sedimentary.sandstone import FERRUGINOUS_SANDSTONE, SANDSTONE
 from .bedrock.sedimentary.siltstone import GREY_GREEN_SILTSTONE, SILTSTONE
-from .sediment.gravel import ANGULAR_GRAVEL, GRAVEL, ROUNDED_GRAVEL
+from .sediment.gravel import ANGULAR_GRAVEL, GRANITIC_GRUS, GRAVEL, ROUNDED_GRAVEL
 from .sediment.mud import MUD
 from .sediment.sand import COLLUVIAL_SAND, SAND
 from .soil.mineral import COMPACTED_OCHRE, MINERAL, OCHRE_CLAY_LOAM
@@ -30,6 +30,7 @@ SUBSTRATES = {
     "bedrock.sedimentary.siltstone.grey_green": GREY_GREEN_SILTSTONE,
     "sediment.gravel": GRAVEL,
     "sediment.gravel.angular": ANGULAR_GRAVEL,
+    "sediment.gravel.granitic_grus": GRANITIC_GRUS,
     "sediment.gravel.rounded": ROUNDED_GRAVEL,
     "sediment.mud": MUD,
     "sediment.sand": SAND,

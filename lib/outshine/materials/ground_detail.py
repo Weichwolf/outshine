@@ -168,6 +168,7 @@ from outshine.terrain.substrates.sediment.carbonate import (
     MICRITE_SURFACE,
     bake_micrite,
 )
+from outshine.terrain.substrates.sediment.gravel import GRANITIC_GRUS_SURFACE
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.terrain.trail_stones import VERGE_STONE
 from outshine.terrain.volcanic import (
@@ -249,6 +250,7 @@ DETAIL_SCALES = {
     MANGROVE_SEDIMENT: (MANGROVE_DETAIL_SPAN_M, 17.3, 0.010),
     NEEDLE_LITTER: (NEEDLE_LITTER_SPAN_M, 7.3, 0.014),
     "gravelly soil": (3.40, 54.0, HEIGHT_SPAN_M),
+    GRANITIC_GRUS_SURFACE: (0.94, 9.7, 0.011),
     FINE_GRAVEL: (DETAIL_SPAN_M, 18.7, 0.012),
     OCHRE_CLAY_LOAM_SURFACE: (DETAIL_SPAN_M, 21.7, 0.034),
     ROCKY_FOOTPATH: (DETAIL_SPAN_M, 14.8, 0.035),
@@ -439,6 +441,7 @@ SURFACE_DETAIL = {
     "glacial granodiorite block": "granodiorite",
     RAVINE_GRANITE: "granodiorite",
     WEATHERED_GRANITE: "granodiorite",
+    GRANITIC_GRUS_SURFACE: GRANITIC_GRUS_SURFACE,
     VERGE_STONE: VERGE_STONE,
     "bare rock": "granodiorite",
     "scree": SCREE_DETAIL,
@@ -1257,6 +1260,7 @@ def ground_detail(name):
         MICRITE_SURFACE,
         SALT_CRUST,
         SALT_TREAD,
+        GRANITIC_GRUS_SURFACE,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1435,6 +1439,15 @@ def ground_detail(name):
         roughness = 0.94 - 0.11 * stones + 0.02 * fines
         height = 0.0093 * stones + 0.0014 * beds + 0.00046 * fine
         macro = 0.5 + 0.20 * noise(rng, 24)
+    elif name == GRANITIC_GRUS_SURFACE:
+        matrix = np.tanh(0.68 * noise(rng, 16) + 0.50 * patches)
+        clasts = np.clip(noise(rng, (3.0, 2.7)) + 0.32 * grain - 0.97, 0, 1.52)
+        quartz = np.clip(noise(rng, 1.7) + 0.28 * grain - 1.01, 0, 1.61)
+        mica = np.clip(-fine - 1.32, 0, 1.20)
+        tint = 0.90 + 0.18 * matrix + 0.19 * clasts + 0.17 * quartz - 0.18 * mica
+        roughness = 0.93 + 0.033 * matrix - 0.066 * quartz + 0.029 * grain
+        height = 0.0035 * clasts + 0.0012 * quartz + 0.0007 * matrix + 0.00032 * fine
+        macro = 0.50 + 0.19 * noise(rng, 18)
     elif name == FINE_GRAVEL:
         tint, roughness, height, macro = compacted_gravel(rng, grain, patches)
     elif name == ROCKY_FOOTPATH:
