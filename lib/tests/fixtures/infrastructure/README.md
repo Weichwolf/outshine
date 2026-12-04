@@ -786,6 +786,13 @@ the raised walkway surface. Both arms and the stem have emitted pavement
 at all 1,967 centreline probes in the walking crop. Peak sampled grade
 is 11.32%. The emitted floor and soffit intersections leave at least
 2.84 m above the footways and 4.95 m above the service road.
+
+The eastern off-ramp joins way `2179125262` to `8870046592`. The descent
+starts 32.85 m before the former deck terminal and reaches the existing
+road surface before footway `27615490`. All 695 emitted road probes
+along the ramp and past the crossing are present. Sampled grade stays
+within 12%. Two probes 2 mm either side of the paved tie-in differ by
+0.05 mm vertically. All 111 probes across the footway are present.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

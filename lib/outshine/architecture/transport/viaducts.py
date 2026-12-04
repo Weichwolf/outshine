@@ -55,7 +55,7 @@ from outshine.architecture.transport.water_span import (
     solve_water_span,
 )
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     clip_route_areas,
@@ -1170,7 +1170,7 @@ def draw_viaduct(
                 target.add(material, vertices, faces)
 
         meshes = SimpleNamespace(add=add)
-    outline = shapely.orient_polygons(deck.footprint)
+    outline = shapely.orient_polygons(polygonal_area(deck.footprint))
     stairs = tuple(stairs)
     approaches = tuple(a for a in approaches if a.span is deck)
     pavement = shapely.union_all([deck.pavement, *(a.deck_contact for a in approaches)])
@@ -1230,15 +1230,16 @@ def draw_viaduct(
                     section_length=1.8,
                 )
         old_surface = shore.replaced_surface
-        flat = flat.difference(
-            shore.footprint if old_surface is None else old_surface, grid_size=1e-6
-        )
+        cut = shore.footprint if old_surface is None else old_surface
+        flat = polygonal_area(flat.difference(polygonal_area(cut), grid_size=1e-6))
         if old_surface is not None and not shore.crosses_deck:
-            guarded = guarded.difference(old_surface, grid_size=1e-6)
+            guarded = polygonal_area(
+                guarded.difference(polygonal_area(old_surface), grid_size=1e-6)
+            )
             if shore.guard_runs is None:
                 unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
-                guarded = guarded.union(
-                    shore.footprint.difference(unguarded), grid_size=1e-6
+                guarded = polygonal_area(
+                    guarded.union(shore.footprint.difference(unguarded), grid_size=1e-6)
                 )
     for piece in polygons(flat):
         slab(

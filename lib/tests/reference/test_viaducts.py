@@ -19,6 +19,7 @@ from outshine.architecture.transport.deck_grades import (
     deck_grade_control,
     fit_deck_grade,
 )
+from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
@@ -43,10 +44,13 @@ from outshine.architecture.transport.viaduct_rail_landings import (
     connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
-from outshine.architecture.transport.viaduct_ramp_forks import (
+from outshine.architecture.transport.viaduct_ramps import (
     _fit_fork as fit_ramp_fork,
 )
-from outshine.architecture.transport.viaduct_ramp_forks import _isolated_deck_end
+from outshine.architecture.transport.viaduct_ramps import (
+    _isolated_deck_end,
+    fit_viaduct_ramps,
+)
 from outshine.architecture.transport.viaduct_road_landings import (
     fit_viaduct_road_landings,
 )
@@ -76,6 +80,62 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_off_ramp_reaches_ground_before_a_mapped_footway(self):
+        axis = shapely.LineString([(-98, 0), (0.2, 0)])
+        road = shapely.LineString([(0.2, 0), (75, 0)])
+        footway = shapely.LineString([(30, -8), (30, 8)])
+        footprint = shapely.box(-100, -4, 0, 4)
+        extent = shapely.box(-120, -20, 100, 20)
+        deck = Viaduct(
+            footprint,
+            route_area(axis, 3.25).intersection(footprint),
+            1,
+            frozenset({id(axis)}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            100,
+            4.1,
+            0.0,
+            supports=(),
+        )
+        tags = {"class": "secondary", "oneway": 1, "ramp": 1}
+        port = BridgeApproach(
+            np.asarray(road.coords), False, True, road=GroundRoadArm(road, 3.25, 0.12)
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=({(1, (0.2, 0)): port}, ()),
+            features=(("transportation", axis, tags),),
+            viaduct_context=(
+                ("transportation", road, tags),
+                ("transportation", footway, {"class": "path", "subclass": "footway"}),
+            ),
+        )
+        vertices, quads = terrain_grid(source, 130)
+        raised = vertices + np.array([0.0, 0.0, 0.04])
+        receiving = GroundSections(raised, quads, lambda xy: np.full(len(xy), 0.04), ())
+        revised = fit_viaduct_ramps(
+            source,
+            (deck,),
+            extent,
+            (),
+            vertices,
+            quads,
+            (),
+            ground_sections=lambda: receiving,
+        )
+        (ramp,) = revised[id(deck)].shore_approaches
+        self.assertTrue(ramp.footprint.covers(shapely.Point(0.2, 0)))
+        self.assertGreater(ramp.footprint.distance(route_area(footway, 1.8)), 1.9)
+        first, _, end, _ = ramp.footprint.bounds
+        x = np.linspace(first + 0.01, end - 0.01, 401)
+        elevations = ramp.heights(np.c_[x, np.zeros(len(x))])
+        self.assertTrue(np.isfinite(elevations).all())
+        self.assertAlmostEqual(elevations[0], 4.1)
+        self.assertAlmostEqual(elevations[-1], 0.04)
+        self.assertLessEqual(np.max(abs(np.diff(elevations) / np.diff(x))), 0.120001)
+
     def test_ramp_replacement_reclaims_only_the_isolated_end_of_the_deck(self):
         stem = shapely.LineString([(4, 0), (13, -6), (26, -7), (30, -7)])
         deck = shapely.union_all(
