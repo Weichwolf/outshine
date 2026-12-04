@@ -19,6 +19,7 @@ from outshine.rendering.water_transmission import (
     aperture_geometry,
     flat_aperture,
     subdivide,
+    transmitted_light,
     vertex_normals,
 )
 from outshine.terrain.ground_surface import surface_elevations
@@ -48,6 +49,21 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_refracted_direct_beam_preserves_projected_surface_flux(self):
+        at_surface = np.zeros(3)
+        sun_up = 1 / np.sqrt(1 + WATER_IOR**2)
+        cosine_water = WATER_IOR * sun_up
+        # At the Brewster angle the p-polarized reflection vanishes.
+        reflected = 0.5 * ((1 - WATER_IOR**2) / (1 + WATER_IOR**2))**2
+        _, beam, _ = transmitted_light(
+            at_surface, at_surface, sun_up, (1., 1., 1.), DEFAULT_OPTICS, 1.,
+        )
+        np.testing.assert_allclose(beam * cosine_water * np.pi, (1 - reflected) * sun_up)
+        _, dark, _ = transmitted_light(
+            at_surface, at_surface, 0., (1., 1., 1.), DEFAULT_OPTICS, 1.,
+        )
+        np.testing.assert_array_equal(dark, 0.)
+
     def test_mineral_deposit_uses_the_same_bed_and_detail_with_default_optics(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
         body = WaterBody(box(-10, -10, 10, 10), 0, water_class="river", source_id="42")

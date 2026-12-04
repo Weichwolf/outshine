@@ -410,9 +410,14 @@ def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):
     """Return substrate diffuse and direct terms and the independent water veil."""
     through, incident, veil = water_path_terms(distance, 0, depth, optics)
     ambient = 0.25 * daylight(sun_up)
-    beam = np.asarray(direct_sun) * (0.96 / np.pi)
-    if sun_up <= 0:
-        beam.fill(0)
+    cosine_air = max(0.0, sun_up)
+    cosine_water = np.sqrt(1 - (1 - cosine_air**2) / WATER_IOR**2)
+    s = (cosine_air - WATER_IOR * cosine_water) / (cosine_air + WATER_IOR * cosine_water)
+    p = (WATER_IOR * cosine_air - cosine_water) / (WATER_IOR * cosine_air + cosine_water)
+    # Express the transmitted beam per area perpendicular to the refracted
+    # ray. Its flux across a horizontal surface is the air-side projected flux.
+    throughput = (1 - 0.5 * (s**2 + p**2)) * cosine_air / cosine_water
+    beam = np.asarray(direct_sun) * (throughput / np.pi)
     scatter = np.asarray(optics.scatter) * daylight(sun_up)
     substrate = reflectance * incident * through
     return substrate * ambient, substrate * beam, scatter * veil
