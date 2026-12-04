@@ -579,7 +579,8 @@ def subdivide_ground_draw(draw, projection):
 def shade_continuous_ground(draws, materials, *, steep_rock=()):
     smooth = {}
     for i, draw in enumerate(draws):
-        if draw.material not in materials or not len(draw.faces):
+        material = STONE_BLEND_BASES.get(draw.material, draw.material)
+        if material not in materials or not len(draw.faces):
             continue
         vertices = np.asarray(draw.vertices, dtype=float)
         faces = np.asarray(draw.faces, dtype=int)
@@ -587,7 +588,7 @@ def shade_continuous_ground(draws, materials, *, steep_rock=()):
             faces = terrain_triangles(faces)
         a, b, c = vertices[faces].transpose(1, 0, 2)
         area = np.cross(b - a, c - a)
-        limit = 0.08 if draw.material in steep_rock else 0.5
+        limit = 0.08 if material in steep_rock else 0.5
         gentle = area[:, 2] > limit * np.linalg.norm(area, axis=1)
         if gentle.any():
             smooth[i] = vertices, faces, gentle
@@ -1911,7 +1912,9 @@ class SceneView:
                 for material in SANDSTONE_RECIPES[unit][1].values()
             }
             coastal.update(stack.material for stack in getattr(self, "coastal_stacks", ()))
-            for draw in shade_continuous_ground(draws, materials | coastal, steep_rock=coastal):
+            for draw in shade_continuous_ground(
+                draws, materials | coastal, steep_rock=coastal | {"bare rock"},
+            ):
                 if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
                     draw = subdivide_ground_draw(draw, projection)
                 yield draw

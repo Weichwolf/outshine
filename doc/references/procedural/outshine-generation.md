@@ -983,11 +983,12 @@ drives the regional grid density and refinement while the render camera
 moves. Its resolved position, viewing direction and focal length are
 recorded with the PNG parameters.
 
-For gently inclined terrain, share area-weighted shading normals between
-coincident vertices of adjoining terrain materials, including the regional
-terrain. Steep faces use their geometric shading. Use identical normals for
-the Cycles and GLSL comparison views. Keep infrastructure and water geometry
-in their own supports.
+Share area-weighted shading normals between coincident vertices of
+continuous terrain, including steep exposed rock slopes and regional
+ground. A stone colonization material uses its parent support's shading
+normals. Near-vertical faces keep their geometric shading. Use identical
+normals for the Cycles and GLSL comparison views. Give infrastructure and
+water their own support normals.
 
 On detailed regional tiles, partition the fitted terrain along its mapped
 land-cover polygons. Keep their holes and class priority, and apply the
