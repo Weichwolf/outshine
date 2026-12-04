@@ -16,6 +16,7 @@ from shapely import Point
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
+from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -193,7 +194,7 @@ def configure_detail_domain(frame):
     graph.interface.new_socket(
         name="Position", in_out="INPUT", socket_type="NodeSocketVector"
     )
-    for name in ("Fine", "Broad", "Metric"):
+    for name in ("Fine", "Broad", "Canopy", "Metric"):
         graph.interface.new_socket(
             name=name, in_out="OUTPUT", socket_type="NodeSocketVector"
         )
@@ -206,7 +207,9 @@ def configure_detail_domain(frame):
     metric.inputs[1].default_value = tuple(frame.scale)
     link(coordinates.outputs["Position"], metric.inputs[0])
     link(metric.outputs["Vector"], output.inputs["Metric"])
-    for name, stretch in zip(("Fine", "Broad"), WAVE_STRETCH, strict=True):
+    for name, stretch in zip(
+        ("Fine", "Broad", "Canopy"), (*WAVE_STRETCH, CANOPY_WARP_STRETCH), strict=True,
+    ):
         displacement = nodes.new("ShaderNodeCombineXYZ")
         for axis, (wave, phase, amplitude) in enumerate(
             zip(
@@ -299,7 +302,7 @@ def detail_texels(material, name, *, bands=("Fine", "Broad")):
         scale = coordinate_group["scale"] if varied else (1, 1, 1)
         gradient, datum = bedding_projection(name, origin, scale)
         bedding = bedding_height(nodes, link, position, gradient, datum)
-    if planar:
+    if planar and name != CANOPY_DETAIL:
         axes = nodes.new("ShaderNodeVectorRotate")
         axes.rotation_type = "Z_AXIS"
         axes.inputs["Angle"].default_value = np.pi / 2
@@ -317,6 +320,8 @@ def detail_texels(material, name, *, bands=("Fine", "Broad")):
                 np.remainder(coordinate_group["origin"], span)
             )
             coordinates = "Metric" if name in UNWARPED_DETAILS else band
+            if name == CANOPY_DETAIL:
+                coordinates = "Canopy"
             link(domain.outputs[coordinates], phase.inputs[0])
             sample_position = phase.outputs["Vector"]
         if bedded:
@@ -333,7 +338,7 @@ def detail_texels(material, name, *, bands=("Fine", "Broad")):
             link(along.outputs["Value"], section.inputs["X"])
             link(height.outputs[0], section.inputs["Y"])
             sample_position = section.outputs["Vector"]
-        if name == WOODLAND_RELIEF:
+        if name in (CANOPY_DETAIL, WOODLAND_RELIEF):
             axes = nodes.new("ShaderNodeVectorRotate")
             axes.rotation_type = "Z_AXIS"
             axes.inputs["Angle"].default_value = np.pi / 2
@@ -685,6 +690,8 @@ def apply_detail(material, bsdf, name, colour, base_roughness, ground_target, su
     link(reflectance, bsdf.inputs["Base Color"])
     link(roughness, bsdf.inputs["Roughness"])
     bump = nodes.new("ShaderNodeBump")
+    if name == CANOPY_DETAIL:
+        bump.name = "Regional canopy relief"
     bump.inputs["Distance"].default_value = 1.0
     overlay = SURFACE_DETAIL.get(ground_target)
     if name in SMOOTH_HEIGHT_DETAILS or overlay in SMOOTH_HEIGHT_DETAILS:
@@ -874,7 +881,7 @@ def blend_landscape_detail(material, coarse, detail, fade):
     return colour.outputs[0], alpha.outputs[0]
 
 
-def apply_landscape_cover(cover):
+def apply_landscape_cover(cover, *, ground_transition=False):
     image = cover_image("Landscape vegetation", cover)
     fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
     roughness_image = (
@@ -922,6 +929,8 @@ def apply_landscape_cover(cover):
         weight.operation = "SUBTRACT"
         weight.inputs[0].default_value = 1
         link(alpha, weight.inputs[1])
+        if ground_transition and (relief := tree.nodes.get("Regional canopy relief")) is not None:
+            link(weight.outputs[0], relief.inputs["Strength"])
         mix = tree.nodes.new("ShaderNodeVectorMath")
         mix.operation = "MULTIPLY_ADD"
         if base.is_linked:
@@ -1442,7 +1451,7 @@ def render(world, place, config, args):
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, world.terrain_cover)
     if transition := world.ground_transition:
-        apply_landscape_cover(transition)
+        apply_landscape_cover(transition, ground_transition=True)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
     if cover := world.habitat_cover:

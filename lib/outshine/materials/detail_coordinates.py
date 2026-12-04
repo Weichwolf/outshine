@@ -11,14 +11,15 @@ from outshine.materials.aeolian_sand import (
     SLIP_FACE_DETAIL,
     TREAD_DETAIL,
 )
+from outshine.materials.canopy_material import CANOPY_DETAIL
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.materials.evaporite_mat import EVAPORITE_MAT
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.mangrove_floor import MANGROVE_SEDIMENT
 from outshine.materials.needle_litter import NEEDLE_LITTER
 from outshine.materials.posidonia_matte import DEAD_MATTE
+from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
@@ -64,6 +65,7 @@ VARIED_DETAILS = frozenset(
         "soil",
         "sandy clay loam",
         OCHRE_CLAY_LOAM_SURFACE,
+        CANOPY_DETAIL,
         "gravelly soil",
         GRANITIC_GRUS_SURFACE,
         FINE_GRAVEL,
