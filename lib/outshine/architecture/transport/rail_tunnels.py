@@ -31,6 +31,7 @@ from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
 from .rail_ballast import RailBoreConnection
+from .rail_bore_junctions import RailJunctionBore, draw_rail_junction
 from .rail_cut_crossings import CuttingCrossing, draw_cut_crossing
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
@@ -73,7 +74,7 @@ RAIL_APPROACH_REACH_M = (
 
 @dataclass(frozen=True, slots=True)
 class RailTunnel:
-    bore: TerrainTunnel
+    bore: TerrainTunnel | RailJunctionBore
     hardware: tuple[tuple[str, np.ndarray, np.ndarray], ...]
     replaced_formations: frozenset[int]
     retained_ends: tuple[tuple[int, shapely.LineString], ...] = ()
@@ -1213,6 +1214,11 @@ def plan_rail_tunnels(
 
 
 def draw_rail_tunnel(meshes, tunnel, height):
+    if isinstance(tunnel.bore, RailJunctionBore):
+        draw_rail_junction(meshes, tunnel.bore)
+        for material, points, triangles in tunnel.hardware:
+            meshes.add(material, points, triangles)
+        return
     draw = meshes
     if tunnel.clip_bounds is not None:
 
