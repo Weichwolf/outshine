@@ -1270,6 +1270,12 @@ def fit_ground_contacts(
             rail_enclosures or {},
             decks=rail_decks,
             deck_approaches=rail_approaches,
+            road_graph=graph,
+            crossing_obstacles=(
+                *(footprint for _, footprint in water),
+                *structures,
+                *(deck.footprint for deck in viaducts),
+            ),
         )
     for tunnel in architecture.rail_tunnels:
         if tunnel.bore.lift is not None:
@@ -1342,7 +1348,14 @@ def fit_ground_contacts(
             track for i, track in enumerate(surface_rails) if i not in claimed
         ]
         rail_cuts = shapely.union_all(
-            [tunnel.bore.openings for tunnel in architecture.rail_tunnels]
+            [
+                *(tunnel.bore.openings for tunnel in architecture.rail_tunnels),
+                *(
+                    tunnel.road_crossing.footprint
+                    for tunnel in architecture.rail_tunnels
+                    if tunnel.road_crossing is not None
+                ),
+            ]
         )
         cuts = cuts.union(rail_cuts)
         openings = openings.union(rail_cuts)

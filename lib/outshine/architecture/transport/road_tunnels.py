@@ -285,14 +285,16 @@ def floor_constraints(
         bound(indices, -coefficients, -elevation)
     for indices, coefficients, elevation in floor_maxima:
         bound(indices, coefficients, elevation)
-    selected = section.required[cover.sections.min(axis=1)]
-    for indices, coefficients, z in zip(
-        cover.sections[selected],
-        cover.road_weights[selected],
-        cover.height[selected],
-        strict=True,
-    ):
-        bound([*indices, 2 * count], [*coefficients, 1], z - LINING_DEPTH)
+    selected = None
+    if cover is not None:
+        selected = section.required[cover.sections.min(axis=1)]
+        for indices, coefficients, z in zip(
+            cover.sections[selected],
+            cover.road_weights[selected],
+            cover.height[selected],
+            strict=True,
+        ):
+            bound([*indices, 2 * count], [*coefficients, 1], z - LINING_DEPTH)
     matrix = coo_matrix(
         (data, (rows, columns)), shape=(len(values), 2 * count + 1)
     ).tocsr()

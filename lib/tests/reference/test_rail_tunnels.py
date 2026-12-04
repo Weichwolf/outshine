@@ -31,6 +31,11 @@ from outshine.architecture.transport.rail_crossing_approaches import (
     draw_crossing_approach,
     fit_crossing_approach,
 )
+from outshine.architecture.transport.rail_cut_crossings import (
+    ServiceSpur,
+    draw_cut_crossing,
+    fit_cut_crossing,
+)
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
@@ -70,6 +75,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
+    route_area,
     terrain_triangles,
 )
 from outshine.terrain.lattice import terrain_grid
@@ -840,6 +846,73 @@ class RailTunnelTest(unittest.TestCase):
         wall = shapely.union_all(shapely.polygons(front))
         self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
         self.assertTrue(shapely.intersects_xy(wall, 3, floor + 1.7))
+
+    def test_service_spur_bridges_an_open_rail_cut_before_its_buried_mouth(self):
+        def height(xy):
+            return 8 * np.clip((xy[:, 0] - 12) / 28, 0, 1) + np.minimum(
+                0, (xy[:, 1] + 25) * 0.06
+            )
+
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 120)
+        lattice = vertices, terrain_triangles(quads)
+        ground = GroundSections(vertices, quads, height, ())
+        index = shapely.STRtree(shapely.polygons(vertices[lattice[1], :2]))
+        rail = shapely.LineString([(-30, 0), (98, 0)])
+        road = shapely.LineString([(0, -63), (0, 8)])
+        footprint = route_area(road, 3.4)
+        spur = ServiceSpur(road, np.array([0, -75]), 3.4, "road", footprint)
+        empty = shapely.Polygon()
+        section = prepare_tunnel(
+            rail,
+            RAIL_BORE_WIDTH_M,
+            (26, rail.length),
+            shapely.box(-120, -120, 120, 120),
+            footprint,
+            empty,
+            index,
+            ground,
+            height,
+            lattice,
+            rail_floor=True,
+            approach_width=BALLAST_WIDTH,
+            buried_end=True,
+            require_midpoint_cover=False,
+        )
+        first = SimpleNamespace(elevation=0.0, grade=0.0)
+        last = SimpleNamespace(elevation=0.0, grade=0.0)
+        bore, crossing = fit_cut_crossing(
+            section,
+            rail,
+            70,
+            first,
+            last,
+            MAXIMUM_RAIL_GRADE,
+            (),
+            (spur,),
+            vertices,
+            height,
+            footprint,
+            empty,
+        )
+        self.assertTrue(bore.openings.covers(shapely.Point(0, 0)))
+        self.assertAlmostEqual(bore.points[0, 0, 2], first.elevation)
+        self.assertAlmostEqual(bore.points[-1, 0, 2], last.elevation)
+        meshes = MeshBuffers()
+        draw_cut_crossing(meshes, crossing, bore.openings, height)
+        road_surface = indexed_surface_elevations(meshes["road"])
+        self.assertAlmostEqual(
+            road_surface([[0, -63]])[0], height(np.array([[0, -63]]))[0]
+        )
+        ballast = indexed_surface_elevations(
+            (bore.points.reshape(-1, 3), bore.faces[:, ::-1])
+        )
+        soffit = indexed_surface_elevations(meshes["bridge deck"])
+        x, y = np.meshgrid(np.linspace(-1.6, 1.6, 17), np.linspace(-1.9, 1.9, 19))
+        xy = np.c_[x.ravel(), y.ravel()]
+        self.assertGreaterEqual(
+            np.min(soffit(xy) - ballast(xy)), RAIL_BORE_CLEARANCE_M - 1e-6
+        )
+        self.assertTrue(meshes["bridge metal"][1])
 
     def _through_cut_scene(self, scale, origin=0):
         scene = self._open_cut_scene()
