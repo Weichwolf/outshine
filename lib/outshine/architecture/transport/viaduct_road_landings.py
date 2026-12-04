@@ -1,4 +1,4 @@
-"""Fit paved junction landings to the terminals of mixed road and rail viaducts."""
+"""Fit paved approaches to mapped road terminals on viaducts."""
 
 from dataclasses import replace
 
@@ -19,15 +19,16 @@ from .bridge_junctions import patch_mesh
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import GUARD_POST_HALF_WIDTH_M
 from .road_bridge_networks import fit_bridge_surface
-from .road_bridges import APPROACH_SLOPE_SAMPLE_M, _lower_routes
+from .road_bridges import APPROACH_SLOPE_SAMPLE_M, DECK_END_STEP_M, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
+from .route_class import route_directions
 from .stacked_bridge_approaches import (
     StackedBridgeApproach,
     _retaining_wall,
     shore_ground,
 )
 from .surface import close_surface
-from .viaducts import SLAB_DEPTH
+from .viaducts import SLAB_DEPTH, Viaduct
 
 CONTACT_M = 5e-6
 PAVEMENT_MESH_STEP_M = 1.2
@@ -39,15 +40,20 @@ def _candidates(deck, roads, contacts, extent):
     for key, (axis, tags) in roads.items():
         if key not in deck.carriageways:
             continue
-        for carried in (axis, shapely.reverse(axis)):
+        kind = bridge_contact_kind(tags)
+        directions = route_directions(tags)
+        for inward, carried in ((1, axis), (-1, shapely.reverse(axis))):
             xy = carried.coords[0]
             key = tags.get("layer", 1), tuple(np.round(xy, 6))
-            ground = contacts[bridge_contact_kind(tags)].get(key)
-            if (
-                ground is not None
-                and ground.road is not None
-                and extent.covers(shapely.Point(xy))
+            ground = contacts[kind].get(key)
+            if ground is None or ground.road is None:
+                continue
+            if kind == "busway" and not (
+                (ground.entry and inward in directions)
+                or (ground.exit and -inward in directions)
             ):
+                continue
+            if extent.covers(shapely.Point(xy)):
                 yield carried, carriageway_width(tags), ground
 
 
@@ -68,6 +74,19 @@ def _road_tie_candidates(source, deck, approach):
         course = road_tie_in(arm.axis, arm.width, distance)
         if course is not None:
             yield replace(approach, road=replace(arm, axis=course)), False
+
+
+def _approach_candidates(source, deck, carried, approach, shared_with_rail):
+    if shared_with_rail:
+        yield from _road_tie_candidates(source, deck, approach)
+        return
+    mouth = shapely.Point(carried.coords[0])
+    if not mouth.dwithin(deck.pavement, approach.road.width / 2):
+        return
+    xy = np.asarray(mouth.coords)
+    step = abs(deck.height(xy)[0] - source.height(xy)[0])
+    if step > DECK_END_STEP_M:
+        yield from _road_tie_candidates(source, deck, replace(approach, junction=()))
 
 
 def _anchor(arm):
@@ -151,6 +170,7 @@ def _fit_landing(
     quads,
     *,
     compact_junction=False,
+    receiving_ground=None,
 ):
     main = approach.road
     deck_entry = carried.intersection(deck.footprint)
@@ -256,6 +276,8 @@ def _fit_landing(
         bands = tuple(edge.buffer(APPROACH_SLOPE_SAMPLE_M) for edge in edges)
         contact_bands = tuple(band.intersection(footprint) for band in bands)
         shoulders = tuple(band.boundary.intersection(footprint) for band in bands)
+        if receiving_ground is not None and not compact_junction:
+            shoulders = (*shoulders, *receiving_ground.breaks_in(contact_bands[0]))
     pavement_edge = ()
     if compact_junction:
         pavement_edge = (
@@ -271,6 +293,11 @@ def _fit_landing(
             breaks=shoulders,
         )
         xyz = top.vertices.copy()
+        if receiving_ground is not None and smooth and not compact_junction:
+            toe = shapely.dwithin(
+                shapely.points(xyz[:, :2]), contact_bands[0], CONTACT_M
+            )
+            xyz[toe, 2] = receiving_ground.heights(xyz[toe, :2])
         deck_edge = shapely.union_all((mouth, *contact_bands[-1:]))
         seam = shapely.dwithin(shapely.points(xyz[:, :2]), deck_edge, CONTACT_M)
         xyz[seam, 2] = deck.height(xyz[seam, :2])
@@ -320,26 +347,68 @@ def _fit_landing(
 
 
 def fit_viaduct_road_landings(
-    source, rail_landings, viaducts, extent, blocked, vertices, quads
+    source,
+    rail_landings,
+    viaducts,
+    extent,
+    blocked,
+    vertices,
+    quads,
+    *,
+    ground_sections=None,
 ):
-    if not rail_landings or not hasattr(source, "road_bridge_context"):
+    rail_roads = frozenset().union(
+        *(entry.deck.carriageways for entry in rail_landings)
+    )
+    busway_decks = {
+        id(deck): deck.carriageways
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        and deck.stack_spacing is None
+        and not deck.shore_approaches
+        and not (deck.tracks or deck.steel_truss or deck.prescribed_profile)
+    }
+    busway_roads = frozenset().union(*busway_decks.values())
+    if not (rail_roads or busway_roads):
+        return {}
+    sources = (source.features,)
+    if rail_roads:
+        sources += (getattr(source, "viaduct_context", ()),)
+    roads = {
+        id(axis): (axis, tags)
+        for features in sources
+        for name, axis, tags in features
+        if name == "transportation"
+        and axis.geom_type == "LineString"
+        and tags.get("class") in GRADE_LIMITS
+        and (
+            id(axis) in rail_roads
+            or (id(axis) in busway_roads and tags["class"] == "busway")
+        )
+    }
+    if not roads or not hasattr(source, "road_bridge_context"):
         return {}
     fitted = {}
     motor, lower = source.road_bridge_context
-    carried = frozenset().union(*(entry.deck.carriageways for entry in rail_landings))
-    roads = {
-        id(axis): (axis, tags)
-        for features in (source.features, source.viaduct_context)
-        for name, axis, tags in features
-        if name == "transportation"
-        and id(axis) in carried
-        and axis.geom_type == "LineString"
-        and tags.get("class") in GRADE_LIMITS
-    }
     contacts = bridge_approach_sets(source, motor, roads.values())
     for deck in viaducts:
         rails = [rail for rail in rail_landings if rail.deck is deck]
-        if not rails or deck.stack_spacing is not None or deck.shore_approaches:
+        if (
+            not isinstance(deck, Viaduct)
+            or deck.stack_spacing is not None
+            or deck.shore_approaches
+        ):
+            continue
+        candidates = {
+            key: roads[key]
+            for key in roads
+            if key in deck.carriageways
+            and (
+                rails
+                or (id(deck) in busway_decks and roads[key][1]["class"] == "busway")
+            )
+        }
+        if not candidates:
             continue
         other = shapely.union_all([d.footprint for d in viaducts if d is not deck])
         reserved = blocked.union(other)
@@ -356,9 +425,9 @@ def fit_viaduct_road_landings(
             or axis.intersection(extent).difference(track).length > CONTACT_M
         )
         landings, sweeps = [], []
-        for axis, width, ground in _candidates(deck, roads, contacts, extent):
-            for candidate, compact_junction in _road_tie_candidates(
-                source, deck, ground
+        for axis, width, ground in _candidates(deck, candidates, contacts, extent):
+            for candidate, compact_junction in _approach_candidates(
+                source, deck, axis, ground, bool(rails)
             ):
                 draft = _fit_landing(
                     source,
@@ -373,6 +442,9 @@ def fit_viaduct_road_landings(
                     vertices,
                     quads,
                     compact_junction=compact_junction,
+                    receiving_ground=ground_sections()
+                    if ground_sections and not rails
+                    else None,
                 )
                 if draft is not None:
                     cap, landing = draft
