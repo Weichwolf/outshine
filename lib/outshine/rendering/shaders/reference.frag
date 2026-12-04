@@ -4,6 +4,7 @@ const int kHorizonCover=1;
 const int kLandscapeCover=2;
 const int kBlendShoulderTarget=1;
 const int kBlendTreadEdge=2;
+const int kWorldCanopy=2;
 #include "metalRoughBrdf.glsl"
 #include "medium.glsl"
 #include "clear_air.glsl"
@@ -21,7 +22,7 @@ uniform vec3 detailTint;
 uniform float detailFadeM;
 uniform float barkBoxBlend;
 uniform bool hasDetail;
-uniform bool planarDetail;
+uniform int planarDetail;
 uniform float woodlandReliefSpan;
 uniform vec3 woodlandReliefOffset;
 uniform sampler2D woodlandReliefMap;
@@ -116,9 +117,9 @@ uniform vec3 detailBedding, overlayBedding;
 uniform vec4 detailBeddingPhase, overlayBeddingPhase;
 uniform bool detailVaried, overlayVaried;
 uniform bvec2 smoothBedRelief;
-uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, waveMetres;
+uniform vec3 detailFrameScale, fineWavePhase, broadWavePhase, canopyWavePhase, waveMetres;
 uniform mat3 detailWaves;
-uniform float broadWaveStretch;
+uniform float broadWaveStretch, canopyWaveStretch;
 uniform vec3 detailFineOffset, detailBroadOffset, overlayFineOffset, overlayBroadOffset;
 uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
@@ -558,6 +559,15 @@ void main(){
     }
     if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }
+  vec4 transition=vec4(0.);
+  if (hasGroundTransition) {
+    vec2 uv=(point.xy-groundTransitionTransform.xy)*groundTransitionTransform.zw;
+    vec2 fineUV=(point.xy-groundTransitionDetailTransform.xy)*groundTransitionDetailTransform.zw;
+    float regional=smoothstep(groundTransitionDetailFade.x,groundTransitionDetailFade.y,length(point.xy));
+    vec4 coarse=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION,uv,groundTransitionTransform,dx.xy,dy.xy);
+    vec4 fine=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION_DETAIL,fineUV,groundTransitionDetailTransform,dx.xy,dy.xy);
+    transition=mix(fine,coarse,regional);
+  }
   if (hasDetail || hasGroundBlend) {
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
@@ -570,10 +580,20 @@ void main(){
         texture(woodlandReliefMap,vec2(-domain.y,domain.x)/woodlandReliefSpan).r;
     }
     if (hasDetail) {
-      vec3 finePoint=detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point;
-      vec3 broadPoint=detailVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,detailBroadOffset) : point;
-      vec2 uv=planarDetail ? vec2(-point.y,point.x) : detailCoordinates(objectNormal,finePoint);
-      vec2 broadUv=planarDetail ? uv : detailCoordinates(objectNormal,broadPoint);
+      bool canopy=planarDetail==kWorldCanopy;
+      float stretch=canopy ? canopyWaveStretch : broadWaveStretch;
+      vec3 phase=canopy ? canopyWavePhase : broadWavePhase;
+      vec3 broadPoint=detailVaried ? variedDetailPosition(stretch,phase,detailBroadOffset) : point;
+      vec3 finePoint=canopy ? broadPoint+(detailFineOffset-detailBroadOffset) :
+        (detailVaried ? variedDetailPosition(1.,fineWavePhase,detailFineOffset) : point);
+      vec2 uv=detailCoordinates(objectNormal,finePoint);
+      vec2 broadUv=detailCoordinates(objectNormal,broadPoint);
+      if (canopy) {
+        uv=vec2(-finePoint.y,finePoint.x);
+        broadUv=vec2(-broadPoint.y,broadPoint.x);
+      } else if (planarDetail != 0) {
+        uv=broadUv=vec2(-point.y,point.x);
+      }
       if (beddedDetail) {
         float depth = dot(point,detailBedding);
         float bedding = depth + dot(beddingAmplitude,sin(depth*beddingAngular+detailBeddingPhase.zw));
@@ -661,17 +681,10 @@ void main(){
         height = mix(height,secondaryHeight,secondaryWeight);
       }
     }
-    n=bumpNormal(n,dx,dy,height);
+    vec3 bumped=bumpNormal(n,dx,dy,height);
+    n=planarDetail==kWorldCanopy ? normalize(mix(bumped,n,transition.a)) : bumped;
   }
-  if (hasGroundTransition) {
-    vec2 uv=(point.xy-groundTransitionTransform.xy)*groundTransitionTransform.zw;
-    vec2 fineUV=(point.xy-groundTransitionDetailTransform.xy)*groundTransitionDetailTransform.zw;
-    float regional=smoothstep(groundTransitionDetailFade.x,groundTransitionDetailFade.y,length(point.xy));
-    vec4 coarse=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION,uv,groundTransitionTransform,dx.xy,dy.xy);
-    vec4 fine=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION_DETAIL,fineUV,groundTransitionDetailTransform,dx.xy,dy.xy);
-    vec4 transition=mix(fine,coarse,regional);
-    material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
-  }
+  material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
     float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);

@@ -15,6 +15,7 @@ from PIL.PngImagePlugin import PngInfo
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
+from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -1097,7 +1098,7 @@ def draw_surfaces(
             WADI_FRACTURE_DETAIL,
             KORBOUS_FRACTURE_DETAIL,
         )
-        prog["planarDetail"].value = detail in PLANAR_DETAILS
+        prog["planarDetail"].value = 2 if detail == CANOPY_DETAIL else int(detail in PLANAR_DETAILS)
         prog["detailTint"].value = surface_detail_tint(detail, base) or (1, 1, 1)
         if water:
             bed_map.use(2)
@@ -1535,6 +1536,8 @@ def render(
     prog["broadWaveStretch"].value = WAVE_STRETCH[1]
     prog["fineWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[0]))
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
+    prog["canopyWaveStretch"].value = CANOPY_WARP_STRETCH
+    prog["canopyWavePhase"].value = tuple(frame.phase(CANOPY_WARP_STRETCH))
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)

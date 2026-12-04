@@ -19,6 +19,7 @@ from outshine.materials.aeolian_sand import (
     TREAD_DETAIL,
     mapped_sand,
 )
+from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.detail_coordinates import (
@@ -1313,6 +1314,40 @@ class NaturalMaterialsTest(unittest.TestCase):
         for multiple in (1, 2, 3, 4):
             repeated = sample(bedding(heights + multiple * span, 14.78))
             self.assertLess(abs(np.corrcoef(profile, repeated)[0, 1]), 0.25)
+
+    def test_distant_forest_keeps_stand_structure_without_excessive_crown_slopes(self):
+        height = ground_detail(CANOPY_DETAIL)[:, :, 2]
+        span, _, amplitude = detail_scale(CANOPY_DETAIL)
+        pitch = span / len(height)
+        frequency = np.fft.fftfreq(len(height), pitch)
+        radius = np.hypot(frequency[:, None], frequency[None, :])
+        power = np.abs(np.fft.fft2(height - height.mean())) ** 2
+        stand = (radius >= 1 / 160) & (radius <= 1 / 32)
+        self.assertGreater(power[stand].sum() / power.sum(), 0.13)
+        for axis in (0, 1):
+            slope = amplitude / pitch * (height - np.roll(height, 1, axis))
+            rms = np.sqrt(np.mean(slope**2))
+            self.assertGreater(rms, 0.025)
+            self.assertLess(rms, 0.070)
+            seam = slope.take(0, axis=axis)
+            self.assertLess(np.sqrt(np.mean(seam**2)), 1.20 * rms)
+
+    def test_canopy_sampling_disrupts_repetition_across_stands(self):
+        texture = ground_detail(CANOPY_DETAIL)
+        detail, macro, _ = detail_scale(CANOPY_DETAIL)
+        for longitude, latitude, height in (
+            (-119.94, 39.20, 1900),
+            (138.66, 35.48, 1024),
+            (10.105, 47.255, 1600),
+        ):
+            origin = np.r_[METRES_PER_DEGREE * [longitude, latitude], height]
+            frame = DetailFrame(origin, np.ones(3))
+            for channel, span in ((0, detail), (2, detail), (3, macro)):
+                with self.subTest(longitude=longitude, channel=channel):
+                    self.assertLess(
+                        detail_correlation(frame, texture[..., channel], span, CANOPY_WARP_STRETCH),
+                        0.25,
+                    )
 
     def test_detail_keeps_its_geographic_phase_after_recentring(self):
         points = np.array([[6, 10, 1], [59, -34, -0.3], [-29, -17, 8]])

@@ -21,6 +21,13 @@ from outshine.materials.aeolian_sand import (
     WADI_REGOLITH,
     WADI_VALLEY_SAND,
 )
+from outshine.materials.canopy_material import (
+    CANOPY_DETAIL,
+    CANOPY_HEIGHT_M,
+    CANOPY_MACRO_M,
+    CANOPY_TILE_M,
+    bake_canopy,
+)
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.cypress_litter import (
     CYPRESS_FLOOR_SURFACES,
@@ -29,12 +36,6 @@ from outshine.materials.cypress_litter import (
     bake_cypress_litter,
 )
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
-from outshine.materials.salt_crust import (
-    SALT_CRUST,
-    SALT_TREAD,
-    bake_salt_crust,
-    bake_salt_tread,
-)
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
     EVAPORITE_MAT_BED,
@@ -68,6 +69,12 @@ from outshine.materials.posidonia_matte import (
     MATTE_BED,
     MATTE_SPAN_M,
     bake_matte,
+)
+from outshine.materials.salt_crust import (
+    SALT_CRUST,
+    SALT_TREAD,
+    bake_salt_crust,
+    bake_salt_tread,
 )
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
@@ -109,6 +116,7 @@ from outshine.terrain.mineral_roads import (
     SALT_ROAD,
     SAND_ACCESS,
 )
+from outshine.terrain.mineral_surfaces import MINERAL_BASES, WEATHERED_GRANITE
 from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_GRAVEL, MORAINE_SURFACES
 from outshine.terrain.native_tracks import (
     DRY_ROAD_MATERIALS,
@@ -125,7 +133,6 @@ from outshine.terrain.open_trails import (
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
-from outshine.terrain.mineral_surfaces import MINERAL_BASES, WEATHERED_GRANITE
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     FRONT_RANGE_SANDSTONE_DETAIL,
@@ -215,7 +222,6 @@ HEIGHT_SPAN_M = 0.024
 SOIL_HEIGHT_SPAN_M = 0.056
 BALLAST_CHIP_SPACING_M = 0.046
 BARK_BOX_BLEND = 0.35
-CANOPY_DETAIL = "regional canopy"
 CROWN_DETAIL = "crown sprays"
 MEADOW_DETAIL = "meadow canopy"
 PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
@@ -239,7 +245,7 @@ DETAIL_SCALES = {
         if recipe.detail_scale is not None
     },
     WOODLAND_RELIEF: (WOODLAND_RELIEF_SPAN_M, WOODLAND_RELIEF_SPAN_M, 1.0),
-    CANOPY_DETAIL: (512.0, 1523.0, 2.4),
+    CANOPY_DETAIL: (CANOPY_TILE_M, CANOPY_MACRO_M, CANOPY_HEIGHT_M),
     CROWN_DETAIL: (24.8, 127.9, 0.48),
     MEADOW_DETAIL: (MEADOW_TILE_M, 31.0, HEIGHT_SPAN_M),
     **dict.fromkeys(
@@ -638,31 +644,6 @@ def surface_detail_scale(detail, material):
 
 def surface_detail_tint(detail, material):
     return DETAIL_TINTS.get(material, DETAIL_TINTS.get(detail))
-
-
-def regional_canopy(rng):
-    """Bake overlapping crown profiles on a periodic eight-metre grid."""
-    cells = 64
-    y, x = (np.indices((SIZE, SIZE), dtype=np.float32) + 0.5) * (cells / SIZE)
-    row, column = np.floor(y).astype(int), np.floor(x).astype(int)
-    offsets = rng.uniform(0.10, 0.90, (2, cells, cells))
-    radii = rng.uniform(0.58, 1.03, (cells, cells))
-    heights = rng.uniform(0.70, 1.13, (cells, cells))
-    crown = np.zeros_like(x)
-    for dy in (-1, 0, 1):
-        for dx in (-1, 0, 1):
-            j, i = row + dy, column + dx
-            key = j % cells, i % cells
-            cy, cx = j + offsets[0][key], i + offsets[1][key]
-            radius_squared = ((x - cx) ** 2 + (y - cy) ** 2) / radii[key] ** 2
-            lobe = heights[key] * np.maximum(1 - radius_squared, 0) ** 0.72
-            crown = np.maximum(crown, lobe)
-    crown = gaussian_filter(crown, 0.7, mode="wrap")
-    tint = 0.69 + 0.40 * crown + 0.042 * noise(rng, 4)
-    roughness = 0.91 - 0.07 * crown
-    height = 1.7 * (crown - 0.43)
-    macro = 0.5 + 0.18 * noise(rng, 20)
-    return tint, roughness, height, macro
 
 
 def masonry_bond(rng, grain, rows_per_tile, columns_per_tile, *, joint_scale=1.0):
@@ -1289,7 +1270,7 @@ def ground_detail(name):
     if plant is not None and plant.bake_detail is not None:
         tint, roughness, height, macro = plant.bake_detail(partial(noise, rng), fine, grain, patches)
     elif name == CANOPY_DETAIL:
-        tint, roughness, height, macro = regional_canopy(rng)
+        tint, roughness, height, macro = bake_canopy(rng, SIZE, partial(noise, rng))
     elif name == MEADOW_DETAIL:
         tint, roughness, height, macro = bake_meadow(rng, SIZE, fine, patches)
     elif name == CROWN_DETAIL:
