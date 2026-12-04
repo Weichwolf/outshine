@@ -12,7 +12,11 @@ from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     BridgeFeeder,
 )
-from outshine.architecture.transport.bridge_junctions import deck_bank_contacts
+from outshine.architecture.transport.bridge_junctions import (
+    BridgeJunction,
+    deck_bank_contacts,
+    junction_pavement,
+)
 from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
     WaterCrossing,
@@ -88,6 +92,45 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_layered_walk_area_joins_the_fitted_bank_at_its_ground_exit(self):
+        outline = box(-10, -6, 10, 6)
+        span = WaterSpan(np.array([-10.0, 0.0]), np.array([1.0, 0.0]), 20, 2.0, 0.0)
+        deck_walks = shapely.union_all([box(-10, 2, 10, 4), box(-10, -6, 10, -2)])
+        crossing = WaterCrossing(
+            outline, span, box(-10, -2, 10, 2), 1, pedestrian_paving=deck_walks
+        )
+        bank = BridgeJunction(box(10, -8, 22, 8), None)
+        independent_bank = BridgeJunction(box(23, -8, 30, 8), None)
+        joined = box(9, 2, 27, 6)
+        detached = box(9, -6, 27, -2)
+        ground_link = LineString([(17, 4), (25, 4)])
+        walking = {"class": "path", "subclass": "footway"}
+        layered = walking | {"layer": 1}
+        carriageway = box(12, 0, 13, 8)
+        roads = {
+            "road": carriageway,
+            "unpaved road": Polygon(),
+            "sidewalk": Polygon(),
+        }
+
+        carried, (fitted,) = junction_pavement(
+            [(joined, layered), (detached, layered), (ground_link, walking)],
+            (crossing,),
+            (bank, independent_bank),
+            (span,),
+            roads,
+        )
+        self.assertEqual(set(carried), {id(joined)})
+        grounded = joined.intersection(bank.footprint)
+        self.assertTrue(
+            carried[id(joined)].equals(grounded.union(joined.intersection(outline)))
+        )
+        self.assertTrue(roads["sidewalk"].equals(grounded.difference(carriageway)))
+        self.assertIs(fitted.span, span)
+        (material, deck_walk) = fitted.walk_surfaces[0]
+        self.assertEqual(material, "sidewalk")
+        self.assertTrue(deck_walk.equals(box(9, 4, 10, 6)))
+
     def test_landing_shoulders_round_the_cut_with_road_and_terrain_edges_fixed(self):
         def ground(xy):
             return 0.08 * xy[:, 0]

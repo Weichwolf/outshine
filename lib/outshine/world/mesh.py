@@ -891,6 +891,8 @@ def assemble(
                     ]
                 )
             if owned := fitted.carried.get(id(geom)):
+                if geom.geom_type.endswith("Polygon"):
+                    owned = owned.buffer(DECK_END_SNAP_M)
                 geometry = geometry.difference(owned)
             material = "sidewalk" if kind == "path" else "road"
             bridge = prop.get("brunnel") == "bridge"

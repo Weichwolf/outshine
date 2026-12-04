@@ -581,7 +581,9 @@ def fit_ground_contacts(
             for c in crossings
         ]
     lower_cycleways = [path for landing in cycleways for path in landing.lower_paths]
-    carried = junction_pavement(transport, crossings, junctions, joined_spans, roads)
+    carried, crossings = junction_pavement(
+        transport, crossings, junctions, joined_spans, roads
+    )
     if routes:
         pavement = track_paving.intersection(junction_area, grid_size=1e-6)
         roads["road"] = roads["road"].union(pavement, grid_size=1e-6)
