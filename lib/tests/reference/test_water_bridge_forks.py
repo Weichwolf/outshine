@@ -7,7 +7,12 @@ from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
 )
+from outshine.architecture.transport.bridge_junctions import bridge_junctions
 from outshine.architecture.transport.bridges import WaterCrossing, pier_positions
+from outshine.architecture.transport.road_grade_contacts import (
+    APPROACH_SLOPE_SAMPLE_M,
+    GRADE_CHANGE_PER_M,
+)
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteGraph,
@@ -18,11 +23,57 @@ from outshine.architecture.transport.route_portals import route_bridge_joints
 from outshine.architecture.transport.route_tiles import grid_point
 from outshine.architecture.transport.water_bridge_forks import fit_water_bridge_forks
 from outshine.architecture.transport.water_span import WaterSpan
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import (
+    at_grade_routes,
+    indexed_surface_elevations,
+    route_area,
+)
 from outshine.terrain.lattice import lattice
 
 
 class WaterBridgeForkTest(unittest.TestCase):
+    def test_mapped_water_deck_also_bounds_grade_change_into_both_bank_roads(self):
+        road = {"class": "primary", "oneway": 1}
+        left, right = (-70, 0), (70, 0)
+        axis = shapely.LineString([right, left])
+        branches = tuple(shapely.LineString([left, (-150, end)]) for end in (-22, 22))
+        east = shapely.LineString([(150, 0), right])
+        roads = [(east, road), *((line, road) for line in branches)]
+        features = (
+            ("transportation", axis, road | {"brunnel": "bridge", "layer": 1}),
+            *(("transportation", line, tags) for line, tags in roads),
+        )
+        footprint = shapely.box(-70, -8, 70, 8)
+        span = WaterSpan(np.array(left), np.array([1.0, 0.0]), 140, 0.0, 0.0)
+        crossing = WaterCrossing(footprint, span, route_area(axis, 7), 1, outline_id=2)
+        domain = shapely.box(-175, -70, 175, 70)
+        water = shapely.box(-70, -70, 70, 70)
+
+        def height(points):
+            return 4 * np.clip((-70 - points[:, 0]) / 14, 0, 1)
+
+        vertices, _ = lattice(np.arange(-180, 181, 3), np.arange(-75, 76, 3), height)
+        fields = at_grade_routes(roads, domain)
+        patches, joined = bridge_junctions(
+            features, (crossing,), domain, water, fields, vertices, height
+        )
+        self.assertIs(joined[0], span)
+        (bank,) = [patch for patch in patches if patch.footprint.centroid.x < 0]
+        elevation = indexed_surface_elevations(
+            (bank.mesh.vertices, bank.mesh.triangles)
+        )
+        step = APPROACH_SLOPE_SAMPLE_M
+        for branch in branches:
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(branch, [0, step])
+            )
+            land = elevation(points)
+            self.assertTrue(np.isfinite(land).all())
+            self.assertAlmostEqual(land[0], 0.0, places=6)
+            self.assertLessEqual(
+                abs(land[1] - 2 * land[0]) / step**2, GRADE_CHANGE_PER_M + 1e-7
+            )
+
     def test_mapped_fork_replaces_the_bank_end_and_keeps_the_lower_road(self):
         grid_origin = 1 << 31
         bridge = {"class": "primary", "brunnel": "bridge"}

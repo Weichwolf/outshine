@@ -32,13 +32,13 @@ from .passage_pavement import (
     profile_triangles,
     sample_profile,
 )
+from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
 from .tram_routes import TRAM_BED_WIDTH_M
 from .viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE, SLAB_DEPTH
 
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
-APPROACH_SLOPE_SAMPLE_M = 2.0
 PIER_INTERVAL_M = 24.0
 DECK_END_SNAP_M = 2e-6
 DECK_END_STEP_M = 0.15
