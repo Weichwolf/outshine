@@ -2,7 +2,7 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_junctions import BridgeJunction
+from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.pavement_earthworks import fit_pavement_earthworks
 from outshine.contracts import Mesh
@@ -19,6 +19,39 @@ def rectangle(width, height, grade):
 
 
 class PavementEarthworksTest(unittest.TestCase):
+    def test_fits_enclosed_soil_and_preserves_disconnected_ground(self):
+        island = shapely.box(-2, -2, 2, 2)
+        pavement = shapely.box(-5, -5, 5, 5).difference(island)
+        mesh = patch_mesh(pavement, lambda xy: np.full(len(xy), 0.4), np.zeros(2), 1.0)
+        disconnected = shapely.box(7, 7, 8, 8)
+        result = fit_pavement_earthworks(
+            BridgeJunction(pavement, mesh),
+            rectangle(12.0, 0.0, 0.0),
+            island.union(disconnected),
+            maximum_grade=0.55,
+        )
+        self.assertIsNotNone(result)
+        self.assertTrue(result.footprint.equals(island))
+        self.assertAlmostEqual(
+            SurfaceSampler(result.mesh).partition_heights([[0, 2]])[0], 0.4
+        )
+
+    def test_shared_precision_does_not_pin_a_pavement_edge_to_native_ground(self):
+        edge = 2.1234564
+        road = BridgeJunction(
+            shapely.box(-edge, -edge, edge, edge), rectangle(edge, 1.0, 0.0)
+        )
+        result = fit_pavement_earthworks(
+            road,
+            rectangle(12.0, 0.0, 0.0),
+            shapely.box(-6, -6, 6, 6),
+            maximum_grade=0.55,
+        )
+        self.assertIsNotNone(result)
+        seam = np.c_[np.full(11, edge), np.linspace(-edge, edge, 11)]
+        sampler = SurfaceSampler(result.mesh, xy_tolerance_m=2e-6)
+        np.testing.assert_allclose(sampler.partition_heights(seam), 1.0, atol=2e-6)
+
     def test_fit_contacts_keep_both_piecewise_linear_boundaries(self):
         terrain = rectangle(12.0, 0.0, 0.015)
         road = BridgeJunction(shapely.box(-2, -2, 2, 2), rectangle(2.0, 1.0, 0.03))
