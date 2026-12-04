@@ -2911,7 +2911,7 @@ class SceneView:
                 else:
                     faces = triangles
         sand_area = None
-        if (
+        if self.sand_area is not None and (
             name in ("ground", "sand") or name in self.observed_sand_surfaces
             or (name == "unpaved path" and self.sand)
         ):
