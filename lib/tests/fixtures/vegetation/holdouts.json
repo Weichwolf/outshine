@@ -2491,9 +2491,11 @@
         "views": [
           "Voyageurs-BruleBedrock",
           "Voyageurs-BruleWoodland",
-          "Voyageurs-BruleBank"
+          "Voyageurs-BruleBank",
+          "Voyageurs-BruleAbove",
+          "Voyageurs-BruleBelow"
         ],
-        "summary": "The lake and the distant tree line are present. GLSL and EEVEE place tall stems and a dark understory on the photographed sunny rock opening. The inland view also misses the low shrub edge and exposed bedrock. The submerged bed remains inferred."
+        "summary": "The lake and distant tree line are present. The photographed sunny bedrock opening reads as shaded forest floor in both backends. The shore lacks the photographed rock ledge and pine silhouettes. The underwater render shows a faint bed under dense attenuation. Local depth and optical evidence remain unresolved."
       },
       "replays": [
         {
