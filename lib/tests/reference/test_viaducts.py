@@ -1698,6 +1698,7 @@ class ViaductTest(unittest.TestCase):
             )
         )
         world = assemble(source, 265, (lower, upper))
+        self.assertFalse(world.architecture.road_crossing_gaps)
         levels = support_height(world["road"], (-185, 0))
         soffit = support_height(world["bridge deck"], (-185, 0)).min()
         self.assertEqual(len(np.unique(levels.round(5))), 2)
@@ -1711,11 +1712,12 @@ class ViaductTest(unittest.TestCase):
 
     def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
         span = shapely.box(-80, -14, 100, 14)
-        mouth = (-80, 0)
+        mouth = (-80.2, 0)
         approach = shapely.LineString([(-200, 0), mouth])
         transverse = shapely.LineString([(-65, -40), (-65, 40)])
         road = {"class": "primary", "oneway": 1}
-        lower_way = shapely.LineString([mouth, (110, 0)])
+        lower_way = shapely.LineString([mouth, (100, 0)])
+        upper_way = shapely.LineString([(-80, 0), (100, 0)])
         bridge = {"brunnel": "bridge"}
         ground = lambda xy: np.zeros(len(xy))
         context = [(approach, road), (transverse, road)]
@@ -1733,7 +1735,7 @@ class ViaductTest(unittest.TestCase):
                 ("water", shapely.box(-20, -70, 110, 70), {"class": "river"}),
                 ("transportation", span, bridge | {"class": "bridge", "layer": 2}),
                 ("transportation", lower_way, bridge | road | {"layer": 2}),
-                ("transportation", lower_way, bridge | road | {"layer": 3}),
+                ("transportation", upper_way, bridge | road | {"layer": 3}),
                 *(("transportation", shape, tags) for shape, tags in context),
             ],
         )
@@ -1741,6 +1743,7 @@ class ViaductTest(unittest.TestCase):
             source.features, shapely.box(-190, -190, 190, 190), ground
         )
         world = assemble(source, 190, decks)
+        self.assertFalse(world.architecture.road_deck_end_gaps)
         samples = [
             support_height(world["road"], (x, 0)).min()
             for x in (-176, -174, -140, -100, -81, -79)
