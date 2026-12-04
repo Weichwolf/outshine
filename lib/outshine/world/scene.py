@@ -279,6 +279,7 @@ from outshine.vegetation import (
     restinga,
     restinga_shore,
     snow_tussock,
+    yushan_cane,
 )
 from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
@@ -3049,7 +3050,13 @@ class SceneView:
         return cover
 
     @cached_property
+    def yushan_cane(self):
+        return yushan_cane.stand(self.open_cover, self.local, self.eye, self.canopy_seed)
+
+    @cached_property
     def habitat_cover(self):
+        if self.yushan_cane is not None and (cane_cover := self.yushan_cane.landscape()) is not None:
+            return cane_cover
         if self.sedimentary_cover is not None:
             return self.sedimentary_cover
         if (rocky := self.rocky_grassland) is not None:
@@ -4073,6 +4080,8 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.yushan_cane is not None:
+            yield from self.yushan_cane.batches()
         yield from snow_tussock.batches(
             self.open_cover, self.local, self.eye, self.canopy_seed, self.transport.dem,
         )

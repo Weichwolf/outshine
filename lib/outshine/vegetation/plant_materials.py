@@ -84,6 +84,7 @@ from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.westringia import dampieri
 from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
+from outshine.vegetation.plants.yushania import niitakayamensis
 
 
 def _collect_materials():
@@ -135,6 +136,7 @@ def _collect_materials():
         umbratile,
         imperati,
         rigida,
+        niitakayamensis,
         pes_caprae,
         pedunculatus,
         virginiana,

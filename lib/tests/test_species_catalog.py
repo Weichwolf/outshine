@@ -178,11 +178,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 129)
+        self.assertEqual(len(catalog.records), 130)
+        self.assertIn(catalog.aliases["Yushania niitakayamensis"], catalog.candidate_ids(("TAI",)))
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 152)
+        self.assertEqual(len(catalog.aliases), 153)
         speargrass = catalog.aliases["Heteropogon contortus"]
         self.assertEqual(speargrass, "outshine:taxon:wcvp:418712")
         self.assertIn(speargrass, catalog.candidate_ids(("BOT",)))
