@@ -1,5 +1,7 @@
 """Whorled branch architecture of Picea abies."""
 
+from functools import cache
+
 import numpy as np
 
 from outshine.materials.plant import PlantMaterial
@@ -15,6 +17,8 @@ from outshine.vegetation.needle_sprays import sample_needles, twig_sprays
 
 TAXON_ID = "outshine:taxon:wcvp:380406"
 SPECIES = "spruce"
+FOLIAGE = "spruce foliage"
+BARK = "spruce bark"
 
 HEIGHTS_M = (4.8, 11.1)
 NEEDLE_SPACING_M = 0.0024
@@ -34,8 +38,8 @@ def _bake_bark(noise, fine, grain, patches):
 
 
 MATERIALS = {
-    "spruce bark": PlantMaterial((0.078, 0.054, 0.038), 0.91, detail="spruce bark", bake_detail=_bake_bark),
-    "spruce foliage": PlantMaterial((0.049, 0.121, 0.032), 0.6, transmission=0.17),
+    BARK: PlantMaterial((0.078, 0.054, 0.038), 0.91, detail=BARK, bake_detail=_bake_bark),
+    FOLIAGE: PlantMaterial((0.049, 0.121, 0.032), 0.6, transmission=0.17),
 }
 
 
@@ -67,6 +71,55 @@ def foliage_mesh(plant, step):
     if step == 16:
         return twig_sprays(plant, 0.22, 3, 4, 0.076, end_span_m=0.043)
     return needle_sprays(plant, step)
+
+
+@cache
+def regional_crown(variant, compact):
+    """Keep whorl openings and drooping skirt tips at regional screen sizes."""
+    sprays, _ = needle_sprays(spruce_plan(1), 32)
+    base, top = sprays[:, 2].min(), sprays[:, 2].max()
+    height = top - base
+    fraction = (sprays[:, 2] - base) / height
+    radii = np.linalg.norm(sprays[:, :2], axis=1)
+    if compact:
+        levels = np.array((0.09, 0.22, 0.36, 0.52, 0.68, 0.83))
+        whorls = np.array((0.94, 0.68, 1.0, 0.70, 0.93, 0.76))
+        sides = 6
+    else:
+        levels = np.array((0.07, 0.17, 0.27, 0.38, 0.50, 0.62, 0.73, 0.84, 0.92))
+        whorls = np.array((0.88, 1.00, 0.62, 0.98, 0.72, 0.94, 0.70, 0.93, 0.78))
+        sides = 8
+    rng = np.random.default_rng(0xAC49 + variant)
+    levels += rng.uniform(-0.027, 0.027, len(levels))
+    profile = np.array([
+        np.quantile(radii[np.abs(fraction - level) < 0.11], 0.88)
+        for level in levels
+    ])
+    # The widest tips are slightly lower than the inner branchlets in the lower crown.
+    angles = np.arange(sides) * (2 * np.pi / sides)
+    azimuth = angles + rng.uniform(-0.15, 0.15, (len(levels), sides))
+    spread = rng.uniform(0.79, 1.13, azimuth.shape)
+    radius = profile[:, None] * whorls[:, None] * spread * (0.91, 1.03, 1.11)[variant]
+    rise = levels[:, None] - 0.12 * (0.64 - levels[:, None]) * (spread - 0.90)
+    rise += rng.uniform(-0.014, 0.014, azimuth.shape)
+    lean = (levels**2 * rng.uniform(-0.42, 0.42, (2, 1))).T
+    rings = np.stack((
+        radius * np.cos(azimuth) + lean[:, 0, None],
+        radius * np.sin(azimuth) + lean[:, 1, None],
+        base + height * rise,
+    ), axis=-1)
+    vertices = np.vstack((rings.reshape(-1, 3), (0, 0, base), (*lean[-1], top)))
+    indices = np.arange(rings.size // 3).reshape(-1, sides)
+    around = np.roll(indices, -1, axis=1)
+    sides_a = np.stack((indices[:-1], around[:-1], indices[1:]), axis=-1)
+    sides_b = np.stack((around[:-1], around[1:], indices[1:]), axis=-1)
+    bottom, top = np.broadcast_to(np.array([len(vertices) - 2, len(vertices) - 1])[:, None], (2, sides))
+    return vertices, np.vstack((
+        sides_a.reshape(-1, 3),
+        sides_b.reshape(-1, 3),
+        np.column_stack((bottom, around[0], indices[0])),
+        np.column_stack((top, indices[-1], around[-1])),
+    ))
 
 
 def spruce_plan(form):

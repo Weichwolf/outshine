@@ -2746,6 +2746,8 @@ Code, surface assets and training datasets follow separate decisions.
     unterscheiden die Waldkiefer von der Fichte.
     Für die Fichte kalibrieren 10–25 mm lange, vierkantige Einzelnadeln
     und die Stellung der Astquirle das prozedurale Trieb- und Kronenmodell.
+    Für das Fernmodell geben die hängenden unteren Äste und die ansteigenden
+    oberen Äste die Staffelung der vereinfachten Kronen vor.
     [Fichtentrieb in Sogndal, April 2017](https://commons.wikimedia.org/wiki/File:Picea_abies_shoot_with_buds,_Sogndal,_Norway.jpg)
     Die Waldkiefer nutzt am Stammfuß graubraune Platten mit Längsrissen und
     weiter oben dünnere, wärmere Schuppen als prozedurale Materialreferenz.

@@ -1,12 +1,18 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.materials.far_vegetation import (
+    filtered_vegetation_surface,
+    visible_fractions,
+)
 from outshine.materials.palette import SURFACES
 from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.horizon_cover import COVER_CODES, COVER_MATERIALS, rasterize_cover
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
+from outshine.vegetation.default_cover import GroundVegetationPrior
 
 
 def material_pixel(name):
@@ -15,6 +21,47 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_filtered_layers_keep_gaps_and_mix_seasonal_optics(self):
+        weights = visible_fractions([0.5, 0.5, 0.5, 0.5])
+        np.testing.assert_allclose(weights, (0.5, 0.25, 0.125, 0.0625, 0.0625))
+        self.assertAlmostEqual(weights.sum(), 1.0)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        green, _ = filtered_vegetation_surface("grass", SURFACES["ground"], prior, 0, 48)
+        cured, _ = filtered_vegetation_surface("grass", SURFACES["ground"], prior, 1, 48)
+        self.assertGreater(green[1], green[0])
+        self.assertGreater(cured[0] / cured[1], green[0] / green[1])
+
+    def test_atlas_gaps_receive_vegetation_and_woodland_fades_after_open_cover(self):
+        source = SimpleNamespace(lat=0, lon=0, metres=np.array([111319.49, 110574.28]))
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (np.full(len(lat), 30), np.zeros(len(lat))),
+        )
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        opening = shapely.box(7100, 1100, 7700, 1900)
+        woodland = shapely.box(500, 600, 15000, 4000).difference(opening)
+        lake = shapely.box(8000, 4800, 12200, 9400)
+        cover = rasterize_cover(
+            [(COVER_CODES["wood"], woodland), (COVER_CODES["water"], lake)],
+            (0, 0, 16000, 12000), size=128,
+            source=source, atlas=atlas, vegetation_prior=prior, focal=880,
+        )
+        region = cover.regional
+
+        def sample(product, x, y):
+            west, south, sx, sy = product.transform
+            h, w = product.pixels.shape[:2]
+            return product.pixels[int((y - south) * sy * h), int((x - west) * sx * w)]
+
+        self.assertEqual(sample(region, 900, 900)[3], 0)
+        self.assertGreater(sample(region, 4000, 2000)[3], 0)
+        self.assertLess(sample(region, 4000, 2000)[3], 255)
+        self.assertEqual(sample(region, 10000, 2200)[3], 255)
+        self.assertEqual(sample(region, 4500, 5500)[3], 255)
+        self.assertEqual(sample(region, 7400, 1500)[3], 0)
+        self.assertEqual(sample(region, 10000, 7000)[3], 0)
+        np.testing.assert_array_equal(sample(cover, 7400, 1500), material_pixel("distant terrain"))
+        self.assertFalse(np.array_equal(sample(cover, 4500, 5500), material_pixel("distant terrain")))
+
     def test_observed_minerals_replace_broad_cover_and_preserve_openings(self):
         pan = shapely.box(1, 1, 18, 15).difference(shapely.box(4, 3, 9, 8))
         island = shapely.box(5, 4, 8, 7)

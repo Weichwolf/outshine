@@ -2944,6 +2944,10 @@ class SceneView:
             sand_material=self.sand.sand if self.sand else None,
             sand_footprint=self.sand_footprint,
             sand_vegetation=self.sand_vegetation,
+            atlas=self.open_cover.atlas if self.open_cover is not None else None,
+            vegetation_prior=self.ground_vegetation_prior,
+            straw=self.seasonal_straw,
+            seed=self.canopy_seed,
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),
