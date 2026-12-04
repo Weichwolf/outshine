@@ -20,6 +20,7 @@ from outshine.architecture.transport.elevated_rail import (
     DECK_CLEARANCE_MARGIN,
     VEHICLE_CLEARANCE,
     ElevatedRailDeck,
+    canonical_rail_deck_features,
     deck_footprint,
     draw_elevated_rail,
     plan_elevated_rail,
@@ -76,7 +77,7 @@ from outshine.architecture.transport.rail_turnouts import (
     Turnout,
     track_layout,
 )
-from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.route_portals import (
     RoutePortal,
     RouteRailBridgeFork,
@@ -106,8 +107,51 @@ from outshine.world.rail_approach_context import _plaza_connections
 from outshine.world.view import support_height
 from shapely.affinity import rotate
 
+from lib.tests.reference.test_route_graph import EAST, WEST, layer, way
+
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_buffered_tiles_keep_both_mapped_bridge_mouths(self):
+        bridge = {"class": "rail", "layer": 1, "brunnel": "bridge", "gauge": "1435"}
+        west, east = [], []
+        for identifier, row in ((71, 56), (72, 59)):
+            west.append(way(identifier, [(4, row), (100, row), (150, row)], bridge))
+            east.append(way(identifier, [(-8, row), (22, row), (105, row)], bridge))
+        graph = route_graph(
+            {WEST: layer(*west, extent=128), EAST: layer(*east, extent=128)}
+        )
+        longitude, latitude = geography(graph.paths[0].nodes[-1].point)
+
+        def project(lon, lat):
+            return 10_000 * np.c_[lon - longitude, lat - latitude]
+
+        raw = [
+            ("transportation", shapely.LineString([(-200, 0), (12, 0)]), bridge),
+            ("transportation", shapely.LineString([(-7, 0), (180, 0)]), bridge),
+        ]
+        features = tuple(canonical_rail_deck_features(raw, graph, project))
+        height = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 225)
+        [deck] = plan_elevated_rail(
+            features,
+            shapely.box(-225, -30, 225, 30),
+            shapely.Polygon(),
+            (),
+            shapely.Polygon(),
+            vertices,
+            quads,
+            height,
+            ground_routes={"road": shapely.box(-3, -20, 3, 20)},
+        )
+        expected = {
+            tuple(project(*geography(path.nodes[0].point))[0])
+            for path in graph.paths
+            if path.source[0] == WEST
+        }
+        self.assertEqual(len(deck.tracks), 2)
+        self.assertEqual({min(track.coords) for track in deck.tracks}, expected)
+        self.assertTrue(all(recipe.gauge_m == 1.435 for recipe in deck.track_recipes))
+
     def test_profile_keeps_bridge_rail_and_road_clearance_across_crops(self):
         axis = shapely.LineString([(-90, 0), (90, 0)])
         roads = [shapely.LineString([(x, -28), (x, 28)]) for x in (-40, 40)]

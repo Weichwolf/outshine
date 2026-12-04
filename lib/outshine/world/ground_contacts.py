@@ -57,6 +57,7 @@ from outshine.architecture.transport.deck_walk_links import (
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
+    canonical_rail_deck_features,
     draw_track_hardware,
     plan_elevated_rail,
 )
@@ -703,8 +704,13 @@ def fit_ground_contacts(
     deck_reservations = shapely.union_all(
         [cuts, *(deck.footprint for deck in viaducts)]
     )
+    deck_features = (
+        tuple(canonical_rail_deck_features(rail_features, graph, source.metric))
+        if graph is not None
+        else rail_features
+    )
     rail_decks = plan_elevated_rail(
-        rail_features,
+        deck_features,
         extent,
         bodies,
         building_volumes,
@@ -2226,9 +2232,16 @@ def fit_ground_contacts(
     for ford in architecture.fords:
         for name, points, faces in submerged_ford_surfaces(ford):
             meshes.add(name, points, faces)
+    crossing_openings = (
+        shapely.union_all(
+            [tunnel.bore.openings for tunnel in architecture.rail_tunnels]
+        )
+        if any(tunnel.road_crossing is not None for tunnel in architecture.rail_tunnels)
+        else None
+    )
     for tunnel in architecture.rail_tunnels:
         if tunnel.gallery_base_m is None:
-            draw_rail_tunnel(meshes, tunnel, height)
+            draw_rail_tunnel(meshes, tunnel, height, crossing_openings)
         else:
             draw_gallery(meshes, tunnel)
     for span in architecture.viaduct_rail_approaches:

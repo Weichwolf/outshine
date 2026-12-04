@@ -7,6 +7,7 @@ import shapely
 from outshine.architecture.transport.elevated_rail import (
     DECK_CLEARANCE_MARGIN,
     SLAB_DEPTH,
+    canonical_rail_deck_features,
     deck_footprint,
     deck_groups,
     lower_corridors,
@@ -29,9 +30,10 @@ def rail_deck_profiles(source):
         water = shapely.union_all(
             [area for name, area, _ in features if name == "water"]
         )
+        graph = source.rail_context_graph
         bridges = [
             item
-            for item in features
+            for item in canonical_rail_deck_features(features, graph, source.metric)
             if item[0] == "transportation" and item[2].get("brunnel") == "bridge"
         ]
         if not bridges:
@@ -40,7 +42,7 @@ def rail_deck_profiles(source):
         frontiers = shapely.MultiPoint(
             [
                 source.metric(*geography(edge.node.point))[0]
-                for edge in source.road_bridge_graph.frontiers
+                for edge in graph.frontiers
                 if edge.node.domain[0] == "rail" and edge.node.domain[2] == "bridge"
             ]
         )
