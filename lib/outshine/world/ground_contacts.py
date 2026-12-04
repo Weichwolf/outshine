@@ -157,6 +157,7 @@ from outshine.architecture.transport.viaduct_stairs import (
 )
 from outshine.architecture.transport.viaducts import (
     Viaduct,
+    viaduct_columns,
 )
 from outshine.architecture.transport.water_crossing_sites import fit_water_crossing_site
 from outshine.geometry.mesh_buffers import (
@@ -731,8 +732,43 @@ def fit_ground_contacts(
     occupied = occupied_ground.union(
         shapely.union_all([reserved_decks, *(item.footprint for item, _ in earthworks)])
     )
+    overhead = tuple(
+        deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        and deck.deck_grade is None
+        and not deck.shore_approaches
+    )
+    overhead_ids = {id(deck) for deck in overhead}
+    rail_ground = (
+        shapely.union_all(
+            [
+                occupied_ground,
+                other_deck_reservations,
+                *(item.footprint for item, _ in earthworks),
+                *(column for deck in overhead for _, column in viaduct_columns(deck)),
+                *(
+                    deck.lower_reservation
+                    if isinstance(deck, (Viaduct, RoadBridge))
+                    else deck.footprint
+                    for deck in viaducts
+                    if id(deck) not in overhead_ids
+                ),
+            ]
+        )
+        if overhead
+        else occupied
+    )
     contextual, offscreen_decks = plan_contextual_plaza_approaches(
-        source, extent, paved, rail_decks, building_volumes, deck_reservations, occupied
+        source,
+        extent,
+        paved,
+        rail_decks,
+        building_volumes,
+        deck_reservations,
+        occupied,
+        overhead=overhead,
+        ground_blocked=rail_ground,
     )
     if rail_decks or viaducts or contextual:
         rail_approaches = plan_rail_approaches(
@@ -750,7 +786,14 @@ def fit_ground_contacts(
             outside_height=source.height,
         )
         paved_rail_approaches = plan_paved_rail_approaches(
-            source, rail_decks, rail_approaches, paved, vertices, occupied
+            source,
+            rail_decks,
+            rail_approaches,
+            paved,
+            vertices,
+            occupied,
+            overhead=overhead,
+            ground_blocked=rail_ground,
         )
         paved_rail_approaches.update(contextual)
         rail_approaches.update(
@@ -1945,7 +1988,9 @@ def fit_ground_contacts(
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
         if salt_area is not None and salt_area.intersects(dirt):
-            support.salt_tracks = salt_road_wear(paved, dirt.difference(bodies), salt_area)
+            support.salt_tracks = salt_road_wear(
+                paved, dirt.difference(bodies), salt_area
+            )
             if support.salt_tracks is not None:
                 breaks.extend(support.salt_tracks.breaks())
         support.sandy_tracks = sandy_tracks(

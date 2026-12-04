@@ -762,7 +762,16 @@ The full crop contains both heads at all 2,406 and 2,405 probes at about
 4.06%. Six additional probes on each head bracket the ground join, as close
 as 5 mm. At 728 probes per head in the embedded section, the median head
 rise above the paving is 7 mm and the median flangeway depth is 29 mm.
-The onward connection past the west plaza remains open.
+
+The deck-connected course now continues past the west plaza, through the
+mapped curve and beneath road deck `10989531732` to the next footway.
+The old rail end was 203.78 m before that crossing. The curve starts
+after a shared tangent, and the footway shares the fitted rail profile.
+Both heads are present at all 2,408 probes per head and crop, from 12 m
+before the old end to 25 m beyond the crossing. The two crops agree to
+0.23 mm vertically at 465 common stations. The rail grade stays within
+6.00%. The emitted deck soffit leaves at least 9.22 m over ballast at
+all 106 tested vertices.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
