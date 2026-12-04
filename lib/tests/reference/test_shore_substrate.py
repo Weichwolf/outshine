@@ -22,7 +22,7 @@ from outshine.water.shore_substrate import (
 )
 from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
 from outshine.water.water_surface import WaterBody
-from outshine.world.sand_deposits import sand_deposit
+from outshine.world.sand_deposits import regional_sand, sand_deposit
 from shapely import union_all
 from shapely.geometry import Point, box
 
@@ -210,6 +210,17 @@ class ShoreSubstrateTest(unittest.TestCase):
         samples = np.array([[-16, -3], [-8, -3], [0, -3], [11, -4], [20, -9]])
         np.testing.assert_allclose(bed.blend(source, samples), [1, 0.5, 0, 0, 1], atol=1e-8)
         self.assertEqual(surface_properties(GROUND_BLENDS[bed.material])[1], profile.wet)
+
+        xy = np.array([[-37.0, 12.0], [31.0, 12.0], [-37.0, -25.0], [31.0, -25.0]])
+        vertices = np.column_stack((xy, 0.2 * xy[:, 0]))
+        faces = np.array([[0, 1, 2], [1, 3, 2]])
+        parts = list(regional_sand(
+            "grass", vertices, faces, footprint, profile.sand,
+            observed_surfaces=profile.margin_surfaces,
+        ))
+        self.assertEqual({name for name, _, _ in parts}, {profile.sand, "grass"})
+        for _, positions, _ in parts:
+            np.testing.assert_allclose(positions[:, 2], 0.2 * positions[:, 0], atol=1e-7)
 
     def test_aerial_sand_mask_covers_distant_coast_and_respects_solved_routes(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="ocean")

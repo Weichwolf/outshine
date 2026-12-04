@@ -597,6 +597,7 @@ class SceneView:
     stone_treads = None
     clay_badland = None
     vegetation_detail_path = None
+    observed_sand_surfaces = ()
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -765,13 +766,11 @@ class SceneView:
             self.sand_area = None
             if self.sand_footprint is None:
                 self.sand = None
-        if self.sand_area is not None and self.sand and self.sand.bed_transition_m is not None:
-            water = shapely.union_all([body.footprint for body in self.water_plan])
-            dry = self.sand_area.difference(water)
-            self.source.features.extend(
-                ("landcover", shape, {"class": "sand"})
-                for shape in shapely.get_parts(dry) if shape.area > 0
-            )
+        self.observed_sand_surfaces = (
+            self.sand.margin_surfaces
+            if self.sand_footprint is not None and self.sand.bed_transition_m is not None
+            else ()
+        )
         self.sand_vegetation_margin = (
             SandVegetationMargin(
                 self.sand, self.sand_footprint, self.source, self.canopy_seed ^ 0xEA63
@@ -2004,6 +2003,7 @@ class SceneView:
                     self.sand.sand if self.sand else None,
                     self.sand_inner,
                     vegetation=self.sand_vegetation,
+                    observed_surfaces=self.observed_sand_surfaces,
                 )
                 for material, vertices, triangles in batches:
                     for batch in self.substrate_surfaces(
@@ -2753,7 +2753,10 @@ class SceneView:
         if (
             self.sand_area is not None
             and len(faces)
-            and (name in ("ground", "sand") or (name == "unpaved path" and self.sand))
+            and (
+                name in ("ground", "sand") or name in self.observed_sand_surfaces
+                or (name == "unpaved path" and self.sand)
+            )
         ):
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
