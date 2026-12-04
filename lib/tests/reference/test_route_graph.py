@@ -286,6 +286,28 @@ class RouteGraphTest(unittest.TestCase):
                 graph = route_graph({WEST: layer(first, other)})
                 self.assertEqual(graph.rail_layer_joins, ())
 
+    def test_tunnel_context_follows_an_open_cut_across_a_tile_seam(self):
+        cut = RAIL | {"layer": -1, "oneway": 1}
+        bore = RAIL | {"layer": -2, "brunnel": "tunnel", "oneway": 1}
+        west = {
+            WEST: layer(
+                way(70, [(2, 8), (6, 8)], RAIL), way(71, [(6, 8), (20, 8)], cut)
+            )
+        }
+        east = {
+            EAST: layer(
+                way(71, [(-4, 8), (8, 8)], cut), way(72, [(8, 8), (14, 8)], bore)
+            )
+        }
+        local = route_graph(west)
+        graph = extend_tunnel_graph(local, west, local, east.get, lambda _: True)
+        self.assertEqual(graph.seam_pairs, ((1, 2),))
+        self.assertEqual(len(graph.rail_cut_links), 2)
+        directed = set(graph.connections("rail"))
+        for link in graph.rail_cut_links:
+            self.assertIn((link.ground, link.structure), directed)
+            self.assertNotIn((link.structure, link.ground), directed)
+
     def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
         primary = {"class": "primary"}
         graph = route_graph(

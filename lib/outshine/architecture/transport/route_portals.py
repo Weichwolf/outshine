@@ -279,6 +279,78 @@ def _gauges(path):
     return {value.strip() for value in gauge.split(";") if value.strip().isdecimal()}
 
 
+def is_rail_cut(domain):
+    mode, level, structure, floor, indoor = domain
+    return (
+        mode == "rail"
+        and level is not None
+        and level < 0
+        and not (structure or floor or indoor)
+    )
+
+
+def route_rail_cut_links(paths):
+    tracks = [path for path in paths if path.attributes.domain[0] == "rail"]
+    cut_ends = {
+        node
+        for path in tracks
+        if is_rail_cut(path.attributes.domain)
+        for node in (path.nodes[0], path.nodes[-1])
+        if node.cut is None
+    }
+    if not cut_ends:
+        return ()
+    points = {node.point for node in cut_ends}
+    ends = cut_ends | {
+        node
+        for path in tracks
+        for node in (path.nodes[0], path.nodes[-1])
+        if node.point in points and _structure_end(node) and node.domain[2] == "tunnel"
+    }
+    spokes = _spokes(tracks, ends)
+    by_point = defaultdict(list)
+    for node, neighbours in spokes.items():
+        if neighbours:
+            by_point[node.point].append(node)
+    gauges = defaultdict(set)
+    for path in tracks:
+        known = _gauges(path)
+        if known:
+            for node in path.nodes:
+                if node.point in points:
+                    gauges[node].update(known)
+    result = []
+    for point, nodes in sorted(by_point.items()):
+        if len(nodes) != 2 or sum(node in cut_ends for node in nodes) != 1:
+            continue
+        cut, peer = sorted(nodes, key=lambda node: node not in cut_ends)
+        if len(spokes[cut]) != 1 or (
+            gauges[cut] and gauges[peer] and gauges[cut].isdisjoint(gauges[peer])
+        ):
+            continue
+        ground, structure = (cut, peer) if peer.domain[2] == "tunnel" else (peer, cut)
+        if structure == peer and len(spokes[peer]) != 1:
+            continue
+        choices = []
+        for left, (incoming, outgoing) in spokes[ground].items():
+            for right, (arriving, leaving) in spokes[structure].items():
+                enter, leave = incoming & leaving, arriving & outgoing
+                if (enter or leave) and opposing_spokes(point, left, right):
+                    choices.append(
+                        RoutePortal(
+                            ground,
+                            structure,
+                            left,
+                            right,
+                            frozenset(enter),
+                            frozenset(leave),
+                        )
+                    )
+        if len(choices) == 1:
+            result.extend(choices)
+    return tuple(result)
+
+
 def route_rail_layer_joins(paths, portals):
     tunnel_paths = [
         path
