@@ -14,12 +14,39 @@ from outshine.rendering.refracted_bed import (
     bed_parameters,
 )
 from outshine.rendering.water_transmission import (
+    APERTURE_BORDER_FRAGMENT,
     CAPTURE_FRAGMENT,
     CAPTURE_SIZE,
     CAPTURE_VERTEX,
     CAUSTIC_SAMPLE,
     aperture_geometry,
 )
+
+
+def aperture_pixels(texture, width, height):
+    info = gpu.types.GPUShaderCreateInfo()
+    info.vertex_in(0, "VEC2", "position")
+    info.fragment_out(0, "VEC4", "fragColor")
+    info.sampler(0, "FLOAT_2D", "apertureImage")
+    info.vertex_source("void main() { gl_Position = vec4(position, 0., 1.); }")
+    info.fragment_source(APERTURE_BORDER_FRAGMENT)
+    shader = gpu.shader.create_from_info(info)
+    offscreen = gpu.types.GPUOffScreen(width, height, format="RGBA16F")
+    try:
+        with offscreen.bind():
+            gpu.state.depth_test_set("NONE")
+            gpu.state.depth_mask_set(False)
+            shader.bind()
+            shader.uniform_sampler("apertureImage", texture)
+            batch_for_shader(
+                shader, "TRIS", {"position": [(-1., -1.), (3., -1.), (-1., 3.)]},
+            ).draw(shader)
+            target = gpu.state.active_framebuffer_get()
+            buffer = target.read_color(0, 0, width, height, 4, 0, "FLOAT")
+            buffer.dimensions = width * height * 4
+            return np.asarray(buffer, dtype="f4")
+    finally:
+        offscreen.free()
 
 
 def capture_transmission(world, direct_sun, light_scale, detail_image):
@@ -111,9 +138,7 @@ def capture_transmission(world, direct_sun, light_scale, detail_image):
                     },
                     indices=batch.faces.astype("i4", copy=False),
                 ).draw(shader)
-            buffer = target.read_color(0, 0, width, height, 4, 0, "FLOAT")
-            buffer.dimensions = width * height * 4
-            pixels = np.asarray(buffer, dtype="f4")
+        pixels = aperture_pixels(offscreen.texture_color, width, height)
     finally:
         offscreen.free()
         gpu.state.depth_test_set(depth_test)

@@ -419,6 +419,29 @@ void main() {
                 self.assertFalse(world.aquatic.water_beds)
                 self.assertFalse(list(aperture_geometry(world, (1, 1, 1))))
 
+    def test_aperture_border_preserves_fade_and_fills_only_adjacent_empty_texels(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001 - glcontext can raise a plain Exception.
+            self.skipTest(f"GLSL context unavailable: {error}")
+        pixels = np.zeros((6, 7, 4), dtype="f2")
+        pixels[2, 2] = (0.25, 0, 0, 0.5)
+        pixels[3, 3] = (0, 0.5, 0, 1)
+        with context as ctx:
+            image = ctx.texture((7, 6), 4, pixels.tobytes(), dtype="f2")
+            padded = glsl.aperture_border(ctx, image)
+            actual = np.frombuffer(padded.read(), dtype="f2").reshape(pixels.shape)
+            image.release()
+            padded.release()
+        occupied = pixels[..., 3] > 0
+        np.testing.assert_array_equal(actual[occupied], pixels[occupied])
+        np.testing.assert_array_equal(actual[1, 1], pixels[2, 2])
+        np.testing.assert_array_equal(actual[2, 3], (pixels[2, 2] + pixels[3, 3]) / 2)
+        np.testing.assert_array_equal(actual[[0, 5]], 0)
+        np.testing.assert_array_equal(actual[:, [0, 5, 6]], 0)
+
     def test_aperture_preserves_bed_relief_mapped_cover_and_the_water_veil(self):
         try:
             from outshine.rendering import glsl

@@ -76,6 +76,11 @@ contact weight with the deposit weight using their maximum. When depth
 is available, the contact contribution fades between 0.15 m and 0.65 m.
 The submerged view and the transmission capture use the same bed weights.
 
+Reconstruct one border texel around the transmission capture from adjacent
+covered samples before bilinear filtering. Extend premultiplied radiance
+and coverage together. The fitted water geometry still determines where
+the surface draws.
+
 ## Fetch-limited wind waves
 
 A shallow basin can supply a fixed geographic station, mapped water ID

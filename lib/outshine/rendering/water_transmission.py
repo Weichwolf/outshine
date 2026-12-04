@@ -129,6 +129,33 @@ void main() {
 }
 """
 
+# Supply one texel beyond the captured receivers for bilinear lookups at an
+# already rasterized interface. Keep the original premultiplied fades.
+APERTURE_BORDER_FRAGMENT = """
+void main() {
+  ivec2 pixel = ivec2(gl_FragCoord.xy);
+  vec4 centre = texelFetch(apertureImage, pixel, 0);
+  if (centre.a > 0.) {
+    fragColor = centre;
+    return;
+  }
+  ivec2 size = textureSize(apertureImage, 0);
+  vec4 colour = vec4(0.);
+  float count = 0.;
+  for (int y = -1; y <= 1; ++y) {
+    for (int x = -1; x <= 1; ++x) {
+      ivec2 neighbour = pixel + ivec2(x, y);
+      if (any(lessThan(neighbour, ivec2(0))) || any(greaterThanEqual(neighbour, size)))
+        continue;
+      vec4 sampleValue = texelFetch(apertureImage, neighbour, 0);
+      colour += sampleValue;
+      count += float(sampleValue.a > 0.);
+    }
+  }
+  fragColor = colour / max(count, 1.);
+}
+"""
+
 
 def transmission_axes(look, focal):
     return (
