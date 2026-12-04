@@ -56,6 +56,9 @@ class ForestStructure:
         if u != 0 or v != 0 or dx <= 0 or dy >= 0 or height.shape != cover.shape:
             raise ValueError("forest structure requires a north-up geographic grid")
         self.transform = west, north, dx, dy
+        observed = np.isfinite(cover) & (cover >= 0) & (cover <= 100)
+        self.cover_valid = observed.astype(np.float32)
+        self.cover_values = np.where(observed, cover * 0.01, 0).astype(np.float32, copy=False)
         self.support = np.where(
             np.isfinite(height) & np.isfinite(cover) & (height > 0),
             np.clip((cover - 12) / (28 - 12), 0, 1),
@@ -95,6 +98,12 @@ class ForestStructure:
         # The survey describes canopy height at patch scale. Retain variation among adults.
         fitted = height.reshape(shape) * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
         return default + weight * (fitted - default)
+
+    def closure(self, lon, lat, default):
+        pixels, shape = self.pixels(lon, lat)
+        confidence = RasterSamples.interpolate(self.cover_valid, pixels)
+        observed = RasterSamples.interpolate(self.cover_values, pixels)
+        return default + (self.feather(pixels) * (observed - confidence * default)).reshape(shape)
 
     def spruce_recruitment(self, lon, lat):
         return self.recruitment_fraction(

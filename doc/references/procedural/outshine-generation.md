@@ -1074,12 +1074,18 @@ where mapped substrate is unavailable.
 Ordinary stands blend over projected crown diameters of 1.05 to 2.65 pixels.
 For focal length `f` in pixels, crown diameter `w` in metres and distance
 `d` in metres, the diameter in pixels is `f * w / d`. Average the complement
-of the shared geometry visibility curve over crown sizes weighted by area.
-Where the atlas provides a dominant group, use its crown width and foliage
-reflectance. Compute each cover class's residual weight before filtering
-mixed texels. Retain the world-anchored crown texture as the filtered
-reflectance takes over. Low cover also waits until the horizon texel
-footprint can be resolved without a grid near the camera.
+of the shared geometry visibility curve over crown sizes weighted by area
+to obtain the unresolved share `q` of crown optical depth. For stand closure
+`C`, the terrain contributes crown coverage `1 - (1 - C)^q` in the gaps
+between the resolved crowns. Under the random-overlap model the combined
+closure remains `C` throughout the transition. Use the atlas's dated closure
+where available and feather to the habitat prior at the survey edge.
+Use the dominant group's crown width and foliage reflectance where known.
+Mix understory and substrate in the uncovered share. Apply the same closure
+with `q = 1` at the material-only horizon. Compute each cover class's
+residual before filtering mixed texels. Retain the world-anchored crown texture
+as the filtered reflectance takes over. Low cover also waits until the horizon
+texel footprint can be resolved without a grid near the camera.
 Regional habitat materials take precedence where there is local evidence.
 
 Keep the ordinary woodland anchors on the solved forest surface through the

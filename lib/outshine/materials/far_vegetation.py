@@ -55,9 +55,7 @@ def vegetation_fractions(name, prior, *, wood_species=None):
     return weight
 
 
-def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
-    """Area-weight optics with the given substrate, or foliage alone if omitted."""
-    weight = vegetation_fractions(name, prior, wood_species=wood_species)
+def vegetation_layers(name, substrate, straw, latitude, wood_species):
     green, green_r = SURFACES["grass blades"]
     dry, dry_r = SURFACES[STRAW_BLADES]
     green = np.asarray(green)
@@ -78,9 +76,28 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     moss, moss_r = SURFACES[MOSS_MAT]
     colours = [crown, 0.70 * np.asarray(forb), grass, moss]
     roughness = [crown_r, forb_r**4, grass_r, moss_r**4]
-    if substrate is None:
-        weight = weight[:-1] / weight[:-1].sum()
-    else:
+    if substrate is not None:
         colours.append(substrate[0])
         roughness.append(substrate[1]**4)
-    return weight @ colours, (weight @ roughness)**0.25
+    return np.column_stack((colours, roughness))
+
+
+def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
+    """Area-weight optics with the given substrate, or foliage alone if omitted."""
+    weight = vegetation_fractions(name, prior, wood_species=wood_species)
+    if substrate is None:
+        weight = weight[:-1] / weight[:-1].sum()
+    optical = weight @ vegetation_layers(name, substrate, straw, latitude, wood_species)
+    return optical[:3], optical[3]**0.25
+
+
+def woodland_optics(prior, straw, latitude, species):
+    weights = vegetation_fractions("wood", prior, wood_species=species)
+    layers = vegetation_layers("wood", SURFACES["forest floor"], straw, latitude, species)
+    ground = (weights[1:] @ layers[1:]) / (1 - weights[0])
+    return weights[0], layers[0], ground
+
+
+def unresolved_canopy_cover(closure, unresolved):
+    """Canopy area conditional on the sight line missing the retained crowns."""
+    return 1 - np.power(1 - closure, unresolved)

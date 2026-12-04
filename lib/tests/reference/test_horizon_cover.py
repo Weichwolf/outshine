@@ -7,6 +7,7 @@ import shapely
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
     filtered_vegetation_surface,
+    unresolved_canopy_cover,
     vegetation_fractions,
     visible_fractions,
 )
@@ -117,16 +118,54 @@ class HorizonCoverTest(unittest.TestCase):
         palette = np.zeros((256, 4), dtype=np.uint8)
         palette[wood] = (120, 0, 0, 160)
         palette[scrub] = (0, 200, 0, 240)
+        optics = np.array([120 / 255, 0, 0, (160 / 255)**4])
         cover = regional_vegetation(
             codes, palette, np.ones((8, 8)), np.array([2000, -80]), np.array([40, 40]), 880,
+            woodland={wood: (0.6, optics, optics)},
         )
         share = unresolved_woodland_share(np.hypot(2140, 60), 880)
         self.assertGreater(share, 0)
         self.assertLess(share, 1)
+        crown = unresolved_canopy_cover(0.6, share)
+        amount = crown + (1 - crown) * share
         np.testing.assert_array_equal(
-            cover.pixels[3, 3], np.rint((60 * share, 100, 0, 127.5 * (1 + share))),
+            cover.pixels[3, 3], np.rint((60 * amount, 100, 0, 127.5 * (1 + amount))),
         )
-        self.assertEqual(cover.roughness[3, 3], round(80 * share + 120))
+        self.assertEqual(cover.roughness[3, 3], round(80 * amount + 120))
+
+    def test_thinned_geometry_and_material_have_the_same_expected_closure(self):
+        closure = np.array([0, 0.15, 0.5, 0.85, 1])[:, None]
+        unresolved = np.linspace(0, 1, 11)
+        geometry = unresolved_canopy_cover(closure, 1 - unresolved)
+        material = unresolved_canopy_cover(closure, unresolved)
+        combined = geometry + (1 - geometry) * material
+        np.testing.assert_allclose(combined, np.broadcast_to(closure, combined.shape), atol=1e-12)
+
+    def test_observed_cover_changes_both_woodland_maps_and_retains_mapped_water(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        grid = (0.005, 0, 8.16, 0, -0.005, 48.76)
+        shape = (64, 64)
+        cells = np.broadcast_to(np.where(np.arange(64) < 33, 0., 70.), shape)
+        structure = ForestStructure(grid, np.full(shape, 20.0), cells)
+        area = shapely.box(7500, -600, 9800, 600)
+        water = shapely.box(7600, -75, 7900, 75)
+        cover = rasterize_cover(
+            [(COVER_CODES["wood"], area), (COVER_CODES["water"], water)], area.bounds, size=64,
+            source=source, vegetation_prior=prior, focal=770, forest_structure=structure,
+            woodland_stands=((abies.SPECIES, area),),
+        )
+        # At this distance the material accounts for all crown cover.
+        self.assertEqual(cover.regional.pixels[32, 20, 3], 255)
+        np.testing.assert_allclose(
+            cover.pixels[32, 20, :3], cover.regional.pixels[32, 20, :3], atol=1,
+        )
+        np.testing.assert_allclose(
+            cover.pixels[32, 57, :3], cover.regional.pixels[32, 57, :3], atol=1,
+        )
+        self.assertGreater(cover.pixels[32, 20, 0], cover.pixels[32, 57, 0])
+        self.assertEqual(cover.regional.pixels[32, 8, 3], 0)
+        np.testing.assert_array_equal(cover.pixels[32, 8], material_pixel("distant terrain"))
 
     def test_surveyed_crowns_supply_colour_without_painting_over_openings(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
