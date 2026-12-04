@@ -17,6 +17,7 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
+from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -205,16 +206,20 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         yield ROCK_BED_MATERIAL, field.vertices, field.faces, cosine, field.periphyton
 
     if body.water_class == "ocean":
-        for material, rocks in getattr(world, "coastal_rock_fields", {}).items():
-            vertices, faces = rocks.mesh
-            centre = vertices[faces, :2].mean(axis=1)
-            wet = shapely.intersects_xy(body.footprint, *centre.T)
-            levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
-            payload = vertices if rocks.blend is None else np.column_stack((vertices, rocks.blend))
-            points, clipped = _clip_submerged(payload, faces[wet], levels)
-            if len(clipped):
-                blend = None if rocks.blend is None else points[:, 3]
-                yield material, points[:, :3], clipped, None, blend
+        shore_rocks = getattr(world, "coastal_rock_fields", {}).items()
+    else:
+        lake_rocks = getattr(world, "lakeshore_rocks", {}).get(id(body))
+        shore_rocks = ((ROCK_MATERIAL, lake_rocks),) if lake_rocks is not None else ()
+    for material, rocks in shore_rocks:
+        vertices, faces = rocks.mesh
+        centre = vertices[faces, :2].mean(axis=1)
+        wet = shapely.intersects_xy(body.footprint, *centre.T)
+        levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
+        payload = vertices if rocks.blend is None else np.column_stack((vertices, rocks.blend))
+        points, clipped = _clip_submerged(payload, faces[wet], levels)
+        if len(clipped):
+            blend = None if rocks.blend is None else points[:, 3]
+            yield material, points[:, :3], clipped, None, blend
 
     _, submerged = world.aquatic.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:

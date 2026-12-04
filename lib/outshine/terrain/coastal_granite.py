@@ -1,4 +1,4 @@
-"""Weathered granite blocks fitted to observed coastal formations."""
+"""Weathered granite blocks fitted to observed coastal and lake shores."""
 
 from dataclasses import dataclass, replace
 from hashlib import blake2s
@@ -20,7 +20,7 @@ from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites, stem_reservations
 from outshine.water.shore_grade import smoothstep
-from outshine.water.water_bed import bed_contact_height
+from outshine.water.water_bed import bed_contact_height, body_draft_strips, draft_strips
 from outshine.water.water_surface import WaterBody
 
 COASTAL_GRANITE = "weathered coastal granite rock"
@@ -106,7 +106,8 @@ def fit_boulder(
         if not record.intertidal or coast.footprint.boundary.distance(footprint) > SHORE_REACH_M:
             return None
         levels[wet] = bed_at(samples[wet])
-        water_level = coast.heights(source, xy[None, :])[0]
+        if record.lake_source_id is None:
+            water_level = coast.heights(source, xy[None, :])[0]
     if not np.isfinite(levels[0]):
         return None
     lowest = levels[np.isfinite(levels)].min()
@@ -236,13 +237,14 @@ def mapped_granite_sites(source, area, eye, seed, *, receipts, features, exclusi
 
 def observed_coastal_rocks(
     atlas, source, surfaces, eye, water_bodies, seed, *, profile, lagoons=None,
-    sediment=None, surveyed=None,
+    sediment=None, surveyed=None, lake=None,
 ):
     if atlas is None:
         return None
     observations = []
+    lake_id = lake.source_id if lake is not None else None
     for record in atlas.coastal_boulders:
-        if record.profile != profile:
+        if record.profile != profile or record.lake_source_id != lake_id:
             continue
         xy = source.metric(record.longitude, record.latitude)[0]
         if np.linalg.norm(xy - eye) < REACH_M:
@@ -251,28 +253,51 @@ def observed_coastal_rocks(
         return None
     reach = REACH_M + max(max(row.radius_along_m, row.radius_across_m) for row, _ in observations)
     ground = planting_surface(surfaces, eye, SUPPORT_MATERIALS, reach=reach)
-    if ground is None:
+    if ground is None and lake is None:
         return None
-    ground_elevation = indexed_surface_elevations(ground)
+    ground_elevation = indexed_surface_elevations(ground) if ground is not None else None
 
     def ground_at(xy):
+        if ground_elevation is None:
+            return np.full(len(xy), np.nan)
         heights = ground_elevation(xy)
         return np.where(np.isfinite(heights), heights, np.nan)
 
     route = planting_surface(surfaces, eye, ROUTE_MATERIALS, reach=reach)
     reservations = [mesh_footprint(route).buffer(0.28)] if route is not None else []
     reservations.extend(geometry for layer, geometry, _ in source.features if layer == "building")
-    reserved = shapely.union_all(reservations)
-    coast = next((body for body in water_bodies if body.water_class == "ocean"), None)
+    coast = lake if lake is not None else next(
+        (body for body in water_bodies if body.water_class == "ocean"), None,
+    )
     extent = shapely.MultiPoint([xy for _, xy in observations]).convex_hull
     bed_bodies = water_bodies if sediment is not None else (coast,) if coast else ()
+    bed_ground = ground_at
+    if lake is not None:
+        radius = max(max(row.radius_along_m, row.radius_across_m) for row, _ in observations)
+        extent = extent.buffer(radius)
+        reservations.append(surfaces.support.shore.protection.footprint)
+        reservations.extend(area for area, _ in body_draft_strips(
+            lake, draft_strips(source, extent), extent,
+        ))
+        bed_bodies = (lake,)
+
+        def bed_ground(xy):
+            # The fitted lake bed owns elevation inside its wetted footprint.
+            return np.full(len(xy), np.nan)
+
+    reserved = shapely.union_all(reservations)
     bed_at = bed_contact_height(
-        source, bed_bodies, extent, ground_at, lagoons=lagoons, sediment=sediment, seed=seed,
+        source, bed_bodies, extent, bed_ground, lagoons=lagoons, sediment=sediment, seed=seed,
         surveyed=surveyed,
     )
     blocks, outlines, records, joints = [], [], [], []
     for record, xy in observations:
-        placed = fit_boulder(record, xy, ground_at, bed_at, source, coast, reserved, seed)
+        divisions = None if lake is None else min(
+            20, 10 + 2 * int(max(record.radius_along_m, record.radius_across_m)),
+        )
+        placed = fit_boulder(
+            record, xy, ground_at, bed_at, source, coast, reserved, seed, divisions=divisions,
+        )
         if placed is not None:
             mesh, footprint, joint = placed
             blocks.append(mesh)

@@ -1181,6 +1181,15 @@ class SceneView:
                 surveyed=surveys,
             )) is not None
         }
+        self.lakeshore_rocks = {
+            id(body): field
+            for body in self.water_plan if body.water_class == "lake"
+            if (field := observed_coastal_rocks(
+                atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
+                profile="granite", lagoons=region.mapped_lagoons, sediment=self.sediment,
+                surveyed=surveys, lake=body,
+            )) is not None
+        }
         self.coastal_granite_sites = None
         self.local_coastal_granite = None
         if rocky_granite is not None and not rocky_granite.is_empty:
@@ -1213,6 +1222,7 @@ class SceneView:
             if footprint is not None
         ]
         exclusions.extend(field.footprints for field in self.coastal_rock_fields.values())
+        exclusions.extend(field.footprints for field in self.lakeshore_rocks.values())
         if self.local_coastal_granite is not None:
             exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
@@ -1906,6 +1916,8 @@ class SceneView:
             yield from self.colonized_stone(RAVINE_GRANITE, *self.ravine_rocks.mesh, detached=True)
         for material, field in self.coastal_rock_fields.items():
             yield material, *field.mesh
+        for field in self.lakeshore_rocks.values():
+            yield ROCK_MATERIAL, *field.mesh
         if self.local_coastal_granite is not None:
             yield SHEETED_GRANITE, *self.local_coastal_granite.mesh
         if self.verge_stones is not None:

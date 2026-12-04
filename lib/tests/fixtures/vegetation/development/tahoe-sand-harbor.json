@@ -19,23 +19,23 @@
       "id": "TahoeSandHarbor-Shore",
       "latitude": 39.19649,
       "longitude": -119.93354,
-      "heading_deg": 330,
+      "heading_deg": 18,
       "pitch_deg": -10
     },
     {
       "id": "TahoeSandHarbor-Above",
-      "latitude": 39.1964,
-      "longitude": -119.933541,
-      "heading_deg": 238,
-      "pitch_deg": -11.36,
+      "latitude": 39.196332,
+      "longitude": -119.9335,
+      "heading_deg": 334,
+      "pitch_deg": -6.01,
       "water_eye_offset_m": 0.68
     },
     {
       "id": "TahoeSandHarbor-Below",
-      "latitude": 39.1964,
-      "longitude": -119.933541,
-      "heading_deg": 238,
-      "pitch_deg": -22.58,
+      "latitude": 39.196332,
+      "longitude": -119.9335,
+      "heading_deg": 334,
+      "pitch_deg": -6.82,
       "water_eye_offset_m": -0.42
     }
   ]

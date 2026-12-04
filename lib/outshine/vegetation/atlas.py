@@ -245,6 +245,7 @@ class CoastalBoulder:
     fluting: float
     intertidal: bool
     profile: str = "granite"
+    lake_source_id: str | None = None
 
     def __post_init__(self):
         values = (
@@ -262,6 +263,14 @@ class CoastalBoulder:
             or not 0 <= self.roundness <= 1
             or not 0 <= self.fluting <= 1
             or self.profile not in ("granite", "septarian")
+            or (
+                self.lake_source_id is not None
+                and (
+                    not isinstance(self.lake_source_id, str)
+                    or not self.lake_source_id
+                    or self.profile != "granite"
+                )
+            )
         ):
             raise ValueError(f"invalid coastal boulder observation {self.identifier}")
 
