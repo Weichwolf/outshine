@@ -23,7 +23,8 @@ BARK = f"{SPECIES} bark"
 FOLIAGE = f"{SPECIES} foliage"
 CROWN = f"{SPECIES} shoot canopy"
 HEIGHTS_M = (4.65, 13.8)
-CROWN_SPRAY_FILL = 0.89
+# Match the projected foliage of the detailed branch tiers in both crown LODs.
+CROWN_SPRAY_FILL = 1.10
 CROWN_SPRAY_SECTORS = 2
 CROWN_SPRAY_BANDS = 7
 SPRAY_WIDTH_M = 0.19

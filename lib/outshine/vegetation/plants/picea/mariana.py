@@ -19,7 +19,8 @@ SPECIES = "black spruce"
 HEIGHTS_M = (2.35, 7.8)
 NEEDLE_LENGTH_M = 0.010
 CROWN = f"{SPECIES} shoot canopy"
-CROWN_SPRAY_FILL = 0.91
+# Keep the narrow envelope while retaining foliage between the branch tips.
+CROWN_SPRAY_FILL = 1.27
 CROWN_SPRAY_SECTORS = 2
 CROWN_SPRAY_BANDS = 7
 

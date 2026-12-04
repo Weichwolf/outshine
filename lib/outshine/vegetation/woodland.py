@@ -28,6 +28,7 @@ from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
 from outshine.vegetation.forest_inventory import (
     CONIFER_RECIPES,
     FUJI_CONIFERS,
+    SCANFI_RECIPES,
     inventoried_forms,
 )
 from outshine.vegetation.guinean_forest import (
@@ -41,6 +42,7 @@ from outshine.vegetation.guinean_forest import (
     HEIGHTS_M as GUINEAN_HEIGHTS_M,
 )
 from outshine.vegetation.montane_trees import conifer_sites
+from outshine.vegetation.needle_sprays import tiered_conifer_crown
 from outshine.vegetation.park_avenue import avenue_sites
 from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.juniperus.virginiana import (
@@ -386,8 +388,11 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
             meshes.surface_blends[bark] = sylvestris.bark_transition(
                 meshes[bark][0], plan.levels[0].length,
             )
-        vertices, faces = NEEDLE_SPRAYS[species](plant, step)
-        meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
+        if step >= DISTANT_LEAF_STEP and (recipe := SCANFI_RECIPES.get(species)) is not None:
+            meshes.add(recipe.CROWN, *tiered_conifer_crown(recipe, plant))
+        else:
+            vertices, faces = NEEDLE_SPRAYS[species](plant, step)
+            meshes.add(f"{species} foliage", lean_tree(plan, vertices, oak=False), faces)
         return meshes
     variants = rows["leaf_variants"]
     compound = COMPOUND_LEAVES.get(species)

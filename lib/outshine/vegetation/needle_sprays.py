@@ -2,6 +2,8 @@
 
 import numpy as np
 
+from outshine.vegetation.woodland_stem import lean_tree
+
 
 def twig_sprays(plant, span, planes, teeth, reach, *, end_span_m=0.070):
     budget = plant.window_summary(nominal_span_m=span)
@@ -55,3 +57,44 @@ def sample_needles(plant, stride, vertices, faces):
     panels = np.concatenate(parts)
     offsets = np.arange(len(panels), dtype=np.int32) * len(vertices)
     return panels.reshape(-1, 3), (faces + offsets[:, None, None]).reshape(-1, 3)
+
+
+def coastal_crown_sprays(sprays, fill, *, sectors=6, bands=10, closed=False):
+    # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
+    # space between branch tiers, especially when seen from above.
+    sprays = sprays.reshape(-1, 8, 3)
+    centres = sprays.mean(axis=1)
+    azimuth = np.arctan2(centres[:, 1], centres[:, 0])
+    column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
+    height = centres[:, 2]
+    row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
+    labels = column + sectors * row
+    directions = np.concatenate((np.eye(3), -np.eye(3)))
+    triangles = np.array(
+        [[2, 0, 1], [2, 1, 3], [2, 3, 4], [2, 4, 0],
+         [5, 1, 0], [5, 3, 1], [5, 4, 3], [5, 0, 4]]
+        if closed else [[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]]
+    )
+    vertices, faces = [], []
+    for label in np.unique(labels):
+        points = sprays[labels == label].reshape(-1, 3)
+        if len(points) < 16:
+            continue
+        origin = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        if closed and np.linalg.det(axes) < 0:
+            axes[:, 0] *= -1
+        lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
+        planes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T
+        faces.append(triangles + 6 * len(vertices))
+        vertices.append(planes + origin)
+    return np.concatenate(vertices), np.concatenate(faces)
+
+
+def tiered_conifer_crown(recipe, plant, *, compact=False):
+    sprays, _ = recipe.foliage_mesh(plant, 32)
+    return coastal_crown_sprays(
+        lean_tree(plant.wood, sprays, oak=False), recipe.CROWN_SPRAY_FILL,
+        sectors=recipe.CROWN_SPRAY_SECTORS, bands=5 if compact else recipe.CROWN_SPRAY_BANDS,
+        closed=True,
+    )
