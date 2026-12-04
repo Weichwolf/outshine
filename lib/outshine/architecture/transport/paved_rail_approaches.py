@@ -1,6 +1,7 @@
 """Continue light-rail deck approaches through mapped surface crossings."""
 
 from dataclasses import dataclass, replace
+from itertools import pairwise
 
 import numpy as np
 import shapely
@@ -18,7 +19,7 @@ from outshine.terrain.lattice import context_terrain
 from .bridge_junctions import patch_mesh
 from .bridge_passages import route_sections
 from .elevated_rail import track_centreline
-from .passage_pavement import profile_triangles
+from .passage_pavement import profile_triangles, triangle_weights
 from .paved_rail_profile import (
     MAXIMUM_WALK_GRADE,
     PAVEMENT_EDGE_BLEND_M,
@@ -31,7 +32,7 @@ from .rail_approaches import (
     rail_neighbors,
 )
 from .rail_hardware import RAIL_SECTION_HEIGHT, build_rail_hardware
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_BORE_CLEARANCE_M
 from .rail_plaza_tracks import pedestrian_plazas
 from .rail_tunnels import _deck_aligned_approach
 from .route_tiles import geography
@@ -140,6 +141,31 @@ def _seated_sections(course, edge, recipe):
     )
 
 
+def _clears_overhead_decks(mesh, footprint, decks):
+    nearby = [
+        deck for deck in decks if footprint.intersection(deck.footprint).area > 1e-6
+    ]
+    if not nearby:
+        return True
+    triangles = mesh.vertices[mesh.triangles]
+    index = shapely.STRtree(shapely.polygons(triangles[:, :, :2]))
+    for deck in nearby:
+        selected = index.query(deck.footprint, "intersects")
+        xy, owners = shapely.get_coordinates(
+            shapely.intersection(index.geometries[selected], deck.footprint),
+            return_index=True,
+        )
+        lower = triangles[selected[owners]]
+        weights = triangle_weights(lower[:, :, :2], xy)
+        elevation = np.sum(weights * lower[:, :, 2], axis=1)
+        clearance = deck.soffit(xy) - elevation
+        if not np.isfinite(clearance).all() or np.any(
+            clearance < RAIL_BORE_CLEARANCE_M
+        ):
+            return False
+    return True
+
+
 def _fit_course(
     guide,
     contacts,
@@ -155,6 +181,7 @@ def _fit_course(
     reserved_apron=None,
     plazas=None,
     apron_reach=PAVEMENT_TIE_REACH_M,
+    overhead=(),
 ):
     course = _light_rail_curve(substring(guide, 0, stop), BALLAST_WIDTH)
     if (
@@ -253,6 +280,8 @@ def _fit_course(
         np.c_[sections.reshape(-1, 2), np.repeat(heads - rise, 2)],
         profile_triangles(len(station), width=2)[:, ::-1],
     )
+    if overhead and not _clears_overhead_decks(mesh, footprint, overhead):
+        return None
     formation = RailFormation(
         footprint,
         centre,
@@ -355,25 +384,47 @@ def _end_seat(approach):
     )
 
 
-def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
-    tip = first.formation.centreline[-1]
-    start = guide.project(shapely.Point(tip))
-    end = min(guide.length - 6, start + 2 * POST_CROSSING_REACH_M)
+def _crossing_extent(guide, paved, start, end):
     if end <= start:
-        return first
+        return None
     contacts = _transverse_contacts(guide, paved, start, end)
     if not len(contacts):
-        return first
+        return None
     cut = contacts[0] + POST_CROSSING_REACH_M
     following = contacts[contacts > cut]
     contacts = contacts[contacts <= cut]
     stop = min(end, contacts[-1] + POST_CROSSING_REACH_M)
     if len(following):
         stop = min(stop, following[0] - NEXT_CONTACT_GAP_M)
-    if stop <= contacts[-1] + CONTACT_HALF_LENGTH_M:
+    return (contacts, stop) if stop > contacts[-1] + CONTACT_HALF_LENGTH_M else None
+
+
+def _continue_course(
+    first,
+    guide,
+    paved,
+    vertices,
+    outside,
+    protected,
+    recipe,
+    *,
+    after_plaza=None,
+    overhead=(),
+):
+    start = guide.project(shapely.Point(first.formation.centreline[-1]))
+    end = guide.length - 6
+    if after_plaza is None:
+        end = min(end, start + 2 * POST_CROSSING_REACH_M)
+    crossing = _crossing_extent(guide, paved, start, end)
+    if crossing is None:
         return first
+    contacts, stop = crossing
+    if after_plaza is not None:
+        end = min(end, stop + CONTACT_HALF_LENGTH_M)
     lead = substring(guide, start, end)
     scope = lead.buffer(PAVEMENT_TIE_REACH_M)
+    if after_plaza is not None:
+        protected = _site_protection(after_plaza, scope, protected)
     roads, paths, aliases, _ = _pavement_masks(paved, guide, scope)
     seat = _end_seat(first)
     for trial in (stop, stop - 5, stop - 10):
@@ -392,6 +443,7 @@ def _continue_course(first, guide, paved, vertices, outside, protected, recipe):
             aliases,
             recipe,
             reserved_apron=first.footprint,
+            overhead=overhead,
         )
         if extension is not None:
             return _append_course(first, extension)
@@ -436,6 +488,24 @@ def _plaza_outlet(guide, paved, plaza_end):
     return last, min(limit, last + NEXT_CONTACT_GAP_M + CONTACT_HALF_LENGTH_M)
 
 
+def _plaza_exit_seat(guide, paved, last, end):
+    crossing = _crossing_extent(guide, paved, end, guide.length - 6)
+    if crossing is None:
+        return end
+    _, stop = crossing
+    if _light_rail_curve(substring(guide, end, stop), BALLAST_WIDTH) is not None:
+        return end
+    first = last + 2 * BALLAST_WIDTH
+    knots = np.r_[0, np.cumsum(np.linalg.norm(np.diff(guide.coords, axis=0), axis=1))]
+    for left, right in reversed(tuple(pairwise(knots))):
+        seat = min(end, right - BALLAST_WIDTH)
+        if seat <= max(first, left + BALLAST_WIDTH):
+            continue
+        if _light_rail_curve(substring(guide, seat, stop), BALLAST_WIDTH) is not None:
+            return seat
+    return end
+
+
 def _continue_plaza(
     first, guide, paved, vertices, outside, occupied, structures, recipe
 ):
@@ -444,6 +514,7 @@ def _continue_plaza(
         return first
     (entry, plaza_end), plazas = site
     last, end = _plaza_outlet(guide, paved, plaza_end)
+    end = _plaza_exit_seat(guide, paved, last, end)
     if end - last < 2 * BALLAST_WIDTH:
         return first
     lead = substring(guide, start, end)
@@ -480,7 +551,17 @@ def _has_rail_hardware(candidate, track, end, approaches, elevation, recipe):
 
 
 def plan_paved_rail_approaches(
-    source, decks, approaches, paved, vertices, blocked, *, features=None, graph=None
+    source,
+    decks,
+    approaches,
+    paved,
+    vertices,
+    blocked,
+    *,
+    features=None,
+    graph=None,
+    overhead=(),
+    ground_blocked=None,
 ):
     if graph is None:
         graph = getattr(source, "transport_graph", None)
@@ -506,8 +587,12 @@ def plan_paved_rail_approaches(
     for deck in decks:
         if deck.mode != "light_rail":
             continue
-        occupied = blocked.union(
-            shapely.union_all([other.footprint for other in decks if other is not deck])
+        other_decks = shapely.union_all(
+            [other.footprint for other in decks if other is not deck]
+        )
+        occupied = blocked.union(other_decks)
+        open_ground = (
+            occupied if ground_blocked is None else ground_blocked.union(other_decks)
         )
         for track in deck.tracks:
             for end in (0, -1):
@@ -582,6 +667,20 @@ def plan_paved_rail_approaches(
                         recipe,
                     )
                     candidates = [extended]
+                    if extended is not continued:
+                        onward = _continue_course(
+                            extended,
+                            guide,
+                            paved,
+                            vertices,
+                            outside,
+                            open_ground.union(occupied_sites),
+                            recipe,
+                            after_plaza=structures,
+                            overhead=overhead,
+                        )
+                        if onward is not extended:
+                            candidates.insert(0, onward)
                     if continued is not extended:
                         candidates.append(continued)
                     if joined is not continued:

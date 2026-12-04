@@ -19,6 +19,7 @@ from outshine.architecture.transport.elevated_rail import (
 from outshine.architecture.transport.paved_rail_approaches import (
     CONTACT_HALF_LENGTH_M,
     PAVEMENT_TIE_REACH_M,
+    _crossing_extent,
     _plaza_outlet,
     plan_paved_rail_approaches,
 )
@@ -53,15 +54,19 @@ def _plaza_connections(features, paved, plazas, extent):
                     if (
                         part.geom_type == "LineString"
                         and part.length >= 2 * CONTACT_HALF_LENGTH_M
-                        and part.intersects(extent)
                     ):
                         exit = max(
                             guide.project(shapely.Point(part.coords[i]))
                             for i in (0, -1)
                         )
                         _, stop = _plaza_outlet(guide, paved, exit)
-                        yield shapely.normalize(bridge), substring(guide, 0, stop)
-                        break
+                        onward = _crossing_extent(guide, paved, stop, guide.length - 6)
+                        if onward is not None:
+                            stop = onward[1]
+                        lead = substring(guide, 0, stop)
+                        if lead.intersects(extent):
+                            yield shapely.normalize(bridge), lead
+                            break
 
 
 def _site_buildings(features, domain, extent, height):
@@ -106,13 +111,20 @@ def _site_buildings(features, domain, extent, height):
 
 
 def plan_contextual_plaza_approaches(
-    source, extent, local_paved, visible_decks, buildings, reserved, blocked
+    source,
+    extent,
+    local_paved,
+    visible_decks,
+    buildings,
+    reserved,
+    blocked,
+    *,
+    overhead=(),
+    ground_blocked=None,
 ):
     if getattr(source, "road_terrain", None) is None:
         return {}, ()
     if not any(tags.get("subclass") == "light_rail" for _, tags in local_paved):
-        return {}, ()
-    if not pedestrian_plazas(local_paved).intersects(extent):
         return {}, ()
     terrain = source.road_terrain
     features = tuple(
@@ -204,12 +216,14 @@ def plan_contextual_plaza_approaches(
         blocked,
         features=features,
         graph=source.road_bridge_graph,
+        overhead=overhead,
+        ground_blocked=ground_blocked,
     )
     fitted = {
         key: approach
         for key, approach in fitted.items()
-        if approach.grooves.intersection(plazas).intersection(extent).length
-        > CONTACT_HALF_LENGTH_M
+        if approach.formation.footprint.intersects(extent)
+        and approach.grooves.intersection(plazas).length > CONTACT_HALF_LENGTH_M
     }
     outside = tuple(
         deck
