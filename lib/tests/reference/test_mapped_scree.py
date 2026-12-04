@@ -5,12 +5,12 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
+from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field, lava_sites
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_PROFILE, mapped_moraine
 from outshine.terrain.rock_support import rock_support
 from outshine.terrain.shingle import mapped_shingle, shingle_cobbles
-from outshine.terrain.volcanic import BASALT_BANK_FORM, BLOCK_LAVA_FORM
+from outshine.terrain.volcanic import BASALT_BANK_FORM, BASALT_FORM, BLOCK_LAVA_FORM
 from outshine.water.shore_grade import ShoreGrade, ShoreProtection
 from shapely.affinity import translate
 
@@ -118,6 +118,20 @@ class MappedScreeTests(unittest.TestCase):
         self.assertLess(contact.min(), 0.0)
         self.assertGreater(contact.max(), 0.0)
         self.assertTrue(field.field.footprints.disjoint(sand))
+
+    def test_close_clinker_requires_exposed_block_lava(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.ones(2))
+        atlas = SimpleNamespace(
+            geology_forms={BLOCK_LAVA_FORM: (1,), BASALT_FORM: (2,)},
+            geology_cells=lambda lat, lon: np.where(lon < 0, 1, 2),
+            land_cells=lambda lat, lon: (np.where(lat < 0, 60, 10), None),
+        )
+        xy = np.array([[-3, -2], [3, -2], [-3, 2]])
+        marks = np.zeros((len(xy), 3))
+        with patch("outshine.terrain.lava_blocks.tile_sites", return_value=[(xy, marks)]):
+            clasts = tuple(lava_sites(atlas, source, np.zeros(2), 22, 26, 4.7, clinker=True))
+        self.assertEqual(len(clasts), 1)
+        np.testing.assert_array_equal(clasts[0][0], xy[0])
 
     def test_bank_blocks_fit_steep_mapped_dry_ground_beside_a_route(self):
         source = self.source

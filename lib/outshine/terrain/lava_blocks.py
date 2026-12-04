@@ -23,13 +23,14 @@ from outshine.water.shore_grade import smoothstep
 LAVA_BLOCK = "angular volcanic block"
 BLOCK_REACH_M = 155.0
 CHIP_REACH_M = 41.0
+CLINKER_REACH_M = 26.0
 BLOCK_HALO_M = 4.0
 BANK_BLOCK_REACH_M = 124.0
 BANK_BLOCK_HALO_M = 6.0
 BANK_BLOCK_SHORE_M = 13.0
 
 
-def lava_sites(atlas, source, eye, seed, reach, density):
+def lava_sites(atlas, source, eye, seed, reach, density, *, clinker=False):
     candidates = tile_sites(
         source, eye, reach + BLOCK_HALO_M, seed, density=density, cell_size=10
     )
@@ -38,18 +39,23 @@ def lava_sites(atlas, source, eye, seed, reach, density):
         geology = atlas.geology_cells(lat, lon)
         land, _ = atlas.land_cells(lat, lon)
         rough = np.isin(geology, atlas.geology_forms.get(BLOCK_LAVA_FORM, ()))
-        basalt = np.isin(geology, atlas.geology_forms.get(BASALT_FORM, ()))
         exposure = np.where(land == 60, 1.0, 0.58 * np.isin(land, (20, 30)))
-        exposed = (rough & (exposure > 0)) | (basalt & (land == 60))
+        exposed = rough & (exposure > 0)
+        if not clinker:
+            basalt = np.isin(geology, atlas.geology_forms.get(BASALT_FORM, ()))
+            exposed |= basalt & (land == 60)
         xy, marks = xy[exposed], marks[exposed]
         if not len(xy):
             continue
         pockets = patch_density(source, xy, seed ^ 0xFAE5, scale=3.8)
         ripple = patch_density(source, xy, seed ^ 0xFAB7, scale=0.58)
         clusters = np.clip((0.76 * pockets + 0.24 * ripple - 0.25) * 1.58, 0, 1)
-        proportion = np.where(
-            rough[exposed], 0.037 + 0.91 * clusters**2, 0.24 * clusters**1.45
-        )
+        if clinker:
+            proportion = 0.30 + 0.58 * clusters**2
+        else:
+            proportion = np.where(
+                rough[exposed], 0.037 + 0.91 * clusters**2, 0.24 * clusters**1.45
+            )
         keep = marks[:, 2] < exposure[exposed] * proportion
         yield from zip(xy[keep], marks[keep], rough[exposed][keep], strict=True)
 
@@ -76,21 +82,26 @@ def lava_block_field(atlas, source, surfaces, eye, seed, *, exclusion=None, sand
         clearance = clearance.difference(sand.buffer(-2.1, quad_segs=2))
     shapely.prepare(clearance)
     meshes, outlines, blocks, visible = [], [], [], []
-    for chip, reach, density, salt in (
-        (False, BLOCK_REACH_M, 0.19, 0x54C8),
-        (True, CHIP_REACH_M, 0.49, 0xF9F2),
-    ):
+    bands = [
+        (False, False, BLOCK_REACH_M, 0.19, 0x54C8),
+        (True, False, CHIP_REACH_M, 0.49, 0xF9F2),
+    ]
+    if BLOCK_LAVA_FORM in atlas.geology_forms:
+        bands.append((True, True, CLINKER_REACH_M, 4.7, 0x83E6))
+    for chip, clinker, reach, density, salt in bands:
         for xy, mark, rough in lava_sites(
-            atlas, source, eye, seed ^ salt, reach, density
+            atlas, source, eye, seed ^ salt, reach, density, clinker=clinker
         ):
             identifier = (int(mark[0] * 2**32) << 32) | int(mark[1] * 2**32)
             rng = np.random.default_rng(identifier ^ seed ^ salt)
             size = mark[1] ** 1.9
             radius = (0.075 + 0.21 * size) if chip else (0.23 + 1.15 * size)
-            if not rough:
+            if clinker:
+                radius = 0.065 + 0.19 * size
+            elif not rough:
                 radius = 0.075 + (0.13 if chip else 0.33) * size
             distance = np.linalg.norm(xy - eye)
-            shown = min(reach, 24 + 130 * radius)
+            shown = min(reach, 11 + 60 * radius if clinker else 24 + 130 * radius)
             if distance >= shown + BLOCK_HALO_M:
                 continue
             thickness = rng.uniform(0.18, 0.53)

@@ -1903,6 +1903,7 @@ class SceneView:
                 *MANGROVE_FLOOR_BLENDS,
                 "regional wood", "distant terrain", OCHRE_ROADSIDE,
             }
+            materials.update(name for name, base in VOLCANIC_BASES.items() if base in materials)
             if getattr(self, "sandstone_cliffs", None) is not None:
                 materials.update(WADI_SANDSTONE_SURFACES.values())
             coastal = {
