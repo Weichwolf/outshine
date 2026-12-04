@@ -2438,6 +2438,41 @@ class ViaductTest(unittest.TestCase):
             deck.soffit(np.zeros((1, 2)))[0], LOWER_CLEARANCE["rail"]
         )
 
+    def test_outline_only_deck_carries_the_adjacent_level_rail_aligned_with_its_span(
+        self,
+    ):
+        footprint = shapely.box(-40, -8, 40, 8)
+        across = shapely.LineString([(0, -29), (0, 29)])
+        along = shapely.LineString([(-53, 0), (53, 0)])
+        rail = {"class": "rail", "subclass": "rail"}
+        elevated = rail | {"brunnel": "bridge", "layer": 1}
+        features = [
+            (
+                "transportation",
+                footprint,
+                {"class": "bridge", "brunnel": "bridge", "layer": 2},
+            ),
+            ("transportation", across, rail),
+            ("transportation", across, elevated),
+            ("transportation", along, elevated),
+        ]
+        extent = shapely.box(-60, -60, 60, 60)
+        [deck] = local_viaducts(features, extent, lambda xy: np.zeros(len(xy)))
+        [track] = deck.tracks
+        self.assertTrue(track.axis.equals(along.intersection(footprint)))
+        self.assertEqual(
+            track.terminal_layer(track.axis.coords[0], deck.outline_layer), 1
+        )
+        self.assertGreaterEqual(deck.soffit([[0, 0]])[0], LOWER_CLEARANCE["rail"])
+        meshes = MeshBuffers()
+        draw_viaduct_tracks(meshes, deck, shapely.Polygon(), extent)
+        head = indexed_surface_elevations(meshes["rail head"])
+        gauge = track.recipe.gauge_m / 2 + 0.035
+        stations = np.arange(-38, 39)
+        for lateral in (-gauge, gauge):
+            xy = np.c_[stations, np.full(len(stations), lateral)]
+            self.assertTrue(np.isfinite(head(xy)).all())
+
     def test_rail_under_a_road_deck_keeps_headroom_and_its_surface_approaches(self):
         footprint = shapely.box(-40, -8, 40, 8)
         rail = shapely.LineString([(0, -58), (0, 58)])

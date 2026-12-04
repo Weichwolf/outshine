@@ -435,7 +435,7 @@ def _cover_plane(corridors, support_points, origin, along, height):
     return float(fit.x[0] + SLAB_DEPTH), float(fit.x[1]), float(fit.x[2])
 
 
-def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
+def _fit_rail_cover(footprint, layer, upper, lower, blocked, height, rail_courses):
     if any(
         tags.get("layer", 1) == layer
         and tags["class"] != "path"
@@ -468,6 +468,17 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
         and (area := route_area(line, path_width(tags)).intersection(footprint)).area
         > 0
     )
+    tracks = ()
+    if layer > 1 and not paths:
+        carried_layer = layer - 1
+        tracks = tuple(
+            replace(track, source_parts=((track.axis, carried_layer),))
+            for track in viaduct_tracks(
+                footprint, carried_layer, along, upper, rail_courses
+            )
+            if np.ptp(shapely.get_coordinates(track.axis) @ along)
+            >= 0.75 * (stop - start)
+        )
     return Viaduct(
         footprint,
         shapely.Polygon(),
@@ -482,6 +493,7 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
         tuple((key, area) for key, area, _ in paths),
         supports,
         cross_grade,
+        tracks=tracks,
         walk_materials=tuple((key, material) for key, _, material in paths),
     )
 
@@ -1069,7 +1081,9 @@ def local_viaducts(
                         ),
                     ]
                 )
-                deck = _fit_rail_cover(footprint, layer, upper, covers, blocked, height)
+                deck = _fit_rail_cover(
+                    footprint, layer, upper, covers, blocked, height, tracks
+                )
             if deck is not None:
                 candidate_decks.append(
                     replace(
