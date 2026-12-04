@@ -41,12 +41,16 @@ from .heights import (
     fit_height_adjustment,
     surface_bends,
 )
+from .paired_road_bridges import paired_road_bridges
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
 from .pavement_paint import draw_projected_paint
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
-from .road_bridge_ground_forks import RoadBridgeGroundFork, road_bridge_ground_forks
+from .road_bridge_ground_forks import (
+    RoadBridgeGroundApproaches,
+    road_bridge_ground_forks,
+)
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
@@ -83,7 +87,7 @@ class _BridgeInput(NamedTuple):
     parking_cells: tuple
     inferred_connections: tuple
     paths: tuple
-    ground_fork: RoadBridgeGroundFork | None = None
+    ground_approaches: RoadBridgeGroundApproaches | None = None
 
 
 @dataclass(frozen=True)
@@ -229,6 +233,7 @@ def _floor_constraints(
     clearance_floors,
     *,
     terrain_relief_m=0.0,
+    terrain_relief_area=None,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     panels = shapely.polygons(xy[faces])
@@ -239,7 +244,10 @@ def _floor_constraints(
     reach = shapely.distance(shapely.points(points), anchors)
     allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
     systems = [_contact_matrix(xy, faces, floor[owner], points)]
-    thresholds = [ground.height(points) + 0.025 - allowance - terrain_relief_m]
+    relief = terrain_relief_m
+    if terrain_relief_area is not None:
+        relief *= shapely.intersects_xy(terrain_relief_area, *points.T)
+    thresholds = [ground.height(points) + 0.025 - allowance - relief]
     prior = surface.vertices[:, 2].copy()
     for body, area in water:
         probes, equations = _patch_contacts(index, xy, faces, area)
@@ -501,6 +509,7 @@ def _bridge_surface_problem(
     bounded_corridors=(),
     crossfall_contacts=(),
     terrain_relief_m=0.0,
+    terrain_relief_area=None,
     locked_contacts=(),
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
@@ -521,6 +530,7 @@ def _bridge_surface_problem(
         slab_depth,
         clearance_floors,
         terrain_relief_m=terrain_relief_m,
+        terrain_relief_area=terrain_relief_area,
     )
     coefficients = _gradient_weights(xy, faces)
     centres = xy[faces].mean(axis=1)
@@ -812,11 +822,13 @@ def _fit_network(
     return None
 
 
-def _ground_fork_top(layout, lower, ground, source):
+def _fit_ground_approaches(plan, lower, ground, source, protected):
+    layout = plan.layout
     footprint, axes, grades, anchors, _, _ = layout
-    if not ground.extent.covers(footprint):
+    needed = footprint.buffer(TERRAIN_BLEND_M) if plan.coupled else footprint
+    if not ground.extent.covers(needed):
         terrain = getattr(source, "road_terrain", None)
-        reach = float(np.max(np.abs(footprint.bounds))) + APPROACH_SLOPE_SAMPLE_M
+        reach = float(np.max(np.abs(needed.bounds))) + APPROACH_SLOPE_SAMPLE_M
         support = terrain.grid(reach) if terrain is not None else None
         if support is None:
             return None
@@ -834,6 +846,31 @@ def _ground_fork_top(layout, lower, ground, source):
                 for edge in (band.boundary, *ground.sections.breaks_in(band))
             ),
         )
+        if plan.coupled:
+            problem = _bridge_surface_problem(
+                surface,
+                axes,
+                grades,
+                anchors,
+                lower,
+                (),
+                ground,
+                source,
+                terrain_relief_m=2 * SLAB_DEPTH,
+                terrain_relief_area=plan.ground_pavement,
+            )
+            if problem is None:
+                return None
+            problem = _longitudinal_profile(problem, axes)
+            fitted = fit_coupled_bridgeheads(
+                [(problem, anchors, layout.extensions, float(grades.min()))],
+                ground,
+                protected,
+            )
+            if fitted is None:
+                return None
+            (top,), aprons = fitted
+            return top, close_surface(top, SLAB_DEPTH), aprons
         top = fit_bridge_surface(
             surface,
             axes,
@@ -852,7 +889,7 @@ def _ground_fork_top(layout, lower, ground, source):
     return None
 
 
-def _ground_fork_inputs(roads, approaches, extent):
+def _ground_approach_inputs(source, roads, approaches, extent):
     if extent is None:
         return
     for axis, tags in roads:
@@ -869,6 +906,20 @@ def _ground_fork_inputs(roads, approaches, extent):
                 (),
                 fork,
             )
+    for layer, owned, approach in paired_road_bridges(
+        source, roads, approaches, extent
+    ):
+        yield _BridgeInput(
+            layer,
+            owned,
+            None,
+            approach.layout,
+            approach.layout.footprint,
+            (),
+            (),
+            (),
+            approach,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -1014,12 +1065,23 @@ def plan_road_bridge_networks(
         ((True, item) for item in shared),
         ((False, item) for item in regular if item.outline is None),
         ((True, item) for item in contextual),
-        ((False, item) for item in _ground_fork_inputs(roads, approaches, extent)),
+        (
+            (False, item)
+            for item in _ground_approach_inputs(source, roads, approaches, extent)
+        ),
     )
     for from_context, candidate in candidates:
-        layer, owned, outline, layout, elevated, bays, inferred, paths, ground_fork = (
-            candidate
-        )
+        (
+            layer,
+            owned,
+            outline,
+            layout,
+            elevated,
+            bays,
+            inferred,
+            paths,
+            ground_approaches,
+        ) = candidate
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
         if (
@@ -1035,11 +1097,11 @@ def plan_road_bridge_networks(
             contacts = {**approaches, **contacts}
         landings = (
             tuple(ground_merge_landings(layer, anchors, mouths, extensions, contacts))
-            if ground_fork is None
-            else ground_fork.landings
+            if ground_approaches is None
+            else ground_approaches.landings
         )
-        if ground_fork is not None:
-            extensions = ground_fork.approaches
+        if ground_approaches is not None:
+            extensions = ground_approaches.approaches
             mouths = tuple(shapely.Point(axis.coords[0]) for axis in extensions)
         lower = tuple(
             _lower_routes(elevated, mouths, extensions, context, landings=landings)
@@ -1060,6 +1122,7 @@ def plan_road_bridge_networks(
                 ]
             )
             if from_context
+            or (ground_approaches is not None and ground_approaches.coupled)
             else shapely.Polygon()
         )
         existing_aprons = shapely.union_all(
@@ -1069,7 +1132,7 @@ def plan_road_bridge_networks(
             [fixed_terrain, structures, lower_areas, existing_aprons]
         )
         result, underpass = None, None
-        if ground_fork is not None:
+        if ground_approaches is not None:
             if (
                 water
                 or buildings.query(footprint, "intersects").size
@@ -1080,7 +1143,9 @@ def plan_road_bridge_networks(
             ):
                 continue
             if footprint.intersection(existing_aprons).area <= 1e-6:
-                result = _ground_fork_top(layout, lower, ground, source)
+                result = _fit_ground_approaches(
+                    ground_approaches, lower, ground, source, protected
+                )
         elif footprint.intersection(existing_aprons).area <= 1e-6:
             result = _fit_network(
                 layout,
@@ -1123,7 +1188,7 @@ def plan_road_bridge_networks(
         top, solid, aprons = result
         rail_reservations = (
             _rail_foundation_exclusions(source.features, footprint)
-            if bays or ground_fork is not None
+            if bays or ground_approaches is not None
             else ()
         )
         pier_reservations = [area for _, _, area in lower]
@@ -1163,8 +1228,8 @@ def plan_road_bridge_networks(
                 retaining_edges=underpass.retaining_edges
                 if underpass is not None
                 else None,
-                ground_pavement=ground_fork.ground_pavement
-                if ground_fork is not None
+                ground_pavement=ground_approaches.ground_pavement
+                if ground_approaches is not None
                 else None,
             )
         )

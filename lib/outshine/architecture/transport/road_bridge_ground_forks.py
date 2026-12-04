@@ -16,11 +16,12 @@ from .shared_carriageway_decks import BridgeLayout
 
 
 @dataclass(frozen=True, slots=True)
-class RoadBridgeGroundFork:
+class RoadBridgeGroundApproaches:
     layout: BridgeLayout
     approaches: tuple[shapely.LineString, ...]
     landings: tuple
     ground_pavement: shapely.Geometry
+    coupled: bool = False
 
 
 def _end_edge(axis, width):
@@ -89,7 +90,7 @@ def _layout(axis, tags, direct, fork):
             grid_size=1e-7,
         )
         extensions = (tail, *end_routes)
-        yield RoadBridgeGroundFork(
+        yield RoadBridgeGroundApproaches(
             BridgeLayout(
                 footprint,
                 (trunk, *end_routes),
