@@ -33,6 +33,7 @@ class BedDeposit:
     footprint: shapely.Polygon | shapely.MultiPolygon
     material: str
     transition_m: float
+    shore_depth_m: tuple[float, float] | None = None
 
     def __post_init__(self):
         if not (
@@ -41,6 +42,10 @@ class BedDeposit:
             and 0 < self.transition_m < np.inf
         ):
             raise ValueError("valid bed deposit polygon and finite transition required")
+        if self.shore_depth_m is not None:
+            shallow, full = self.shore_depth_m
+            if not 0 <= shallow < full < np.inf:
+                raise ValueError("bed deposit depth fade requires ordered finite depths")
 
     def blend(self, source, xy):
         local = shapely.transform(
@@ -52,6 +57,15 @@ class BedDeposit:
         distance = shapely.distance(local.boundary, points[inside])
         blend = np.zeros(len(xy), dtype="f4")
         blend[inside] = smoothstep(np.clip(distance / self.transition_m, 0, 1))
+        return blend
+
+    def weights(self, source, body, vertices):
+        blend = self.blend(source, vertices[:, :2])
+        if self.shore_depth_m is not None:
+            shallow, full = self.shore_depth_m
+            active = blend > 0
+            depth = body.heights(source, vertices[active, :2]) - vertices[active, 2]
+            blend[active] *= smoothstep(np.clip((depth - shallow) / (full - shallow), 0, 1))
         return blend
 
 
@@ -72,6 +86,7 @@ def mineral_bed_deposits(rows):
             shapely.Polygon(row["lon_lat"]),
             MINERAL_BEDS[row["sediment"]],
             float(row["transition_m"]),
+            tuple(row.get("shore_depth_m", (0.0, 0.45))),
         )
         for row in rows
     }

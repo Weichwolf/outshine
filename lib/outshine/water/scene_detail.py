@@ -255,7 +255,7 @@ class AquaticView:
                     result[id(vertices)] = observed[0].material, blend
                     continue
             if deposit := self.bed_deposits.get(key):
-                blend = deposit.blend(self.source, vertices[:, :2])
+                blend = deposit.weights(self.source, body, vertices)
                 if blend.any():
                     result[id(vertices)] = deposit.material, blend
                     continue

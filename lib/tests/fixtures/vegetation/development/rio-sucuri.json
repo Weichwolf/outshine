@@ -27,7 +27,8 @@
         [-56.55797, -21.26664],
         [-56.55866, -21.26662]
       ],
-      "transition_m": 8.0
+      "transition_m": 8.0,
+      "shore_depth_m": [0.05, 0.50]
     }
   ],
   "water_vegetation": [

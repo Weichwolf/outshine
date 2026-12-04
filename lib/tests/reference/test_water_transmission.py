@@ -58,7 +58,11 @@ class WaterTransmissionTest(TestCase):
             "sediment": "carbonate-mud",
             "lon_lat": footprint,
             "transition_m": 2.0,
+            "shore_depth_m": [0.05, 0.50],
         }])
+        deposit = deposits["river", "42"]
+        points = np.array([[0, 0, -0.05], [0, 0, -0.275], [0, 0, -0.50]])
+        np.testing.assert_allclose(deposit.weights(source, body, points), [0, 0.5, 1])
         for level, submerged in ((0.65, None), (-0.1, SimpleNamespace())):
             aquatic = AquaticView(
                 source=source, domain=box(-15, -15, 15, 15), water_plan=(body,),
