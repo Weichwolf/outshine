@@ -426,6 +426,7 @@ class _BridgeSurfaceProblem:
     grades_and_clearance: csc_matrix
     limits: np.ndarray
     fixed: np.ndarray
+    locked: np.ndarray
 
     def validate(self, heights, tie_adjustment_m):
         expected = self.surface.vertices[:, 2]
@@ -433,8 +434,10 @@ class _BridgeSurfaceProblem:
             heights.shape == expected.shape
             and np.isfinite(heights).all()
             and np.max(self.grades_and_clearance @ heights - self.limits) <= 2e-6
-            and np.max(abs(heights[self.fixed] - expected[self.fixed]))
-            <= tie_adjustment_m + 2e-6
+            and np.all(
+                abs(heights[self.fixed] - expected[self.fixed])
+                <= np.where(self.locked, 0.0, tie_adjustment_m) + 2e-6
+            )
         )
 
     def constraints(self, tie_adjustment_m):
@@ -458,14 +461,24 @@ class _BridgeSurfaceProblem:
             np.asarray(abs(self.grades_and_clearance).max(axis=1).toarray()).ravel(),
             1,
         )
+        adjustable = ~self.locked
+        seats = pins[adjustable]
         rows = vstack(
-            (self.grades_and_clearance.multiply(scale[:, None]), pins, -pins),
+            (self.grades_and_clearance.multiply(scale[:, None]), seats, -seats),
             format="csc",
         )
         bounds = np.r_[
-            self.limits * scale, heights + tie_adjustment_m, -heights + tie_adjustment_m
+            self.limits * scale,
+            heights[adjustable] + tie_adjustment_m,
+            -heights[adjustable] + tie_adjustment_m,
         ]
-        return rows, bounds, [clarabel.NonnegativeConeT(len(bounds))]
+        cones = [clarabel.NonnegativeConeT(len(bounds))]
+        if self.locked.any():
+            locks = pins[self.locked]
+            rows = vstack((rows, locks), format="csc")
+            bounds = np.r_[bounds, heights[self.locked]]
+            cones.append(clarabel.ZeroConeT(locks.shape[0]))
+        return rows, bounds, cones
 
 
 def _bridge_surface_problem(
@@ -483,6 +496,7 @@ def _bridge_surface_problem(
     bounded_corridors=(),
     crossfall_contacts=(),
     terrain_relief_m=0.0,
+    locked_contacts=(),
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -527,6 +541,9 @@ def _bridge_surface_problem(
         vstack((grades, -grades, -floor), format="csc"),
         np.r_[limits, limits, -minimum],
         fixed,
+        shapely.dwithin(
+            shapely.points(xy[fixed]), shapely.union_all(locked_contacts), 3e-6
+        ),
     )
 
 
