@@ -15,6 +15,7 @@ from outshine.water.shore_grade import segment_index
 
 FOOTPRINT_CLOSE_M = 0.002
 FOOTPRINT_ROUNDING_M = 1e-5
+RELIEF_VERTEX_GRID_M = 1e-6
 CELL_CHILDREN = np.array([(0, 0), (1, 0), (0, 1), (1, 1)])
 CELL_PROBES = np.array([
     *((x, y) for y in range(0, 5, 2) for x in range(0, 5, 2)),
@@ -381,11 +382,23 @@ def subdivide_visible_edges(samples, faces, projection):
     return samples, faces
 
 
+def relief_nodes(corners):
+    # Different parent planes can project the same contact with roundoff.
+    # Include heights in the weld to retain distinct surfaces at the same XY.
+    keys = np.rint(corners / RELIEF_VERTEX_GRID_M).astype(np.int64)
+    _, stations, nodes = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    return corners[stations], nodes.reshape(-1, 3)
+
+
 def coarse_reliefs(
     targets, refined, base, area, displacement, distance_to_boundary, sample, error, levels,
     edge_bounds,
 ):
-    fitted, faces = index_triangles(*base)
+    vertices, triangles = base
+    fitted, faces = relief_nodes(vertices[triangles].reshape(-1, 3))
+    valid = (np.diff(np.sort(faces, axis=1), axis=1) != 0).all(axis=1)
+    parents = np.flatnonzero(valid)
+    faces = faces[valid]
     split_contacts = levels > 1
     # Allow for micron rounding when classifying faces. Height samples still
     # measure clearance to the original boundary.
@@ -396,7 +409,6 @@ def coarse_reliefs(
     dz = coarse_vertex_relief(
         fitted, faces, inside, displacement, distance_to_boundary, sample, sampled,
     )
-    parents = np.arange(len(faces))
     if error is not None:
         minimum_edge, maximum_edge = edge_bounds
         for _ in range(levels):
@@ -550,11 +562,7 @@ def refine_fine_faces(
         return refined
 
     corners = np.concatenate(batches).reshape(-1, 4)
-    # Both sides of a projected cut can differ by floating-point roundoff.
-    # Keep different height planes separate when they share XY.
-    keys = np.rint(corners / (1e-6, 1e-6, 1e-8, 1e-8)).astype(np.int64)
-    _, stations, nodes = np.unique(keys, axis=0, return_index=True, return_inverse=True)
-    fitted, faces = corners[stations], nodes.reshape(-1, 3)
+    fitted, faces = relief_nodes(corners)
     labels, inside = np.concatenate(labels), np.concatenate(interior)
     valid = (np.diff(np.sort(faces, axis=1), axis=1) != 0).all(axis=1)
     faces, labels, inside = faces[valid], labels[valid], inside[valid]
