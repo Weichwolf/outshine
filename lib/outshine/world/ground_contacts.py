@@ -2532,12 +2532,15 @@ def fit_ground_contacts(
             *(shapely.LineString(stair.ports[0].edge) for stair in station_stairs),
         ],
     )
+    banks = np.concatenate(dry_banks) if dry_banks else np.empty((0, 2, 3))
+    stations = (
+        shapely.MultiPoint(np.unique(banks[..., :2].reshape(-1, 2), axis=0))
+        if len(banks) else None
+    )
     for body, footprint in water:
-        meshes.add("water", *body.mesh(source, footprint))
-    if dry_banks:
-        shore_walls(
-            meshes, "ground", source, shore, dry_banks=np.concatenate(dry_banks)
-        )
+        meshes.add("water", *body.mesh(source, footprint, bank_stations=stations))
+    if len(banks):
+        shore_walls(meshes, "ground", source, shore, dry_banks=banks)
     draw_tram_rails(meshes, routes, junctions)
     if graph is not None:
         draw_construction_closures(meshes, graph, source.metric, extent, transport)

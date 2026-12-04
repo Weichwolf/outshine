@@ -20,6 +20,7 @@ from outshine.water.connected_water import (
 )
 from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
+from outshine.water.shore_grade import CONTACT_TOLERANCE_M
 
 if TYPE_CHECKING:
     from outshine.water.bed_soundings import BedSoundings, PointBedSoundings
@@ -65,10 +66,15 @@ class WaterBody:
             local_points((source.lon, source.lat), lonlat, level)[:, 2] - source.datum
         )
 
-    def mesh(self, source, footprint):
-        return cap_mesh(
-            shapely.segmentize(footprint, 24.0), lambda xy: self.heights(source, xy)
-        )
+    def mesh(self, source, footprint, *, bank_stations=None):
+        outline = shapely.segmentize(footprint, 24.0)
+        if bank_stations is not None:
+            # Terrain partitioning nodes the bank on a micron grid. Use its
+            # stations on the water rim as well to avoid open T-junctions.
+            fitted = shapely.snap(outline, bank_stations, CONTACT_TOLERANCE_M)
+            if fitted.is_valid:
+                outline = fitted
+        return cap_mesh(outline, lambda xy: self.heights(source, xy))
 
 
 def with_still_water_beds(bodies, records):
