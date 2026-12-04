@@ -1,0 +1,29 @@
+{
+  "seed": 2226,
+  "utc": "2014-03-09T15:48:22Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "huntley-meadows-hemi-marsh-sources.json",
+  "places": [
+    {
+      "id": "Huntley-BoardwalkMarch",
+      "latitude": 38.754558333,
+      "longitude": -77.104613889,
+      "heading_deg": 353.744094,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 34,
+      "utc": "2014-03-09T15:48:22Z"
+    },
+    {
+      "id": "Huntley-HemiMarshJuly",
+      "latitude": 38.751738889,
+      "longitude": -77.106183333,
+      "heading_deg": 105,
+      "pitch_deg": -20,
+      "vertical_fov_deg": 53,
+      "utc": "2022-07-20T14:46:30Z"
+    }
+  ]
+}

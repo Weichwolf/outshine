@@ -166,6 +166,26 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/dryland-substrates
 ```
 
+The marsh-margin fixtures compare the Chobe floodplain, Kushiro low moor,
+Noordwaard freshwater tidal floodplain, Huntley Meadows hemi-marsh,
+Pantanos de Villa and Ōruapaeroa / Travis Wetland. Use the dated frames
+to compare open water, standing and growing emergent plants, woody cover
+and the verge of walkable access. High water and inundated paths in the
+photographs are visual evidence. The replay resolves water and support
+from the fitted scene.
+The oblique Chobe flight photograph uses an estimated three-dimensional
+camera and is linked by view ID. Registered nadir imagery uses the
+`aerial_references` schema for measurements in ground coordinates.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site bw-chobe-kasane-floodplain --site jp-kushiro-kottaro-hosooka-marsh \
+  --site nl-biesbosch-noordwaard-tidal-marsh --site us-huntley-meadows-hemi-marsh \
+  --site pe-lima-pantanos-villa-genesis --site nz-christchurch-travis-wetland \
+  --check-pins lib/tests/fixtures/vegetation/atlas-marsh-margins-pins.json \
+  --output build/vegetation-atlas/marsh-margins
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

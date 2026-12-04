@@ -10063,6 +10063,381 @@
         "The image names the town and provides a location. Bearing, pitch and cloud conditions are approximate.",
         "The nomination describes regional stratigraphy. Exact layer colour and patch-level cover at the camera remain unresolved."
       ]
+    },
+    {
+      "id": "bw-chobe-kasane-floodplain",
+      "continent": "Africa",
+      "name": "Chobe River floodplain at Kasane",
+      "stratum": "Flood-pulsed African savanna channel, emergent wet grassland and woody banks",
+      "latitude": -17.808063,
+      "longitude": 25.130867,
+      "partition": "development",
+      "capture": "development/chobe-kasane-floodplain.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ChobeKasane-Floodplain",
+        "ChobeKasane-ReedMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2022-04-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Chobe_River_at_Kasane.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Chobe_River_at_Kasane.jpg",
+          "sha256": "a63f33b3cd3f64592a4ae7dedf2be087f405e57471170d53aff2e0ccc5340efe",
+          "author": "Dicklyon",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -17.808063,
+            "longitude": 25.130867
+          },
+          "use": "Use the oblique view for the broad floods, open channels, wet grass and the wooded southern bank.",
+          "view": "ChobeKasane-Floodplain"
+        },
+        {
+          "date": "2026-05-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Chobe_River_Safari%2C_Kasane_%2820260520-P1086451%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1f/Chobe_River_Safari%2C_Kasane_%2820260520-P1086451%29.jpg",
+          "sha256": "f4525162ce0050c02e43cc932b97ac3e65c8df66dbcaff33880dc05f29ebc890",
+          "author": "Matti Blume",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -17.80561458,
+            "longitude": 25.13900776
+          },
+          "use": "Compare the emergent bank, water chop and the woody or built background from river height.",
+          "view": "ChobeKasane-ReedMargin"
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.3390/rs8080676",
+        "https://pubmed.ncbi.nlm.nih.gov/22572801/"
+      ],
+      "checks": [
+        "Compare the separation of emergent cover, open channels and floodplain grass in the landscape.",
+        "Check low bank plants and water contact from the boat-height view."
+      ],
+      "evidence_gaps": [
+        "The flight altitude, photo bearings and both fields of view are estimated. The flight camera pitch follows the visible horizon. The near photo was taken with a telephoto lens and the replay shows a wider crop.",
+        "The capture dates show different hydrologic conditions. Neither the photographed inundation extent nor the bed elevations are registered.",
+        "The boat camera geotag falls 3.2 m outside the fitted river. The replay station is moved 5.7 m southwest onto mapped water."
+      ]
+    },
+    {
+      "id": "jp-kushiro-kottaro-hosooka-marsh",
+      "continent": "Asia",
+      "name": "Kushiro Shitsugen, Kottaro and Hosooka",
+      "stratum": "Cool low-moor peatland with reed and sedge expanses, ponds, channels and alder margins",
+      "latitude": 43.1918,
+      "longitude": 144.4648,
+      "partition": "development",
+      "capture": "development/kushiro-kottaro-hosooka-marsh.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Kushiro-KottaroSpring",
+        "Kushiro-HosookaSummer"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-05-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Kottaro_Marsh.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a2/Kottaro_Marsh.jpg",
+          "sha256": "7e57e5c7ef45a654c798a125796e5ca2e8bfe173d8f30329ed7dfb4e52345378",
+          "author": "Kitayama",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 43.1918,
+            "longitude": 144.4648
+          },
+          "use": "Use the early-season pond openings and standing pale cover to check peatland structure.",
+          "view": "Kushiro-KottaroSpring"
+        },
+        {
+          "date": "2012-06-21",
+          "url": "https://commons.wikimedia.org/wiki/File:%E9%87%A7%E8%B7%AF%E6%B9%BF%E5%8E%9F_-_panoramio_%282%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/46/%E9%87%A7%E8%B7%AF%E6%B9%BF%E5%8E%9F_-_panoramio_%282%29.jpg",
+          "sha256": "e5eb6418a0a3abff5230b40a237c11b96d2d5c0a9193e36f6e7bb65157094b84",
+          "author": "くろふね",
+          "license": "CC BY 3.0",
+          "camera": {
+            "latitude": 43.09814,
+            "longitude": 144.449218
+          },
+          "use": "Use the foreground canopy and green lowland to check the woodland to open-moor transition.",
+          "view": "Kushiro-HosookaSummer"
+        }
+      ],
+      "habitat_references": [
+        "https://www.env.go.jp/nature/nationalparks/list/kushiro-shitsugen/spot/",
+        "https://www.kushiro-shitsugen-np.jp/tenbou/kottaro/",
+        "https://www.env.go.jp/en/nature/npr/ramsar/ramsar.html"
+      ],
+      "checks": [
+        "Keep the spring standing litter, emergent growing-season cover and woody edge distinct.",
+        "Check channel and pond visibility across the broad marsh."
+      ],
+      "evidence_gaps": [
+        "The lookouts are at different stations and were photographed in different years. Bearings, pitch and viewpoint heights are estimates.",
+        "The Kottaro view faces the northeast pond opening visible from the geotag in the GSI seamless aerial imagery.",
+        "The imagery supports vegetation structure. Local species abundance, peat thickness and seasonal stages remain unregistered."
+      ]
+    },
+    {
+      "id": "nl-biesbosch-noordwaard-tidal-marsh",
+      "continent": "Europe",
+      "name": "De Biesbosch, Noordwaard floodplain",
+      "stratum": "Managed freshwater tidal floodplain with inundated verge, channels and willow or other woody patches",
+      "latitude": 51.767789,
+      "longitude": 4.76984,
+      "partition": "development",
+      "capture": "development/biesbosch-noordwaard-tidal-marsh.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Biesbosch-WoodyPolder",
+        "Biesbosch-InundatedVerge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-06-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Noordwaard_Polder_in_de_Biesbosch.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Noordwaard_Polder_in_de_Biesbosch.jpg",
+          "sha256": "25d4b7b8a3144ea02fde5fe308c09624660d658ea4de958dd3161807f0ca53f0",
+          "author": "Ymblanter",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 51.767789,
+            "longitude": 4.76984
+          },
+          "use": "Compare open water around low woody islands and the standing trunks farther back.",
+          "view": "Biesbosch-WoodyPolder"
+        },
+        {
+          "date": "2020-03-12",
+          "url": "https://commons.wikimedia.org/wiki/File:A_life_in_the_tidal_wetlands_-_06_%2849661548272%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6f/A_life_in_the_tidal_wetlands_-_06_%2849661548272%29.jpg",
+          "sha256": "a71f3da8edb31dc08234bc9a3866c7ebd3d734148acc05e877dd5ae18aea0d57",
+          "author": "Paul van de Velde",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 51.78478,
+            "longitude": 4.748625
+          },
+          "use": "Compare the photographed high water, inundated fence line and narrow green verge.",
+          "view": "Biesbosch-InundatedVerge"
+        }
+      ],
+      "habitat_references": [
+        "https://www.rijkswaterstaat.nl/nieuws/archief/2025/12/waterveiligheid-en-meer-biodiversiteit",
+        "https://www.rijkswaterstaat.nl/water/waterbeheer/bescherming-tegen-het-water/hoogwater/hoogwaterkaart"
+      ],
+      "checks": [
+        "Inspect how the shallow floodplain connects water, low ground cover and woody patches.",
+        "Inspect contact between the route and wet grass in the high-water reference."
+      ],
+      "evidence_gaps": [
+        "The high-water image records an event at a different station. The two photographs do not provide a registered stage difference.",
+        "The sightlines and lens fields are estimates. The fitted continental lake and river inputs do not supply a local tidal series."
+      ]
+    },
+    {
+      "id": "us-huntley-meadows-hemi-marsh",
+      "continent": "North America",
+      "name": "Huntley Meadows Park, Virginia",
+      "stratum": "Managed beaver-origin temperate hemi-marsh with emergent islands, floating cover and a timber boardwalk",
+      "latitude": 38.754558333,
+      "longitude": -77.104613889,
+      "partition": "development",
+      "capture": "development/huntley-meadows-hemi-marsh.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Huntley-BoardwalkMarch",
+        "Huntley-HemiMarshJuly"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-03-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Boardwalk_at_Huntley_Meadows_Park_in_Alexandria%2C_VA_%2848054943033%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/42/Boardwalk_at_Huntley_Meadows_Park_in_Alexandria%2C_VA_%2848054943033%29.jpg",
+          "sha256": "6d5e387fb458711980d17c70d7c9eba7c2e9e61a32a97904e51f2c04d9dbcfcc",
+          "author": "Blake Patterson",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 38.754558333,
+            "longitude": -77.104613889,
+            "heading_deg": 353.744094
+          },
+          "use": "Compare the boardwalk, leafless stems, standing litter and pools in early March.",
+          "view": "Huntley-BoardwalkMarch"
+        },
+        {
+          "date": "2022-07-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Hemi_Marsh_Huntley_Meadows_Park_Alexandria_VA_20220720_144630666.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/7c/Hemi_Marsh_Huntley_Meadows_Park_Alexandria_VA_20220720_144630666.jpg",
+          "sha256": "8d02bac7106da44fead166179de01bdc68479e22f5fc1987d5d5271c73443404",
+          "author": "bobistraveling",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 38.751738889,
+            "longitude": -77.106183333,
+            "heading_deg": 105
+          },
+          "use": "Compare the low floating vegetation and the darker lane of open water in July.",
+          "view": "Huntley-HemiMarshJuly"
+        }
+      ],
+      "habitat_references": [
+        "https://www.fairfaxcounty.gov/parks/huntley-meadows/wetland-restoration"
+      ],
+      "checks": [
+        "Check the fixed boardwalk contact and the spatial separation of open water and tall growth.",
+        "Check that dense summer floating or low cover is distinct from the tall emergent canopy."
+      ],
+      "evidence_gaps": [
+        "The March source is a panorama. The replay retains its heading and uses a perspective crop.",
+        "The two images are from different stations and years. Their managed levels and bed depths are not surveyed in the fixture."
+      ]
+    },
+    {
+      "id": "pe-lima-pantanos-villa-genesis",
+      "continent": "South America",
+      "name": "Pantanos de Villa, lagoon lookout and Génesis access",
+      "stratum": "Pacific coastal desert wetland with dense emergent cattails and bulrush beside muddy access and open lagoon",
+      "latitude": -12.2091886,
+      "longitude": -76.9906204,
+      "partition": "development",
+      "capture": "development/pantanos-villa-genesis.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "PantanosVilla-LagoonLookout",
+        "PantanosVilla-MuddyEntrance"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-07-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Mirador_hacia_la_laguna.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/11/Mirador_hacia_la_laguna.jpg",
+          "sha256": "4d67e44c44f295bc856e0aea8777f1d6ff950f58dcd6b4970cd4fc068920c288",
+          "author": "AndreaZelaya17",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -12.2091886,
+            "longitude": -76.9906204
+          },
+          "use": "Use the openings in the foreground roof to compare broad reed beds, the bare tread and open lagoon.",
+          "view": "PantanosVilla-LagoonLookout"
+        },
+        {
+          "date": "2023-07-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Entrada_al_circuito_g%C3%A9nesis.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/ca/Entrada_al_circuito_g%C3%A9nesis.jpg",
+          "sha256": "6feae58f6a0db41f7e20d473ef9d51e4b081f4e8e5cf1f5804d4c4c313f6844c",
+          "author": "Ayelen Rojas",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -12.210277778,
+            "longitude": -76.990555556
+          },
+          "use": "Compare the wet mineral tread and the height contrast between short cover and tall emergent foliage.",
+          "view": "PantanosVilla-MuddyEntrance"
+        }
+      ],
+      "habitat_references": [
+        "https://rsis.ramsar.org/ris/884",
+        "https://rsis.ramsar.org/RISapp/files/RISrep/PE884RIS_2307_es.pdf?language=es"
+      ],
+      "checks": [
+        "Compare the relative heights and spacing of narrow paths, low cover and tall emergents.",
+        "Check continuity from wet access tread to shallow water and moist mineral sediment."
+      ],
+      "evidence_gaps": [
+        "The photographs locate the stations. The lookout aims between the mapped trail and the lagoon to its northwest. The photograph does not name the lagoon. Yaw, pitch and the flooded tread width are approximated.",
+        "The photographed lookout roof and platform, stage and wet sediment depth are unresolved at the map scale."
+      ]
+    },
+    {
+      "id": "nz-christchurch-travis-wetland",
+      "continent": "Oceania",
+      "name": "Ōruapaeroa / Travis Wetland, Christchurch",
+      "stratum": "Restored temperate freshwater peat wetland with herbaceous margins and inundated visitor access",
+      "latitude": -43.485974,
+      "longitude": 172.686402,
+      "partition": "development",
+      "capture": "development/travis-wetland.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-marsh-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "TravisWetland-Boardwalk",
+        "TravisWetland-FloodedPath"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-04-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Into_the_Wetlands.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e8/Into_the_Wetlands.jpg",
+          "sha256": "5d6b9a52a27640eb437cefbf956fd5a46c96394d278401bd129fa94b1f1ce5ca",
+          "author": "Jocelyn Kinghorn",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -43.485974,
+            "longitude": 172.686402
+          },
+          "use": "Compare loose sedge or rush clumps, the access surface and brown autumn cover.",
+          "view": "TravisWetland-Boardwalk"
+        },
+        {
+          "date": "2014-04-20",
+          "url": "https://commons.wikimedia.org/wiki/File:You_can_See_the_Port_Hills.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/51/You_can_See_the_Port_Hills.jpg",
+          "sha256": "be7b76055de046a8ed729b364004a83718069739818b3e07ca9f9f49f23cb17a",
+          "author": "Jocelyn Kinghorn",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": -43.485101,
+            "longitude": 172.696133
+          },
+          "use": "Compare the documented flooded path, standing water and plants along the path margin.",
+          "view": "TravisWetland-FloodedPath"
+        }
+      ],
+      "habitat_references": [
+        "https://ccc.govt.nz/parks-and-gardens/explore-parks/coast-and-plains/travis-wetland"
+      ],
+      "checks": [
+        "Inspect continuity between the boardwalk, low moist ground and emergent cover.",
+        "Compare the documented inundated path with the fit at that separate station."
+      ],
+      "evidence_gaps": [
+        "The April photographs document two stations under different water conditions. Approximate views use the gallery geotags.",
+        "Seasonal flooding, peat depth, native versus introduced cover and boardwalk height are not inferred from colour alone."
+      ]
     }
   ]
 }

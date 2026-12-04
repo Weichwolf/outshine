@@ -1,0 +1,36 @@
+{
+  "seed": 2226,
+  "utc": "2022-04-22T08:53:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "chobe-kasane-floodplain-sources.json",
+  "places": [
+    {
+      "id": "ChobeKasane-Floodplain",
+      "latitude": -17.808063,
+      "longitude": 25.130867,
+      "heading_deg": 93,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 46,
+      "utc": "2022-04-22T08:53:00Z",
+      "absolute_eye_m": 1320,
+      "weather": "overcast"
+    },
+    {
+      "id": "ChobeKasane-ReedMargin",
+      "latitude": -17.80561458,
+      "longitude": 25.13900776,
+      "heading_deg": 132,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 40,
+      "utc": "2026-05-20T10:13:31Z",
+      "water_eye_offset_m": 1.2,
+      "offset_east_north_m": [
+        -4,
+        -4
+      ]
+    }
+  ]
+}

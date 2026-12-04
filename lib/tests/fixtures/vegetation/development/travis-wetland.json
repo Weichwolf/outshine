@@ -1,0 +1,30 @@
+{
+  "seed": 2226,
+  "utc": "2014-04-06T23:42:46Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "travis-wetland-sources.json",
+  "places": [
+    {
+      "id": "TravisWetland-Boardwalk",
+      "latitude": -43.485974,
+      "longitude": 172.686402,
+      "heading_deg": 143,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 55,
+      "utc": "2014-04-06T23:42:46Z",
+      "weather": "overcast"
+    },
+    {
+      "id": "TravisWetland-FloodedPath",
+      "latitude": -43.485101,
+      "longitude": 172.696133,
+      "heading_deg": 191,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 55,
+      "utc": "2014-04-20T02:39:20Z"
+    }
+  ]
+}

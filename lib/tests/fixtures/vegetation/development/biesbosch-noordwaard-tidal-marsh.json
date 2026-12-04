@@ -1,0 +1,30 @@
+{
+  "seed": 2226,
+  "utc": "2018-06-09T14:33:15Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "biesbosch-noordwaard-tidal-marsh-sources.json",
+  "places": [
+    {
+      "id": "Biesbosch-WoodyPolder",
+      "latitude": 51.767789,
+      "longitude": 4.76984,
+      "heading_deg": 266,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 40,
+      "utc": "2018-06-09T14:33:15Z",
+      "weather": "overcast"
+    },
+    {
+      "id": "Biesbosch-InundatedVerge",
+      "latitude": 51.78478,
+      "longitude": 4.748625,
+      "heading_deg": 142,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 34,
+      "utc": "2020-03-12T10:41:49Z"
+    }
+  ]
+}

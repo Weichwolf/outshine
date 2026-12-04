@@ -126,13 +126,23 @@ class VegetationCorpusTest(unittest.TestCase):
                     )
                 captures = site_views(site, config)
                 aerial = {row["view"]: row for row in site.get("aerial_references", ())}
+                photographed = {
+                    photo["view"] for photo in site["reference_photos"] if "view" in photo
+                }
+                self.assertLessEqual(photographed, {view["id"] for view, _ in captures})
                 self.assertEqual(
                     set(aerial),
-                    {view["id"] for view, _ in captures if "absolute_eye_m" in view},
+                    {
+                        view["id"]
+                        for view, _ in captures
+                        if "absolute_eye_m" in view and view["pitch_deg"] < -89.9
+                    },
                 )
                 for view, view_config in captures:
                     self.assertTrue(view.get("utc", view_config["utc"]))
                     self.assertTrue(view_config["source_pins"])
+                    if "absolute_eye_m" in view and view["id"] not in aerial:
+                        self.assertIn(view["id"], photographed)
                     if row := aerial.get(view["id"]):
                         self.assertGreater(row["source_resolution_m"], 0)
                         height = view["absolute_eye_m"] - row["ground_plane_m"]
