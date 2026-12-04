@@ -13,7 +13,12 @@ from outshine.terrain.coastal_schist import (
 )
 from outshine.terrain.exposure import PolygonExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
+from outshine.water.coastal_shoreline import (
+    INFERRED_OFFSET_M,
+    ShorelineChange,
+    refine_coastal_shorelines,
+    refine_natural_shorelines,
+)
 from outshine.water.water_surface import WaterBody
 from outshine.world.sand_deposits import sand_at_observed_shore
 
@@ -144,6 +149,37 @@ class CoastalShorelineTest(TestCase):
         self.assertTrue(footprint.boundary.buffer(1.4).covers(change.dry.union(change.wet)))
         for point in ((12, 0), (148, 0), (80, 100)):
             self.assertLess(body.footprint.boundary.distance(shapely.Point(point)), 1e-8)
+
+    def test_natural_default_resolves_lakes_and_coasts_around_fixed_contacts(self):
+        wall = shapely.LineString([(35, 0), (53, 0)])
+        source = self.source((("landuse", wall, {"barrier": "retaining_wall"}),))
+        source.lat, source.lon = -15.888, -69.886
+        source.metres = metres_at(source.lat)
+        source.covered_height = lambda xy: -0.09 * xy[:, 1]
+        footprint = shapely.box(0, 0, 160, 100)
+        extent = shapely.box(10, -5, 152, 6)
+        reservation = shapely.box(91, -2, 95, 3)
+        for water_class in ("lake", "ocean"):
+            body = WaterBody(footprint, 1.9, water_class=water_class, source_id="bank")
+            (refined,), (change,) = refine_natural_shorelines(
+                source, (body,), extent, reservations=(reservation,),
+            )
+            changed = change.dry.union(change.wet)
+            self.assertEqual(refined.level, body.level)
+            self.assertTrue(refined.footprint.is_valid)
+            self.assertGreater(change.dry.area, 1.0)
+            self.assertGreater(change.wet.area, 1.0)
+            self.assertTrue(extent.covers(changed))
+            self.assertTrue(footprint.boundary.buffer(INFERRED_OFFSET_M).covers(changed))
+            self.assertTrue(refined.footprint.boundary.covers(wall))
+            self.assertTrue(refined.footprint.intersection(reservation).equals(
+                footprint.intersection(reservation)
+            ))
+            bodies, changes = refine_natural_shorelines(
+                source, (body,), extent, observed={(water_class, "bank")},
+            )
+            self.assertIs(bodies[0], body)
+            self.assertEqual(changes, ())
 
     def test_sand_follows_the_new_contact_across_a_precision_gap(self):
         original = shapely.box(0, 0, 10, 10)
