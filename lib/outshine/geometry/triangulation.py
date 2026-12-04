@@ -23,6 +23,17 @@ TWO_EDGE_ALTERNATIVES = {
 }
 
 
+def triangle_edge_index(vertices, faces):
+    endpoints = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]], axis=-1)
+    keys = endpoints[..., 0].astype(np.int64) * len(vertices) + endpoints[..., 1]
+    unique, indices, counts = np.unique(keys, return_inverse=True, return_counts=True)
+    return (
+        np.column_stack(np.divmod(unique, len(vertices))),
+        indices.reshape(keys.shape),
+        counts,
+    )
+
+
 def minimum_angle(triangles):
     """Return the smallest angle of each metric 3D triangle in radians."""
     first = np.roll(triangles, 1, axis=-2) - triangles

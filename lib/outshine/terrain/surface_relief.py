@@ -3,8 +3,8 @@
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import index_triangles
-from outshine.geometry.triangulation import split_edges
+from outshine.geometry.mesh_buffers import index_triangles, weld_triangle_corners
+from outshine.geometry.triangulation import split_edges, triangle_edge_index
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     partition_triangles,
@@ -328,13 +328,6 @@ def coarse_vertex_relief(vertices, faces, inside, displacement, distance_to_boun
     return np.where(movable, sampled, 0)
 
 
-def relief_edges(vertices, faces):
-    endpoints = np.sort(faces[:, TRIANGLE_EDGES], axis=-1)
-    keys = endpoints[..., 0].astype(np.int64) * len(vertices) + endpoints[..., 1]
-    unique, indices, counts = np.unique(keys, return_inverse=True, return_counts=True)
-    return np.column_stack(np.divmod(unique, len(vertices))), indices.reshape(keys.shape), counts
-
-
 def available_relief_edges(edges, counts, inside, split_fixed_edges):
     shared = counts == 2
     movable = shared.copy()
@@ -348,7 +341,7 @@ def available_relief_edges(edges, counts, inside, split_fixed_edges):
 
 def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=False):
     """Balance a short-side split with the longest available terrain edge."""
-    pairs, edges, counts = relief_edges(vertices, faces)
+    pairs, edges, counts = triangle_edge_index(vertices, faces)
     selected = np.zeros(len(pairs), dtype=bool)
     selected[edges[active]] = True
     # The other side of an exterior edge may belong to an unsplit fitted route
@@ -371,7 +364,7 @@ def balance_relief_splits(vertices, faces, active, inside, *, split_fixed_edges=
 def subdivide_visible_edges(samples, faces, projection):
     """Split interior draw edges on the fitted planes, carrying vertex fields."""
     for _ in range(BISECTION_LEVELS):
-        pairs, edges, counts = relief_edges(samples, faces)
+        pairs, edges, counts = triangle_edge_index(samples, faces)
         segments = samples[pairs, :3]
         extent = segments[:, 1, :2] - segments[:, 0, :2]
         eligible = (counts == 2) & ((extent**2).sum(axis=1) > MIN_PROJECTED_EDGE_M**2)
@@ -389,9 +382,7 @@ def subdivide_visible_edges(samples, faces, projection):
 def relief_nodes(corners):
     # Different parent planes can project the same contact with roundoff.
     # Include heights in the weld to retain distinct surfaces at the same XY.
-    keys = np.rint(corners / RELIEF_VERTEX_GRID_M).astype(np.int64)
-    _, stations, nodes = np.unique(keys, axis=0, return_index=True, return_inverse=True)
-    return corners[stations], nodes.reshape(-1, 3)
+    return weld_triangle_corners(corners, RELIEF_VERTEX_GRID_M)
 
 
 def coarse_reliefs(
@@ -473,7 +464,7 @@ def relief_edge_splits(
     *, defer_centres=False, minimum_edge=COARSE_MIN_EDGE_M, maximum_edge=None,
     split_fixed_edges=False,
 ):
-    pairs, inverse, counts = relief_edges(vertices, faces)
+    pairs, inverse, counts = triangle_edge_index(vertices, faces)
     eligible, movable = available_relief_edges(inverse, counts, inside, split_fixed_edges)
     points = vertices[pairs]
     delta = points[:, 1, :2] - points[:, 0, :2]
@@ -590,7 +581,7 @@ def refine_fine_faces(
             result *= taper(points[:, :2])
         return result
 
-    edges, _, counts = relief_edges(fitted, faces)
+    edges, _, counts = triangle_edge_index(fitted, faces)
     movable = np.zeros(len(fitted), dtype=bool)
     movable[faces[inside]] = True
     movable[faces[~inside]] = False
