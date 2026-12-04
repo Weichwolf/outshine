@@ -5,6 +5,7 @@ import shapely
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.crossing_profiles import (
     ProfileCrossing,
+    ProfileJoin,
     fit_crossing_profiles,
 )
 from outshine.architecture.transport.heights import _face_gradients
@@ -13,6 +14,7 @@ from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
     fit_crossing_profiles_with_junctions,
     fit_profile_junction,
+    junction_window_at_join,
 )
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
@@ -29,6 +31,46 @@ def ribbon(points, widths, rise):
 
 
 class ProfileJunctionSurfaceTest(unittest.TestCase):
+    def test_join_window_covers_its_overlap_and_leaves_an_unrelated_crossing(self):
+        profiles = []
+        for points in (
+            [(-10, 0), (25, 0)],
+            [(0, 0), (2, 6), (9, 6), (16, 0), (19, -6)],
+        ):
+            station, sections, _, _ = route_sections(
+                shapely.LineString(points), 3.0, spread_miters=True
+            )
+            profiles.append(
+                ballast_profile(
+                    station,
+                    sections,
+                    np.zeros(len(station)),
+                    np.full(len(station), -np.inf),
+                )
+            )
+        contact = ProfileJoin(0, 1, shapely.Point(0, 0))
+        window = junction_window_at_join(profiles, contact, maximum_grade=0.08)
+        self.assertIsNotNone(window)
+        self.assertEqual(window.approaches, (0, 1))
+        self.assertTrue(window.footprint.covers(contact.contact))
+        self.assertFalse(window.footprint.covers(shapely.Point(16, 0)))
+        fit = fit_crossing_profiles_with_junctions(
+            profiles, (), (window,), joins=(contact,)
+        )
+        self.assertIsNotNone(fit)
+        _, (patch,) = fit
+        self.assertTrue(patch.footprint.covers(contact.contact))
+        self.assertFalse(patch.footprint.covers(shapely.Point(16, 0)))
+        self.assertIsNone(
+            junction_window_at_join(
+                profiles, contact, maximum_grade=0.08, spacing_m=20.0
+            )
+        )
+        no_overlap = ProfileJoin(0, 1, shapely.Point(8, 0))
+        self.assertIsNone(
+            junction_window_at_join(profiles, no_overlap, maximum_grade=0.08)
+        )
+
     def test_replacement_keeps_the_cycle_approach_grade_inside_the_junction(self):
         profiles = []
         outlines = []
