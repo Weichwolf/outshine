@@ -472,7 +472,9 @@ from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_substrate import (
+    MINERAL_BED_BLENDS,
     SHORE_VIEW_M,
+    mineral_bed_deposits,
     mineral_shore,
     observed_sandy_beds,
     sandy_beds,
@@ -1111,9 +1113,11 @@ class SceneView:
         self.rocky_habitats = rocky_habitats(config.get("rocky_beds", ()))
         self.benthic_covers = benthic_covers(config.get("benthic_covers", ()))
         shore = self.local.support.shore
-        self.sandy_beds = observed_sandy_beds(
-            self.source, shore, self.sand, self.sand_footprint,
-        ) | sandy_beds(config.get("sandy_beds", ()))
+        self.bed_deposits = (
+            observed_sandy_beds(self.source, shore, self.sand, self.sand_footprint)
+            | sandy_beds(config.get("sandy_beds", ()))
+            | mineral_bed_deposits(config.get("mineral_bed_deposits", ()))
+        )
         excluded_beds = set(self.rocky_habitats)
         if self.coastal_survey is not None:
             excluded_beds.add(self.coastal_survey.key)
@@ -1525,7 +1529,7 @@ class SceneView:
             submerged=self.submerged,
             canopy_seed=self.canopy_seed,
             sediment=self.sediment,
-            sandy_beds=self.sandy_beds,
+            bed_deposits=self.bed_deposits,
             shingle_beds=shingle_beds(self.local.support.shore, self.shingle),
             benthic_covers=self.benthic_covers,
         )
@@ -3730,6 +3734,7 @@ class SceneView:
         if (
             name in (OUTCROP_BED_MATERIAL, MATTE_BED, SHINGLE_BED, *REEF_BED_MATERIALS)
             or name in SAND_BED_BLENDS
+            or name in MINERAL_BED_BLENDS
             or name in BENTHIC_MATERIALS.values()
         ):
             return self.aquatic.bed_material_blends[id(vertices)][1]

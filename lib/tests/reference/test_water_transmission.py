@@ -6,6 +6,7 @@ from unittest.mock import patch
 import numpy as np
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.evaporite_mat import EVAPORITE_MAT, EVAPORITE_MAT_BED
+from outshine.materials.ground_detail import ground_detail
 from outshine.materials.palette import WATER_IOR
 from outshine.rendering.image import gl_context
 from outshine.rendering.refracted_bed import bed_appearance
@@ -21,6 +22,12 @@ from outshine.rendering.water_transmission import (
     vertex_normals,
 )
 from outshine.terrain.ground_surface import surface_elevations
+from outshine.terrain.substrates.sediment.carbonate import (
+    MICRITE,
+    MICRITE_BED,
+    MICRITE_DETAIL_SCALE,
+    MICRITE_SURFACE,
+)
 from outshine.water.benthic_cover import benthic_covers
 from outshine.water.caustics import ATLAS_SIDE, SIDE_TEXELS, WaterCaustics
 from outshine.water.optics import (
@@ -32,6 +39,7 @@ from outshine.water.optics import (
     water_path_terms,
 )
 from outshine.water.scene_detail import AquaticView
+from outshine.water.shore_substrate import mineral_bed_deposits
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
@@ -40,6 +48,49 @@ from shapely import Point, box
 
 
 class WaterTransmissionTest(TestCase):
+    def test_mineral_deposit_uses_the_same_bed_and_detail_with_default_optics(self):
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+        body = WaterBody(box(-10, -10, 10, 10), 0, water_class="river", source_id="42")
+        footprint = np.asarray(box(-5, -5, 5, 5).exterior.coords) / source.metres
+        deposits = mineral_bed_deposits([{
+            "water_class": "river",
+            "source_id": "42",
+            "sediment": "carbonate-mud",
+            "lon_lat": footprint,
+            "transition_m": 2.0,
+        }])
+        for level, submerged in ((0.65, None), (-0.1, SimpleNamespace())):
+            aquatic = AquaticView(
+                source=source, domain=box(-15, -15, 15, 15), water_plan=(body,),
+                mapped_lagoons={}, surface=None, shore_exclusion=box(0, 0, 0, 0),
+                plant_exclusion=None, mineral_shore=None, coastal_survey=None,
+                aquatic_profiles={}, rocky_habitats={}, water_optics={},
+                eye=np.array([0., 0., level]), focal=700, submerged=submerged,
+                canopy_seed=0, bed_deposits=deposits,
+            )
+            ((_, (vertices, _)),) = aquatic.water_beds
+            material, weights = aquatic.bed_material(vertices)
+            self.assertEqual(material, MICRITE_BED)
+            self.assertEqual(weights.max(), 1)
+            self.assertTrue(((weights > 0) & (weights < 1)).any())
+            self.assertTrue((weights[np.abs(vertices[:, 0]) >= 5] == 0).all())
+            if submerged is None:
+                world = SimpleNamespace(
+                    aquatic=aquatic, frame=source, eye=aquatic.eye, focal=aquatic.focal,
+                    look=direction(90, -65), sun=np.array([0., 0., 1.]),
+                    submerged=None, water_optics={}, rocky_habitats={},
+                )
+                batch, = aperture_geometry(world, (1, 1, 1))
+                self.assertEqual(batch.bed.cover, bed_appearance(material, 0, True).cover)
+                self.assertEqual(batch.bed.cover.recipe, MICRITE_SURFACE)
+                self.assertEqual(batch.bed.cover.colour, MICRITE.reflectance)
+                self.assertEqual(batch.bed.cover.scale, MICRITE_DETAIL_SCALE)
+                np.testing.assert_allclose(batch.light[:, 3], batch.scatter_and_cover[:, 3])
+
+        detail = ground_detail(MICRITE_SURFACE)
+        self.assertTrue(((0 < detail[..., 2]) & (detail[..., 2] < 1)).all())
+        self.assertGreater(np.ptp(detail[..., 2]) * MICRITE_DETAIL_SCALE[2], 0.002)
+
     def test_observed_benthic_cover_tapers_without_crossing_intervening_land(self):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
         footprint = box(-10, -10, 10, 10).difference(box(3, -1, 4, 1))
