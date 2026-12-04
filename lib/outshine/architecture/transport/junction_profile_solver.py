@@ -218,7 +218,19 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
         weights[slots] = 1 / (len(layouts) * len(xy))
         prior[slots] = mesh.vertices[:, 2]
     penalty = sparse.diags(np.r_[np.zeros(len(problem.cost)), weights], format="csc")
-    objective = np.r_[problem.cost, -weights * prior]
+    reference = np.zeros(size)
+    for offset, surface in zip(problem.offsets[:-1], surfaces, strict=True):
+        station_heights = surface.vertices[::2, 2]
+        reference[offset : offset + len(station_heights)] = station_heights
+    reference[starts[0] :] = prior
+    system = sparse.vstack(blocks, format="csc")
+    relative_limits = np.concatenate(limits) - system @ reference
+    relative_objective = np.r_[problem.cost, np.zeros_like(weights)]
+    profile_row_max = abs(problem.matrix).max(axis=1).toarray().ravel()
+    row_scale = np.ones(len(relative_limits))
+    row_scale[: len(profile_row_max)] = np.sqrt(np.maximum(1.0, profile_row_max))
+    system = (sparse.diags(row_scale) @ system).tocsc()
+    relative_limits *= row_scale
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.max_threads = 1
@@ -227,16 +239,18 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
     settings.tol_feas = 1e-9
     fit = clarabel.DefaultSolver(
         penalty,
-        objective,
-        sparse.vstack(blocks, format="csc"),
-        np.concatenate(limits),
+        relative_objective,
+        system,
+        relative_limits,
         cones,
         settings,
     ).solve()
-    x = np.asarray(fit.x)
+    correction = np.asarray(fit.x)
+    if correction.shape != (size,):
+        return None
+    x = reference + correction
     if (
-        x.shape != (size,)
-        or not np.isfinite(x).all()
+        not np.isfinite(x).all()
         or not problem.accepts(x[: starts[0]])
         or abs(contacts @ x).max(initial=0) > CONTACT_TOLERANCE_M
     ):
