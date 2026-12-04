@@ -15,12 +15,18 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.stand_habitat import polygon_components
+from outshine.water.coastal_shoreline import NATURAL_WATER_CLASSES, civil_contacts
 from outshine.water.shore_grade import smoothstep
 
 from .regional import tile_rect
 from .sources import LocalScene
 
 SAND_COAST_JOIN_M = 0.0001
+FORESHORE_GAP_M = 6.0
+FORESHORE_STATION_M = 1.5
+FORESHORE_MAX_GRADE = 0.20
+FORESHORE_MAX_RISE_M = 1.0
+FORESHORE_JOIN_M = 0.18
 
 
 def sand_deposit(atlas, source, receipts, visible, *, local):
@@ -132,6 +138,65 @@ def sand_at_observed_shore(footprint, changes):
             change.wet
         )
     return footprint
+
+
+def inferred_sandy_foreshore(source, footprint, bodies, domain, *, reservations=()):
+    """Connect mapped sand to a nearby natural waterline across low exposed ground."""
+    if footprint is None or not bodies:
+        return shapely.Polygon()
+    sandy_reach = footprint.buffer(FORESHORE_GAP_M, quad_segs=3).intersection(domain)
+    if sandy_reach.is_empty:
+        return shapely.Polygon()
+    coast = tuple(
+        body for body in bodies
+        if body.water_class in NATURAL_WATER_CLASSES and body.control is None
+        and body.footprint.boundary.intersects(sandy_reach)
+    )
+    if not coast:
+        return shapely.Polygon()
+    wet = shapely.union_all([body.footprint for body in bodies])
+    structures, paths = civil_contacts(source, sandy_reach)
+    mapped_exclusions = (
+        shapely.make_valid(area) for layer, area, tags in source.features
+        if layer in ("landuse", "landcover") and tags.get("class") in ("wetland", "rock", "quarry")
+        and area.intersects(sandy_reach)
+    )
+    protected = shapely.union_all((structures, paths, *mapped_exclusions, *reservations))
+    patches = []
+    for body in coast:
+        contact = body.footprint.boundary.intersection(wet.boundary).intersection(sandy_reach)
+        contact = shapely.segmentize(contact, FORESHORE_STATION_M)
+        for line in shapely.get_parts(shapely.get_parts(contact)):
+            if line.geom_type != "LineString":
+                continue
+            bank = shapely.get_coordinates(line)
+            connectors = shapely.shortest_line(shapely.points(bank), footprint)
+            sand = shapely.get_coordinates(shapely.get_point(connectors, -1))
+            width = shapely.length(connectors)
+            height = source.covered_height(sand)
+            grades = height - source.covered_height(bank)
+            rise = height - body.heights(source, bank)
+            low = (abs(grades) <= FORESHORE_MAX_GRADE * width + 0.08) & (
+                abs(rise) <= FORESHORE_MAX_RISE_M
+            )
+            span = np.linalg.norm(np.diff(sand, axis=0), axis=1)
+            fit = low & (width <= FORESHORE_GAP_M)
+            strip = fit[:-1] & fit[1:] & (span <= 2 * FORESHORE_STATION_M)
+            if not strip.any():
+                continue
+            cells = shapely.polygons(
+                np.stack((bank[:-1], bank[1:], sand[1:], sand[:-1]), axis=1)[strip]
+            )
+            cells = cells[shapely.is_valid(cells) & (shapely.area(cells) > 1e-6)]
+            cells = cells[~shapely.intersects(cells, protected)]
+            patches.extend(cells[shapely.area(shapely.intersection(cells, wet)) <= 1e-6])
+    if not patches:
+        return shapely.Polygon()
+    joined = shapely.union_all(patches, grid_size=1e-6)
+    # The strip ends are chords across the independently mapped sand outline.
+    # Close narrow wedges at the join while staying inside the inferred reach.
+    gap = joined.buffer(FORESHORE_JOIN_M, quad_segs=2).intersection(sandy_reach)
+    return gap.difference(shapely.union_all((footprint, wet, protected)))
 
 
 def regional_sand(

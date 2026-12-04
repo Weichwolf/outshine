@@ -486,6 +486,14 @@ eases to zero at mapped vertices, civil contacts and the refinement boundary.
 Keep fitted levels and connections between water bodies. Use the same
 contour for land, bed, water, dampness and wave runup.
 
+Where mapped beach sand approaches a natural waterline across a low bank,
+join short gaps before fitting materials and placing vegetation. Trace the
+connection across the bank. Limit the inference to 6 m and require a
+gentle grade and a surface within 1 m of the fitted water level. Keep
+mapped rock, wetland, surveyed cover and civil contacts on their own
+supports. Wet sand then varies in reflectance and roughness across one
+substrate from the dry beach to the waterline.
+
 Along an ordinary natural bank, use the distance to the fitted waterline
 and the ground height above the local water level to fade dampness into
 the surrounding soil, gravel, sand and exposed rock. Scale the existing

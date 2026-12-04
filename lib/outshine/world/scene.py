@@ -533,6 +533,7 @@ from outshine.world.regional import (
 from outshine.world.road_terrain import dem_longitude
 from outshine.world.sand_deposits import (
     SandVegetationMargin,
+    inferred_sandy_foreshore,
     observed_sand_cover,
     regional_sand,
     sand_at_observed_shore,
@@ -625,6 +626,7 @@ class SceneView:
     clay_badland = None
     vegetation_detail_path = None
     observed_sand_surfaces = ()
+    sandy_foreshore = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -805,6 +807,29 @@ class SceneView:
             self.sand_area = None
             if self.sand_footprint is None:
                 self.sand = None
+        substrate_breaks = []
+        shingle_evidence = tuple(config.get("observed_shingle_beaches", ()))
+        if atlas is not None:
+            bounds = np.asarray(domain.bounds).reshape(2, 2) / self.source.metres + origin
+            shingle_evidence += tuple(atlas.shingle_beaches(bounds.ravel()))
+        self.shingle = mapped_shingle(self.source, shingle_evidence, self.canopy_seed)
+        if self.shingle is not None:
+            substrate_breaks.append(self.shingle.breaks(domain))
+        if self.sand_footprint is not None and self.sand.wet is not None:
+            foreshore = inferred_sandy_foreshore(
+                self.source, self.sand_footprint, self.water_plan, domain,
+                reservations=(
+                    self.sand_vegetation,
+                    atlas_woodland(atlas, self.source, LOCAL_RADIUS_M, observed=True),
+                    self.shingle.footprint if self.shingle is not None else None,
+                    *(exposure.footprint for exposure in self.mineral_surfaces.values()),
+                    *(contact.footprint for contact in (*region.crossings, *region.approaches)),
+                ),
+            )
+            if not foreshore.is_empty:
+                self.sandy_foreshore = foreshore
+                self.sand_footprint = self.sand_footprint.union(foreshore)
+                self.sand_area = self.sand_footprint.intersection(domain.buffer(2))
         self.observed_sand_surfaces = (
             self.sand.margin_surfaces
             if self.sand_footprint is not None and self.sand.bed_transition_m is not None
@@ -817,14 +842,6 @@ class SceneView:
             if self.sand_footprint is not None and self.sand.vegetation_margin_m
             else None
         )
-        substrate_breaks = []
-        shingle_evidence = tuple(config.get("observed_shingle_beaches", ()))
-        if atlas is not None:
-            bounds = np.asarray(domain.bounds).reshape(2, 2) / self.source.metres + origin
-            shingle_evidence += tuple(atlas.shingle_beaches(bounds.ravel()))
-        self.shingle = mapped_shingle(self.source, shingle_evidence, self.canopy_seed)
-        if self.shingle is not None:
-            substrate_breaks.append(self.shingle.breaks(domain))
         self.moraine_deposit = mapped_moraine(
             atlas, self.source, domain, self.canopy_seed,
             water_plan=self.water_plan, sand=self.sand_area,
@@ -2890,17 +2907,18 @@ class SceneView:
                     yield material, points, triangles
                 else:
                     faces = triangles
+        sand_area = None
         if (
-            self.sand_area is not None
-            and len(faces)
-            and (
-                name in ("ground", "sand") or name in self.observed_sand_surfaces
-                or (name == "unpaved path" and self.sand)
-            )
+            name in ("ground", "sand") or name in self.observed_sand_surfaces
+            or (name == "unpaved path" and self.sand)
         ):
+            sand_area = self.sand_area
+        elif name in ("forest floor", "grass", "meadow", "scrub"):
+            sand_area = self.sandy_foreshore
+        if sand_area is not None and len(faces):
             triangles = np.asarray(faces, dtype=int).reshape(-1, 3)
             centres = np.asarray(vertices)[triangles, :2].mean(axis=1)
-            sandy = shapely.intersects_xy(self.sand_area, *centres.T)
+            sandy = shapely.intersects_xy(sand_area, *centres.T)
             if name == "unpaved path" and self.sand.tread_transition_m is not None:
                 native = self.local.support.native_footpaths
                 sandy &= shapely.intersects_xy(native, *centres.T)
