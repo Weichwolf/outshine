@@ -295,6 +295,27 @@ class ViaductTest(unittest.TestCase):
             shapely.intersects(plan, shapely.LineString([(12, 0), (19, 0)])).any()
         )
 
+    def test_shore_pavement_preserves_its_boundary_with_line_contacts(self):
+        footprint = shapely.box(0, 0, 4, 4)
+        paving = shapely.box(0.3, 0, 3.1, 4)
+        contact = shapely.LineString([(4, 0), (5, 0)])
+        top = patch_mesh(footprint, lambda xy: xy[:, 0] * 0.05, [0, 0], 2)
+        empty = shapely.Polygon()
+        approach = StackedBridgeApproach(
+            footprint,
+            paving,
+            empty,
+            (),
+            top,
+            close_surface(top, 1.0),
+            np.empty((0, 4, 3)),
+        )
+        meshes = MeshBuffers()
+        _draw_shore(meshes, approach, contact, empty)
+        vertices, faces = map(np.asarray, meshes["road"])
+        emitted = shapely.union_all(shapely.polygons(vertices[faces, :2]))
+        self.assertLess(emitted.symmetric_difference(paving).area, 1e-10)
+
     def test_off_ramp_fork_descends_over_a_lower_road_to_both_ground_arms(self):
         stem = shapely.LineString([(0, 0), (23, -5), (88, -16), (118, -20)])
         arms = (
