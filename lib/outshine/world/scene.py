@@ -36,7 +36,6 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.mangrove_floor import (
     MANGROVE_FLOOR_BLENDS,
     MANGROVE_FLOOR_SURFACES,
@@ -46,6 +45,7 @@ from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
 from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
+from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
@@ -59,6 +59,10 @@ from outshine.terrain.basalt_relief import (
 from outshine.terrain.clay_badland import ClayBadland
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
+    COASTAL_GRANITE_BASES,
+    COASTAL_GRANITE_FEATHER_M,
+    COASTAL_GRANITE_SURFACES,
+    PLATFORM_LICHEN_FRACTION,
     SHEETED_GRANITE,
     VIC_GRANITE_SHORE,
     mapped_granite_sites,
@@ -78,7 +82,7 @@ from outshine.terrain.evaporite import (
     EVAPORITE_UNIT,
     evaporite_weights,
 )
-from outshine.terrain.exposure import TerrainExposure
+from outshine.terrain.exposure import PolygonExposure, TerrainExposure
 from outshine.terrain.forest_roadside import (
     FOREST_ROADSIDE,
     OCHRE_PAVEMENT_MARGIN,
@@ -106,16 +110,6 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
 from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
-from outshine.terrain.mineral_surfaces import (
-    GRUS_BLENDS,
-    MINERAL_BASES,
-    MINERAL_SURFACES,
-    SALT_ROAD_SURFACE,
-    SALT_WORN_SURFACES,
-    WEATHERED_GRANITE,
-    mapped_minerals,
-)
-from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_wear
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_FLOORS,
@@ -142,6 +136,15 @@ from outshine.terrain.mineral_roads import (
     gravel_apron_draws,
     mapped_mineral_road_plan,
     mineral_road_draws,
+)
+from outshine.terrain.mineral_surfaces import (
+    GRUS_BLENDS,
+    MINERAL_BASES,
+    MINERAL_SURFACES,
+    SALT_ROAD_SURFACE,
+    SALT_WORN_SURFACES,
+    WEATHERED_GRANITE,
+    mapped_minerals,
 )
 from outshine.terrain.moraine import (
     MORAINE_BLENDS,
@@ -181,6 +184,7 @@ from outshine.terrain.open_trails import (
 from outshine.terrain.quartzite import BALDIM_NAMESPACE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE, ravine_blocks
 from outshine.terrain.rock_support import rock_support
+from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_wear
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
     COASTAL_STRATA_UNITS,
@@ -236,7 +240,9 @@ from outshine.terrain.stone_treads import (
     trail_treads,
     tread_sediment_weight,
 )
-from outshine.terrain.substrates.bedrock.igneous.granite import GLACIATED_GRANITE_SURFACE
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST_BLENDS,
     SCHIST_SURFACES,
@@ -916,6 +922,12 @@ class SceneView:
             atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
         )
         rocky_granite = coast.get(VIC_GRANITE_SHORE)
+        self.coastal_granite_exposure = None
+        if rocky_granite is not None and rocky_granite.area:
+            shapely.prepare(rocky_granite)
+            self.coastal_granite_exposure = PolygonExposure(
+                rocky_granite, rocky_granite.boundary, COASTAL_GRANITE_FEATHER_M,
+            )
         self.scrub_areas = {}
         self.heath_footprint, self.heath_shore = mainland_heath(
             coast.get(WA_CLIFF_HEATH, shapely.Polygon()), self.water_plan,
@@ -1928,6 +1940,7 @@ class SceneView:
                 *FITTED_GROUND_SURFACES,
                 *SANDSTONE_OUTCROP_SURFACES,
                 *MINERAL_BASES,
+                *COASTAL_GRANITE_BASES,
                 *MORAINE_BLENDS,
                 *SHINGLE_BLENDS,
                 *SCHIST_BLENDS,
@@ -1943,7 +1956,8 @@ class SceneView:
             }
             coastal.update(stack.material for stack in getattr(self, "coastal_stacks", ()))
             for draw in shade_continuous_ground(
-                draws, materials | coastal, steep_rock=coastal | {"bare rock"},
+                draws, materials | coastal,
+                steep_rock=coastal | {"bare rock", COASTAL_GRANITE_SURFACES["bare rock"]},
             ):
                 if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
                     draw = subdivide_ground_draw(draw, projection)
@@ -2265,6 +2279,10 @@ class SceneView:
                 candidates = {mixed: self.shingle, **candidates}
             if self.coastal_schist is not None and (mixed := SCHIST_SURFACES.get(name)) is not None:
                 candidates = {mixed: self.coastal_schist, **candidates}
+            if self.coastal_granite_exposure is not None and (
+                mixed := COASTAL_GRANITE_SURFACES.get(name)
+            ) is not None:
+                candidates = {mixed: self.coastal_granite_exposure, **candidates}
             candidates.update({
                 mixed: exposure
                 for material, exposure in self.mineral_surfaces.items()
@@ -2347,6 +2365,11 @@ class SceneView:
                 if mixed in SCHIST_BLENDS:
                     moss = self.stone_moss_on("bare rock", visible, drawn, detached=False)
                     blend = np.column_stack((blend, moss))
+                if mixed in COASTAL_GRANITE_BASES:
+                    lichen = sheeted_granite_blend(
+                        self.source, visible, self.water_plan, self.canopy_seed,
+                    )[:, 1]
+                    blend = np.column_stack((blend, PLATFORM_LICHEN_FRACTION * lichen))
                 if salt_wear is not None and mixed in SALT_WORN_SURFACES:
                     relief, wear = salt_wear.fields(self.source, visible[:, :2], self.canopy_seed)
                     if wear.any():
@@ -3945,6 +3968,7 @@ class SceneView:
             or name in SANDSTONE_BLENDS
             or name in EVAPORITE_BLENDS
             or name in MINERAL_BASES
+            or name in COASTAL_GRANITE_BASES
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
             or name in MORAINE_BLENDS

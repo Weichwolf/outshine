@@ -27,6 +27,12 @@ COASTAL_GRANITE = "weathered coastal granite rock"
 SHEETED_GRANITE = "sheet-jointed coastal granite"
 GRANITE_LICHEN = "orange coastal granite lichen"
 TIDAL_GRANITE = "wave-washed coastal granite"
+COASTAL_GRANITE_SURFACES = {
+    base: f"{base} with coastal granite" for base in ("ground", "regional soil", "bare rock")
+}
+COASTAL_GRANITE_BASES = {mixed: base for base, mixed in COASTAL_GRANITE_SURFACES.items()}
+COASTAL_GRANITE_FEATHER_M = 3.0
+PLATFORM_LICHEN_FRACTION = 0.42
 REACH_M = 205.0
 SHORE_REACH_M = 26.0
 VIC_GRANITE_SHORE = "vic-evc-986"

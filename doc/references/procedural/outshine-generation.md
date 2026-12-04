@@ -216,6 +216,12 @@ fractures and rock roughness at their visible scales. Use tidal height and
 exposure to place orange crust above the wash zone where local evidence
 supports it.
 
+Carry the parent granite across the mapped rock platform on the fitted
+terrain. Feather its contribution into adjoining natural soil. Keep
+mapped sand and fitted paths on their own material supports. Apply
+tidally constrained lichen to the granite contribution inside the blend,
+so it recedes with the exposed rock.
+
 For mapped low coastal woodland, use the community's overstory stature
 and cover to thin and scale the same mature cohort in near and far views.
 Root the shrub layer on the finished woodland surface and extend its

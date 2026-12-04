@@ -43,7 +43,12 @@ from outshine.materials.mangrove_floor import (
     MANGROVE_SEDIMENT,
     MangroveFloor,
 )
-from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
+from outshine.materials.palette import (
+    GROUND_BLENDS,
+    SECONDARY_GROUND_BLENDS,
+    SHOULDER_TARGET_BLEND,
+    SURFACES,
+)
 from outshine.materials.soil_palette import ACACIA_ARGANIA_WOODLAND, soil_palette
 from outshine.terrain.basalt_relief import (
     BLOCK_LAVA_RELIEF,
@@ -52,7 +57,10 @@ from outshine.terrain.basalt_relief import (
 )
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
+    COASTAL_GRANITE_FEATHER_M,
+    COASTAL_GRANITE_SURFACES,
     GRANITE_LICHEN,
+    PLATFORM_LICHEN_FRACTION,
     SHEETED_GRANITE,
     TIDAL_GRANITE,
     CoastalRockSites,
@@ -60,6 +68,7 @@ from outshine.terrain.coastal_granite import (
     sheeted_granite_blend,
     tidal_weathering,
 )
+from outshine.terrain.exposure import PolygonExposure
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -724,6 +733,38 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(float(low[:, 0].max()), 0.6)
         self.assertGreater(float(high[:, 1].max()), 0.5)
         self.assertEqual(SECONDARY_GROUND_BLENDS[SHEETED_GRANITE][0], GRANITE_LICHEN)
+
+    def test_coastal_granite_material_keeps_the_fitted_support_and_feathers_into_soil(self):
+        footprint = box(0, -100, 40, 100)
+        exposure = PolygonExposure(footprint, footprint.boundary, COASTAL_GRANITE_FEATHER_M)
+        coast = SimpleNamespace(
+            water_class="ocean", footprint=box(-100, -110, 0, 110),
+            heights=lambda _, xy: np.zeros(len(xy)),
+        )
+        source = SimpleNamespace(lon=146.3, lat=-39.02, metres=np.array([86500, 111132]))
+        scene = SimpleNamespace(
+            substrate_blends={}, source=source, water_plan=(coast,), canopy_seed=2229,
+        )
+        vertices = np.array([[-1.0, 0.0, 0.3], [1.5, 0.0, 0.3], [12., 4., 2.6]])
+        faces = np.array([[0, 1, 2]])
+        for parent in ("bare rock", "ground", "regional soil"):
+            target = COASTAL_GRANITE_SURFACES[parent]
+            [(material, points, triangles)] = SceneView.blended_substrate(
+                scene, parent, vertices, faces, {target: exposure},
+            )
+            self.assertEqual(material, target)
+            np.testing.assert_array_equal(points, vertices)
+            np.testing.assert_array_equal(triangles, faces)
+            weights = SceneView.ground_blend(scene, target, points)
+            np.testing.assert_allclose(weights[:, 0], [0, 0.5, 1])
+            np.testing.assert_array_equal(weights[:2, 1], 0)
+            self.assertLessEqual(weights[:, 1].max(), PLATFORM_LICHEN_FRACTION)
+            self.assertEqual(GROUND_BLENDS[target], COASTAL_GRANITE)
+            self.assertEqual(
+                SECONDARY_GROUND_BLENDS[target], (GRANITE_LICHEN, SHOULDER_TARGET_BLEND),
+            )
+        self.assertNotIn("sand", COASTAL_GRANITE_SURFACES)
+        self.assertNotIn("unpaved road", COASTAL_GRANITE_SURFACES)
 
     def test_glacial_blocks_keep_mapped_roads_and_water_clear(self):
         surfaces = MeshBuffers()
