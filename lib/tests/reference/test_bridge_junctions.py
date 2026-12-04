@@ -1386,6 +1386,42 @@ class BridgeJunctionTest(unittest.TestCase):
             self.assertTrue(np.isfinite(z).all())
             self.assertLess(abs(z[1] - z[0]), 0.003)
 
+    def test_mapped_bridge_joins_a_short_access_road_at_the_bank(self):
+        deck = box(-60, -8, 60, 8)
+        water = box(-48, -70, 48, 70)
+        span = WaterSpan(np.array([-60, 0]), np.array([1, 0]), 120, 2.0, 0)
+        road = {"class": "primary", "oneway": 1}
+        bridge = road | {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.ones(len(xy)),
+            datum=0,
+            lat=0,
+            lon=0,
+            metres=np.full(2, 111000.0),
+            features=[
+                ("water", water, {}),
+                *(
+                    ("transportation", LineString(points), tags)
+                    for points, tags in (
+                        ([(-115, -2), (-56, -2)], road),
+                        ([(-56, -2), (-36, -2)], bridge),
+                        ([(5, -25), (5, -5)], road),
+                        ([(5, -5), (5, 4)], bridge),
+                    )
+                ),
+            ],
+        )
+        crossing = WaterCrossing(deck, span, box(-56, -5.5, -36, 1.5), 1, outline_id=42)
+        world = assemble(
+            source, 130, crossings=[crossing], water_plan=[WaterBody(water, 0.2)]
+        )
+        height = indexed_surface_elevations(world["road"])
+        z = height(np.array([[-60.01, -2], [-59.99, -2], [-56, -2]]))
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLess(abs(z[0] - z[1]), 0.003)
+        np.testing.assert_allclose(z, span.elevation, atol=0.003)
+        self.assertFalse(np.isfinite(height(np.array([[5, 0]])))[0])
+
     def test_raceway_branch_uses_the_same_ground_as_the_bridge_approach(self):
         water = box(-12, -55, 12, 55)
         deck = box(-16, -5, 16, 5)

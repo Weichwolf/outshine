@@ -10,6 +10,14 @@ from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
+from outshine.architecture.transport.bridge_approach import APPROACH_REACH
+from outshine.architecture.transport.heights import (
+    HeightBudget,
+    _face_gradients,
+    fit_surface_heights,
+)
+from outshine.architecture.transport.route_class import route_class
+from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
@@ -23,14 +31,6 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 from outshine.terrain.lattice import terrain_height
-from outshine.architecture.transport.bridge_approach import APPROACH_REACH
-from outshine.architecture.transport.heights import (
-    HeightBudget,
-    _face_gradients,
-    fit_surface_heights,
-)
-from outshine.architecture.transport.route_class import route_class
-from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
 
 BANK_SHOULDER_M = 20.0
 
@@ -175,10 +175,8 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
                 if tags.get("layer", 1) != crossing.layer:
                     continue
                 overlap = route.intersection(crossing.footprint)
-                if (
-                    kind != "path"
-                    and overlap.length > crossing.span.length / 2
-                    and _continues_past_bank(route, crossing, neighbors, width)
+                if kind != "path" and _mapped_road_bank(
+                    route, crossing, neighbors, width, overlap.length
                 ):
                     matched.append(overlap)
                 elif overlap.length > route.length / 2:
@@ -323,11 +321,46 @@ def _continues_past_bank(route, crossing, banks, width):
     )
 
 
+def _mapped_road_bank(route, crossing, banks, width, overlap):
+    if crossing.inferred_carriageway or overlap <= width:
+        return False
+    span = crossing.span
+    if overlap > span.length / 2 and _continues_past_bank(
+        route, crossing, banks, width
+    ):
+        return True
+    if crossing.outline_id is None:
+        return False
+    # A mapped deck can carry a short route that joins its main carriageway inland.
+    deck_width = crossing.footprint.area / span.length
+    local_banks = {
+        end: banks[end]
+        for end in (route.coords[0], route.coords[-1])
+        if end in banks and crossing.footprint.dwithin(shapely.Point(end), width)
+    }
+    for gates in route_bank_edges(crossing, route, width, local_banks):
+        for gate in gates:
+            station = (
+                np.asarray(gate.centroid.coords[0]) - span.origin
+            ) @ span.direction
+            if min(abs(station), abs(station - span.length)) <= deck_width:
+                return True
+    return False
+
+
 def crossing_routes(crossing, endpoints, routes, *, partial_roads=False):
     path_areas = crossing.path_areas
     for route, mode, width, _ in routes.get(crossing.layer, ()):
         minimum = crossing.span.length / 2
-        if route.intersection(crossing.footprint).length <= minimum:
+        overlap = route.intersection(crossing.footprint).length
+        if (
+            partial_roads
+            and mode == "road"
+            and _mapped_road_bank(route, crossing, endpoints[mode], width, overlap)
+        ):
+            yield route, mode, width
+            continue
+        if overlap <= minimum:
             continue
         if mode == "tram" or (
             (
@@ -338,17 +371,8 @@ def crossing_routes(crossing, endpoints, routes, *, partial_roads=False):
                     for surface in path_areas
                 )
             )
-            and (
-                all(
-                    end in endpoints[mode]
-                    for end in (route.coords[0], route.coords[-1])
-                )
-                or (
-                    partial_roads
-                    and mode == "road"
-                    and not crossing.inferred_carriageway
-                    and _continues_past_bank(route, crossing, endpoints[mode], width)
-                )
+            and all(
+                end in endpoints[mode] for end in (route.coords[0], route.coords[-1])
             )
         ):
             yield route, mode, width
