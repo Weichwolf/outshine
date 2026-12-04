@@ -165,7 +165,9 @@ class LocalScene:
                     data = self.vector_layers(
                         receipt, layers=LOCAL_LAYERS if tile in local else ROAD_LAYERS
                     )
-                    data = enrich_transportation(data, self._transport_attributes)
+                    data = enrich_transportation(
+                        data, self._transport_attributes, self._rail_designs
+                    )
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
                     }
@@ -440,9 +442,9 @@ class LocalScene:
             if receipt is None:
                 return None
             data = decode_vector(receipt, layers=("transportation",))
-            return enrich_transportation(data, self._transport_attributes).get(
-                "transportation"
-            )
+            return enrich_transportation(
+                data, self._transport_attributes, self._rail_designs
+            ).get("transportation")
 
         return extend_tunnel_graph(
             self.rail_context_graph,

@@ -1,5 +1,7 @@
 """Supplement versioned OSM attributes missing from identified vector features."""
 
+from .route_class import route_class
+
 WAY_ATTRIBUTES = frozenset(
     (
         "access",
@@ -45,14 +47,25 @@ def transport_attributes_by_id(records):
     return by_id
 
 
-def enrich_transportation(data, by_id):
-    if not by_id or "transportation" not in data:
+def enrich_transportation(data, by_id, rail_designs=None):
+    if (not by_id and not rail_designs) or "transportation" not in data:
         return data
     layer = data["transportation"]
-    features = [
-        feature | {"properties": feature["properties"] | extra}
-        if (extra := by_id.get(feature.get("id")))
-        else feature
-        for feature in layer["features"]
-    ]
+    features = []
+    for feature in layer["features"]:
+        identifier = feature.get("id")
+        properties = feature["properties"]
+        extra = by_id.get(identifier)
+        if extra:
+            properties = properties | extra
+        if (
+            rail_designs
+            and route_class(properties) in {"rail", "transit"}
+            and "gauge" not in properties
+            and (design := rail_designs.get(identifier)) is not None
+        ):
+            properties = properties | {"gauge": str(round(1000 * design.track.gauge_m))}
+        if properties is not feature["properties"]:
+            feature = feature | {"properties": properties}
+        features.append(feature)
     return data | {"transportation": layer | {"features": features}}

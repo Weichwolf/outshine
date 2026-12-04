@@ -357,7 +357,8 @@ def _deck_ports(graph, project, decks, approaches):
             xy = np.asarray(track.coords)
             if not any(tuple(point) in proven for point in xy[[0, -1]]):
                 continue
-            hardware, _ = build_rail_hardware(xy, 0)
+            recipe = deck.track_recipe(track)
+            hardware, _ = build_rail_hardware(xy, 0, recipe)
             if hardware is None:
                 continue
             bed = track.buffer(BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre")
@@ -388,6 +389,7 @@ def _deck_ports(graph, project, decks, approaches):
                             ground_next,
                             bed,
                             approaches.get((track, end)),
+                            recipe.gauge_m,
                         )
                     )
     return ports
@@ -397,12 +399,16 @@ def _matching_tie(lead, formations, deck_ports, design=DEFAULT_RAIL_DESIGN):
     choice = deck_ports.get(lead.coords[-1], ())
     if not choice:
         return _matching_formation(lead, formations, design.track.gauge_m)
-    if len(choice) != 1 or design.track != DEFAULT_RAIL_DESIGN.track:
+    if len(choice) != 1:
         return None
-    ((elevation, tangent, cap, ground_next, bed, formation),) = choice
+    ((elevation, tangent, cap, ground_next, bed, formation, gauge),) = choice
+    if gauge != design.track.gauge_m:
+        return None
     if not lead.dwithin(ground_next, CONTACT_TOLERANCE_M):
         return None
     if formation is not None:
+        if formation.gauge_m != gauge:
+            return None
         tie = _retained_tie(lead, None, formation, formation.centreline[::-1])
         if tie is not None and not tie.requires_refit:
             return replace(tie, support=formation.footprint)
