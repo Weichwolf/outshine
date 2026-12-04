@@ -11,7 +11,10 @@ from pyproj import Proj
 from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.far_vegetation import (
     FAR_LAYER_COVER,
+    SPARSE_COVER_LIMIT,
+    SPARSE_VEGETATION,
     filtered_vegetation_surface,
+    vegetation_fractions,
 )
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
@@ -40,12 +43,13 @@ COVER_MATERIALS = {
     },
     "water": SURFACES["distant terrain"],
     "woodland opening": SURFACES["distant terrain"],
-    "sparse vegetation": SURFACES["ground"],
+    SPARSE_VEGETATION: SURFACES["ground"],
     "mangrove": SURFACES["wetland"],
     "moss and lichen": SURFACES["ground"],
     **dict.fromkeys(WOODLAND_STANDS, SURFACES["regional wood"]),
 }
 COVER_CODES = {name: i for i, name in enumerate(COVER_MATERIALS)}
+SPARSE_CODE = COVER_CODES[SPARSE_VEGETATION]
 VEGETATION_CODES = tuple(COVER_CODES[name] for name in (*FAR_LAYER_COVER, *WOODLAND_STANDS))
 CANOPY_CODES = {
     COVER_CODES["wood"]: None,
@@ -55,7 +59,7 @@ CANOPY_CODES = {
 WORLDCOVER_CODES = np.zeros(256, dtype=np.uint8)
 for code, name in {
     10: "wood", 20: "scrub", 30: "grass", 40: "green crop", 50: "settlement",
-    60: "sparse vegetation", 70: "ice", 80: "water", 90: "wetland",
+    60: SPARSE_VEGETATION, 70: "ice", 80: "water", 90: "wetland",
     95: "mangrove", 100: "moss and lichen",
 }.items():
     WORLDCOVER_CODES[code] = COVER_CODES[name]
@@ -195,7 +199,7 @@ def fill_atlas_cover(values, source, atlas, lower, upper):
     np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
 
 
-def regional_vegetation(codes, palette, contrast, lower, pitch, focal):
+def regional_vegetation(codes, palette, contrast, lower, pitch, focal, *, sparse_cover=0.0):
     size = len(contrast)
     reach = np.clip(12 * focal, 6000, 15000) + 3500
     start = np.maximum(0, np.floor((-reach - lower) / pitch).astype(int))
@@ -210,6 +214,7 @@ def regional_vegetation(codes, palette, contrast, lower, pitch, focal):
     distance = np.hypot(x[None, :], y[:, None])
     texel = max(pitch)
     low = (1 - ground_geometry_share(distance)) * smooth_ramp(distance, 3 * texel, 6 * texel)
+    sparse = low * sparse_cover
     patch = codes[2 * start[1]:2 * stop[1], 2 * start[0]:2 * stop[0]]
     h, w = distance.shape
     subpixels = patch.reshape(h, 2, w, 2)
@@ -219,10 +224,9 @@ def regional_vegetation(codes, palette, contrast, lower, pitch, focal):
     for code in VEGETATION_CODES:
         if not present[code]:
             continue
-        transfer = (
-            unresolved_woodland_share(distance, focal, CANOPY_CODES[code])
-            if code in CANOPY_CODES else low
-        )
+        transfer = sparse if code == SPARSE_CODE else low
+        if code in CANOPY_CODES:
+            transfer = unresolved_woodland_share(distance, focal, CANOPY_CODES[code])
         weight = (subpixels == code).mean(axis=(1, 3), dtype=np.float32) * transfer
         alpha += weight
         optical += weight[..., None] * palette[code]
@@ -287,6 +291,7 @@ def rasterize_cover(
         paint(values, geometry, code)
 
     density = None
+    sparse_cover = 0.0
     if atlas is not None or vegetation_prior is not None:
         codes = np.asarray(values).copy()
         if atlas is not None:
@@ -301,8 +306,14 @@ def rasterize_cover(
                     paint(stand_map, woodland_openings, COVER_CODES["woodland opening"])
                 stands = np.asarray(stand_map)
                 np.copyto(codes, stands, where=(codes == COVER_CODES["wood"]) & (stands > 0))
-            density = np.isin(codes, VEGETATION_CODES)
-            density = density.reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
+            sparse_cover = vegetation_fractions(SPARSE_VEGETATION, vegetation_prior)[:-1].sum()
+            contrast_weight = np.zeros(256, dtype=np.uint8)
+            contrast_weight[list(VEGETATION_CODES)] = 255
+            # The 8-bit cover map cannot represent exactly ten percent.
+            contrast_weight[SPARSE_CODE] = min(round(255 * sparse_cover), int(255 * SPARSE_COVER_LIMIT))
+            sparse_cover = contrast_weight[SPARSE_CODE] / 255
+            density = contrast_weight[codes].reshape(size, 2, size, 2)
+            density = density.mean(axis=(1, 3), dtype=np.float32) / 255
         values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
     if vegetation_prior is not None:
@@ -338,8 +349,14 @@ def rasterize_cover(
             pixels[rows, cols, :3] = np.rint(pixels[rows, cols, :3] * change[:, None])
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
-    regional = (
-        regional_vegetation(codes, palette, contrast, lower, 1 / (size * scale), focal)
-        if contrast is not None and focal is not None else None
-    )
+    regional = None
+    if contrast is not None and focal is not None:
+        # The regional surface retains its own substrate under the sparse plants.
+        foliage, roughness = filtered_vegetation_surface(
+            SPARSE_VEGETATION, None, vegetation_prior, vegetation_straw, source.lat,
+        )
+        palette[SPARSE_CODE] = np.rint(np.asarray((*foliage, roughness)) * 255)
+        regional = regional_vegetation(
+            codes, palette, contrast, lower, 1 / (size * scale), focal, sparse_cover=sparse_cover,
+        )
     return HorizonCover(pixels, (*lower, *scale), regional=regional)

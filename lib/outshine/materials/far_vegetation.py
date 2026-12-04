@@ -12,6 +12,8 @@ FOLIAGE_BY_WOOD_SPECIES = {
     abies.SPECIES: abies.FOLIAGE,
     sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage",
 }
+SPARSE_VEGETATION = "sparse vegetation"
+SPARSE_COVER_LIMIT = 0.10  # ESA WorldCover 2021 class 60.
 
 # Conditional cover, from the topmost visible layer to the substrate.
 # Rows describe canopy, shrubs, herbs and grasses, and thin cover.
@@ -23,7 +25,7 @@ FAR_LAYER_COVER = {
     "wetland": (0.0, 0.14, 0.89, 0.52),
     "mangrove": (0.67, 0.27, 0.38, 0.26),
     "moss and lichen": (0.0, 0.0, 0.10, 0.78),
-    "sparse vegetation": (0.0, 0.09, 0.28, 0.14),
+    SPARSE_VEGETATION: (0.0, 0.018, 0.058, 0.036),
 }
 
 
@@ -33,12 +35,22 @@ def visible_fractions(overlap):
     return np.r_[remaining[:-1] * overlap, remaining[-1]]
 
 
-def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
-    """Area-weight optical inputs after resolving overlap from crowns to ground."""
+def vegetation_fractions(name, prior):
     overlap = np.array(FAR_LAYER_COVER[name])
     overlap[2] *= prior.grass if name not in ("wetland", "mangrove") else 0.92
     overlap[3] *= 0.50 + prior.moss
     weight = visible_fractions(overlap)
+    if name == SPARSE_VEGETATION:
+        cover = weight[:-1].sum()
+        if cover > SPARSE_COVER_LIMIT:
+            weight[:-1] *= SPARSE_COVER_LIMIT / cover
+            weight[-1] = 1 - SPARSE_COVER_LIMIT
+    return weight
+
+
+def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood_species=None):
+    """Area-weight optics with the given substrate, or foliage alone if omitted."""
+    weight = vegetation_fractions(name, prior)
     green, green_r = SURFACES["grass blades"]
     dry, dry_r = SURFACES[STRAW_BLADES]
     green = np.asarray(green)
@@ -57,6 +69,11 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + 0.72 * needle * np.asarray(conifer)
     crown_r = (1 - needle) * broadleaf_r**4 + needle * conifer_r**4
     moss, moss_r = SURFACES[MOSS_MAT]
-    colours = [crown, 0.70 * np.asarray(forb), grass, moss, substrate[0]]
-    roughness = [crown_r, forb_r**4, grass_r, moss_r**4, substrate[1]**4]
+    colours = [crown, 0.70 * np.asarray(forb), grass, moss]
+    roughness = [crown_r, forb_r**4, grass_r, moss_r**4]
+    if substrate is None:
+        weight = weight[:-1] / weight[:-1].sum()
+    else:
+        colours.append(substrate[0])
+        roughness.append(substrate[1]**4)
     return weight @ colours, (weight @ roughness)**0.25

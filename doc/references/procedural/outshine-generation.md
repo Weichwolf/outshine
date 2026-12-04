@@ -1055,6 +1055,11 @@ use conditional fractions from the top layer down through the ground.
 Combine linear reflectance and filter the fourth power of roughness before
 converting to the renderer's roughness input. Preserve mapped water and
 woodland openings. The same filtered material blends into regional terrain.
+WorldCover's bare or sparse class allows up to ten percent visible growth.
+Transfer only the inferred foliage fraction over regional surfaces and use
+the mineral soil prior for the remainder of the fully filtered horizon
+where mapped substrate is unavailable.
+[WorldCover class definitions](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)
 Ordinary stands blend over projected crown diameters of 1.05 to 2.65 pixels.
 For focal length `f` in pixels, crown diameter `w` in metres and distance
 `d` in metres, the diameter in pixels is `f * w / d`. Average the complement
