@@ -104,7 +104,15 @@ the sides of the inferred cut. The access restriction remains in the route
 graph. The 276 m review crop has full coverage of both upper ties.
 
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
-the two existing development crops. It adds no new acceptance sites.
+the two existing development crops. Its 1,067 mm track design covers the
+bore, approaches and both fragments of the south bridge track.
+[`otira-portal-review.json`](otira-portal-review.json) pins two portal cameras
+and their additional sources. To replay, pass each `views` entry to
+`render_scene` with Cycles and the recorded sample count. Use the recorded
+camera settings, time and seed, the corpus snapshot, and the context's
+`rail_designs`. Combine the corpus and context receipt hashes with the review
+`source_pins`. Both views belong to the existing development cases.
+
 The Rabat Bouregreg context extends the existing approach crop to both river
 spans and uses the same manifest pins. Check the emitted soffits against the
 modeled water surface and the pier foundations against the inferred bed.

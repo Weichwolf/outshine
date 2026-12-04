@@ -1375,36 +1375,66 @@ class RailTunnelTest(unittest.TestCase):
         self.assertTrue(np.any(abs(cap_centres - 3) < 1.4))
 
     def test_bore_joins_the_built_deck_without_a_separate_ground_ramp(self):
-        scene = self._scene((64,), 8, west_bridge=((9, 64), (-16, 67)))
-        track = shapely.LineString(((-55, 0), (-80, -3)))
-        direction = np.array([-25.0, -3]) / track.length
-        deck = ElevatedRailDeck(
-            track.buffer(2.2, cap_style="flat"),
-            (track,),
-            (),
-            (),
-            direction,
-            0.0,
-            "rail",
-            (),
-        )
-        with patch(
-            "outshine.world.ground_contacts.plan_elevated_rail", return_value=[deck]
-        ):
-            world = assemble(scene, 92)
-        [tunnel] = world.architecture.rail_tunnels
-        floor = indexed_surface_elevations(world["rail ballast"])
-        rail = indexed_surface_elevations(world["rail head"])
-        points = [-55, 0] + np.linspace(-0.12, 0.12, 17)[:, None] * direction
-        np.testing.assert_allclose(floor(points), BALLAST_DEPTH, atol=1e-6)
-        offset = (RailRecipe().gauge_m + RAIL_HEAD_WIDTH_M) / 2
-        normal = direction[::-1] * [-1, 1]
-        for side in (-offset, offset):
-            self.assertTrue(np.isfinite(rail(points + side * normal)).all())
-        edge = tunnel.bore.points[[0, -1]][:, [0, -1]].mean(axis=1)
-        np.testing.assert_allclose(
-            edge[np.argmin(edge[:, 0])], [-55, 0, BALLAST_DEPTH], atol=1e-6
-        )
+        for recipe in (RailRecipe(), RailRecipe(gauge_m=1.067)):
+            with self.subTest(gauge=recipe.gauge_m):
+                scene = self._scene((64,), 8, west_bridge=((9, 64), (-16, 67)))
+                if recipe.gauge_m != RailRecipe().gauge_m:
+                    design = rail_designs_by_way(
+                        [
+                            {
+                                "ways": [1, 2, 3, 9],
+                                "gauge_mm": round(recipe.gauge_m * 1000),
+                                "maximum_bore_grade": 1 / 33,
+                                "references": ["Track design record"],
+                            }
+                        ]
+                    )
+                    scene.rail_design_for = index_rail_designs(
+                        design, scene.transport_graph, scene.metric
+                    )
+                track = shapely.LineString(((-55, 0), (-80, -3)))
+                direction = np.array([-25.0, -3]) / track.length
+                deck = ElevatedRailDeck(
+                    track.buffer(2.2, cap_style="flat"),
+                    (track,),
+                    (),
+                    (),
+                    direction,
+                    0.0,
+                    "rail",
+                    (),
+                    track_recipes=(recipe,),
+                )
+                with patch(
+                    "outshine.world.ground_contacts.plan_elevated_rail",
+                    return_value=[deck],
+                ):
+                    world = assemble(scene, 92)
+                [tunnel] = world.architecture.rail_tunnels
+                floor = indexed_surface_elevations(world["rail ballast"])
+                rail = indexed_surface_elevations(world["rail head"])
+                points = [-55, 0] + np.linspace(-0.12, 0.12, 17)[:, None] * direction
+                np.testing.assert_allclose(floor(points), BALLAST_DEPTH, atol=1e-6)
+                offset = (recipe.gauge_m + RAIL_HEAD_WIDTH_M) / 2
+                normal = direction[::-1] * [-1, 1]
+                joint = points[len(points) // 2]
+                either_side = joint + np.array([-0.001, 0.001])[:, None] * direction
+                samples = np.vstack((points[[0, -1]], either_side))
+                for side in (-offset, offset):
+                    heights = rail(samples + side * normal)
+                    self.assertTrue(np.isfinite(heights).all())
+                    np.testing.assert_allclose(heights, heights[0], atol=1e-6)
+                edge = tunnel.bore.points[[0, -1]][:, [0, -1]].mean(axis=1)
+                np.testing.assert_allclose(
+                    edge[np.argmin(edge[:, 0])], [-55, 0, BALLAST_DEPTH], atol=1e-6
+                )
+                if recipe.gauge_m != RailRecipe().gauge_m:
+                    incompatible = replace(deck, track_recipes=(RailRecipe(),))
+                    with patch(
+                        "outshine.world.ground_contacts.plan_elevated_rail",
+                        return_value=[incompatible],
+                    ):
+                        self.assertFalse(assemble(scene, 92).architecture.rail_tunnels)
 
     def test_coupled_ballast_and_bore_fit_preserves_the_verified_far_end(self):
         def height(xy):

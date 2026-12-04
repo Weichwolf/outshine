@@ -11,7 +11,10 @@ from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
-from outshine.architecture.transport.rail_design import index_rail_designs
+from outshine.architecture.transport.rail_design import (
+    index_rail_designs,
+    rail_designs_by_way,
+)
 from outshine.architecture.transport.rail_routes import (
     surface_rail_chains,
     surface_rail_courses,
@@ -179,6 +182,34 @@ class RouteGraphTest(unittest.TestCase):
         self.assertIn("walk", private.attributes.public_modes)
         self.assertIn("motor", public.attributes.public_modes)
         self.assertNotIn("lanes", road["properties"])
+
+    def test_documented_rail_gauge_fills_only_missing_rail_attributes(self):
+        points = [(2, 8), (9, 8)]
+        bridge = way(70, points, RAIL | {"brunnel": "bridge"})
+        observed = way(80, points, RAIL | {"gauge": "1000"})
+        unknown = way(90, points, RAIL)
+        road = way(100, points, ROAD)
+        original = {"transportation": layer(bridge, observed, unknown, road)}
+        designs = rail_designs_by_way(
+            [
+                {
+                    "ways": [70, 80, 100],
+                    "gauge_mm": 1067,
+                    "maximum_bore_grade": 1 / 33,
+                    "references": ["Track design record"],
+                }
+            ]
+        )
+
+        patched = enrich_transportation(original, {}, designs)
+        self.assertEqual(
+            [
+                feature["properties"].get("gauge")
+                for feature in patched["transportation"]["features"]
+            ],
+            ["1067", "1000", None, None],
+        )
+        self.assertNotIn("gauge", bridge["properties"])
 
     def test_elevated_subway_course_joins_through_the_tile_edge(self):
         subway = {
