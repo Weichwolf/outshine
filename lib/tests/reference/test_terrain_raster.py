@@ -19,6 +19,29 @@ from rasterio.io import MemoryFile
 
 
 class TerrainRasterTest(TestCase):
+    def test_gda94_native_cells_keep_metric_feather_distances(self):
+        transform = Affine(5.5063478186e-05, 0, 146.30, 0, -5.1601232528e-05, -39.02)
+        samples = np.full((8, 8), 12, dtype="<f4").tobytes()
+        with TemporaryDirectory() as cache:
+            snapshot = Path(cache) / "elevation.gz"
+            snapshot.write_bytes(gzip.compress(samples))
+            elevation = {
+                "url": "https://example.org/terrain.tif",
+                "sha256": sha256(samples).hexdigest(), "crs": 4283,
+                "window": [0, 0, 8, 8], "transform": tuple(transform)[:6],
+                "window_snapshot": str(snapshot),
+            }
+            detail = RasterElevationDetail(
+                {"elevation": elevation, "zoom": 16, "feather_m": 10}, cache,
+            )
+        np.testing.assert_allclose(detail.spacing, [5.73, 4.77], atol=0.01)
+        pixels = np.array([[4, 4], [4, 0.5]])
+        np.testing.assert_array_equal(detail.elevation.sample(pixels), [12, 12])
+        interior, edge = detail._weight(pixels)
+        self.assertEqual(interior, 1)
+        t = 0.5 * detail.spacing[1] / detail.feather_m
+        self.assertAlmostEqual(edge, t * t * (3 - 2 * t))
+
     def test_zipped_native_windows_interpolate_across_their_shared_edge(self):
         transform = Affine(1, 0, 434000, 0, -1, 5646004)
         windows, downloads = [], {}

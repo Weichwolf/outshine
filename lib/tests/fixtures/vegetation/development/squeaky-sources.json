@@ -1,4 +1,5 @@
 {
+  "https://services.ga.gov.au/gis/services/DEM_LiDAR_5m_2025/MapServer/WCSServer?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=1&CRS=EPSG%3A4283&BBOX=146.29697612912491%2C-39.04002780195748%2C146.32401229691422%2C-39.01799407566811&WIDTH=491&HEIGHT=427&FORMAT=GeoTIFF&INTERPOLATION=nearest+neighbor": "e01fca4e2b5ff03698b6bfeee3ef637d9ce74194cf192215ba7448df35f61c93",
   "https://tiles.mapterhorn.com/10/927/631.webp": "e6261ddfe3a266d2b1e577f871c835bd841e0cf939c3653ad9d3fe2e38d06f43",
   "https://tiles.mapterhorn.com/10/927/632.webp": "f79de3276c669e2442534844a2df6c9292b81730d6587dc43f7cee06f5eefa3f",
   "https://tiles.mapterhorn.com/10/927/633.webp": "a16d07098dd4ef34acb59dd439a76c64f287d268d53ebd3c6eb34c22ef356b2c",
