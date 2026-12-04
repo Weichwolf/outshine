@@ -9,6 +9,7 @@ from .bridge_passages import bridge_terrain
 from .fords import fit_fords
 from .passage_pavement import GroundSections
 from .stacked_bridge_feeders import fit_water_bridge_feeders
+from .water_bridge_forks import fit_water_bridge_forks
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -112,6 +113,16 @@ def fit_water_crossing_site(
                 extent,
             )
         )
+    crossings, fork_feeders, fork_banks = fit_water_bridge_forks(
+        source,
+        crossings,
+        vertices,
+        quads,
+        shapely.union_all([body.footprint for body in water_plan]),
+        shapely.union_all([bodies, *(p.footprint for p in (*junctions, *feeders))]),
+    )
+    feeders = (*feeders, *fork_feeders)
+    junctions.extend(clip_bank_junctions(fork_banks, extent))
     junctions.extend(
         clip_bank_junctions(
             (apron for deck in bridge_networks for apron in deck.aprons),

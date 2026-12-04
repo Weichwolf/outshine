@@ -145,10 +145,13 @@ def _terrain_problem(group, ground, protected):
     footprint = shapely.union_all([head.footprint for head in group])
     if footprint.intersection(protected).area > 1e-7:
         return None
+    lattice_origin = min(
+        (head.center for head in group), key=lambda point: tuple(point)
+    )
     mesh = patch_mesh(
         footprint,
         ground.height,
-        np.zeros(2),
+        lattice_origin,
         1.25,
         breaks=tuple(head.breakline for head in group),
     )
@@ -248,10 +251,10 @@ def fit_coupled_bridgeheads(bridges, ground, protected):
         )
         validation.append(lambda z, p=problem, delta=adjustment: p.validate(z, delta))
     groups = tuple(_groups(heads))
-    shared = any(len({head.deck for head in group}) > 1 for group in groups)
-    if len(bridges) == 1:
-        shared = any(len(group) > 1 for group in groups)
-    if not shared:
+    if not groups or (
+        len(bridges) > 1
+        and not any(len({head.deck for head in group}) > 1 for group in groups)
+    ):
         return None
     offsets = np.r_[0, np.cumsum([len(block[1]) for block in blocks])]
     end = offsets[-1]

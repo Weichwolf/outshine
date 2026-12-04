@@ -694,6 +694,12 @@ def assemble(
             for feeder in architecture.water_bridge_feeders
         ),
         *(
+            (level, feeder.pavement.intersection(axis.buffer(DECK_END_SNAP_M)))
+            for feeder in architecture.water_bridge_feeders
+            for level, axis in feeder.owned_axes
+            if level and level != feeder.source_layer and not feeder.pavement.is_empty
+        ),
+        *(
             (deck.outline_layer, deck.footprint)
             for deck in (*architecture.road_bridges, *architecture.bridge_networks)
         ),
@@ -715,6 +721,7 @@ def assemble(
         contact
         for feeder in architecture.water_bridge_feeders
         if feeder.road_paint is not None
+        or (feeder.replaced_surface is not None and not feeder.crosses_deck)
         for contact in feeder.owned_axes
     )
     for level, axis in itertools.chain(
