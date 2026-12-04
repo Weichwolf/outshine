@@ -74,6 +74,11 @@ The `CoveShore`, `CoveAbove` and `CoveBelow` suffixes identify the sandy
 cove views. The dissolved TRPA sand class and the photo-interpreted beach
 share a substrate recipe. The existing waterline pair faces the boulder
 headland and provides a coarse-bottom comparison.
+The `Pines` view looks from the headland trail into the open canopy.
+The pinned August 2010 lidar height window supplies crown positions,
+diameters and heights. Roots meet the fitted terrain and respect the sand,
+rock and route reservations. Jeffrey pine is the inferred form for this part
+of the park.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

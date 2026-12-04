@@ -7,6 +7,7 @@ from affine import Affine
 from outshine.sources.lidar_canopy import first_return_canopy
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.vegetation.canopy_survey import CanopySurvey, surveyed_regrowth
+from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.sparse_canopy import (
@@ -15,7 +16,7 @@ from outshine.vegetation.sparse_canopy import (
 )
 from pyproj import Transformer
 from rasterio.crs import CRS
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, MultiPoint, box
 
 
 class CanopySurveyTest(unittest.TestCase):
@@ -157,6 +158,24 @@ class CanopySurveyTest(unittest.TestCase):
         np.testing.assert_allclose(poses[:, 2], 1 + 0.1 * poses[:, 0] - 0.026)
         for (taxon, group), _ in groups:
             self.assertEqual(set(sparse_tree_variant(taxon, group)), {spinosum.BARK, spinosum.LEAVES})
+
+    def test_sparse_pine_fits_observed_height_and_keeps_both_surface_types(self):
+        xy = np.array([[300.0, 60.0]])
+        ground = np.array([[270, 30, 2], [330, 30, 2], [330, 100, 2], [270, 100, 2]])
+        products = [("regional soil", ground, np.array([[0, 1, 2, 3]]))]
+        [((taxon, group), poses)] = regional_sparse_crowns(
+            jeffreyi.TAXON_ID, xy, np.array([[112.0, 77.0, 18.0, 10.0]]),
+            products, box(260, 20, 340, 105), box(300, 90, 310, 95), focal=780,
+        )
+        meshes = sparse_tree_variant(taxon, group)
+        self.assertEqual(set(meshes), {jeffreyi.BARK, jeffreyi.LEAVES})
+        height = max(points[:, 2].max() for points, _ in meshes.values())
+        self.assertAlmostEqual(poses[0, 4] * height, 18.0)
+        self.assertAlmostEqual(poses[0, 2], 2 - 0.026)
+        foliage = MultiPoint(meshes[jeffreyi.LEAVES][0][:, :2]).convex_hull
+        diameter = 2 * poses[0, 4] * np.sqrt(foliage.area / np.pi)
+        self.assertLess(abs(diameter - 10), 1.2)
+        self.assertEqual(jeffreyi.plan(0).patterns[2].group_size, 3)
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
         to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
