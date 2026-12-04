@@ -72,7 +72,7 @@ class CanopySurveyTest(unittest.TestCase):
         cols = np.array([34.5, 30.5, 23.5, 2.5, -5.5])
         rows = np.array([30.5, 33.5, 23.5, 3.5, 23.5])
         project = Transformer.from_crs(self.crs, 4326, always_xy=True)
-        lon, lat = project.transform(*(self.grid @ (cols, rows)))
+        lon, lat = project.transform(*(self.grid * (cols, rows)))
         source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
         xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
         support, height = survey.sample(source, xy)
@@ -86,7 +86,7 @@ class CanopySurveyTest(unittest.TestCase):
             "outshine.sources.raster_elevation.pinned_raster_window",
             side_effect=[
                 (self.ground, self.grid, self.crs),
-                (self.surface, self.grid @ Affine.translation(1, 0), self.crs),
+                (self.surface, self.grid * Affine.translation(1, 0), self.crs),
             ],
         ):
             ground = RasterSamples({}, None)
@@ -108,7 +108,7 @@ class CanopySurveyTest(unittest.TestCase):
 
         columns, rows = np.array(([22.5, 31.5, 30.5, 74.5], [22.5, 31.5, 38.5, 22.5]))
         project = Transformer.from_crs(self.crs, 4326, always_xy=True)
-        lon, lat = project.transform(*(self.grid @ (columns, rows)))
+        lon, lat = project.transform(*(self.grid * (columns, rows)))
         source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
         xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
         confidence, estimated = survey.sample(source, xy)
@@ -187,8 +187,8 @@ class CanopySurveyTest(unittest.TestCase):
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
         to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
-        west, south = to_geographic.transform(*(self.grid @ (12, 52)))
-        east, north = to_geographic.transform(*(self.grid @ (52, 12)))
+        west, south = to_geographic.transform(*(self.grid * (12, 52)))
+        east, north = to_geographic.transform(*(self.grid * (52, 12)))
         recipe = self.recipe | {
             "url": "https://example.org/point-cloud",
             "habitat_lon_lat": list(box(west, south, east, north).exterior.coords),
@@ -202,7 +202,7 @@ class CanopySurveyTest(unittest.TestCase):
         ):
             detail = CanopySurvey(None, recipe, None, pins=None)
             survey = CanopySurvey(None, self.recipe, None, pins=self.pins, refinement=detail)
-        lon, lat = to_geographic.transform(*(self.grid @ (
+        lon, lat = to_geographic.transform(*(self.grid * (
             np.array([8, 13, 32]), np.array([32, 32, 32]),
         )))
         source = SimpleNamespace(lon=lon[-1], lat=lat[-1], metres=np.full(2, 100_000))
@@ -219,8 +219,8 @@ class CanopySurveyTest(unittest.TestCase):
         surface = self.ground + 1.45
         surface[29:32, 29:32] = self.ground[29:32, 29:32]
         to_geographic = Transformer.from_crs(self.crs, 4326, always_xy=True)
-        west, south = to_geographic.transform(*(self.grid @ (8, 56)))
-        east, north = to_geographic.transform(*(self.grid @ (56, 8)))
+        west, south = to_geographic.transform(*(self.grid * (8, 56)))
+        east, north = to_geographic.transform(*(self.grid * (56, 8)))
         recipe = self.recipe | {
             "height_band_m": [0.9, 13],
             "minimum_return_m": 0.65,
@@ -238,7 +238,7 @@ class CanopySurveyTest(unittest.TestCase):
             survey = CanopySurvey(RasterSamples({}, None), recipe, None, pins=self.pins)
 
         columns, rows = np.array(([25.5, 30.5], [30.5, 30.5]))
-        lon, lat = to_geographic.transform(*(self.grid @ (columns, rows)))
+        lon, lat = to_geographic.transform(*(self.grid * (columns, rows)))
         source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
         xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
         support, height = survey.sample(source, xy)

@@ -84,7 +84,7 @@ def pinned_raster_mosaic(recipes, cache):
     pieces = []
     for values, transform, part_crs in windows:
         basis = (transform.a, transform.b, transform.d, transform.e)
-        origin = inverse @ (transform.c, transform.f)
+        origin = inverse * (transform.c, transform.f)
         offset = np.rint(origin).astype(int)
         if (
             part_crs != crs or basis != (frame.a, frame.b, frame.d, frame.e)
@@ -107,4 +107,4 @@ def pinned_raster_mosaic(recipes, cache):
             raise ValueError("raster mosaic windows overlap")
         mosaic[slots] = values
         used[slots] = True
-    return mosaic, frame @ frame.translation(*lo), crs
+    return mosaic, frame * frame.translation(*lo), crs

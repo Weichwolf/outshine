@@ -102,7 +102,7 @@ def display_terrain_window(recipe, cache):
         edge = (~valid) & (distance <= edge_reach) & (nearest <= edge_ceiling)
         heights[edge] = nearest[edge]
     affine = Affine(resolution, 0, origin["x"], 0, -resolution, origin["y"])
-    return heights, affine @ Affine.translation(col, row), CRS.from_epsg(index_crs)
+    return heights, affine * Affine.translation(col, row), CRS.from_epsg(index_crs)
 
 
 def cache_window(archive, zoom, packet, size, col, row, width, height):
