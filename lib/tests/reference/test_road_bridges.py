@@ -269,6 +269,46 @@ class RoadBridgeTest(unittest.TestCase):
         ]
         np.testing.assert_allclose(land(points), at_deck, atol=1e-7, rtol=0)
 
+    def test_one_deck_shares_its_landing_terrain_and_keeps_the_stock_seam(self):
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=height)
+        vertices, quads = lattice(np.arange(-65, 31, 5), np.arange(-10, 11, 5), height)
+        ground = BridgeGround(source, vertices, quads)
+        raw = patch_mesh(
+            shapely.box(-55, -4, 0, 4), lambda xy: np.ones(len(xy)), [0, 0], 2.5
+        )
+        seam = shapely.LineString([(-55, -4), (-55, 4)])
+        landings = (
+            shapely.LineString([(0, -4), (0, -1)]),
+            shapely.LineString([(0, 1), (0, 4)]),
+        )
+        courses = tuple(shapely.LineString([(-55, y), (0, y)]) for y in (-2.5, 2.5))
+        problem = _bridge_surface_problem(
+            raw,
+            courses,
+            np.array([0.085, 0.085]),
+            (seam, *landings),
+            (),
+            (),
+            ground,
+            source,
+            locked_contacts=(seam,),
+        )
+        (deck,), (ground_patch,) = fit_coupled_bridgeheads(
+            ((problem, landings, courses, 0.085),), ground, shapely.Polygon()
+        )
+        deck_height = indexed_surface_elevations((deck.vertices, deck.triangles))
+        mesh = ground_patch.mesh
+        ground_height = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+        contacts = np.array([(0, y) for y in (-4, -2.4, -1, 1, 2.4, 4)])
+        np.testing.assert_allclose(
+            ground_height(contacts), deck_height(contacts), atol=1e-7
+        )
+        np.testing.assert_allclose(
+            deck_height(np.array([[-55, -3], [-55, 3]])), 1, atol=1e-7
+        )
+        self.assertLess(deck_height(contacts).max(), 0.99)
+
     def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
         height = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=height)
