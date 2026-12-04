@@ -16,7 +16,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .elevated_rail import LOWER_CLEARANCE
-from .heights import _face_gradients
+from .heights import GRADE_NORMALIZED_TOLERANCE, _face_gradients
 from .passage_pavement import MAXIMUM_GRADE
 from .route_graph import NON_PUBLIC
 from .viaduct_excavation import pavement_excavation
@@ -88,6 +88,12 @@ def _blocked_walk_area(area, decks, indices, vertices, faces):
     for i in indices:
         deck = decks[i]
         overlap = polygonal_area(area.intersection(deck.footprint))
+        if seats := getattr(deck, "ground_seats", ()):
+            overlap = polygonal_area(
+                overlap.difference(
+                    shapely.union_all([seat.footprint for seat in seats])
+                )
+            )
         if not overlap.is_empty:
             cut = pavement_excavation(
                 deck.top,
@@ -100,7 +106,9 @@ def _blocked_walk_area(area, decks, indices, vertices, faces):
     return shapely.union_all(blocked, grid_size=1e-6)
 
 
-def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
+def pedestrian_bridge_clearance(
+    features, networks, vertices, quads, domain, *, faces=None
+):
     """Return source-scoped trims with the remaining approaches still connected."""
     if not networks:
         return {}
@@ -113,7 +121,7 @@ def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
     deck_index = shapely.STRtree([deck.footprint for deck in networks])
     route_index = shapely.STRtree([axis for _, axis, _ in routes])
     widest = max(width for _, _, width in routes)
-    faces, rough_index = None, None
+    rough_index = None
     cuts = defaultdict(list)
     accepted = shapely.Polygon()
     for key, area, width in areas:
@@ -149,7 +157,8 @@ def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
             continue
         if rough_index is None:
             grade = _face_gradients(vertices[:, :2], faces, vertices[:, 2])
-            rough_faces = faces[np.linalg.norm(grade, axis=1) > MAXIMUM_GRADE]
+            limit = MAXIMUM_GRADE * (1.0 + GRADE_NORMALIZED_TOLERANCE)
+            rough_faces = faces[np.linalg.norm(grade, axis=1) > limit]
             rough_index = shapely.STRtree(shapely.polygons(vertices[rough_faces, :2]))
         rough = shapely.union_all(
             rough_index.geometries[rough_index.query(connected, "intersects")]

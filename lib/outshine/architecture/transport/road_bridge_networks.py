@@ -23,6 +23,7 @@ from outshine.terrain.ground_surface import (
     carriageway_material,
     indexed_surface_elevations,
     route_area,
+    terrain_triangles,
 )
 
 from .bridge_approaches import (
@@ -35,6 +36,7 @@ from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
 from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
+from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
 from .heights import (
@@ -65,6 +67,7 @@ from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
 from .route_class import route_directions
+from .route_graph import NON_PUBLIC
 from .shared_carriageway_decks import (
     BridgeLayout,
     extended_bridgehead_reaches,
@@ -123,6 +126,7 @@ class RoadBridgeNetwork:
     carried_ground_axes: tuple[shapely.LineString, ...] = ()
     piers: tuple[RoadBridgePier, ...] | None = None
     ground_replacements: tuple[GroundRouteReplacement, ...] = ()
+    ground_seats: tuple[BridgeSeat, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -1029,7 +1033,7 @@ def _couple_networks(candidate, previous, decks, ground, source, protected):
         return None
     for index, top, solid in zip(tuple(group)[1:], tops[1:], solids[1:], strict=True):
         decks[index] = replace(
-            decks[index], top=top, solid=solid, aprons=(), piers=None
+            decks[index], top=top, solid=solid, aprons=(), piers=None, ground_seats=()
         )
     return tops[0], solids[0], aprons
 
@@ -1082,6 +1086,7 @@ def plan_road_bridge_networks(
         ]
     )
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
+    walkways = None
     fixed = occupied
     road_properties = {id(line): tags for line, tags in roads}
     regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
@@ -1233,6 +1238,30 @@ def plan_road_bridge_networks(
         if underpass is not None:
             pier_reservations.append(underpass.pavement.footprint)
         material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
+        seats = ()
+        if ground_approaches is not None:
+            if walkways is None:
+                walkways = shapely.STRtree(
+                    [
+                        route_area(geometry, width)
+                        for name, geometry, tags in source.features
+                        if name == "transportation"
+                        and tags.get("subclass") in {"footway", "pedestrian"}
+                        and tags.get("foot") not in NON_PUBLIC
+                        and tags.get("access") not in NON_PUBLIC
+                        and (width := at_grade_width(tags)) is not None
+                    ]
+                )
+            if len(walkways):
+                seats = bridge_seats_at_anchors(
+                    top,
+                    ground_approaches.ground_pavement,
+                    anchors,
+                    vertices,
+                    terrain_triangles(quads),
+                    walkways,
+                    protected,
+                )
         dividers = (
             network_lane_paint(
                 [
@@ -1272,6 +1301,7 @@ def plan_road_bridge_networks(
                 carried_ground_axes=ground_approaches.approaches
                 if ground_approaches is not None
                 else (),
+                ground_seats=seats,
             )
         )
         claimed.update(owned)
@@ -1577,7 +1607,13 @@ def _finish_landing_patch(ground, fitted, grade, networks, profiles, context):
     if adjusted is not None:
         surface, *decks = adjusted
         networks = tuple(
-            replace(item, top=top, solid=close_surface(top, SLAB_DEPTH), piers=None)
+            replace(
+                item,
+                top=top,
+                solid=close_surface(top, SLAB_DEPTH),
+                piers=None,
+                ground_seats=(),
+            )
             for item, top in zip(networks, decks, strict=True)
         )
     try:
@@ -1721,15 +1757,22 @@ def draw_road_bridge_network(
     useful = shapely.dwithin(segments, extent, 0.15) & ~shapely.intersects(
         segments, openings
     )
-    for ends in ab[useful]:
-        line = shapely.LineString(ends[:, :2])
+    seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
+    guards = segments[useful]
+    if not seats.is_empty:
+        guards = shapely.difference(guards, seats.buffer(CONTACT_TOLERANCE_M))
+    guards, owner = shapely.get_parts(guards, return_index=True)
+    for line, ends in zip(guards, ab[useful][owner], strict=True):
         if line.length < 0.05:
             continue
         a, b = ends
-        run = (b[:2] - a[:2]) / line.length
+        vector = b[:2] - a[:2]
+        length = np.linalg.norm(vector)
+        run = vector / length
         side = run[::-1] * [1, -1] * 0.15
-        footprint = shapely.Polygon([a[:2], b[:2], b[:2] + side, a[:2] + side])
-        grade = (b[2] - a[2]) / line.length
+        first, last = np.asarray(line.coords)[[0, -1]]
+        footprint = shapely.Polygon([first, last, last + side, first + side])
+        grade = (b[2] - a[2]) / length
         slab(
             meshes,
             "bridge deck",
@@ -1754,6 +1797,7 @@ def draw_road_bridge_network(
             if (
                 not extent.intersects(pier)
                 or deck.pier_exclusions.intersects(pier)
+                or seats.intersects(pier)
                 or not deck.footprint.covers(pier)
             ):
                 continue

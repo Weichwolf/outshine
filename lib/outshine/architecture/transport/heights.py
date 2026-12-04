@@ -10,6 +10,8 @@ import numpy as np
 
 from outshine.contracts import Mesh
 
+GRADE_NORMALIZED_TOLERANCE = 1e-7
+
 
 @dataclass(frozen=True, slots=True)
 class HeightBudget:
@@ -376,7 +378,7 @@ def fit_surface_heights(
     gradients = _face_gradients(xy, faces, target)
     normalized = np.einsum("fki,fi->fk", frames, gradients)
     if (
-        np.linalg.norm(normalized, axis=1).max() <= 1.0 + 1e-7
+        np.linalg.norm(normalized, axis=1).max() <= 1.0 + GRADE_NORMALIZED_TOLERANCE
         and all(abs(target[i] - h) <= 1e-7 for i, h in pins.items())
         and range_error(target) <= 1e-7
         and ceiling_error(target) <= 1e-7
@@ -444,7 +446,7 @@ def fit_surface_heights(
         )
         report["reason"] = "whole_face_or_contact_check_failed"
         if (
-            maximum <= 1.0 + 1e-7
+            maximum <= 1.0 + GRADE_NORMALIZED_TOLERANCE
             and pin_error <= 1e-7
             and range_error(heights) <= 1e-7
             and ceiling_error(heights) <= 1e-7
