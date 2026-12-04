@@ -8092,6 +8092,184 @@
         "The ground photo establishes the locality and time without an exact camera pose. All stations are synthetic.",
         "The 1997 and 2021 surveys constrain regional aquatic habitat. The local bed profile, water level, optics and precise aquatic plant cover at these stations remain unmeasured."
       ]
+    },
+    {
+      "id": "bw-kubu-island-sua-pan",
+      "continent": "Africa",
+      "name": "Lekhubu (Kubu Island), Sua Pan, Botswana",
+      "stratum": "Semi-arid granite promontory with leaf-off baobabs and a bare seasonally inundated salt pan",
+      "latitude": -20.893158,
+      "longitude": 25.826827,
+      "partition": "development",
+      "capture": "development/kubu-island.json",
+      "views": [
+        "KubuIsland-BaobabFlank",
+        "KubuIsland-SuaPan"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-05-30",
+          "url": "https://commons.wikimedia.org/wiki/File:KubuIsland_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/06/KubuIsland_02.jpg",
+          "sha256": "d9fae2cd2e0f89157c76c93acbc01330b4f2217bdaf1971cbc93334338ad6bc6",
+          "author": "Stefan Huchler",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare leaf-off baobab crown proportions, the exposed granite and dry grass between the trees."
+        },
+        {
+          "date": "2009-10-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Kubu_Island_In_The_Salt_Flats_%28190899107%29.jpeg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/23/Kubu_Island_In_The_Salt_Flats_%28190899107%29.jpeg",
+          "sha256": "b06ebf1cf4c6746993ff64b4161c5dee3318e34c827802ab1a0dcfd102270173",
+          "author": "Rad Dougall",
+          "license": "CC BY 3.0",
+          "camera": {
+            "latitude": -20.908489,
+            "longitude": 25.778903
+          },
+          "use": "Compare near-coplanar salt ground, local dark and wet patches, and the wooded island silhouette across the pan."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.3112/erdkunde.2017.01.02",
+        "https://doi.org/10.1016/j.quaint.2011.02.040"
+      ],
+      "checks": [
+        "Keep the pan mostly exposed and separate its fine, light crust from the rough granite flank and cured ground cover.",
+        "Compare the measured tree stature and broadly spaced leaf-off forms at the flank. Keep the wooded profile localized to its higher rocky support in the distant telephoto view."
+      ],
+      "evidence_gaps": [
+        "The close photograph lacks a camera position. The station and heading follow the island flank near a sampled baobab and are inferred.",
+        "The wide photograph reports its GPS station and GPS time. The heading follows the landmark, and pitch and effective field of view are inferred from the photo and lens data.",
+        "The two photos record different dates and seasons. They compare the terrain and landscape structure at each date. Local wetness, historic water extent and individual crowns require separate evidence."
+      ]
+    },
+    {
+      "id": "hu-hortobagy-eastern-puszta",
+      "continent": "Europe",
+      "name": "Eastern Hortobágy Puszta, Hungary",
+      "stratum": "Pannonian alkali grassland with open grazing cover and wetter hollows in low relief",
+      "latitude": 47.567592,
+      "longitude": 21.28246,
+      "partition": "development",
+      "capture": "development/hortobagy-puszta.json",
+      "views": [
+        "HortobagyPuszta-Northwest",
+        "HortobagyPuszta-Southeast",
+        "HortobagyPuszta-SentinelNear",
+        "HortobagyPuszta-SentinelWide"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-05-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Hortob%C3%A1gy_National_Park_kz01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/55/Hortob%C3%A1gy_National_Park_kz01.jpg",
+          "sha256": "5107e99c77925f379ad5015ac9ff09d8f22d6ca017fba9c1ce8e90e4ecc82190",
+          "author": "Krzysztof Ziarnek, Kenraiz",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 47.567592,
+            "longitude": 21.28246
+          },
+          "use": "Compare spring grassland stature, scattered broadleaf herbs, the open horizon and vegetation contrast in the near cover."
+        },
+        {
+          "date": "2018-05-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Hortob%C3%A1gy_National_Park_kz02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cc/Hortob%C3%A1gy_National_Park_kz02.jpg",
+          "sha256": "a1d914c7141fe2746bccf57c7909bad1146b9d3aa35155a91be1c78b8181c6a8",
+          "author": "Krzysztof Ziarnek, Kenraiz",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 47.567285,
+            "longitude": 21.282485
+          },
+          "use": "Compare the contact between low grazed cover and the pale worn track. Use the farm building as qualitative orientation context."
+        }
+      ],
+      "habitat_references": [
+        "https://www.hnp.hu/en/szervezeti-egyseg/conservation/oldal/flora",
+        "https://doi.org/10.1016/j.gecco.2024.e03132",
+        "https://real.mtak.hu/105928/2/let_fajl_megnyitas.pdf"
+      ],
+      "checks": [
+        "Compare low grass, herbs and damp hollows without turning the open horizon into scrub or tree cover.",
+        "Check that the low cover meets the fitted track with visible but soft natural shoulders. Compare the contrast of the worn tread with the spring verge.",
+        "Compare the fitted track and broad green-cover variation in two overlapping native Sentinel-2 windows registered to the solved terrain."
+      ],
+      "evidence_gaps": [
+        "The photos supply two GPS positions and magnetic headings. The replay uses approximate bearings, pitch inferred from the visible horizon, and a field of view based on the reported focal length. EXIF clock times are interpreted as local CEST.",
+        "The regional field plots establish plausible habitat transitions. The photographed positions have no surveyed centimetre relief, substrate salinity or species-level cover, and the photos use manual white balance.",
+        "The Sentinel-2 color composite was acquired one day later. At 10 m it resolves broad cover and the track where it contributes visibly to a pixel. Fine vegetation, mixed cover fractions, soil salinity and calibrated reflectance require other observations."
+      ],
+      "aerial_references": [
+        {
+          "view": "HortobagyPuszta-SentinelNear",
+          "date": "2018-05-05",
+          "author": "Copernicus Sentinel-2, ESA",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_34TET_20180505_0_L2A",
+          "image_url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/34/T/ET/2018/5/S2B_34TET_20180505_0_L2A/TCI.tif",
+          "license": "Copernicus Sentinel data, free and open access",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32634,
+          "ground_plane_m": 91,
+          "span_m": [
+            160,
+            90
+          ],
+          "raster_window": [
+            2118,
+            3173,
+            16,
+            9
+          ],
+          "bounds": [
+            521160.0,
+            5268220.0,
+            521320.0,
+            5268310.0
+          ],
+          "size_px": [
+            16,
+            9
+          ],
+          "sha256": "b3721afbbfeb49820e9476170acc2f302e6b58d7c203c7a8dfee555ccf55b9ae"
+        },
+        {
+          "view": "HortobagyPuszta-SentinelWide",
+          "date": "2018-05-05",
+          "author": "Copernicus Sentinel-2, ESA",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_34TET_20180505_0_L2A",
+          "image_url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/34/T/ET/2018/5/S2B_34TET_20180505_0_L2A/TCI.tif",
+          "license": "Copernicus Sentinel data, free and open access",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32634,
+          "ground_plane_m": 91,
+          "span_m": [
+            320,
+            180
+          ],
+          "raster_window": [
+            2110,
+            3168,
+            32,
+            18
+          ],
+          "bounds": [
+            521080.0,
+            5268180.0,
+            521400.0,
+            5268360.0
+          ],
+          "size_px": [
+            32,
+            18
+          ],
+          "sha256": "553d130fdf810dc5c77712d6b61a58ddc457f0beb903b783d5851c92185a7e5a"
+        }
+      ]
     }
   ]
 }

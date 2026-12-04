@@ -91,6 +91,25 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_pl
   --vegetation-atlas build/vegetation-atlas/clear-freshwater --paired --engine eevee
 ```
 
+Lekhubu (Kubu Island) and eastern Hortobágy compare exposed salt-pan ground
+with a grazed alkali steppe. Use Lekhubu's close photo for leaf-off baobab
+form and granite contact and the telephoto view for the wooded island
+silhouette across the pan. The photos record different dates and the close
+camera is inferred. In Hortobágy, two dated GPS stations compare low spring
+cover and a worn track. Two overlapping Sentinel-2 color windows from the
+following day check broad cover and the track through the same fitted
+ground. The source resolves 10 m pixels and provides displayed RGB.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site bw-kubu-island-sua-pan --site hu-hortobagy-eastern-puszta \
+  --check-pins lib/tests/fixtures/vegetation/atlas-inland-alkali-pins.json \
+  --output build/vegetation-atlas/inland-alkali
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site bw-kubu-island-sua-pan --vegetation-site hu-hortobagy-eastern-puszta \
+  --vegetation-atlas build/vegetation-atlas/inland-alkali --paired --engine cycles
+```
+
 Magadi, Xiaoyoukeng, Braies, Mammoth, Waimangu and Tebenquiche add
 development comparisons for evaporite margins, winter lake ice and active
 geothermal ground. Use the dated ground photographs for exposed substrate,
