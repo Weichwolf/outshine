@@ -351,6 +351,53 @@ class RoadBridgeTest(unittest.TestCase):
             support_height(meshes["bridge deck"], (42, 0)).min(), 3.0
         )
 
+    def test_emitted_slab_stays_closed_when_a_top_edge_rounds_away(self):
+        top = Mesh(
+            [[128.0, 0, 8], [128.000001, 0, 8], [134, 0, 8], [134, 4, 9], [128, 4, 8]],
+            [[0, 1, 4], [1, 2, 3], [1, 3, 4]],
+        )
+        footprint = shapely.box(128, 0, 134, 4)
+        empty = shapely.Polygon()
+        network = RoadBridgeNetwork(
+            footprint=footprint,
+            lower_routes=empty,
+            pier_exclusions=empty,
+            outline_layer=1,
+            carriageways=frozenset(),
+            outline=None,
+            top=top,
+            solid=close_surface(top, SLAB_DEPTH),
+            anchors=(footprint.boundary,),
+            axes=(),
+        )
+        meshes = MeshBuffers()
+        ground = lambda xy: np.zeros(len(xy))
+        draw_road_bridge_network(
+            meshes,
+            network,
+            ground,
+            ground,
+            footprint.buffer(1).envelope,
+            water=empty,
+            footing_height=ground,
+        )
+        self.assertEqual(len(meshes["road"][1]), 2)
+        self.assertEqual(len(meshes["bridge deck"][1]), 10)
+        panels = np.concatenate(
+            [
+                np.asarray(vertices, dtype=np.float32)[faces]
+                for vertices, faces in meshes.values()
+            ]
+        )
+        legs = panels[:, 1:] - panels[:, :1]
+        self.assertTrue(np.any(np.cross(legs[:, 0], legs[:, 1]) != 0.0, axis=1).all())
+        _, indices = np.unique(panels.reshape(-1, 3), axis=0, return_inverse=True)
+        edges = indices.reshape(-1, 3)[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2)
+        _, counts = np.unique(np.sort(edges, axis=1), axis=0, return_counts=True)
+        np.testing.assert_array_equal(counts, np.full(18, 2))
+        self.assertEqual(network.height([[128.000001, 0]])[0], 8.0)
+        self.assertEqual(len(network.top.triangles), 3)
+
     def test_bridge_edge_paint_leaves_the_ground_ties_open(self):
         road = shapely.box(0, -3.5, 32, 3.5)
         ties = tuple(shapely.LineString([(x, -3.5), (x, 3.5)]) for x in (0, 32))

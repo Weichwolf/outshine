@@ -214,13 +214,11 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
 
     weights = np.empty(size - len(problem.cost))
     prior = np.empty_like(weights)
-    for start, stop, layout, window in zip(
-        starts[:-1], starts[1:], layouts, windows, strict=True
-    ):
+    for start, stop, layout in zip(starts[:-1], starts[1:], layouts, strict=True):
         mesh = layout.mesh
         xy, faces = mesh.vertices[:, :2], mesh.triangles
         n = len(faces)
-        coeff = _gradient_weights(xy, faces) / window.maximum_grade
+        coeff = _gradient_weights(xy, faces) / layout.face_grade_limits[:, None, None]
         coeff = np.concatenate((np.zeros((n, 1, 3)), -coeff), axis=1)
         matrix = _gradient_matrix(faces, coeff, len(xy))[:, : len(xy)]
         add(
@@ -257,13 +255,13 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
         return None
     profiles = problem.meshes(x[: starts[0]])
     patches = []
-    for start, stop, layout, window in zip(
-        starts[:-1], starts[1:], layouts, windows, strict=True
-    ):
+    for start, stop, layout in zip(starts[:-1], starts[1:], layouts, strict=True):
         xy = layout.mesh.vertices[:, :2]
         faces = layout.mesh.triangles
         gradient = _face_gradients(xy, faces, x[start:stop])
-        if np.linalg.norm(gradient, axis=1).max() > window.maximum_grade * (1 + 1e-7):
+        if np.any(
+            np.linalg.norm(gradient, axis=1) > layout.face_grade_limits * (1 + 1e-7)
+        ):
             return None
         patches.append(
             BridgeJunction(layout.footprint, Mesh(np.c_[xy, x[start:stop]], faces))
