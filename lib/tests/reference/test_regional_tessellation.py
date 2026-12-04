@@ -271,10 +271,15 @@ class RegionalTessellationTest(unittest.TestCase):
         for body in basins:
             lo, hi = body.footprint.bounds[1::2]
             water = []
+            panels = []
             for name, vertices, faces in products:
                 if name == "regional water" and ((vertices[:, 1] >= lo) & (vertices[:, 1] <= hi)).all():
                     np.testing.assert_array_equal(vertices[:, 2], body.heights(source, vertices[:, :2]))
                     water.append(coast_edges(vertices, faces))
+                    panels.append(shapely.polygons(vertices[faces, :2]))
+            panels = np.concatenate(panels)
+            self.assertTrue(shapely.coverage_is_valid(panels))
+            self.assertAlmostEqual(shapely.area(panels).sum(), body.footprint.area, places=6)
             wet = np.concatenate(water)
             interior = (wet[:, :, 1] > lo + 1.) & (wet[:, :, 1] < hi - 1.)
             wet = wet[interior.all(axis=1)]

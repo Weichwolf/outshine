@@ -18,6 +18,7 @@ from outshine.architecture.transport.bridge_approach import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridges import (
+    cap_mesh,
     draw_water_crossings,
     owns_crossing_outline,
     plan_water_crossings,
@@ -786,15 +787,21 @@ def tile_surface(
                 work, material = graded[name]
                 products.extend(earthwork_meshes(vertices, triangles, work, material))
             elif name in tile_water:
-                edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
-                shore_walls(shore_parts, "regional soil", source, shore, edges)
                 # Reuse the partition's bank stations on both sides of the
                 # waterline. A separately capped footprint forms T-junctions.
                 body, _ = tile_water[name]
-                used, inverse = np.unique(triangles, return_inverse=True)
-                xy = vertices[used, :2]
-                surface = np.column_stack((xy, body.heights(source, xy)))
-                products.append(("regional water", surface, inverse.reshape(-1, 3)))
+                if vertices is terrain:
+                    # Uncut wet faces share the original grid exactly. Remove
+                    # its interior edges while preserving the cut patch's rim.
+                    patch = shapely.coverage_union_all(shapely.polygons(vertices[triangles, :2]))
+                    surface = cap_mesh(patch, partial(body.heights, source))
+                else:
+                    edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+                    shore_walls(shore_parts, "regional soil", source, shore, edges)
+                    used, inverse = np.unique(triangles, return_inverse=True)
+                    xy = vertices[used, :2]
+                    surface = np.column_stack((xy, body.heights(source, xy))), inverse.reshape(-1, 3)
+                products.append(("regional water", *surface))
             elif shore.contacts and name in REGIONAL_GROUND:
                 used, inverse = np.unique(triangles, return_inverse=True)
                 fitted = shore.deform(source, vertices[used])
