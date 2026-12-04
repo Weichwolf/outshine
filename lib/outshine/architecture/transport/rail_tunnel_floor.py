@@ -3,9 +3,14 @@
 from dataclasses import replace
 
 import numpy as np
+import shapely
 from scipy.optimize import brentq
 
-from .passage_pavement import section_grade_bounds
+from .passage_pavement import (
+    pavement_ground_overlay,
+    section_grade_bounds,
+    triangle_weights,
+)
 from .rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
@@ -14,6 +19,20 @@ from .rail_parameters import (
 from .road_tunnels import LINING_DEPTH, fit_floor, tunnel_surface
 
 GRADE_ROUNDOFF = 1e-9
+
+
+def overhead_floor_limits(pavement, vertices, faces, clearance):
+    upper_triangles = vertices[faces]
+    lower, upper, xy, lower_weights = pavement_ground_overlay(
+        pavement, shapely.STRtree(shapely.polygons(upper_triangles[:, :, :2]))
+    )
+    triangles = upper_triangles[upper]
+    weights = triangle_weights(triangles[:, :, :2], xy)
+    ceiling = np.sum(weights * triangles[:, :, 2], axis=1) - clearance
+    ballast = np.sum(pavement.offsets[lower] * lower_weights, axis=1)
+    yield from zip(
+        pavement.sections[lower], lower_weights, ceiling - ballast, strict=True
+    )
 
 
 def _upper_envelope(bounds, distance):
