@@ -30,7 +30,7 @@ from .passage_pavement import (
 )
 from .rail_parameters import MAXIMUM_GRADE_CHANGE, RAIL_BORE_CLEARANCE_M
 from .road_grades import GRADE_LIMITS
-from .road_tunnels import LINING_DEPTH, floor_constraints, tunnel_surface
+from .road_tunnels import LINING_DEPTH, fit_floor, floor_constraints, tunnel_surface
 from .route_tiles import geography
 
 GROUND = ("land", 0, "", "", False)
@@ -218,6 +218,75 @@ def _road_product(spur, road, footprint, height):
     )
 
 
+def _rail_crossing_profile(section, mouth, first, last, protected, footprint):
+    other = protected.difference(footprint.buffer(CONTACT_TOLERANCE_M))
+    required = (section.station[:-1] >= mouth) | shapely.intersects(
+        section.cells, other.buffer(-CONTACT_TOLERANCE_M)
+    )
+    indices = np.flatnonzero(required)
+    if not len(indices) or not section.coverable[required].all():
+        return None
+    required[indices[0] :] = True
+    prior = section.pavement.prior.copy()
+    prior[indices[0] :] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
+    prior[[0, -1]] = first.elevation, last.elevation
+    return replace(
+        section, pavement=replace(section.pavement, prior=prior), required=required
+    ), other
+
+
+def _road_soffit_limits(pavement, crossing):
+    road = crossing.surface.vertices[crossing.surface.triangles]
+    lower, upper, xy, rail_weights = pavement_ground_overlay(
+        pavement, shapely.STRtree(shapely.polygons(road[:, :, :2]))
+    )
+    triangles = road[upper]
+    weights = triangle_weights(triangles[:, :, :2], xy)
+    soffit = np.sum(weights * triangles[:, :, 2], axis=1) - LINING_DEPTH
+    rail_offset = np.sum(pavement.offsets[lower] * rail_weights, axis=1)
+    yield from zip(
+        pavement.sections[lower],
+        rail_weights,
+        soffit - rail_offset - RAIL_BORE_CLEARANCE_M,
+        strict=True,
+    )
+
+
+def fit_under_cut_crossings(
+    section, mouth, first, last, grade, maxima, protected, crossings
+):
+    footprint = shapely.union_all([crossing.footprint for crossing in crossings])
+    profile = _rail_crossing_profile(section, mouth, first, last, protected, footprint)
+    if profile is None:
+        return None
+    rail, other = profile
+    limits = tuple(
+        limit
+        for crossing in crossings
+        for limit in _road_soffit_limits(rail.pavement, crossing)
+    )
+    if not limits:
+        return None
+    fit = fit_floor(
+        rail,
+        (first.grade, -last.grade),
+        None,
+        None,
+        (RAIL_BORE_CLEARANCE_M, RAIL_BORE_CLEARANCE_M),
+        grade=grade,
+        grade_change=MAXIMUM_GRADE_CHANGE,
+        floor_maxima=(*maxima, *limits),
+    )
+    if fit is None:
+        return None
+    bore = tunnel_surface(rail, *fit[:2])
+    return (
+        bore
+        if bore is not None and bore.openings.intersection(other).area < 1e-5
+        else None
+    )
+
+
 def fit_cut_crossing(
     section,
     line,
@@ -242,20 +311,12 @@ def fit_cut_crossing(
         if layout is None:
             continue
         road, cells, footprint, feeder_grade = layout
-        other = protected.difference(spur.footprint.buffer(CONTACT_TOLERANCE_M))
-        required = (section.station[:-1] >= mouth) | shapely.intersects(
-            section.cells, other.buffer(-CONTACT_TOLERANCE_M)
+        profile = _rail_crossing_profile(
+            section, mouth, first, last, protected, spur.footprint
         )
-        indices = np.flatnonzero(required)
-        if not len(indices) or not section.coverable[required].all():
+        if profile is None:
             continue
-        required[indices[0] :] = True
-        prior = section.pavement.prior.copy()
-        prior[indices[0] :] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
-        prior[[0, -1]] = first.elevation, last.elevation
-        rail = replace(
-            section, pavement=replace(section.pavement, prior=prior), required=required
-        )
+        rail, other = profile
         road_grade = np.where(
             shapely.intersects(cells, section.footprint),
             MAXIMUM_GRADE,

@@ -707,9 +707,17 @@ Each crop retains 4.70 m of clearance at all 9,980 room samples on a 0.25 m
 grid and all 80 centreline samples per port at 0.025 m spacing. Both heads
 of the selected route are present at all 1,228 samples per head at 0.10 m
 spacing within the room. The incoming bore joins the southern handoff,
-the through bore reaches the north surface formation, and the yard bore
-stops under cover ahead of the second mapped turnout. The connection from
-this track's north surface formation to the elevated deck remains open.
+and the yard bore stops under cover ahead of the second mapped turnout.
+
+The through bore now reaches the north deck via 385.37 m of fitted rail
+and an existing 20 m ballast approach. The deck courses come from the
+resolved tile seams, retaining both mapped bridge mouths. A single service
+road slab crosses both tracks. Across two overlapping north crops, all
+2,094 vertices of the road and rail triangle overlaps give at least 4.70 m
+above the ballast and below the slab. Both heads are present at all 200
+probes per contact in each crop, within 0.25 m of the joint at 5 mm spacing.
+Both track profiles stay within 3.00% grade. Their joint elevations agree
+between crops within 0.001 mm.
 
 The dry elevated deck uses the longitudinal profile of the complete
 417 m source group. The emitted underside clears the road by at least

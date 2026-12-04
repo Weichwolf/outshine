@@ -363,7 +363,7 @@ def _deck_ports(graph, project, decks, approaches):
             for end, neighbour in ((0, 1), (-1, -2)):
                 point = xy[end]
                 junction = proven.get(tuple(point))
-                if junction is None or (track, end) in approaches:
+                if junction is None:
                     continue
                 expected, ground_next = junction
                 tangent = xy[neighbour] - point
@@ -379,7 +379,14 @@ def _deck_ports(graph, project, decks, approaches):
                 )
                 if bed.boundary.buffer(CONTACT_TOLERANCE_M).covers(cap):
                     ports[tuple(point)].append(
-                        (float(deck.height(point)), tangent, cap, ground_next, bed)
+                        (
+                            float(deck.height(point)),
+                            tangent,
+                            cap,
+                            ground_next,
+                            bed,
+                            approaches.get((track, end)),
+                        )
                     )
     return ports
 
@@ -390,8 +397,13 @@ def _matching_tie(lead, formations, deck_ports, design=DEFAULT_RAIL_DESIGN):
         return _matching_formation(lead, formations, design.track.gauge_m)
     if len(choice) != 1 or design.track != DEFAULT_RAIL_DESIGN.track:
         return None
-    ((elevation, tangent, cap, ground_next, bed),) = choice
+    ((elevation, tangent, cap, ground_next, bed, formation),) = choice
     if not lead.dwithin(ground_next, CONTACT_TOLERANCE_M):
+        return None
+    if formation is not None:
+        tie = _retained_tie(lead, None, formation, formation.centreline[::-1])
+        if tie is not None and not tie.requires_refit:
+            return replace(tie, support=formation.footprint)
         return None
     approach = _deck_aligned_approach(lead, tangent)
     if approach is None:
@@ -1213,7 +1225,7 @@ def plan_rail_tunnels(
     return tuple(result), refitted
 
 
-def draw_rail_tunnel(meshes, tunnel, height):
+def draw_rail_tunnel(meshes, tunnel, height, crossing_openings=None):
     if isinstance(tunnel.bore, RailJunctionBore):
         draw_rail_junction(meshes, tunnel.bore)
         for material, points, triangles in tunnel.hardware:
@@ -1236,7 +1248,12 @@ def draw_rail_tunnel(meshes, tunnel, height):
         covered_meshes=meshes if tunnel.clip_bounds is not None else None,
     )
     if tunnel.road_crossing is not None:
-        draw_cut_crossing(draw, tunnel.road_crossing, tunnel.bore.openings, height)
+        draw_cut_crossing(
+            draw,
+            tunnel.road_crossing,
+            tunnel.bore.openings if crossing_openings is None else crossing_openings,
+            height,
+        )
     coverage = tunnel.covered_footprint
     if coverage is not None:
         coverage = coverage.buffer(CONTACT_TOLERANCE_M)
