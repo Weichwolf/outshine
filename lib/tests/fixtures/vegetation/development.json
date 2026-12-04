@@ -10122,7 +10122,7 @@
         "Check low bank plants and water contact from the boat-height view."
       ],
       "evidence_gaps": [
-        "The flight altitude, photo bearings and both fields of view are estimated. The near photo was taken with a telephoto lens and the replay shows a wider crop.",
+        "The flight altitude, photo bearings and both fields of view are estimated. The flight camera pitch follows the visible horizon. The near photo was taken with a telephoto lens and the replay shows a wider crop.",
         "The capture dates show different hydrologic conditions. Neither the photographed inundation extent nor the bed elevations are registered.",
         "The boat camera geotag falls 3.2 m outside the fitted river. The replay station is moved 5.7 m southwest onto mapped water."
       ]
