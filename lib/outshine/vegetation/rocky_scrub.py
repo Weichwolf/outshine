@@ -46,7 +46,7 @@ class RockyScrub:
                 (lower + upper) * 0.5,
                 np.linalg.norm(upper - lower) * 0.5 + 1,
                 seed ^ 0x32DA,
-                density=0.115,
+                density=0.158,
                 cell_size=8.0,
                 footprint=domain,
             )
@@ -57,16 +57,18 @@ class RockyScrub:
         broad = patch_density(source, xy, seed ^ 0x0E34, scale=1.9)
         pockets = patch_density(source, xy, seed ^ 0xACD2, scale=0.53)
         patch = 0.72 * broad + 0.28 * pockets
-        probability = exposure.sample(xy) * (0.047 + 0.78 * patch**1.58)
+        probability = exposure.sample(xy) * (0.024 + 0.91 * patch**1.56)
         planted = marks[:, 2] < probability
         xy, marks = xy[planted], marks[planted]
-        radius = 0.27 + 0.65 * marks[:, 1] ** 0.81
+        radius = 0.31 + 0.76 * marks[:, 1] ** 0.83
+        # Established crowns occupy larger openings among the young scrub.
+        radius += 0.39 * (np.mod(53 * marks[:, 0], 1.0) < 0.17)
         clearance = shapely.distance(domain.boundary, shapely.points(xy))
         supported = clearance >= (radius + 0.16)
         xy, marks, radius = xy[supported], marks[supported], radius[supported]
         if not len(xy):
             return None
-        spaced = spaced_sites(xy, marks[:, 0], 2 * radius + 0.54)
+        spaced = spaced_sites(xy, marks[:, 0], 2 * radius + 0.43)
         xy, marks, radius = xy[spaced], marks[spaced], radius[spaced]
         lon, lat = cover.coordinates(xy)
         named = cover.atlas.native_mask(lat, lon, flavescens.TAXON_ID)
