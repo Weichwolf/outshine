@@ -8632,7 +8632,7 @@
         "Compare the same water patch from above and below for bed visibility and submerged cover."
       ],
       "evidence_gaps": [
-        "Bearings and the water-relative inspection stations are estimated. The bank view uses a small offset toward the spring run. The underwater station uses fitted surface height and synthetic depth.",
+        "The bank view uses a small offset toward the spring run. The water-relative cameras aim at the fitted bed 3 m from their shared position, on bearing 355 degrees. The recorded photograph does not resolve the true bed depth there.",
         "The park survey identifies river-scale plant assemblages. Exact observed cover and depth at the paired stations remain unknown."
       ]
     },
@@ -8671,7 +8671,7 @@
         "Inspect the low vegetation and water contact at a separate mapped landing."
       ],
       "evidence_gaps": [
-        "The long view uses the geotag, solved elevation and an estimated true bearing toward the lake. The recorded altitude is uncertain. The second station is an independent inspection near Rutinda.",
+        "Near terrain occludes the lake at the photo geotag on the pinned elevation grid. The long view uses the mapped viewpoint about 720 m south of that tag and an inferred bearing toward the valley. The shore station is near Rutinda.",
         "The published emergent flora survey is historical. Recent papyrus extent, bed depth, haze and water level on the camera date remain unresolved."
       ]
     },
