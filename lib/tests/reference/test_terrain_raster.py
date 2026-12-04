@@ -46,7 +46,7 @@ class TerrainRasterTest(TestCase):
         transform = Affine(1, 0, 434000, 0, -1, 5646004)
         windows, downloads = [], {}
         for row in (4, 0):
-            affine = transform @ Affine.translation(0, row)
+            affine = transform * Affine.translation(0, row)
             heights = np.broadcast_to(np.arange(row, row + 4, dtype="<f4")[:, None], (4, 6))
             url = f"https://example.org/{row}.zip"
             with MemoryFile() as memory:
@@ -166,7 +166,7 @@ class TerrainRasterTest(TestCase):
 
         expected = source[1:3, 1:3].copy()
         expected[0, 1] = np.nan
-        window_transform = transform @ Affine.translation(1, 1)
+        window_transform = transform * Affine.translation(1, 1)
         recipe = {
             "download": True,
             "url": "https://example.org/elevation.tiff",

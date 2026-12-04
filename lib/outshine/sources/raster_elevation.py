@@ -110,7 +110,7 @@ class RasterElevationDetail:
             # Preserve native cell coordinates and measure the bounded window's
             # feather and route distances at its centre.
             rows, columns = self.elevation.shape
-            x, y = affine @ (columns / 2, rows / 2)
+            x, y = affine * (columns / 2, rows / 2)
             to_wgs84 = Transformer.from_crs(self.elevation.crs, 4326, always_xy=True)
             lon, lat = to_wgs84.transform([x, x, x + affine.a], [y, y + affine.e, y])
             stations = ecef(lat, lon, 0)

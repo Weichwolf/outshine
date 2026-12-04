@@ -94,7 +94,7 @@ class CanopySurvey:
         rows, columns = self.grid.shape
         unproject = Transformer.from_crs(self.grid.crs, 4326, always_xy=True)
         corners = (np.array([0, 0, columns, columns]), np.array([0, rows, 0, rows]))
-        self.corners = np.array(unproject.transform(*(affine @ corners))).T
+        self.corners = np.array(unproject.transform(*(affine * corners))).T
         pitch = np.array((np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d)))
         if self.grid.crs.to_epsg() == 3857:
             pitch *= np.cos(np.deg2rad(self.corners[:, 1].mean()))
@@ -113,7 +113,7 @@ class CanopySurvey:
             if len(self.crowns):
                 row, col = self.crowns[:, :2].T
                 self.crown_lonlat = np.array(
-                    unproject.transform(*(affine @ (col + 0.5, row + 0.5)))
+                    unproject.transform(*(affine * (col + 0.5, row + 0.5)))
                 ).T
                 # Keep each crown's archetype stable across overlapping crops.
                 native_col, native_row, *_ = surface_recipe.get("window", (0, 0))
