@@ -2950,6 +2950,7 @@ class SceneView:
             seed=self.canopy_seed,
             woodland_stands=(self.forest_inventory.dominant_woodland if self.forest_inventory else ()),
             woodland_openings=self.woodland_openings,
+            forest_structure=self.forest_inventory.structure if self.forest_inventory else None,
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),

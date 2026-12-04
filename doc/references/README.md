@@ -2386,6 +2386,16 @@ Code, surface assets and training datasets follow separate decisions.
   - **Limits:** The study models spectral transmittance. Its shoot clumping assumption does not supply an RGB
     roughness, specular weight, or local stand closure.
 
+- **Forest Structure Characterization in Germany**, Kacic et al., Remote Sensing 2023.
+  [Publication](https://doi.org/10.3390/rs15081969) ·
+  [PDF](vegetation/forests/2023-kacic-german-forest-structure.pdf).
+
+  - **Relevance:** Dated upper-canopy height and cover at stand scale.
+  - **Use:** Fit conifer stature and the corresponding distance transition where the canopy is mapped.
+    [DLR Forest Structure Germany](https://web.geoservice.dlr.de/web/datasets/forest_structure).
+  - **Limits:** The GEDI and Sentinel model estimates stand properties on a nominal 10 m grid.
+    Individual stem heights, species and spacing need separate evidence.
+
 ## Medium relevance
 
 - **Surface Simplification Using Quadric Error Metrics**, Garland / Heckbert, SIGGRAPH 1997.

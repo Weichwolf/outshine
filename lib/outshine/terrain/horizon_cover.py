@@ -26,10 +26,13 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.vegetation.default_cover import ground_geometry_share
-from outshine.vegetation.forest_inventory import DLR_FORMS
+from outshine.vegetation.forest_inventory import DLR_FORMS, STRUCTURE_HEIGHTS_M
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.regional_canopy import (
+    WOODLAND_SCALE_SAMPLES,
+    unresolved_woodland_share,
+)
 from outshine.world.regional import tile_rect, view_sector
 
 COVER_TILE_ZOOM = 10
@@ -122,6 +125,7 @@ def distant_cover(
     mineral_footprints=(),
     woodland_stands=(),
     woodland_openings=None,
+    forest_structure=None,
     atlas=None,
     vegetation_prior=None,
     straw=None,
@@ -175,6 +179,7 @@ def distant_cover(
         mineral_footprints=mineral_footprints,
         woodland_stands=woodland_stands,
         woodland_openings=woodland_openings,
+        forest_structure=forest_structure,
         source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
         focal=focal,
     )
@@ -199,7 +204,9 @@ def fill_atlas_cover(values, source, atlas, lower, upper):
     np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
 
 
-def regional_vegetation(codes, palette, contrast, lower, pitch, focal, *, sparse_cover=0.0):
+def regional_vegetation(
+    codes, palette, contrast, lower, pitch, focal, *, sparse_cover=0.0, source=None, structure=None,
+):
     size = len(contrast)
     reach = np.clip(12 * focal, 6000, 15000) + 3500
     start = np.maximum(0, np.floor((-reach - lower) / pitch).astype(int))
@@ -221,13 +228,30 @@ def regional_vegetation(codes, palette, contrast, lower, pitch, focal, *, sparse
     alpha = np.zeros(distance.shape, dtype=np.float32)
     optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     present = np.bincount(patch.ravel(), minlength=256)
+    inverse = (
+        Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+        if structure is not None else None
+    )
     for code in VEGETATION_CODES:
         if not present[code]:
             continue
         transfer = sparse if code == SPARSE_CODE else low
+        fraction = (subpixels == code).mean(axis=(1, 3), dtype=np.float32)
         if code in CANOPY_CODES:
-            transfer = unresolved_woodland_share(distance, focal, CANOPY_CODES[code])
-        weight = (subpixels == code).mean(axis=(1, 3), dtype=np.float32) * transfer
+            species = CANOPY_CODES[code]
+            rows, cols = np.nonzero(fraction)
+            if inverse is not None and species in STRUCTURE_HEIGHTS_M:
+                lon, lat = inverse(x[cols], y[rows], inverse=True)
+                sizes = structure.scales(
+                    lon[:, None], lat[:, None], species, WOODLAND_SCALE_SAMPLES,
+                )
+                transfer = unresolved_woodland_share(distance[rows, cols], focal, species, sizes=sizes)
+            else:
+                transfer = unresolved_woodland_share(distance[rows, cols], focal, species)
+            fraction[rows, cols] *= transfer
+            weight = fraction
+        else:
+            weight = fraction * transfer
         alpha += weight
         optical += weight[..., None] * palette[code]
     alpha[[0, -1], :] = alpha[:, [0, -1]] = 0
@@ -248,7 +272,7 @@ def regional_vegetation(codes, palette, contrast, lower, pitch, focal, *, sparse
 def rasterize_cover(
     footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
-    vegetation_prior=None, straw=None, seed=0, focal=None,
+    vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -358,5 +382,6 @@ def rasterize_cover(
         palette[SPARSE_CODE] = np.rint(np.asarray((*foliage, roughness)) * 255)
         regional = regional_vegetation(
             codes, palette, contrast, lower, 1 / (size * scale), focal, sparse_cover=sparse_cover,
+            source=source, structure=forest_structure,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional)

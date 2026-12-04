@@ -42,6 +42,7 @@ from lib.tests.fixtures.vegetation.build_atlas import (
     british_columbia_boundary_windows,
     covering_keys,
     dlr_forest_evidence,
+    dlr_forest_structure,
     fill_botanical_land,
     mungo_pct_observations,
     ontario_peatland_observations,
@@ -56,6 +57,28 @@ from lib.tests.fixtures.vegetation.mangrove_extent import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_forest_structure_retains_dated_native_bands(self):
+        keys = covering_keys(((48.60086, 8.20036),))
+        cover = np.full((512, 512), 62.0, dtype=np.float32)
+        height = np.full_like(cover, 24.0)
+        height[:4] = np.nan
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "lib.tests.fixtures.vegetation.build_atlas.pinned_raster_window",
+            side_effect=[(cover, None, None), (height, None, None)],
+        ):
+            root = Path(folder)
+            record, source = dlr_forest_structure(root, root, keys, True)
+            atlas = VegetationAtlas.__new__(VegetationAtlas)
+            atlas.root = root
+            atlas.manifest = {"forest_structure": record}
+            extent = box(*record["bounds"])
+            self.assertIsNone(atlas.forest_structure(extent, 2021))
+            self.assertIsNone(atlas.forest_structure(box(0, 0, 1, 1), 2020))
+            grid, reported_height, reported_cover = atlas.forest_structure(extent, 2020)
+            self.assertEqual(grid, source["transform"])
+            np.testing.assert_array_equal(reported_cover, cover)
+            np.testing.assert_array_equal(reported_height, height)
+
     def test_dlr_openings_use_confirmed_loss_and_respect_view_month(self):
         keys = covering_keys(((48.60086, 8.20036),))
         groups = np.full((400, 400), np.nan, dtype=np.float32)

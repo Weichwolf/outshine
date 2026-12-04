@@ -100,6 +100,7 @@ WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5
 WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7}
+WOODLAND_SCALE_SAMPLES = np.linspace(*CANOPY_SCALE, 11)[1::2]
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
@@ -123,10 +124,8 @@ def woodland_visibility(width_m, distance, focal):
     return visible**2 * (3 - 2 * visible) * edge**2 * (3 - 2 * edge)
 
 
-def unresolved_woodland_share(distance, focal, species=None):
+def unresolved_woodland_share(distance, focal, species=None, *, sizes=WOODLAND_SCALE_SAMPLES):
     # Average the same projected-size test across the ordinary stand's size prior.
-    lo, hi = CANOPY_SCALE
-    sizes = lo + (hi - lo) * (np.arange(5) + 0.5) / 5
     width = WOODLAND_SPECIES_WIDTH_M.get(species, WOODLAND_WIDTH_M)
     visibility = woodland_visibility(width * sizes, distance[..., None], focal)
     return 1 - np.average(visibility, axis=-1, weights=sizes**2)
