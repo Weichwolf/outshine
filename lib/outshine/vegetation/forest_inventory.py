@@ -10,8 +10,8 @@ from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
-from outshine.vegetation.plants.picea import abies, engelmannii
-from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
+from outshine.vegetation.plants.picea import abies, engelmannii, mariana
+from outshine.vegetation.plants.pinus import banksiana, jeffreyi, sylvestris
 from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
@@ -27,18 +27,25 @@ from outshine.vegetation.woodland_sites import (
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
 FUJI_CONIFERS = (obtusa, sieboldii)
+SCANFI_RECIPES = {recipe.SPECIES: recipe for recipe in (banksiana, mariana)}
 CONIFER_RECIPES = COASTAL_CONIFERS | {
-    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi, engelmannii, kawakamii)
+    species.SPECIES: species for species in (*FUJI_CONIFERS, *SCANFI_RECIPES.values(), jeffreyi, engelmannii, kawakamii)
 }
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
 DLR_RECIPES = {0: sylvestris, 1: abies}
 DLR_FORMS = {code: recipe.SPECIES for code, recipe in DLR_RECIPES.items()} | {5: "beech", 6: "oak"}
-STRUCTURE_HEIGHTS_M = {recipe.SPECIES: recipe.HEIGHTS_M[1] for recipe in DLR_RECIPES.values()}
+STRUCTURE_HEIGHTS_M = {
+    recipe.SPECIES: recipe.HEIGHTS_M[1]
+    for recipe in (*DLR_RECIPES.values(), *SCANFI_RECIPES.values())
+}
 MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
 SPRUCE_SUPPLEMENTAL_CANDIDATES_M2 = 0.024
+SCANFI_SUPPLEMENTAL_CANDIDATES_M2 = 0.046
+SCANFI_SPACING_M = 1.8
+SCANFI_CROWN_AREA_M2 = {banksiana.SPECIES: 4.77, mariana.SPECIES: 2.20}
 
 
 class ForestStructure:
@@ -85,26 +92,32 @@ class ForestStructure:
         height = np.divide(heights, support, out=np.zeros_like(heights), where=support > 0)
         weight = (support * self.feather(pixels)).reshape(shape)
         rank = np.clip((default - CANOPY_SCALE[0]) / (CANOPY_SCALE[1] - CANOPY_SCALE[0]), 0, 1)
-        # RH95 describes the upper canopy of a patch. Keep variation among its adults.
+        # The survey describes canopy height at patch scale. Retain variation among adults.
         fitted = height.reshape(shape) * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
         return default + weight * (fitted - default)
 
     def spruce_recruitment(self, lon, lat):
+        return self.recruitment_fraction(
+            lon, lat, abies.SPECIES, abies.projected_crown_area(), MIN_STEM_SPACING_M,
+            SPRUCE_SUPPLEMENTAL_CANDIDATES_M2,
+        )
+
+    def recruitment_fraction(self, lon, lat, species, crown_area, spacing, supplemental):
         pixels, _ = self.pixels(lon, lat)
         support = RasterSamples.interpolate(self.stocking_support, pixels)
         cover = RasterSamples.interpolate(self.stocking_cover, pixels)
         cover = np.divide(cover, support, out=np.zeros_like(cover), where=support > 0)
-        sizes = self.scales(lon[:, None], lat[:, None], abies.SPECIES, WOODLAND_SCALE_SAMPLES)
-        area = abies.projected_crown_area() * np.mean(sizes**2, axis=1)
+        sizes = self.scales(lon[:, None], lat[:, None], species, WOODLAND_SCALE_SAMPLES)
+        area = crown_area * np.mean(sizes**2, axis=1)
         # Invert random crown overlap and the existing minimum-distance thinning.
         retained = -np.log1p(-np.clip(cover, 0, 0.95)) / area
-        exclusion = np.pi * MIN_STEM_SPACING_M**2
-        limit = CANOPY_CANDIDATES_PER_M2 + SPRUCE_SUPPLEMENTAL_CANDIDATES_M2
+        exclusion = np.pi * spacing**2
+        limit = CANOPY_CANDIDATES_PER_M2 + supplemental
         union = np.minimum(exclusion * retained, -np.expm1(-exclusion * limit))
         candidates = -np.log1p(-union) / exclusion
         surplus = np.maximum(0, candidates - CANOPY_CANDIDATES_PER_M2)
         confidence = RasterSamples.interpolate(self.support, pixels) * self.feather(pixels)
-        return np.clip(surplus * confidence / SPRUCE_SUPPLEMENTAL_CANDIDATES_M2, 0, 1)
+        return np.clip(surplus * confidence / supplemental, 0, 1)
 
 
 def inventoried_forms(species, marks):
@@ -123,6 +136,8 @@ def inventoried_forms(species, marks):
 
 
 def stand_mix(record):
+    if species := record.get("scanfi_species"):
+        return np.array([species]), np.ones(1), np.ones(1)
     if (code := record.get("dlr_tree_species")) is not None:
         return np.array([DLR_FORMS[code]]), np.ones(1), np.ones(1)
     if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is not None:
@@ -166,26 +181,28 @@ class ForestInventory:
             if fuji_lava is not None else None
         )
         origin = np.array([source.lon, source.lat])
-        self.footprints = shapely.STRtree(
-            [
-                shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
-                for _, footprint in records
-            ]
-        )
+        self.footprints = np.array([
+            shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
+            for _, footprint in records
+        ], dtype=object)
+        # Index disconnected patches separately. One inventory class can span an entire region.
+        parts, self.footprint_rows = shapely.get_parts(self.footprints, return_index=True)
+        self.footprint_index = shapely.STRtree(parts)
         self.mixes = tuple(stand_mix(record) for record, _ in records)
         self.dominant_only = tuple(
-            "dlr_tree_species" in record or record.get("taiwan_formation") == 1
+            "dlr_tree_species" in record or "scanfi_species" in record
+            or record.get("taiwan_formation") == 1
             for record, _ in records
         )
         self.observed_woodland = tuple(
-            footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
-            if "species" in record
+            footprint for (record, _), footprint in zip(records, self.footprints, strict=True)
+            if "species" in record or "scanfi_species" in record
         )
         conifers = np.array([
             sum(share for code, share in record.get("species", ()) if code in VRI_RECIPES) >= 70
             for record, _ in records
         ], dtype=bool)
-        self.conifer_floor = shapely.union_all(self.footprints.geometries[conifers])
+        self.conifer_floor = shapely.union_all(self.footprints[conifers])
         self.montane = {}
         for recipe in MONTANE_RECIPES:
             indices = [
@@ -193,7 +210,7 @@ class ForestInventory:
                 if LANDFIRE_RECIPES.get(record.get("landfire_evt")) is recipe
             ]
             if indices:
-                self.montane[recipe.SPECIES] = shapely.union_all(self.footprints.geometries[indices])
+                self.montane[recipe.SPECIES] = shapely.union_all(self.footprints[indices])
         if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
             self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
         if self.dense_canopy is None and (
@@ -204,6 +221,19 @@ class ForestInventory:
         ).area > 0:
             # A closed subalpine stand needs more stems than the generic woodland prior.
             self.dense_canopy = DenseCanopy(fir, additional_candidates_m2=0.029, spacing_m=2.75)
+        self.scanfi_domains = tuple(
+            (record["scanfi_species"], footprint)
+            for (record, _), footprint in zip(records, self.footprints, strict=True)
+            if "scanfi_species" in record
+        )
+        if self.dense_canopy is None and self.structure is not None and self.scanfi_domains:
+            for _, footprint in self.scanfi_domains:
+                shapely.prepare(footprint)
+            domain = shapely.union_all([footprint for _, footprint in self.scanfi_domains])
+            self.dense_canopy = DenseCanopy(
+                domain, SCANFI_SUPPLEMENTAL_CANDIDATES_M2, SCANFI_SPACING_M,
+                self.scanfi_recruitment,
+            )
         if self.dense_canopy is None and self.structure is not None:
             survey = shapely.transform(shapely.box(*structure.bounds), lambda xy: (xy - origin) * source.metres)
             spruce = shapely.union_all([
@@ -219,12 +249,23 @@ class ForestInventory:
         lon, lat = (xy / self.source.metres + [self.source.lon, self.source.lat]).T
         return self.structure.spruce_recruitment(lon, lat)
 
+    def scanfi_recruitment(self, xy):
+        fractions = np.zeros(len(xy))
+        for species, footprint in self.scanfi_domains:
+            selected = shapely.intersects_xy(footprint, *xy.T)
+            lon, lat = (xy[selected] / self.source.metres + [self.source.lon, self.source.lat]).T
+            fractions[selected] = self.structure.recruitment_fraction(
+                lon, lat, species, SCANFI_CROWN_AREA_M2[species], SCANFI_SPACING_M,
+                SCANFI_SUPPLEMENTAL_CANDIDATES_M2,
+            )
+        return fractions
+
     @property
     def dominant_woodland(self):
         return tuple(
             (names[0], footprint)
             for (names, _, _), footprint, dominant in zip(
-                self.mixes, self.footprints.geometries, self.dominant_only, strict=True,
+                self.mixes, self.footprints, self.dominant_only, strict=True,
             )
             if dominant
         )
@@ -242,6 +283,10 @@ class ForestInventory:
                 if code not in DLR_FORMS:
                     continue
                 recipe = DLR_RECIPES.get(code)
+            elif (species := record.get("scanfi_species")) is not None:
+                recipe = SCANFI_RECIPES.get(species)
+                if recipe is None or utc is None or utc.year not in record["camera_years"]:
+                    continue
             elif record.get("taiwan_formation") == 1:
                 recipe = kawakamii
                 if recipe.TAXON_ID not in atlas.species.candidate_ids(("TAI",)):
@@ -265,7 +310,10 @@ class ForestInventory:
         structure = None
         if (
             utc is not None
-            and any(record.get("dlr_tree_species") in DLR_RECIPES for record, _ in records)
+            and any(
+                record.get("dlr_tree_species") in DLR_RECIPES or "scanfi_species" in record
+                for record, _ in records
+            )
             and (window := atlas.forest_structure(extent, utc.year)) is not None
         ):
             structure = ForestStructure(*window)
@@ -285,9 +333,10 @@ class ForestInventory:
     def classify(self, xy, marks, canopy):
         species = np.full(len(xy), "", dtype="<U24")
         scale = marks[:, 2].copy()
-        positions, polygons = self.footprints.query(
+        positions, patches = self.footprint_index.query(
             shapely.points(xy), predicate="covered_by"
         )
+        polygons = self.footprint_rows[patches]
         claimed = np.zeros(len(xy), dtype=bool)
         mature = np.broadcast_to(canopy, len(xy))
         for polygon in np.unique(polygons):

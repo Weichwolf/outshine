@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from outshine.materials.plant import PlantMaterial
+from outshine.materials.plant import PlantMaterial, conifer_shoot
 from outshine.vegetation import (
     AxisLevel,
     Needle,
@@ -10,6 +10,7 @@ from outshine.vegetation import (
     NeedlePattern,
     PlantPlan,
 )
+from outshine.vegetation.coastal_conifer import foliage_step as conifer_foliage_step
 from outshine.vegetation.montane_trees import needle_sprays
 from outshine.vegetation.needle_sprays import sample_needles, twig_sprays
 
@@ -17,6 +18,10 @@ TAXON_ID = "outshine:taxon:wcvp:380589"
 SPECIES = "black spruce"
 HEIGHTS_M = (2.35, 7.8)
 NEEDLE_LENGTH_M = 0.010
+CROWN = f"{SPECIES} shoot canopy"
+CROWN_SPRAY_FILL = 0.91
+CROWN_SPRAY_SECTORS = 2
+CROWN_SPRAY_BANDS = 7
 
 MATERIALS = {
     f"{SPECIES} bark": PlantMaterial(
@@ -26,6 +31,13 @@ MATERIALS = {
         (0.061, 0.119, 0.087), 0.69, transmission=0.15,
     ),
 }
+MATERIALS[CROWN] = conifer_shoot(MATERIALS[f"{SPECIES} foliage"])
+
+
+def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
+    return conifer_foliage_step(
+        plant, scale, horizontal_m, eye_above_root_m, focal_pixels, width=0.18,
+    )
 
 
 def plan(form):

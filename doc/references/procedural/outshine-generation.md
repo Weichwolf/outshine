@@ -1100,6 +1100,15 @@ fill deficits inside the existing woodland domain. Check the resulting crown
 coverage in geodetic windows and use orthophotos to check the arrangement of
 stands and clearings.
 
+Use the Canadian SCANFI crown fractions and height window to identify
+stands dominated by jack pine and black spruce. Apply the observed height
+through the same anchor scale used for resolved crowns and filtered terrain
+reflectance. Keep tree placement and exclusions at the scale of the solved
+terrain. Use the observed closure to supplement stems where smaller crowns
+leave a gap in expected cover. The minimum spacing and candidate budget bound
+the increase. Use dated images to judge openings and regrowth.
+[SCANFI v2 methodology](../vegetation/forests/2026-guindon-scanfi-v2.pdf)
+
 In Taiwan, use subalpine conifer polygons and local plot evidence to select
 the native fir on existing woodland anchors. Keep herbaceous openings where
 the formation survey and satellite cover agree. Carry the fir's flattened

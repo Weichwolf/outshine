@@ -26,7 +26,11 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.vegetation.default_cover import ground_geometry_share
-from outshine.vegetation.forest_inventory import DLR_FORMS, STRUCTURE_HEIGHTS_M
+from outshine.vegetation.forest_inventory import (
+    DLR_FORMS,
+    SCANFI_RECIPES,
+    STRUCTURE_HEIGHTS_M,
+)
 from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
@@ -37,7 +41,8 @@ from outshine.world.regional import tile_rect, view_sector
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
 WOODLAND_STANDS = {
-    f"wood with {species}": species for species in (*DLR_FORMS.values(), kawakamii.SPECIES)
+    f"wood with {species}": species
+    for species in (*DLR_FORMS.values(), kawakamii.SPECIES, *SCANFI_RECIPES)
 }
 COVER_MATERIALS = {
     "distant terrain": SURFACES["distant terrain"],

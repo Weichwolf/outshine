@@ -1,0 +1,78 @@
+{
+  "title": "SCANFI v2 Canadian forest inventory, Artery Lake window",
+  "source": "Natural Resources Canada, Canadian Forest Service",
+  "license": "Open Government Licence \u2013 Canada",
+  "metadata_url": "https://open.canada.ca/data/en/dataset/07653869-f303-46c2-a04e-9ab479b73cbf",
+  "year": 2025,
+  "camera_years": [
+    2024,
+    2025
+  ],
+  "bounds": [
+    -95.23092286698557,
+    51.26599286060325,
+    -95.01993492008984,
+    51.40548265622104
+  ],
+  "crs": "PROJCS[\"NAD_1983_Canada_Lambert\",GEOGCS[\"NAD83\",DATUM[\"North_American_Datum_1983\",SPHEROID[\"GRS 1980\",6378137,298.257222101004,AUTHORITY[\"EPSG\",\"7019\"]],AUTHORITY[\"EPSG\",\"6269\"]],PRIMEM[\"Greenwich\",0],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4269\"]],PROJECTION[\"Lambert_Conformal_Conic_2SP\"],PARAMETER[\"latitude_of_origin\",0],PARAMETER[\"central_meridian\",-95],PARAMETER[\"standard_parallel_1\",49],PARAMETER[\"standard_parallel_2\",77],PARAMETER[\"false_easting\",0],PARAMETER[\"false_northing\",0],UNIT[\"metre\",1,AUTHORITY[\"EPSG\",\"9001\"]],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH]]",
+  "transform": [
+    30.0,
+    0.0,
+    -15930.0,
+    0.0,
+    -30.0,
+    6851460.0
+  ],
+  "assets": {
+    "att_closure": {
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/Forests_Foret/SCANFI/v2/SCANFI_att_closure_2025_v2_20260119.tif",
+      "window": [
+        77519,
+        86168,
+        485,
+        512
+      ],
+      "sha256": "d60141da3b81702072df217961d1324cbc00e21240842bdf9fa37acf1933b0e9"
+    },
+    "att_height": {
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/Forests_Foret/SCANFI/v2/SCANFI_att_height_2025_v2_20260119.tif",
+      "window": [
+        77519,
+        86168,
+        485,
+        512
+      ],
+      "sha256": "b81c24b0f5f159aaaee6d27c52d523f42e30ed6906623d8c3258efce072defe5"
+    },
+    "spsCC_jackPine": {
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/Forests_Foret/SCANFI/v2/SCANFI_spsCC_jackPine_2025_v2_20260119.tif",
+      "window": [
+        77519,
+        86168,
+        485,
+        512
+      ],
+      "sha256": "81dae744a492a8dfaab1a97a6cf6e8a5d4e6ca5489fcca6c0e4d74e02f451d7b"
+    },
+    "spsCC_blackSpruce": {
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/Forests_Foret/SCANFI/v2/SCANFI_spsCC_blackSpruce_2025_v2_20260119.tif",
+      "window": [
+        77519,
+        86168,
+        485,
+        512
+      ],
+      "sha256": "9c049aee38ed9f49fc50691badc3088fdf3768c8e237a41db89583abddf6b788"
+    },
+    "spsCC_broadleaf": {
+      "url": "https://ftp.maps.canada.ca/pub/nrcan_rncan/Forests_Foret/SCANFI/v2/SCANFI_spsCC_broadleaf_2025_v2_20260119.tif",
+      "window": [
+        77519,
+        86168,
+        485,
+        512
+      ],
+      "sha256": "ad8e255737a60d185e317df65db4ea7de8041d8f52d8804fb71d07363d9a04eb"
+    }
+  }
+}

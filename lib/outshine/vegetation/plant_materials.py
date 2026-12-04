@@ -55,7 +55,13 @@ from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.picea import abies, engelmannii, mariana
 from outshine.vegetation.plants.pilosocereus import arrabidae
-from outshine.vegetation.plants.pinus import flexilis, jeffreyi, monophylla, sylvestris
+from outshine.vegetation.plants.pinus import (
+    banksiana,
+    flexilis,
+    jeffreyi,
+    monophylla,
+    sylvestris,
+)
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
@@ -153,6 +159,7 @@ def _collect_materials():
         kawakamii,
         engelmannii,
         mariana,
+        banksiana,
         flexilis,
         jeffreyi,
         monophylla,
