@@ -500,6 +500,11 @@ class LocalScene:
             ]
             axis = shapely.line_merge(shapely.MultiLineString(coords))
             if axis.geom_type == "LineString":
+                source_ids = tuple(
+                    dict.fromkeys(p.source[1] for p in (a, b) if p.source[1])
+                )
+                if source_ids:
+                    tags["seam_source_ids"] = source_ids
                 joined.append((axis, tags))
         return tuple(joined)
 
@@ -609,7 +614,8 @@ class LocalScene:
                 preserves_id = name in {"water", "waterway"} or (
                     name == "transportation"
                     and (
-                        tags.get("class") == "bridge"
+                        geom.geom_type.endswith("LineString")
+                        or tags.get("class") == "bridge"
                         or (
                             tags.get("class") == "path"
                             and tags.get("brunnel") == "bridge"

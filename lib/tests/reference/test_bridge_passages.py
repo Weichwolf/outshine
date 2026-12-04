@@ -23,7 +23,10 @@ from outshine.architecture.transport.bridge_passages import (
     route_sections,
 )
 from outshine.architecture.transport.bridges import WaterCrossing, slab
-from outshine.architecture.transport.cycleway_approaches import fit_cycleway
+from outshine.architecture.transport.cycleway_approaches import (
+    cycleway_approaches,
+    fit_cycleway,
+)
 from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     sample_profile,
@@ -95,6 +98,58 @@ class BridgePassageTest(unittest.TestCase):
 
         self.assertIsNotNone(approach)
         self.assertTrue(approach.joined_edge.equals(LineString(edge)))
+
+    def test_cycleway_landing_replaces_only_the_carried_length_of_its_source(self):
+        domain = box(-80, -80, 80, 80)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 80)
+        ground = GroundSections(vertices, quads, terrain, ())
+        outline = box(-10, -2, 0, 2)
+        span = WaterSpan(np.array([-10, 0]), np.array([1, 0]), 10.0, 0.5, 0.0)
+        deck = WaterCrossing(outline, span, outline, 1, pedestrian_paving=outline)
+        tags = {"class": "path", "subclass": "cycleway", "width": "2.6", "id": 17}
+        approach = LineString([(0, 0), (23, 0), (62, 4)])
+        features = (
+            (
+                "transportation",
+                LineString([(-10, 0), (0, 0)]),
+                tags | {"brunnel": "bridge", "layer": 1, "id": 11},
+            ),
+            ("transportation", approach, tags),
+            (
+                "transportation",
+                box(2, 0.8, 4, 2),
+                {"class": "path", "subclass": "footway", "surface": "sett", "id": 19},
+            ),
+            (
+                "transportation",
+                LineString([(6, -4), (6, 4)]),
+                {"class": "path", "subclass": "footway", "id": 20},
+            ),
+        )
+        [landing] = cycleway_approaches(
+            features, (deck,), lambda: ground, domain, Polygon(), (), water=Polygon()
+        )
+        paved = at_grade_routes(
+            [
+                *((geom, props) for _, geom, props in features),
+                (
+                    approach,
+                    {**tags, "id": 18, "seam_source_ids": (18, 17)},
+                ),
+            ],
+            domain,
+            carried_routes=(landing.replacement,),
+        )
+        self.assertEqual(landing.replacement.source, 17)
+        self.assertAlmostEqual(landing.path.joined_edge.length, 2.6)
+        self.assertAlmostEqual(
+            landing.replacement.axis.length, landing.path.route.line.length
+        )
+        self.assertFalse(paved["sidewalk"].covers(Point(3, 0)))
+        self.assertTrue(paved["sidewalk"].covers(Point(6, 0)))
+        self.assertTrue(paved["sidewalk"].covers(Point(56, 3.5)))
+        self.assertTrue(paved["paving"].covers(Point(3, 1.2)))
 
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)

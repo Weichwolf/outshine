@@ -347,9 +347,15 @@ def fit_ground_contacts(
         for deck in architecture.bridge_networks
         for axis in deck.carried_ground_axes
     ]
+    ground_replacements = tuple(
+        part
+        for deck in architecture.bridge_networks
+        for part in deck.ground_replacements
+    )
     ground_routes = partial(
         at_grade_routes,
         carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
+        carried_routes=ground_replacements,
     )
     height = lambda points: terrain_height(vertices, points)
     elevated_stairs = tuple(
@@ -503,6 +509,15 @@ def fit_ground_contacts(
             water=bodies,
         )
     )
+    if cycleways:
+        ground_routes = partial(
+            ground_routes,
+            carried_routes=(
+                *ground_replacements,
+                *(landing.replacement for landing in cycleways),
+            ),
+        )
+        roads = ground_routes(paved, extent, replaced_paths=replaced_paths)
     stair_recesses = {}
     for landing in cycleways:
         if landing.recess is not None:

@@ -1,5 +1,6 @@
 """Partition terrain along vector shorelines, roads and paths."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 from math import isfinite
 
@@ -261,7 +262,27 @@ def _path_footprints(paths, carriageways):
         yield material, footprint
 
 
-def _ground_road_parts(axis, carried_axis_strips):
+@dataclass(frozen=True, slots=True)
+class GroundRouteReplacement:
+    source: int | str | shapely.LineString
+    axis: shapely.LineString
+
+
+def ground_route_source(axis, tags):
+    return tags.get("id") or shapely.normalize(axis)
+
+
+def _carried_axis_strips(replacements):
+    by_source = {}
+    for carried in replacements:
+        by_source.setdefault(carried.source, []).append(carried.axis)
+    return {
+        source: shapely.union_all(axes).buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+        for source, axes in by_source.items()
+    }
+
+
+def _ground_route_parts(axis, carried_axis_strips):
     if carried_axis_strips is None or not axis.intersects(carried_axis_strips):
         return (axis,)
     coincident = tuple(
@@ -276,6 +297,17 @@ def _ground_road_parts(axis, carried_axis_strips):
     return shapely.get_parts(axis.difference(taken))
 
 
+def _unreplaced_route_axes(axis, tags, strips):
+    if not strips:
+        return (axis,)
+    sources = tags.get("seam_source_ids") or (ground_route_source(axis, tags),)
+    matching = [strips[source] for source in sources if source in strips]
+    if not matching:
+        return (axis,)
+    strip = matching[0] if len(matching) == 1 else shapely.union_all(matching)
+    return _ground_route_parts(axis, strip)
+
+
 def at_grade_routes(
     features,
     domain,
@@ -284,6 +316,7 @@ def at_grade_routes(
     replaced_paths=(),
     road_widths=None,
     carried_road_axes=None,
+    carried_routes=(),
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
@@ -292,6 +325,7 @@ def at_grade_routes(
         if carried_road_axes is not None
         else None
     )
+    source_strips = _carried_axis_strips(carried_routes)
     for geom, props in features:
         kind = route_class(props)
         width = at_grade_width(props)
@@ -328,18 +362,23 @@ def at_grade_routes(
             for part in shapely.get_parts(geom):
                 if part.is_empty:
                     continue
+                axes = _unreplaced_route_axes(part, props, source_strips)
                 if material in CARRIAGEWAY_MATERIALS:
                     adjusted = (
                         road_widths.get(shapely.normalize(part), width)
                         if road_widths
                         else width
                     )
-                    for axis in _ground_road_parts(part, carried_axis_strips):
-                        area = route_area(axis, adjusted)
-                        carriageways.append((axis, area))
+                    for kept in (
+                        piece
+                        for axis in axes
+                        for piece in _ground_route_parts(axis, carried_axis_strips)
+                    ):
+                        area = route_area(kept, adjusted)
+                        carriageways.append((kept, area))
                         footprints[material].append(area)
                 else:
-                    paths.append((material, part, width))
+                    paths.extend((material, axis, width) for axis in axes)
             continue
         footprints[material].append(route_area(geom, width))
     for material, footprint in _path_footprints(paths, carriageways):
