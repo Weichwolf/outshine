@@ -11,6 +11,7 @@
       "id": "TaranakiWilkies-LavaPool",
       "latitude": -39.31637,
       "longitude": 174.09515,
+      "offset_east_north_m": [-5, -4],
       "heading_deg": 309,
       "pitch_deg": -8
     },
