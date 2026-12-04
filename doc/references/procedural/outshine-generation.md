@@ -1064,6 +1064,11 @@ Keep the ordinary woodland anchors on the solved forest surface through the
 simplified crown range. Use compact crowns where silhouettes still resolve
 and trunk detail has dropped below the pixel scale. Thin those instances by
 projected size and distance while keeping the underlying woodland material.
+For Norway spruce, retain different whorl widths and drooping lower branch
+tips after simplification. Keep the projected area of the compact crown
+comparable to the detailed crown. Use the same species foliage reflectance
+through the crown representations and account for unresolved shading in
+the terrain material.
 Prefer the fuller end of plausible cover where woodland is supported and
 spacing is uncertain. Documented openings and fitted water constrain placement.
 

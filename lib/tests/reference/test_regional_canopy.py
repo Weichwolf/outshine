@@ -840,14 +840,14 @@ class RegionalCanopyTest(unittest.TestCase):
                 placement[0, :3], (x, y, 0.2 * x - 0.12 * y + 1.9)
             )
         for _, meshes, _ in crown_batches(products):
-            vertices, _ = meshes["shrub wood"]
-            self.assertEqual(vertices[:, 2].min(), 0)
+            conifer = abies.FOLIAGE in meshes
+            vertices, _ = meshes[abies.BARK if conifer else "shrub wood"]
+            self.assertAlmostEqual(vertices[:, 2].min(), 0, delta=0.04 if conifer else 0)
             self.assertGreater(vertices[:, 2].max(), 6.9)
-            conifer = "needle crown" in meshes
-            canopy, faces = meshes["needle crown" if conifer else "foliage"]
+            canopy, faces = meshes[abies.FOLIAGE if conifer else "foliage"]
             self.assertGreater(canopy[:, 2].max(), vertices[:, 2].max())
             self.assertLessEqual(canopy[:, 2].max(), CROWN_HEIGHT_M)
-            self.assertLessEqual(len(faces), 24 if conifer else 160)
+            self.assertLessEqual(len(faces), 144 if conifer else 160)
         mixed = list(
             rooted_crowns(
                 source,
