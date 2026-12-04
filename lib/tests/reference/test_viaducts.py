@@ -80,6 +80,7 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.terrain.lattice import terrain_grid
 from outshine.world.mesh import assemble
@@ -748,6 +749,82 @@ class ViaductTest(unittest.TestCase):
         self.assertAlmostEqual(
             guard((middle[:2] + 0.016 * outside)[None])[0], middle[2] + 1.05
         )
+
+    def test_dedicated_busway_descends_to_the_mapped_ground_before_its_junction(self):
+        carried = shapely.LineString([(-45, 0), (0.12, 0)])
+        ground = shapely.LineString([(0.12, 0), (16, -2), (135, 2)])
+        outline = shapely.box(-45, -6, 0, 6)
+        pavement = shapely.box(-45, -1.7, 0, 1.7)
+        deck = Viaduct(
+            outline,
+            pavement,
+            1,
+            frozenset({id(carried)}),
+            shapely.box(-16, -6, -10, 6),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            45.0,
+            6.2,
+            -0.015,
+        )
+        junction = GroundRoadArm(shapely.LineString([(135, 2), (137, 18)]), 3.4, 0.10)
+        portal = BridgeApproach(
+            np.asarray(ground.coords),
+            False,
+            True,
+            (junction,),
+            road=GroundRoadArm(ground, 3.4, 0.10),
+        )
+        tags = {"class": "busway", "brunnel": "bridge", "layer": 1, "oneway": 1}
+        source = SimpleNamespace(
+            height=lambda xy: xy[:, 0] * -0.012 + xy[:, 1] * 0.018,
+            features=(("transportation", carried, tags),),
+            viaduct_context=(),
+            road_bridge_context=({}, ()),
+            busway_bridge_approaches={},
+        )
+        extent = shapely.box(-150, -150, 150, 150)
+        grid = terrain_grid(source, 150)
+        ground_sections = GroundSections(*grid, source.height, ())
+
+        def fit():
+            return fit_viaduct_road_landings(
+                source,
+                (),
+                (deck,),
+                extent,
+                shapely.Polygon(),
+                *grid,
+                ground_sections=lambda: ground_sections,
+            )
+
+        self.assertFalse(fit())
+        source.busway_bridge_approaches[1, (0.12, 0)] = replace(
+            portal, entry=True, exit=False
+        )
+        self.assertFalse(fit())
+        source.busway_bridge_approaches[1, (0.12, 0)] = portal
+        fitted = fit()[id(deck)]
+        (landing,) = fitted.shore_approaches
+        np.testing.assert_array_equal(fitted.height([[-20, 0], [0, 0]]), [6.5, 6.2])
+        self.assertTrue(landing.footprint.disjoint(junction.axis))
+        station = np.arange(0.01, ground.project(landing.joins[0].centroid), 0.1)
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(ground, station)
+        )
+        heights = landing.heights(points)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(np.max(abs(np.diff(heights))) / 0.1, 0.10001)
+        seam = shapely.get_coordinates(shapely.segmentize(landing.joins[0], 0.15))
+        surface = SurfaceSampler(landing.top, xy_tolerance_m=2e-6)
+        np.testing.assert_allclose(
+            surface.sample(seam).points_enu_m[:, 2],
+            ground_sections.heights(seam),
+            atol=2e-6,
+        )
+        [(layer, gap)] = landing.owned_axes
+        self.assertEqual(layer, 1)
+        self.assertAlmostEqual(gap.length, 0.12)
 
     def test_service_road_landing_fits_an_inferred_edge_around_an_obstacle(self):
         carried = shapely.LineString([(-50, 0), (0.3, 0)])

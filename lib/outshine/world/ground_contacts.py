@@ -1484,26 +1484,26 @@ def fit_ground_contacts(
     revised_viaducts, architecture.ramp_rail_conflicts = fit_feeders_over_rails(
         source, viaducts, surface_rails, vertices, quads
     )
-    if architecture.viaduct_rail_landings:
-        revised_viaducts.update(
-            fit_viaduct_road_landings(
-                source,
-                architecture.viaduct_rail_landings,
-                viaducts,
-                extent,
-                shapely.union_all(
-                    [
-                        bodies,
-                        cuts,
-                        *structures,
-                        *rail_obstacles,
-                        *(formation.footprint for formation, _ in turnouts),
-                    ]
-                ),
-                vertices,
-                quads,
-            )
+    revised_viaducts.update(
+        fit_viaduct_road_landings(
+            source,
+            architecture.viaduct_rail_landings,
+            viaducts,
+            extent,
+            shapely.union_all(
+                [
+                    bodies,
+                    cuts,
+                    *structures,
+                    *rail_obstacles,
+                    *(formation.footprint for formation, _ in turnouts),
+                ]
+            ),
+            vertices,
+            quads,
+            ground_sections=bridge_ground,
         )
+    )
     if revised_viaducts:
         viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in viaducts)
     ramp_fits = fit_viaduct_ramps(
