@@ -153,6 +153,17 @@ class ProfileJunctionSurfaceTest(unittest.TestCase):
         grade = np.linalg.norm(_face_gradients(v[:, :2], f, v[:, 2]), axis=1)
         self.assertLessEqual(grade.max(), 0.10 + 1e-8)
 
+        fixed = ProfileCrossing(0, rail, crossing.area, 3.25)
+        fixed_fit = fit_crossing_profiles_with_junctions(
+            profiles[:2], (fixed,), (ProfileJunctionWindow((0, 1), window, 0.10),)
+        )
+        self.assertIsNotNone(fixed_fit)
+        _, (fixed_patch,) = fixed_fit
+        xy, a, b = surface_overlay(fixed_patch.mesh, rail, crossing.area)
+        self.assertGreater(len(xy), 0)
+        gap = face_height(fixed_patch.mesh, a, xy) - face_height(rail, b, xy)
+        self.assertGreaterEqual(gap.min(), 3.25 - 1e-7)
+
     def test_overlapping_ports_are_coupled_before_fitting_the_surface(self):
         profiles = []
         for points, width, height in (

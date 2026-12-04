@@ -9,15 +9,20 @@ from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     face_height,
     surface_overlay,
-    triangle_weights,
 )
 
 from .bridge_junctions import BridgeJunction
-from .crossing_profiles import CLEARANCE_TOLERANCE_M
+from .crossing_profiles import (
+    CLEARANCE_TOLERANCE_M,
+    crossing_surface,
+    height_difference_rows,
+)
 from .heights import _face_gradients, _gradient_matrix, _gradient_weights
 
 
 def _visible_parts(profile, area, patches, windows, profile_count):
+    if isinstance(profile, Mesh):
+        return [(profile, area)]
     claimed = [
         (profile_count + i, area.intersection(patch.footprint))
         for i, (window, patch) in enumerate(zip(windows, patches, strict=True))
@@ -35,13 +40,13 @@ def _replacement_crossings(surfaces, patches, windows, crossings):
         below = _visible_parts(crossing.below, crossing.area, patches, windows, count)
         for upper, upper_area in above:
             for lower, lower_area in below:
-                if max(upper, lower) < count:
+                if upper < count and (isinstance(lower, Mesh) or lower < count):
                     continue
                 region = upper_area.intersection(lower_area)
                 if region.area <= 1e-9:
                     continue
                 xy, first, second = surface_overlay(
-                    meshes[upper], meshes[lower], region
+                    meshes[upper], crossing_surface(meshes, lower), region
                 )
                 if len(xy):
                     yield (upper, lower), xy, (first, second), crossing.clearance_m
@@ -53,27 +58,11 @@ def crossing_clearances_fit(surfaces, patches, windows, crossings):
         surfaces, patches, windows, crossings
     ):
         gap = face_height(meshes[upper], first, xy) - face_height(
-            meshes[lower], second, xy
+            crossing_surface(meshes, lower), second, xy
         )
         if not np.isfinite(gap).all() or gap.min() < clearance - CLEARANCE_TOLERANCE_M:
             return False
     return True
-
-
-def _height_difference(meshes, indexes, xy, faces, offsets, strides, size):
-    weights, variables = [], []
-    for sign, index, selected in zip((1, -1), indexes, faces, strict=True):
-        mesh = meshes[index]
-        corners = mesh.triangles[selected]
-        weights.append(sign * triangle_weights(mesh.vertices[corners, :2], xy))
-        variables.append(offsets[index] + corners // strides[index])
-    return sparse.coo_matrix(
-        (
-            np.column_stack(weights).ravel(),
-            (np.repeat(np.arange(len(xy)), 6), np.column_stack(variables).ravel()),
-        ),
-        shape=(len(xy), size),
-    ).tocsc()
 
 
 def _port_faces(tree, points):
@@ -111,17 +100,16 @@ def _junction_contacts(
             )
             if first is None or second is None or not len(points):
                 return None
-            contacts.append(
-                _height_difference(
-                    meshes,
-                    (profile, index),
-                    points,
-                    (first, second),
-                    offsets,
-                    strides,
-                    size,
-                )
+            rows, _ = height_difference_rows(
+                meshes,
+                (profile, index),
+                points,
+                (first, second),
+                offsets,
+                strides,
+                size,
             )
+            contacts.append(rows)
     return sparse.vstack(contacts, format="csc") if contacts else None
 
 
@@ -205,10 +193,10 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
         surfaces, parts, windows, crossings
     ):
         count = len(xy)
-        rows = _height_difference(
+        rows, fixed = height_difference_rows(
             meshes, indices[::-1], xy, faces[::-1], offsets, strides, size
         )
-        add(rows, np.full(count, -clearance), [clarabel.NonnegativeConeT(count)])
+        add(rows, -clearance - fixed, [clarabel.NonnegativeConeT(count)])
     if sum(map(len, limits)) > budget.max_faces:
         return None
 
