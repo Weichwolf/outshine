@@ -97,6 +97,7 @@ from outshine.terrain.volcanic import (
     PAHOEHOE_GROUND,
     VOLCANIC_SURFACES,
 )
+from outshine.terrain.window_join import join_ground_window
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.shore_grade import shore_grade
 from outshine.water.shore_mesh import dry_shore_edges, join_water_window
@@ -104,13 +105,49 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
 from outshine.world.regional import REGIONAL_LAND, class_fields, tile_surface
-from outshine.world.scene import SceneView
+from outshine.world.scene import SceneView, SurfaceDraw
 from outshine.world.view import support_height
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_final_ground_window_shares_stations_without_joining_separate_levels(self):
+        local = np.array([
+            [0., -250., 2.], [4., -250., 4.], [10., -250., 7.], [2., -240., 3.],
+        ])
+        regional = np.array([
+            [0., -250., 2. + 1e-7], [6., -250., 5.], [10., -250., 7.], [4., -260., 4.],
+        ])
+        independent = regional + [0., 0., 2.]
+        inside = np.array([[0, 1, 3], [1, 2, 3]])
+        outside = np.array([[1, 0, 3], [2, 1, 3]])
+        normals = np.tile((0., 0., 1.), (4, 1))
+        draws = [
+            SurfaceDraw("forest floor", local, inside, local[:, :1] / 10, (1., 0.), normals),
+            SurfaceDraw("regional wood", regional, outside, None, (1., 0.)),
+            SurfaceDraw("bare rock", independent, outside, None, (1., 0.)),
+        ]
+        materials = {draw.material for draw in draws}
+        left, right, above = join_ground_window(draws, materials, 250)
+
+        def rim(draw):
+            edges = draw.vertices[draw.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+            return {
+                tuple(sorted(map(tuple, edge))) for edge in edges[(edges[:, :, 1] == -250.).all(axis=1)]
+            }
+
+        self.assertNotEqual(rim(draws[0]), rim(draws[1]))
+        self.assertEqual(rim(left), rim(right))
+        self.assertEqual(len(rim(left)), 3)
+        np.testing.assert_allclose(left.blend[:, 0], left.vertices[:, 0] / 10)
+        np.testing.assert_array_equal(left.normals, np.tile(normals[0], (5, 1)))
+        self.assertIs(above, draws[2])
+        for before, after in zip(draws[:2], (left, right), strict=True):
+            a = shapely.area(shapely.polygons(before.vertices[before.faces, :2])).sum()
+            b = shapely.area(shapely.polygons(after.vertices[after.faces, :2])).sum()
+            self.assertAlmostEqual(a, b)
+
     def test_water_window_shares_fitted_edges_at_a_corner(self):
         source = SimpleNamespace(
             lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]),

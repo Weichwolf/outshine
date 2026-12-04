@@ -5,6 +5,8 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+TRIANGLE_EDGES = ((0, 1), (1, 2), (2, 0))
+
 # Each pattern splits the selected AB, BC and CA edges of an ordered triangle.
 EDGE_SPLITS = (
     ((0, 1, 2),),
@@ -113,6 +115,35 @@ def improve_terrain_diagonals(fitted, surface, faces, material, eligible, height
     result = faces.copy()
     result[adjacent[chosen]] = alternative[chosen]
     return result
+
+
+def split_boundary_edges(samples, faces, split):
+    """Insert ordered samples on boundary edges, carrying vertex fields."""
+    if not split:
+        return samples, faces
+    keep = np.ones(len(faces), dtype=bool)
+    added, panels = [], []
+    offset = len(samples)
+    for row, insertions in split.items():
+        keep[row] = False
+        perimeter = []
+        for slot, corner in enumerate(faces[row]):
+            perimeter.append(corner)
+            if slot in insertions:
+                points = insertions[slot]
+                perimeter.extend(range(offset, offset + len(points)))
+                added.append(points)
+                offset += len(points)
+        if len(insertions) == 1:
+            opposite = faces[row, (next(iter(insertions)) + 2) % 3]
+            pivot = perimeter.index(opposite)
+            rim = perimeter[pivot + 1:] + perimeter[:pivot]
+            panels.extend((opposite, a, b) for a, b in pairwise(rim))
+        else:
+            added.append(samples[faces[row]].mean(axis=0, keepdims=True))
+            panels.extend((offset, a, b) for a, b in zip(perimeter, perimeter[1:] + perimeter[:1]))
+            offset += 1
+    return np.vstack((samples, *added)), np.vstack((faces[keep], panels))
 
 
 def split_edges(vertices, faces, active, *, return_parents=False, prefer_compact=False):

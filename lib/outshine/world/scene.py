@@ -269,6 +269,7 @@ from outshine.terrain.volcanic import (
     volcanic_near,
     volcanic_weights,
 )
+from outshine.terrain.window_join import join_ground_window
 from outshine.terrain.woodland_floor import (
     MAX_ORGANIC_RISE_M,
     MAX_TRAIL_SHOULDER_RISE_M,
@@ -1983,13 +1984,18 @@ class SceneView:
                 for material in SANDSTONE_RECIPES[unit][1].values()
             }
             coastal.update(stack.material for stack in getattr(self, "coastal_stacks", ()))
+            finished = []
             for draw in shade_continuous_ground(
                 draws, materials | coastal,
                 steep_rock=coastal | {"bare rock", COASTAL_GRANITE_SURFACES["bare rock"]},
             ):
                 if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
                     draw = subdivide_ground_draw(draw, projection)
-                yield draw
+                finished.append(draw)
+            fitted = materials | coastal
+            fitted.update(name for name, base in STONE_BLEND_BASES.items() if base in fitted)
+            fitted.discard("distant terrain")
+            yield from join_ground_window(finished, fitted, LOCAL_RADIUS_M)
         else:
             yield from draws
 

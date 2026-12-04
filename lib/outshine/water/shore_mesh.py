@@ -1,15 +1,13 @@
 """Emit the exposed finish between fitted shores and water levels."""
 
-from itertools import pairwise
-
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
+from outshine.geometry.triangulation import TRIANGLE_EDGES, split_boundary_edges
 from outshine.water.shore_grade import CONTACT_TOLERANCE_M
 
 WALL_WATERLINE_STATIONS_M = (0.0, 0.045, 0.10, 0.18, 0.27, 0.39, 0.54, 0.72, 0.95, 1.3, 2.0)
-WINDOW_EDGES = ((0, 1), (1, 2), (2, 0))
 
 
 def join_water_window(draws, water_plan, radius):
@@ -30,7 +28,7 @@ def join_water_window(draws, water_plan, radius):
         xy = vertices[faces, :2]
         rim = np.abs(xy).max(axis=2) == radius
         edges = {}
-        for slot, (a, b) in enumerate(WINDOW_EDGES):
+        for slot, (a, b) in enumerate(TRIANGLE_EDGES):
             for axis in (0, 1):
                 side = xy[:, a, axis]
                 aligned = rim[:, a] & rim[:, b] & (np.abs(side) == radius)
@@ -57,7 +55,7 @@ def _split_water_window_edges(vertices, faces, edges, rims):
     split = {}
     for (row, slot), (axis, side) in edges.items():
         along = 1 - axis
-        a, b = WINDOW_EDGES[slot]
+        a, b = TRIANGLE_EDGES[slot]
         first, last = vertices[faces[row, [a, b]], along]
         low, high = sorted((first, last))
         points = rims[axis, side]
@@ -65,33 +63,7 @@ def _split_water_window_edges(vertices, faces, edges, rims):
         hi = np.searchsorted(points[:, along], high - CONTACT_TOLERANCE_M, side="left")
         if lo < hi:
             split.setdefault(row, {})[slot] = points[lo:hi] if first < last else points[lo:hi][::-1]
-    if not split:
-        return vertices, faces
-
-    keep = np.ones(len(faces), dtype=bool)
-    added, panels = [], []
-    offset = len(vertices)
-    for row, insertions in split.items():
-        keep[row] = False
-        perimeter = []
-        for slot, corner in enumerate(faces[row]):
-            perimeter.append(corner)
-            if slot in insertions:
-                points = insertions[slot]
-                perimeter.extend(range(offset, offset + len(points)))
-                added.append(points)
-                offset += len(points)
-        if len(insertions) == 1:
-            opposite = (next(iter(insertions)) + 2) % 3
-            pivot = perimeter.index(faces[row, opposite])
-            rim = perimeter[pivot + 1:] + perimeter[:pivot]
-            panels.extend((faces[row, opposite], a, b) for a, b in pairwise(rim))
-        else:
-            # A corner of the window can have stations on two edges.
-            added.append(vertices[faces[row]].mean(axis=0, keepdims=True))
-            panels.extend((offset, a, b) for a, b in zip(perimeter, perimeter[1:] + perimeter[:1]))
-            offset += 1
-    return np.vstack((vertices, *added)), np.vstack((faces[keep], panels))
+    return split_boundary_edges(vertices, faces, split)
 
 
 def retaining_faces(meshes, tops, levels):
