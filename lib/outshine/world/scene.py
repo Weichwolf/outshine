@@ -2891,7 +2891,11 @@ class SceneView:
             cover = marsh_landscape(self.marsh, regional, self.canopy_seed)
         if cover is None and self.herbaceous_wetland is not None:
             woodland_view = None if self.floodplain_forest is None else (self.eye, self.focal)
-            cover = self.herbaceous_wetland.landscape(self.canopy_seed, woodland_view=woodland_view)
+            prior = self.ground_vegetation_prior
+            straw = self.seasonal_straw if self.seasonal_straw is not None else prior.straw
+            cover = self.herbaceous_wetland.landscape(
+                self.canopy_seed, woodland_view=woodland_view, upland_grass=(straw, prior.grass),
+            )
         if cover is None and self.open_cover is not None:
             if self.seasonal_straw is not None and not self.open_cover.low_mixture:
                 return seasonal_grass_landscape(

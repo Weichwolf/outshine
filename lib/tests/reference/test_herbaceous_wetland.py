@@ -30,6 +30,11 @@ class HerbaceousWetlandTest(unittest.TestCase):
                     },
                 ),
                 ("building", shapely.box(17, -3, 20, 3), {}),
+                (
+                    "transportation",
+                    shapely.LineString([(-23, -20), (-23, 20)]),
+                    {"class": "track", "surface": "unpaved"},
+                ),
             ],
         )
         atlas = SimpleNamespace(
@@ -73,6 +78,29 @@ class HerbaceousWetlandTest(unittest.TestCase):
         landscape = habitat.landscape(2083)
         self.assertNotIn("unpaved road", landscape.materials)
         self.assertGreater(landscape.detail.pixels[:, :, 3].max(), 160)
+        mixed = habitat.landscape(2083, upland_grass=(0.18, 0.88))
+
+        def pixel(raster, x, y):
+            west, south, east_scale, north_scale = raster.transform
+            height, width = raster.pixels.shape[:2]
+            col, row = np.floor(
+                [(x - west) * east_scale * width, (y - south) * north_scale * height]
+            ).astype(int)
+            return raster.pixels[row, col]
+
+        for original, composed in ((landscape, mixed), (landscape.detail, mixed.detail)):
+            self.assertLessEqual(pixel(original, -26, -35)[3], 12)
+            self.assertGreater(pixel(composed, -26, -35)[3], 60)
+            np.testing.assert_array_equal(pixel(composed, -23, 0), pixel(original, -23, 0))
+            np.testing.assert_array_equal(pixel(composed, -34, 0), 0)
+            np.testing.assert_array_equal(pixel(composed, 0, 24), pixel(original, 0, 24))
+        np.testing.assert_array_equal(pixel(mixed.detail, 18, 0), pixel(landscape.detail, 18, 0))
+        floodplain = habitat.landscape(2083, woodland_view=(eye, 760))
+        floodplain_with_upland = habitat.landscape(
+            2083, woodland_view=(eye, 760), upland_grass=(0.18, 0.88),
+        )
+        np.testing.assert_array_equal(floodplain.pixels, floodplain_with_upland.pixels)
+        np.testing.assert_array_equal(floodplain.detail.pixels, floodplain_with_upland.detail.pixels)
         strength = habitat.confidence(np.array([[-26, 0], [-12, 0], [-5, 0]]))
         self.assertEqual(strength[0], 0)
         self.assertTrue(0 < strength[1] < strength[2])

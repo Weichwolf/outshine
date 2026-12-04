@@ -16,6 +16,7 @@ from outshine.vegetation.landscape_cover import (
     LandscapeCover,
     raster_window,
     reserved_routes,
+    seasonal_grass_pixels,
     smooth_ramp,
 )
 from outshine.vegetation.open_cover import OPEN_SURFACES, rooted_open_sites
@@ -143,11 +144,14 @@ class HerbaceousWetland:
         fine = patch_density(source, xy, seed ^ 0x9E35, scale=0.32)
         return 0.71 * broad + 0.29 * fine
 
-    def landscape(self, seed, *, woodland_view=None):
+    def landscape(self, seed, *, woodland_view=None, upland_grass=None):
         shape = self.field.weights.shape
         gx, gy = np.meshgrid(np.arange(shape[1]), np.arange(shape[0]))
         coarse = np.stack((gx, gy), axis=-1) * self.field.pitch + self.field.centre
-        pixels = self.raster(coarse, self.field.pitch, seed, woodland_view=woodland_view)
+        pixels = self.raster(
+            coarse, self.field.pitch, seed, woodland_view=woodland_view,
+            upland_grass=upland_grass,
+        )
         window = raster_window(
             self.cover, "worldcover", reach_m=124, cells_per_degree=96000
         )
@@ -155,7 +159,9 @@ class HerbaceousWetland:
         if window is not None:
             points, pitch, transform = window
             detail = CoverDetail(
-                self.raster(points, pitch, seed, woodland_view=woodland_view),
+                self.raster(
+                    points, pitch, seed, woodland_view=woodland_view, upland_grass=upland_grass,
+                ),
                 transform,
                 (59.0, 114.0),
             )
@@ -164,7 +170,7 @@ class HerbaceousWetland:
             materials |= {"forest floor"}
         return LandscapeCover(pixels, self.transform, materials, detail)
 
-    def raster(self, points, pitch, seed, *, woodland_view=None):
+    def raster(self, points, pitch, seed, *, woodland_view=None, upland_grass=None):
         xy = points.reshape(-1, 2)
         weight = self.confidence(xy)
         bounds = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
@@ -187,6 +193,15 @@ class HerbaceousWetland:
         pixels = gaussian_filter(
             pixels.reshape(*points.shape[:2], 4), (0.60, 0.60, 0), mode="constant"
         )
+        if woodland_view is None and upland_grass is not None:
+            straw, abundance = upland_grass
+            grass = seasonal_grass_pixels(
+                self.cover, points, pitch, seed, straw, abundance=abundance,
+            )
+            if grass is not None:
+                blocked = reserved | shapely.intersects_xy(self.water, *xy.T)
+                grass.reshape(-1, 4)[blocked] = 0
+                pixels += (1 - pixels[..., 3:]) * (grass.astype("f4") / 255)
         pixels[[0, -1], :, :] = 0
         pixels[:, [0, -1], :] = 0
         return np.rint(255 * pixels).astype(np.uint8)

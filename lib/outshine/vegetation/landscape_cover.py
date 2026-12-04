@@ -276,6 +276,15 @@ def seasonal_grass_raster(
     if window is None:
         return None
     points, pitch, transform = window
+    pixels = seasonal_grass_pixels(
+        cover, points, pitch, seed, straw, abundance=abundance, dry_herb_view=dry_herb_view,
+    )
+    return (pixels, transform) if pixels is not None else None
+
+
+def seasonal_grass_pixels(
+    cover, points, pitch, seed, straw, *, abundance=None, dry_herb_view=None,
+):
     shape = points.shape[:2]
     if min(shape) < 3:
         return None
@@ -334,7 +343,7 @@ def seasonal_grass_raster(
         # The premultiplied colour for very sparse patches is often below 1/255.
         pixels = np.zeros((*shape, 4), dtype=np.float32)
         pixels.reshape(-1, 4)[selected] = np.column_stack((leaf * alpha[:, None], alpha))
-        return pixels, transform
+        return pixels
     elif abundance is None:
         soil = np.asarray(SURFACES["ground"][0])
         colour = soil + fraction[:, None] * (leaf - soil)
@@ -348,7 +357,7 @@ def seasonal_grass_raster(
     pixels.reshape(-1, 4)[selected] = np.rint(
         255 * np.column_stack((colour * alpha[:, None], alpha))
     )
-    return pixels, transform
+    return pixels
 
 
 def fynbos_landscape(cover, seed):
