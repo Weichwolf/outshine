@@ -20,6 +20,11 @@
       "id": "FogoCha-Scoria",
       "origin": "FogoCha-Stand",
       "pitch_deg": -29
+    },
+    {
+      "id": "FogoCha-YoungFlow",
+      "origin": "FogoCha-Stand",
+      "heading_deg": 228
     }
   ]
 }
