@@ -302,6 +302,7 @@ from outshine.vegetation.default_cover import (
     GroundVegetationPrior,
     grass_batches,
     ground_detail_route,
+    mapped_sward_batches,
 )
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -3256,6 +3257,14 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             dry_herbs=self.dry_herbs,
             detail_path=self.vegetation_detail_path,
+        )
+        straw = (
+            self.seasonal_straw if self.seasonal_straw is not None else self.ground_vegetation_prior.straw
+        )
+        yield from mapped_sward_batches(
+            self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
+            self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
+            straw=straw, snow_depth_m=snow_depth, woodland_openings=self.woodland_openings,
         )
         if "grass" in self.local:
             grass = self.local["grass"]

@@ -1,6 +1,6 @@
 """Root folded grass blades in the final grass surface."""
 
-from functools import cache
+from functools import cache, partial
 
 import numpy as np
 
@@ -46,14 +46,27 @@ def blades(
     mesh, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=None,
     seasonal_straw=None,
 ):
+    return rooted_blades(
+        partial(surface_elevations, mesh), source, eye, seed,
+        exclude=exclude, snow_depth_m=snow_depth_m, density=density, seasonal_straw=seasonal_straw,
+    )
+
+
+def rooted_blades(
+    height_at, source, eye, seed, *, exclude=None, snow_depth_m=0.0, density=None,
+    seasonal_straw=None, footprint=None,
+):
     batches = list(
-        tile_sites(source, eye[:2], GRASS_REACH_M, seed ^ 3103, density=78, cell_size=2)
+        tile_sites(
+            source, eye[:2], GRASS_REACH_M, seed ^ 3103, density=78, cell_size=2,
+            footprint=footprint,
+        )
     )
     if not batches:
         return
     xy = np.concatenate([b[0] for b in batches])
     marks = np.concatenate([b[1] for b in batches])
-    heights = surface_elevations(mesh, xy)
+    heights = height_at(xy)
     present = np.isfinite(heights)
     if exclude is not None:
         present &= ~exclude(xy)
