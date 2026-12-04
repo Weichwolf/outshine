@@ -50,15 +50,23 @@ def _bridgehead(index, surface, edge, extension, grade):
         rectangle = shapely.box(start, -half_width, stop, half_width)
         return shapely.Polygon(center + shapely.get_coordinates(rectangle) @ frame)
 
-    xy = surface.vertices[:, :2]
-    nodes = np.flatnonzero(shapely.dwithin(shapely.points(xy), edge, 3e-6))
-    stations = (xy[nodes] - center) @ across
-    order = np.argsort(stations)
-    stations = stations[order]
-    if len(stations) < 2 or np.any(np.diff(stations) <= 1e-9):
+    xy = surface.vertices[:, :2] - center
+    lateral = xy @ across
+    normal = across[::-1] * [-1, 1]
+    nodes = np.flatnonzero(abs(xy @ normal) <= 3e-6)
+    nodes = nodes[np.argsort(lateral[nodes])]
+    stations = lateral[nodes]
+    half = width / 2
+    start = np.searchsorted(stations, -half + 3e-6, side="right") - 1
+    end = np.searchsorted(stations, half - 3e-6)
+    nodes, stations = nodes[start : end + 1], stations[start : end + 1]
+    if start < 0 or len(stations) < 2 or stations[-1] < half - 3e-6:
+        raise ValueError("deck bridgehead tie outside its surface")
+    if np.any(np.diff(stations) <= 1e-9):
         raise ValueError("invalid deck bridgehead tie")
+    interior = stations[(stations > -half + 3e-6) & (stations < half - 3e-6)]
     line = shapely.LineString(
-        center + np.r_[-shoulder, stations, shoulder][:, None] * across
+        center + np.r_[-shoulder, -half, interior, half, shoulder][:, None] * across
     )
     return Bridgehead(
         index,
@@ -70,7 +78,7 @@ def _bridgehead(index, surface, edge, extension, grade):
         center,
         across,
         stations,
-        nodes[order],
+        nodes,
     )
 
 
@@ -240,7 +248,10 @@ def fit_coupled_bridgeheads(bridges, ground, protected):
         )
         validation.append(lambda z, p=problem, delta=adjustment: p.validate(z, delta))
     groups = tuple(_groups(heads))
-    if not any(len({head.deck for head in group}) > 1 for group in groups):
+    shared = any(len({head.deck for head in group}) > 1 for group in groups)
+    if len(bridges) == 1:
+        shared = any(len(group) > 1 for group in groups)
+    if not shared:
         return None
     offsets = np.r_[0, np.cumsum([len(block[1]) for block in blocks])]
     end = offsets[-1]
