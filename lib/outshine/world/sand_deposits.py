@@ -26,7 +26,7 @@ FORESHORE_GAP_M = 6.0
 FORESHORE_STATION_M = 1.5
 FORESHORE_MAX_GRADE = 0.20
 FORESHORE_MAX_RISE_M = 1.0
-FORESHORE_JOIN_M = 0.18
+FORESHORE_JOIN_M = 0.50
 
 
 def sand_deposit(atlas, source, receipts, visible, *, local):

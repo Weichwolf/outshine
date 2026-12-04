@@ -1427,7 +1427,10 @@ class SceneView:
             if schist_support is not None:
                 floor_exclusion = shapely.union_all((floor_exclusion, schist_support))
             self.refine_woodland_floor(atlas, relief_centre, exclusion=floor_exclusion)
-        self.plant_exclusion = occupied
+        self.plant_exclusion = (
+            occupied if self.sandy_foreshore is None
+            else shapely.union_all((occupied, self.sandy_foreshore))
+        )
         self.open_cover = (
             RegionalOpenCover(
                 atlas, self.source, utc, exclusion=self.plant_exclusion,

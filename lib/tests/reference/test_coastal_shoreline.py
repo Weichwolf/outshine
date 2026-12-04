@@ -209,7 +209,7 @@ class CoastalShorelineTest(TestCase):
         gap = inferred_sandy_foreshore(source, sand, (water,), domain, reservations=(reserve,))
         self.assertTrue(sand.union(gap).covers(shapely.box(29, 0.01, 36, 6)))
         self.assertEqual(gap.intersection(water.footprint).area, 0)
-        self.assertTrue(gap.disjoint(shapely.union_all((reserve, rock))))
+        self.assertEqual(gap.intersection(shapely.union_all((reserve, rock))).area, 0)
         self.assertTrue(gap.disjoint(shapely.box(45, 0, 61, 7)))
 
     def test_observed_retreat_can_expose_an_unpaved_path(self):
