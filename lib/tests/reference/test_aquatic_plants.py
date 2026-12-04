@@ -592,6 +592,7 @@ class WaterlinePlantsTest(TestCase):
             "depth_m": [2.5, 4.5],
             "shoots_per_m2": 8,
             "emergent_height_m": [0.75, 1.9],
+            "senescent_fraction": 0.42,
         }
         row = {"water_class": "pond", "source_id": "lake", "waterline_stands": [recipe]}
         profile = aquatic_profiles((row,))["pond", "lake"]
@@ -599,18 +600,27 @@ class WaterlinePlantsTest(TestCase):
             self.source, self.body, self.bed, self.exclusion,
             np.zeros(2), 2083, profile.waterline_stands,
         )
-        dry = np.asarray(above[californicus.CULM][0]).reshape(-1, 7, 6, 3)
-        wet = np.asarray(below[californicus.CULM][0]).reshape(-1, 5, 6, 3)
-        roots = wet[:, 0].mean(axis=1)
-        self.assertGreater(len(roots), 30)
-        np.testing.assert_allclose(
-            roots[:, 2], indexed_surface_elevations(self.bed)(roots[:, :2]), atol=1e-10
+        compact_above, compact_below = waterline_meshes(
+            self.source, self.body, self.bed, self.exclusion,
+            np.zeros(2), 2083, profile.waterline_stands, focal_px=1,
         )
-        np.testing.assert_array_equal(dry[:, 0], wet[:, -1])
-        surface = self.body.heights(self.source, roots[:, :2])
-        np.testing.assert_allclose(dry[:, 0, :, 2].mean(axis=1), surface, atol=1e-10)
-        emerged = dry[:, -1, :, 2].mean(axis=1) - surface
-        self.assertTrue(np.all((emerged >= 0.75) & (emerged <= 1.9)))
+        self.assertLess(
+            len(compact_above[californicus.PANICLE][1]), len(above[californicus.PANICLE][1])
+        )
+        sample = indexed_surface_elevations(self.bed)
+        for material in (californicus.CULM, californicus.SENESCENT_CULM):
+            self.assertEqual(above[material], compact_above[material])
+            self.assertEqual(below[material], compact_below[material])
+            dry = np.asarray(above[material][0]).reshape(-1, 7, 6, 3)
+            wet = np.asarray(below[material][0]).reshape(-1, 5, 6, 3)
+            roots = wet[:, 0].mean(axis=1)
+            self.assertGreater(len(roots), 30)
+            np.testing.assert_allclose(roots[:, 2], sample(roots[:, :2]), atol=1e-10)
+            np.testing.assert_array_equal(dry[:, 0], wet[:, -1])
+            surface = self.body.heights(self.source, roots[:, :2])
+            np.testing.assert_allclose(dry[:, 0, :, 2].mean(axis=1), surface, atol=1e-10)
+            emerged = dry[:, -1, :, 2].mean(axis=1) - surface
+            self.assertTrue(np.all((emerged >= 0.75) & (emerged <= 1.9)))
 
     def test_shallow_refraction_keeps_stems_and_uses_the_surface_leaf_silhouette(self):
         triangle = np.array(

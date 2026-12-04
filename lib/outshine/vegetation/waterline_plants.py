@@ -1,7 +1,7 @@
 """Put rooted floating leaves and emergent culms on the fitted water interface."""
 
 from dataclasses import dataclass
-from functools import cache, lru_cache, partial
+from functools import cache, lru_cache
 
 import numpy as np
 import shapely
@@ -28,6 +28,7 @@ class WaterlineStand:
     shoots_per_m2: float
     depth_fade_m: float = 0.23
     emergent_height_m: tuple[float, float] | None = None
+    senescent_fraction: float = 0.0
 
     def __post_init__(self):
         if self.form not in WATERLINE_SHOOTS:
@@ -42,6 +43,10 @@ class WaterlineStand:
             low, high = self.emergent_height_m
             if self.form != californicus.TAXON_ID or not (0 < low < high < np.inf):
                 raise ValueError("junco emergence requires ordered finite positive heights")
+        if not (0 <= self.senescent_fraction <= 1) or (
+            self.senescent_fraction and self.form != californicus.TAXON_ID
+        ):
+            raise ValueError("junco senescence requires a fraction in [0, 1]")
         polygon = shapely.Polygon(self.lon_lat)
         if not polygon.is_valid or polygon.area == 0:
             raise ValueError("waterline stands require a valid footprint")
@@ -52,7 +57,7 @@ class WaterlineStand:
         )
 
 
-def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
+def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands, *, focal_px=np.inf):
     above, below = MeshBuffers(), MeshBuffers()
     if not stands or not len(mesh[1]):
         return above, below
@@ -95,14 +100,26 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
         density *= smoothstep(np.clip(depth_margin / stand.depth_fade_m, 0, 1))
         keep = marks[:, 2] < density
         shoot = WATERLINE_SHOOTS[stand.form]
-        if stand.emergent_height_m is not None:
-            shoot = partial(shoot, emergent_height_m=stand.emergent_height_m)
-        for root, base, water_depth, mark, free in zip(
-            xy[keep], bed[keep], depth[keep], marks[keep], clearance[keep], strict=True
+        distance = np.linalg.norm(xy[keep] - eye, axis=1)
+        for root, base, water_depth, mark, free, weight, metres in zip(
+            xy[keep], bed[keep], depth[keep], marks[keep], clearance[keep],
+            density[keep], distance, strict=True,
         ):
             yaw = 2 * np.pi * mark[0]
             direction = np.array([np.cos(yaw), np.sin(yaw)])
-            shoot(above, below, root, base, water_depth, mark[1], direction, free)
+            args = (above, below, root, base, water_depth, mark[1], direction, free)
+            if stand.form == californicus.TAXON_ID:
+                # Stagger the projected threshold over the stems' size distribution.
+                threshold = 0.9 + 0.5 * mark[1]
+                resolved = metres * threshold < focal_px * californicus.SPIKELET_LENGTH_M
+                shoot(
+                    *args,
+                    emergent_height_m=stand.emergent_height_m,
+                    senescent=mark[2] < stand.senescent_fraction * weight,
+                    detailed_panicle=resolved,
+                )
+            else:
+                shoot(*args)
     return above, below
 
 

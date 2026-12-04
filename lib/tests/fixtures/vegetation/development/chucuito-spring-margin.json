@@ -11,7 +11,7 @@
       "water_class": "lake",
       "source_id": "3000330",
       "source": "https://horizon.documentation.ird.fr/exl-doc/pleins_textes/divers15-08/37968.pdf#page=278",
-      "reference": "Titicaca transects report a preferred depth of 2.5–4.5 m and a shift to 0.8–2.5 m in a shallower year. The envelope follows the 2021 WorldCover herbaceous wetland cells near the mapped station, intersected with the lake and fitted depth. The assigned species, local bed, emergent stature and rendered shoot density are inferred at this station.",
+      "reference": "Titicaca transects report a preferred depth of 2.5–4.5 m and a shift to 0.8–2.5 m in a shallower year. The envelope follows the 2021 WorldCover herbaceous wetland cells near the mapped station, intersected with the lake and fitted depth. The ALT phenology assessment reports yellowing in May and June around Puno–Chucuito. The assigned species, local bed, emergent stature, shoot density and fraction of yellow culms are inferred at this station.",
       "waterline_stands": [
         {
           "form": "outshine:taxon:wcvp:262943",
@@ -19,6 +19,7 @@
           "depth_fade_m": 0.48,
           "emergent_height_m": [0.75, 1.9],
           "shoots_per_m2": 314,
+          "senescent_fraction": 0.42,
           "lon_lat": [
             [-69.886416667, -15.8875],
             [-69.886583333, -15.8875],

@@ -131,6 +131,7 @@ def aquatic_profiles(recipes):
                     emergent_height_m=tuple(heights)
                     if (heights := stand.get("emergent_height_m")) is not None
                     else None,
+                    senescent_fraction=stand.get("senescent_fraction", 0.0),
                 )
                 for stand in row.get("waterline_stands", ())
             ),
