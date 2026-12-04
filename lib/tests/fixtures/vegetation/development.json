@@ -8105,6 +8105,7 @@
       "views": [
         "KubuIsland-BaobabFlank",
         "KubuIsland-BaobabCrown",
+        "KubuIsland-GraniteOblique",
         "KubuIsland-SuaPan",
         "KubuIsland-SaltCrust",
         "KubuIsland-SaltTreads"
@@ -8140,11 +8141,13 @@
       "checks": [
         "Keep the pan mostly exposed and separate its fine, light crust from the rough granite flank and cured ground cover.",
         "Compare recorded and inferred tyre wear with intact salt between lanes and at the shoulder. Keep explicit surfacing and fitted water independent of the wear.",
-        "Compare the measured tree stature and broadly spaced leaf-off forms at the flank. Keep the wooded profile localized to its higher rocky support in the distant telephoto view."
+        "Compare the measured tree stature and broadly spaced leaf-off forms at the flank. Keep the wooded profile localized to its higher rocky support in the distant telephoto view.",
+        "Compare low fractured granite slabs and smaller fragments at the original flank station and the shifted downward view."
       ],
       "evidence_gaps": [
         "The close photograph lacks a camera position. The station and heading follow the island flank near a sampled baobab and are inferred.",
         "The crown comparison turns the estimated camera from the same station to frame the surveyed baobab. The June 2011 survey gives girth and photo-estimated height. Exact crown architecture, species identification and colocated stem positions remain uncertain.",
+        "The granite comparison shifts the inferred flank station. The mapped outcrop constrains the placement envelope, and the photo guides exposed block form and spacing. Exact joints and individual blocks are inferred.",
         "The wide photograph reports its GPS station and GPS time. The heading follows the landmark, and pitch and effective field of view are inferred from the photo and lens data.",
         "The crust comparison looks down from the same GPS station. Satellite observations constrain the bright dry-pan footprint, and laser-scanned examples from elsewhere on Sua Pan constrain plausible relief.",
         "The tread comparison moves closer to the foreground ruts. Their lines are estimated by projecting the dated photo onto the flat pan. Track depth, width and use intensity are inferred.",

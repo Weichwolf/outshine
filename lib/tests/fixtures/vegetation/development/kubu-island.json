@@ -101,6 +101,15 @@
       "vertical_fov_deg": 42
     },
     {
+      "origin": "KubuIsland-BaobabFlank",
+      "id": "KubuIsland-GraniteOblique",
+      "latitude": -20.893099,
+      "longitude": 25.826871,
+      "heading_deg": 116,
+      "pitch_deg": -18,
+      "vertical_fov_deg": 40
+    },
+    {
       "origin": "KubuIsland-SuaPan",
       "id": "KubuIsland-SaltCrust",
       "pitch_deg": -37,

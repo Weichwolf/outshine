@@ -171,6 +171,7 @@
     "lekhubu-granite-surface": {
       "field_sources": [
         "https://doi.org/10.1016/j.quaint.2011.02.040",
+        "https://doi.org/10.1016/j.tecto.2022.229678",
         "https://commons.wikimedia.org/wiki/File:KubuIsland_02.jpg"
       ],
       "observations": [
@@ -254,7 +255,7 @@
           }
         }
       ],
-      "interpretation": "An envelope digitised around the eastern exposed granite and grus mosaic. The mapped bright pan and a 9 m setback exclude salt flats. The ground photograph guides the appearance of the granite. Sub-pixel exposures, grus and plant patches are inferred."
+      "interpretation": "An envelope digitised around the eastern exposed granite and grus mosaic. The mapped bright pan and a 9 m setback exclude salt flats. The ground photograph guides the appearance of the granite. The geological account supports steep jointing. Individual joint strikes, slab positions, grus and plant patches are inferred."
     }
   },
   "features": [
