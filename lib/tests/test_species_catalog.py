@@ -178,11 +178,11 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 126)
+        self.assertEqual(len(catalog.records), 128)
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 149)
+        self.assertEqual(len(catalog.aliases), 151)
         speargrass = catalog.aliases["Heteropogon contortus"]
         self.assertEqual(speargrass, "outshine:taxon:wcvp:418712")
         self.assertIn(speargrass, catalog.candidate_ids(("BOT",)))
@@ -308,6 +308,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Ficinia spiralis", "NZN"),
             ("Spinifex sericeus", "NZN"),
             ("Spinifex sericeus", "VIC"),
+            ("Populus tremuloides", "COL"),
+            ("Picea engelmannii", "COL"),
         ):
             self.assertIn(catalog.aliases[name], catalog.candidate_ids((region,)))
         self.assertNotIn(
@@ -357,6 +359,8 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Ipomoea pes-caprae": "ipomoea-pes-caprae-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
                 "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
+                "Picea engelmannii": "picea-engelmannii-1",
+                "Populus tremuloides": "populus-tremuloides-1",
                 "Scaevola crassifolia": "scaevola-crassifolia-1",
                 "Scaevola taccada": "scaevola-taccada-1",
                 "Spinifex sericeus": "spinifex-sericeus-1",

@@ -28,7 +28,7 @@ from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
 from outshine.vegetation.forest_inventory import (
     CONIFER_RECIPES,
     FUJI_CONIFERS,
-    inventoried_conifer_forms,
+    inventoried_forms,
 )
 from outshine.vegetation.guinean_forest import (
     EPIPHYTIC_FERN_REACH_M,
@@ -53,6 +53,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies, mariana
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.trunk_climbers import climbing_bole
 from outshine.vegetation.woodland_fork import joined_wood
 from outshine.vegetation.woodland_leaves import (
@@ -114,6 +115,8 @@ def stand_plan(species, form):
         return nitida.plan(form)
     if species == reticulata.SPECIES:
         return reticulata.plan(form)
+    if species == tremuloides.SPECIES:
+        return tremuloides.plan(form)
     data = files("outshine.vegetation").joinpath("data", f"stand-{species}.json")
     base = PlantPlan.from_recipe(json.loads(data.read_text()))
     stem, limbs, twigs = base.levels
@@ -323,7 +326,7 @@ def scaffold_parts(plan, step, species):
         yield lean_tree(plan, vertices, oak=species == "oak"), part["faces"]
 
 
-def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
+def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
     conifer = species in CONIFERS
     plan = plant.wood if conifer else plant
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
@@ -392,7 +395,12 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0):
     foliage = {
         reticulata.SPECIES: reticulata.FOLIAGE,
         nitida.SPECIES: nitida.FOLIAGE,
+        tremuloides.SPECIES: tremuloides.SEASON_FOLIAGE[season],
     }.get(species, "foliage")
+    if species == tremuloides.SPECIES:
+        if foliage is None:
+            return meshes
+        leaf_area_ratio *= tremuloides.LEAF_AREA[season]
     centres = None
     if compound is not None:
         full_leaves = [
@@ -539,9 +547,13 @@ def tree_batches(
     stand_count = len(positions)
     surveyed = None
     adult_forms = None
+    seasons = np.zeros(stand_count, dtype=np.int8)
     if inventory is not None:
         surveyed, marks[:, 2] = inventory.classify(positions, marks, canopy)
-        adult_forms = inventoried_conifer_forms(surveyed, marks[:, 1])
+        adult_forms = inventoried_forms(surveyed, marks)
+        aspen = surveyed == tremuloides.SPECIES
+        if aspen.any():
+            seasons[aspen] = inventory.aspen_season(positions[aspen])
     positions = np.concatenate((positions, avenue))
     marks = np.concatenate((marks, avenue_marks))
     if not len(positions):
@@ -764,6 +776,7 @@ def tree_batches(
                     conifer_recipe is not None
                     or species in (
                         "oak", "beech", reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES,
+                        tremuloides.SPECIES,
                     )
                 )
             ):
@@ -779,26 +792,33 @@ def tree_batches(
                     minimum_radius_m=0.085 if conifer_recipe in FUJI_CONIFERS else MIN_STEM_RADIUS_M,
                 ):
                     stems.add(f"{species} bark", *root)
-        key = species, form, group, near_stem
+        season = 0 if managed else seasons[index]
+        key = species, form, group, near_stem, season
         templates.setdefault(key, []).append((*xy, z - 0.08, angle, scale))
     grouped_foliage = {}
-    for (species, form, group, near_stem), placements in templates.items():
+    for (species, form, group, near_stem, season), placements in templates.items():
         meshes = geometry(
             plans[species, form],
             group,
             has_stem=not near_stem,
             species=species,
+            season=season,
         )
+        if not meshes:
+            continue
         if skylight and group < COARSE_LEAF_STEP:
             name = (
                 f"{species} foliage"
                 if species in (*CONIFERS, reticulata.SPECIES, nitida.SPECIES)
                 else "foliage"
             )
-            key = species, form
+            if species == tremuloides.SPECIES:
+                name = tremuloides.SEASON_FOLIAGE[season]
+            key = species, form, season
             if key not in grouped_foliage:
                 grouped = geometry(
-                    plans[key], COARSE_LEAF_STEP, has_stem=False, species=species
+                    plans[species, form], COARSE_LEAF_STEP, has_stem=False, species=species,
+                    season=season,
                 )
                 grouped_foliage[key] = grouped.get(name)
             if grouped_foliage[key] is not None:

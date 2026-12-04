@@ -28,7 +28,10 @@ from outshine.vegetation.eucalypt import (
 from outshine.vegetation.forest_inventory import (
     CONIFER_RECIPES,
     FUJI_CONIFERS,
-    inventoried_conifer_forms,
+    MONTANE_FULL_PIXELS,
+    MONTANE_MIN_PIXELS,
+    MONTANE_RECIPES,
+    inventoried_forms,
 )
 from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M as GUINEAN_WIDTHS_M,
@@ -60,6 +63,7 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea.abies import spruce_plan
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.sequoia.sempervirens import (
     HEIGHT,
     REDWOOD_PROFILE,
@@ -77,7 +81,12 @@ from outshine.vegetation.wood_pasture import (
     oak_geometry,
 )
 from outshine.vegetation.wood_pasture import ROOT_SINK_M as OAK_ROOT_SINK_M
-from outshine.vegetation.woodland import crown_leaf_frames, stand_plan
+from outshine.vegetation.woodland import (
+    crown_leaf_frames,
+    geometry,
+    scaffold_parts,
+    stand_plan,
+)
 from outshine.vegetation.woodland_leaves import grouped_blades, leaf_area_centre
 from outshine.vegetation.woodland_sites import CANOPY_SCALE
 from outshine.vegetation.woodland_stem import lean_tree
@@ -293,6 +302,23 @@ def crown_template(species, form):
     return crown, (upright, stem["faces"])
 
 
+@cache
+def aspen_crown(form, season):
+    species = tremuloides.SPECIES
+    plan = tremuloides.plan(form)
+    # The coarse folded blades represent a volume of different leaf attitudes.
+    clusters = replace(plan, blades=tuple(replace(blade, fold=0.75) for blade in plan.blades))
+    meshes = geometry(clusters, 384, has_stem=False, species=species, season=season)
+    axis = plan.axis(())
+    stem = axis_mesh(axis.length, axis.bend, *plan.radii(()), 4, 5)
+    rooted = lean_tree(plan, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
+    meshes.add(tremuloides.BARK, rooted, stem["faces"])
+    if tremuloides.SEASON_FOLIAGE[season] is None:
+        for vertices, faces in list(scaffold_parts(plan, 512, species))[::2]:
+            meshes.add(tremuloides.BARK, vertices, faces)
+    return meshes
+
+
 def rooted_crowns(
     source,
     receipt,
@@ -312,6 +338,7 @@ def rooted_crowns(
     polylepis=None,
     boreal=None,
     inventory=None,
+    eye_xy=(0, 0),
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -387,6 +414,14 @@ def rooted_crowns(
     if floodplain_stand.any():
         minimum = np.where(floodplain_stand, floodplain.MIN_PIXELS, minimum)
         full = np.where(floodplain_stand, floodplain.FULL_PIXELS, full)
+    if inventory is not None and inventory.montane:
+        inventory_forms = inventoried_forms(surveyed, marks)
+        for recipe in MONTANE_RECIPES:
+            members = surveyed == recipe.SPECIES
+            canopy_height[members] = np.asarray(recipe.CROWN_WIDTHS_M)[inventory_forms[members]]
+            distance[members] = np.linalg.norm(xy[members] - eye_xy, axis=1)
+            minimum = np.where(members, MONTANE_MIN_PIXELS, minimum)
+            full = np.where(members, MONTANE_FULL_PIXELS, full)
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
@@ -443,9 +478,17 @@ def rooted_crowns(
     conifers &= ~(pines | cedars | andean)
     inventoried = surveyed != ""
     if inventoried.any():
-        inventory_forms = inventoried_conifer_forms(surveyed, marks[:, 1])
+        inventory_forms = inventoried_forms(surveyed, marks)
         for species in np.unique(surveyed[inventoried]):
             selected = surveyed == species
+            if species == tremuloides.SPECIES:
+                forms_by_season = (
+                    inventory_forms[selected] * len(tremuloides.SEASON_FOLIAGE)
+                    + inventory.aspen_season(xy[selected])
+                )
+                for form in np.unique(forms_by_season):
+                    yield (species, int(form)), placements[selected][forms_by_season == form]
+                continue
             for form in np.unique(inventory_forms[selected]):
                 yield (species, int(form)), placements[selected & (inventory_forms == form)]
     tropical &= ~inventoried
@@ -543,6 +586,14 @@ def crown_batches(sites):
             yield (
                 f"Regional {species} {form}",
                 oak_geometry(form, 512),
+                np.concatenate(placements),
+            )
+            continue
+        if species == tremuloides.SPECIES:
+            outline, season = divmod(form, len(tremuloides.SEASON_FOLIAGE))
+            yield (
+                f"Regional {species} {outline} season {season}",
+                aspen_crown(outline, season),
                 np.concatenate(placements),
             )
             continue

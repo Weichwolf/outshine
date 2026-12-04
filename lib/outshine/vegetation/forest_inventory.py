@@ -7,7 +7,9 @@ from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.chamaecyparis import obtusa
+from outshine.vegetation.plants.picea import engelmannii
 from outshine.vegetation.plants.pinus import jeffreyi
+from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
@@ -17,25 +19,33 @@ VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
 FUJI_CONIFERS = (obtusa, sieboldii)
 CONIFER_RECIPES = COASTAL_CONIFERS | {
-    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi)
+    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi, engelmannii)
 }
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
+LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
+MONTANE_RECIPES = (tremuloides, engelmannii)
+MONTANE_MIN_PIXELS = 3.5
+MONTANE_FULL_PIXELS = 6.5
 
 
-def inventoried_conifer_forms(species, rotation):
+def inventoried_forms(species, marks):
     forms = np.ones(len(species), dtype=np.int8)
     # Use the fine part of the site mark so girth is independent of heading at
     # crown scale and remains available to the near and regional batches.
-    rank = np.remainder(256 * rotation, 1.0)
+    rank = np.remainder(256 * marks[:, 1], 1.0)
     for recipe in FUJI_CONIFERS:
         inside = species == recipe.SPECIES
         thin, stout = recipe.GIRTH_QUANTILES
         forms[inside & (rank < thin)] = 2
         forms[inside & (rank >= stout)] = 3
+    aspen = species == tremuloides.SPECIES
+    forms[aspen] = (marks[aspen, 0] * 4).astype(int) % 2
     return forms
 
 
 def stand_mix(record):
+    if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is not None:
+        return np.array([recipe.SPECIES]), np.ones(1), np.ones(1)
     rows = record["species"]
     names, weights, scales = [], [], []
     height = record["leading_height_m"]
@@ -63,9 +73,10 @@ def stand_mix(record):
 
 
 class ForestInventory:
-    def __init__(self, records, source, *, fuji_lava=None):
+    def __init__(self, records, source, *, fuji_lava=None, utc=None):
         self.source = source
         self.fuji_lava = fuji_lava
+        self.utc = utc
         self.dense_canopy = (
             DenseCanopy(fuji_lava, additional_candidates_m2=0.073, spacing_m=2.13)
             if fuji_lava is not None else None
@@ -78,20 +89,38 @@ class ForestInventory:
             ]
         )
         self.mixes = tuple(stand_mix(record) for record, _ in records)
+        self.observed_woodland = tuple(
+            footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
+            if "landfire_evt" not in record
+        )
         conifers = np.array([
-            sum(share for code, share in record["species"] if code in VRI_RECIPES) >= 70
+            sum(share for code, share in record.get("species", ()) if code in VRI_RECIPES) >= 70
             for record, _ in records
         ], dtype=bool)
         self.conifer_floor = shapely.union_all(self.footprints.geometries[conifers])
+        self.montane = {}
+        for recipe in MONTANE_RECIPES:
+            indices = [
+                index for index, (record, _) in enumerate(records)
+                if LANDFIRE_RECIPES.get(record.get("landfire_evt")) is recipe
+            ]
+            if indices:
+                self.montane[recipe.SPECIES] = shapely.union_all(self.footprints.geometries[indices])
+        if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
+            self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
 
     @classmethod
-    def from_atlas(cls, atlas, source, reach):
+    def from_atlas(cls, atlas, source, reach, *, utc=None):
         if atlas is None:
             return None
         delta = reach / source.metres
         origin = np.array([source.lon, source.lat])
         extent = shapely.box(*(origin - delta), *(origin + delta))
-        records = tuple(atlas.forest_stands(extent))
+        records = tuple(
+            (record, footprint) for record, footprint in atlas.forest_stands(extent)
+            if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is None
+            or recipe.TAXON_ID in atlas.species.records
+        )
         fuji_lava = None
         if (
             FUJI_LAVA_UNIT in atlas.geology_indices
@@ -104,7 +133,15 @@ class ForestInventory:
             )
             if not footprint.is_empty:
                 fuji_lava = footprint
-        return cls(records, source, fuji_lava=fuji_lava) if records or fuji_lava is not None else None
+        return cls(records, source, fuji_lava=fuji_lava, utc=utc) if records or fuji_lava is not None else None
+
+    def aspen_season(self, xy):
+        if self.utc is None:
+            return np.zeros(len(xy), dtype=np.int8)
+        source = self.source
+        latitude = source.lat + xy[:, 1] / source.metres[1]
+        cohort = patch_density(source, xy, 0xDB5AA, scale=31.0)
+        return tremuloides.season(self.utc.timetuple().tm_yday, latitude, cohort)
 
     def classify(self, xy, marks, canopy):
         species = np.full(len(xy), "", dtype="<U24")
@@ -121,6 +158,13 @@ class ForestInventory:
             names, cumulative, multipliers = self.mixes[polygon]
             choices = np.searchsorted(cumulative, marks[selected, 0], side="right")
             species[selected] = names[choices]
+            if names[0] in self.montane:
+                is_aspen = names[0] == tremuloides.SPECIES
+                adult, young = selected[mature[selected]], selected[~mature[selected]]
+                scale[adult] = np.interp(scale[adult], CANOPY_SCALE, (0.78, 1.18))
+                if is_aspen:
+                    scale[young] *= 0.45
+                continue
             field = (names[choices] != "") & mature[selected]
             selected, choices = selected[field], choices[field]
             lower, upper = CANOPY_SCALE

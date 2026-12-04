@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -13,8 +14,9 @@ from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.plants.picea import abies, engelmannii
 from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
+from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
@@ -58,6 +60,57 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_rocky_mountain_stands_keep_their_anchors_across_aspen_leaf_drop(self):
+        source = SimpleNamespace(
+            lat=39.0, lon=-107.0, datum=2900, metres=np.array([86_000, 111_000]),
+            metric_features=lambda *_: (),
+        )
+        bounds = (0, 0, 100, 40)
+        origin = np.array([source.lon, source.lat])
+        records = tuple(
+            ({"landfire_evt": code}, shapely.transform(area, lambda xy: origin + xy / source.metres))
+            for code, area in (
+                (7011, shapely.box(0, 0, 50, 40)),
+                (7055, shapely.box(50, 0, 100, 40)),
+            )
+        )
+        xy = np.array([[30.0, 20.0], [80.0, 20.0]])
+        marks = np.array([[0.37, 0.45, 1.4], [0.78, 0.21, 1.5]])
+        terrain = [(np.array([[0, 0, 0], [100, 0, 0], [100, 40, 0], [0, 40, 0]]), [[0, 1, 2, 3]])]
+        batches = []
+        for month, day in ((7, 21), (9, 25), (11, 10)):
+            inventory = ForestInventory(records, source, utc=datetime(2014, month, day, tzinfo=UTC))
+            crowns = rooted_crowns(source, {}, {}, terrain, 700, 12, (xy, marks), bounds, inventory=inventory)
+            batches.append(list(crown_batches(crowns)))
+        for season in batches[1:]:
+            for (_, _, summer), (_, _, subsequent) in zip(batches[0], season, strict=True):
+                np.testing.assert_array_equal(summer, subsequent)
+        season_parts = [
+            next(parts for name, parts, _ in batch if tremuloides.SPECIES in name)
+            for batch in batches
+        ]
+        self.assertIn(tremuloides.CROWN_FOLIAGE[0], season_parts[0])
+        self.assertTrue(set(tremuloides.CROWN_FOLIAGE[2:]) & season_parts[1].keys())
+        self.assertEqual(set(season_parts[2]), {tremuloides.BARK})
+        for batch in batches:
+            spruce = next(parts for name, parts, _ in batch if engelmannii.SPECIES in name)
+            self.assertIn(engelmannii.LEAVES, spruce)
+
+    def test_aspen_regional_foliage_keeps_the_local_autumn_projection(self):
+        from outshine.vegetation.regional_canopy import aspen_crown
+
+        season = 3
+        foliage = tremuloides.SEASON_FOLIAGE[season]
+        local = geometry(
+            tremuloides.plan(1), DISTANT_LEAF_STEP, has_stem=False,
+            species=tremuloides.SPECIES, season=season,
+        )[foliage]
+        coarse = aspen_crown(1, season)[foliage]
+        for heading, pitch in ((0, 0), (45, 15), (90, 0), (0, 90)):
+            ratio = projected_pixels(coarse, heading, pitch) / projected_pixels(local, heading, pitch)
+            self.assertGreater(ratio, 0.85)
+            self.assertLess(ratio, 1.18)
+
     def test_stand_sources_retain_open_waterway_axes(self):
         receipt = {"kind": "vector", "tile": (14, 999, 999), "url": "tile"}
         axis = shapely.LineString(((0, -5), (0, 5)))

@@ -52,13 +52,14 @@ from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
-from outshine.vegetation.plants.picea import abies, mariana
+from outshine.vegetation.plants.picea import abies, engelmannii, mariana
 from outshine.vegetation.plants.pilosocereus import arrabidae
 from outshine.vegetation.plants.pinus import flexilis, jeffreyi, monophylla, sylvestris
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.plants.pontederia import azurea, crassipes
+from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.posidonia import oceanica
 from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.pseudotsuga import menziesii
@@ -146,6 +147,7 @@ def _collect_materials():
         oregana,
         microphylla,
         abies,
+        engelmannii,
         mariana,
         flexilis,
         jeffreyi,
@@ -155,6 +157,7 @@ def _collect_materials():
         reticulata,
         munitum,
         azurea,
+        tremuloides,
         crassipes,
         californicus,
         oceanica,

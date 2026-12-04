@@ -45,6 +45,11 @@ from outshine.vegetation.eurasian_steppe import (
     grass_fraction,
     sward_fraction,
 )
+from outshine.vegetation.forest_inventory import (
+    MONTANE_FULL_PIXELS,
+    MONTANE_MIN_PIXELS,
+    MONTANE_RECIPES,
+)
 from outshine.vegetation.grass_season import STRAW_BLADES, dry_herb_fields, sward_fields
 from outshine.vegetation.japanese_open_ground import open_ground_colour
 from outshine.vegetation.observed_low import (
@@ -55,6 +60,7 @@ from outshine.vegetation.observed_low import (
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.cinnagrostis import intermedia
+from outshine.vegetation.plants.populus import tremuloides
 
 LANDSCAPE_REACH_M = 2400
 LANDSCAPE_MATERIALS = frozenset(
@@ -134,6 +140,53 @@ def geographic_cover_grid(source, lower, upper, cells_per_degree):
 def smooth_ramp(distance, start, end):
     t = np.clip((distance - start) / (end - start), 0, 1)
     return t * t * (3 - 2 * t)
+
+
+def montane_forest_cover(inventory, eye, focal, seed, *, water=(), openings=None):
+    source = inventory.source
+    bounds = shapely.total_bounds(list(inventory.montane.values()))
+    origin = np.array([source.lon, source.lat])
+    lower, upper = np.asarray(bounds).reshape(2, 2) / source.metres + origin
+    points, _, transform = geographic_cover_grid(source, lower, upper, 8_000)
+    xy = points.reshape(-1, 2)
+    available = np.ones(len(xy), dtype=bool)
+    for blocked in (*water, openings):
+        if blocked is not None and not blocked.is_empty:
+            available &= ~shapely.intersects_xy(blocked, *xy.T)
+    result = np.zeros((len(xy), 4), dtype=np.float32)
+    for recipe in MONTANE_RECIPES:
+        footprint = inventory.montane.get(recipe.SPECIES)
+        if footprint is None:
+            continue
+        keep = available & shapely.intersects_xy(footprint, *xy.T)
+        samples = xy[keep]
+        if not len(samples):
+            continue
+        distance = np.linalg.norm(samples - eye[:2], axis=1)
+        pixels = focal * np.mean(recipe.CROWN_WIDTHS_M) / np.maximum(distance, 1)
+        transfer = 1 - smooth_ramp(pixels, MONTANE_MIN_PIXELS, MONTANE_FULL_PIXELS)
+        density = patch_density(source, samples, seed ^ 0xC639, scale=13.0)
+        fraction = 0.48 + 0.43 * density
+        litter = np.asarray(SURFACES["forest floor"][0])
+        if recipe is tremuloides:
+            season = inventory.aspen_season(samples)
+            leaves = np.array([
+                recipe.MATERIALS[name].colour if name else recipe.MATERIALS[recipe.BARK].colour
+                for name in recipe.SEASON_FOLIAGE
+            ])[season]
+            fraction *= np.asarray(recipe.LEAF_AREA)[season]
+        else:
+            leaves = np.asarray(recipe.MATERIALS[recipe.LEAVES].colour)
+        colour = litter + (0.66 * leaves - litter) * fraction[:, None]
+        result[keep, :3] = transfer[:, None] * colour
+        result[keep, 3] = transfer
+    smoothed = gaussian_filter(result.reshape((*points.shape[:2], 4)), (0.70, 0.70, 0))
+    smoothed[[0, -1], :] = 0
+    smoothed[:, [0, -1]] = 0
+    return LandscapeCover(
+        np.rint(smoothed * 255).astype(np.uint8), transform,
+        frozenset(("regional wood", "distant terrain")),
+    )
 
 
 def steppe_albedo(source, xy, land, seed):

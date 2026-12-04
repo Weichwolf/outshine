@@ -48,6 +48,21 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
 Use the same site IDs with `--vegetation-site` and pass the atlas to
 `lib.tests.render_places`.
 
+The Maroon Lake cases use the native 30 m LANDFIRE Existing Vegetation
+Type window for Rocky Mountain aspen woodland and subalpine spruce–fir.
+Use the September photographs for autumn crown contrast, stand openings
+and the lake edge. The 2023 classes constrain stand composition as a
+proxy for the photographed years. Stem positions, local tree heights and
+the timing of each aspen cohort remain inferred.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site us-maroon-lake-aspen-margin --output build/vegetation-atlas/maroon-montane-forest
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-site us-maroon-lake-aspen-margin --vegetation-atlas build/vegetation-atlas/maroon-montane-forest \
+  --backend glsl
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.
