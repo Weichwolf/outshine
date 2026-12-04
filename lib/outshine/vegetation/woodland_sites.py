@@ -6,6 +6,7 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 
@@ -141,8 +142,11 @@ def canopy_sites(
         source, domain, centre, reach, seed, canopy=True, receipts=receipts
     )
     if dense_canopy is not None:
+        # Intersecting habitat polygons can also emit isolated edge contacts.
+        # Supplemental stems require a shared rooting area.
+        habitat = polygonal_area(domain.intersection(dense_canopy.footprint))
         extra, extra_marks = cohort_sites(
-            source, domain.intersection(dense_canopy.footprint), centre, reach, seed ^ 0x2C53,
+            source, habitat, centre, reach, seed ^ 0x2C53,
             canopy=True, receipts=receipts, density=dense_canopy.additional_candidates_m2,
         )
         if dense_canopy.recruitment_fraction is not None:
@@ -182,7 +186,7 @@ def stem_spacing(source, xy, domain, seed, polylepis, dense_canopy=None):
     if polylepis is None and dense_canopy is None:
         return MIN_STEM_SPACING_M
     spacing = np.full(len(xy), MIN_STEM_SPACING_M)
-    if dense_canopy is not None:
+    if dense_canopy is not None and dense_canopy.spacing_m != MIN_STEM_SPACING_M:
         within = shapely.contains_xy(dense_canopy.footprint, *xy.T)
         spacing[within] = dense_canopy.spacing_m
     if polylepis is None:

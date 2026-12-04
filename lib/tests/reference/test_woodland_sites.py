@@ -19,6 +19,8 @@ from outshine.vegetation.woodland_prior import (
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_sites import (
+    DenseCanopy,
+    canopy_sites,
     cohort_sites,
     spaced_sites,
     stem_spacing,
@@ -149,6 +151,17 @@ class WoodlandSitesTest(unittest.TestCase):
                 np.testing.assert_array_equal(
                     actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
                 )
+
+    def test_supplemental_canopy_excludes_edge_only_contacts(self):
+        stand = shapely.box(0, 0, 18, 12)
+        woodland = shapely.union_all((stand, shapely.box(24, 0, 40, 12)))
+        surveyed = DenseCanopy(shapely.box(0, 0, 24, 12), 0.024, 2.9)
+        empty = np.empty((0, 2)), np.empty((0, 3))
+        with patch("outshine.vegetation.woodland_sites.cohort_sites", return_value=empty) as query:
+            canopy_sites(None, woodland, np.zeros(2), 40, 2226, dense_canopy=surveyed)
+        supplemental = query.call_args.args[1]
+        self.assertEqual(supplemental.geom_type, "Polygon")
+        self.assertTrue(supplemental.equals(stand))
 
     def test_atlas_woodland_preserves_gaps_across_overlapping_windows(self):
         metres = np.full(2, 120_000.0)
