@@ -11,16 +11,17 @@
       "id": "HuangshanShixin-PineLedge",
       "latitude": 30.143932,
       "longitude": 118.169418,
-      "heading_deg": 111,
-      "pitch_deg": 2,
+      "offset_east_north_m": [60, -39],
+      "heading_deg": 96,
+      "pitch_deg": -4,
       "vertical_fov_deg": 35
     },
     {
       "id": "HuangshanShixin-CragAndCanopy",
       "latitude": 30.143932,
       "longitude": 118.169418,
-      "heading_deg": 94,
-      "pitch_deg": -6,
+      "heading_deg": 52,
+      "pitch_deg": -10,
       "vertical_fov_deg": 54
     }
   ]
