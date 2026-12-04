@@ -6,6 +6,19 @@
   "vertical_fov_deg": 35,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "ichetucknee-spring-margin-sources.json",
+  "water_optics": [
+    {
+      "water_class": "river",
+      "source_id": "1172911312",
+      "beam_extinction_rgb_m_inv": [
+        0.34,
+        0.156,
+        0.14
+      ],
+      "source": "https://floridaspringsinstitute.org/wp-content/uploads/2020/03/SFR_Phase2_Quarter1_Final.pdf#page=34",
+      "reference": "Figure 25 reports a horizontal Secchi sight limit above 25 m at Blue Hole Spring for April–June 2018. Use ln(50)/25 as an approximate green-channel beam attenuation with an assumed two-percent contrast threshold. The red and blue channels and transfer to the March spring-run station are inferred."
+    }
+  ],
   "places": [
     {
       "id": "Ichetucknee-BlueHoleBank",

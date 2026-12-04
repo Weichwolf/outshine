@@ -8625,7 +8625,8 @@
       ],
       "habitat_references": [
         "https://www.floridastateparks.org/learn/springs-ichetucknee",
-        "https://floridadep.gov/sites/default/files/ISSP_River%20ecosystem%20health%20and%20access%20mgmt_detailed%20outline_graphics.pdf#page=1"
+        "https://floridadep.gov/sites/default/files/ISSP_River%20ecosystem%20health%20and%20access%20mgmt_detailed%20outline_graphics.pdf#page=1",
+        "https://floridaspringsinstitute.org/wp-content/uploads/2020/03/SFR_Phase2_Quarter1_Final.pdf#page=34"
       ],
       "checks": [
         "Locate the spring run relative to roots and emergent leaves.",
@@ -8633,7 +8634,8 @@
       ],
       "evidence_gaps": [
         "The bank view uses a small offset toward the spring run. The water-relative cameras aim at the fitted bed 3 m from their shared position, on bearing 355 degrees. The recorded photograph does not resolve the true bed depth there.",
-        "The park survey identifies river-scale plant assemblages. Exact observed cover and depth at the paired stations remain unknown."
+        "The park survey identifies river-scale plant assemblages. Exact observed cover and depth at the paired stations remain unknown.",
+        "The spring's horizontal visibility measurement supports the clarity scenario. The March station's spectral coefficients are inferred."
       ]
     },
     {
