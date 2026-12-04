@@ -7,9 +7,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import route_area
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_bridge_networks import (
     _rail_foundation_exclusions,
@@ -24,7 +23,13 @@ from outshine.architecture.transport.stacked_bridge_approaches import (
     shore_ground,
 )
 from outshine.architecture.transport.surface import close_surface
-from outshine.architecture.transport.viaducts import PIER_RADIUS_M, SLAB_DEPTH, carried_clearance
+from outshine.architecture.transport.viaducts import (
+    PIER_RADIUS_M,
+    SLAB_DEPTH,
+    carried_clearance,
+)
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import route_area
 
 LOCAL_LANE_WIDTH_M = 3.0
 EDGE_GIRDER_SLAB_DEPTH_M = 0.5
@@ -240,7 +245,7 @@ def _dry_stack_supports(source, deck, lower):
 
 
 def _fit_ramp(
-    source, upper, lower, axis, ground_tail, ramp, width, grade, grid, slab_depth
+    source, upper, lower, axis, ground_tail, ramp, width, tags, grid, slab_depth
 ):
     strip = route_area(axis, width)
     footprint = strip.difference(upper.footprint)
@@ -270,7 +275,7 @@ def _fit_ramp(
         top = fit_bridge_surface(
             Mesh(pinned, mesh.triangles),
             [axis],
-            np.array([grade]),
+            np.array([GRADE_LIMITS[tags["class"]]]),
             (tie, seam),
             lower_routes,
             (),
@@ -300,6 +305,12 @@ def _fit_ramp(
         shapely.LineString(ramp.points),
         _ramp_supports(source, axis, footprint, earthworks, lower_routes, lower),
         slab_depth=slab_depth,
+        road_paint=network_lane_paint(
+            ((axis, tags, width),),
+            footprint,
+            edge_lines=True,
+            origin=shapely.Point(ramp.points[0]),
+        ),
     )
 
 
@@ -368,7 +379,7 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
                 tail,
                 ramp,
                 width,
-                GRADE_LIMITS[tags["class"]],
+                tags,
                 grid,
                 depth,
             )

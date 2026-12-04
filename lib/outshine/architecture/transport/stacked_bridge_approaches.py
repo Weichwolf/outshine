@@ -9,6 +9,7 @@ from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.bridges import ROAD_GUARD_SHOULDER_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.road_bridge_networks import fit_bridge_surface
@@ -53,6 +54,7 @@ class StackedBridgeApproach:
     walks: shapely.Geometry = field(default_factory=shapely.Polygon)
     at_grade: shapely.Geometry | None = None
     guard_runs: tuple[shapely.LineString, ...] | None = None
+    road_paint: shapely.Geometry | None = None
 
     @cached_property
     def heights(self):
@@ -238,6 +240,10 @@ def _fit_shore(
         replaced = dry
         dry = deck.footprint.intersection(shapely.Polygon(limits(cutoff)))
     pavement = shapely.union_all([link.pavement for link in links], grid_size=1e-6)
+    road_axes = {id(road): tags for road, tags in rows}
+    marked_axes = tuple(
+        (link.axis, road_axes[id(link.road)], link.width) for link in links
+    )
     walks = shapely.union_all(
         [link.pavement for link in walk_links], grid_size=1e-6
     ).difference(pavement)
@@ -306,6 +312,9 @@ def _fit_shore(
         relayered_axes=(*relayered, *(link.relay for link in walk_links if link.relay)),
         replaced_surface=replaced,
         walks=walks,
+        road_paint=network_lane_paint(
+            marked_axes, pavement.difference(deck.pavement), edge_lines=True
+        ),
     )
 
 
