@@ -101,11 +101,13 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.jointed_granite import jointed_granite
 from outshine.terrain.mineral_surfaces import (
     MINERAL_BASES,
     MINERAL_SURFACES,
     SALT_ROAD_SURFACE,
     SALT_WORN_SURFACES,
+    WEATHERED_GRANITE,
     mapped_minerals,
 )
 from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_wear
@@ -1270,6 +1272,16 @@ class SceneView:
         if self.local_coastal_granite is not None:
             exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
+        granite = self.mineral_surfaces.get(WEATHERED_GRANITE)
+        self.jointed_granite = jointed_granite(
+            atlas, granite, self.source, self.local, np.asarray(xy), self.focal, self.canopy_seed,
+            exclusion=shapely.union_all((
+                occupied, self.salt_footprint, *(body.footprint for body in self.water_plan),
+            )),
+        ) if granite is not None else None
+        if self.jointed_granite is not None:
+            exclusions.append(self.jointed_granite.footprints)
+            occupied = shapely.union_all(exclusions)
         self.shingle_clasts = None
         if self.shingle is not None:
             shore = self.local.support.shore
@@ -1851,7 +1863,12 @@ class SceneView:
                 name = self.soil_surfaces.get("ground", "ground")
             elif floodplain_floor and name == "regional wood":
                 name = "forest floor"
-            draws.append(SurfaceDraw(name, verts, faces, blend, response))
+            normals = (
+                vertex_normals(verts, faces)
+                if name in (WEATHERED_GRANITE, CRUST_SURFACES[WEATHERED_GRANITE])
+                else None
+            )
+            draws.append(SurfaceDraw(name, verts, faces, blend, response, normals))
             if project_draw:
                 projected_draws.add((name, id(verts)))
         if getattr(self, "natural_terrain_relief", True):
@@ -1945,6 +1962,10 @@ class SceneView:
                 yield from below
         if self.rocks is not None:
             yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh, detached=True)
+        if self.jointed_granite is not None:
+            yield from self.colonized_stone(
+                WEATHERED_GRANITE, *self.jointed_granite.mesh, detached=True, allow_moss=False,
+            )
         if self.talus is not None:
             yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh, detached=True)
         if self.scree is not None:
@@ -2684,7 +2705,7 @@ class SceneView:
             disturbance=disturbance,
         )
 
-    def colonized_stone(self, name, vertices, faces, *, detached=False):
+    def colonized_stone(self, name, vertices, faces, *, detached=False, allow_moss=True):
         if name not in CRUST_SURFACES or not len(faces):
             yield name, vertices, faces
             return
@@ -2710,7 +2731,7 @@ class SceneView:
             if shore.any():
                 weights = np.maximum(weights, shore) if moisture >= MOSS_STONE_MOISTURE else shore
                 material = SHORE_STONE_SURFACES[name]
-        if material == CRUST_SURFACES[name]:
+        if allow_moss and material == CRUST_SURFACES[name]:
             moss = self.stone_moss_on(name, points, faces, detached=detached)
             if moss.any() or moisture >= MOSS_STONE_MOISTURE:
                 material = DAMP_STONE_SURFACES[name]

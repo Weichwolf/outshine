@@ -1,0 +1,79 @@
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+
+from outshine.terrain.jointed_granite import jointed_granite
+
+
+class JointedGraniteTest(unittest.TestCase):
+    def setUp(self):
+        self.source = SimpleNamespace(
+            lon=0,
+            lat=0,
+            metres=np.full(2, 1e5),
+            metric=lambda lon, lat: np.column_stack((lon, lat)) * 1e5,
+            features=[],
+        )
+        ground = np.array([[-25., -25.], [25., -25.], [25., 25.], [-25., 25.]])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        self.ground = {"ground": (np.column_stack((ground, self.height(ground))), faces)}
+        self.exposure = SimpleNamespace(
+            footprint=shapely.box(-22, -23, 23, 22), sample=lambda xy: np.ones(len(xy))
+        )
+        trunk = SimpleNamespace(longitude=0., latitude=0., dbh_m=2.0, girth_m=None)
+        self.atlas = SimpleNamespace(recorded_trees=lambda bounds: (trunk,))
+
+    @staticmethod
+    def height(xy):
+        return 0.11 * xy[:, 0] - 0.035 * xy[:, 1]
+
+    def candidates(self):
+        points = np.array([[0., 0.], [4., 0.], [9., -5.], [14., 8.], [-10., 8.], [-12., -9.]])
+        marks = np.array([[0.24, 0.7, 0.0], [0.33, 0.8, 0.0], [0.41, 0.83, 0.0],
+                          [0.6, 0.7, 0.0], [0.8, 0.54, 0.0], [0.92, 0.8, 0.0]])
+        return patch("outshine.terrain.jointed_granite.tile_sites", return_value=[(points, marks)])
+
+    def test_slabs_fit_below_the_support_and_avoid_stems_and_water(self):
+        excluded = shapely.box(7.0, -8.0, 12.0, -2.0)
+        with self.candidates():
+            field = jointed_granite(
+                self.atlas, self.exposure, self.source, self.ground,
+                np.zeros(2), 1000, 480, exclusion=excluded,
+            )
+        self.assertIsNotNone(field)
+        self.assertFalse(field.footprints.intersects(excluded))
+        self.assertFalse(field.footprints.intersects(shapely.Point(0, 0).buffer(1.52)))
+        self.assertTrue(self.exposure.footprint.covers(field.footprints))
+        self.assertTrue(any(block.identifier & 7 for block in field.blocks))
+        self.assertTrue(any(not block.identifier & 7 for block in field.blocks))
+        vertices, faces = field.mesh
+        for start, end in zip(field.face_offsets[:-1], field.face_offsets[1:], strict=True):
+            points = vertices[np.unique(faces[start:end])]
+            relative = points[:, 2] - self.height(points[:, :2])
+            self.assertLess(relative.min(), -0.01)
+            self.assertGreater(relative.max(), 0.01)
+
+    def test_changing_projected_detail_preserves_shared_fragment_dimensions(self):
+        eye = np.array([0., -4.])
+        fields = []
+        for focal in (44, 1000):
+            with self.candidates():
+                fields.append(jointed_granite(
+                    self.atlas, self.exposure, self.source, self.ground, eye, focal, 480,
+                    exclusion=None,
+                ))
+        small, large = (
+            {block.identifier: block for block in field.blocks} for field in fields
+        )
+        common = small.keys() & large.keys()
+        self.assertGreater(len(large), len(small))
+        self.assertTrue(any(identifier & 7 for identifier in common))
+        for identifier in common:
+            self.assertEqual(small[identifier], large[identifier])
+
+
+if __name__ == "__main__":
+    unittest.main()

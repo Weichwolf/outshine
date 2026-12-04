@@ -100,7 +100,9 @@ the surveyed tree. The atlas takes one stem per distinguishable location
 from the June 2011 girth survey. The salt-crust view tilts down from the pan
 camera to reveal the patterned dry surface. The atlas uses two 2023
 Sentinel-2 acquisitions to constrain the persistent salt footprint and
-the exposed granite. The tread station moves forward from the pan camera.
+the exposed granite. The oblique granite station shifts the flank camera
+to show slab edges and loose fragments against the fitted ground. The
+tread station moves forward from the pan camera.
 Use its down-looking view to inspect the estimated October 2009 tyre marks
 and the intact crust between them.
 In Hortobágy, two dated GPS stations compare low spring cover and a worn

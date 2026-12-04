@@ -8,6 +8,7 @@ from scipy.sparse.csgraph import connected_components
 from outshine.geometry.normals import vertex_normals
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK
 from outshine.terrain.granodiorite import ROCK_MATERIAL
+from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
@@ -40,6 +41,7 @@ CRUST_SUSCEPTIBILITY = {
     "bare rock": 0.72,
     ROCK_MATERIAL: 0.73,
     RAVINE_GRANITE: 0.84,
+    WEATHERED_GRANITE: 0.67,
     GLACIAL_BLOCK: 0.88,
     SANDSTONE_BLOCK: 0.65,
     KORBOUS_SANDSTONE_BLOCK: 0.57,
