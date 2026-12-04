@@ -16,6 +16,7 @@ from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
     fill_atlas_cover,
+    rasterize_codes,
     rasterize_cover,
     regional_vegetation,
 )
@@ -33,6 +34,35 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_background_evidence_fills_gaps_and_refines_generic_woodland(self):
+        source = SimpleNamespace(lat=0, lon=0)
+
+        def local_cover(lat, lon):
+            return np.where(lon > 0, 30, 0), np.zeros(len(lat))
+
+        atlas = SimpleNamespace(
+            background_cover=True, land_cells=local_cover,
+            background_cells=lambda lat, lon: (np.full(len(lat), 10), np.ones(len(lat), dtype="u1")),
+        )
+        names = COVER_CODES
+        wood = shapely.box(-40, -40, 40, 40)
+        lake = shapely.box(-11, -11, 11, 11)
+        opening = shapely.box(18, 18, 40, 40)
+        known_pines = shapely.box(-40, 18, -18, 40)
+        lower, upper = np.array([-80, -80]), np.array([80, 80])
+        for fine in (False, True):
+            result = rasterize_codes(
+                [(names["wood"], wood), (names["water"], lake)],
+                lower, upper, (8, 8), source=source, atlas=atlas, subpixels=fine,
+                woodland_stands=(("Scots pine", known_pines),), woodland_openings=opening,
+            )
+            self.assertEqual(result[0, 0], names["wood with evergreen conifer"])
+            self.assertEqual(result[0, -1], names["grass"])
+            self.assertEqual(result[5, 5], names["wood with evergreen conifer"])
+            self.assertEqual(result[8, 8], names["water"])
+            self.assertEqual(result[10, 10], names["woodland opening"])
+            self.assertEqual(result[10, 5], names["wood with Scots pine"])
+
     def test_regional_grid_retains_narrow_clearings_in_the_crown_transition(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)

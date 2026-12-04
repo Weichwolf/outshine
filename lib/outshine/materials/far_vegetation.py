@@ -69,7 +69,7 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     conifer, conifer_r = SURFACES[abies.CROWN]
     needle = np.clip((abs(latitude) - 31) / 27, 0.1, 0.94) if name == "wood" else 0.0
     if wood_species is not None:
-        crown_material = CROWN_BY_WOOD_SPECIES.get(wood_species)
+        crown_material = abies.CROWN if wood_species == "evergreen conifer" else CROWN_BY_WOOD_SPECIES.get(wood_species)
         needle = float(crown_material is not None)
         if crown_material is not None:
             conifer, conifer_r = SURFACES[crown_material]

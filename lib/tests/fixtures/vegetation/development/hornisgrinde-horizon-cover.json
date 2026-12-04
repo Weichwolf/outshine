@@ -1,0 +1,57 @@
+{
+  "cover": {
+    "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/ESA_WorldCover_10m_2021_v200_N48E006_Map.tif",
+    "window": [
+      24960,
+      28560,
+      4320,
+      2880
+    ],
+    "sha256": "38d1341b9c691bc891f80c78f7ab1fc4a6c04dc959106427a56e1b75f3fa9007",
+    "crs": 4326,
+    "transform": [
+      8.333333333333333e-05,
+      0.0,
+      8.08,
+      0.0,
+      -8.333333333333333e-05,
+      48.62
+    ],
+    "doi": "10.5281/zenodo.7254221",
+    "year": 2021,
+    "license": "CC BY 4.0"
+  },
+  "tree_groups": {
+    "url": "https://download.geoservice.dlr.de/TREE_SPECIES_DE/files/treespecies_de_2022.tif",
+    "window": [
+      15388,
+      73034,
+      2723,
+      2731
+    ],
+    "sha256": "7a8c5fe8f447dbd004822c3a985554bdcada33b7fb2b6d3230767d7231fe4ebc",
+    "crs": 3035,
+    "transform": [
+      10.0,
+      0.0,
+      4178730.0,
+      0.0,
+      -10.0,
+      2835920.0
+    ],
+    "doi": "10.15489/smh8w3j8i962",
+    "year": 2022,
+    "license": "CC BY 4.0"
+  },
+  "evergreen_classes": [
+    0,
+    1
+  ],
+  "broadleaf_classes": [
+    5,
+    6,
+    7,
+    8,
+    9
+  ]
+}
