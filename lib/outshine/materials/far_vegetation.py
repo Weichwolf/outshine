@@ -1,5 +1,7 @@
 """Scene-linear material mixtures for unresolved natural vegetation."""
 
+from typing import NamedTuple
+
 import numpy as np
 
 from outshine.materials.palette import SURFACES
@@ -31,6 +33,17 @@ FAR_LAYER_COVER = {
     "moss and lichen": (0.0, 0.0, 0.10, 0.78),
     SPARSE_VEGETATION: (0.0, 0.018, 0.058, 0.036),
 }
+BARE_BRANCH_AREA_RATIO = 0.12
+
+
+class WoodlandOptics(NamedTuple):
+    closure: float
+    crown: np.ndarray
+    ground: np.ndarray
+    area_ratio: float
+
+    def effective_closure(self, closure):
+        return unresolved_canopy_cover(closure, self.area_ratio)
 
 
 def visible_fractions(overlap):
@@ -55,6 +68,12 @@ def vegetation_fractions(name, prior, *, wood_species=None):
     return weight
 
 
+def needle_fraction(latitude, wood_species):
+    if wood_species is None:
+        return np.clip((abs(latitude) - 31) / 27, 0.1, 0.94)
+    return float(wood_species == "evergreen conifer" or wood_species in CROWN_BY_WOOD_SPECIES)
+
+
 def vegetation_layers(name, substrate, straw, latitude, wood_species):
     green, green_r = SURFACES["grass blades"]
     dry, dry_r = SURFACES[STRAW_BLADES]
@@ -65,10 +84,9 @@ def vegetation_layers(name, substrate, straw, latitude, wood_species):
     grass_r = (0.82 * green_r**4 + 0.18 * forb_r**4) * (1 - straw) + straw * dry_r**4
     broadleaf, broadleaf_r = SURFACES["foliage"]
     conifer, conifer_r = SURFACES[abies.CROWN]
-    needle = np.clip((abs(latitude) - 31) / 27, 0.1, 0.94) if name == "wood" else 0.0
+    needle = needle_fraction(latitude, wood_species) if name == "wood" or wood_species is not None else 0.0
     if wood_species is not None:
         crown_material = abies.CROWN if wood_species == "evergreen conifer" else CROWN_BY_WOOD_SPECIES.get(wood_species)
-        needle = float(crown_material is not None)
         if crown_material is not None:
             conifer, conifer_r = SURFACES[crown_material]
     crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + needle * np.asarray(conifer)
@@ -91,11 +109,24 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     return optical[:3], optical[3]**0.25
 
 
-def woodland_optics(prior, straw, latitude, species):
+def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0):
     weights = vegetation_fractions("wood", prior, wood_species=species)
     layers = vegetation_layers("wood", SURFACES["forest floor"], straw, latitude, species)
     ground = (weights[1:] @ layers[1:]) / (1 - weights[0])
-    return weights[0], layers[0], ground
+    if deciduous_leaf_area == 1 or species not in (None, "broadleaf", "oak", "beech"):
+        return WoodlandOptics(weights[0], layers[0], ground, 1.0)
+    needle = needle_fraction(latitude, species)
+    wood = (1 - needle) * (1 - deciduous_leaf_area) * BARE_BRANCH_AREA_RATIO
+    leaf = (1 - needle) * deciduous_leaf_area
+    evergreen_rgb, evergreen_r = SURFACES[abies.CROWN]
+    leaf_rgb, leaf_r = SURFACES["foliage"]
+    bark_rgb, bark_r = SURFACES[f"{species} bark" if species in ("oak", "beech") else "shrub wood"]
+    evergreen = np.array((*evergreen_rgb, evergreen_r**4))
+    broadleaf = np.array((*np.multiply(leaf_rgb, 0.56), leaf_r**4))
+    bark = np.array((*bark_rgb, bark_r**4))
+    area = needle + leaf + wood
+    crown = (needle * evergreen + leaf * broadleaf + wood * bark) / area
+    return WoodlandOptics(weights[0], crown, ground, area)
 
 
 def unresolved_canopy_cover(closure, unresolved):

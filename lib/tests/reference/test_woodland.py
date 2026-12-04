@@ -1,5 +1,6 @@
 import json
 import unittest
+from datetime import UTC, datetime
 from functools import partial
 from importlib.resources import files
 from types import SimpleNamespace
@@ -18,6 +19,7 @@ from outshine.vegetation import PlantPlan
 from outshine.vegetation.bole_epiphytes import bole_rosettes
 from outshine.vegetation.borneo_trees import BORNEO_TREE
 from outshine.vegetation.curve_frame import arc_frame
+from outshine.vegetation.deciduous_season import deciduous_leaf_fraction
 from outshine.vegetation.guinean_forest import (
     CROWN_WIDTHS_M,
     GUINEAN_TREE,
@@ -60,6 +62,21 @@ from scipy.spatial import cKDTree
 
 
 class WoodlandTest(unittest.TestCase):
+    def test_dormant_temperate_broadleaf_retains_the_same_near_wood(self):
+        march = datetime(2014, 3, 9, tzinfo=UTC)
+        july = datetime(2014, 7, 20, tzinfo=UTC)
+        self.assertEqual(deciduous_leaf_fraction(38.75, march, 8), 0)
+        self.assertEqual(deciduous_leaf_fraction(38.75, july, 8), 1)
+        self.assertEqual(deciduous_leaf_fraction(-43.5, july, 8), 1)
+        self.assertEqual(deciduous_leaf_fraction(38.75, march, 13), 1)
+        plant = stand_plan("oak", 1)
+        dormant = geometry(plant, 4, has_stem=True, species="oak", leaf_area_ratio=0)
+        summer = geometry(plant, 4, has_stem=True, species="oak")
+        self.assertEqual(set(dormant), {"oak bark"})
+        self.assertIn("foliage", summer)
+        for bare, foliated in zip(dormant["oak bark"], summer["oak bark"], strict=True):
+            np.testing.assert_array_equal(bare, foliated)
+
     def test_epiphytic_strap_ferns_use_solved_bark_and_clear_the_whole_frond(self):
         domain = shapely.box(-4, -4, 4, 4)
 

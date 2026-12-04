@@ -25,6 +25,7 @@ from outshine.vegetation.borneo_trees import (
     borneo_plan,
 )
 from outshine.vegetation.bryophytes import BARK_MOSS, bole_moss
+from outshine.vegetation.deciduous_season import DECIDUOUS_WOODLAND_FORMS
 from outshine.vegetation.forest_inventory import (
     CONIFER_RECIPES,
     FUJI_CONIFERS,
@@ -406,6 +407,8 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
         if foliage is None:
             return meshes
         leaf_area_ratio *= tremuloides.LEAF_AREA[season]
+    if leaf_area_ratio == 0:
+        return meshes
     centres = None
     if compound is not None:
         full_leaves = [
@@ -525,6 +528,7 @@ def tree_batches(
     woodland_openings=None,
     boreal=None,
     inventory=None,
+    deciduous_leaf_area=1.0,
 ):
     domain = habitat(source, woodland_prior=woodland_prior, woodland_openings=woodland_openings)
     lawn, avenue, avenue_marks = avenue_sites(source, radius, seed)
@@ -802,12 +806,14 @@ def tree_batches(
         templates.setdefault(key, []).append((*xy, z - 0.08, angle, scale))
     grouped_foliage = {}
     for (species, form, group, near_stem, season), placements in templates.items():
+        leaf_area_ratio = deciduous_leaf_area if species in DECIDUOUS_WOODLAND_FORMS else 1.0
         meshes = geometry(
             plans[species, form],
             group,
             has_stem=not near_stem,
             species=species,
             season=season,
+            leaf_area_ratio=leaf_area_ratio,
         )
         if not meshes:
             continue
@@ -824,6 +830,7 @@ def tree_batches(
                 grouped = geometry(
                     plans[species, form], COARSE_LEAF_STEP, has_stem=False, species=species,
                     season=season,
+                    leaf_area_ratio=leaf_area_ratio,
                 )
                 grouped_foliage[key] = grouped.get(name)
             if grouped_foliage[key] is not None:

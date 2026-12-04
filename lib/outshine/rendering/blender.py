@@ -1533,7 +1533,7 @@ def render(world, place, config, args):
         world, config["seed"], geometry, may_contribute=may_contribute
     )
     visible_crowns = place_plant_instances(
-        crown_batches(crown_sites), geometry,
+        crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area), geometry,
         may_contribute=may_contribute if world.submerged is not None else None,
     )
     place_plant_instances(world.aquatic.aquatic_plants(), geometry)

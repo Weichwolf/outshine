@@ -147,6 +147,7 @@ def distant_cover(
     vegetation_prior=None,
     straw=None,
     seed=0,
+    deciduous_leaf_area=1.0,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -199,6 +200,7 @@ def distant_cover(
         forest_structure=forest_structure,
         source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
         focal=focal, regional_texel_m=REGIONAL_TEXEL_M,
+        deciduous_leaf_area=deciduous_leaf_area,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -300,13 +302,14 @@ def regional_vegetation(
             else:
                 transfer = unresolved_woodland_share(distance[rows, cols], focal, species)
             if code in woodland:
-                closure, crown, ground = woodland[code]
+                optics = woodland[code]
+                closure = optics.closure
                 if inverse is not None:
                     closure = structure.closure(lon, lat, closure)
-                canopy = unresolved_canopy_cover(closure, transfer)
+                canopy = unresolved_canopy_cover(closure, transfer * optics.area_ratio)
                 soil = (1 - canopy) * transfer
                 amount = canopy + soil
-                mixture = canopy[:, None] * crown + soil[:, None] * ground
+                mixture = canopy[:, None] * optics.crown + soil[:, None] * optics.ground
                 roughness = np.divide(
                     mixture[:, 3], amount, out=np.zeros_like(amount), where=amount > 0,
                 )
@@ -349,13 +352,14 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
         rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
-        for code, (prior, crown, ground) in woodland.items():
+        for code, optics in woodland.items():
             fraction = (labels == code).mean(axis=(1, 2))
             if not (selected := fraction > 0).any():
                 continue
-            closure = structure.closure(lon[selected], lat[selected], prior)
-            old = ground + prior * (crown - ground)
-            new = ground + closure[:, None] * (crown - ground)
+            closure = structure.closure(lon[selected], lat[selected], optics.closure)
+            difference = optics.crown - optics.ground
+            old = optics.ground + optics.effective_closure(optics.closure) * difference
+            new = optics.ground + optics.effective_closure(closure)[:, None] * difference
             old[3] = old[3]**0.25
             new[:, 3] = new[:, 3]**0.25
             delta[selected] += fraction[selected, None] * (new - old)
@@ -447,7 +451,7 @@ def rasterize_cover(
     footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
-    regional_texel_m=None,
+    regional_texel_m=None, deciduous_leaf_area=1.0,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -484,9 +488,18 @@ def rasterize_cover(
                 wood_species=species,
             )
         woodland = {
-            COVER_CODES[name]: woodland_optics(vegetation_prior, vegetation_straw, source.lat, species)
+            COVER_CODES[name]: woodland_optics(
+                vegetation_prior, vegetation_straw, source.lat, species,
+                deciduous_leaf_area=deciduous_leaf_area,
+            )
             for name, species in {"wood": None, **WOODLAND_STANDS}.items()
         }
+        for name in ("wood", *WOODLAND_STANDS):
+            optics = woodland[COVER_CODES[name]]
+            if optics.area_ratio < 1:
+                closure = optics.effective_closure(optics.closure)
+                material = (1 - closure) * optics.ground + closure * optics.crown
+                surfaces[name] = material[:3], material[3]**0.25
     for code, (colour, roughness) in enumerate(surfaces.values()):
         palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.

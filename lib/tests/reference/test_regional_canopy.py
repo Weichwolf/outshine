@@ -68,6 +68,22 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_dormant_regional_crowns_keep_anchors_and_evergreen_meshes(self):
+        anchors = np.array([[1000, -340, 12, 1.3, 1.15]])
+        sites = [(("oak", 1, "compact"), anchors), ((abies.SPECIES, 1), anchors)]
+        dormant, spruce = list(crown_batches(sites, deciduous_leaf_area=0))
+        partial, _ = list(crown_batches(sites, deciduous_leaf_area=0.5))
+        full, spruce_control = list(crown_batches(sites))
+        self.assertEqual(set(dormant[1]), {"oak bark"})
+        self.assertIn("foliage", partial[1])
+        self.assertIn("foliage", full[1])
+        np.testing.assert_array_equal(dormant[2], full[2])
+        for bare, foliated in zip(dormant[1]["oak bark"], partial[1]["oak bark"], strict=True):
+            np.testing.assert_array_equal(bare, foliated)
+        for name in spruce[1]:
+            for bare, foliated in zip(spruce[1][name], spruce_control[1][name], strict=True):
+                np.testing.assert_array_equal(bare, foliated)
+
     def test_scanfi_conifers_use_observed_height_and_share_lod_optics(self):
         source = SimpleNamespace(lon=-95., lat=51., metres=np.array([70000, 111000]))
         shape = (192, 192)

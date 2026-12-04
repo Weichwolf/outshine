@@ -73,6 +73,8 @@ def render_parameters(world, place, config, *, renderer, sky_path):
         parameters["resolved"]["water_wave_fetch"] = asdict(fetch) | {
             "mean_whitecap_coverage": world.water_whitecaps[0],
         }
+    if hasattr(world, "deciduous_leaf_area"):
+        parameters["resolved"]["deciduous_leaf_area"] = world.deciduous_leaf_area
     if (atlas := config.get("vegetation_atlas")) is not None:
         parameters["sources"]["vegetation_atlas"] = file_receipt(Path(atlas) / "atlas.json")
     if sky_path is not None:

@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
+    WoodlandOptics,
     filtered_vegetation_surface,
     unresolved_canopy_cover,
     vegetation_fractions,
@@ -121,7 +122,7 @@ class HorizonCoverTest(unittest.TestCase):
         optics = np.array([120 / 255, 0, 0, (160 / 255)**4])
         cover = regional_vegetation(
             codes, palette, np.ones((8, 8)), np.array([2000, -80]), np.array([40, 40]), 880,
-            woodland={wood: (0.6, optics, optics)},
+            woodland={wood: WoodlandOptics(0.6, optics, optics, 1.0)},
         )
         share = unresolved_woodland_share(np.hypot(2140, 60), 880)
         self.assertGreater(share, 0)
@@ -140,6 +141,25 @@ class HorizonCoverTest(unittest.TestCase):
         material = unresolved_canopy_cover(closure, unresolved)
         combined = geometry + (1 - geometry) * material
         np.testing.assert_allclose(combined, np.broadcast_to(closure, combined.shape), atol=1e-12)
+
+    def test_leaf_loss_reaches_both_woodland_maps_without_changing_spruce(self):
+        source = SimpleNamespace(lat=38.75, lon=-77.1, metres=np.array([87000, 111000]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        bounds = (7500, -600, 9800, 600)
+        woods = shapely.box(*bounds)
+        stands = (("oak", shapely.box(7500, -600, 8650, 600)),
+                  (abies.SPECIES, shapely.box(8650, -600, 9800, 600)))
+        summer, dormant = (
+            rasterize_cover(
+                [(COVER_CODES["wood"], woods)], bounds, size=64, woodland_stands=stands,
+                source=source, vegetation_prior=prior, focal=770, deciduous_leaf_area=area,
+            )
+            for area in (1, 0)
+        )
+        self.assertFalse(np.array_equal(summer.pixels[32, 20], dormant.pixels[32, 20]))
+        np.testing.assert_allclose(dormant.pixels[32, 20, :3], dormant.regional.pixels[32, 20, :3], atol=1)
+        np.testing.assert_array_equal(summer.pixels[32, 57], dormant.pixels[32, 57])
+        np.testing.assert_array_equal(summer.regional.pixels[32, 57], dormant.regional.pixels[32, 57])
 
     def test_observed_cover_changes_both_woodland_maps_and_retains_mapped_water(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))

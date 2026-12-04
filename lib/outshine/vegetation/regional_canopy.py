@@ -18,6 +18,7 @@ from outshine.vegetation.borneo_trees import (
 )
 from outshine.vegetation.cliff_heath import HEATH_FORMS, heath_geometry
 from outshine.vegetation.coastal_scrub import SCRUB_BATCH, scrub_geometry
+from outshine.vegetation.deciduous_season import DECIDUOUS_WOODLAND_FORMS
 from outshine.vegetation.eucalypt import (
     EUCALYPT_HEIGHT_M,
     EUCALYPT_PROFILE,
@@ -163,7 +164,7 @@ def needle_lobe(offset, profile):
     return hull_mesh(np.vstack(rings) + offset)
 
 
-def broadleaf_crown(species, form):
+def broadleaf_crown(species, form, *, leaf_area=1.0):
     oak = species == "oak"
     plan = stand_plan(species, form)
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
@@ -188,7 +189,7 @@ def broadleaf_crown(species, form):
         replace(blade, fold=REGIONAL_CLUSTER_FOLD) for blade in plan.blades
     )
     vertices, faces = grouped_blades(
-        rows, clusters, frames, areas, step, parent_levels=2, centres=centres
+        rows, clusters, frames, areas * leaf_area, step, parent_levels=2, centres=centres
     )
     vertices = lean_tree(plan, vertices, oak=oak)
     if species not in (BORNEO_TREE, GUINEAN_TREE, nitida.SPECIES, floodplain.SPECIES):
@@ -575,11 +576,35 @@ def rooted_crowns(
                 yield from batches(species, form, retained)
 
 
-def crown_batches(sites):
+@cache
+def regional_deciduous_crown(species, form, compact, leaf_area):
+    plan = stand_plan(species, form)
+    axis = plan.axis(())
+    stem = axis_mesh(axis.length, axis.bend, *plan.radii(()), 3, 4)
+    rooted = lean_tree(plan, stem["vertices"] @ axis.frame.T + axis.origin, oak=species == "oak")
+    meshes = MeshBuffers()
+    bark = f"{species} bark"
+    meshes.add(bark, rooted, stem["faces"])
+    branches = tuple(scaffold_parts(plan, 512, species))
+    for vertices, faces in branches[::2 if compact else 1]:
+        meshes.add(bark, vertices, faces)
+    if leaf_area > 0:
+        meshes.add("foliage", *broadleaf_crown(species, form, leaf_area=leaf_area))
+    return meshes
+
+
+def crown_batches(sites, *, deciduous_leaf_area=1.0):
     groups = {}
     for key, placements in sites:
         groups.setdefault(key, []).append(placements)
     for (species, form, *detail), placements in groups.items():
+        if deciduous_leaf_area < 1 and species in DECIDUOUS_WOODLAND_FORMS:
+            yield (
+                f"Regional {species} {form} with seasonal foliage",
+                regional_deciduous_crown(species, form, bool(detail), deciduous_leaf_area),
+                np.concatenate(placements),
+            )
+            continue
         if species == abies.SPECIES:
             anchors = np.concatenate(placements)
             # Interleave crown variants around the compass so each can face any bearing.
