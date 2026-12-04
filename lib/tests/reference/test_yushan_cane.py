@@ -88,7 +88,7 @@ class YushanCaneTest(unittest.TestCase):
             optical_areas.append(optical)
             triangles.append(sum(len(faces) for _, faces in mesh.values()))
         self.assertLess(triangles[0], triangles[2] / 3)
-        self.assertTrue(np.all(0.65 < np.array(optical_areas) / optical_areas[2]))
+        np.testing.assert_allclose(optical_areas, 0.046, rtol=0.19)
         share = yushan_cane.geometry_share(np.array([1, 40, 85]))
         residual = yushan_cane.unresolved_canopy(0.65, 1, share)
         self.assertEqual(residual[0], 0)

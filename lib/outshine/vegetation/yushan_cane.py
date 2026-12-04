@@ -35,8 +35,8 @@ def geometry_share(distance):
 def unresolved_canopy(density, scale, share):
     disc = np.pi * SPACING_M**2
     stems = -np.expm1(-CANDIDATES_M2 * density * disc) / disc
-    # Approximate the projected aggregate of the narrow leaves and their self-shadow.
-    leaf_area = 0.071 * scale**2
+    # Average the projected leaf area of the five species clumps.
+    leaf_area = 0.046 * scale**2
     return -np.expm1(-stems * (1 - share) * leaf_area)
 
 

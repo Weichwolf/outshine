@@ -70,7 +70,7 @@ def clump(variant, detail):
                     continue
                 blade = Blade(
                     length=length,
-                    width=width * (3.6, 1.9, 1.0)[detail],
+                    width=width * (4.2, 2.23, 1.0)[detail],
                     widest=0.41,
                     lobes=0,
                     bend=-0.29,
