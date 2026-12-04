@@ -13,7 +13,7 @@ from outshine.materials.aeolian_sand import (
 )
 from outshine.materials.cypress_litter import CYPRESS_LITTER
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.salt_crust import SALT_CRUST
+from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.materials.evaporite_mat import EVAPORITE_MAT
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
 from outshine.materials.mangrove_floor import MANGROVE_SEDIMENT
@@ -122,6 +122,7 @@ VARIED_DETAILS = frozenset(
         BEACH_TREAD_DETAIL,
         DRY_CLAY,
         SALT_CRUST,
+        SALT_TREAD,
         erioloba.BARK,
         *UNWARPED_DETAILS,
     )

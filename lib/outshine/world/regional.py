@@ -43,11 +43,14 @@ from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     clip_route_areas,
     indexed_surface_elevations,
+    metric_at_grade_features,
     partition_ground,
     partition_triangles,
     route_footprints,
     terrain_triangles,
 )
+from outshine.terrain.mineral_surfaces import SALT_ROAD_SURFACE
+from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_PRIORITY,
@@ -536,6 +539,7 @@ def tile_surface(
     natural_terrain_relief=False,
     terrain_projection=None,
     roadside_edges=None,
+    salt_area=None,
 ):
     tile_id = receipt["tile"]
     nw, se = tile_rect(source, tile_id)
@@ -610,6 +614,7 @@ def tile_surface(
     water = shapely.union_all([footprint for _, footprint in tile_water])
     footprints = {REGIONAL_CODES["regional water"]: water}
     graded = {}
+    salt_route = {}
     protected = shapely.Polygon()
     has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
     has_hillslope_relief = natural_terrain_relief and detail
@@ -640,6 +645,19 @@ def tile_surface(
                 for i, name in enumerate(ROUTE_MATERIALS, len(REGIONAL_LAND))
             }
         )
+        if salt_area is not None and salt_area.intersects(tile):
+            native_code = names.index("unpaved road")
+            native = footprints[native_code]
+            reserved = shapely.union_all((water, *(work.footprint for work, _ in earthworks)))
+            wear = salt_road_wear(
+                metric_at_grade_features(data.get("transportation", {}), nw, se),
+                native.difference(reserved), salt_area,
+            )
+            if wear is not None:
+                footprints[native_code] = native.difference(wear.footprint)
+                salt_code = len(names) + len(graded)
+                footprints[salt_code] = wear.footprint
+                salt_route = {salt_code: SALT_ROAD_SURFACE}
         if shore_contacts:
             protected = shapely.union_all(
                 [
@@ -759,7 +777,7 @@ def tile_surface(
             terrain,
             cells,
             labels,
-            dict(enumerate(names)) | {i: i for i in graded},
+            dict(enumerate(names)) | {i: i for i in graded} | salt_route,
             footprints,
             breaks=breaks,
         )
@@ -1101,6 +1119,7 @@ def regional_meshes(
     natural_terrain_relief=False,
     terrain_projection=None,
     roadside_edges=None,
+    salt_area=None,
 ):
     local = box(-radius, -radius, radius, radius)
     boundary = local.boundary
@@ -1151,6 +1170,7 @@ def regional_meshes(
                 natural_terrain_relief=natural_terrain_relief,
                 terrain_projection=terrain_projection,
                 roadside_edges=roadside_edges,
+                salt_area=salt_area,
             )
             if coastal_stacks:
                 domain = tile.difference(local)

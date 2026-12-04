@@ -331,8 +331,8 @@ def at_grade_routes(
     }
 
 
-def route_footprints(group, nw, se, domain, focal):
-    features = (
+def metric_at_grade_features(group, nw, se):
+    return (
         (
             shapely.transform(
                 shape(feature["geometry"]),
@@ -343,7 +343,10 @@ def route_footprints(group, nw, se, domain, focal):
         for feature in group.get("features", ())
         if at_grade_width(feature["properties"]) is not None
     )
-    return at_grade_routes(features, domain, focal=focal)
+
+
+def route_footprints(group, nw, se, domain, focal):
+    return at_grade_routes(metric_at_grade_features(group, nw, se), domain, focal=focal)
 
 
 def indexed_surface_elevations(mesh):

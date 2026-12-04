@@ -199,6 +199,7 @@ from outshine.terrain.native_tracks import (
     sandy_tracks,
 )
 from outshine.terrain.open_trails import paired_trails, trail_shoulders
+from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.support_products import SupportProducts
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
@@ -322,6 +323,7 @@ def fit_ground_contacts(
     mineral_roadside=False,
     trail_track_observations=(),
     sand_area=None,
+    salt_area=None,
     substrate_breaks=(),
     woodland_prior=None,
     woodland_openings=None,
@@ -1942,6 +1944,10 @@ def fit_ground_contacts(
     support.road_footprint = roads["road"]
     dirt = roads["unpaved road"]
     if not dirt.is_empty:
+        if salt_area is not None and salt_area.intersects(dirt):
+            support.salt_tracks = salt_road_wear(paved, dirt.difference(bodies), salt_area)
+            if support.salt_tracks is not None:
+                breaks.extend(support.salt_tracks.breaks())
         support.sandy_tracks = sandy_tracks(
             paved, dirt, source.features, sand_area=sand_area
         )

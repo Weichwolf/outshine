@@ -912,6 +912,7 @@ class GroundSurfaceTest(unittest.TestCase):
             canopy_seed=2083,
             sand_area=source.features[0][1],
             sand=None,
+            observed_sand_surfaces=(),
             eye=np.array([0.0, 0.0, 1.7]),
             soil_surfaces={},
             substrate_blends={},

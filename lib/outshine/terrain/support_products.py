@@ -39,6 +39,7 @@ class SupportProducts:
     road_footprint: BaseGeometry | None = None
     native_tracks: object | None = None
     sandy_tracks: object | None = None
+    salt_tracks: object | None = None
     native_footpaths: object | None = None
     meadow_woodland_edges: BaseGeometry | None = None
     grass_bank: GrassBank | None = None
