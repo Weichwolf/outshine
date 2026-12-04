@@ -222,6 +222,12 @@ mapped sand and fitted paths on their own material supports. Apply
 tidally constrained lichen to the granite contribution inside the blend,
 so it recedes with the exposed rock.
 
+Where surveys document jointed coastal granite, vary the fitted bedrock
+with intermittent sheet recesses and intersecting fracture sets. Sample
+the same geographic field on the local and regional mesh before rocks
+and roots attach. Preserve the elevation of the fitted shoreline and
+fade the recesses into sand, travel surfaces and terrain joins.
+
 For mapped low coastal woodland, use the community's overstory stature
 and cover to thin and scale the same mature cohort in near and far views.
 Root the shrub layer on the finished woodland surface and extend its

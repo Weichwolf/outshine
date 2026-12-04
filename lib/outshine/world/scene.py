@@ -70,6 +70,7 @@ from outshine.terrain.coastal_granite import (
     sheeted_granite_blend,
     tidal_weathering,
 )
+from outshine.terrain.coastal_granite_relief import coastal_granite_relief
 from outshine.terrain.coastal_schist import coastal_schist
 from outshine.terrain.coastal_stack import coastal_stacks
 from outshine.terrain.concretions import SEPTARIAN_RIND
@@ -1080,6 +1081,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
+        self.coastal_granite_relief = None
         self.coastal_stacks = ()
         if self.natural_terrain_relief:
             self.local.geometry.update(
@@ -1146,6 +1148,14 @@ class SceneView:
         if self.coastal_schist is not None and self.natural_terrain_relief:
             self.local.geometry.update(self.coastal_schist.refine(self.local, domain))
             schist_support = self.coastal_schist.exposure.footprint
+        granite_support = None
+        if self.natural_terrain_relief:
+            self.coastal_granite_relief = coastal_granite_relief(
+                self.source, self.coastal_granite_exposure,
+                (self.sand_area, self.sand_footprint), self.water_plan, self.canopy_seed,
+            )
+            if self.coastal_granite_relief is not None:
+                granite_support = self.coastal_granite_relief.habitat
         has_verge_rock = any(
             trail.verge_rock == VOLCANIC_VERGE for trail in self.rocky_trails
         )
@@ -1156,7 +1166,8 @@ class SceneView:
         )
         if not has_verge_rock:
             bedrock = shapely.union_all((
-                slab_support, schist_support, slab.footprint if slab is not None else None,
+                slab_support, schist_support, granite_support,
+                slab.footprint if slab is not None else None,
             ))
             self.refine_woodland_floor(
                 atlas, relief_centre, altitude_m=altitude_m, exclusion=bedrock,
@@ -1167,6 +1178,15 @@ class SceneView:
                 )
         if slab_support is not None:
             self.refine_slab_lava(relief_centre, altitude_m)
+        if self.coastal_granite_relief is not None:
+            meshes = {name: self.local[name] for name in COASTAL_GRANITE_SURFACES if name in self.local}
+            reserve, exclusion = relief_contacts(
+                self.local, np.zeros(2), LOCAL_RADIUS_M, meshes, 0.0,
+                exclusion=self.local.support.shore.protection.footprint,
+            )
+            self.local.geometry.update(self.coastal_granite_relief.refine(
+                meshes, domain, exclusion=exclusion, reserve=reserve,
+            ))
         if altitude_m is not None:
             self.local.geometry.update(refine_block_lava(
                 atlas, self.source, self.local, relief_centre, self.focal, altitude_m,
@@ -2087,6 +2107,7 @@ class SceneView:
             inventory=self.forest_inventory,
             eye_xy=self.eye[:2],
             sandstone_cliffs=self.sandstone_cliffs,
+            coastal_granite=self.coastal_granite_relief,
             coastal_stacks=self.coastal_stacks,
             natural_terrain_relief=self.natural_terrain_relief,
             terrain_projection=self.regional_terrain_projection,

@@ -4,6 +4,12 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import metres_at
+from outshine.materials.detail_coordinates import DetailFrame
+from outshine.terrain.coastal_granite_relief import (
+    coastal_granite_relief,
+    granite_displacement,
+)
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
@@ -23,6 +29,86 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_coastal_granite_joints_follow_world_coordinates(self):
+        origin = np.array([146.3, -39.0])
+        metres = metres_at(origin[1])
+        xy = np.random.default_rng(2699).uniform(-40, 40, (512, 2))
+        absolute_z = 12.0 + xy[:, 0] * 0.18
+        geographic = origin + xy / metres
+        fields = []
+        for offset, datum in (([0, 0], 6.0), ([19.3, -7.2], 8.9)):
+            lon, lat = origin + offset / metres
+            source = SimpleNamespace(lon=lon, lat=lat, metres=metres_at(lat), datum=datum)
+            relative = (geographic - [lon, lat]) * source.metres
+            fields.append(granite_displacement(
+                np.column_stack((relative, absolute_z - datum)), source,
+                DetailFrame.from_source(source), 2699,
+            ))
+        np.testing.assert_allclose(fields[0], fields[1], atol=1e-8, rtol=0)
+        self.assertGreater(np.ptp(fields[0]), 0.8)
+        self.assertLessEqual(abs(fields[0]).max(), 2.45)
+
+    def test_regional_granite_refines_dry_ground_and_preserves_fitted_contacts(self):
+        source = SimpleNamespace(lat=-39., lon=146.3, datum=5., metres=metres_at(-39.))
+
+        def height(xy):
+            return 0.17 * (64. - xy[:, 0]) + 0.023 * xy[:, 1] + 2.4
+
+        dem = SimpleNamespace(sample=lambda lat, lon: source.datum + height(
+            (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres,
+        ))
+        water = WaterBody(shapely.box(64, -72, 100, 70), 0., water_class="ocean")
+        sand = shapely.box(28, -9, 57, -1)
+        rocky = SimpleNamespace(footprint=shapely.box(-19, -25, 85, 51))
+        relief = coastal_granite_relief(source, rocky, (sand,), (water,), 2699)
+        self.assertIsNotNone(relief)
+        radius = 26.0
+        axis = np.linspace(-radius, radius, 19)
+        seam = TerrainSeam(lattice(axis, axis, height)[0], radius, ())
+        data = {"transportation": {"extent": 1000, "features": [{
+            "geometry": {"type": "LineString", "coordinates": [(750, 0), (750, 1000)]},
+            "properties": {"class": "tertiary"},
+        }]}}
+        bounds = np.array([[-14., 46.], [66., -22.]])
+        with patch("outshine.world.regional.tile_rect", return_value=bounds):
+            products = [
+                tile_surface(
+                    source, {"tile": (14, 0, 0)}, dem, 315, radius, data, (), (),
+                    seam, water_plan=(water,), coastal_granite=field,
+                )[0]
+                for field in (None, relief)
+            ]
+
+        def sample(material, xy):
+            return [
+                np.maximum.reduce([
+                    indexed_surface_elevations((verts, faces))(xy)
+                    for name, verts, faces in batch if name == material
+                ])
+                for batch in products
+            ]
+
+        start, end = np.meshgrid(np.linspace(28, 62, 74), np.linspace(28, 43, 31))
+        land = np.column_stack((start.ravel(), end.ravel()))
+        base, refined = sample("regional soil", land)
+        np.testing.assert_array_equal(np.isfinite(base), np.isfinite(refined))
+        self.assertGreater(np.count_nonzero(refined < base - 0.22), 60)
+        self.assertFalse(np.any(refined > base + 2e-6))
+        self.assertGreater(refined[np.isfinite(refined)].min(), 0.0)
+
+        for constant_x, material, stations in (
+            (radius, "regional soil", np.linspace(-19, 24, 97)),
+            (64., "regional soil", np.linspace(-20, 45, 103)),
+            (63.7, "regional soil", np.linspace(-20, 45, 103)),
+            (46., "road", np.linspace(-19, 45, 91)),
+            (64.5, "regional water", np.linspace(-20, 45, 103)),
+            (38., "regional soil", np.linspace(-8.8, -1.2, 27)),
+        ):
+            xy = np.column_stack((np.full(len(stations), constant_x), stations))
+            base, refined = sample(material, xy)
+            np.testing.assert_allclose(base, refined, rtol=0, atol=2e-6)
+            self.assertTrue(np.isfinite(base).all())
+
     def test_projected_edge_spans_clip_at_image_and_near_plane(self):
         view = TerrainProjection(np.zeros(3), np.eye(3), 320)
         edges = np.array([

@@ -33,6 +33,7 @@ from outshine.sources.tiles import (
     tile_geography,
     tile_source,
 )
+from outshine.terrain.coastal_granite import COASTAL_GRANITE_SURFACES
 from outshine.terrain.forest_roadside import (
     SHOULDER_WIDTH_M,
     pavement_margin_breaks,
@@ -536,6 +537,7 @@ def tile_surface(
     woodland_openings=None,
     floodplain_forest=None,
     sandstone_cliffs=None,
+    coastal_granite=None,
     regional_incision=None,
     natural_terrain_relief=False,
     terrain_projection=None,
@@ -548,6 +550,9 @@ def tile_surface(
     d = tile.distance(shapely.Point(0, 0))
     size, shared_edges = regional_tile_grid(source, tile_id, tile.bounds, focal)
     detail = d < 2.5 * focal
+    granite_relief = (
+        detail and coastal_granite is not None and coastal_granite.habitat.intersects(tile)
+    )
     land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
     x = np.linspace(nw[0], se[0], size + 1)
     y = np.linspace(nw[1], se[1], size + 1)
@@ -626,7 +631,7 @@ def tile_surface(
     ) if detail or has_incision else {}
     shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
     buildings = ()
-    if shore_contacts or has_incision or has_hillslope_relief:
+    if shore_contacts or has_incision or has_hillslope_relief or granite_relief:
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
@@ -659,7 +664,7 @@ def tile_surface(
                 salt_code = len(names) + len(graded)
                 footprints[salt_code] = wear.footprint
                 salt_route = {salt_code: SALT_ROAD_SURFACE}
-        if shore_contacts:
+        if shore_contacts or granite_relief:
             protected = shapely.union_all(
                 [
                     *routes.values(),
@@ -814,6 +819,14 @@ def tile_surface(
                     products.append((name, fitted, triangles))
             else:
                 products.append((name, vertices, triangles))
+        if granite_relief:
+            meshes = {
+                index: (v, f) for index, (name, v, f) in enumerate(products)
+                if name in COASTAL_GRANITE_SURFACES
+            }
+            refined = coastal_granite.refine(meshes, tile.difference(local), exclusion=protected)
+            for index, mesh in refined.items():
+                products[index] = products[index][0], *mesh
         products.extend((name, *mesh) for name, mesh in shore_parts.items())
     else:
         for i, name in enumerate(REGIONAL_LAND):
@@ -1127,6 +1140,7 @@ def regional_meshes(
     eye_xy=(0, 0),
     sandstone_cliffs=None,
     coastal_stacks=(),
+    coastal_granite=None,
     regional_incision=None,
     natural_terrain_relief=False,
     terrain_projection=None,
@@ -1178,6 +1192,7 @@ def regional_meshes(
                 woodland_openings=woodland_openings,
                 floodplain_forest=floodplain_forest,
                 sandstone_cliffs=sandstone_cliffs,
+                coastal_granite=coastal_granite,
                 regional_incision=regional_incision,
                 natural_terrain_relief=natural_terrain_relief,
                 terrain_projection=terrain_projection,
