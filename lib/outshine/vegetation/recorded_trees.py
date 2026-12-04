@@ -6,6 +6,7 @@ import numpy as np
 
 from outshine.terrain.ground_surface import SOIL_MATERIALS, indexed_surface_elevations
 from outshine.vegetation.open_cover import planting_surface, rooted_open_sites
+from outshine.vegetation.plants.adansonia import digitata
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.howea import forsteriana
 from outshine.vegetation.plants.hymenophyllum import umbratile
@@ -17,7 +18,8 @@ TREE_RECIPES = {
         forsteriana.kentia_palm,
     ),
 }
-RECORDED_TAXA = frozenset(TREE_RECIPES) | {cupressoides.TAXON_ID}
+GRADED_TREES = {cupressoides.TAXON_ID, digitata.TAXON_ID}
+RECORDED_TAXA = frozenset(TREE_RECIPES) | GRADED_TREES
 REACH_M = 180.0
 
 
@@ -58,10 +60,12 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
         identity = f"{tree.source}:{tree.asset_id}"
         key = crc32(identity.encode())
         angle = 2 * np.pi * key / 2**32
-        if tree.taxon == cupressoides.TAXON_ID:
-            profile = cupressoides.PROFILE
+        if tree.taxon in GRADED_TREES:
+            if tree.dbh_m is None and tree.girth_m is None:
+                continue
+            diameter = tree.dbh_m if tree.dbh_m is not None else tree.girth_m / np.pi
             support = planting_surface(
-                surfaces, position, SOIL_MATERIALS, reach=tree.dbh_m
+                surfaces, position, SOIL_MATERIALS, reach=diameter
             )
             if support is None:
                 continue
@@ -72,6 +76,15 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
             def grade(xy, sample=sample, position=position, frame=frame, ground=ground):
                 return sample(position + xy @ frame) - ground
 
+        if tree.taxon == digitata.TAXON_ID:
+            profile = digitata.PROFILE
+            geometry = digitata.rooted_geometry(
+                tree.height_m, tree.girth_m if tree.girth_m is not None else np.pi * diameter,
+                grade, clearance, distance[index], key,
+                foliage=digitata.leaf_fraction(cover.month, tree.latitude),
+            )
+        elif tree.taxon == cupressoides.TAXON_ID:
+            profile = cupressoides.PROFILE
             epiphyte_grade = None
             if umbratile.habitat(cover, position, ground + cover.source.datum):
                 canonical_ground = cover.source.covered_height(position[None, :])[0]
@@ -97,8 +110,6 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
                 key,
                 epiphyte_grade=epiphyte_grade,
             )
-            if geometry is None:
-                continue
         else:
             profile, count, recipe = TREE_RECIPES[tree.taxon]
             geometry = recipe(
@@ -109,6 +120,8 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
                 tree.dbh_m,
                 angle,
             )
+        if geometry is None:
+            continue
         yield (
             profile,
             identity,
