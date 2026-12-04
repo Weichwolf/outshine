@@ -1221,9 +1221,9 @@ class SceneView:
         self.benthic_covers = benthic_covers(config.get("benthic_covers", ()))
         shore = self.local.support.shore
         self.bed_deposits = (
-            observed_sandy_beds(self.source, shore, self.sand, self.sand_footprint)
-            | sandy_beds(config.get("sandy_beds", ()))
-            | mineral_bed_deposits(config.get("mineral_bed_deposits", ()))
+            observed_sandy_beds(shore, self.sand, self.sand_footprint)
+            | sandy_beds(self.source, config.get("sandy_beds", ()))
+            | mineral_bed_deposits(self.source, config.get("mineral_bed_deposits", ()))
         )
         excluded_beds = set(self.rocky_habitats)
         if self.coastal_survey is not None:

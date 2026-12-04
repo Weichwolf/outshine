@@ -245,7 +245,7 @@ class ShoreSubstrateTest(unittest.TestCase):
     def test_local_seabed_sand_feathers_to_background_sediment(self):
         source = SimpleNamespace(lon=167.44, lat=-22.66, metres=np.array([103000, 111000]))
         boundary = np.asarray(box(-20, -20, 20, 20).exterior.coords)
-        beds = sandy_beds([{
+        beds = sandy_beds(source, [{
             "water_class": "ocean",
             "source_id": "coast",
             "sand_profile": "pale-mixed-beach",
@@ -253,23 +253,22 @@ class ShoreSubstrateTest(unittest.TestCase):
             "lon_lat": boundary / source.metres + [source.lon, source.lat],
         }])
         bed = beds["ocean", "coast"]
-        weights = bed.blend(source, [[0, 0], [15, 0], [20, 0], [25, 0]])
+        weights = bed.blend([[0, 0], [15, 0], [20, 0], [25, 0]])
         np.testing.assert_allclose(weights, [1, 0.5, 0, 0], atol=1e-8)
         _, albedo, _ = surface_properties(GROUND_BLENDS[bed.material])
         self.assertEqual(tuple(albedo), SAND_PROFILES["pale-mixed-beach"].wet)
 
     def test_observed_sand_deposit_keeps_gaps_and_protected_contacts(self):
-        source = SimpleNamespace(lon=-119.93, lat=39.19, metres=np.array([86400, 111000]))
         lake = WaterBody(box(-35, -30, 35, 0), 0, water_class="lake", source_id="lake")
         other = WaterBody(box(60, -30, 90, 0), 0, water_class="lake", source_id="other")
         grade = shore_grade((lake, other), box(-90, -90, 90, 90), box(9, -7, 13, -1))
         profile = SAND_PROFILES["granitic-shore"]
         footprint = union_all((box(-30, -16, -5, 9), box(4, -20, 28, 7)))
-        beds = observed_sandy_beds(source, grade, profile, footprint)
+        beds = observed_sandy_beds(grade, profile, footprint)
         self.assertEqual(tuple(beds), (("lake", "lake"),))
         bed = beds["lake", "lake"]
         samples = np.array([[-16, -3], [-8, -3], [0, -3], [11, -4], [20, -9]])
-        np.testing.assert_allclose(bed.blend(source, samples), [1, 0.5, 0, 0, 1], atol=1e-8)
+        np.testing.assert_allclose(bed.blend(samples), [1, 0.5, 0, 0, 1], atol=1e-8)
         self.assertEqual(surface_properties(GROUND_BLENDS[bed.material])[1], profile.wet)
 
         xy = np.array([[-37.0, 12.0], [31.0, 12.0], [-37.0, -25.0], [31.0, -25.0]])
@@ -282,6 +281,16 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual({name for name, _, _ in parts}, {profile.sand, "grass"})
         for _, positions, _ in parts:
             np.testing.assert_allclose(positions[:, 2], 0.2 * positions[:, 0], atol=1e-7)
+
+    def test_observed_bed_retains_metric_shore_contacts_without_roundtrip(self):
+        lake = WaterBody(box(0, -30, 40, 0), 0, water_class="lake", source_id="lake")
+        protected = box(1e-10, -15, 10, -3)
+        grade = shore_grade((lake,), box(-10, -35, 45, 10), protected)
+        footprint = box(0, -22, 34, 4)
+        beds = observed_sandy_beds(grade, SAND_PROFILES["granitic-shore"], footprint)
+        bed = beds["lake", "lake"]
+        self.assertEqual(bed.footprint, footprint.difference(protected))
+        np.testing.assert_allclose(bed.blend([[5, -8], [20, -12]]), [0, 1])
 
     def test_aerial_sand_mask_covers_distant_coast_and_respects_solved_routes(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="ocean")
