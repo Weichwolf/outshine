@@ -27,6 +27,27 @@ difference of 5 percentage points. Review the light, time, frame and source
 processing before adjusting recipes. These thresholds flag differences and
 do not determine acceptance.
 
+The wooded-margin fixtures compare the Mulunguzi dam catchment, the
+Shixin crags, Hornisgrinde and Mummelsee, Maroon Lake, Piedra del Águila
+and the Wilkies lava pools. Use the near and wider stations to compare
+tree and shrub contact with rock or water and the continuity of wooded
+slopes. The site records identify dated photos, known positions, camera
+estimates and the limits of the water evidence.
+
+Replay the shared atlas from the pinned windows. Add `--fetch` to fill a fresh source cache.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site mw-zomba-mulunguzi-wooded-margin --site cn-huangshan-shixin-pine-crags \
+  --site de-hornisgrinde-mummelsee-woodland --site us-maroon-lake-aspen-margin \
+  --site cl-nahuelbuta-piedra-del-aguila --site nz-taranaki-wilkies-lava-pools \
+  --check-pins lib/tests/fixtures/vegetation/atlas-wooded-margins-pins.json \
+  --output build/vegetation-atlas/wooded-margins
+```
+
+Use the same site IDs with `--vegetation-site` and pass the atlas to
+`lib.tests.render_places`.
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

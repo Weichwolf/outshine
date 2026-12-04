@@ -1,0 +1,27 @@
+{
+  "seed": 2226,
+  "utc": "2019-12-19T23:02:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "huangshan-shixin-sources.json",
+  "places": [
+    {
+      "id": "HuangshanShixin-PineLedge",
+      "latitude": 30.143932,
+      "longitude": 118.169418,
+      "heading_deg": 111,
+      "pitch_deg": 2,
+      "vertical_fov_deg": 35
+    },
+    {
+      "id": "HuangshanShixin-CragAndCanopy",
+      "latitude": 30.143932,
+      "longitude": 118.169418,
+      "heading_deg": 94,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 54
+    }
+  ]
+}
