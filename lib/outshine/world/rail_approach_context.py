@@ -153,10 +153,12 @@ def plan_contextual_water_decks(
     terrain = getattr(source, "road_terrain", None)
     if terrain is None or not bodies:
         return ()
+    context = getattr(source, "viaduct_context", ())
+    if not context:
+        return ()
     water = shapely.union_all([body.footprint for body in bodies])
     if water.is_empty:
         return ()
-    context = source.viaduct_context
     reach = MAXIMUM_BANK_REACH_M + SUPPORT_SPACING
     search = extent.buffer(MAXIMUM_ARCH_M + 2 * reach, join_style="mitre")
     covered = shapely.union_all(
