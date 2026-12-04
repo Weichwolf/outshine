@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2012-02-25T08:24:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "nambung-pinnacle-desert-sources.json",
+  "places": [
+    {
+      "id": "Nambung-PinnacleDesert",
+      "latitude": -30.606299,
+      "longitude": 115.160408,
+      "heading_deg": 315,
+      "pitch_deg": 0
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Nambung-SandAndLimestone",
+      "origin": "Nambung-PinnacleDesert",
+      "pitch_deg": -17
+    }
+  ]
+}

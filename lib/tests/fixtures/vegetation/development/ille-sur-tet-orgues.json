@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2023-08-23T10:36:24Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 44,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "ille-sur-tet-orgues-sources.json",
+  "places": [
+    {
+      "id": "IlleSurTet-Orgues",
+      "latitude": 42.686134,
+      "longitude": 2.621483,
+      "heading_deg": 45,
+      "pitch_deg": 5
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "IlleSurTet-SedimentContact",
+      "origin": "IlleSurTet-Orgues",
+      "pitch_deg": -19
+    }
+  ]
+}

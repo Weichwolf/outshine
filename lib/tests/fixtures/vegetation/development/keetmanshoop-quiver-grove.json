@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2017-04-20T14:03:33Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 40,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "keetmanshoop-quiver-grove-sources.json",
+  "places": [
+    {
+      "id": "Keetmanshoop-QuiverGrove",
+      "latitude": -26.456406,
+      "longitude": 18.29383,
+      "heading_deg": 346,
+      "pitch_deg": 3
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Keetmanshoop-DoleriteContact",
+      "origin": "Keetmanshoop-QuiverGrove",
+      "pitch_deg": -16
+    }
+  ]
+}

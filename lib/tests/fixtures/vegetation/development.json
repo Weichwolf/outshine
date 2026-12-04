@@ -9766,6 +9766,303 @@
         "The photograph and same-day Sentinel-2 window support a bounded dry reach. Small pools and water conditions beyond that extent remain unresolved.",
         "The image URLs serve 960 px renditions."
       ]
+    },
+    {
+      "id": "na-keetmanshoop-quiver-grove",
+      "continent": "Africa",
+      "name": "Quiver tree slope northeast of Keetmanshoop",
+      "stratum": "Nama Karoo dolerite blocks, sparse grass and quiver-tree crowns",
+      "latitude": -26.456406,
+      "longitude": 18.29383,
+      "partition": "development",
+      "capture": "development/keetmanshoop-quiver-grove.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Keetmanshoop-QuiverGrove",
+        "Keetmanshoop-DoleriteContact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-04-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Quiver_trees_near_Keetmanshoop.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Quiver_trees_near_Keetmanshoop.jpg",
+          "sha256": "60b408e1337c2e399e0338bba6cd170365233202e10ac0194a66d1af62f4b078",
+          "author": "Olga Ernst & Hp.Baumeler",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -26.456406,
+            "longitude": 18.29383,
+            "heading_deg": 346
+          },
+          "use": "Compare the open crowns of Aloidendron dichotomum, scattered grass and blocky slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://www.mme.gov.na/files/publications/5cf_A4_Dolerite%20Hills_en.pdf",
+        "https://pza.sanbi.org/aloidendron-dichotomum"
+      ],
+      "checks": [
+        "Keep open spaces between the succulent crowns and separate grass tufts from dolerite blocks.",
+        "Use the downward view to inspect angular clasts, weathered boulders and their ground contacts."
+      ],
+      "evidence_gaps": [
+        "The photograph supplies location and bearing. Lens field, pitch, sky and individual stands are inferred.",
+        "The geological account describes the regional dolerite landscape. The image does not establish an inventory or complete ground-cover proportions."
+      ]
+    },
+    {
+      "id": "in-hunder-nubra-dune-margin",
+      "continent": "Asia",
+      "name": "Hunder dune margin and ephemeral pools, Nubra Valley",
+      "stratum": "Cold high-altitude dryland with sand, gravel banks and low plants at ephemeral pools",
+      "latitude": 34.572597,
+      "longitude": 77.497772,
+      "partition": "development",
+      "capture": "development/hunder-dune-margin.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Hunder-DuneMargin",
+        "Hunder-EphemeralPoolMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Bactrian_camels_at_Hunder_sand_dunes_Ladakh.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/04/Bactrian_camels_at_Hunder_sand_dunes_Ladakh.jpg",
+          "sha256": "16aa5d17f02509e07a5278dbd13db72068d024dca33bbf29feebe52514537f3f",
+          "author": "Lianguanlun",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 34.572597,
+            "longitude": 77.497772
+          },
+          "use": "Compare the dry granular terrace and barren valley slopes visible around the camel herd."
+        },
+        {
+          "date": "2024-09-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Hunder_Nubra_Valley.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Hunder_Nubra_Valley.jpg",
+          "sha256": "9f19e21bda56826a3a8b39f238e96bb78d9b5931b2703f613d8b1e102a53c003",
+          "author": "HiranmoyPAC",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 34.575536,
+            "longitude": 77.487908,
+            "heading_deg": 28.075
+          },
+          "use": "Compare the pool margin, sparse low cover, shallow bottom and open mountain backdrop."
+        }
+      ],
+      "habitat_references": [
+        "https://heritage.ladakh.gov.in/village/hundar",
+        "https://doi.org/10.1017/S1473550419000119"
+      ],
+      "checks": [
+        "Distinguish dry sand and gravel near the dune field from low cover beside shallow water.",
+        "Treat the pool edge and apparent wetness as independent observations from the dry terrace."
+      ],
+      "evidence_gaps": [
+        "The photographs show distinct stations and dates. The dry-view bearing and both fields of view are estimated.",
+        "The ephemeral pool's extent and depth are unregistered to the terrain snapshot. Camels are incidental to the substrate comparison."
+      ]
+    },
+    {
+      "id": "fr-ille-sur-tet-orgues",
+      "continent": "Europe",
+      "name": "Les Orgues, Ille-sur-Têt",
+      "stratum": "Differential erosion of soft sediments with pale towers, scrub and sparse grassy ground",
+      "latitude": 42.686134,
+      "longitude": 2.621483,
+      "partition": "development",
+      "capture": "development/ille-sur-tet-orgues.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "IlleSurTet-Orgues",
+        "IlleSurTet-SedimentContact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-08-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Orgues_d%27Ille-sur-T%C3%AAt_-_53174012652.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Orgues_d%27Ille-sur-T%C3%AAt_-_53174012652.jpg",
+          "sha256": "d96bca620996e6b43dde1315e51d95902c1bba9f7a547364d09ce406a60818c0",
+          "author": "Jorge Franganillo",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 42.686134,
+            "longitude": 2.621483
+          },
+          "use": "Compare the pale eroded pillars, exposed sediment and discontinuous brush below the scarp."
+        }
+      ],
+      "habitat_references": [
+        "https://www.les-orgues-ille.fr/les-coulisses-des-orgues/genese-dun-paysage/"
+      ],
+      "checks": [
+        "Check the silhouette of soft-sediment columns in the wide view.",
+        "Compare the foreground trail and graded sediment-to-plant contacts in the downward view."
+      ],
+      "evidence_gaps": [
+        "The geotag supplies the station. Bearing and pitch are estimated. Individual pillars and stratigraphic contacts are below the source elevation grid's resolution.",
+        "There is no individual shrub or grass inventory at the camera."
+      ]
+    },
+    {
+      "id": "us-schulman-grove-bristlecones",
+      "continent": "North America",
+      "name": "Schulman Grove, White Mountains",
+      "stratum": "High-elevation bristlecone woodland, gnarled partially dead boles and pale dolomite rubble",
+      "latitude": 37.379241,
+      "longitude": -118.165861,
+      "partition": "development",
+      "capture": "development/schulman-bristlecone-grove.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "SchulmanGrove-Bristlecones",
+        "SchulmanGrove-DolomiteContact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2022-05-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Schulman_Grove_in_the_Ancient_Bristlecone_Pine_Forest%2C_California%2C_US.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e1/Schulman_Grove_in_the_Ancient_Bristlecone_Pine_Forest%2C_California%2C_US.jpg",
+          "sha256": "5fc8f03c4ca2cc6bcfd5df59e63670f5a3532d4f8b0eed62ee769644f9975a72",
+          "author": "Clyde Charles Brown",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 37.379241,
+            "longitude": -118.165861
+          },
+          "use": "Compare live foliage and exposed wood on old Pinus longaeva with limestone-coloured rubble between stands."
+        }
+      ],
+      "habitat_references": [
+        "https://research.fs.usda.gov/feis/species-reviews/pinlon",
+        "https://www.fs.usda.gov/sites/nfs/files/r05/inyo/publication/Wildflower%20Hot%20Spots.pdf#page=14"
+      ],
+      "checks": [
+        "Compare the characteristic bole and canopy form on open ground.",
+        "Check angular dolomite and exposed roots in the close framing. Keep dense continuous ground cover out of the photographed rubble."
+      ],
+      "evidence_gaps": [
+        "The geotag supplies the station. Lighting is a clear preset, and bearing and pitch are estimated.",
+        "The photograph does not locate individual stems beyond its foreground or establish shrub abundance across the grove."
+      ]
+    },
+    {
+      "id": "au-nambung-pinnacle-desert",
+      "continent": "Oceania",
+      "name": "Pinnacle Desert, Nambung National Park",
+      "stratum": "Weathered Tamala Limestone pillars in yellow aeolian sand with sparse vegetation",
+      "latitude": -30.606299,
+      "longitude": 115.160408,
+      "partition": "development",
+      "capture": "development/nambung-pinnacle-desert.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Nambung-PinnacleDesert",
+        "Nambung-SandAndLimestone"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-02-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Pinnacles_gnangarra-22.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/04/Pinnacles_gnangarra-22.jpg",
+          "sha256": "980eb430a549a09e5de19a71a5dec07587ce643276c977ddacc92d270ca11cf1",
+          "author": "Gnangarra",
+          "license": "CC BY 2.5 AU",
+          "camera": {
+            "latitude": -30.606299,
+            "longitude": 115.160408
+          },
+          "use": "Compare the upright stone silhouettes, warm loose sand and sparse plants between rock and low dune cover."
+        }
+      ],
+      "habitat_references": [
+        "https://library.dbca.wa.gov.au/FullTextFiles/PAM04528.pdf",
+        "https://storymaps.arcgis.com/stories/41c0d20be6cb4937bb1383a5a67a5cf4"
+      ],
+      "checks": [
+        "Compare exposed limestone columns with lower embedded clasts and dune sand.",
+        "Evaluate sparse ground cover between pillars and the natural footing at the sand contact."
+      ],
+      "evidence_gaps": [
+        "The station is geotagged. Bearing, pitch and background cloud cover are estimates.",
+        "The camera records 25 February 2012. The Commons description uses 26 February, the saved file's date.",
+        "The public terrain input cannot identify individual pillars."
+      ]
+    },
+    {
+      "id": "ar-purmamarca-colorados-margin",
+      "continent": "South America",
+      "name": "Los Colorados margin, Purmamarca",
+      "stratum": "Dry Andean settlement edge, folded coloured sediment and sparse woody plants",
+      "latitude": -23.745553,
+      "longitude": -65.501359,
+      "partition": "development",
+      "capture": "development/purmamarca-colorados.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-dryland-substrates-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Purmamarca-Colorados",
+        "Purmamarca-DrySediment"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-10-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Purmamarca_%2849739932507%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8a/Purmamarca_%2849739932507%29.jpg",
+          "sha256": "07a029915f07deb4d8ebd724f314f48a5359d47c167f54930557d22280a54951",
+          "author": "Papa Pic",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": -23.745553,
+            "longitude": -65.501359
+          },
+          "use": "Compare exposed strata and red debris with cactus and dense planted cover below the dry slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/uploads/nominations/1116.pdf#page=109",
+        "https://purmamarca.gob.ar/atractivos-turisticos/"
+      ],
+      "checks": [
+        "Check the scale of pale and red bands and keep open sediment between sparse plants.",
+        "Inspect the loose substrate and the contact between dry hillside and irrigated settlement vegetation."
+      ],
+      "evidence_gaps": [
+        "The image names the town and provides a location. Bearing, pitch and cloud conditions are approximate.",
+        "The nomination describes regional stratigraphy. Exact layer colour and patch-level cover at the camera remain unresolved."
+      ]
     }
   ]
 }
