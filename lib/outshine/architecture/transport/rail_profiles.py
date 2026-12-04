@@ -6,10 +6,10 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from scipy import sparse
-from scipy.optimize import linprog
 
 from outshine.contracts import Mesh
 
+from .crossing_profiles import fit_crossing_profiles
 from .passage_pavement import PavementProfile, profile_triangles, triangle_weights
 from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_ballast import overpass_ballast_limits, tunnel_roof_contacts
@@ -144,14 +144,5 @@ def fit_ballast(
         ends=ends,
         fixed_stations=fixed_stations,
     )
-    if profile is None:
-        return None
-    fit = linprog(
-        profile.cost,
-        A_ub=profile.matrix,
-        b_ub=profile.limits,
-        bounds=profile.bounds,
-        method="highs",
-        options={"time_limit": 2.0},
-    )
-    return profile.mesh(fit.x) if fit.success else None
+    fitted = fit_crossing_profiles((profile,), ())
+    return fitted[0] if fitted else None
