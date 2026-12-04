@@ -105,9 +105,10 @@ def _prototype(taxon, form, step):
         species=recipe.SPECIES, leaf_area_ratio=recipe.LEAF_AREA_RATIO,
     )
     if simple_stem:
-        stem = wood.levels[0]
-        bark = axis_mesh(stem.length, stem.bend, stem.base_radius, stem.tip_radius, 3, 6)
-        products.add(recipe.BARK, lean_tree(wood, bark["vertices"], oak=False), bark["faces"])
+        axis = wood.axis(())
+        bark = axis_mesh(axis.length, axis.bend, *wood.radii(()), 3, 6)
+        rooted = lean_tree(wood, bark["vertices"] @ axis.frame.T + axis.origin, oak=False)
+        products.add(recipe.BARK, rooted, bark["faces"])
     meshes = {
         recipe.BARK: tuple(map(np.asarray, products[recipe.BARK])),
         recipe.LEAVES: tuple(map(np.asarray, products[recipe.LEAVES if conifer else "foliage"])),

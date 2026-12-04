@@ -25,7 +25,12 @@ FORM_COUNT = 4
 LEAF_AREA_RATIO = 1.0
 NEEDLE = Needle(length=0.174, radius=0.00095, aspect=0.62)
 SPRAY_WIDTH_M = 0.43
-CROWN_SPRAY_FILL = 0.71
+REGIONAL_SPRAY_COUNT = 20
+REGIONAL_SPRAY_FILL = 1.24
+SPRAY_TIPS = np.vstack((np.eye(3), -np.eye(3)))
+SPRAY_FACES = np.array(
+    [[0, 1, 3], [3, 1, 4], [0, 2, 3], [3, 2, 5], [1, 2, 4], [4, 2, 5]]
+)
 FASCICLES = NeedlePattern(
     spacing=0.021, group_size=3, first=0.32, pitch=0.58, spread=0.28,
     short_length=0.006, scale_variation=0.24,
@@ -58,7 +63,42 @@ def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
 def foliage_mesh(plant, step):
     if step <= 2:
         return plan_needles(plant, stride=2)
+    if step >= 512:
+        return regional_foliage_mesh(plant)
     return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.72)
+
+
+@cache
+def regional_foliage_mesh(plant):
+    vertices, faces = needle_sprays(plant, 32, spray_width=SPRAY_WIDTH_M, cross_width=0.72)
+    sprays = vertices.reshape(-1, 8, 3)
+    if len(sprays) <= REGIONAL_SPRAY_COUNT:
+        return vertices, faces
+    centres = sprays.mean(axis=1)
+
+    def spread(group):
+        return len(group) * np.var(centres[group], axis=0)
+
+    # Split the broadest groups first so the planes follow nearby needle sprays.
+    groups = [np.arange(len(sprays))]
+    for _ in range(REGIONAL_SPRAY_COUNT - 1):
+        index = max(range(len(groups)), key=lambda i: spread(groups[i]).sum())
+        group = groups.pop(index)
+        axis = spread(group).argmax()
+        order = np.argsort(centres[group, axis], kind="stable")
+        groups.extend(np.array_split(group[order], 2))
+
+    lobes = []
+    for group in groups:
+        points = sprays[group].reshape(-1, 3)
+        mean = points.mean(axis=0)
+        _, axes = np.linalg.eigh(np.cov(points.T))
+        low, high = np.quantile((points - mean) @ axes, (0.03, 0.97), axis=0)
+        centre = (high + low) * 0.5
+        extent = (high - low) * (0.5 * REGIONAL_SPRAY_FILL)
+        lobes.append((centre + SPRAY_TIPS * extent) @ axes.T + mean)
+    offsets = 6 * np.arange(len(lobes))
+    return np.concatenate(lobes), (SPRAY_FACES + offsets[:, None, None]).reshape(-1, 3)
 
 
 @cache

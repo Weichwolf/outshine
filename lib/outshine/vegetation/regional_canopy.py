@@ -254,15 +254,19 @@ def coastal_crown_sprays(sprays, fill, *, sectors=6):
 def crown_template(species, form):
     if (conifer_recipe := CONIFER_RECIPES.get(species)) is not None:
         plant = conifer_recipe.plan(form)
-        sprays, _ = conifer_recipe.foliage_mesh(plant, 32)
         axis = plant.wood.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
         rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
-        sprays = lean_tree(plant.wood, sprays, oak=False)
-        crown = coastal_crown_sprays(
-            sprays, conifer_recipe.CROWN_SPRAY_FILL,
-            sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
-        )
+        if (regional_foliage := getattr(conifer_recipe, "regional_foliage_mesh", None)) is not None:
+            vertices, faces = regional_foliage(plant)
+            crown = lean_tree(plant.wood, vertices, oak=False), faces
+        else:
+            sprays, _ = conifer_recipe.foliage_mesh(plant, 32)
+            crown = coastal_crown_sprays(
+                lean_tree(plant.wood, sprays, oak=False),
+                conifer_recipe.CROWN_SPRAY_FILL,
+                sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
+            )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
         plan = stand_plan(species, form)
