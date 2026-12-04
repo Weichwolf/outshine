@@ -686,9 +686,30 @@ def assemble(
         for deck in (*architecture.road_bridges, *architecture.bridge_networks)
         for way in deck.carriageways
     }
+    shore_road_levels = {}
+    for deck in viaducts:
+        if not isinstance(deck, Viaduct) or not deck.shore_approaches:
+            continue
+        levels = defaultdict(list)
+        for approach in deck.shore_approaches:
+            layer = (
+                deck.outline_layer
+                if approach.source_layer is None
+                else approach.source_layer
+            )
+            levels[layer].append(approach.pavement)
+            for other, axis in approach.owned_axes:
+                if other != layer:
+                    levels[other].append(
+                        approach.pavement.intersection(axis.buffer(DECK_END_SNAP_M))
+                    )
+        shore_road_levels[id(deck)] = {
+            level: shapely.union_all(areas) for level, areas in levels.items()
+        }
     road_levels = (
         *((deck.layer, deck.pavement) for deck in crossings),
         *((deck.outline_layer, deck.pavement) for deck in viaducts),
+        *(pair for levels in shore_road_levels.values() for pair in levels.items()),
         *(
             (feeder.source_layer, feeder.pavement)
             for feeder in architecture.water_bridge_feeders
@@ -843,15 +864,8 @@ def assemble(
                     geometry = geometry.difference(ramp_links[level])
             deck = road_decks.get(id(geom))
             if deck is not None and geom.geom_type == "LineString":
-                joined = shapely.union_all(
-                    [
-                        axis.buffer(DECK_END_SNAP_M)
-                        for approach in deck.shore_approaches
-                        for approach_level, axis in approach.owned_axes
-                        if approach_level == level
-                    ]
-                )
-                if not joined.is_empty:
+                joined = shore_road_levels.get(id(deck), {}).get(level)
+                if joined is not None:
                     geometry = geometry.difference(joined)
                 gaps = tuple(
                     unjoined_road_deck_ends(
