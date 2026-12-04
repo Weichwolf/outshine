@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.native_tracks import native_tracks
 from outshine.vegetation import borneo_understory, cerrado, paramo
 from outshine.vegetation.atlantic_bog import (
@@ -147,6 +148,22 @@ class RegionalOpenCoverTest(unittest.TestCase):
                 mesh, placements[:, :3], placements[:, 3], placements[:, 4]
             )
             self.assertTrue((abs(vertices[:, 0]) > 1.0).all())
+
+    def test_paramo_soil_relief_preserves_the_fitted_path_contact(self):
+        vertices, faces = slope(-4, 4)
+        cover = SimpleNamespace(source=None, exclusion=shapely.Polygon())
+        surfaces = {"ground": (vertices, faces), "unpaved path": slope(-1, 1)}
+        with (
+            patch.object(paramo, "organic_soil", side_effect=lambda _, xy: np.ones(len(xy))),
+            patch.object(
+                paramo, "soil_structure", side_effect=lambda _, xy, __: (1, 1),
+            ),
+        ):
+            surface = paramo.ground_relief(cover, surfaces, np.zeros(2), 2083)
+        points = np.array([[0.5, 0], [1.0, 0], [2.5, 0]])
+        heights = indexed_surface_elevations(surface)(points)
+        np.testing.assert_allclose(heights[:2], [0.06, 0.12], atol=1e-7)
+        self.assertAlmostEqual(heights[2], 0.326)
 
     def test_cerrado_wetland_keeps_open_grass_and_respects_exclusions(self):
         source = SimpleNamespace(

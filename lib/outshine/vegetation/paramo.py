@@ -160,11 +160,11 @@ def ground_relief(cover, surfaces, centre, seed):
         reach=SOIL_RELIEF_REACH_M,
     )
 
-    def displacement(points, boundary, _):
+    def displacement(points, distance_to_boundary, _):
         xy = points[:, :2]
         carbon = organic_soil(cover, xy)
         pockets, fines = soil_structure(cover.source, xy, seed)
-        setback = shapely.distance(shapely.points(xy), boundary)
+        setback = distance_to_boundary(xy, SOIL_RELIEF_CLEARANCE_M + 0.63)
         edge = np.clip((setback - SOIL_RELIEF_CLEARANCE_M) / 0.63, 0, 1)
         distance = np.linalg.norm(xy - centre, axis=1)
         fade = np.clip((SOIL_RELIEF_REACH_M - distance) / 8.0, 0, 1)
