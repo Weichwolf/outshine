@@ -8325,7 +8325,7 @@
         "Check that the inner fitted water margin and the nearby woodland meet the shared dam support."
       ],
       "evidence_gaps": [
-        "The outside camera follows the geotag and reported bearing. The reservoir-side station and the pitch and lens are estimated.",
+        "The outside camera uses the photo geotag and faces the outfall at 105 degrees, where the pinned elevation drops 40 m over 225 m. The recorded 225-degree bearing faces uphill. The reservoir-side station, pitch and lens are estimated.",
         "Catchment sources describe plantations and native patches. The photograph cannot identify individual stems. The 2014 reservoir photograph represents a different water stage.",
         "Bed depth and submerged vegetation are unobserved at the pinned stations."
       ]
