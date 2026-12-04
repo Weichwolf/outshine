@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2009-01-12T16:00:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "nahuelbuta-piedra-del-aguila-sources.json",
+  "places": [
+    {
+      "id": "Nahuelbuta-AraucariaEdge",
+      "latitude": -37.82586,
+      "longitude": -73.03556,
+      "heading_deg": 76,
+      "pitch_deg": 2
+    },
+    {
+      "id": "Nahuelbuta-PiedraDelAguila",
+      "latitude": -37.82557,
+      "longitude": -73.0354,
+      "heading_deg": 81,
+      "pitch_deg": -8,
+      "utc": "2009-01-25T17:00:00Z"
+    }
+  ]
+}

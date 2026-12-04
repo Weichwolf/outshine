@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2014-09-25T14:13:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "maroon-lake-aspen-sources.json",
+  "places": [
+    {
+      "id": "MaroonLake-AspenMargin",
+      "latitude": 39.09889,
+      "longitude": -106.94501,
+      "heading_deg": 306,
+      "pitch_deg": -4
+    },
+    {
+      "id": "MaroonLake-Basin",
+      "latitude": 39.099538,
+      "longitude": -106.943299,
+      "offset_east_north_m": [-40, -137],
+      "heading_deg": 233,
+      "pitch_deg": 3
+    }
+  ]
+}

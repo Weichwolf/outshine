@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2024-03-20T19:30:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "taranaki-wilkies-pools-sources.json",
+  "places": [
+    {
+      "id": "TaranakiWilkies-LavaPool",
+      "latitude": -39.31637,
+      "longitude": 174.09515,
+      "offset_east_north_m": [-5, -4],
+      "heading_deg": 309,
+      "pitch_deg": -8
+    },
+    {
+      "id": "TaranakiWilkies-ForestApproach",
+      "latitude": -39.317,
+      "longitude": 174.096,
+      "heading_deg": 308,
+      "pitch_deg": 7
+    }
+  ]
+}

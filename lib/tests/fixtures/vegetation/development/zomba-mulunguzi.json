@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2023-01-15T14:59:38Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "zomba-mulunguzi-sources.json",
+  "places": [
+    {
+      "id": "MulunguziDam-ForestedSlope",
+      "latitude": -15.361933,
+      "longitude": 35.314119,
+      "heading_deg": 105,
+      "pitch_deg": -7
+    },
+    {
+      "id": "MulunguziDam-ReservoirMargin",
+      "latitude": -15.36165,
+      "longitude": 35.31387,
+      "heading_deg": 285,
+      "pitch_deg": -8,
+      "utc": "2014-03-02T12:03:13Z"
+    }
+  ]
+}

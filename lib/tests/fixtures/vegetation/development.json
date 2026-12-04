@@ -8286,6 +8286,275 @@
           "sha256": "553d130fdf810dc5c77712d6b61a58ddc457f0beb903b783d5851c92185a7e5a"
         }
       ]
+    },
+    {
+      "id": "mw-zomba-mulunguzi-wooded-margin",
+      "continent": "Africa",
+      "stratum": "Montane woodland and reservoir infrastructure in a disturbed granite catchment",
+      "latitude": -15.361933,
+      "longitude": 35.314119,
+      "partition": "development",
+      "capture": "development/zomba-mulunguzi.json",
+      "views": [
+        "MulunguziDam-ForestedSlope",
+        "MulunguziDam-ReservoirMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-01-15",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/e9/View_of_Zomba_from_Mulunguzi_Dam.jpg",
+          "url": "https://commons.wikimedia.org/wiki/File:View_of_Zomba_from_Mulunguzi_Dam.jpg",
+          "sha256": "664c670e477634e89dff97e17568003ecda65e544fc15e518d1d6050304c6887",
+          "author": "Nkolokosa",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": -15.361933,
+            "longitude": 35.314119,
+            "heading_deg": 225
+          },
+          "use": "Use the wooded slopes, the open gully and the exposed middle of the dam wall for the outside view."
+        }
+      ],
+      "habitat_references": [
+        "https://pmc.ncbi.nlm.nih.gov/articles/PMC10933300/",
+        "https://www.keybiodiversityareas.org/en/site/factsheet/28643",
+        "https://commons.wikimedia.org/wiki/File:Mulunguzi_dam_on_Zomba_Plateau.jpg"
+      ],
+      "checks": [
+        "Compare cover and openings on the outward slopes and keep the exposed dam face readable.",
+        "Check that the inner fitted water margin and the nearby woodland meet the shared dam support."
+      ],
+      "evidence_gaps": [
+        "The outside camera uses the photo geotag and faces the outfall at 105 degrees, where the pinned elevation drops 40 m over 225 m. The recorded 225-degree bearing faces uphill. The reservoir-side station, pitch and lens are estimated.",
+        "Catchment sources describe plantations and native patches. The photograph cannot identify individual stems. The 2014 reservoir photograph represents a different water stage.",
+        "Bed depth and submerged vegetation are unobserved at the pinned stations."
+      ]
+    },
+    {
+      "id": "cn-huangshan-shixin-pine-crags",
+      "continent": "Asia",
+      "stratum": "Granite pinnacles with wind-shaped montane pines and deep intervening gullies",
+      "latitude": 30.143932,
+      "longitude": 118.169418,
+      "partition": "development",
+      "capture": "development/huangshan-shixin.json",
+      "views": [
+        "HuangshanShixin-PineLedge",
+        "HuangshanShixin-CragAndCanopy"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-12-20",
+          "url": "https://www.flickr.com/photos/virtualwayfarer/49711113408/",
+          "image_url": "https://live.staticflickr.com/65535/49711113408_eac65a649e_b.jpg",
+          "sha256": "7137e0ca0c9106d6564c3fa69eab454280aa2e19a36ece4349d58d246288f50e",
+          "author": "Alex Berger",
+          "license": "CC BY-NC 2.0",
+          "use": "Use the pine silhouettes along the foremost granite crown and the bands of open cliff."
+        },
+        {
+          "date": "2019-12-20",
+          "url": "https://www.flickr.com/photos/virtualwayfarer/49711113493/",
+          "image_url": "https://live.staticflickr.com/65535/49711113493_09daf973bc_b.jpg",
+          "sha256": "abb734d8c70722dfbf7221bf71e5aacc8cf124206309c2ec6b526380e798984f",
+          "author": "Alex Berger",
+          "license": "CC BY-NC 2.0",
+          "use": "Use the front and back crags to read patch spacing, open rock and the forest below the ledges."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/547/",
+        "https://world-heritage-datasheets.unep-wcmc.org/datasheet/output/site/mount-huangshan/",
+        "https://commons.wikimedia.org/wiki/File:始信峰景色_-_Scenery_of_the_Begin_to_Believe_Peak_-_2010.05_-_panoramio.jpg"
+      ],
+      "checks": [
+        "Keep pines rooted on plausible rock ledges and leave unsupported steep granite open.",
+        "Read sparse crag cover separately from the more continuous forest below."
+      ],
+      "evidence_gaps": [
+        "An earlier photo geotag anchors the wider Shixin view. The nearer station is on mapped steps 60 m east and 39 m south. Both cameras face downhill along sightlines sampled from the pinned terrain. The Flickr camera positions and exposure are unknown. The fixture bearings, lenses and December sunrise time are estimates.",
+        "The backlit Flickr renditions support silhouettes and layering. Local tree positions, rock thickness and the atmospheric column remain inferred.",
+        "The public Flickr renditions are 1024 × 683 pixels."
+      ]
+    },
+    {
+      "id": "de-hornisgrinde-mummelsee-woodland",
+      "continent": "Europe",
+      "stratum": "Black Forest conifer slope and cirque lake beneath open highland ground",
+      "latitude": 48.599433,
+      "longitude": 8.200325,
+      "partition": "development",
+      "capture": "development/hornisgrinde-mummelsee.json",
+      "views": [
+        "Hornisgrinde-RootedSlope",
+        "Hornisgrinde-Mummelsee"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-03-14",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/01/Mummelsee_from_Hornisgrinde_2020-03-14_03.jpg",
+          "url": "https://commons.wikimedia.org/wiki/File:Mummelsee_from_Hornisgrinde_2020-03-14_03.jpg",
+          "sha256": "adffb2ad038474f27326f65b123bc82fe469164f50d3267f83a200d1eae528af",
+          "author": "Leonhard Lenz",
+          "license": "CC0 1.0",
+          "camera": {
+            "latitude": 48.600947,
+            "longitude": 8.200358
+          },
+          "use": "Use the downhill photograph for the open saddle, broken crown margins, trail and lake edge."
+        }
+      ],
+      "habitat_references": [
+        "https://www.umweltbundesamt.de/themen/boden-flaeche/un-jahr-des-bodens/grindenpfad-im-schwarzwald",
+        "https://commons.wikimedia.org/wiki/File:Trees_and_roots_-_Hornisgrinde.jpg"
+      ],
+      "checks": [
+        "Check exposed root contact, open forest floor and the nearby walking surface on the slope.",
+        "Compare the forest boundary below the open highland and its contact with the cirque lake."
+      ],
+      "evidence_gaps": [
+        "The downhill station is 10 m south of the photo geotag, on the lake side of the mapped building. Its bearing follows the mapped lake centre. Pitch and optical field are estimated.",
+        "The near station uses the position of an autumn root photograph. Both renders use the March scenario. Local snow thickness, lake bathymetry and individual species remain unresolved."
+      ]
+    },
+    {
+      "id": "us-maroon-lake-aspen-margin",
+      "continent": "North America",
+      "stratum": "High montane glacial lake with autumn aspen and conifer stands",
+      "latitude": 39.09889,
+      "longitude": -106.94501,
+      "partition": "development",
+      "capture": "development/maroon-lake-aspen.json",
+      "views": [
+        "MaroonLake-AspenMargin",
+        "MaroonLake-Basin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-09-25",
+          "url": "https://www.flickr.com/photos/markcstevens/25219914383/",
+          "image_url": "https://live.staticflickr.com/1633/25219914383_b811bc4d99_b.jpg",
+          "sha256": "95d6526404fe7a7f48ae1b09b5d6906985dd3280760c7d2ad26b5fa51e4f2a71",
+          "author": "Mark Stevens",
+          "license": "All rights reserved",
+          "use": "Use the published rendition for the lake enclosure and boundaries between golden aspen, dark conifers and rock."
+        },
+        {
+          "date": "2003-09-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Maroon_Bells_Aspens.JPG",
+          "image_url": "https://live.staticflickr.com/19/22604411_e9ee382009_o.jpg",
+          "sha256": "5cec6388dd3b50a6c1b93ef5337c2c0655390807c0fd0f96b69673acb1a3cfa5",
+          "author": "Jesse Varner",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare autumn cohort colour and crown height against open rock and the darker conifer bands."
+        }
+      ],
+      "habitat_references": [
+        "https://www.forestconservancy.com/trails-information.php?id=64",
+        "https://prd-tnm.s3.amazonaws.com/StagedProducts/Maps/USTopo/Current/PDF/CO/CO_Maroon_Bells.pdf",
+        "https://commons.wikimedia.org/wiki/File:Maroon_Lake,_Maroon_Bells.JPG"
+      ],
+      "checks": [
+        "Check the aspen-to-conifer transition and keep gaps between the lake, shrub cover and the mapped scenic route.",
+        "Compare the leaf-on autumn colour bands, high rock relief and lake outline in the basin."
+      ],
+      "evidence_gaps": [
+        "The basin camera is 40 m west and 137 m south of a geotag from another photograph on 25 September 2014. The offset puts the station on the mapped north shore path. The near viewpoint, bearings, lens and morning time are estimates.",
+        "The 2014 reference uses a polarizer. The photographs constrain colour contrast between cohorts and qualitative reflection. Lake level, bed appearance and exact phenology remain unresolved.",
+        "The retained Flickr renditions are 1023 × 683 and 1024 × 768 pixels."
+      ]
+    },
+    {
+      "id": "cl-nahuelbuta-piedra-del-aguila",
+      "continent": "South America",
+      "stratum": "Coastal-range Araucaria woodland, exposed rock and shrub-filled openings",
+      "latitude": -37.82586,
+      "longitude": -73.03556,
+      "partition": "development",
+      "capture": "development/nahuelbuta-piedra-del-aguila.json",
+      "views": [
+        "Nahuelbuta-AraucariaEdge",
+        "Nahuelbuta-PiedraDelAguila"
+      ],
+      "reference_photos": [
+        {
+          "date": "2009-01-12",
+          "url": "https://www.flickr.com/photos/pnovoa_lobo/3388496887/",
+          "image_url": "https://live.staticflickr.com/3594/3388496887_b9864ce9a0_z.jpg",
+          "sha256": "19af75449fd12e93f337ea102e55edfba7e5aff8fdd5eb5d947688fa10206943",
+          "author": "Patricio Novoa Quezada",
+          "license": "CC BY-NC 2.0",
+          "use": "Use the dated public rendition for exposed boles, whorled crown structure and lower woody cover beside an outcrop."
+        },
+        {
+          "date": "2009-01-25",
+          "url": "https://www.flickr.com/photos/monolive/3293543286/",
+          "image_url": "https://live.staticflickr.com/3463/3293543286_bcd5740078_b.jpg",
+          "sha256": "c304967b91474b34858b8e4befdb9540b8eda7d92e617c510724e899175907ed",
+          "author": "Mono Andes",
+          "license": "All rights reserved",
+          "use": "Use the monochrome lookout photograph for the skyline and isolated crown profile."
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/parque-nacional-nahuelbuta/",
+        "https://geositiosdechile.sernageomin.cl/wp-content/uploads/sites/4/2024/06/WEB_Libro_Geositios_de_Chile2023.pdf#page=92"
+      ],
+      "checks": [
+        "Check the contact between rooted araucaria, rock and lower vegetation near the lookout.",
+        "Compare tall separated silhouettes and the transition to continuous woodland over the far ridge."
+      ],
+      "evidence_gaps": [
+        "The camera stations follow the mapped lookout and adjacent terrain. Photographer positions, bearings, lenses and times are inferred.",
+        "The dated renditions constrain form. The monochrome photo supplies silhouettes. Inventory and canopy height per individual crown remain unobserved.",
+        "The retained Flickr renditions are 480 × 640 and 805 × 1024 pixels."
+      ]
+    },
+    {
+      "id": "nz-taranaki-wilkies-lava-pools",
+      "continent": "Oceania",
+      "stratum": "Eroded lava pools and humid montane scrub at a forested volcanic trail edge",
+      "latitude": -39.31637,
+      "longitude": 174.09515,
+      "partition": "development",
+      "capture": "development/taranaki-wilkies-pools.json",
+      "views": [
+        "TaranakiWilkies-LavaPool",
+        "TaranakiWilkies-ForestApproach"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-03-21",
+          "url": "https://www.flickr.com/photos/genelabo/53875304126/",
+          "image_url": "https://live.staticflickr.com/65535/53875304126_395c209f43_b.jpg",
+          "sha256": "dbf86a4eeff75cc5fe8116cdecbb8196981aad991647e99072e20f31be5df88c",
+          "author": "genelabo",
+          "license": "All rights reserved",
+          "use": "Use the bank-level photo for the rocky pool envelope, dark water and vegetation on less exposed supports."
+        },
+        {
+          "date": "2024-03-20",
+          "url": "https://www.flickr.com/photos/genelabo/53875711285/",
+          "image_url": "https://live.staticflickr.com/65535/53875711285_60e17133a7_b.jpg",
+          "sha256": "fe42caa787d44948d4fb3029222a9b22eda74867e97f171b2ac572b0b26cad4c",
+          "author": "genelabo",
+          "license": "All rights reserved",
+          "use": "Use the upstream view for the notch in the lava, the shrub line and the contrast with the upper mountain."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/taranaki/places/te-papa-kura-o-taranaki/things-to-do/tracks/wilkies-pools-loop-track/",
+        "https://www.wikidata.org/wiki/Q124827163"
+      ],
+      "checks": [
+        "Keep the scoured pool and cascades separate from the damp vegetation fringe.",
+        "Check that forest and scrub meet the path and leave the exposed channel clear."
+      ],
+      "evidence_gaps": [
+        "The public Flickr renditions give terrain, cover and water appearance. The near camera is on the north bank facing upstream along the mapped Kapuni Stream. Both poses and the morning time are estimates.",
+        "Discharge, pool depth and underwater cover are unobserved. Examine the surface and visible bed from the bank.",
+        "The retained Flickr renditions are 768 × 1024 and 683 × 1024 pixels."
+      ]
     }
   ]
 }
