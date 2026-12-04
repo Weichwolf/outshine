@@ -10,6 +10,7 @@ from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .bridge_junctions import BridgeJunction, patch_mesh
+from .retaining_contacts import retaining_heights, split_retaining_edges
 from .road_grades import GRADE_LIMITS
 from .stacked_road_profiles import RoadOpening, RoadSurface, fit_stacked_road_profiles
 from .surface import _sorted_boundary
@@ -64,30 +65,7 @@ def _reserved_transport(area, chosen, features):
 
 def _retaining_edges(pavement, ground):
     edge = pavement.vertices[_sorted_boundary(pavement.triangles)]
-    xy = edge[:, :, :2]
-    trace = shapely.linestrings(xy)
-    owner, native = ground.index.query(trace, "intersects")
-    points, index = shapely.get_coordinates(
-        shapely.intersection(trace[owner], ground.index.geometries[native]),
-        return_index=True,
-    )
-    course = np.diff(xy, axis=1)[:, 0]
-    projected = np.sum((points - xy[owner[index], 0]) * course[owner[index]], axis=1)
-    fraction = projected / np.sum(course[owner[index]] ** 2, axis=1)
-    nodes = np.c_[
-        np.r_[owner[index], np.repeat(np.arange(len(trace)), 2)],
-        np.r_[np.clip(fraction, 0.0, 1.0), np.tile([0.0, 1.0], len(trace))],
-    ]
-    nodes = np.unique(nodes.round(10), axis=0)
-    start, stop = nodes[:-1], nodes[1:]
-    keep = start[:, 0] == stop[:, 0]
-    slices = np.stack((start[keep, 1], stop[keep, 1]), axis=1)
-    sides = edge[start[keep, 0].astype(int)]
-    low = sides[:, :1] + slices[:, :, None] * np.diff(sides, axis=1)
-    high = ground.height(low[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-    matched = abs(high - low[:, :, 2]) <= SEAM_TOLERANCE_M
-    high[matched] = low[:, :, 2][matched]
-    return low, high
+    return retaining_heights(split_retaining_edges(edge, ground.index), ground.height)
 
 
 def fit_service_underpass(layout, lower, features, ground, source, protected):
@@ -136,8 +114,11 @@ def fit_service_underpass(layout, lower, features, ground, source, protected):
     if fitted is None:
         return None
     deck, lower_pavement = fitted
+    contacts = _retaining_edges(lower_pavement, ground)
+    if contacts is None:
+        return None
     return ServiceUnderpass(
         deck,
         BridgeJunction(area, lower_pavement),
-        _retaining_edges(lower_pavement, ground),
+        contacts,
     )
