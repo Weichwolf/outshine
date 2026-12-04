@@ -1686,6 +1686,12 @@ class ViaductTest(unittest.TestCase):
         xy = np.array([[-125.0, -1.67], [-125.0, 1.67]])
         asphalt = indexed_surface_elevations(world["road"])(xy)
         np.testing.assert_allclose(rail(xy) - asphalt, 1.05, atol=0.05)
+        asphalt = indexed_surface_elevations(world["road"])
+        markings = indexed_surface_elevations(world["pavement paint"])
+        stations = np.array([-190.0, -125.0, -50.25, -49.75])
+        for side in (-1, 1):
+            xy = np.c_[stations, np.full(len(stations), side * 1.55)]
+            np.testing.assert_allclose(markings(xy), asphalt(xy) + 0.008, atol=1e-6)
 
     def test_shallow_bridge_ramp_preserves_the_road_clearance_below(self):
         crossing = shapely.LineString([(-185, -45), (-185, 45)])
