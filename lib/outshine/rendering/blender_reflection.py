@@ -547,7 +547,9 @@ def reflection_window(tree, window):
     return vector(tree, "ADD", flipped, (0, 1, 0))
 
 
-def apply_swash_reflection(material, weight, world, planes, images, sky_image, moonlight):
+def apply_swash_reflection(
+    material, weight, world, planes, images, sky_image, moonlight, transmission,
+):
     tree = material.node_tree
     nodes, link = tree.nodes, tree.links.new
     geometry = nodes.new("ShaderNodeNewGeometry")
@@ -573,10 +575,21 @@ def apply_swash_reflection(material, weight, world, planes, images, sky_image, m
     fresnel.inputs["IOR"].default_value = WATER_IOR
     link(level, fresnel.inputs["Normal"])
     target = nodes["Material Output"].inputs["Surface"]
+    ground = target.links[0].from_socket
+    body = ground
+    if transmission is not None:
+        body = transmitted_body(
+            tree, world, transmission, incoming, level, level,
+            coordinates.outputs["Window"], body, 1,
+        )
+    sheet = nodes.new("ShaderNodeMixShader")
+    link(fresnel.outputs[0], sheet.inputs[0])
+    link(body, sheet.inputs[1])
+    link(shaded, sheet.inputs[2])
     mix = nodes.new("ShaderNodeMixShader")
-    link(scalar(tree, "MULTIPLY", weight, fresnel.outputs[0]), mix.inputs[0])
-    link(target.links[0].from_socket, mix.inputs[1])
-    link(shaded, mix.inputs[2])
+    link(weight, mix.inputs[0])
+    link(ground, mix.inputs[1])
+    link(sheet.outputs[0], mix.inputs[2])
     link(mix.outputs[0], target)
 
 

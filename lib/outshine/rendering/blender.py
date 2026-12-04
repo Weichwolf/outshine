@@ -1663,7 +1663,7 @@ def render(world, place, config, args):
         for material, weight in shore_film:
             apply_swash_reflection(
                 material, weight, world, planes, images,
-                sky_image if args.engine == "eevee" else None, moonlight,
+                sky_image if args.engine == "eevee" else None, moonlight, refraction,
             )
     snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
     surface_filter = None
