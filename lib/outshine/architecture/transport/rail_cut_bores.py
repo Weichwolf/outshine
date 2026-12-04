@@ -13,6 +13,7 @@ from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .passage_pavement import GroundSections
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
+from .rail_cut_crossings import fit_cut_crossing, service_spurs
 from .rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -272,6 +273,8 @@ def _fit_cut_bore(
     outside_height,
     hosts,
     handoff=None,
+    spurs=(),
+    crossing_obstacles=None,
 ):
     width = RAIL_BORE_WIDTH_M
     buried = isinstance(tie, BuriedContact)
@@ -319,6 +322,7 @@ def _fit_cut_bore(
         and section.footprint.intersection(tie.support).area > AREA_TOLERANCE_M2
     ):
         return None
+    crossing = None
     if buried:
         bore = fit_bore_floor(
             section,
@@ -354,7 +358,27 @@ def _fit_cut_bore(
             grade=design.maximum_bore_grade,
             floor_maxima=maxima,
         )
-    if bore is None or bore.openings.intersection(protected).area > AREA_TOLERANCE_M2:
+        if bore is None and tie.section is not None and handoff is not None and spurs:
+            fit = fit_cut_crossing(
+                section,
+                line,
+                mouth,
+                replace(tie, grade=-tie.grade),
+                handoff,
+                design.maximum_bore_grade,
+                maxima,
+                spurs,
+                vertices,
+                outside_height,
+                protected,
+                occupied.union(crossing_obstacles),
+            )
+            if fit is not None:
+                bore, crossing = fit
+    if bore is None or (
+        crossing is None
+        and bore.openings.intersection(protected).area > AREA_TOLERANCE_M2
+    ):
         return None
     enclosures = _enclosed_openings(bore, hosts)
     if enclosures is None:
@@ -364,7 +388,7 @@ def _fit_cut_bore(
         return None
     first, last = bore.covered
     cover = shapely.union_all(section.cells[first:last], grid_size=1e-6)
-    return bore, hardware, cover, enclosures
+    return bore, hardware, cover, enclosures, crossing
 
 
 def _cut_tie(lead, extent, formations, ports, outside_height, design):
@@ -395,10 +419,18 @@ def plan_rail_cut_bores(
     *,
     decks=(),
     deck_approaches=(),
+    road_graph=None,
+    crossing_obstacles=(),
 ):
     if graph is None or not graph.rail_cut_links:
         return ()
     ports = _deck_ports(graph, project, decks, deck_approaches) if decks else {}
+    obstacles = (
+        shapely.union_all(crossing_obstacles)
+        if road_graph is not None
+        else shapely.Polygon()
+    )
+    spurs = service_spurs(road_graph, project, extent)
     claimed = set().union(*(product.replaced_formations for product in existing))
     retained = {index for product in existing for index, _ in product.retained_ends}
     blocked = shapely.union_all(
@@ -467,13 +499,17 @@ def plan_rail_cut_bores(
                 outside_height,
                 hosts,
                 handoff=reach.end,
+                spurs=spurs,
+                crossing_obstacles=obstacles,
             )
             if fit is None:
                 continue
-            bore, hardware, cover, enclosures = fit
+            bore, hardware, cover, enclosures, crossing = fit
             if solved.intersection(bore.footprint).area > AREA_TOLERANCE_M2:
                 continue
             solved = solved.union(bore.footprint)
+            if crossing is not None:
+                obstacles = obstacles.union(crossing.footprint)
             owners, contacts = frozenset(), ()
             if formation is not None:
                 if tie.section is None:
@@ -498,6 +534,7 @@ def plan_rail_cut_bores(
                     extent.bounds,
                     cover,
                     enclosures=enclosures,
+                    road_crossing=crossing,
                 )
             )
         blocked = blocked.union(solved)

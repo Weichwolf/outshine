@@ -31,6 +31,7 @@ from .rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M as CONTACT_TOLERANCE_M,
 )
 from .rail_ballast import RailBoreConnection
+from .rail_cut_crossings import CuttingCrossing, draw_cut_crossing
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
@@ -81,6 +82,7 @@ class RailTunnel:
     enclosures: tuple[shapely.Polygon, ...] = ()
     gallery_base_m: float | None = None
     gallery_portals: tuple[tuple[int, shapely.Polygon], ...] = ()
+    road_crossing: CuttingCrossing | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -1227,6 +1229,8 @@ def draw_rail_tunnel(meshes, tunnel, height):
         floor_material="rail ballast",
         covered_meshes=meshes if tunnel.clip_bounds is not None else None,
     )
+    if tunnel.road_crossing is not None:
+        draw_cut_crossing(draw, tunnel.road_crossing, tunnel.bore.openings, height)
     coverage = tunnel.covered_footprint
     if coverage is not None:
         coverage = coverage.buffer(CONTACT_TOLERANCE_M)

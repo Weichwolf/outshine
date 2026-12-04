@@ -693,11 +693,17 @@ per head over the last 20 m. The three crops agree within 0.2 mm on the
 300 m ballast profile sampled beneath Central. Projection shifts the north
 handoff by up to 4 cm along the course between crops.
 
-The northern deck contact and protected service-road crossing are within
-the separate 261.86 m approach. With the fitted deck contact held fixed,
-existing ground allows at most 0.29 m of headroom at the crossing after
-reserving the lining. The crossing and track still need a joint fit. The
-other Sydney course still reaches the unresolved yard junction.
+The separate 261.86 m approach joins the north deck and the buried reach.
+A supported 94.93 m service spur crosses the open cutting twice. It
+uses the feeder height and approach grade, within the service limit on
+the approach and 8% over the cutting. The fitted road and track give at least
+4.70 m of clearance below the 0.30 m slab at all 633 vertices of their
+triangle overlaps. The buried end cross-sections coincide. The other
+Sydney course still reaches the unresolved yard junction.
+
+The two northern crops both retain the clearance. Their fitted surface
+deck heights differ by 0.23 m. The shared track profile follows the deck,
+and the upper road profile changes by up to 0.21 m.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
