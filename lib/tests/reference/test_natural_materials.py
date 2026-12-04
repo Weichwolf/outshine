@@ -670,6 +670,12 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(joint.min(), 0.01)
         self.assertGreater(joint.max(), 0.85)
 
+        lake_rock = replace(rock, height_m=0.85, lake_source_id="123")
+        (vertices, _faces), _, _ = fit(lake_rock)
+        self.assertAlmostEqual(vertices[:, 2].max(), 0.20)
+        self.assertLess(vertices[:, 2].min(), -0.65)
+        self.assertLess(vertices[:, 2].max(), 0.4)
+
     def test_mapped_granite_anchors_stay_exclusive_at_the_local_support_edge(self):
         records = tuple(
             CoastalBoulder(key, 146.3, -39.02, 1.2, 1.0, 2.0, 35, 0.75, 0.4, False)

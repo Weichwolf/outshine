@@ -67,6 +67,9 @@ photos for exposed granite and intervening sand, the Sucuri photographs for
 the riparian edge and the transparent channel, and the Yasumiya photograph
 for the built shore beneath the forested caldera. The camera-specific water
 level and depth remain inferred from the shared fitted scene.
+At Sand Harbor, the 2018 TRPA orthophoto locates the granite groups. Their
+atlas records share terrain and bed support across the waterline. Block
+height, burial and individual underwater positions are inferred.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
