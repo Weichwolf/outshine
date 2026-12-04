@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from affine import Affine
 from outshine.terrain.limestone_glade import glade_exposure_weights, open_glade_mask
 from outshine.terrain.sandstone import WADI_SANDSTONE_UNIT
 from outshine.terrain.volcanic import (
@@ -35,10 +36,12 @@ from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
 )
+from rasterio.crs import CRS
 from rasterio.errors import RasterioIOError
 from shapely.geometry import LineString, Point, box
 
 from lib.tests.fixtures.vegetation.build_atlas import (
+    background_cover_window,
     british_columbia_boundary_windows,
     covering_keys,
     dlr_forest_evidence,
@@ -57,6 +60,39 @@ from lib.tests.fixtures.vegetation.mangrove_extent import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_pinned_background_cover_uses_geographic_cells(self):
+        latitude, longitude = 48., 8.
+        crs = CRS.from_epsg(4326)
+        step = 1 / 12_000
+        grid = Affine(step, 0, longitude, 0, -step, latitude)
+        cover = np.array([[10., 30.], [80., np.nan]], dtype="<f4")
+        groups = np.array([[1., 5.], [666., np.nan]], dtype="<f4")
+        recipe = {
+            "cover": {}, "tree_groups": {"url": "https://example.test/tree-groups.tif"},
+            "evergreen_classes": [0, 1], "broadleaf_classes": [5],
+        }
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "lib.tests.fixtures.vegetation.build_atlas.pinned_raster_window",
+            side_effect=[(cover, grid, crs), (groups, grid, crs)],
+        ):
+            root = Path(folder)
+            key, _ = grid_cell(latitude, longitude)
+            self.build_fixture(root, key)
+            record = background_cover_window(recipe, root, root, True)
+            path = root / "atlas.json"
+            manifest = json.loads(path.read_text())
+            manifest["background_cover"] = [record]
+            path.write_text(json.dumps(manifest))
+            atlas = VegetationAtlas(root)
+            lat = latitude - np.array([0.5, 1.5, 0.5, 0.5]) * step
+            lon = longitude + np.array([0.5, 0.5, 1.5, 3.5]) * step
+            actual_cover, actual_groups = atlas.background_cells(lat, lon)
+            np.testing.assert_array_equal(actual_cover, [10, 80, 30, 0])
+            np.testing.assert_array_equal(actual_groups, [1, 0, 2, 0])
+            (root / f"background-cover-{record['sha256']}.npz").write_bytes(b"changed")
+            with self.assertRaisesRegex(ValueError, "changed vegetation atlas background cover"):
+                VegetationAtlas(root).background_cells(lat, lon)
+
     def test_forest_structure_retains_dated_native_bands(self):
         keys = covering_keys(((48.60086, 8.20036),))
         cover = np.full((512, 512), 62.0, dtype=np.float32)

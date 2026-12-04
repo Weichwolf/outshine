@@ -798,6 +798,41 @@ def worldcover_coverage(cache, keys, fetch):
     )
 
 
+def background_cover_window(source, cache, output, fetch):
+    def read(recipe):
+        if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
+            raise FileNotFoundError(f"uncached background cover window {recipe['url']}")
+        return pinned_raster_window(recipe, cache, max_dimension=8192)
+
+    values, affine, crs = read(source["cover"])
+    pitch = 1 / CELLS_PER_DEGREE
+    origin = np.array((affine.c + 180, 90 - affine.f)) * CELLS_PER_DEGREE
+    if (
+        crs.to_epsg() != 4326 or affine.b or affine.d
+        or not np.allclose((affine.a, affine.e), (pitch, -pitch), rtol=0, atol=1e-12)
+        or not np.allclose(origin, np.rint(origin), rtol=0, atol=1e-6)
+    ):
+        raise ValueError("background cover requires the native geographic atlas grid")
+    cover = np.nan_to_num(values, nan=0).astype("u1")
+    forest = np.zeros(cover.shape, dtype="u1")
+    if recipe := source.get("tree_groups"):
+        groups, group_affine, group_crs = read(recipe)
+        classified = np.zeros(groups.shape, dtype="u1")
+        classified[np.isin(groups, source["evergreen_classes"])] = 1
+        classified[np.isin(groups, source["broadleaf_classes"])] = 2
+        reproject(
+            source=classified, destination=forest, src_transform=group_affine,
+            src_crs=group_crs, dst_transform=affine, dst_crs=crs,
+            resampling=Resampling.nearest,
+        )
+    stream = io.BytesIO()
+    np.savez_compressed(stream, cover=cover, forest=forest)
+    payload = stream.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"background-cover-{digest}.npz", payload)
+    return {"origin": np.rint(origin).astype(int).tolist(), "shape": list(cover.shape), "sha256": digest}
+
+
 def soil_window(bounds, layer, path, fetch, *, webdav=True):
     west, south, east, north = bounds
     x, y = transform(
@@ -2990,6 +3025,16 @@ def development_keys():
     )
 
 
+def background_cover_sources(sites):
+    files = {
+        name
+        for site in sites
+        if (name := site.get("atlas_replay", {}).get("background_cover")) is not None
+    }
+    root = Path(__file__).parent / "development"
+    return [json.loads((root / name).read_text()) for name in sorted(files)]
+
+
 def replay_atlas(site):
     """Prepare the pinned atlas for a reference site's complete set of views."""
     settings = site["atlas_replay"]
@@ -3000,26 +3045,36 @@ def replay_atlas(site):
     output = root / site["id"]
     atlas = output / "atlas.json"
     layers = settings["required_layers"]
+    background = background_cover_sources((site,))
     if atlas.is_file():
         manifest = json.loads(atlas.read_text(encoding="utf-8"))
         if (
             all(manifest.get(layer) for layer in layers)
             and manifest["sources"]["species"]["catalog_sha256"] == species_catalog_digest()
             and source_pins(manifest) == pins
+            and manifest["sources"].get("background_cover", []) == background
+            and all(
+                (output / f"background-cover-{row['sha256']}.npz").is_file()
+                for row in manifest.get("background_cover", ())
+            )
             and all(
                 (output / f"{name}-{tile['sha256']}.npz").is_file()
                 for name, tile in manifest["tiles"].items()
             )
         ):
             return output
-    manifest = build_atlas(root / "sources", output, keys, fetch=True, pinned=pins)
+    manifest = build_atlas(
+        root / "sources", output, keys, fetch=True, pinned=pins, background_cover=background,
+    )
     missing = [layer for layer in layers if not manifest.get(layer)]
     if missing:
         raise ValueError(f"{site['id']}: atlas replay needs {', '.join(missing)}")
     return output
 
 
-def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watch=False):
+def build_atlas(
+    cache, output, keys, *, fetch, pinned=None, global_mangrove_watch=False, background_cover=(),
+):
     cache.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
     archive = pinned_source(cache, "Ecoregions2017.zip", RESOLVE, fetch)
@@ -3416,6 +3471,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
             manifest["sources"][key] = source
     if recorded:
         manifest["recorded_trees"] = recorded
+    if background_cover:
+        manifest["background_cover"] = [
+            background_cover_window(source, cache, output, fetch) for source in background_cover
+        ]
+        manifest["sources"]["background_cover"] = list(background_cover)
     if pinned is not None:
         actual = source_pins(manifest)
         changed = sorted(
@@ -3494,15 +3554,19 @@ def main():
     args = parser.parse_args()
     pinned = json.loads(args.check_pins.read_text()) if args.check_pins else None
     default_output = "selection"
+    site_records = []
     if args.site:
-        keys = site_keys(sites[site_id] for site_id in dict.fromkeys(args.site))
+        site_records = [sites[site_id] for site_id in dict.fromkeys(args.site)]
+        keys = site_keys(site_records)
     elif args.holdout:
-        keys = site_keys(holdouts[site_id] for site_id in dict.fromkeys(args.holdout))
+        site_records = [holdouts[site_id] for site_id in dict.fromkeys(args.holdout)]
+        keys = site_keys(site_records)
         default_output = "holdout"
     elif args.at:
         keys = covering_keys(args.at)
     elif args.development:
         keys = development_keys()
+        site_records = sites.values()
         default_output = "development"
     else:
         keys = pilot_keys()
@@ -3511,6 +3575,7 @@ def main():
     manifest = build_atlas(
         args.cache, output, keys, fetch=args.fetch, pinned=pinned,
         global_mangrove_watch=args.global_mangrove_watch,
+        background_cover=background_cover_sources(site_records),
     )
     print(f"Built {len(manifest['tiles'])} atlas tiles")
 

@@ -8439,7 +8439,8 @@
       "capture": "development/hornisgrinde-mummelsee.json",
       "atlas_replay": {
         "tile_pins": "atlas-development-pins.json",
-        "required_layers": ["forest_stands", "forest_structure", "woodland_openings"]
+        "required_layers": ["forest_stands", "forest_structure", "woodland_openings", "background_cover"],
+        "background_cover": "hornisgrinde-horizon-cover.json"
       },
       "views": [
         "Hornisgrinde-RootedSlope",

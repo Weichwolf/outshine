@@ -363,6 +363,8 @@ class VegetationAtlas:
             key, _ = grid_cell(point[1], point[0])
             self._shingle_beaches.setdefault(key, []).append(point)
         self._tiles = lru_cache(maxsize=12)(self._load_tile)
+        self.background_cover = tuple(self.manifest.get("background_cover", ()))
+        self._background_windows = lru_cache(maxsize=4)(self._load_background_window)
 
     def recorded_trees(self, bounds):
         """Read individual tree records in a possibly wrapped geographic window."""
@@ -502,6 +504,37 @@ class VegetationAtlas:
     def land_cells(self, latitude, longitude):
         """Read cover codes and ecoregion IDs for broadcast geographic positions."""
         return self._cells(latitude, longitude, {"cover": "u1", "ecoregion": "<u2"})
+
+    def _load_background_window(self, digest, shape):
+        payload = (self.root / f"background-cover-{digest}.npz").read_bytes()
+        if hashlib.sha256(payload).hexdigest() != digest:
+            raise ValueError("changed vegetation atlas background cover")
+        with np.load(io.BytesIO(payload), allow_pickle=False) as archive:
+            layers = archive["cover"], archive["forest"]
+        if (
+            any(layer.dtype != np.uint8 or layer.shape != shape for layer in layers)
+            or layers[1].max() > 2
+        ):
+            raise ValueError("invalid vegetation atlas background cover")
+        return layers
+
+    def background_cells(self, latitude, longitude):
+        """Read background cover and evergreen or broadleaf group evidence."""
+        x, y = grid_indices(latitude, longitude)
+        cover = np.zeros(x.shape, dtype=np.uint8)
+        forest = np.zeros_like(cover)
+        for record in self.background_cover:
+            left, top = record["origin"]
+            height, width = record["shape"]
+            cols, rows = x - left, y - top
+            inside = (cols >= 0) & (cols < width) & (rows >= 0) & (rows < height)
+            if not inside.any():
+                continue
+            classes, groups = self._background_windows(record["sha256"], (height, width))
+            index = rows[inside], cols[inside]
+            cover[inside] = np.where(cover[inside], cover[inside], classes[index])
+            forest[inside] = np.where(forest[inside], forest[inside], groups[index])
+        return cover, forest
 
     def mangrove_cells(self, latitude, longitude):
         """Join positive mangrove extent evidence with the WorldCover fallback."""

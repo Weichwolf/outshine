@@ -45,6 +45,10 @@ WOODLAND_STANDS = {
     f"wood with {species}": species
     for species in (*DLR_FORMS.values(), kawakamii.SPECIES, *SCANFI_RECIPES)
 }
+WOODLAND_STANDS.update({
+    "wood with evergreen conifer": "evergreen conifer",
+    "wood with broadleaf": "broadleaf",
+})
 COVER_MATERIALS = {
     "distant terrain": SURFACES["distant terrain"],
     **{
@@ -67,6 +71,10 @@ CANOPY_CODES = {
     **{COVER_CODES[name]: species for name, species in WOODLAND_STANDS.items()},
 }
 WORLDCOVER_CODES = np.zeros(256, dtype=np.uint8)
+BACKGROUND_FOREST_CODES = np.array(
+    (0, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"]),
+    dtype=np.uint8,
+)
 for code, name in {
     10: "wood", 20: "scrub", 30: "grass", 40: "green crop", 50: "settlement",
     60: SPARSE_VEGETATION, 70: "ice", 80: "water", 90: "wetland",
@@ -193,6 +201,18 @@ def distant_cover(
     return replace(cover, receipts=tuple(receipts))
 
 
+def atlas_cells(mask, source, lower, upper):
+    pitch = (upper - lower) / np.array(mask.shape[::-1])
+    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+    for first in range(0, len(mask), 96):
+        rows, cols = np.nonzero(mask[first:first + 96])
+        if len(rows):
+            rows += first
+            xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
+            lon, lat = inverse(*xy.T, inverse=True)
+            yield rows, cols, lat, lon
+
+
 def fill_atlas_cover(values, source, atlas, lower, upper, *, subpixels=False):
     """Fill unmapped subpixels from the atlas without overwriting vector evidence."""
     if subpixels:
@@ -203,17 +223,28 @@ def fill_atlas_cover(values, source, atlas, lower, upper, *, subpixels=False):
         coarse = values.reshape(height // 2, 2, width // 2, 2)
         missing = (coarse == 0).any(axis=(1, 3))
         samples = np.zeros(missing.shape, dtype=np.uint8)
-    pitch = (upper - lower) / np.array(missing.shape[::-1])
-    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
-    for first in range(0, len(missing), 96):
-        rows, cols = np.nonzero(missing[first:first + 96])
-        rows += first
-        xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
-        lon, lat = inverse(*xy.T, inverse=True)
+    background = bool(getattr(atlas, "background_cover", ()))
+    for rows, cols, lat, lon in atlas_cells(missing, source, lower, upper):
         codes, _ = atlas.land_cells(lat, lon)
+        if background and (unknown := codes == 0).any():
+            codes[unknown], _ = atlas.background_cells(lat[unknown], lon[unknown])
         samples[rows, cols] = WORLDCOVER_CODES[codes]
     if not subpixels:
         np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
+
+
+def classify_background_woodland(values, source, atlas, lower, upper, *, subpixels):
+    wood = COVER_CODES["wood"]
+    height, width = values.shape
+    step = 1 if subpixels else 2
+    grid = values.reshape(height // step, step, width // step, step)
+    generic = grid == wood
+    species = np.zeros((height // step, width // step), dtype=np.uint8)
+    for rows, cols, lat, lon in atlas_cells(generic.any(axis=(1, 3)), source, lower, upper):
+        cover, groups = atlas.background_cells(lat, lon)
+        species[rows, cols] = BACKGROUND_FOREST_CODES[np.where(cover == 10, groups, 0)]
+    typed = species[:, None, :, None]
+    np.copyto(grid, typed, where=generic & (typed > 0))
 
 
 def regional_reach(focal):
@@ -333,6 +364,8 @@ def rasterize_codes(
             paint(stand_map, woodland_openings, COVER_CODES["woodland opening"])
         stands = np.asarray(stand_map)
         np.copyto(codes, stands, where=(codes == COVER_CODES["wood"]) & (stands > 0))
+    if atlas is not None and getattr(atlas, "background_cover", ()):
+        classify_background_woodland(codes, source, atlas, lower, upper, subpixels=subpixels)
     return codes
 
 
