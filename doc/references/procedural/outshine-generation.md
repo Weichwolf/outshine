@@ -124,6 +124,14 @@ at the same tile-stable waterline anchors in both views. A mapped wetland
 class describes potential habitat. Dated imagery or surveys constrain the
 actual extent of floating mats.
 
+For surveyed emergent stands, use the mapped community envelope across the
+shore. Sample the fitted exposed bank and the shallow bed for species that
+tolerate standing water. Reserve routes and other civil uses and split each
+submerged shoot at the fitted water level for above- and below-water views.
+As shoot geometry fades in the distance, carry the mixtures of live and
+standing dry material into the projected bank cover using the same mapped
+envelope and patch field. Use exposed supports for the bank saltgrass recipe.
+
 Linux owns natural terrain and bed refinement in Python under
 [#2699](https://github.com/Weichwolf/outshine/issues/2699). The Mac OSM
 package publishes engineered supports, wetted contacts and reservations.

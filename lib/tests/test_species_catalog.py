@@ -63,13 +63,18 @@ class SpeciesCatalogTests(unittest.TestCase):
             "outshine:taxon:wcvp:2522859", "outshine:taxon:wcvp:2523209",
         }
         beach_bindweed = {current.aliases["Ipomoea imperati"]}
+        cattail = current.aliases["Typha domingensis"]
+        self.assertTrue(all(
+            current.aliases[name] in current.candidate_ids(("PER",))
+            for name in ("Typha domingensis", "Schoenoplectus americanus", "Distichlis spicata")
+        ))
         strand_plants = {
             current.aliases["Ipomoea pes-caprae"], current.aliases["Cyperus pedunculatus"],
         }
         self.assertEqual(
             set(current.candidate_ids(("NTA",))),
             set(old.candidate_ids(("NTA",))) | saltbushes | coastal_shrub | uluhe
-            | indo_west_pacific | beach_bindweed | strand_plants,
+            | indo_west_pacific | beach_bindweed | strand_plants | {cattail},
         )
         previous_mangroves = load_species_catalog(
             "cd07b3a395a133ea12373a15b0539672e0f0d7226a05a0b6e137fbb81a65b133"
@@ -178,12 +183,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 131)
+        self.assertEqual(len(catalog.records), 134)
         self.assertIn(catalog.aliases["Yushania niitakayamensis"], catalog.candidate_ids(("TAI",)))
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 154)
+        self.assertEqual(len(catalog.aliases), 157)
         self.assertIn(catalog.aliases["Pinus banksiana"], catalog.candidate_ids(("ONT",)))
         self.assertNotIn(catalog.aliases["Pinus banksiana"], catalog.candidate_ids(("SWE",)))
         speargrass = catalog.aliases["Heteropogon contortus"]

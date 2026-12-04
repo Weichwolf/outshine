@@ -8,13 +8,16 @@ import shapely
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
 from outshine.materials.palette import WATER_IOR
 from outshine.materials.posidonia_matte import MATTE_BED
+from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
     aquatic_batches,
     underwater_reach,
 )
+from outshine.vegetation.emergent_cover import emergent_bank_cover
 from outshine.vegetation.floating_plants import floating_batches
 from outshine.vegetation.kelp import kelp_meshes
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plants.macrocystis._detail import KelpDetail
 from outshine.vegetation.waterline_plants import waterline_meshes
 
@@ -52,6 +55,7 @@ class AquaticView:
         shingle_beds=None,
         benthic_covers=None,
         swashes=(),
+        land=None,
     ):
         self.source = source
         self.domain = domain
@@ -74,6 +78,38 @@ class AquaticView:
         self.shingle_beds = {} if shingle_beds is None else shingle_beds
         self.benthic_covers = {} if benthic_covers is None else benthic_covers
         self.swashes = swashes
+        self.land = land
+
+    @cached_property
+    def bank_stands(self):
+        return {
+            key: stands
+            for key, profile in self.aquatic_profiles.items()
+            if (stands := tuple(stand for stand in profile.waterline_stands if stand.banks))
+        }
+
+    @cached_property
+    def waterline_banks(self):
+        if self.land is None or not self.bank_stands:
+            return None
+        reach = max(s.reach_m for stands in self.bank_stands.values() for s in stands)
+        return planting_surface(
+            self.land, self.eye[:2], (*SOIL_MATERIALS, "wetland", "scrub"), reach=reach,
+        )
+
+    @cached_property
+    def emergent_bank_cover(self):
+        if not self.bank_stands:
+            return None
+        mapped = {(body.water_class, body.source_id) for body in self.water_plan}
+        stands = tuple(
+            stand for key, group in self.bank_stands.items() if key in mapped
+            for stand in group
+        )
+        return emergent_bank_cover(
+            self.source, stands, shapely.union_all([body.footprint for body in self.water_plan]),
+            self.aquatic_exclusion, self.eye[:2], self.canopy_seed,
+        )
 
     @cached_property
     def water_beds(self):
@@ -109,6 +145,16 @@ class AquaticView:
         }
         # Refraction samples the local aperture and its neighbours, not the far floor.
         reach = max(REACH_M + 13, ROCK_REACH_M + 5)
+        bank_reaches = {}
+        for key, stands in self.bank_stands.items():
+            active = [
+                stand.reach_m for stand in stands
+                if stand.banks.flooded and nearby.dwithin(stand.local_polygon(self.source), stand.reach_m)
+            ]
+            if active:
+                bank_reaches[key] = max(active)
+        if bank_reaches:
+            reach = max(reach, max(bank_reaches.values()) + 2)
         mapped = tuple(
             body
             for body in self.water_plan
@@ -143,7 +189,9 @@ class AquaticView:
                 and nearby.dwithin(body.footprint, ROCK_REACH_M)
             )
             or (
-                nearby.dwithin(body.footprint, REACH_M)
+                nearby.dwithin(
+                    body.footprint, bank_reaches.get((body.water_class, body.source_id), REACH_M),
+                )
                 and (
                     (body.water_class, body.source_id) in rooted
                     or (body.water_class, body.source_id) in surveyed
@@ -388,10 +436,17 @@ class AquaticView:
             profile.waterline_stands for profile in self.aquatic_profiles.values()
         ):
             return result
-        for body, mesh in self.water_beds:
+        beds = {id(body): mesh for body, mesh in self.water_beds}
+        used_banks = set()
+        for body in self.water_plan:
             key = body.water_class, body.source_id
             profile = self.aquatic_profiles.get(key)
-            if key == kelp_key:
+            mesh = beds.get(id(body))
+            bank = None
+            if key in self.bank_stands and key not in used_banks:
+                bank = self.waterline_banks
+                used_banks.add(key)
+            if key == kelp_key and mesh is not None:
                 parts = kelp_meshes(
                     self.source,
                     body,
@@ -412,7 +467,7 @@ class AquaticView:
                     if self.submerged is not None
                     else None,
                 )
-            elif profile and profile.waterline_stands:
+            elif profile and profile.waterline_stands and (mesh is not None or bank is not None):
                 parts = waterline_meshes(
                     self.source,
                     body,
@@ -422,6 +477,7 @@ class AquaticView:
                     self.canopy_seed,
                     profile.waterline_stands,
                     focal_px=self.focal,
+                    bank=bank,
                 )
             else:
                 continue

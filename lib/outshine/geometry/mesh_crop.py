@@ -1,4 +1,4 @@
-"""Clip triangular surfaces to a local XY rectangle without adding caps."""
+"""Clip triangular surfaces to geographic windows and levels without adding caps."""
 
 from itertools import pairwise
 
@@ -53,3 +53,24 @@ def crop_triangles(vertices, faces, bounds):
     return np.vstack((vertices[used], extra)), np.vstack(
         (kept.reshape(-1, 3), new_faces)
     )
+
+
+def clip_at_height(vertices, faces, height, *, above):
+    """Retain one side of a level surface and insert shared contact vertices."""
+    sign = 1 if above else -1
+    distances = sign * (vertices[faces, 2] - height)
+    inside = (distances >= 0).all(axis=1)
+    if inside.all():
+        return vertices, faces
+    crossing = ~inside & (distances > 0).any(axis=1)
+    used, indices = np.unique(faces[inside], return_inverse=True)
+    keep = indices.reshape(-1, 3)
+    clipped = []
+    for triangle in vertices[faces[crossing]]:
+        polygon = _clip_edge(triangle, 2, height, sign)
+        clipped.extend((polygon[0], a, b) for a, b in pairwise(polygon[1:]))
+    if not clipped:
+        return vertices[used], keep
+    extra = np.asarray(clipped).reshape(-1, 3)
+    new_faces = len(used) + np.arange(len(extra)).reshape(-1, 3)
+    return np.vstack((vertices[used], extra)), np.vstack((keep, new_faces))

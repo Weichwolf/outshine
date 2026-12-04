@@ -29,6 +29,7 @@ from outshine.vegetation.plants.cyperus import pedunculatus
 from outshine.vegetation.plants.davilla import elliptica
 from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.dimorphotheca import pluvialis
+from outshine.vegetation.plants.distichlis import spicata
 from outshine.vegetation.plants.empetrum import nigrum
 from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
 from outshine.vegetation.plants.ficinia import spiralis
@@ -76,7 +77,7 @@ from outshine.vegetation.plants.retama import _materials as retama_materials
 from outshine.vegetation.plants.rhizophora import apiculata, mangle, mucronata
 from outshine.vegetation.plants.rhus import aromatica
 from outshine.vegetation.plants.scaevola import crassifolia, taccada
-from outshine.vegetation.plants.schoenoplectus import californicus
+from outshine.vegetation.plants.schoenoplectus import americanus, californicus
 from outshine.vegetation.plants.sequoia import sempervirens
 from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.plants.spinifex import sericeus
@@ -86,6 +87,7 @@ from outshine.vegetation.plants.taxodium import distichum
 from outshine.vegetation.plants.thalassia import testudinum
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
+from outshine.vegetation.plants.typha import domingensis
 from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.westringia import dampieri
@@ -171,6 +173,9 @@ def _collect_materials():
         tremuloides,
         crassipes,
         californicus,
+        domingensis,
+        americanus,
+        spicata,
         oceanica,
         illinoensis,
         menziesii,

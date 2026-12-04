@@ -9,15 +9,44 @@ import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
+from outshine.vegetation.plants.distichlis import spicata
 from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.pontederia import azurea
-from outshine.vegetation.plants.schoenoplectus import californicus
+from outshine.vegetation.plants.schoenoplectus import americanus, californicus
+from outshine.vegetation.plants.typha import domingensis
 from outshine.water.shore_grade import smoothstep
 
 LEAF_HEIGHT_M = 0.003
 LEAF_DRAFT_M = 0.004
 LILY_UNDERSIDE = "water lily underside"
 REACH_M = 27
+
+
+@dataclass(frozen=True)
+class BankGrowth:
+    fade_start_m: float
+    reach_m: float
+    detail_m: float
+    edge_m: float
+    colours: tuple[tuple[float, ...], tuple[float, ...]]
+    flooded: bool = True
+
+
+BANK_FORMS = {
+    domingensis.TAXON_ID: BankGrowth(
+        102, 135, 0.048, 3.6,
+        tuple(domingensis.MATERIALS[name].colour for name in (domingensis.LEAF, domingensis.LITTER)),
+    ),
+    americanus.TAXON_ID: BankGrowth(
+        72, 100, 0.020, 2.8,
+        tuple(americanus.MATERIALS[name].colour for name in (americanus.GREEN, americanus.STRAW)),
+    ),
+    spicata.TAXON_ID: BankGrowth(
+        44, 67, 0.013, 1.7,
+        tuple(spicata.MATERIALS[name].colour for name in (spicata.GREEN, spicata.STRAW)),
+        flooded=False,
+    ),
+}
 
 
 @dataclass(frozen=True)
@@ -56,47 +85,90 @@ class WaterlineStand:
             (np.asarray(self.lon_lat) - [source.lon, source.lat]) * source.metres
         )
 
+    @property
+    def banks(self):
+        return BANK_FORMS.get(self.form)
 
-def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands, *, focal_px=np.inf):
+    @property
+    def reach_m(self):
+        return self.banks.reach_m if self.banks else REACH_M
+
+
+def bank_density(source, xy, patch, seed, growth):
+    edge = shapely.distance(shapely.points(xy), patch.boundary)
+    cluster = patch_density(source, xy, seed ^ 29881, scale=0.48)
+    return (0.34 + 0.61 * cluster) * smoothstep(np.clip(edge / growth.edge_m, 0, 1))
+
+
+def bank_mesh_share(xy, eye, growth):
+    distance = np.linalg.norm(xy - eye, axis=1)
+    fade = growth.reach_m - growth.fade_start_m
+    return smoothstep(np.clip((growth.reach_m - distance) / fade, 0, 1))
+
+
+def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands, *, focal_px=np.inf, bank=None):
     above, below = MeshBuffers(), MeshBuffers()
-    if not stands or not len(mesh[1]):
+    if not stands or (mesh is None and bank is None):
         return above, below
     habitat = body.footprint.difference(exclusion)
-    sample_bed = indexed_surface_elevations(mesh)
+    sample_bed = indexed_surface_elevations(mesh) if mesh is not None and len(mesh[1]) else None
+    sample_bank = indexed_surface_elevations(bank) if bank is not None else None
     for stand in stands:
         patch = stand.local_polygon(source)
-        if patch.distance(shapely.Point(eye)) >= REACH_M:
+        growth = stand.banks
+        reach = stand.reach_m
+        if patch.distance(shapely.Point(eye)) >= reach:
             continue
+        if growth and sample_bank is not None:
+            planting = patch.difference(exclusion)
+            if not growth.flooded:
+                planting = planting.difference(body.footprint)
+        else:
+            if growth and not growth.flooded:
+                continue
+            planting = patch.intersection(habitat)
         sites = list(
             tile_sites(
                 source,
                 eye,
-                REACH_M,
+                reach,
                 seed,
                 density=stand.shoots_per_m2,
                 cell_size=4,
-                footprint=patch.intersection(habitat),
+                footprint=planting,
             )
         )
         if not sites:
             continue
         xy = np.concatenate([points for points, _ in sites])
         marks = np.concatenate([values for _, values in sites])
-        bed = sample_bed(xy)
-        depth = body.heights(source, xy) - bed
+        wet = shapely.intersects_xy(body.footprint, *xy.T)
+        bed = np.full(len(xy), np.nan) if sample_bed is None else sample_bed(xy)
+        if growth and sample_bank is not None:
+            bed[~wet] = sample_bank(xy[~wet])
+        depth = np.where(wet, body.heights(source, xy) - bed, 0.0)
         low, high = stand.depth
         valid = (depth > low) & (depth < high)
+        if growth:
+            valid |= ~wet & np.isfinite(bed)
         xy, marks, bed, depth = xy[valid], marks[valid], bed[valid], depth[valid]
         if not len(xy):
             continue
         points = shapely.points(xy)
-        edge = shapely.distance(points, patch.boundary)
-        clearance = shapely.distance(points, habitat.boundary)
-        density = patch_density(source, xy, seed ^ 29881, scale=0.48)
-        if stand.form == "water lily":
-            density = smoothstep(np.clip((density - 0.24) / 0.60, 0, 1))
-        depth_margin = np.minimum(depth - low, high - depth)
-        density *= smoothstep(np.clip(edge / 1.6, 0, 1))
+        clearance = shapely.distance(points, planting.boundary if growth else habitat.boundary)
+        if growth:
+            density = bank_density(source, xy, patch, seed, growth)
+            density *= bank_mesh_share(xy, eye, growth)
+            depth_margin = high - depth
+            if low:
+                depth_margin = np.where(depth > 0, np.minimum(depth - low, depth_margin), depth_margin)
+        else:
+            edge = shapely.distance(points, patch.boundary)
+            density = patch_density(source, xy, seed ^ 29881, scale=0.48)
+            if stand.form == "water lily":
+                density = smoothstep(np.clip((density - 0.24) / 0.60, 0, 1))
+            density *= smoothstep(np.clip(edge / 1.6, 0, 1))
+            depth_margin = np.minimum(depth - low, high - depth)
         density *= smoothstep(np.clip(depth_margin / stand.depth_fade_m, 0, 1))
         keep = marks[:, 2] < density
         shoot = WATERLINE_SHOOTS[stand.form]
@@ -118,6 +190,8 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands, *, focal_
                     senescent=mark[2] < stand.senescent_fraction * weight,
                     detailed_panicle=resolved,
                 )
+            elif growth:
+                shoot(*args, detailed=metres * (0.65 + 0.25 * mark[1]) < focal_px * growth.detail_m)
             else:
                 shoot(*args)
     return above, below
@@ -286,4 +360,7 @@ WATERLINE_SHOOTS = {
     elegans.TAXON_ID: elegans.shoot,
     azurea.TAXON_ID: azurea.shoot,
     californicus.TAXON_ID: californicus.shoot,
+    domingensis.TAXON_ID: domingensis.shoot,
+    americanus.TAXON_ID: americanus.shoot,
+    spicata.TAXON_ID: spicata.shoot,
 }

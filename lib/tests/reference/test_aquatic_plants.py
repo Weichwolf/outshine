@@ -20,14 +20,17 @@ from outshine.vegetation.aquatic_plants import (
     underwater_reach,
 )
 from outshine.vegetation.aquatic_shoots import submerged_shoot
+from outshine.vegetation.emergent_cover import emergent_bank_cover
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
+from outshine.vegetation.plants.distichlis import spicata
 from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.schoenoplectus import californicus
+from outshine.vegetation.plants.typha import domingensis
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
     WATERLINE_SHOOTS,
@@ -411,6 +414,86 @@ class AquaticPlantsTest(TestCase):
 
 
 class WaterlinePlantsTest(TestCase):
+    def test_cattails_use_the_fitted_bank_and_bed_and_keep_the_route_clear(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.array([111319.49, 110574.28]))
+        outline = ((-11., -7.), (11., -7.), (11., 7.), (-11., 7.))
+        stand = WaterlineStand(
+            domingensis.TAXON_ID,
+            tuple(map(tuple, np.asarray(outline) / source.metres)),
+            (0., 0.65), 5.4,
+        )
+        body = WaterBody(shapely.box(0, -8, 12, 8), 0., water_class="lake")
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        bank = (np.array([[-12., -8., .4], [0., -8., .4], [0., 8., .4], [-12., 8., .4]]), faces)
+        bed = (np.array([[0., -8., -.35], [12., -8., -.35], [12., 8., -.35], [0., 8., -.35]]), faces)
+        eye = np.array([44., 0.])
+        excluded = shapely.box(-8., -2., -6., 2.)
+        sites = np.array([[-7., 0.], [-3., 0.], [4., 0.]])
+        marks = np.broadcast_to([0., .26, 0.], (3, 3))
+
+        def sample(_source, _eye, reach, _seed, *, density, cell_size, footprint):
+            self.assertGreater(reach, WATERLINE_REACH_M)
+            self.assertEqual(density, stand.shoots_per_m2)
+            self.assertEqual(cell_size, 4)
+            keep = shapely.intersects_xy(footprint, *sites.T)
+            yield sites[keep], marks[keep]
+
+        with patch("outshine.vegetation.waterline_plants.tile_sites", sample):
+            above, below = waterline_meshes(
+                source, body, bed, excluded, eye, 17, (stand,), bank=bank,
+            )
+        aerial = np.asarray(above[domingensis.LEAF][0])
+        submerged = np.asarray(below[domingensis.LEAF][0])
+        self.assertTrue((aerial[:, 0] > -5).all())
+        self.assertGreater(aerial[aerial[:, 0] < 0, 2].min(), 0.399)
+        self.assertAlmostEqual(submerged[:, 2].min(), -0.35)
+        level = body.heights(source, sites[[-1]])[0]
+        waterline_above = aerial[(aerial[:, 0] > 0) & (aerial[:, 2] == level)]
+        waterline_below = submerged[submerged[:, 2] == level]
+        self.assertGreater(len(waterline_above), 2)
+        np.testing.assert_array_equal(
+            np.unique(waterline_above, axis=0), np.unique(waterline_below, axis=0),
+        )
+
+    def test_cattail_separates_the_two_spikes_on_the_same_culm(self):
+        meshes, _ = domingensis.tuft(6, True)
+        female, male = (meshes[name][0] for name in (domingensis.FEMALE, domingensis.MALE))
+        self.assertAlmostEqual(male[:, 2].min() - female[:, 2].max(), .025)
+        np.testing.assert_allclose(female[:, :2].mean(axis=0), male[:, :2].mean(axis=0))
+
+    def test_bank_saltgrass_stays_exposed_and_leaves_cover_when_geometry_fades(self):
+        outline = np.array([[-10., -7.], [10., -7.], [10., 7.], [-10., 7.]])
+        ring = outline / self.source.metres + [self.source.lon, self.source.lat]
+        stand = WaterlineStand(spicata.TAXON_ID, tuple(map(tuple, ring)), (0., .08), 5.9, .05)
+        body = WaterBody(shapely.box(0, -8, 12, 8), 0., water_class="lake")
+        bank = shapely.box(-12, -8, 0, 8)
+        vertices = np.c_[np.asarray(bank.exterior.coords)[:4], np.full(4, .3)]
+        support = vertices, np.array([[0, 1, 2], [0, 2, 3]])
+        sites = np.array([[-4., 0.], [4., 0.]])
+        marks = np.broadcast_to([0., .5, 0.], (2, 3))
+
+        def sample(*_, footprint, **_parameters):
+            available = shapely.intersects_xy(footprint, *sites.T)
+            yield sites[available], marks[available]
+
+        with patch("outshine.vegetation.waterline_plants.tile_sites", sample):
+            above, below = waterline_meshes(
+                self.source, body, self.bed, shapely.Polygon(), np.zeros(2), 37, (stand,),
+                bank=support,
+            )
+        self.assertFalse(below)
+        self.assertLess(np.asarray(above[spicata.GREEN][0])[:, 0].max(), 0.)
+        available = (self.source, (stand,), body.footprint, shapely.Polygon())
+        near = emergent_bank_cover(*available, np.zeros(2), 37)
+        far = emergent_bank_cover(*available, np.array([100., 0.]), 37)
+        self.assertEqual(near.transform, far.transform)
+        self.assertGreater(far.pixels[..., 3].max(), 3 * int(near.pixels[..., 3].max()))
+        start, _, inverse_width, _ = far.transform
+        longitude = start + (np.arange(far.pixels.shape[1]) + 0.5) / (
+            inverse_width * far.pixels.shape[1]
+        )
+        self.assertFalse(far.pixels[:, (longitude >= 0.) & (longitude < 12.), 3].any())
+
     def setUp(self):
         lat, lon = 48.226, 16.507
         self.source = SimpleNamespace(
