@@ -9,3 +9,9 @@ def polygons(geometry):
     elif hasattr(geometry, "geoms"):
         for part in geometry.geoms:
             yield from polygons(part)
+
+
+def polygonal_area(geometry):
+    if geometry.geom_type in {"Polygon", "MultiPolygon"}:
+        return geometry
+    return shapely.union_all(list(polygons(geometry)))

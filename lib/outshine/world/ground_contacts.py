@@ -148,7 +148,7 @@ from outshine.architecture.transport.viaduct_rail_landings import (
     connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
-from outshine.architecture.transport.viaduct_ramp_forks import fit_viaduct_ramp_forks
+from outshine.architecture.transport.viaduct_ramps import fit_viaduct_ramps
 from outshine.architecture.transport.viaduct_road_landings import (
     fit_viaduct_road_landings,
 )
@@ -1506,7 +1506,7 @@ def fit_ground_contacts(
         )
     if revised_viaducts:
         viaducts = tuple(revised_viaducts.get(id(deck), deck) for deck in viaducts)
-    ramp_forks = fit_viaduct_ramp_forks(
+    ramp_fits = fit_viaduct_ramps(
         source,
         viaducts,
         extent,
@@ -1521,13 +1521,13 @@ def fit_ground_contacts(
         vertices,
         quads,
         earthworks,
+        ground_sections=bridge_ground,
     )
-    if ramp_forks:
+    if ramp_fits:
         revised_viaducts = {
-            key: ramp_forks.get(id(deck), deck)
-            for key, deck in revised_viaducts.items()
-        } | ramp_forks
-        viaducts = tuple(ramp_forks.get(id(deck), deck) for deck in viaducts)
+            key: ramp_fits.get(id(deck), deck) for key, deck in revised_viaducts.items()
+        } | ramp_fits
+        viaducts = tuple(ramp_fits.get(id(deck), deck) for deck in viaducts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
     architecture.surface_platforms = plan_surface_platforms(
         mapped_platforms,
