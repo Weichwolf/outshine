@@ -361,6 +361,7 @@ from outshine.vegetation.landscape_cover import (
     cliff_heath_landscape,
     coastal_scrub_landscape,
     landscape_cover,
+    montane_forest_cover,
     raster_window,
     seasonal_grass_landscape,
     smooth_ramp,
@@ -887,7 +888,9 @@ class SceneView:
             coast.get(WA_CLIFF_HEATH, shapely.Polygon()), self.water_plan,
         )
         self.coastal_woodland = {}
-        self.forest_inventory = ForestInventory.from_atlas(atlas, self.source, self.stand_reach)
+        self.forest_inventory = ForestInventory.from_atlas(
+            atlas, self.source, self.stand_reach, utc=self.utc,
+        )
         self.wood_pasture_atlas = None
         if atlas is not None and DEHESA_UNIT in atlas.observation_indices:
             delta = self.stand_reach / self.source.metres
@@ -901,7 +904,7 @@ class SceneView:
                 atlas, self.source, self.stand_reach, observed=True
             )
             inventoried = (
-                () if self.forest_inventory is None else self.forest_inventory.footprints.geometries
+                () if self.forest_inventory is None else self.forest_inventory.observed_woodland
             )
             protected = shapely.union_all([observed_woodland, *inventoried])
             if low_mixture:
@@ -2019,6 +2022,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
+            eye_xy=self.eye[:2],
             sandstone_cliffs=self.sandstone_cliffs,
             coastal_stacks=self.coastal_stacks,
             natural_terrain_relief=self.natural_terrain_relief,
@@ -3026,6 +3030,12 @@ class SceneView:
             return rocky.landscape(self.eye)
         if (heath := self.cliff_heath) is not None:
             return cliff_heath_landscape(heath)
+        if (inventory := self.forest_inventory) is not None and inventory.montane:
+            return montane_forest_cover(
+                inventory, self.eye, self.focal, self.canopy_seed,
+                water=tuple(body.footprint for body in self.water_plan),
+                openings=self.woodland_openings,
+            )
         scrub = self.coastal_scrub
         if scrub is None:
             return None

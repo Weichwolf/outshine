@@ -68,6 +68,7 @@ from outshine.vegetation.atlas import (
 from outshine.vegetation.cliff_heath import WA_CLIFF_HEATH
 from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS, VIC_WOODLAND_STATURE
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
+from outshine.vegetation.forest_inventory import LANDFIRE_RECIPES
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
 from outshine.vegetation.plants.adansonia.digitata import TAXON_ID as BAOBAB_TAXON
@@ -132,6 +133,23 @@ BC_VRI = {
     "attribution": "British Columbia Forest Analysis and Inventory Branch",
     "wfs_bounds": [-123.025, 49.337, -123.011, 49.351],
     "sha256": "adfa7b5a7ed7b104840ab86fa5ef84492cf1a37e63ce91c8d3691c7abfeee9c4",
+}
+LANDFIRE_EVT_BOUNDS = (-940755, 1834845, -930555, 1845045)
+LANDFIRE_EVT = {
+    "url": (
+        "https://lfps.usgs.gov/arcgis/rest/services/Landfire_LF2023/LF2023_EVT_CONUS/"
+        "ImageServer/exportImage?bbox=-940755,1834845,-930555,1845045&bboxSR=5070&imageSR=5070"
+        "&size=340,340&format=tiff&pixelType=S16&interpolation=RSP_NearestNeighbor"
+        "&renderingRule=%7B%22rasterFunction%22%3A%22None%22%7D&f=image"
+    ),
+    "metadata_url": "https://www.landfire.gov/vegetation/evt",
+    "release": "LANDFIRE 2023 Existing Vegetation Type, CONUS",
+    "attribution": "USGS and USDA Forest Service, LANDFIRE",
+    "license": "United States government public domain",
+    "sha256": "ba93c2be6a22a8867579f44c958620353631fdeb7f07cda38509fa1c9ef4a464",
+    "crs": "EPSG:5070",
+    "bounds": LANDFIRE_EVT_BOUNDS,
+    "resolution_m": 30,
 }
 WORLDCOVER = {
     "url": "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map/",
@@ -916,6 +934,36 @@ def bc_forest_stands(output, keys):
         stands.append({
             "profile": profile, "bounds": list(footprint.bounds), "sha256": digest,
             **feature["properties"],
+        })
+    return stands
+
+
+def landfire_evt_stands(cache, output, keys, fetch):
+    crs = LANDFIRE_EVT["crs"]
+    bounds = LANDFIRE_EVT_BOUNDS
+    extent = box(*transform_bounds(crs, "EPSG:4326", *bounds))
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return []
+    path = pinned_source(cache, "landfire-2023-maroon-evt-5070.tif", LANDFIRE_EVT, fetch)
+    by_class = defaultdict(list)
+    classes = tuple(LANDFIRE_RECIPES)
+    with rasterio.open(path) as raster:
+        if str(raster.crs) != crs or tuple(raster.bounds) != bounds or raster.res != (30, 30):
+            raise ValueError("LANDFIRE EVT window does not retain the native grid")
+        values = raster.read(1)
+        for geometry, code in raster_shapes(values, mask=np.isin(values, classes), transform=raster.transform):
+            projected = shape(transform_geom(crs, "EPSG:4326", geometry))
+            by_class[int(code)].append(shapely.make_valid(projected))
+    stands = []
+    for code, patches in sorted(by_class.items()):
+        footprint = shapely.normalize(shapely.union_all(patches))
+        profile = f"landfire-2023-evt-{code}"
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", payload)
+        stands.append({
+            "profile": profile, "bounds": list(footprint.bounds), "sha256": digest,
+            "landfire_evt": code,
         })
     return stands
 
@@ -3045,6 +3093,9 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     if forest_stands := bc_forest_stands(output, keys):
         manifest["forest_stands"] = forest_stands
         manifest["sources"]["bc_forest_inventory"] = BC_VRI
+    if forest_stands := landfire_evt_stands(cache, output, keys, fetch):
+        manifest.setdefault("forest_stands", []).extend(forest_stands)
+        manifest["sources"]["landfire_evt"] = LANDFIRE_EVT
     coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders

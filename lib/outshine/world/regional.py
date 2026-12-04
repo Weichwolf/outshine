@@ -1113,6 +1113,7 @@ def regional_meshes(
     woodland_openings=None,
     boreal=None,
     inventory=None,
+    eye_xy=(0, 0),
     sandstone_cliffs=None,
     coastal_stacks=(),
     regional_incision=None,
@@ -1257,6 +1258,7 @@ def regional_meshes(
                         polylepis=polylepis,
                         boreal=boreal,
                         inventory=inventory,
+                        eye_xy=eye_xy,
                     ):
                         if observed:
                             placements = placements[~survey_replaces_tree(

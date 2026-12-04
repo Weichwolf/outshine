@@ -16,6 +16,7 @@ from outshine.terrain.quartzite import BALDIM_SOURCE, QUARTZITE_UNITS, quartzite
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
 from outshine.vegetation import cerrado, fynbos
 from outshine.vegetation.chenopod_shrubland import ANNUAL_SALTBUSH
+from outshine.vegetation.forest_inventory import ForestInventory
 from outshine.vegetation.grass_season import (
     EASTERN_JAVA_BALI_RAIN_FORESTS,
     NORTHERN_SHORTGRASS_PRAIRIE,
@@ -24,6 +25,7 @@ from outshine.vegetation.grass_season import (
 from outshine.vegetation.landscape_cover import (
     coastal_scrub_landscape,
     landscape_cover,
+    montane_forest_cover,
     paramo_ground_detail,
     seasonal_grass_landscape,
 )
@@ -82,6 +84,27 @@ def sample_pixel(product, xy):
 
 
 class LandscapeCoverTest(unittest.TestCase):
+    def test_aspen_landscape_carries_seasonal_colour_and_keeps_water_clear(self):
+        source = SimpleNamespace(lat=39.0, lon=-107.0, metres=np.array([86_000, 111_000]))
+        west, south = np.array([100.0, -130.0]) / source.metres + [source.lon, source.lat]
+        east, north = np.array([1800.0, 130.0]) / source.metres + [source.lon, source.lat]
+        stands = (({"landfire_evt": 7011}, box(west, south, east, north)),)
+        water = box(1190, -100, 1340, 100)
+        covers = []
+        for month, day in ((7, 21), (9, 25), (11, 10)):
+            inventory = ForestInventory(stands, source, utc=datetime(2014, month, day, tzinfo=UTC))
+            cover = montane_forest_cover(inventory, (0, 0, 0), 700, 2226, water=(water,))
+            self.assertIn("distant terrain", cover.materials)
+            self.assertNotIn("road", cover.materials)
+            np.testing.assert_array_equal(sample_pixel(cover, (200, 0)), 0)
+            np.testing.assert_array_equal(sample_pixel(cover, (1260, 0)), 0)
+            covers.append(sample_pixel(cover, (1500, 0)).astype(int))
+        summer, autumn, leaf_off = covers
+        self.assertEqual(summer[3], autumn[3])
+        self.assertGreater(autumn[3], 240)
+        self.assertGreater(autumn[0], 2 * summer[0])
+        self.assertLess(leaf_off[1], summer[1])
+
     def test_snow_tussock_transmittance_is_consistent_across_handoff(self):
         distance = np.linspace(0, 140, 29)
         presence = geometry_share(distance)
