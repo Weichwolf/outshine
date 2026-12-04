@@ -70,6 +70,7 @@ from outshine.vegetation.coastal_scrub import VIC_OPEN_UNITS, VIC_WOODLAND_STATU
 from outshine.vegetation.florida_wetlands import NWI_CYPRESS_SCRUB
 from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
+from outshine.vegetation.plants.adansonia.digitata import TAXON_ID as BAOBAB_TAXON
 from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
 from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.species_catalog import (
@@ -151,6 +152,14 @@ SOILGRID = {
 }
 SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
 SYDNEY_TREE_SOURCE = "city-of-sydney-tree-register"
+KUBU_TREE_SOURCE = "slotta-2017-kubu-table-1"
+KUBU_BAOBABS = {
+    "url": "https://doi.org/10.3112/erdkunde.2017.01.02",
+    "release": "Field survey, June 2011, Table 1",
+    "sha256": "3f42ae23079fbb609da982d2275e0fc46f101c0c958f8d168fc127f0b7ace23d",
+    "adaptation": "One measured individual per distinguishable coordinate group. "
+    "Adansonia digitata is used as the regional working identification.",
+}
 ALERCE_ABUELO_SOURCE = "alerce-costero-gran-abuelo"
 ALERCE_ABUELO = {
     "url": "https://api.openstreetmap.org/api/0.6/node/3855696279/16.json",
@@ -1707,6 +1716,25 @@ def alerce_recorded_tree(keys):
     return {tile_name(tile): [tree]} if tile in keys else {}
 
 
+def kubu_recorded_trees(keys):
+    path = Path(__file__).parent / "development/kubu-baobab-survey.json"
+    payload = path.read_bytes()
+    if hashlib.sha256(payload).hexdigest() != KUBU_BAOBABS["sha256"]:
+        raise ValueError("changed Kubu baobab survey transcription")
+    tiles = set(keys)
+    records = defaultdict(list)
+    for tree in json.loads(payload)["trees"]:
+        tile, _ = grid_cell(tree["latitude"], tree["longitude"])
+        if tile in tiles:
+            records[tile_name(tile)].append(tree | {
+                "source": KUBU_TREE_SOURCE,
+                "taxon": BAOBAB_TAXON,
+                "canopy_ns_m": None,
+                "dbh_m": None,
+            })
+    return dict(records)
+
+
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -3021,6 +3049,7 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     for records, key, source in (
         (sydney_recorded_trees(keys), SYDNEY_TREE_SOURCE, SYDNEY_KENTIA),
         (alerce_recorded_tree(keys), ALERCE_ABUELO_SOURCE, ALERCE_ABUELO),
+        (kubu_recorded_trees(keys), KUBU_TREE_SOURCE, KUBU_BAOBABS),
     ):
         if records:
             for tile, trees in records.items():

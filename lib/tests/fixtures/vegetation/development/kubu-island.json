@@ -25,5 +25,14 @@
       "vertical_fov_deg": 5.35,
       "utc": "2009-10-27T12:05:55Z"
     }
+  ],
+  "comparison_views": [
+    {
+      "origin": "KubuIsland-BaobabFlank",
+      "id": "KubuIsland-BaobabCrown",
+      "heading_deg": 62.9,
+      "pitch_deg": 6.4,
+      "vertical_fov_deg": 42
+    }
   ]
 }

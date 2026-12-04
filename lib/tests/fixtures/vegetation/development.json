@@ -8104,6 +8104,7 @@
       "capture": "development/kubu-island.json",
       "views": [
         "KubuIsland-BaobabFlank",
+        "KubuIsland-BaobabCrown",
         "KubuIsland-SuaPan"
       ],
       "reference_photos": [
@@ -8140,6 +8141,7 @@
       ],
       "evidence_gaps": [
         "The close photograph lacks a camera position. The station and heading follow the island flank near a sampled baobab and are inferred.",
+        "The crown comparison turns the estimated camera from the same station to frame the surveyed baobab. The June 2011 survey gives girth and photo-estimated height. Exact crown architecture, species identification and colocated stem positions remain uncertain.",
         "The wide photograph reports its GPS station and GPS time. The heading follows the landmark, and pitch and effective field of view are inferred from the photo and lens data.",
         "The two photos record different dates and seasons. They compare the terrain and landscape structure at each date. Local wetness, historic water extent and individual crowns require separate evidence."
       ]

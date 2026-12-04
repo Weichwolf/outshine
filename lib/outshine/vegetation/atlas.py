@@ -175,7 +175,8 @@ class RecordedTree:
     latitude: float
     height_m: float
     canopy_ns_m: float | None
-    dbh_m: float
+    dbh_m: float | None
+    girth_m: float | None = None
 
 
 @dataclass(frozen=True, slots=True)

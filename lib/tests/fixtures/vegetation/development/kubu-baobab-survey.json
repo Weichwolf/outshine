@@ -1,0 +1,16 @@
+{
+  "source": "https://doi.org/10.3112/erdkunde.2017.01.02",
+  "table": 1,
+  "survey": "2011-06",
+  "notes": "Selected records from distinct locations in Table 1. A single large individual represents sample groups with coincident or sub-metre coordinates. Heights were estimated from photographs. Girths have no documented measuring height and are kept separate from DBH. The paper's species identification is tentative.",
+  "trees": [
+    {"asset_id": "Bao1-2", "latitude": -20.893060, "longitude": 25.827032, "height_m": 12.5, "girth_m": 6.0},
+    {"asset_id": "Bao3", "latitude": -20.889768, "longitude": 25.830724, "height_m": 6.0, "girth_m": 6.0},
+    {"asset_id": "Bao6-7", "latitude": -20.889518, "longitude": 25.829828, "height_m": 9.5, "girth_m": 9.7},
+    {"asset_id": "Bao8-9", "latitude": -20.889378, "longitude": 25.828025, "height_m": 8.0, "girth_m": 6.0},
+    {"asset_id": "Bao17", "latitude": -20.892997, "longitude": 25.823362, "height_m": 15.0, "girth_m": 7.0},
+    {"asset_id": "Bao19", "latitude": -20.893426, "longitude": 25.823139, "height_m": 10.0, "girth_m": 6.8},
+    {"asset_id": "Bao21", "latitude": -20.894409, "longitude": 25.826583, "height_m": 7.0, "girth_m": 5.5},
+    {"asset_id": "Bao24", "latitude": -20.894080, "longitude": 25.826888, "height_m": 9.5, "girth_m": 6.5}
+  ]
+}

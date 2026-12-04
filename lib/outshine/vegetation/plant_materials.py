@@ -4,6 +4,7 @@ from types import MappingProxyType
 
 from outshine.materials import deadwood
 from outshine.vegetation.plants import _mangrove
+from outshine.vegetation.plants.adansonia import digitata
 from outshine.vegetation.plants.alsophila import manniana
 from outshine.vegetation.plants.ambrosia import deltoidea
 from outshine.vegetation.plants.asplenium import africanum
@@ -85,6 +86,7 @@ def _collect_materials():
     records = {}
     for recipe in (
         _mangrove,
+        digitata,
         manniana,
         arrabidae,
         deltoidea,
