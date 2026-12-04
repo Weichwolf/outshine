@@ -278,6 +278,9 @@ class WaterTransmissionTest(TestCase):
         np.testing.assert_allclose(
             film.clip[dry_at_edge, [0, 1, 3]], wet.clip[wet_at_edge, [0, 1, 3]], atol=3e-6,
         )
+        film_order = film.clip[film.clip[:, 3] > 0, 2] / film.clip[film.clip[:, 3] > 0, 3]
+        self.assertGreater(film_order.min(), wet.clip[wet_at_edge, 2] / wet.clip[wet_at_edge, 3])
+        self.assertGreater(np.ptp(film_order), 0)
         np.testing.assert_allclose(film.light[dry_at_edge], wet.light[wet_at_edge])
         np.testing.assert_allclose(film.beam[dry_at_edge], wet.beam[wet_at_edge])
         np.testing.assert_array_equal(film.scatter_and_cover[dry_at_edge], wet.scatter_and_cover[wet_at_edge])

@@ -330,7 +330,8 @@ def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pa
         return None
     # Continue the same sand with a negligible water path on the landward side.
     # Submerged receivers retain priority where the projections overlap.
-    clip = np.column_stack((screen_x, screen_y, .999 * forward, forward)).astype("f4")
+    order = 0.995 + 0.004 * np.minimum(radius / reach, 1)
+    clip = np.column_stack((screen_x, screen_y, order * forward, forward)).astype("f4")
     cosine = np.maximum(0, vertex_normals(vertices, faces) @ sun_inside)
     zero = np.zeros(len(vertices))
     return pack(
