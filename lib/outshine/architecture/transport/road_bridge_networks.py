@@ -31,6 +31,9 @@ from .bridge_approaches import (
     bridge_approach_sets,
     bridge_contact_kind,
     extend_carriageway,
+    mapped_bridge_fork_courses,
+    road_tie_edge,
+    road_tie_in,
 )
 from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
@@ -144,7 +147,15 @@ class RoadBridgeNetwork:
         return self.footprint.intersection(pads).difference(self.lower_routes)
 
 
-def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=False):
+def _layout(
+    carriageways,
+    layer,
+    approaches,
+    *,
+    tie_reaches=None,
+    allow_through=False,
+    forks=None,
+):
     physical = all(bridge_contact_kind(tags) != "motor" for _, tags in carriageways)
     incidence = defaultdict(list)
     for road in carriageways:
@@ -160,6 +171,9 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=
         return None
 
     links = {}
+    axes, limits, areas = [], [], []
+    anchors, mouths, extensions = [], [], []
+    switches = []
     for point, arms in incidence.items():
         if len(arms) > 1:
             if len(arms) > 3:
@@ -171,9 +185,29 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=
                 for _, _, enter, leave in arms
             ):
                 return None
+            if len(arms) == 3:
+                switches.append(shapely.Point(point))
             continue
         way, index, enters, leaves = arms[0]
         approach = approaches.get((layer, point))
+        fork = forks.get((layer, point)) if forks else None
+        if approach is None and fork is not None:
+            leaves_bridge, branches = fork
+            if (enters, leaves) != (not leaves_bridge, leaves_bridge):
+                return None
+            switches.append(shapely.Point(point))
+            for axis, tags in branches:
+                width = carriageway_width(tags)
+                tail = road_tie_in(axis, width, DESIGN_TIE_IN_M)
+                if tail is None:
+                    return None
+                axes.append(tail)
+                limits.append(GRADE_LIMITS[tags["class"]])
+                areas.append(route_area(tail, width))
+                anchors.append(road_tie_edge(tail, width))
+                mouths.append(shapely.Point(axis.coords[0]))
+                extensions.append(tail)
+            continue
         if (
             approach is None
             or (enters and not approach.entry)
@@ -182,8 +216,6 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=
             return None
         links[way, index] = approach
 
-    axes, limits, areas = [], [], []
-    anchors, mouths, extensions = [], [], []
     for line, tags in carriageways:
         width = carriageway_width(tags)
         extended = extend_carriageway(
@@ -204,9 +236,6 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=
     if len(anchors) < (2 if physical or allow_through else 3):
         return None
     footprint = shapely.union_all(areas, grid_size=1e-6)
-    switches = [
-        shapely.Point(point) for point, arms in incidence.items() if len(arms) == 3
-    ]
     merge_zones = shapely.union_all(shapely.buffer(switches, 12.0))
     eased = footprint.buffer(1.25).buffer(-1.25).intersection(merge_zones)
     footprint = footprint.union(eased, grid_size=1e-6)
@@ -760,11 +789,20 @@ def _context_network_inputs(source, roads, extent, contacts):
     graph = getattr(source, "road_bridge_graph", None)
     if graph is None or not roads:
         return
+    forks = {
+        (fork.structure.domain[1], tuple(np.round(stem.coords[0], 6))): (
+            fork.leaves_bridge,
+            branches,
+        )
+        for fork, ((stem, _), *branches) in mapped_bridge_fork_courses(
+            graph, source.metric
+        )
+    }
     for layer, rows, owned in contextual_bridge_roads(
         graph, source.metric, roads, extent
     ):
         portals = contacts[bridge_contact_kind(rows[0][1])]
-        layout = _layout(rows, layer, portals, allow_through=True)
+        layout = _layout(rows, layer, portals, allow_through=True, forks=forks)
         if layout is not None:
             yield _BridgeInput(
                 layer, owned, None, layout, layout.footprint, (), (), rows
@@ -1077,7 +1115,8 @@ def plan_road_bridge_networks(
     roads = [(line, tags) for line, tags in mapped if line.geom_type == "LineString"]
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
     all_contacts = bridge_approach_sets(source, approaches, mapped)
-    if not any(all_contacts.values()):
+    graph = getattr(source, "road_bridge_graph", None)
+    if not any(all_contacts.values()) and not getattr(graph, "road_bridge_forks", ()):
         return ()
     buildings = shapely.STRtree(
         [
@@ -1202,7 +1241,7 @@ def plan_road_bridge_networks(
                 protected,
                 contextual=from_context,
                 limit_grade_change=kind != "motor"
-                or (from_context and len(anchors) == 2),
+                or (from_context and (len(anchors) == 2 or len(axes) > len(paths))),
             )
         if result is None and kind == "service" and not water:
             from .service_underpasses import fit_service_underpass

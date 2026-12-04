@@ -15,6 +15,7 @@ from .route_tiles import geography
 def _components(graph):
     incidence = defaultdict(list)
     paths = {}
+    fork_ends = {fork.structure for fork in getattr(graph, "road_bridge_forks", ())}
     for index, path in enumerate(graph.bridge_road_paths):
         access, layer, role, _, indoor = path.attributes.domain
         contact_kind = bridge_contact_kind(dict(path.attributes.tags))
@@ -45,7 +46,13 @@ def _components(graph):
                     if neighbor in pending:
                         pending.remove(neighbor)
                         todo.append(neighbor)
-        if len(members) >= 2 or contact_kind != "motor":
+        first = members[0].nodes
+        if (
+            len(members) >= 2
+            or contact_kind != "motor"
+            or first[0] in fork_ends
+            or first[-1] in fork_ends
+        ):
             yield members
 
 
