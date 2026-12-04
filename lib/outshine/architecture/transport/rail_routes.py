@@ -194,6 +194,29 @@ def project_rail_courses(chains, project, *, curves=None):
             yield chain, line
 
 
+def rail_portal_leads(keys, courses, project):
+    leads = defaultdict(set)
+    for course, _ in courses:
+        for nodes in (course, course[::-1]):
+            for i, (first, next_node) in enumerate(pairwise(nodes)):
+                key = first, next_node.point
+                if key in keys:
+                    positions = np.asarray(
+                        [geography(node.point) for node in nodes[i:]]
+                    )
+                    leads[key].add(LineString(project(*positions.T)))
+    return leads
+
+
+def rail_tunnel_parts(graph):
+    aliases = {join.upper: join.lower for join in graph.rail_layer_joins}
+    return (
+        (tuple(aliases.get(node, node) for node in path.nodes), path.source[1])
+        for path in graph.paths
+        if path.attributes.domain[0] == "rail" and path.attributes.domain[2] == "tunnel"
+    )
+
+
 def surface_rail_lines(
     graph, project, *, kind="rail", mode=None, curves=None, source_only=False
 ):

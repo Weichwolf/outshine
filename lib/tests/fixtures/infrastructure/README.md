@@ -654,6 +654,20 @@ profiles before the bores can be accepted. A controlled two-layer fixture
 retains both rail heads at 41 stations per head across the layer change
 and preserves 4.70 m of clearance above the ballast floor.
 
+The open-cut recipe joins an existing formation to the buried continuation
+and retains the mapped surface anchor when a reference crop clips that
+formation. In the 67 m controlled fixture, both rail heads cover 669 samples
+each at 0.10 m spacing and stay within the 3.00% grade limit. The portal
+preserves 4.70 m above the ballast. The 42 m and 61 m crop radii agree at
+all 117 sampled ballast elevations within 0.1 µm.
+
+At the Sydney leads, the first protected building footprints cross the
+alignments about 47 m before the two tagged tunnel mouths. With the current
+surface ties and terrain, optimizing for roof clearance under those
+footprints yields 1.68 m and 0.12 m above the ballast. Both fall short of
+4.70 m, so no lead geometry is emitted for this case. The roof and formation
+must be fitted together before site acceptance.
+
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
 remain below the crossing. Two side-column bents carry the deck above a

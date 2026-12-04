@@ -89,6 +89,7 @@ from outshine.architecture.transport.rail_crossing_approaches import (
     draw_crossing_approach,
     plan_crossing_approaches,
 )
+from outshine.architecture.transport.rail_cut_bores import plan_rail_cut_bores
 from outshine.architecture.transport.rail_design import default_rail_design
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
@@ -114,6 +115,7 @@ from outshine.architecture.transport.road_tunnels import (
     draw_terrain_tunnel,
     plan_road_tunnels,
 )
+from outshine.architecture.transport.route_portals import is_rail_cut
 from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_feeders_over_rails,
 )
@@ -1210,6 +1212,7 @@ def fit_ground_contacts(
         and any(
             path.attributes.domain[0] == "rail"
             and path.attributes.domain[2] == "tunnel"
+            or is_rail_cut(path.attributes.domain)
             for path in graph.paths
         )
         else None
@@ -1224,9 +1227,11 @@ def fit_ground_contacts(
     outside_rail_height = getattr(source, "rail_tunnel_height", None) or getattr(
         source, "covered_height", source.height
     )
-    if (
-        rail_courses and graph is not None and graph.portals
-    ) or tunnel_context is not None:
+    if graph is not None and (
+        graph.rail_cut_links
+        or (rail_courses and graph.portals)
+        or tunnel_context is not None
+    ):
         architecture.rail_tunnels, revised_beds = plan_rail_tunnels(
             graph,
             source.metric,
@@ -1251,6 +1256,18 @@ def fit_ground_contacts(
         )
         for index, bed in revised_beds.items():
             surface_rails[index] = bed
+        architecture.rail_tunnels += plan_rail_cut_bores(
+            tunnel_context or graph,
+            source.metric,
+            [formation for formation, _ in surface_rails],
+            extent,
+            rail_cover,
+            rail_occupied,
+            vertices,
+            outside_rail_height,
+            rail_design_for,
+            architecture.rail_tunnels,
+        )
     for tunnel in architecture.rail_tunnels:
         if tunnel.bore.lift is not None:
             lift = tunnel.bore.lift

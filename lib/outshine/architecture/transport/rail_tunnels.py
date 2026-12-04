@@ -33,10 +33,12 @@ from .rail_approaches import (
 from .rail_ballast import RailBoreConnection
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
-from .rail_parameters import RAIL_BORE_WIDTH_M
+from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
 from .rail_routes import (
     ground_rail_extensions,
     project_rail_courses,
+    rail_portal_leads,
+    rail_tunnel_parts,
     surface_rail_courses,
     trace_rail_chains,
 )
@@ -62,7 +64,6 @@ from .surface_rail import plan_surface_rail
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import tunnel_routes, upper_routes
 
-RAIL_BORE_CLEARANCE_M = 4.70
 AREA_TOLERANCE_M2 = 1e-5
 RAIL_APPROACH_REACH_M = (
     RAIL_BORE_CLEARANCE_M + LINING_DEPTH
@@ -127,32 +128,14 @@ def tunnel_alignments(graph, project, courses, *, include_ways=False):
     }
     if not portals:
         return
-    keys = set(portals.values())
-    leads = defaultdict(set)
-    for course, _ in courses:
-        for nodes in (course, course[::-1]):
-            for i, (first, next_node) in enumerate(pairwise(nodes)):
-                key = first, next_node.point
-                if key in keys:
-                    positions = np.asarray(
-                        [geography(node.point) for node in nodes[i:]]
-                    )
-                    leads[key].add(shapely.LineString(project(*positions.T)))
-    aliases = {join.upper: join.lower for join in graph.rail_layer_joins}
+    leads = rail_portal_leads(set(portals.values()), courses, project)
     parts = []
     memberships = defaultdict(set)
-    for path in graph.paths:
-        if (
-            path.attributes.domain[0] != "rail"
-            or path.attributes.domain[2] != "tunnel"
-            or len(path.nodes) < 2
-        ):
-            continue
-        nodes = tuple(aliases.get(node, node) for node in path.nodes)
+    for nodes, way in rail_tunnel_parts(graph):
         parts.append(nodes)
         if include_ways:
             for a, b in pairwise(nodes):
-                memberships[frozenset((a, b))].add(path.source[1])
+                memberships[frozenset((a, b))].add(way)
     chains = trace_rail_chains(parts, split_at_turns=False)
     for nodes, axis in project_rail_courses(chains, project):
         if axis.length <= CONTACT_TOLERANCE_M:
@@ -709,11 +692,14 @@ def _context_tie(
         return tie if not tie.requires_refit else None
 
     approach = substring(lead, 0, min(lead.length, RAIL_APPROACH_REACH_M))
-    if approach.length <= CONTACT_TOLERANCE_M or not extent.disjoint(
-        approach.buffer(RAIL_BORE_WIDTH_M / 2)
-    ):
+    if not extent.disjoint(approach.buffer(RAIL_BORE_WIDTH_M / 2)):
         return None
+    return _source_tunnel_tie(lead, approach, outside_height, design)
 
+
+def _source_tunnel_tie(lead, approach, outside_height, design):
+    if approach.length <= CONTACT_TOLERANCE_M:
+        return None
     domain = approach.envelope.buffer(RAIL_BORE_WIDTH_M).envelope
     built = plan_surface_rail(
         (),
