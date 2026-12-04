@@ -48,7 +48,9 @@ class ViaductRailLanding:
 
 def _end_candidates(source, deck, track, extent, ports):
     exits = defaultdict(list)
-    for mapped in source.viaduct_rail_courses.get(deck.outline_layer, ()):
+    levels = {layer for _, layer in track.source_parts}
+    layer = next(iter(levels)) if len(levels) == 1 else deck.outline_layer
+    for mapped in source.viaduct_rail_courses.get(layer, ()):
         if mapped.recipe != track.recipe or (
             track.axis.difference(mapped.axis.buffer(RAIL_CONTACT_TOLERANCE_M)).length
             > RAIL_CONTACT_TOLERANCE_M
@@ -65,9 +67,7 @@ def _end_candidates(source, deck, track, extent, ports):
             (axis.reverse(), mapped.axis.reverse()),
         ):
             portal = course.coords[-1]
-            if (deck.outline_layer, portal) not in ports or not extent.covers(
-                shapely.Point(portal)
-            ):
+            if (layer, portal) not in ports or not extent.covers(shapely.Point(portal)):
                 continue
             cap = shapely.Point(carried.coords[-1])
             tail = substring(course, course.project(cap), course.length)
