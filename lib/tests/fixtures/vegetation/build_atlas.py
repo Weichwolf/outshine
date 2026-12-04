@@ -1074,8 +1074,11 @@ def taiwan_vegetation_evidence(cache, output, keys, fetch):
     path = pinned_source(cache, "taiwan-natural-vegetation-hehuanshan.geojson", source, fetch)
     classes = defaultdict(list)
     for feature in json.loads(path.read_text())["features"]:
-        code = feature["properties"]["code"]
-        if code in (1, 30):
+        properties = feature["properties"]
+        code = properties["code"]
+        formation = {1: "亞高山針葉林", 30: "亞高山－上部山地－山地草本植群"}.get(code)
+        # Natural bare ground also uses numeric code 1 in this source.
+        if formation and properties["formation"] == formation:
             footprint = shapely.make_valid(shape(feature["geometry"])).intersection(extent)
             classes[code].append(footprint)
     rows = []

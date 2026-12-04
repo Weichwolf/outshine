@@ -1106,6 +1106,12 @@ the formation survey and satellite cover agree. Carry the fir's flattened
 needle sprays, regional crown and filtered shoot reflectance across distance.
 [Taiwan vegetation map](https://data.gov.tw/en/datasets/9930)
 
+Use dwarf Yushan cane as a regional prior for Taiwan's open montane slopes.
+Require native range, suitable elevation and open land cover. Ground the
+clustered shoots on solved soil and use their foliage reflectance for unresolved
+cover. Forest understory and areas of exposed rock require separate habitat rules.
+[Taiwan Forestry species account](https://subjectweb.forest.gov.tw/species/twtrees/book5/206.htm)
+
 For tall snow tussock, use the inventoried grassland mask and native-range
 evidence on the solved ground. Sample one geographic stand intensity and
 curing field for both crowns and material. Estimate the retained intensity
