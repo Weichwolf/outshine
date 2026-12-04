@@ -43,6 +43,9 @@ MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
 SPRUCE_SUPPLEMENTAL_CANDIDATES_M2 = 0.024
+SCANFI_SUPPLEMENTAL_CANDIDATES_M2 = 0.046
+SCANFI_SPACING_M = 1.8
+SCANFI_CROWN_AREA_M2 = {banksiana.SPECIES: 4.77, mariana.SPECIES: 2.20}
 
 
 class ForestStructure:
@@ -89,26 +92,32 @@ class ForestStructure:
         height = np.divide(heights, support, out=np.zeros_like(heights), where=support > 0)
         weight = (support * self.feather(pixels)).reshape(shape)
         rank = np.clip((default - CANOPY_SCALE[0]) / (CANOPY_SCALE[1] - CANOPY_SCALE[0]), 0, 1)
-        # RH95 describes the upper canopy of a patch. Keep variation among its adults.
+        # The survey describes canopy height at patch scale. Retain variation among adults.
         fitted = height.reshape(shape) * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
         return default + weight * (fitted - default)
 
     def spruce_recruitment(self, lon, lat):
+        return self.recruitment_fraction(
+            lon, lat, abies.SPECIES, abies.projected_crown_area(), MIN_STEM_SPACING_M,
+            SPRUCE_SUPPLEMENTAL_CANDIDATES_M2,
+        )
+
+    def recruitment_fraction(self, lon, lat, species, crown_area, spacing, supplemental):
         pixels, _ = self.pixels(lon, lat)
         support = RasterSamples.interpolate(self.stocking_support, pixels)
         cover = RasterSamples.interpolate(self.stocking_cover, pixels)
         cover = np.divide(cover, support, out=np.zeros_like(cover), where=support > 0)
-        sizes = self.scales(lon[:, None], lat[:, None], abies.SPECIES, WOODLAND_SCALE_SAMPLES)
-        area = abies.projected_crown_area() * np.mean(sizes**2, axis=1)
+        sizes = self.scales(lon[:, None], lat[:, None], species, WOODLAND_SCALE_SAMPLES)
+        area = crown_area * np.mean(sizes**2, axis=1)
         # Invert random crown overlap and the existing minimum-distance thinning.
         retained = -np.log1p(-np.clip(cover, 0, 0.95)) / area
-        exclusion = np.pi * MIN_STEM_SPACING_M**2
-        limit = CANOPY_CANDIDATES_PER_M2 + SPRUCE_SUPPLEMENTAL_CANDIDATES_M2
+        exclusion = np.pi * spacing**2
+        limit = CANOPY_CANDIDATES_PER_M2 + supplemental
         union = np.minimum(exclusion * retained, -np.expm1(-exclusion * limit))
         candidates = -np.log1p(-union) / exclusion
         surplus = np.maximum(0, candidates - CANOPY_CANDIDATES_PER_M2)
         confidence = RasterSamples.interpolate(self.support, pixels) * self.feather(pixels)
-        return np.clip(surplus * confidence / SPRUCE_SUPPLEMENTAL_CANDIDATES_M2, 0, 1)
+        return np.clip(surplus * confidence / supplemental, 0, 1)
 
 
 def inventoried_forms(species, marks):
@@ -212,6 +221,19 @@ class ForestInventory:
         ).area > 0:
             # A closed subalpine stand needs more stems than the generic woodland prior.
             self.dense_canopy = DenseCanopy(fir, additional_candidates_m2=0.029, spacing_m=2.75)
+        self.scanfi_domains = tuple(
+            (record["scanfi_species"], footprint)
+            for (record, _), footprint in zip(records, self.footprints, strict=True)
+            if "scanfi_species" in record
+        )
+        if self.dense_canopy is None and self.structure is not None and self.scanfi_domains:
+            for _, footprint in self.scanfi_domains:
+                shapely.prepare(footprint)
+            domain = shapely.union_all([footprint for _, footprint in self.scanfi_domains])
+            self.dense_canopy = DenseCanopy(
+                domain, SCANFI_SUPPLEMENTAL_CANDIDATES_M2, SCANFI_SPACING_M,
+                self.scanfi_recruitment,
+            )
         if self.dense_canopy is None and self.structure is not None:
             survey = shapely.transform(shapely.box(*structure.bounds), lambda xy: (xy - origin) * source.metres)
             spruce = shapely.union_all([
@@ -226,6 +248,17 @@ class ForestInventory:
     def spruce_recruitment(self, xy):
         lon, lat = (xy / self.source.metres + [self.source.lon, self.source.lat]).T
         return self.structure.spruce_recruitment(lon, lat)
+
+    def scanfi_recruitment(self, xy):
+        fractions = np.zeros(len(xy))
+        for species, footprint in self.scanfi_domains:
+            selected = shapely.intersects_xy(footprint, *xy.T)
+            lon, lat = (xy[selected] / self.source.metres + [self.source.lon, self.source.lat]).T
+            fractions[selected] = self.structure.recruitment_fraction(
+                lon, lat, species, SCANFI_CROWN_AREA_M2[species], SCANFI_SPACING_M,
+                SCANFI_SUPPLEMENTAL_CANDIDATES_M2,
+            )
+        return fractions
 
     @property
     def dominant_woodland(self):

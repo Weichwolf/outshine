@@ -97,6 +97,11 @@ class RegionalCanopyTest(unittest.TestCase):
         )
         self.assertEqual(list(selected), [banksiana.SPECIES, mariana.SPECIES, "", banksiana.SPECIES])
         self.assertAlmostEqual(scale[0] * banksiana.HEIGHTS_M[1], scale[1] * mariana.HEIGHTS_M[1])
+        recruitment = inventory.dense_canopy.recruitment_fraction(
+            np.array([[-45., 0.], [45., 0.], [220., 0.]]),
+        )
+        self.assertGreater(recruitment[:2].min(), 0.5)
+        self.assertEqual(recruitment[2], 0)
         anchor = np.array([[0, 0, 0, 0, 1]])
         for recipe in species:
             self.assertLessEqual(len(crown_template(recipe.SPECIES, 1)[0][1]), 120)

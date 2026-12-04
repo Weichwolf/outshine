@@ -1104,7 +1104,9 @@ Use the Canadian SCANFI crown fractions and height window to identify
 stands dominated by jack pine and black spruce. Apply the observed height
 through the same anchor scale used for resolved crowns and filtered terrain
 reflectance. Keep tree placement and exclusions at the scale of the solved
-terrain, and use dated images to judge the character of openings and regrowth.
+terrain. Use the observed closure to supplement stems where smaller crowns
+leave a gap in expected cover. The minimum spacing and candidate budget bound
+the increase. Use dated images to judge openings and regrowth.
 [SCANFI v2 methodology](../vegetation/forests/2026-guindon-scanfi-v2.pdf)
 
 In Taiwan, use subalpine conifer polygons and local plot evidence to select
