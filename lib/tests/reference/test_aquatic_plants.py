@@ -17,12 +17,15 @@ from outshine.vegetation.aquatic_plants import (
     CoverZone,
     aquatic_batches,
     aquatic_profiles,
+    underwater_reach,
 )
 from outshine.vegetation.aquatic_shoots import submerged_shoot
 from outshine.vegetation.ground_cover import GroundCoverPlan
+from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.pontederia import azurea, crassipes
+from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
@@ -39,6 +42,69 @@ from outshine.water.water_surface import WaterBody
 
 
 class AquaticPlantsTest(TestCase):
+    def test_illinois_pondweed_uses_species_materials_on_the_river_bed(self):
+        lat, lon = -21.266172, -56.558456
+        source = SimpleNamespace(
+            lat=lat,
+            lon=lon,
+            metres=np.array([103785, 110720]),
+            datum=0,
+            receipts=[
+                {"kind": "vector", "tile": tile}
+                for tile in covering_tiles(lat, lon, 27, 14)
+            ],
+        )
+        body = WaterBody(shapely.box(-10, -10, 10, 10), 0, water_class="river", source_id="4")
+        bed = (
+            np.array([[-10, -10, -0.3], [10, -10, -2.0], [-10, 10, -0.3], [10, 10, -2.0]]),
+            np.array([[0, 1, 2], [2, 1, 3]]),
+        )
+        profiles = aquatic_profiles(({
+            "water_class": "river",
+            "source_id": "4",
+            "forms": [{
+                "form": illinoensis.TAXON_ID,
+                "depth_m": [0.30, 1.64],
+                "shoots_per_m2": 12,
+            }],
+        },))
+        exclusion = shapely.box(-3, -2, 3, 2)
+
+        def batches(eye_z):
+            view = AquaticView(
+                source=source,
+                domain=body.footprint,
+                water_plan=(body,),
+                mapped_lagoons={},
+                surface=None,
+                shore_exclusion=exclusion,
+                plant_exclusion=None,
+                mineral_shore=None,
+                coastal_survey=None,
+                aquatic_profiles=profiles,
+                rocky_habitats={},
+                water_optics={},
+                eye=np.array([0, 0, eye_z]),
+                focal=800,
+                canopy_seed=2083,
+                submerged=None if eye_z > 0 else SimpleNamespace(optics=DEFAULT_OPTICS),
+            )
+            return tuple(view.bed_plants(body, bed))
+
+        above, below = batches(1), batches(-0.4)
+        self.assertGreater(sum(len(poses) for _, _, poses in above), 20)
+        for (_, geometry, poses), (_, underwater_geometry, same) in zip(above, below, strict=True):
+            self.assertEqual(set(geometry), {illinoensis.LEAF, illinoensis.STEM})
+            self.assertTrue(set(geometry) <= PLANT_MATERIALS.keys())
+            self.assertIs(geometry, underwater_geometry)
+            visible = np.linalg.norm(poses[:, :2], axis=1) < underwater_reach(DEFAULT_OPTICS)
+            np.testing.assert_array_equal(poses[visible], same)
+            np.testing.assert_allclose(poses[:, 2], surface_elevations(bed, poses[:, :2]))
+            for mesh in geometry.values():
+                vertices, _ = scatter_mesh(mesh, poses[:, :3], poses[:, 3], poses[:, 4])
+                self.assertFalse(shapely.intersects_xy(exclusion, *vertices[:, :2].T).any())
+                self.assertTrue((vertices[:, 2] < -SURFACE_GAP_M + 0.001).all())
+
     def test_hyacinth_mat_interior_has_taller_thinner_petioles(self):
         for variant in range(5):
             open_canopy, open_roots = crassipes.rosette(variant, True, False)

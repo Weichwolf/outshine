@@ -13,6 +13,7 @@ from outshine.vegetation.plants.carpophyllum import maschalocarpum
 from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.posidonia import oceanica
+from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.syringodium import isoetifolium
 from outshine.vegetation.plants.thalassia import testudinum
 
@@ -61,6 +62,16 @@ def submerged_shoot(form, variant, *, detailed=True):
         return SEAGRASS[form](rng, detailed=detailed)
     if form in SEAGRASS:
         return SEAGRASS[form](rng)
+    if form == illinoensis.TAXON_ID:
+        shoot = illinoensis.shoot(rng, variant)
+        leaf = shoot.blade.mesh(7)
+        return assemble_shoot(
+            illinoensis.LEAF,
+            shoot,
+            (leaf["vertices"], leaf["faces"]),
+            rng,
+            stem_material=illinoensis.STEM,
+        )
     variation = rng.uniform(0.81, 1.19)
     if form == "stonewort":
         return stonewort_colony(variant, variation, rng, detailed)
@@ -185,10 +196,10 @@ def stonewort_colony(variant, variation, rng, detailed):
     return {name: (np.asarray(v), np.asarray(f)) for name, (v, f) in mesh.items()}
 
 
-def assemble_shoot(form, shoot, leaf, rng):
+def assemble_shoot(form, shoot, leaf, rng, *, stem_material="submerged stems"):
     stem = axis_mesh(shoot.length, shoot.bend, 0.00195, 0.00060, 7, 4)
     mesh = MeshBuffers()
-    mesh.add("submerged stems", stem["vertices"], stem["faces"])
+    mesh.add(stem_material, stem["vertices"], stem["faces"])
     verts, faces = leaf
     attachments = shoot.detail(shoot.count)
     for origin, frame, along in zip(
