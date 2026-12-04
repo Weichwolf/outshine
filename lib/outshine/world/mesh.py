@@ -830,11 +830,7 @@ def assemble(
                 for axis in ramp_axes.get(level, ())
             ):
                 continue
-            if (
-                bridge
-                and level in ramp_links
-                and geometry.geom_type.endswith("LineString")
-            ):
+            if level in ramp_links and geometry.geom_type.endswith("LineString"):
                 owned = geometry.intersection(ramp_links[level])
                 if owned.length > 3.0:
                     geometry = geometry.difference(ramp_links[level])

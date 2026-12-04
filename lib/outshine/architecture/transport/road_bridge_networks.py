@@ -546,6 +546,7 @@ def fit_bridge_surface(
     crossfall_contacts=(),
     tie_adjustment_m=0.0,
     limit_grade_change=False,
+    profile_axes=None,
 ):
     problem = _bridge_surface_problem(
         surface,
@@ -564,7 +565,9 @@ def fit_bridge_surface(
     if problem is None:
         return None
     if limit_grade_change:
-        problem = _longitudinal_profile(problem, axes)
+        problem = _longitudinal_profile(
+            problem, axes if profile_axes is None else profile_axes
+        )
     return _solve_bridge_surface(problem, tie_adjustment_m)
 
 
