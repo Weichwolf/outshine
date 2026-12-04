@@ -11,6 +11,7 @@
       "id": "FitzRoy-LagunaCapri",
       "latitude": -49.304269,
       "longitude": -72.927544,
+      "offset_east_north_m": [-69.12, 12.82],
       "heading_deg": 293,
       "pitch_deg": 2
     }
