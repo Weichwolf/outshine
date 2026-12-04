@@ -64,6 +64,7 @@ from .viaducts import SLAB_DEPTH
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0
 CHANNEL_CLEARANCE_M = 5.0
+BRIDGE_CLEARANCE_MARGIN_M = 0.15
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 SMOOTHING_LENGTH_M = 12.0
@@ -257,7 +258,7 @@ def _floor_constraints(
             ground.height(np.concatenate((probes, breaks)))
             + clearance
             + slab_depth
-            + 0.15
+            + BRIDGE_CLEARANCE_MARGIN_M
         )
     for carried, area, clearance in clearance_floors:
         if not area.intersects(shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])):

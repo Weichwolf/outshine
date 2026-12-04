@@ -43,6 +43,9 @@ from outshine.architecture.transport.viaduct_rail_landings import (
     connect_viaduct_turnouts,
     plan_viaduct_rail_landings,
 )
+from outshine.architecture.transport.viaduct_ramp_forks import (
+    _fit_fork as fit_ramp_fork,
+)
 from outshine.architecture.transport.viaduct_road_landings import (
     fit_viaduct_road_landings,
 )
@@ -72,6 +75,67 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_off_ramp_fork_descends_over_a_lower_road_to_both_ground_arms(self):
+        stem = shapely.LineString([(0, 0), (23, -5), (88, -16), (118, -20)])
+        arms = (
+            shapely.LineString([(118, -20), (162, -31)]),
+            shapely.LineString([(118, -20), (153, -13)]),
+        )
+        main = route_area(shapely.LineString([(-10, 0), (120, 0)]), 6.5)
+        crossing = shapely.LineString([(65, -40), (65, 3)])
+        footprint = shapely.box(-10, -26, 117, 6)
+        deck = Viaduct(
+            footprint,
+            main,
+            1,
+            frozenset(),
+            route_area(crossing, 4),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            127,
+            6.5,
+            0.0,
+            supports=(),
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            viaduct_context=(("transportation", crossing, {"class": "service"}),),
+        )
+        grid = terrain_grid(source, 175)
+        tags = {"class": "secondary", "oneway": 1, "ramp": 1}
+        courses = tuple((axis, tags) for axis in (stem, *arms))
+        lower = SimpleNamespace(
+            footprint=route_area(crossing, 4), heights=lambda xyz: xyz[:, 2] + 0.24
+        )
+        result = fit_ramp_fork(
+            source, deck, courses, main, shapely.Polygon(), *grid, ((lower, "road"),)
+        )
+        self.assertIsNotNone(result)
+        (ramp,) = result.shore_approaches
+        self.assertAlmostEqual(ramp.heights(np.array([[0.01, -0.002]]))[0], 6.5)
+        y = stem.intersection(crossing).y
+        self.assertGreaterEqual(ramp.soffit(np.array([[65, y]]))[0] - 0.24, 4.8)
+        self.assertTrue(footprint.covers(ramp.replaced_surface))
+        for axis in (stem, *arms):
+            metres = np.linspace(0.01, axis.length - 0.01, 301)
+            xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, metres))
+            elevations = ramp.heights(xy)
+            self.assertTrue(np.isfinite(elevations).all())
+            self.assertLessEqual(
+                np.max(abs(np.diff(elevations) / np.diff(metres))), 0.120001
+            )
+        for arm in arms:
+            point = shapely.get_coordinates(arm.interpolate(arm.length - 0.001))
+            self.assertAlmostEqual(ramp.heights(point)[0], 0.035, delta=0.00013)
+        buffers = MeshBuffers()
+        draw_viaduct(buffers, result, source.height)
+        vertices, faces = map(np.asarray, buffers["bridge metal"])
+        guard_plan = shapely.polygons(vertices[faces, :2])
+        for axis in (stem, *arms):
+            self.assertFalse(shapely.intersects(guard_plan, axis).any())
+        blocked = shapely.box(106, -24, 115, -17)
+        self.assertIsNone(fit_ramp_fork(source, deck, courses, main, blocked, *grid))
+
     def test_bridge_fork_carries_a_running_route_through_the_deck_seat(self):
         domain = ("rail", 0, "", "", False)
         tip, east, branch = (RouteNode((i << 35, 0), domain) for i in range(3))
