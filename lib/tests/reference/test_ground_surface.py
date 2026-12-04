@@ -99,7 +99,7 @@ from outshine.terrain.volcanic import (
 )
 from outshine.vegetation.woodland import woodland_surface
 from outshine.water.shore_grade import shore_grade
-from outshine.water.shore_mesh import dry_shore_edges
+from outshine.water.shore_mesh import dry_shore_edges, join_water_window
 from outshine.water.water_surface import WaterBody
 from outshine.world.geometry_products import LocalGeometry
 from outshine.world.mesh import assemble
@@ -111,6 +111,48 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_water_window_shares_fitted_edges_at_a_corner(self):
+        source = SimpleNamespace(
+            lat=48., lon=16., datum=150., metres=np.array([74000., 111200.]),
+        )
+        body = WaterBody(box(-375, -375, -100, -100), 3.0)
+        local = np.array([[-250., -250.], [-150., -250.], [-250., -150.], [-225., -250.]])
+        regional = np.array([
+            [-250., -250.], [-207., -250.], [-150., -250.], [-200., -300.],
+            [-250., -193.], [-250., -150.], [-300., -200.],
+        ])
+        draws = [
+            ("water", np.c_[local, body.heights(source, local)], np.array([[0, 3, 2], [3, 1, 2]])),
+            ("regional water", np.c_[regional, body.heights(source, regional)],
+             np.array([[1, 0, 3], [2, 1, 3], [0, 4, 6], [4, 5, 6]])),
+        ]
+        joined = list(join_water_window(draws, (body,), 250))
+
+        def seam_edges(vertices, faces):
+            sides = vertices[faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+            on_seam = np.any((sides[..., :2] == -250).all(axis=1), axis=1)
+            return {tuple(sorted(map(tuple, side))) for side in sides[on_seam]}
+
+        self.assertNotEqual(seam_edges(*draws[0][1:]), seam_edges(*draws[1][1:]))
+        self.assertEqual(seam_edges(*joined[0][1:]), seam_edges(*joined[1][1:]))
+        for (_, old, old_faces), (_, new, new_faces) in zip(draws, joined, strict=True):
+            np.testing.assert_array_equal(new[:len(old)], old)
+            self.assertAlmostEqual(
+                shapely.area(shapely.polygons(old[old_faces, :2])).sum(),
+                shapely.area(shapely.polygons(new[new_faces, :2])).sum(),
+            )
+
+    def test_water_window_preserves_a_water_level_boundary(self):
+        local = np.array([[-250., -10., 2.], [-200., 0., 2.], [-250., 10., 2.]])
+        regional = np.array([[-250., -10., 1.], [-250., 0., 1.], [-300., 0., 1.]])
+        faces = np.array([[0, 1, 2]])
+        draws = [("water", local, faces), ("regional water", regional, faces)]
+        bodies = (WaterBody(box(-250, -25, -175, 25), 2.),
+                  WaterBody(box(-325, -25, -250, 25), 1.))
+        for original, joined in zip(draws, join_water_window(draws, bodies, 250), strict=True):
+            np.testing.assert_array_equal(original[1], joined[1])
+            np.testing.assert_array_equal(original[2], joined[2])
+
     def test_coastal_bluff_only_shortens_the_fitted_face_on_exposed_high_rock(self):
         source = SimpleNamespace(lon=114.1, lat=-27.8, datum=25., metres=np.array([98000., 111000.]))
         wet = box(-30, -80, 0, 80)

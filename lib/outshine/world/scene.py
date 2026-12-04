@@ -500,6 +500,7 @@ from outshine.water.rock_bed import (
 from outshine.water.scene_detail import AquaticView
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
+from outshine.water.shore_mesh import join_water_window
 from outshine.water.shore_substrate import (
     DAMP_SOIL_MATERIALS,
     MINERAL_BED_BLENDS,
@@ -2015,7 +2016,11 @@ class SceneView:
                 self.eye[:2],
             ))
         gravel = self.mineral_roads.get(PALE_GRAVEL)
+        window_water = []
         for name, (verts, faces) in self.local.items():
+            if name == "water":
+                window_water.append((name, verts, faces))
+                continue
             draws = self.local_material(name, verts, faces)
             if name == "unpaved path" and self.rocky_trails:
                 draws = self.rocky_trail_surfaces(draws)
@@ -2082,12 +2087,15 @@ class SceneView:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
         bounds = []
+        window_edge = shapely.box(
+            -LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M,
+        ).boundary
         roadside_edges = {} if self.mineral_roadside else None
         for products, tile in regional_meshes(
             self.source,
             self.transport,
             self.focal,
-            250,
+            LOCAL_RADIUS_M,
             self.water_plan,
             crown_sites=crown_sites,
             canopy_survey=self.canopy_survey,
@@ -2141,7 +2149,11 @@ class SceneView:
             road_distance = None
             if roadside_edges is not None and (edges := roadside_edges.get(tile.bounds)) is not None:
                 road_distance = indexed_boundary_distance(edges)
+            joins_window = bool(window_water) and tile.intersects(window_edge)
             for name, verts, faces in products:
+                if name == "regional water" and joins_window:
+                    window_water.append((name, verts, faces))
+                    continue
                 if name == SALT_ROAD_SURFACE:
                     verts, faces = index_triangles(verts, faces)
                     salt = self.mineral_surfaces[SALT_CRUST].sample(verts[:, :2])
@@ -2173,6 +2185,7 @@ class SceneView:
                             for draw in self.mineral_roadside_surfaces(*surface, road_distance):
                                 yield from self.colonized_stone(*draw)
             bounds.append(tile)
+        yield from join_water_window(window_water, self.water_plan, LOCAL_RADIUS_M)
         covered = shapely.union_all(bounds)
         terrain, ocean, extension = ocean_horizon(
             self.source, self.far, self.faces, self.region.far_elevations,
