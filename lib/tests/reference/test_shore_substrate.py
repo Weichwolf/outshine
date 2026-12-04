@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
+from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.ground_detail import surface_detail_scale
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.rendering.refracted_bed import bed_appearance
@@ -55,6 +56,7 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual(weights_at(product, (8, 0.25))[0], 0)
         self.assertEqual(weights_at(product, (-8, 0.25))[0], 0)
         self.assertTrue(shore.bare.is_empty)
+        self.assertNotIn(CHANNEL_BANK, product.materials)
         self.assertTrue(product.relative_wet)
         self.assertFalse(product.has_film)
 

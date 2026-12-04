@@ -8,7 +8,7 @@ import shapely
 from scipy.ndimage import gaussian_filter
 
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
-from outshine.materials.channel_bank import SOIL_WET_ALBEDO_FACTOR, SOIL_WET_ROUGHNESS
+from outshine.materials.channel_bank import CHANNEL_BANK, SOIL_WET_ALBEDO_FACTOR, SOIL_WET_ROUGHNESS
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.substrates.sediment.carbonate import MICRITE_BED, MICRITE_SURFACE
 from outshine.vegetation.plant_sites import patch_density
@@ -27,7 +27,9 @@ CRUST_GRAIN = (13.0, -5.85)
 SHORE_MATERIALS = frozenset(
     ("ground", "grass", "patagonian gravel soil", "regional soil")
 )
-DAMP_SOIL_MATERIALS = frozenset((*SOIL_MATERIALS, "scrub", "wetland", "scree", "bare rock", "sand"))
+DAMP_SOIL_MATERIALS = frozenset((
+    *SOIL_MATERIALS, "scrub", "wetland", "scree", "bare rock", "sand",
+)) - {CHANNEL_BANK}
 MINERAL_BED_BLENDS = {MICRITE_BED: MICRITE_SURFACE}
 MINERAL_BEDS = {"carbonate-mud": MICRITE_BED}
 
