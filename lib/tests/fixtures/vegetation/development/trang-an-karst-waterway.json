@@ -83,6 +83,7 @@
           "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/TCI.tif",
           "sha256_rgb8": "d950375894a1351f8d052633631f8481e275c4cf795034e87856278e6f75301b"
         },
+        "reflectance_basis": "Use the stored green and near-infrared values with their common scale. The Earth Search item marks the BOA offset as applied.",
         "method": "Select open channel axes from the pinned vector source within 130 m of each perspective station and clip them to the 320 m square around that station. Take the union of the clipped axes in UTM 48N. Within 45 m of the axes, retain Sentinel-2 scene classes 2 and 7 with green–NIR NDWI above 0.03. Close by one 10 m pixel with four-connected neighbours. Keep the component at the first photo position and fill enclosed holes."
       },
       "geometry": {
