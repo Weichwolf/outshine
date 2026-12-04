@@ -2,6 +2,7 @@
 
 import numpy as np
 import shapely
+from scipy.ndimage import gaussian_filter
 
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
@@ -14,7 +15,13 @@ from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
-from outshine.vegetation.woodland_sites import CANOPY_SCALE, DenseCanopy
+from outshine.vegetation.woodland_sites import (
+    CANOPY_CANDIDATES_PER_M2,
+    CANOPY_SCALE,
+    MIN_STEM_SPACING_M,
+    WOODLAND_SCALE_SAMPLES,
+    DenseCanopy,
+)
 
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
@@ -30,6 +37,7 @@ STRUCTURE_HEIGHTS_M = {recipe.SPECIES: recipe.HEIGHTS_M[1] for recipe in DLR_REC
 MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
+SPRUCE_SUPPLEMENTAL_CANDIDATES_M2 = 0.024
 
 
 class ForestStructure:
@@ -46,23 +54,56 @@ class ForestStructure:
             0,
         )
         self.weighted_height = np.where(self.support > 0, height, 0) * self.support
+        self.stocking_support = gaussian_filter(self.support, 2, mode="constant")
+        weighted_cover = np.where(self.support > 0, cover * 0.01, 0) * self.support
+        self.stocking_cover = gaussian_filter(weighted_cover, 2, mode="constant")
 
-    def scales(self, lon, lat, species, default):
+    @property
+    def bounds(self):
+        west, north, dx, dy = self.transform
+        rows, cols = self.support.shape
+        return west, north + rows * dy, west + cols * dx, north
+
+    def pixels(self, lon, lat):
         west, north, dx, dy = self.transform
         row = (lat - north) / dy
         col = (lon - west) / dx
+        return np.array((row.ravel(), col.ravel())), row.shape
+
+    def feather(self, pixels):
+        row, col = pixels
         rows, cols = self.weighted_height.shape
-        pixels = np.array((row.ravel(), col.ravel()))
-        support = RasterSamples.interpolate(self.support, pixels).reshape(row.shape)
-        heights = RasterSamples.interpolate(self.weighted_height, pixels).reshape(row.shape)
-        height = np.divide(heights, support, out=np.zeros_like(heights), where=support > 0)
         edge = np.minimum(np.minimum(row, rows - row), np.minimum(col, cols - col))
         feather = np.clip(edge / 12, 0, 1)
-        weight = support * feather**2 * (3 - 2 * feather)
+        return feather**2 * (3 - 2 * feather)
+
+    def scales(self, lon, lat, species, default):
+        pixels, shape = self.pixels(lon, lat)
+        support = RasterSamples.interpolate(self.support, pixels)
+        heights = RasterSamples.interpolate(self.weighted_height, pixels)
+        height = np.divide(heights, support, out=np.zeros_like(heights), where=support > 0)
+        weight = (support * self.feather(pixels)).reshape(shape)
         rank = np.clip((default - CANOPY_SCALE[0]) / (CANOPY_SCALE[1] - CANOPY_SCALE[0]), 0, 1)
         # RH95 describes the upper canopy of a patch. Keep variation among its adults.
-        fitted = height * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
+        fitted = height.reshape(shape) * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
         return default + weight * (fitted - default)
+
+    def spruce_recruitment(self, lon, lat):
+        pixels, _ = self.pixels(lon, lat)
+        support = RasterSamples.interpolate(self.stocking_support, pixels)
+        cover = RasterSamples.interpolate(self.stocking_cover, pixels)
+        cover = np.divide(cover, support, out=np.zeros_like(cover), where=support > 0)
+        sizes = self.scales(lon[:, None], lat[:, None], abies.SPECIES, WOODLAND_SCALE_SAMPLES)
+        area = abies.projected_crown_area() * np.mean(sizes**2, axis=1)
+        # Invert random crown overlap and the existing minimum-distance thinning.
+        retained = -np.log1p(-np.clip(cover, 0, 0.95)) / area
+        exclusion = np.pi * MIN_STEM_SPACING_M**2
+        limit = CANOPY_CANDIDATES_PER_M2 + SPRUCE_SUPPLEMENTAL_CANDIDATES_M2
+        union = np.minimum(exclusion * retained, -np.expm1(-exclusion * limit))
+        candidates = -np.log1p(-union) / exclusion
+        surplus = np.maximum(0, candidates - CANOPY_CANDIDATES_PER_M2)
+        confidence = RasterSamples.interpolate(self.support, pixels) * self.feather(pixels)
+        return np.clip(surplus * confidence / SPRUCE_SUPPLEMENTAL_CANDIDATES_M2, 0, 1)
 
 
 def inventoried_forms(species, marks):
@@ -149,6 +190,20 @@ class ForestInventory:
                 self.montane[recipe.SPECIES] = shapely.union_all(self.footprints.geometries[indices])
         if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
             self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
+        if self.dense_canopy is None and self.structure is not None:
+            survey = shapely.transform(shapely.box(*structure.bounds), lambda xy: (xy - origin) * source.metres)
+            spruce = shapely.union_all([
+                footprint for species, footprint in self.dominant_woodland if species == abies.SPECIES
+            ]).intersection(survey)
+            if not spruce.is_empty:
+                self.dense_canopy = DenseCanopy(
+                    spruce, SPRUCE_SUPPLEMENTAL_CANDIDATES_M2, MIN_STEM_SPACING_M,
+                    self.spruce_recruitment,
+                )
+
+    def spruce_recruitment(self, xy):
+        lon, lat = (xy / self.source.metres + [self.source.lon, self.source.lat]).T
+        return self.structure.spruce_recruitment(lon, lat)
 
     @property
     def dominant_woodland(self):

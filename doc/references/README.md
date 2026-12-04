@@ -2394,7 +2394,15 @@ Code, surface assets and training datasets follow separate decisions.
   - **Use:** Fit conifer stature and the corresponding distance transition where the canopy is mapped.
     [DLR Forest Structure Germany](https://web.geoservice.dlr.de/web/datasets/forest_structure).
   - **Limits:** The GEDI and Sentinel model estimates stand properties on a nominal 10 m grid.
-    Individual stem heights, species and spacing need separate evidence.
+    Its cover estimates tend to be lower than the European optical estimates. Individual stem
+    heights, species and spacing need separate evidence.
+
+- **Historical orthophotos of Baden-Württemberg**, LGL.
+  [Historical colour orthophoto service](https://www.geoportal.de/info/4cf0d49d-1d24-40e7-94d6-c3969b159254).
+
+  - **Relevance:** Overhead reference for the distribution of crowns, clearings and forest margins.
+  - **Use:** Compare rendered stands and mapped openings within the same geodetic window.
+  - **Limits:** The closest available year may differ from the scene date. Shadows and seasonal foliage change the visible cover.
 
 ## Medium relevance
 

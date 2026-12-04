@@ -65,6 +65,40 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_spruce_recruitment_responds_to_observed_cover_and_keeps_shared_anchors(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        grid = (0.0001, 0, 8.1968, 0, -0.0001, 48.6032)
+        cover = np.full((64, 64), 75.0)
+        cover[:, :32] = 25
+        structure = ForestStructure(grid, np.full_like(cover, 23.0), cover)
+        inventory = ForestInventory(
+            [({"dlr_tree_species": 1}, shapely.box(8.19, 48.59, 8.21, 48.61))],
+            source, structure=structure,
+        )
+        dense = inventory.dense_canopy
+        extra = np.array([[-80, 0], [100, 0]])
+        open_fraction, closed_fraction, outside = inventory.spruce_recruitment(
+            np.vstack((extra, [260, 0])),
+        )
+        self.assertEqual(open_fraction, 0)
+        self.assertGreater(closed_fraction, 0)
+        self.assertEqual(outside, 0)
+
+        domain = shapely.box(-200, -60, 200, 60).difference(shapely.box(70, -10, 80, 10))
+        regular = np.array([[0, 20]])
+        marks = np.array([[0.33, 0.125, 0.61]])
+        with patch(
+            "outshine.vegetation.woodland_sites.tile_sites",
+            side_effect=([(regular, marks.copy())], [(extra, np.tile(marks, (2, 1)))], []),
+        ) as sample:
+            stand = mature_stand(source, domain, 220, 12, [], dense_canopy=dense)
+            positions, _, canopy = woodland_sites(
+                source, domain, np.zeros(2), 140, 12, mature=stand, dense_canopy=dense,
+            )
+        self.assertTrue(sample.call_args_list[1].kwargs["footprint"].equals(domain))
+        np.testing.assert_array_equal(positions, [regular[0], extra[1]])
+        self.assertTrue(canopy.all())
+
     def test_a_dated_roof_height_sets_adult_conifer_size(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
         grid = (0.0001, 0, 8.1968, 0, -0.0001, 48.6032)

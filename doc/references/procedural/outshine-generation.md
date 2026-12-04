@@ -1092,6 +1092,14 @@ projected-width transition. Blend into the default at the edge of the survey
 and in low-confidence cells indicated by sparse canopy cover.
 [DLR Forest Structure Germany](https://web.geoservice.dlr.de/web/datasets/forest_structure)
 
+For mapped spruce, compare observed overhead cover with the expected crown
+area from the regional mesh and size distribution. Estimate the stem density
+using `C = 1 - exp(-density * mean_projected_crown_area)` and account for the
+existing minimum-distance thinning. Use bounded supplemental candidates to
+fill deficits inside the existing woodland domain. Check the resulting crown
+coverage in geodetic windows and use orthophotos to check the arrangement of
+stands and clearings.
+
 For tall snow tussock, use the inventoried grassland mask and native-range
 evidence on the solved ground. Sample one geographic stand intensity and
 curing field for both crowns and material. Estimate the retained intensity
