@@ -339,6 +339,15 @@ def fit_ground_contacts(
         *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
     ]
+    carried_ground = [
+        axis
+        for deck in architecture.bridge_networks
+        for axis in deck.carried_ground_axes
+    ]
+    ground_routes = partial(
+        at_grade_routes,
+        carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
+    )
     height = lambda points: terrain_height(vertices, points)
     elevated_stairs = tuple(
         stair
@@ -348,7 +357,7 @@ def fit_ground_contacts(
     carried_stairs = {
         path for bridge in architecture.pedestrian_overpasses for path in bridge.flights
     }
-    roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+    roads = ground_routes(paved, extent, replaced_paths=carried_stairs)
     architecture.viaduct_stairs = plan_viaduct_stairs(
         source.features,
         [deck for deck in viaducts if isinstance(deck, Viaduct)],
@@ -360,7 +369,7 @@ def fit_ground_contacts(
     )
     carried_stairs.update(access.source for access in architecture.viaduct_stairs)
     if architecture.viaduct_stairs:
-        roads = at_grade_routes(paved, extent, replaced_paths=carried_stairs)
+        roads = ground_routes(paved, extent, replaced_paths=carried_stairs)
     elevated_stairs += tuple(access.flight for access in architecture.viaduct_stairs)
     stairs = [
         *elevated_stairs,
@@ -409,7 +418,7 @@ def fit_ground_contacts(
     support.bank_boundary = water_site.bank_boundary
     openings, junction_area = water_site.openings, water_site.junction_area
     if replaced_paths:
-        roads = at_grade_routes(paved, extent, replaced_paths=replaced_paths)
+        roads = ground_routes(paved, extent, replaced_paths=replaced_paths)
     routes = tram_routes(
         crossing_features(source.features, crossings),
         [c for c in crossings if any(c.span is span for span in joined_spans)],
@@ -443,7 +452,7 @@ def fit_ground_contacts(
     )
     if links:
         replaced_paths.update(link.source for link in links)
-        roads = at_grade_routes(paved, extent, replaced_paths=replaced_paths)
+        roads = ground_routes(paved, extent, replaced_paths=replaced_paths)
     landings, joined_edges = local_landings(
         source.features,
         stairs,
@@ -627,7 +636,7 @@ def fit_ground_contacts(
             line: width for tunnel in tunnels for line, width in tunnel.road_widths
         }
         if road_widths:
-            roads = at_grade_routes(
+            roads = ground_routes(
                 paved, extent, replaced_paths=replaced_paths, road_widths=road_widths
             )
             if routes:
