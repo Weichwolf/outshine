@@ -241,9 +241,9 @@ def _path_footprints(paths, carriageways):
     if carriageways:
         axes, road_areas = zip(*carriageways, strict=True)
         index = shapely.STRtree(axes)
-        pairs = index.query([line for _, line, _ in paths], predicate="intersects")
+        pairs = index.query([line for _, line, _, _ in paths], predicate="intersects")
         for path, road in pairs.T:
-            _, line, width = paths[path]
+            _, line, width, _ = paths[path]
             area = road_areas[road]
             crossing = [
                 part
@@ -253,8 +253,10 @@ def _path_footprints(paths, carriageways):
             if crossing:
                 near = shapely.union_all(crossing).buffer(width / 2, quad_segs=2)
                 cutouts.setdefault(path, []).append(near.intersection(area))
-    for index, (material, line, width) in enumerate(paths):
+    for index, (material, line, width, blocked) in enumerate(paths):
         footprint = route_area(line, width)
+        if blocked is not None:
+            footprint = footprint.difference(blocked, grid_size=1e-6)
         if index in cutouts:
             footprint = footprint.difference(
                 shapely.union_all(cutouts[index], grid_size=1e-6), grid_size=1e-6
@@ -317,6 +319,7 @@ def at_grade_routes(
     road_widths=None,
     carried_road_axes=None,
     carried_routes=(),
+    walk_cuts=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
@@ -331,6 +334,11 @@ def at_grade_routes(
         width = at_grade_width(props)
         if width is None:
             continue
+        blocked = (
+            walk_cuts.get((props.get("id"), geom))
+            if walk_cuts and kind == "path"
+            else None
+        )
         if (
             replaced_paths
             and props.get("subclass") in {"footway", "steps"}
@@ -378,9 +386,12 @@ def at_grade_routes(
                         carriageways.append((kept, area))
                         footprints[material].append(area)
                 else:
-                    paths.extend((material, axis, width) for axis in axes)
+                    paths.extend((material, axis, width, blocked) for axis in axes)
             continue
-        footprints[material].append(route_area(geom, width))
+        area = route_area(geom, width)
+        if blocked is not None:
+            area = area.difference(blocked, grid_size=1e-6)
+        footprints[material].append(area)
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
     roads, paths, paving, unpaved, unpaved_roads = (

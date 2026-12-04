@@ -611,17 +611,7 @@ class LocalScene:
                 if select is not None and not select(name, tags):
                     continue
                 geom = shapely.transform(shape(feature["geometry"]), local)
-                preserves_id = name in {"water", "waterway"} or (
-                    name == "transportation"
-                    and (
-                        geom.geom_type.endswith("LineString")
-                        or tags.get("class") == "bridge"
-                        or (
-                            tags.get("class") == "path"
-                            and tags.get("brunnel") == "bridge"
-                        )
-                    )
-                )
+                preserves_id = name in {"transportation", "water", "waterway"}
                 if (
                     (preserve_ids or preserves_id)
                     and "id" not in tags

@@ -76,6 +76,9 @@ from outshine.architecture.transport.paved_rail_approaches import (
     plan_paved_rail_approaches,
 )
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
+from outshine.architecture.transport.pedestrian_bridge_clearance import (
+    pedestrian_bridge_clearance,
+)
 from outshine.architecture.transport.pedestrian_tunnels import (
     draw_pedestrian_tunnel,
     plan_pedestrian_tunnels,
@@ -356,6 +359,9 @@ def fit_ground_contacts(
         at_grade_routes,
         carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
         carried_routes=ground_replacements,
+        walk_cuts=pedestrian_bridge_clearance(
+            paved, architecture.bridge_networks, vertices, quads, extent
+        ),
     )
     height = lambda points: terrain_height(vertices, points)
     elevated_stairs = tuple(

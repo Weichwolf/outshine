@@ -31,6 +31,9 @@ from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     sample_profile,
 )
+from outshine.architecture.transport.pedestrian_bridge_clearance import (
+    pedestrian_bridge_clearance,
+)
 from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_ballast import fit_shared_ballast
 from outshine.architecture.transport.rail_parameters import (
@@ -150,6 +153,37 @@ class BridgePassageTest(unittest.TestCase):
         self.assertTrue(paved["sidewalk"].covers(Point(6, 0)))
         self.assertTrue(paved["sidewalk"].covers(Point(56, 3.5)))
         self.assertTrue(paved["paving"].covers(Point(3, 1.2)))
+
+    def test_bridge_clearance_keeps_ground_footway_entrances_connected(self):
+        domain = box(-30, -30, 30, 30)
+        ground = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=ground), 30)
+        area = box(-9, -3, 9, 3)
+        tags = {"class": "path", "subclass": "footway", "width": "1.8", "id": 1}
+        features = (
+            (area, tags),
+            (LineString([(-20, 0), (-7, 0)]), tags | {"id": 2}),
+            (LineString([(7, 0), (20, 0)]), tags | {"id": 3}),
+        )
+
+        def cuts(footprint, top_z):
+            mesh = patch_mesh(
+                footprint, lambda xy: np.full(len(xy), top_z), np.zeros(2), 2.0
+            )
+            deck = SimpleNamespace(
+                footprint=footprint, top=mesh, ground_replacements=()
+            )
+            return pedestrian_bridge_clearance(
+                features, (deck,), vertices, quads, domain
+            )
+
+        shoulder = box(-5, 1, 5, 6)
+        trimmed = at_grade_routes(features, domain, walk_cuts=cuts(shoulder, 2.0))
+        sidewalk = trimmed["sidewalk"]
+        self.assertAlmostEqual(sidewalk.intersection(shoulder).area, 0.0)
+        self.assertTrue(sidewalk.covers(LineString([(-19, 0), (19, 0)])))
+        self.assertFalse(cuts(shoulder, 5.0))
+        self.assertFalse(cuts(box(-1, -4, 1, 4), 2.0))
 
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)
