@@ -6,6 +6,9 @@
   "vertical_fov_deg": 41.1,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "zelenci-spring-margin-sources.json",
+  "water_wind": {
+    "speed_m_s": 0.35
+  },
   "places": [
     {
       "id": "Zelenci-PoolAndSlopes",

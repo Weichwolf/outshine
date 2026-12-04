@@ -12,7 +12,11 @@
       "latitude": 29.980269,
       "longitude": -82.758433,
       "heading_deg": 346,
-      "pitch_deg": -20
+      "pitch_deg": -9,
+      "offset_east_north_m": [
+        0,
+        2
+      ]
     },
     {
       "id": "Ichetucknee-RunAbove",

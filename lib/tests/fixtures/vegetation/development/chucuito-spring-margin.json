@@ -16,14 +16,10 @@
     },
     {
       "id": "Titicaca-ChucuitoLittoral",
-      "latitude": -15.890744,
-      "longitude": -69.886791,
-      "heading_deg": 57,
-      "pitch_deg": -3,
-      "offset_east_north_m": [
-        125,
-        119
-      ],
+      "latitude": -15.8878522,
+      "longitude": -69.8862307,
+      "heading_deg": 3,
+      "pitch_deg": -10,
       "vertical_fov_deg": 44
     }
   ]

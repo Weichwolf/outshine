@@ -8592,7 +8592,7 @@
       ],
       "evidence_gaps": [
         "The shore replay uses a small offset toward the mapped footway. Bearings and pitch are estimated.",
-        "The reserve describes lake chalk and springs. Bed depth, individual upwellings and measured optical coefficients remain unresolved."
+        "The reserve describes lake chalk and springs. Use a light-wind scenario for the nearly still reflection in the photograph. Bed depth, upwelling positions and optical coefficients remain unresolved."
       ]
     },
     {
@@ -8632,7 +8632,7 @@
         "Compare the same water patch from above and below for bed visibility and submerged cover."
       ],
       "evidence_gaps": [
-        "Bearings and the water-relative inspection stations are estimated. The underwater station uses fitted surface height and synthetic depth.",
+        "Bearings and the water-relative inspection stations are estimated. The bank view uses a small offset toward the spring run. The underwater station uses fitted surface height and synthetic depth.",
         "The park survey identifies river-scale plant assemblages. Exact observed cover and depth at the paired stations remain unknown."
       ]
     },
@@ -8671,7 +8671,7 @@
         "Inspect the low vegetation and water contact at a separate mapped landing."
       ],
       "evidence_gaps": [
-        "The long view uses the geotag and an estimated true bearing toward the lake. The second station is an independent inspection near Rutinda.",
+        "The long view uses the geotag, solved elevation and an estimated true bearing toward the lake. The recorded altitude is uncertain. The second station is an independent inspection near Rutinda.",
         "The published emergent flora survey is historical. Recent papyrus extent, bed depth, haze and water level on the camera date remain unresolved."
       ]
     },
@@ -8746,11 +8746,11 @@
       ],
       "checks": [
         "Compare the reed enclosure and small water opening at the geotag.",
-        "Inspect the change from land and emergent marsh toward the mapped lake."
+        "Inspect the nearest mapped wetland band at the lake edge, about 325 m north of the photo tag."
       ],
       "evidence_gaps": [
         "The close photo is portrait. The replay records a landscape inspection of the same pocket. Bearing and water depth are inferred.",
-        "The photographed wet opening lies outside the mapped open-water polygon. The station uses solved terrain because the phone altitude is inconsistent with the published lake elevation."
+        "The phone geotag resolves to dry ground in the pinned atlas and its altitude conflicts with the published lake elevation. Keep that geotag as a separate control. Treat the nearby WorldCover wetland edge as an inferred inspection station."
       ]
     },
     {
