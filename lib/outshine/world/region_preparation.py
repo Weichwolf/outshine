@@ -22,6 +22,7 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
 from outshine.vegetation.canopy_survey import CanopySurvey
 from outshine.water.bed_soundings import with_bed_soundings
+from outshine.water.channel_stage import terrain_supported_channel_stages
 from outshine.water.coastal_shoreline import (
     ShorelineChange,
     refine_coastal_shorelines,
@@ -139,16 +140,19 @@ def reference_water(
         return values - source.datum
 
     samples = terrain_grid(source, radius)[0][:, :2]
+    bodies = water_bodies(
+        features(),
+        domain,
+        samples,
+        lambda points: height(local_dem, points),
+        lambda points: height(regional_dem, points, allow_missing=True),
+        source=source,
+        controls=tuple(RiverControl.from_recipe(control) for control in controls),
+        still_water_levels=still_water_levels,
+    )
     return tuple(
-        water_bodies(
-            features(),
-            domain,
-            samples,
-            lambda points: height(local_dem, points),
-            lambda points: height(regional_dem, points, allow_missing=True),
-            source=source,
-            controls=tuple(RiverControl.from_recipe(control) for control in controls),
-            still_water_levels=still_water_levels,
+        terrain_supported_channel_stages(
+            source, bodies, lambda points: height(transport.dem, points, allow_missing=True),
         )
     )
 

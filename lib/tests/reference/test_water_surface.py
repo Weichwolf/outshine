@@ -18,6 +18,7 @@ from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.bed_soundings import with_bed_soundings
+from outshine.water.channel_stage import terrain_supported_channel_stages
 from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
@@ -349,6 +350,70 @@ class WaterSurfaceTests(TestCase):
             self.assertEqual((body.water_class, body.source_id, body.level), ("river", "14", 2.5))
             self.assertIs(body.profile, profile)
         self.assertFalse(list(clipped_water(pieces[:2], box(0, 35, 30, 65))))
+
+    def test_fallback_channel_stage_cannot_cut_an_unrelated_hillslope(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=metres_at(0), datum=250.0)
+        channel = WaterBody(
+            box(-25, -45, 25, 45), 0.0, water_class="river",
+            source_id="mapped-envelope", intermittent=True,
+        )
+        slope = lambda xy: 0.65 * xy[:, 0]
+        perennial = replace(channel, intermittent=False)
+        fitted = replace(channel, profile=SimpleNamespace())
+        lake = replace(channel, water_class="lake")
+        wet, *untouched = terrain_supported_channel_stages(
+            source, (channel, perennial, fitted, lake), slope,
+        )
+        self.assertEqual(untouched, [perennial, fitted, lake])
+        self.assertEqual(wet.source_id, channel.source_id)
+        self.assertEqual(wet.level, channel.level)
+        self.assertTrue(wet.footprint.covers(box(-24, -44, 0, 44)))
+        self.assertAlmostEqual(wet.footprint.bounds[2], 1 / 0.65, places=3)
+        self.assertTrue(channel.footprint.covers(wet.footprint))
+        shore = shore_grade((wet,), box(-30, -50, 30, 50), Polygon())
+        hillside = np.array([[19, 0], [22, 0], [25, 0]])
+        existing = np.column_stack((hillside, slope(hillside)))
+        np.testing.assert_array_equal(shore.deform(source, existing), existing)
+
+        for height in (0.5, np.nan):
+            kept, = terrain_supported_channel_stages(
+                source, (channel,), lambda xy, level=height: np.full(len(xy), level),
+            )
+            self.assertIs(kept, channel)
+
+        pieces = terrain_supported_channel_stages(
+            source, (channel,), lambda xy: np.where(xy[:, 1] > 6, np.nan, slope(xy)),
+        )
+        partly_supported = shapely.union_all([piece.footprint for piece in pieces])
+        self.assertTrue(partly_supported.covers(box(15, 18, 24, 44)))
+        self.assertFalse(partly_supported.intersects(box(15, -44, 24, -18)))
+
+    def test_fallback_stage_contour_keeps_geographic_stations_as_the_view_moves(self):
+        origin = np.array([138.55, -31.34])
+        metres = metres_at(origin[1])
+        envelope = box(-25, -45, 25, 45)
+
+        def fit(lon_lat):
+            scale = metres_at(lon_lat[1])
+            source = SimpleNamespace(lon=lon_lat[0], lat=lon_lat[1], metres=scale, datum=250.0)
+
+            def original_frame(xy):
+                return (xy / scale + (lon_lat - origin)) * metres
+
+            def height(xy):
+                x, y = original_frame(xy).T
+                return 0.65 * x + 1.5 * np.sin(y / 5)
+
+            footprint = shapely.transform(
+                envelope, lambda xy: (xy / metres + (origin - lon_lat)) * scale,
+            )
+            body = WaterBody(footprint, 0.0, water_class="river", intermittent=True)
+            wet, = terrain_supported_channel_stages(source, (body,), height)
+            return shapely.transform(wet.footprint, original_frame)
+
+        first = fit(origin)
+        moved = fit(origin + np.array([-7, -9]) / metres)
+        self.assertLess(first.symmetric_difference(moved).area, 1e-3)
 
     def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
         axis = LineString([(1.1, -26), (1.1, 26)])
