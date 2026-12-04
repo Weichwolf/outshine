@@ -24,6 +24,7 @@ class ProfileJunctionWindow:
     footprint: shapely.Polygon
     maximum_grade: float
     spacing_m: float = 1.5
+    approach_grade_limits: tuple[tuple[int, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +32,7 @@ class _JunctionLayout:
     mesh: Mesh
     footprint: shapely.Polygon
     ports: tuple
+    face_grade_limits: np.ndarray
 
     def contact_points(self, panel_faces, port):
         source = shapely.get_coordinates(
@@ -77,6 +79,13 @@ def fit_crossing_profiles_with_junctions(
             not 0 <= index < len(profiles) for index in identifiers
         ):
             raise ValueError("junction approaches must identify distinct profiles")
+        if any(
+            index not in identifiers or not np.isfinite(limit) or limit <= 0
+            for index, limit in junction.approach_grade_limits
+        ):
+            raise ValueError(
+                "approach limits need a junction profile and positive grade"
+            )
         if len(identifiers) < 2 or junction.footprint.is_empty:
             return None
         indices.update(identifiers)
@@ -114,7 +123,14 @@ def fit_crossing_profiles_with_junctions(
     for junction in junctions:
         rows = tuple(surfaces[index] for index in junction.approaches)
         layout = _junction_layout(
-            rows, junction.footprint, junction.maximum_grade, junction.spacing_m, budget
+            rows,
+            junction.footprint,
+            junction.maximum_grade,
+            junction.spacing_m,
+            budget,
+            grade_areas=tuple(
+                (outlines[i], limit) for i, limit in junction.approach_grade_limits
+            ),
         )
         if layout is None or any(
             layout.footprint.intersection(previous.footprint).area
@@ -125,8 +141,8 @@ def fit_crossing_profiles_with_junctions(
         layouts.append(layout)
         approaches.append(rows)
     patches = tuple(
-        _fit_junction(layout, rows, junction.maximum_grade, budget)
-        for layout, rows, junction in zip(layouts, approaches, junctions, strict=True)
+        _fit_junction(layout, rows, budget)
+        for layout, rows in zip(layouts, approaches, strict=True)
     )
     if all(patches) and crossing_clearances_fit(
         surfaces, patches, junctions, crossings
@@ -151,10 +167,12 @@ def fit_profile_junction(
 ):
     approaches = tuple(approaches)
     layout = _junction_layout(approaches, window, maximum_grade, spacing_m, budget)
-    return _fit_junction(layout, approaches, maximum_grade, budget) if layout else None
+    return _fit_junction(layout, approaches, budget) if layout else None
 
 
-def _junction_layout(approaches, window, maximum_grade, spacing_m, budget):
+def _junction_layout(
+    approaches, window, maximum_grade, spacing_m, budget, *, grade_areas=()
+):
     if len(approaches) < 2 or window.is_empty:
         return None
     if (
@@ -219,10 +237,18 @@ def _junction_layout(approaches, window, maximum_grade, spacing_m, budget):
         > outline.length * CONTACT_TOLERANCE_M
     ):
         return None
-    return _JunctionLayout(initial, footprint, tuple(ports))
+    limits = np.full(len(faces), maximum_grade, dtype=float)
+    tighter = [(area, grade) for area, grade in grade_areas if grade < maximum_grade]
+    if tighter:
+        index = shapely.STRtree(faces)
+        for area, grade in tighter:
+            hit = index.query(area, "intersects")
+            overlap = shapely.area(shapely.intersection(faces[hit], area)) > 0.0
+            np.minimum.at(limits, hit[overlap], grade)
+    return _JunctionLayout(initial, footprint, tuple(ports), limits)
 
 
-def _fit_junction(layout, approaches, maximum_grade, budget):
+def _fit_junction(layout, approaches, budget):
     initial = layout.mesh
     samplers = [
         SurfaceSampler(surface, xy_tolerance_m=CONTACT_TOLERANCE_M)
@@ -244,7 +270,7 @@ def _fit_junction(layout, approaches, maximum_grade, budget):
         return None
     fitted = fit_surface_heights(
         initial,
-        np.broadcast_to(np.eye(2) / maximum_grade, (len(initial.triangles), 2, 2)),
+        np.eye(2) / layout.face_grade_limits[:, None, None],
         fixed=dict(zip(pins, low, strict=True)),
         budget=budget,
         area_weighted=True,
