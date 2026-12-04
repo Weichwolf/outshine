@@ -74,13 +74,14 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
     corridor = faces[tram_faces[rail]]
     if not len(corridor):
         return None
-    rail_frames = frames[rail].copy()
-    contact = fixed[corridor].any(axis=1)
+    rail_frames = frames[rail]
+    locked_corners = fixed[corridor]
+    pinned = locked_corners.all(axis=1)
     gradients = _face_gradients(vertices[:, :2], corridor, vertices[:, 2])
     before = np.linalg.norm(np.einsum("fki,fi->fk", rail_frames, gradients), axis=1)
-    if not np.any((before > 1 + GRADE_TOLERANCE) & ~contact):
+    over_limit = before > 1 + GRADE_TOLERANCE
+    if not np.any(over_limit & ~pinned):
         return None
-    rail_frames[contact] /= np.maximum(1, before[contact])[:, None, None]
     road_faces, road_frames = roads
     road = selected[road_faces]
     nodes, local = np.unique(
@@ -96,24 +97,31 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
     locked = np.flatnonzero(fixed[nodes])
     xy, prior = vertices[nodes, :2], vertices[nodes, 2]
     coefficients = _gradient_weights(xy, local)
-    solve_args = (
-        local,
-        prior,
-        limits,
-        coefficients,
-        locked,
-        prior[locked],
-        np.ones(len(nodes)),
-        GRADE_BUDGET,
-    )
+    rail_limits = limits[-len(corridor) :]
+    rail_limits[pinned] /= np.maximum(1, before[pinned])[:, None, None]
     excess = np.zeros(len(local))
     rail_excess = excess[-len(corridor) :]
-    for allow_partial in (False, True):
-        if allow_partial:
-            rail_excess[~contact] = np.maximum(before[~contact] - 1, 0)
+    mixed = locked_corners.any(axis=1) & ~pinned & over_limit
+    adjustable = ~locked_corners.any(axis=1)
+    attempts = [(None, None)]
+    if mixed.any():
+        attempts.append((mixed, None))
+    if np.any(over_limit & adjustable):
+        rail_excess[adjustable] = np.maximum(before[adjustable] - 1, 0)
+        attempts.append((None, excess))
+    for relaxed, excess_limits in attempts:
+        if relaxed is not None:
+            rail_limits[relaxed] /= before[relaxed, None, None]
         heights, _ = solve(
-            *solve_args,
-            excess_limits=excess if allow_partial else None,
+            local,
+            prior,
+            limits,
+            coefficients,
+            locked,
+            prior[locked],
+            np.ones(len(nodes)),
+            GRADE_BUDGET,
+            excess_limits=excess_limits,
             smoothing=(xy, smooth_length) if smooth_length else None,
         )
         if heights is None or not np.isfinite(heights).all():
@@ -121,7 +129,10 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
         heights[locked] = prior[locked]
         slopes = _face_gradients(xy, local, heights)
         deviation = np.linalg.norm(np.einsum("fki,fi->fk", limits, slopes), axis=1)
-        if np.all(deviation <= 1 + excess + GRADE_TOLERANCE):
+        if np.all(
+            deviation
+            <= 1 + (0 if excess_limits is None else excess_limits) + GRADE_TOLERANCE
+        ):
             return nodes, heights
     return None
 

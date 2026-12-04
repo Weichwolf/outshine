@@ -625,7 +625,16 @@ The four running paths at the crossing have their intended heads or
 clear slots at 801 probes per head in each crop over 8 m. Sampled grade
 in that window peaks at 4.32%. Across the 54.63 m fitted diverging
 course, both sides have rail or flangeway at all 1,101 probes per side
-in the farther crop. The grade of some nearby tracks remains open.
+in the farther crop.
+
+On the adjacent 198.58 m embedded course north of the switch, the
+longitudinal mesh grades of the two rail heads drop from 6.51% and
+6.66% to 6.00% at approximately 0.10 m probe spacing. In the crop
+centered at `-33.87867, 151.20495`, both heads meet 6.00% across 1,977
+and 1,976 usable intervals on that course. The fitter can correct
+faces with free vertices next to fixed contacts. Farther north, two
+148 m courses still reach 6.72%. Local steep faces near their plaza
+entrance overlap reserved light-rail land or the underlying rail tunnel.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

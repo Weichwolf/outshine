@@ -44,6 +44,28 @@ class TramGradeFitTests(unittest.TestCase):
         self.assertLess(crosslevel, old_crosslevel)
         self.assertLessEqual(road, 0.14001)
 
+    def test_track_can_regrade_between_fixed_contacts_on_both_sides(self):
+        axis = np.arange(-18, 19, dtype=float)
+        prior, quads = lattice(
+            axis, axis, lambda xy: ((xy[:, 0] == 0) & (xy[:, 1] == 0)) * 0.07
+        )
+        line = shapely.LineString(((-6, -0.33), (6, -0.33)))
+        buildings = (shapely.box(-18, 1.35, 18, 18), shapely.box(-18, -18, 18, -1.35))
+        fitted = fit_tram_grades(prior, quads, (line,), (), buildings)
+        pinned = abs(prior[:, 1]) >= 1
+        np.testing.assert_array_equal(fitted[pinned], prior[pinned])
+        x = np.linspace(-5.5, 5.5, 111)
+        before_grade = []
+        after_grade = []
+        for y in (-0.33 - 1.435 / 2, -0.33 + 1.435 / 2):
+            queries = np.column_stack((x, np.full_like(x, y)))
+            before = terrain_height(prior, queries)
+            after = terrain_height(fitted, queries)
+            before_grade.append(np.max(abs(np.diff(before) / np.diff(x))))
+            after_grade.append(np.max(abs(np.diff(after) / np.diff(x))))
+        self.assertGreater(max(before_grade), 0.06001)
+        self.assertLessEqual(max(after_grade), 0.06001)
+
     def test_track_with_compatible_ground_keeps_the_original_surface(self):
         axis = np.arange(-4, 5, dtype=float)
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.03, 0.015])
