@@ -7,6 +7,7 @@ import numpy as np
 from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.far_vegetation import CROWN_BY_WOOD_SPECIES
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation import floodplain_forest as floodplain
 from outshine.vegetation.axis_surface import axis_mesh
@@ -48,6 +49,7 @@ from outshine.vegetation.mangroves import (
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
 from outshine.vegetation.mountain_birch import ROOT_SINK_M
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.betula.pubescens import (
     BIRCH_HEIGHT,
     BIRCH_PROFILE,
@@ -96,10 +98,10 @@ MIN_CROWN_PIXELS = 12.0
 FULL_CROWN_PIXELS = 16.0
 WOODLAND_MIN_PIXELS = 1.05
 WOODLAND_FULL_PIXELS = 2.65
-WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
+WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES, kawakamii.SPECIES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5
-WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7}
+WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.0}
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
@@ -126,6 +128,8 @@ def woodland_visibility(width_m, distance, focal):
 def unresolved_woodland_share(distance, focal, species=None, *, sizes=WOODLAND_SCALE_SAMPLES):
     # Average the same projected-size test across the ordinary stand's size prior.
     width = WOODLAND_SPECIES_WIDTH_M.get(species, WOODLAND_WIDTH_M)
+    if species == kawakamii.SPECIES:
+        sizes = np.interp(sizes, CANOPY_SCALE, kawakamii.ADULT_SCALE)
     visibility = woodland_visibility(width * sizes, distance[..., None], focal)
     return 1 - np.average(visibility, axis=-1, weights=sizes**2)
 
@@ -241,19 +245,22 @@ def open_pine_crown(sprays, *, compact):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def coastal_crown_sprays(sprays, fill, *, sectors=6):
+def coastal_crown_sprays(sprays, fill, *, sectors=6, bands=10, closed=False):
     # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
     # space between branch tiers, especially when seen from above.
     sprays = sprays.reshape(-1, 8, 3)
     centres = sprays.mean(axis=1)
     azimuth = np.arctan2(centres[:, 1], centres[:, 0])
-    bands = 10
     column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
     height = centres[:, 2]
     row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
     labels = column + sectors * row
     directions = np.concatenate((np.eye(3), -np.eye(3)))
-    triangles = np.array([[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]])
+    triangles = np.array(
+        [[2, 0, 1], [2, 1, 3], [2, 3, 4], [2, 4, 0],
+         [5, 1, 0], [5, 3, 1], [5, 4, 3], [5, 0, 4]]
+        if closed else [[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]]
+    )
     vertices, faces = [], []
     for label in np.unique(labels):
         points = sprays[labels == label].reshape(-1, 3)
@@ -261,6 +268,8 @@ def coastal_crown_sprays(sprays, fill, *, sectors=6):
             continue
         origin = points.mean(axis=0)
         _, axes = np.linalg.eigh(np.cov(points.T))
+        if closed and np.linalg.det(axes) < 0:
+            axes[:, 0] *= -1
         lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
         planes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T
         faces.append(triangles + 6 * len(vertices))
@@ -290,6 +299,8 @@ def crown_template(species, form):
                 lean_tree(plant.wood, sprays, oak=False),
                 conifer_recipe.CROWN_SPRAY_FILL,
                 sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
+                bands=getattr(conifer_recipe, "CROWN_SPRAY_BANDS", 10),
+                closed=species == kawakamii.SPECIES,
             )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
@@ -321,6 +332,13 @@ def compact_woodland_crown(species, form):
         return abies.regional_crown(1, True)
     if species == sylvestris.SPECIES:
         return pine_crown(form, compact=True)
+    if species == kawakamii.SPECIES:
+        plant = kawakamii.plan(form)
+        sprays, _ = kawakamii.foliage_mesh(plant, 32)
+        return coastal_crown_sprays(
+            lean_tree(plant.wood, sprays, oak=False), kawakamii.CROWN_SPRAY_FILL,
+            sectors=kawakamii.CROWN_SPRAY_SECTORS, bands=5, closed=True,
+        )
     crown, _ = crown_template(species, form)
     vertices, _ = crown
     centre = vertices[:, :2].mean(axis=0)
@@ -602,7 +620,7 @@ def crown_batches(sites):
                 yield f"Regional {species} {form} variant {variant}", meshes, anchors[variants == variant]
             continue
         if detail:
-            material = sylvestris.CROWN if species == sylvestris.SPECIES else "foliage"
+            material = CROWN_BY_WOOD_SPECIES.get(species, "foliage")
             yield (
                 f"Distant {species} {form}",
                 {material: compact_woodland_crown(species, form)},
@@ -676,7 +694,7 @@ def crown_batches(sites):
             continue
         crown, stem = crown_template(species, form)
         if species in (*CONIFER_RECIPES, reticulata.SPECIES, nitida.SPECIES, sylvestris.SPECIES):
-            material = sylvestris.CROWN if species == sylvestris.SPECIES else f"{species} foliage"
+            material = CROWN_BY_WOOD_SPECIES.get(species, f"{species} foliage")
             meshes = MeshBuffers({material: crown, f"{species} bark": stem})
             if species == sylvestris.SPECIES:
                 meshes.surface_blends[sylvestris.BARK] = sylvestris.bark_transition(

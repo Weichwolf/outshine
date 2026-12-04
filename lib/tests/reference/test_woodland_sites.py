@@ -13,6 +13,7 @@ from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
+    dated_woodland_openings,
     mapped_woodland_openings,
     standalone_woodland,
     unmapped_woodland,
@@ -27,6 +28,19 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_surveyed_openings_keep_only_the_satellite_supported_area(self):
+        atlas = SimpleNamespace(
+            woodland_openings=lambda extent, utc: (),
+            surveyed_woodland_openings=lambda extent: (shapely.box(-0.001, -0.001, 0.001, 0.001),),
+        )
+        source = SimpleNamespace(lon=0, lat=0, metres=np.array([102000, 111000]))
+        with patch(
+            "outshine.vegetation.woodland_prior.atlas_cover_regions",
+            return_value=shapely.box(0, -80, 160, 80),
+        ):
+            openings = dated_woodland_openings(atlas, source, 180, datetime(2018, 5, 27, tzinfo=UTC))
+        self.assertTrue(openings.equals(shapely.box(0, -80, 102, 80)))
+
     def test_canopy_seeds_keep_a_one_sided_bench_and_reject_an_exposed_face(self):
         positions = np.array([[0., 0.], [8., 0.], [16., 0.]])
         marks = np.full((3, 3), 0.5)

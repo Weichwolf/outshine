@@ -1,0 +1,13 @@
+{
+  "url": "https://mapportal.forest.gov.tw/server/rest/services/Hosted/%E8%87%BA%E7%81%A3%E7%8F%BE%E7%94%9F%E5%A4%A9%E7%84%B6%E6%A4%8D%E7%BE%A4%E5%9C%961021_SHP/FeatureServer/0/query?where=code+IN+%281%2C30%29&geometry=121.213%2C24.096%2C121.375%2C24.214&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&outFields=fid%2Ccode%2Cformation&returnGeometry=true&geometryPrecision=6&orderByFields=fid&f=geojson",
+  "metadata_url": "https://data.gov.tw/en/datasets/9930",
+  "license": "Taiwan Open Government Data License 1.0",
+  "source": "Taiwan Forestry and Nature Conservation Agency",
+  "bounds": [
+    121.213,
+    24.096,
+    121.375,
+    24.214
+  ],
+  "sha256": "c425a7c8315885475d6f4126f8f4695721a20b44d05bfdebeba42de0f44829cc"
+}

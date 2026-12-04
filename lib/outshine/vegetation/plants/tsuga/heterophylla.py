@@ -8,7 +8,7 @@ from outshine.materials.plant import PlantMaterial
 from outshine.vegetation import AxisLevel, Needle
 from outshine.vegetation.coastal_conifer import conifer_plan, crown_distance
 from outshine.vegetation.montane_trees import needle_sprays
-from outshine.vegetation.plants.tsuga._foliage import ribbon_mesh
+from outshine.vegetation.needle_ribbons import ribbon_mesh
 
 TAXON_ID = "outshine:taxon:wcvp:379395"
 SPECIES = "western hemlock"

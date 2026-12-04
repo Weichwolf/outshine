@@ -8,6 +8,7 @@ from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.picea import abies, engelmannii
 from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
@@ -27,7 +28,7 @@ VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
 FUJI_CONIFERS = (obtusa, sieboldii)
 CONIFER_RECIPES = COASTAL_CONIFERS | {
-    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi, engelmannii)
+    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi, engelmannii, kawakamii)
 }
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
@@ -126,6 +127,8 @@ def stand_mix(record):
         return np.array([DLR_FORMS[code]]), np.ones(1), np.ones(1)
     if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is not None:
         return np.array([recipe.SPECIES]), np.ones(1), np.ones(1)
+    if record.get("taiwan_formation") == 1:
+        return np.array([kawakamii.SPECIES]), np.ones(1), np.ones(1)
     rows = record["species"]
     names, weights, scales = [], [], []
     height = record["leading_height_m"]
@@ -170,7 +173,10 @@ class ForestInventory:
             ]
         )
         self.mixes = tuple(stand_mix(record) for record, _ in records)
-        self.dominant_only = tuple("dlr_tree_species" in record for record, _ in records)
+        self.dominant_only = tuple(
+            "dlr_tree_species" in record or record.get("taiwan_formation") == 1
+            for record, _ in records
+        )
         self.observed_woodland = tuple(
             footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
             if "species" in record
@@ -190,6 +196,14 @@ class ForestInventory:
                 self.montane[recipe.SPECIES] = shapely.union_all(self.footprints.geometries[indices])
         if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
             self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
+        if self.dense_canopy is None and (
+            fir := shapely.union_all([
+                footprint for species, footprint in self.dominant_woodland
+                if species == kawakamii.SPECIES
+            ])
+        ).area > 0:
+            # A closed subalpine stand needs more stems than the generic woodland prior.
+            self.dense_canopy = DenseCanopy(fir, additional_candidates_m2=0.029, spacing_m=2.75)
         if self.dense_canopy is None and self.structure is not None:
             survey = shapely.transform(shapely.box(*structure.bounds), lambda xy: (xy - origin) * source.metres)
             spruce = shapely.union_all([
@@ -228,6 +242,10 @@ class ForestInventory:
                 if code not in DLR_FORMS:
                     continue
                 recipe = DLR_RECIPES.get(code)
+            elif record.get("taiwan_formation") == 1:
+                recipe = kawakamii
+                if recipe.TAXON_ID not in atlas.species.candidate_ids(("TAI",)):
+                    continue
             else:
                 recipe = LANDFIRE_RECIPES.get(record.get("landfire_evt"))
             if recipe is None or recipe.TAXON_ID in atlas.species.records:
@@ -280,7 +298,10 @@ class ForestInventory:
             choices = np.searchsorted(cumulative, marks[selected, 0], side="right")
             species[selected] = names[choices]
             if self.dominant_only[polygon]:
-                if self.structure is not None and names[0] in STRUCTURE_HEIGHTS_M:
+                if names[0] == kawakamii.SPECIES:
+                    adult = selected[mature[selected]]
+                    scale[adult] = np.interp(scale[adult], CANOPY_SCALE, kawakamii.ADULT_SCALE)
+                elif self.structure is not None and names[0] in STRUCTURE_HEIGHTS_M:
                     adult = selected[mature[selected]]
                     lon, lat = (xy[adult] / self.source.metres + [self.source.lon, self.source.lat]).T
                     scale[adult] = self.structure.scales(lon, lat, names[0], scale[adult])

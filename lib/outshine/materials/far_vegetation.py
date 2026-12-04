@@ -5,12 +5,14 @@ import numpy as np
 from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.grass_season import STRAW_BLADES
+from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 
 CROWN_BY_WOOD_SPECIES = {
     abies.SPECIES: abies.CROWN,
     sylvestris.SPECIES: sylvestris.CROWN,
+    kawakamii.SPECIES: kawakamii.CROWN,
 }
 SPARSE_VEGETATION = "sparse vegetation"
 SPARSE_COVER_LIMIT = 0.10  # ESA WorldCover 2021 class 60.

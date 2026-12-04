@@ -1100,6 +1100,12 @@ fill deficits inside the existing woodland domain. Check the resulting crown
 coverage in geodetic windows and use orthophotos to check the arrangement of
 stands and clearings.
 
+In Taiwan, use subalpine conifer polygons and local plot evidence to select
+the native fir on existing woodland anchors. Keep herbaceous openings where
+the formation survey and satellite cover agree. Carry the fir's flattened
+needle sprays, regional crown and filtered shoot reflectance across distance.
+[Taiwan vegetation map](https://data.gov.tw/en/datasets/9930)
+
 For tall snow tussock, use the inventoried grassland mask and native-range
 evidence on the solved ground. Sample one geographic stand intensity and
 curing field for both crowns and material. Estimate the retained intensity

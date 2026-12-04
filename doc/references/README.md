@@ -22,6 +22,7 @@ core in the application.
 
 | Area | Methods and primary sources |
 |---|---|
+| Taiwan subalpine forest #2063 | Use the forest-formation map and the Hehuanshi survey to select Taiwan fir in mapped subalpine woodland. Confirm surveyed openings with satellite low cover. The formation polygons and plots support community identity. Individual heights and stems remain procedural. [Taiwan vegetation map](https://data.gov.tw/en/datasets/9930) · [Chen et al., 2009](https://exp-forest.nchu.edu.tw/Front/Quarterly/journals031/journals031-1/Archive.aspx?id=%2FTsMrsWbtvw%3D&lang=en) · [Taipei botanical description](https://future.url.tw/plant/view/231) |
 | Goal and roadmap #1974 / #1972 | [Outshine generation methods and Python reference](procedural/outshine-generation.md) |
 | Demand and assets #1958 / #1968 / #1977 | [Cesium and MapLibre selection](engine/visibility-driven-demand.md), [DDC, Zen, R*Tree and WAL](engine/asset-database.md) |
 | Group impostors and panorama #1975 / #1976 | [Hierarchical Image Caching, LDI and Impostor Baker](geometry/image-based-distance.md) |

@@ -143,7 +143,19 @@ def dated_woodland_openings(atlas, source, reach, utc):
     delta = reach / source.metres
     extent = shapely.box(*(origin - delta), *(origin + delta))
     footprints = shapely.union_all(list(atlas.woodland_openings(extent, utc)))
-    return shapely.transform(footprints, lambda xy: (xy - origin) * source.metres)
+    def metric(xy):
+        return (xy - origin) * source.metres
+    openings = shapely.transform(footprints, metric)
+    surveyed = shapely.union_all(list(atlas.surveyed_woodland_openings(extent)))
+    if not surveyed.is_empty:
+        def open_cells(latitude, longitude):
+            cover, _ = atlas.land_cells(latitude, longitude)
+            return coherent_cover(np.isin(cover, LOW_COVER_CODES))
+
+        # Confirm old survey polygons against the available satellite cover.
+        low = atlas_cover_regions(atlas, source, reach, "worldcover", open_cells)
+        openings = openings.union(shapely.transform(surveyed, metric).intersection(low))
+    return openings
 
 
 def unmapped_woodland(
