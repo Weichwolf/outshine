@@ -17,6 +17,7 @@ from outshine.water.shore_grade import NATURAL_BANK_GRADE, SHORE_REACH_M
 STAGE_TOLERANCE_M = 1.0
 MAX_BANK_CUT_M = NATURAL_BANK_GRADE * SHORE_REACH_M
 GRID_STEP_M = 8.0
+GRID_STEP_DEG = GRID_STEP_M / 111_320.0
 MAX_GRID_INTERVALS = 512
 
 
@@ -42,14 +43,14 @@ def supported_footprint(source, body, height):
     if not np.any(rise > MAX_BANK_CUT_M):
         return footprint
 
-    lower, upper = np.array(footprint.bounds).reshape(2, 2)
-    step = max(GRID_STEP_M, float(np.max(upper - lower)) / MAX_GRID_INTERVALS)
-    # Anchor the contour lattice geographically so a small view shift does
-    # not rotate or translate the sampled bank with the camera.
-    origin = np.array([source.lon, source.lat]) * source.metres
+    origin = np.array([source.lon, source.lat])
+    lower, upper = np.array(footprint.bounds).reshape(2, 2) / source.metres + origin
+    scale = max(1, int(np.ceil(np.max(upper - lower) / (MAX_GRID_INTERVALS * GRID_STEP_DEG))))
+    step = scale * GRID_STEP_DEG
+    # Use fixed geographic stations before projecting them into the scene.
     axes = [
-        np.arange(np.floor(lo / step), np.ceil(hi / step) + 1) * step - offset
-        for lo, hi, offset in zip(lower + origin, upper + origin, origin, strict=True)
+        (np.arange(np.floor(lo / step), np.ceil(hi / step) + 1) * step - offset) * metres
+        for lo, hi, offset, metres in zip(lower, upper, origin, source.metres, strict=True)
     ]
     vertices, quads = lattice(*axes, lambda xy: np.zeros(len(xy)))
     xy = vertices[:, :2]

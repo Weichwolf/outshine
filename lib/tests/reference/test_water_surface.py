@@ -381,6 +381,33 @@ class WaterSurfaceTests(TestCase):
             )
             self.assertIs(kept, channel)
 
+    def test_fallback_stage_contour_keeps_geographic_stations_as_the_view_moves(self):
+        origin = np.array([138.55, -31.34])
+        metres = metres_at(origin[1])
+        envelope = box(-25, -45, 25, 45)
+
+        def fit(lon_lat):
+            scale = metres_at(lon_lat[1])
+            source = SimpleNamespace(lon=lon_lat[0], lat=lon_lat[1], metres=scale, datum=250.0)
+
+            def original_frame(xy):
+                return (xy / scale + (lon_lat - origin)) * metres
+
+            def height(xy):
+                x, y = original_frame(xy).T
+                return 0.65 * x + 1.5 * np.sin(y / 5)
+
+            footprint = shapely.transform(
+                envelope, lambda xy: (xy / metres + (origin - lon_lat)) * scale,
+            )
+            body = WaterBody(footprint, 0.0, water_class="river", intermittent=True)
+            wet, = terrain_supported_channel_stages(source, (body,), height)
+            return shapely.transform(wet.footprint, original_frame)
+
+        first = fit(origin)
+        moved = fit(origin + np.array([-7, -9]) / metres)
+        self.assertLess(first.symmetric_difference(moved).area, 1e-3)
+
     def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
         axis = LineString([(1.1, -26), (1.1, 26)])
         source = SimpleNamespace(
