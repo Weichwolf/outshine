@@ -18,7 +18,8 @@
       "id": "Hornisgrinde-Mummelsee",
       "latitude": 48.600947,
       "longitude": 8.200358,
-      "heading_deg": 164,
+      "offset_east_north_m": [0, -10],
+      "heading_deg": 172,
       "pitch_deg": -21,
       "utc": "2020-03-14T14:08:25Z"
     }
