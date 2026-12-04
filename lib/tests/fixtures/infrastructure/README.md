@@ -116,6 +116,23 @@ The southern approach meets a profiled dry rail deck. A crop at the opposite
 portal must use the same deck level and gauge. Compare fitted ballast heights
 at common geographic stations and sample the emitted lining against the floor.
 Verify a network structure gauge separately from the recipe's lining height.
+Run the pinned Otira traversal from the repository root.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.rail_review otira-portal-review.json \
+  --render build/shots/places
+```
+
+The replay probes both running rails and the ballast at intervals of at most
+0.25 m. It checks a 12.00 m by 2.60 m inspection body on its 8.00 m wheelbase
+against the emitted geometry at intervals of at most 0.50 m. The box spans
+0.15 m to 3.70 m above the railheads at the vehicle centre. Body checks stop
+one metre short of the course ends. The fixture defines a synthetic inspection
+vehicle. The buried window places both portals outside the local mesh. The
+optional Cycles frames follow the track into both portals. The interior camera
+exposure is four stops above the exterior, with a forward inspection light in
+each view.
 
 The Rabat Bouregreg context extends the existing approach crop to both river
 spans and uses the same manifest pins. Check the emitted soffits against the

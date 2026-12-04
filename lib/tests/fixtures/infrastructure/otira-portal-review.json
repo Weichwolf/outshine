@@ -31,6 +31,111 @@
       "weather": "clear"
     }
   ],
+  "buried_windows": [
+    {
+      "id": "Otira-Rail-Bore-Interior",
+      "latitude": -42.90097562120345,
+      "longitude": 171.5569140020354,
+      "radius_m": 250
+    }
+  ],
+  "inspection_vehicle": {
+    "body_length_m": 12.0,
+    "body_width_m": 2.6,
+    "body_height_m": 3.55,
+    "wheelbase_m": 8.0,
+    "base_above_rail_m": 0.15,
+    "end_margin_m": 1.0,
+    "pose_step_m": 0.5,
+    "rail_step_m": 0.25
+  },
+  "inspection_light": {
+    "pitch_deg": -2.0,
+    "beam_deg": 68.0,
+    "intensity_cd": 125000.0,
+    "reach_m": 90.0,
+    "linear_rgb": [
+      1.0,
+      0.9,
+      0.78
+    ]
+  },
+  "traversal_views": [
+    {
+      "portal": "Otira-Rail-Portal-North",
+      "camera": {
+        "id": "Otira-Rail-Portal-North-Ride-Approach",
+        "offset_east_north_m": [
+          -1.166059103684718,
+          9.931483413491204
+        ],
+        "absolute_eye_m": 485.48036430002463,
+        "pitch_deg": -2
+      },
+      "light": {
+        "latitude": -42.86253131070647,
+        "longitude": 171.5496332951208,
+        "elevation_m": 484.8454365678646,
+        "heading_deg": 167
+      }
+    },
+    {
+      "portal": "Otira-Rail-Portal-North",
+      "camera": {
+        "id": "Otira-Rail-Portal-North-Ride-Inside",
+        "offset_east_north_m": [
+          1.061857340780173,
+          -5.905612394387265
+        ],
+        "absolute_eye_m": 485.95911300587704,
+        "pitch_deg": -2,
+        "exposure_ev": 4.0
+      },
+      "light": {
+        "latitude": -42.86267382985276,
+        "longitude": 171.54966092587773,
+        "elevation_m": 485.3241852730526,
+        "heading_deg": 167
+      }
+    },
+    {
+      "portal": "Otira-Rail-Portal-South",
+      "camera": {
+        "id": "Otira-Rail-Portal-South-Ride-Approach",
+        "offset_east_north_m": [
+          1.5451640181696726,
+          -9.879807186545252
+        ],
+        "absolute_eye_m": 744.6702514480838,
+        "pitch_deg": -2
+      },
+      "light": {
+        "latitude": -42.93918274632959,
+        "longitude": 171.56414340423152,
+        "elevation_m": 744.0051787891246,
+        "heading_deg": 349
+      }
+    },
+    {
+      "portal": "Otira-Rail-Portal-South",
+      "camera": {
+        "id": "Otira-Rail-Portal-South-Ride-Inside",
+        "offset_east_north_m": [
+          -0.8254668202878939,
+          5.943038917630524
+        ],
+        "absolute_eye_m": 744.190015792989,
+        "pitch_deg": -2,
+        "exposure_ev": 4.0
+      },
+      "light": {
+        "latitude": -42.939040305816626,
+        "longitude": 171.56411446398414,
+        "elevation_m": 743.5249431366584,
+        "heading_deg": 349
+      }
+    }
+  ],
   "source_pins": {
     "https://tiles.mapterhorn.com/10/1000/646.webp": "f4a977d9a0e1952cc43eaf0492179781ec5ade6fc66f499f5f79b44be6749f3f",
     "https://tiles.mapterhorn.com/10/1000/647.webp": "66ae9664094ddb9aef509f5e6b5078cd2c9e62f7a824c8101f1af04fe2e8403f",
