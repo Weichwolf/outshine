@@ -62,6 +62,7 @@ from outshine.terrain.ground_surface import (
     mapped_carriageway_width,
     mapped_lane_count,
     partition_triangles,
+    path_material,
     path_width,
     route_area,
 )
@@ -114,6 +115,7 @@ class Viaduct:
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
     deck_grade: DeckGrade | None = None
+    walk_materials: tuple[tuple[int, str], ...] = ()
 
     @cached_property
     def gradient(self):
@@ -167,7 +169,12 @@ def footprint_axis(footprint):
 
 def carried_routes(footprint, along, candidates):
     for geom, tags in candidates:
-        width = mapped_carriageway_width(tags) or ROAD_WIDTH.get(tags["class"])
+        kind = tags["class"]
+        width = (
+            path_width(tags)
+            if kind == "path"
+            else mapped_carriageway_width(tags) or ROAD_WIDTH.get(kind)
+        )
         if not width:
             continue
         for line in shapely.get_parts(geom.intersection(footprint)):
@@ -176,6 +183,25 @@ def carried_routes(footprint, along, candidates):
             start, end = shapely.get_coordinates(line)[[0, -1]]
             if abs((end - start) @ along) >= 0.9 * line.length:
                 yield line, id(geom), tags, width
+
+
+def _deck_path_material(tags):
+    return path_material(tags) if tags.get("surface") else "paving"
+
+
+def _carried_walks(footprint, direction, routes, layer, occupied):
+    paths = (
+        (geom, tags)
+        for geom, tags in routes
+        if tags["class"] == "path" and tags.get("layer", 1) == layer
+    )
+    walks, materials = [], {}
+    for axis, key, tags, width in carried_routes(footprint, direction, paths):
+        area = route_area(axis, width).intersection(footprint).difference(occupied)
+        if area.area > 1e-6:
+            walks.append((key, area))
+            materials[key] = _deck_path_material(tags)
+    return tuple(walks), tuple(materials.items())
 
 
 def clearance_surfaces(footprint, along, ends, lower, road_classes):
@@ -293,15 +319,6 @@ def fit_viaduct(
     pavement = shapely.union_all(
         [route_area(line, width) for line, _, _, width in carried]
     ).intersection(footprint)
-    footways = (
-        (geom, tags)
-        for geom, tags in upper
-        if tags["class"] == "path" and tags.get("layer", 1) == layer
-    )
-    walks = tuple(
-        (key, route_area(line, width).intersection(footprint))
-        for line, key, _, width in carried_routes(footprint, along, footways)
-    )
     tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
     lane_space = (
         shapely.union_all(
@@ -310,12 +327,7 @@ def fit_viaduct(
         if tracks
         else shapely.Polygon()
     )
-    if tracks:
-        walks = tuple(
-            (key, clear)
-            for key, area in walks
-            if (clear := area.difference(lane_space)).area > 1e-6
-        )
+    walks, walk_materials = _carried_walks(footprint, along, upper, layer, lane_space)
     protected = [area for area, _, _ in nearby]
     if not wet_piers:
         protected.append(wet)
@@ -334,6 +346,7 @@ def fit_viaduct(
         tracks=tracks,
         lane_space=lane_space,
         road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
+        walk_materials=walk_materials,
     )
     return _seat_light_rail(deck, upper, carried)
 
@@ -446,8 +459,8 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
     if plane is None:
         return None
     elevation, grade, cross_grade = plane
-    walks = tuple(
-        (id(line), area)
+    paths = tuple(
+        (id(line), area, _deck_path_material(tags))
         for line, tags in upper
         if tags["class"] == "path"
         and tags.get("layer", 1) == layer
@@ -465,9 +478,10 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height):
         stop - start,
         elevation,
         grade,
-        walks,
+        tuple((key, area) for key, area, _ in paths),
         supports,
         cross_grade,
+        walk_materials=tuple((key, material) for key, _, material in paths),
     )
 
 
@@ -575,18 +589,8 @@ def _fit_stacked_crossing(
     result = []
     for level, lift in ((layer, 0.0), (above, separation)):
         rows, pavement = levels[level]
-        walks = tuple(
-            (key, path.difference(pavement))
-            for axis, key, _, width in carried_routes(
-                footprint,
-                direction,
-                (
-                    (g, t)
-                    for g, t in upper
-                    if t["class"] == "path" and t.get("layer", 1) == level
-                ),
-            )
-            if (path := route_area(axis, width).intersection(footprint)).area > 0
+        walks, walk_materials = _carried_walks(
+            footprint, direction, upper, level, pavement
         )
         result.append(
             Viaduct(
@@ -611,6 +615,7 @@ def _fit_stacked_crossing(
                 stack_spacing=lift,
                 prescribed_profile=deck_plane is not None,
                 deck_grade=deck_grade,
+                walk_materials=walk_materials,
             )
         )
     return tuple(result)
@@ -1182,6 +1187,13 @@ def draw_viaduct(
             [pavement, *(item.deck_pavement for item in road_tunnels)]
         )
     walks = shapely.union_all([area for _, area in deck.walks])
+    materials = dict(deck.walk_materials)
+    paths = defaultdict(list)
+    for key, area in deck.walks:
+        paths[materials.get(key, "paving")].append(area)
+    walk_surfaces = tuple(
+        (material, shapely.union_all(areas)) for material, areas in paths.items()
+    )
     track_beds = draw_viaduct_tracks(
         meshes, deck, deck.lane_space.union(walks), extent, rail_landings
     )
@@ -1250,7 +1262,7 @@ def draw_viaduct(
             flat_deck.height,
             SLAB_DEPTH,
             paved=paved,
-            pedestrian=walks,
+            walk_surfaces=walk_surfaces,
             paint=paint,
             span=deck.deck_grade,
         )
