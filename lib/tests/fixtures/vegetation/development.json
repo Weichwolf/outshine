@@ -8796,6 +8796,263 @@
         "Both stations use the visitor side of the pool, consistent with the water contact closure. Bearings and pitch are estimated.",
         "The pool photograph sets no measured Secchi depth or plot-scale bryophyte coverage. Local bed form and optical coefficients are unresolved."
       ]
+    },
+    {
+      "id": "cv-fogo-cha-lava-margin",
+      "continent": "Africa",
+      "name": "Chã das Caldeiras, Fogo",
+      "stratum": "Recent lava and loose dark scoria with sparse plants inside a high dry caldera",
+      "latitude": 14.933403,
+      "longitude": -24.35254,
+      "partition": "development",
+      "capture": "development/fogo-cha-lava.json",
+      "views": [
+        "FogoCha-Stand",
+        "FogoCha-Scoria"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-02-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Nationalpark_Fogo_2016.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f1/Nationalpark_Fogo_2016.jpg",
+          "sha256": "6832405f9b6397455b9a7cb3efdc904d7d8858e5dd4f857ed1a98b006b4e70bb",
+          "author": "Flexman",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 14.933403,
+            "longitude": -24.35254
+          },
+          "use": "Compare sparse plants against grey scoria, rough black flow margins and the steep caldera wall."
+        }
+      ],
+      "habitat_references": [
+        "https://volcano.si.edu/volcano.cfm?vn=384010&vtab=Bulletin",
+        "https://essd.copernicus.org/articles/13/3179/2021/",
+        "https://doi.org/10.5281/zenodo.4718520"
+      ],
+      "checks": [
+        "Compare the open caldera floor, low vegetation and the contrast between loose cinders and the rough flow.",
+        "Inspect ground relief and check that colonizing plants leave broad areas of the youngest surfaces exposed."
+      ],
+      "evidence_gaps": [
+        "The GPS time and location are embedded in the original photo. Heading and field of view are estimated.",
+        "The December 2016 UAV survey places the nearest 2014–2015 lava about 219 m southwest of the photo geotag. The camera is on the earlier caldera surface. Individual plants and metre-scale substrate transitions at the camera are unverified."
+      ]
+    },
+    {
+      "id": "jp-sakurajima-arimura-lava-margin",
+      "continent": "Asia",
+      "name": "Arimura Lava Lookout, Sakurajima",
+      "stratum": "Humid volcanic flank with blocky historic lava and pioneer Japanese black pine",
+      "latitude": 31.553762,
+      "longitude": 130.678371,
+      "partition": "development",
+      "capture": "development/sakurajima-arimura.json",
+      "views": [
+        "ArimuraLava-Stand",
+        "ArimuraLava-WoodlandEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-08-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Sakurajima_from_Arimura_Lava_View_place.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Sakurajima_from_Arimura_Lava_View_place.JPG",
+          "sha256": "042d140a71db51296010664a2177780d68ec0d609f926a94296ea9d9c4d18587",
+          "author": "Sakoppi",
+          "license": "CC BY 3.0",
+          "camera": {
+            "latitude": 31.553762,
+            "longitude": 130.678371
+          },
+          "use": "Anchor the geodetic camera and compare the southern cone and the woodland below it."
+        },
+        {
+          "date": "2021-08-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Sakurajima_View_From_Arimura_Lava_Lookout_2021-1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/84/Sakurajima_View_From_Arimura_Lava_Lookout_2021-1.jpg",
+          "sha256": "8ee497e37d638cf5c5b3e3e03bc5bbfdcd67c6d79ae85b8bda924800675d65d4",
+          "author": "Sakoppi",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the open summit, the wooded lower slopes and the vegetation visible from the development camera."
+        }
+      ],
+      "habitat_references": [
+        "https://gbank.gsj.jp/volcano/Act_Vol/sakurajima/text/eng/exp01-3e.html",
+        "https://www.kagoshima-yokanavi.jp/downloads/media/12366.pdf#page=8",
+        "https://visitor.sakurajima.gr.jp/en/guide.html"
+      ],
+      "checks": [
+        "Compare lower flank cover and the contrast with largely bare slopes higher on the cone.",
+        "Inspect the visitor-side contact between the fitted outlook and the woodland below."
+      ],
+      "evidence_gaps": [
+        "The geotagged photograph gives 2011 in EXIF and 2012 in the Commons description. The replay time follows the 2021 photograph at the same lookout. Its position at the platform is inferred from the older photograph.",
+        "The field of view and heading are estimated from the flank. The exact boundary of the 1914 and 1946 units and individual tree locations require local mapping."
+      ]
+    },
+    {
+      "id": "pt-faial-capelinhos-ash-coast",
+      "continent": "Europe",
+      "name": "Capelinhos, Faial",
+      "stratum": "Atlantic coastal ash and tuff with sparse early vegetation on a young volcanic headland",
+      "latitude": 38.597411,
+      "longitude": -28.825142,
+      "partition": "development",
+      "capture": "development/faial-capelinhos.json",
+      "views": [
+        "Capelinhos-Stand",
+        "Capelinhos-AshSlope"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-08-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Vulc%C3%A3o_dos_Capelinhos_-_Ilha_do_Faial_-_Portugal_%2852702112356%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/8c/Vulc%C3%A3o_dos_Capelinhos_-_Ilha_do_Faial_-_Portugal_%2852702112356%29.jpg",
+          "sha256": "6bc95c13c24a7f3d4e8ce46b79c7f7b11a690709b5322e5369fe7f623a71dec4",
+          "author": "Vitor Oliveira",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 38.597411,
+            "longitude": -28.825142
+          },
+          "use": "Compare ash and tuff relief, the bare headland and sparse patches around its gullies."
+        }
+      ],
+      "habitat_references": [
+        "https://parquesnaturais.azores.gov.pt/en/parques/3/areasprotegidas/53",
+        "https://publikationen.bibliothek.kit.edu/en/1000137100"
+      ],
+      "checks": [
+        "Keep the prominent soft ash and tuff slopes and the open shore silhouette.",
+        "Check where sparse plants occupy small pockets and leave long bare areas across the distal headland."
+      ],
+      "evidence_gaps": [
+        "The Commons camera position is used with a local summer clock assumption. Heading, camera height and field of view are approximate.",
+        "Regeneration maps describe the ash-field sequence. The fine gullies, recent marine erosion and individual patch edges remain unregistered."
+      ]
+    },
+    {
+      "id": "us-sunset-crater-bonito-flow",
+      "continent": "North America",
+      "name": "Bonito Lava Flow, Arizona",
+      "stratum": "Dry blocky ʻaʻā lava with exposed flow relief and sparse woodland pockets",
+      "latitude": 35.364125,
+      "longitude": -111.523137,
+      "partition": "development",
+      "capture": "development/sunset-crater-bonito.json",
+      "views": [
+        "BonitoFlow-Stand",
+        "BonitoFlow-Clasts"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Bonito_Lava_Flow_%2817155428306%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/be/Bonito_Lava_Flow_%2817155428306%29.jpg",
+          "sha256": "b91fc4a1c00aa06e6fe953f67666fa3f5be633ef7dcfc642a936282188623ffd",
+          "author": "Shepard4711 (Simon Reinhardt)",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": 35.364125,
+            "longitude": -111.523137
+          },
+          "use": "Compare the angular clasts, exposed flow surface and rough skyline of the lava at close range."
+        }
+      ],
+      "habitat_references": [
+        "https://home.nps.gov/sucr/learn/nature/geology.htm",
+        "https://home.nps.gov/sucr/learn/historyculture/places.htm"
+      ],
+      "checks": [
+        "Keep prominent coarse basalt blocks and deep openings between clasts.",
+        "Check that pioneer trees and shrubs are concentrated in gaps and that exposed lava stays extensive."
+      ],
+      "evidence_gaps": [
+        "EXIF gives the camera position, focal length and local Arizona time. The rock detail photo has no distant landmark to resolve bearing.",
+        "The replay bearing is inferred toward the flow. Fine blocks and the location of soil-filled pockets are not surveyed at the photo position."
+      ]
+    },
+    {
+      "id": "nz-rangitoto-open-lava-woodland",
+      "continent": "Oceania",
+      "name": "Rangitoto Island, Auckland",
+      "stratum": "Rough coastal basalt with close vegetation islands and pōhutukawa woodland",
+      "latitude": -36.786742,
+      "longitude": 174.860115,
+      "partition": "development",
+      "capture": "development/rangitoto-lava-woodland.json",
+      "views": [
+        "RangitotoLava-Stand",
+        "RangitotoLava-Basalt"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-03-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Rangitoto_Island_Lava_Field.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0f/Rangitoto_Island_Lava_Field.jpg",
+          "sha256": "3cddb3d496ef47f0731d65f7b445987f9b644f3e0491301e901f8ebadf7ff705",
+          "author": "BrysonH44",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -36.786742,
+            "longitude": 174.860115
+          },
+          "use": "Compare the coarse black field and its abrupt patch-scale transition to broadleaf woodland."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/auckland/places/rangitoto-island/nature-and-conservation/",
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/auckland/places/rangitoto-island/tracks/rangitoto-summit-track/"
+      ],
+      "checks": [
+        "Compare the visible separation of bare rough basalt and woodland patches within the same slope.",
+        "Inspect whether dark blocks retain metre- and decimetre-scale shape between the foliage margins."
+      ],
+      "evidence_gaps": [
+        "The contributor supplied a position without camera direction or clock time. The replay uses an inferred daylight scenario and bearing toward the upper vegetated slope.",
+        "The regional forest description supports pōhutukawa dominance. Exact crowns and rock edges at the camera are inferred."
+      ]
+    },
+    {
+      "id": "ec-cotopaxi-limpiopungo-plain",
+      "continent": "South America",
+      "name": "Limpiopungo plain, Cotopaxi",
+      "stratum": "High Andean volcanic sediment plain with short tussock páramo and exposed ground between plants",
+      "latitude": -0.629247,
+      "longitude": -78.476494,
+      "partition": "development",
+      "capture": "development/cotopaxi-limpiopungo-plain.json",
+      "views": [
+        "CotopaxiPlain-Stand",
+        "CotopaxiPlain-Tussocks"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-08-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Cotopaxi_National_Park_Plain_south_of_Laguna_de_Limpiopungo_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4a/Cotopaxi_National_Park_Plain_south_of_Laguna_de_Limpiopungo_02.jpg",
+          "sha256": "0fa23aa5031dcc31bd094fb64e6911bc0ba4cafa8863212d86da0d729a8eb418",
+          "author": "Ymblanter",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -0.629247,
+            "longitude": -78.476494
+          },
+          "use": "Compare low dull páramo cover, exposed volcanic soil and the long treeless view across the plain."
+        }
+      ],
+      "habitat_references": [
+        "https://ambiente.gob.ec/wp-content/uploads/downloads/2012/07/Parque-Nacional-Cotopaxi.pdf",
+        "https://doi.org/10.3390/rs14030631"
+      ],
+      "checks": [
+        "Keep the open high-elevation skyline and subdued low cover without adding regular woody stands.",
+        "Inspect the mix of volcanic ground and small tussocks in a grazing view."
+      ],
+      "evidence_gaps": [
+        "The camera clock has an ambiguous time zone relative to local light, so the replay uses an inferred afternoon under overcast light. Heading follows the visible basin ridge approximately.",
+        "The regional terrain study locates lahar units near the lagoon. Local substrate texture and botanical composition at the camera need finer evidence."
+      ]
     }
   ]
 }

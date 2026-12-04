@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2021-08-29T04:33:14Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 44,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "sakurajima-arimura-sources.json",
+  "places": [
+    {
+      "id": "ArimuraLava-Stand",
+      "latitude": 31.553762,
+      "longitude": 130.678371,
+      "heading_deg": 325,
+      "pitch_deg": 2
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "ArimuraLava-WoodlandEdge",
+      "origin": "ArimuraLava-Stand",
+      "pitch_deg": -17
+    }
+  ]
+}

@@ -715,7 +715,7 @@ void main(){
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec4 weights=texture(shoreMap,uv);
     material=mix(material,gravelMineral,weights.b);
-    vec4 wet = relativeShoreWet ? vec4(material.rgb * wetMineral.rgb, wetMineral.a) : wetMineral;
+    vec4 wet = relativeShoreWet ? material * wetMineral : wetMineral;
     material=mix(material,wet,weights.r);
     material=hasSwashFoam ? mix(material,swashFoam,weights.g)
                          : mix(material,crustMineral,weights.g*mineralGrain);

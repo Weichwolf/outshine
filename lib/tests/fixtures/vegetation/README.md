@@ -86,6 +86,24 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/spring-and-littoral-margins
 ```
 
+The volcanic margins cover Fogo, Arimura on Sakurajima, Capelinhos on Faial,
+the Bonito Flow at Sunset Crater, Rangitoto and the Limpiopungo plain at
+Cotopaxi. Use the overview for the extent of bare substrate and the
+downward view for exposed blocks, loose deposits and vegetation pockets.
+The photographs constrain shape and cover. Bearings and lens fields are
+estimated. The older Arimura geotag locates the comparison with the 2021
+outlook photo. The Fogo survey locates the young deposit, and the local
+photograph looks across the earlier caldera surface towards the flows.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site cv-fogo-cha-lava-margin --site jp-sakurajima-arimura-lava-margin \
+  --site pt-faial-capelinhos-ash-coast --site us-sunset-crater-bonito-flow \
+  --site nz-rangitoto-open-lava-woodland --site ec-cotopaxi-limpiopungo-plain \
+  --check-pins lib/tests/fixtures/vegetation/atlas-volcanic-margins-pins.json \
+  --output build/vegetation-atlas/volcanic-margins
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

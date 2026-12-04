@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2018-03-16T00:15:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "rangitoto-lava-woodland-sources.json",
+  "places": [
+    {
+      "id": "RangitotoLava-Stand",
+      "latitude": -36.786742,
+      "longitude": 174.860115,
+      "heading_deg": 70,
+      "pitch_deg": -8
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "RangitotoLava-Basalt",
+      "origin": "RangitotoLava-Stand",
+      "pitch_deg": -29
+    }
+  ]
+}

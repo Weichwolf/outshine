@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2015-04-07T19:54:07Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 41,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "sunset-crater-bonito-sources.json",
+  "places": [
+    {
+      "id": "BonitoFlow-Stand",
+      "latitude": 35.364125,
+      "longitude": -111.523137,
+      "heading_deg": 103,
+      "pitch_deg": -1
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "BonitoFlow-Clasts",
+      "origin": "BonitoFlow-Stand",
+      "pitch_deg": -24
+    }
+  ]
+}
