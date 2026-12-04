@@ -1,0 +1,29 @@
+{
+  "seed": 2226,
+  "utc": "2008-05-30T14:15:58Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kubu-island-sources.json",
+  "places": [
+    {
+      "id": "KubuIsland-BaobabFlank",
+      "latitude": -20.893158,
+      "longitude": 25.826827,
+      "heading_deg": 80,
+      "pitch_deg": -2.5,
+      "vertical_fov_deg": 38,
+      "utc": "2008-05-30T14:15:58Z"
+    },
+    {
+      "id": "KubuIsland-SuaPan",
+      "latitude": -20.908489,
+      "longitude": 25.778903,
+      "heading_deg": 70.14,
+      "pitch_deg": -0.6,
+      "vertical_fov_deg": 5.35,
+      "utc": "2009-10-27T12:05:55Z"
+    }
+  ]
+}
