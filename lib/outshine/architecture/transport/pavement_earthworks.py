@@ -52,24 +52,30 @@ def fit_pavement_earthworks(
         return None
     if len(ground.triangles) + len(pavement.mesh.triangles) > budget.max_faces:
         return None
-    area = work_area.difference(pavement.footprint, grid_size=1e-6)
-    if area.is_empty or area.area == 0:
+    paved_area = shapely.set_precision(pavement.footprint, 1e-6)
+    area = work_area.difference(paved_area, grid_size=1e-6)
+    pieces = shapely.get_parts(area)
+    touched = (
+        shapely.length(
+            shapely.intersection(shapely.boundary(pieces), paved_area.boundary)
+        )
+        > CONTACT_TOLERANCE_M
+    )
+    if not touched.any():
         return None
+    area = shapely.union_all(pieces[touched])
     sizes = np.ptp(np.asarray(area.bounds).reshape(2, 2), axis=0)
     if 2 * np.prod(np.ceil(sizes / spacing_m) + 2) > budget.max_faces:
         return None
-    roadway = area.boundary.intersection(pavement.footprint.boundary)
+    roadway = area.boundary.intersection(paved_area.boundary)
     outside = area.boundary.difference(roadway)
-    if not all(
-        part.boundary.intersection(roadway).length > CONTACT_TOLERANCE_M
-        and part.boundary.intersection(outside).length > CONTACT_TOLERANCE_M
-        for part in shapely.get_parts(area)
-    ):
-        return None
 
     ground_sampler = SurfaceSampler(ground, xy_tolerance_m=CONTACT_TOLERANCE_M)
     paved_sampler = SurfaceSampler(pavement.mesh, xy_tolerance_m=CONTACT_TOLERANCE_M)
     road_knots, road_breaks = _edge_breaks(pavement.mesh, roadway, area)
+    road_xy = pavement.mesh.vertices[:, :2]
+    on_seam = shapely.dwithin(shapely.points(road_xy), roadway, CONTACT_TOLERANCE_M)
+    road_knots = np.vstack((road_knots, road_xy[on_seam]))
     ground_knots, ground_breaks = _edge_breaks(ground, outside, area)
     mesh = patch_mesh(
         area,
@@ -95,7 +101,7 @@ def fit_pavement_earthworks(
     points = shapely.points(xy)
     road = shapely.dwithin(points, roadway, CONTACT_TOLERANCE_M)
     exterior = shapely.dwithin(points, outside, CONTACT_TOLERANCE_M)
-    if not road.any() or not exterior.any():
+    if not road.any():
         return None
     prior = ground_sampler.partition_heights(xy)
     if not np.isfinite(prior).all():
