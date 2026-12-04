@@ -14,6 +14,7 @@ from outshine.vegetation.needle_sprays import twig_sprays
 
 from .._needles import plan_needles
 from .materials import BARK as BARK
+from .materials import CROWN as CROWN
 from .materials import MATERIALS as MATERIALS
 from .materials import SPECIES as SPECIES
 from .materials import UPPER_BARK as UPPER_BARK

@@ -66,8 +66,8 @@ class RegionalCanopyTest(unittest.TestCase):
         batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))
         np.testing.assert_array_equal(np.concatenate([row[2] for row in batches]), anchors)
         for variant, (_, surfaces, _) in enumerate(batches):
-            self.assertEqual(tuple(surfaces), (abies.FOLIAGE,))
-            crown = surfaces[abies.FOLIAGE]
+            self.assertEqual(tuple(surfaces), (abies.CROWN,))
+            crown = surfaces[abies.CROWN]
             vertices, faces = crown
             self.assertLessEqual(len(faces), 72)
             envelope = hull_mesh(vertices)
@@ -79,7 +79,7 @@ class RegionalCanopyTest(unittest.TestCase):
                 self.assertGreater(compact_area, 0.85 * detailed_area)
                 self.assertLess(compact_area, 1.15 * detailed_area)
                 self.assertLess(compact_area, 0.88 * projected_pixels(envelope, heading, pitch))
-        areas = [projected_pixels(row[1][abies.FOLIAGE], 15, 10) for row in batches]
+        areas = [projected_pixels(row[1][abies.CROWN], 15, 10) for row in batches]
         self.assertEqual(len(set(areas)), 3)
 
     def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self):
@@ -632,8 +632,8 @@ class RegionalCanopyTest(unittest.TestCase):
         [(_, meshes, _), (_, distant, _)] = crown_batches([
             ((species, 1), anchor), ((species, 1, "compact"), anchor),
         ])
-        crown = meshes[f"{species} foliage"]
-        compact = distant[f"{species} foliage"]
+        crown = meshes[sylvestris.CROWN]
+        compact = distant[sylvestris.CROWN]
         envelope = hull_mesh(compact[0])
         self.assertLessEqual(len(crown[1]), 64)
         self.assertLessEqual(len(compact[1]), 32)
@@ -852,11 +852,11 @@ class RegionalCanopyTest(unittest.TestCase):
                 placement[0, :3], (x, y, 0.2 * x - 0.12 * y + 1.9)
             )
         for _, meshes, _ in crown_batches(products):
-            conifer = abies.FOLIAGE in meshes
+            conifer = abies.CROWN in meshes
             vertices, _ = meshes[abies.BARK if conifer else "shrub wood"]
             self.assertAlmostEqual(vertices[:, 2].min(), 0, delta=0.04 if conifer else 0)
             self.assertGreater(vertices[:, 2].max(), 6.9)
-            canopy, faces = meshes[abies.FOLIAGE if conifer else "foliage"]
+            canopy, faces = meshes[abies.CROWN if conifer else "foliage"]
             self.assertGreater(canopy[:, 2].max(), vertices[:, 2].max())
             self.assertLessEqual(canopy[:, 2].max(), CROWN_HEIGHT_M)
             self.assertLessEqual(len(faces), 144 if conifer else 160)

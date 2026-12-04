@@ -3,9 +3,11 @@
 import numpy as np
 from scipy.ndimage import map_coordinates
 
-from outshine.materials.plant import PlantMaterial
+from outshine.materials.plant import PlantMaterial, conifer_shoot
 
 SPECIES = "Scots pine"
+FOLIAGE = f"{SPECIES} foliage"
+CROWN = f"{SPECIES} shoot canopy"
 BARK = f"{SPECIES} bark"
 UPPER_BARK = f"{SPECIES} upper bark"
 
@@ -66,5 +68,6 @@ MATERIALS = {
         detail=UPPER_BARK, detail_scale=(0.57, 7.6, 0.011),
         bake_detail=upper_bark, detail_seed=17437,
     ),
-    "Scots pine foliage": PlantMaterial((0.06, 0.126, 0.073), 0.64, transmission=0.16),
+    FOLIAGE: PlantMaterial((0.06, 0.126, 0.073), 0.64, transmission=0.16),
 }
+MATERIALS[CROWN] = conifer_shoot(MATERIALS[FOLIAGE])

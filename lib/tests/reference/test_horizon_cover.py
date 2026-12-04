@@ -1,5 +1,6 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -77,6 +78,27 @@ class HorizonCoverTest(unittest.TestCase):
         cured, _ = filtered_vegetation_surface("grass", SURFACES["ground"], prior, 1, 48)
         self.assertGreater(green[1], green[0])
         self.assertGreater(cured[0] / cured[1], green[0] / green[1])
+
+    def test_spruce_shoot_optics_continue_into_the_forest_mix(self):
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        weights = vegetation_fractions("wood", prior, wood_species=abies.SPECIES)
+        needle = abies.MATERIALS[abies.FOLIAGE]
+        shoots = abies.MATERIALS[abies.CROWN]
+        self.assertLess(shoots.specular, needle.specular)
+        self.assertGreater(shoots.roughness, needle.roughness)
+        self.assertTrue(np.all(np.asarray(shoots.colour) < needle.colour))
+
+        ground = SURFACES["forest floor"]
+        observed, _ = filtered_vegetation_surface(
+            "wood", ground, prior, 0, 48, wood_species=abies.SPECIES,
+        )
+        self.assertGreater(weights[0], vegetation_fractions("wood", prior)[0])
+        self.assertGreater(weights[-1], 0)
+        with patch.dict(SURFACES, {abies.CROWN: ((0, 0, 0), shoots.roughness)}):
+            understory, _ = filtered_vegetation_surface(
+                "wood", ground, prior, 0, 48, wood_species=abies.SPECIES,
+            )
+        np.testing.assert_allclose(observed - understory, weights[0] * np.asarray(shoots.colour))
 
     def test_sparse_atlas_class_transfers_only_its_plant_fraction(self):
         source = SimpleNamespace(lat=39.0, lon=-106.9, metres=np.array([86600, 111000]))

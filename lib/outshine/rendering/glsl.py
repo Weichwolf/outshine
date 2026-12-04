@@ -54,6 +54,7 @@ from outshine.materials.palette import (
     LANDSCAPE_SUBSTRATES,
     METALLIC,
     SECONDARY_GROUND_BLENDS,
+    SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
     SURFACES,
     WATER_IOR,
@@ -1025,6 +1026,7 @@ def draw_surfaces(
         )
         prog["backfaceReflectance"].value = BACKFACE_REFLECTANCE.get(base, rgb)
         prog["metalness"].value = METALLIC.get(name, 0.0)
+        prog["specularWeight"].value = SPECULAR_WEIGHT.get(base, 1.0)
         prog["diffuseTransmission"].value = DIFFUSE_TRANSMISSION.get(name, 0.0)
         prog["waterSurface"].value = water
         prog["snowCover"].value = ground_snow(base, snow_depth_m)

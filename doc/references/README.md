@@ -2376,6 +2376,16 @@ Code, surface assets and training datasets follow separate decisions.
   - **Grenzen:** Z-Felder, Tabellen, Artenmischung samt Bytes/Bandbreite; keine ungeprüfte
     Vollübernahme; Wind/Änderungen/Simulation separat; Dichtekarte kein opaker Occluder.
 
+- **Physically based modelling of spectral transmittance through forest canopies**,
+  Hovi et al., Methods in Ecology and Evolution 2024.
+  [Publication](https://doi.org/10.1111/2041-210X.14402) ·
+  [PDF](vegetation/forests/2024-hovi-canopy-transmittance.pdf).
+
+  - **Relevance:** Light scattered by needles can hit other needles in the same shoot.
+  - **Use:** Derive shared visible-band reflectance for aggregated conifer foliage and the forest ground material.
+  - **Limits:** The study models spectral transmittance. Its shoot clumping assumption does not supply an RGB
+    roughness, specular weight, or local stand closure.
+
 ## Medium relevance
 
 - **Surface Simplification Using Quadric Error Metrics**, Garland / Heckbert, SIGGRAPH 1997.

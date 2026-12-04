@@ -4,7 +4,7 @@ from functools import cache
 
 import numpy as np
 
-from outshine.materials.plant import PlantMaterial
+from outshine.materials.plant import PlantMaterial, conifer_shoot
 from outshine.vegetation import (
     AxisLevel,
     Needle,
@@ -18,6 +18,7 @@ from outshine.vegetation.needle_sprays import sample_needles, twig_sprays
 TAXON_ID = "outshine:taxon:wcvp:380406"
 SPECIES = "spruce"
 FOLIAGE = "spruce foliage"
+CROWN = "spruce shoot canopy"
 BARK = "spruce bark"
 
 HEIGHTS_M = (4.8, 11.1)
@@ -41,6 +42,7 @@ MATERIALS = {
     BARK: PlantMaterial((0.078, 0.054, 0.038), 0.91, detail=BARK, bake_detail=_bake_bark),
     FOLIAGE: PlantMaterial((0.049, 0.121, 0.032), 0.6, transmission=0.17),
 }
+MATERIALS[CROWN] = conifer_shoot(MATERIALS[FOLIAGE])
 
 
 def foliage_step(form, scale, horizontal_m, eye_above_root_m, focal_pixels):

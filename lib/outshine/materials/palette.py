@@ -24,7 +24,6 @@ from outshine.materials.cypress_litter import (
     WEATHERED_TWIG,
 )
 from outshine.materials.dry_clay import DRY_CLAY
-from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
     EVAPORITE_MAT_BED,
@@ -38,6 +37,7 @@ from outshine.materials.mangrove_floor import (
 )
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_LITTER, NEEDLE_TRAIL
 from outshine.materials.posidonia_matte import DEAD_MATTE, MATTE_BED
+from outshine.materials.salt_crust import SALT_CRUST, SALT_TREAD
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
@@ -85,6 +85,13 @@ from outshine.terrain.mineral_roads import (
     SALT_ROAD,
     SAND_ACCESS,
 )
+from outshine.terrain.mineral_surfaces import (
+    MINERAL_BASES,
+    MINERAL_BLENDS,
+    SALT_ROAD_SURFACE,
+    SALT_WORN_SURFACES,
+    WEATHERED_GRANITE,
+)
 from outshine.terrain.moraine import (
     MORAINE_BLENDS,
     MORAINE_CLAST,
@@ -105,13 +112,6 @@ from outshine.terrain.open_trails import (
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
-from outshine.terrain.mineral_surfaces import (
-    MINERAL_BASES,
-    MINERAL_BLENDS,
-    SALT_ROAD_SURFACE,
-    SALT_WORN_SURFACES,
-    WEATHERED_GRANITE,
-)
 from outshine.terrain.sandstone import (
     FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
@@ -516,6 +516,9 @@ SURFACES[CHANNEL_BANK] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
 METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
+SPECULAR_WEIGHT = {
+    name: recipe.specular for name, recipe in PLANT_MATERIALS.items() if recipe.specular != 1.0
+}
 BACKFACE_REFLECTANCE = {
     name: recipe.backface for name, recipe in PLANT_MATERIALS.items()
     if recipe.backface is not None

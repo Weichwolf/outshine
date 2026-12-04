@@ -52,6 +52,7 @@ from outshine.materials.palette import (
     METALLIC,
     SECONDARY_GROUND_BLENDS,
     SHOULDER_TARGET_BLEND,
+    SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
     SURFACES,
     TREAD_EDGE_BLEND,
@@ -721,6 +722,8 @@ def surface_material(name):
     bsdf.inputs["Base Color"].default_value = (*colour, 1)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = METALLIC.get(name, 0.0)
+    if name in SPECULAR_WEIGHT:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
     if name == "glass":
         bsdf.inputs["IOR"].default_value = GLASS_IOR
     if name in WATER_MATERIALS:
