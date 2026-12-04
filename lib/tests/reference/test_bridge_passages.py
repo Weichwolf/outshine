@@ -63,34 +63,15 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
-    def test_water_bridge_carries_the_layered_walk_between_its_mapped_mouths(self):
+    def test_water_bridge_carries_walks_between_their_mapped_mouths(self):
         origin = WORLD_CELLS // 2
         ground = ("land", 0, "", "", False)
-        lower = ("land", -1, "", "", False)
         tags = {
             "class": "path",
             "subclass": "footway",
             "width": "2.4",
             "surface": "paved",
         }
-        paths = tuple(
-            RoutePath(
-                ((14, 8192, 8192), i),
-                RouteAttributes(
-                    "path", level, (1, -1), frozenset({"walk"}), tuple(tags.items())
-                ),
-                tuple(RouteNode((origin + x, origin - y), level) for x, y in points),
-            )
-            for i, (level, points) in enumerate(
-                (
-                    (ground, [(18, -36), (18, -22)]),
-                    (lower, [(18, -22), (17, -11), (18, 0), (18, 24)]),
-                    (ground, [(18, 24), (18, 36)]),
-                )
-            )
-        )
-        portals = route_portals(paths)
-        self.assertEqual(len(portals), 2)
 
         def project(lon, lat):
             cells = np.array([grid_point(x, y) for x, y in zip(lon, lat, strict=True)])
@@ -102,7 +83,6 @@ class BridgePassageTest(unittest.TestCase):
             lon=0.0,
             lat=0.0,
             metres=np.ones(2),
-            road_bridge_graph=RouteGraph(paths, (), (), (), portals),
         )
         land = box(-40, -40, 40, 40)
         water = box(-14, -40, 12, 40)
@@ -114,28 +94,81 @@ class BridgePassageTest(unittest.TestCase):
         )
         floors = ((water, SimpleNamespace(level_at=lambda xy: np.zeros(len(xy)))),)
         args = (source, (bridge,), land, water, floors, Polygon(), ())
-        (route,) = passage_routes(*args)
-        self.assertEqual(route.layer, -1)
-        self.assertEqual(route.line.coords[0], (18.0, -22.0))
-        self.assertEqual(route.line.coords[-1], (18.0, 24.0))
-        np.testing.assert_allclose(
-            np.linalg.norm(np.diff(route.sections, axis=1), axis=2)[[0, -1], 0],
-            2.4,
-            atol=1e-6,
-        )
-        height = lambda xy: np.ones(len(xy))
-        vertices, quads = terrain_grid(SimpleNamespace(height=height), 40)
-        sample = sample_profile(route, GroundSections(vertices, quads, height, ()))
-        (profile,), lift = solve_profiles((route,), (sample,), (bridge,), np.zeros(1))
-        fitted = floor_mesh(route, profile, sample)
-        np.testing.assert_allclose(
-            fitted.surface.partition_heights(np.asarray(route.line.coords)[[0, -1]]),
-            1.0,
-        )
-        _, columns, ceiling = route.ceilings[0]
-        self.assertTrue((profile[columns] <= ceiling + lift[0] + 1e-7).all())
-        source.road_bridge_graph = RouteGraph(paths, (), (), (), portals[:1])
-        self.assertEqual(passage_routes(*args), [])
+        for role, south, north in (("", -22, 24), ("tunnel", -6, 6)):
+            with self.subTest(role=role):
+                lower = ("land", -1, role, "", False)
+                paths = tuple(
+                    RoutePath(
+                        ((14, 8192, 8192), i),
+                        RouteAttributes(
+                            "path",
+                            level,
+                            (1, -1),
+                            frozenset({"walk"}),
+                            tuple(tags.items()),
+                        ),
+                        tuple(
+                            RouteNode((origin + x, origin - y), level)
+                            for x, y in points
+                        ),
+                    )
+                    for i, (level, points) in enumerate(
+                        (
+                            (ground, [(18, -36), (18, south)]),
+                            (lower, [(18, south), (18, 0), (18, north)]),
+                            (ground, [(18, north), (18, 36)]),
+                        )
+                    )
+                )
+                portals = route_portals(paths)
+                self.assertEqual(len(portals), 2)
+
+                source.road_bridge_graph = RouteGraph(paths, (), (), (), portals)
+                (route,) = passage_routes(*args)
+                self.assertEqual(route.layer, -1)
+                self.assertEqual(route.mapped_tunnel, bool(role))
+                endpoints = (
+                    [(18.0, -36.0), (18.0, 36.0)]
+                    if role
+                    else [(18.0, south), (18.0, north)]
+                )
+                self.assertEqual(
+                    [route.line.coords[0], route.line.coords[-1]], endpoints
+                )
+                if role:
+                    short_roof = WaterCrossing(
+                        box(14, -1, 20, 1), bridge.span, box(14, -1, 20, 1), 1
+                    )
+                    self.assertEqual(
+                        passage_routes(
+                            source, (short_roof,), land, water, floors, Polygon(), ()
+                        ),
+                        [],
+                    )
+                np.testing.assert_allclose(
+                    np.linalg.norm(np.diff(route.sections, axis=1), axis=2)[[0, -1], 0],
+                    2.4,
+                    atol=1e-6,
+                )
+                height = lambda xy: np.ones(len(xy))
+                vertices, quads = terrain_grid(SimpleNamespace(height=height), 40)
+                sample = sample_profile(
+                    route, GroundSections(vertices, quads, height, ())
+                )
+                (profile,), lift = solve_profiles(
+                    (route,), (sample,), (bridge,), np.zeros(1)
+                )
+                fitted = floor_mesh(route, profile, sample)
+                np.testing.assert_allclose(
+                    fitted.surface.partition_heights(
+                        np.asarray(route.line.coords)[[0, -1]]
+                    ),
+                    1.0,
+                )
+                _, columns, ceiling = route.ceilings[0]
+                self.assertTrue((profile[columns] <= ceiling + lift[0] + 1e-7).all())
+                source.road_bridge_graph = RouteGraph(paths, (), (), (), portals[:1])
+                self.assertEqual(passage_routes(*args), [])
 
     def test_split_deck_carriageway_keeps_paint_on_each_fragment(self):
         axis = shapely.MultiLineString([[(0, 0), (24, 0)], [(36, 0), (60, 0)]])

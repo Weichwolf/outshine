@@ -27,6 +27,7 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
+from outshine.architecture.transport.pedestrian_tunnel_routes import walk_tunnel_routes
 from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.stepped_bridge import fit_stepped_bridge
@@ -68,6 +69,7 @@ class PassageRoute:
     material: str
     stair_contacts: tuple[StairContact, ...]
     layer: int = 0
+    mapped_tunnel: bool = False
 
 
 @dataclass(frozen=True)
@@ -101,7 +103,7 @@ class Passage:
         return z
 
 
-def transverse_contacts(line, crossings, water):
+def transverse_contacts(line, crossings, water, *, minimum_approach=4):
     for i, crossing in enumerate(crossings):
         span = crossing.span
         for part in shapely.get_parts(line.intersection(crossing.footprint)):
@@ -117,7 +119,7 @@ def transverse_contacts(line, crossings, water):
             if along > part.length / 2 or side.prod() >= 0:
                 continue
             a, b = np.sort(shapely.line_locate_point(line, shapely.points(ends)))
-            if a >= 4 and line.length - b >= 4:
+            if a >= minimum_approach and line.length - b >= minimum_approach:
                 yield i, a, b
 
 
@@ -427,6 +429,22 @@ def _layered_passage_axes(source, domain):
             yield axis, path_width(tags), path_material(tags), -1
 
 
+def _bridge_tunnel_axes(source, crossings, domain, water):
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is None:
+        return
+    reach = CLEARANCE_M / MAXIMUM_GRADE
+    for tunnel in walk_tunnel_routes(graph, source.metric):
+        axis = tunnel.axis
+        cover = tuple(transverse_contacts(axis, crossings, water, minimum_approach=0))
+        if not any(max(a, axis.length - b) <= 2 * tunnel.width for _, a, b in cover):
+            continue
+        start, end = (substring(path, 0, reach) for path in tunnel.approaches)
+        line = shapely.LineString([*start.coords[:0:-1], *axis.coords, *end.coords[1:]])
+        if line.is_simple and domain.covers(line):
+            yield line, tunnel.width, tunnel.material, tunnel.layer
+
+
 def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
     if not len(floors):
         return []
@@ -434,10 +452,14 @@ def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
     seen = set()
     occupied = shapely.Polygon()
     interior = domain.buffer(-1)
-    paths = chain(
+    outdoor = chain(
         _ground_passage_axes(source, interior), _layered_passage_axes(source, interior)
     )
-    for path, width, material, layer in paths:
+    tunnels = _bridge_tunnel_axes(source, crossings, interior, water)
+    paths = chain(
+        ((*route, False) for route in outdoor), ((*route, True) for route in tunnels)
+    )
+    for path, width, material, layer, mapped_tunnel in paths:
         contacts = list(transverse_contacts(path, crossings, water))
         if not contacts:
             continue
@@ -497,6 +519,7 @@ def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
                 material,
                 tuple(ports),
                 layer,
+                mapped_tunnel,
             )
         )
         occupied = occupied.union(footprint, grid_size=1e-6)
@@ -632,16 +655,18 @@ def fit_bridge_levels(
     routes = passage_routes(source, eligible, domain, water, floors, blocked, stairs)
     if not routes:
         return None
-    result = _fit_passage_levels(
-        routes, crossings, eligible, vertices, quads, terrain, fit_banks
-    )
-    if result is not None:
-        return result
-    ground = [route for route in routes if not route.layer]
-    if ground and len(ground) < len(routes):
-        return _fit_passage_levels(
-            ground, crossings, eligible, vertices, quads, terrain, fit_banks
+    outdoor = [route for route in routes if not route.mapped_tunnel]
+    ground = [route for route in outdoor if not route.layer]
+    previous = len(routes) + 1
+    for group in (routes, outdoor, ground):
+        if not group or len(group) == previous:
+            continue
+        previous = len(group)
+        result = _fit_passage_levels(
+            group, crossings, eligible, vertices, quads, terrain, fit_banks
         )
+        if result is not None:
+            return result
     return None
 
 

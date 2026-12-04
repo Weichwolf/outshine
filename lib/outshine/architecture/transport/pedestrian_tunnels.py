@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
@@ -38,6 +37,7 @@ from .passage_pavement import (
     profile_vertices,
     sample_profile,
 )
+from .pedestrian_tunnel_routes import walk_tunnel_routes
 from .road_tunnels import (
     LINING_DEPTH,
     TerrainTunnel,
@@ -190,65 +190,6 @@ def _outside_bridge(line, footprint):
     if first > 2 * WIDTH:
         return None, ()
     return substring(line, first, line.length), tuple(substring(line, 0, first).coords)
-
-
-def _paths(graph, project):
-    portals = {
-        item.structure: item
-        for item in graph.portals
-        if item.structure.domain[2] == "tunnel"
-        and "walk" in item.enter_modes
-        and "walk" in item.exit_modes
-    }
-    if not portals:
-        return
-    branches, bores = defaultdict(dict), defaultdict(list)
-    ends = {(port.ground, port.ground_next) for port in portals.values()}
-    position = lambda nodes: project(
-        *np.asarray([geography(node.point) for node in nodes]).T
-    )
-    for path in graph.paths:
-        info = path.attributes
-        if (
-            info.kind != "path"
-            or "walk" not in info.modes_in(1)
-            or "walk" not in info.modes_in(-1)
-        ):
-            continue
-        tags = dict(info.tags)
-        if info.domain[2] == "tunnel":
-            if tags.get("subclass") in {"footway", "path"} and tags.get(
-                "wheelchair"
-            ) not in {1, "yes", "designated"}:
-                bores[info.domain].append(shapely.LineString(position(path.nodes)))
-            continue
-        if info.domain[1:] != (0, "", "", False) or tags.get("subclass") == "steps":
-            continue
-        for nodes in (path.nodes, path.nodes[::-1]):
-            for i, (point, peer) in enumerate(pairwise(nodes)):
-                key = point, peer.point
-                if key in ends:
-                    approach = shapely.LineString(position(nodes[i:]))
-                    branches[key][approach.wkb] = approach
-    contacts = {}
-    for node, port in portals.items():
-        choices = branches[port.ground, port.ground_next]
-        if len(choices) == 1:
-            contacts[node.domain, tuple(position((node,))[0])] = next(
-                iter(choices.values())
-            )
-    for domain, lines in bores.items():
-        segments = sorted(
-            {shapely.normalize(line) for line in lines}, key=lambda line: line.wkb
-        )
-        merged = shapely.line_merge(shapely.MultiLineString(segments))
-        for axis in shapely.get_parts(merged):
-            if axis.geom_type != "LineString" or axis.is_closed:
-                continue
-            start = contacts.get((domain, axis.coords[0]))
-            end = contacts.get((domain, axis.coords[-1]))
-            if start is not None and end is not None:
-                yield axis, start, end, domain[1] or -1
 
 
 def _upper_crossings(features, buildings, extent):
@@ -529,7 +470,7 @@ def plan_pedestrian_tunnels(
     *,
     vaults=None,
 ):
-    paths = tuple(_paths(graph, project))
+    paths = tuple(walk_tunnel_routes(graph, project))
     layered = tuple(_layered_paths(features, domain, graph, project))
     if not paths and not layered:
         return ()
@@ -539,8 +480,10 @@ def plan_pedestrian_tunnels(
     ground = GroundSections(vertices, quads, height, ())
     roads = _road_companions(features)
     tunnels = []
-    for bore, start, end, level in paths:
-        if _follows_road(bore, roads[level]):
+    for route in paths:
+        bore = route.axis
+        start, end = route.approaches
+        if _follows_road(bore, roads[route.layer]):
             ramped = _ramped_bore(
                 bore,
                 start,
