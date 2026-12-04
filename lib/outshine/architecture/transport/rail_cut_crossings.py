@@ -29,6 +29,7 @@ from .passage_pavement import (
     triangle_weights,
 )
 from .rail_parameters import MAXIMUM_GRADE_CHANGE, RAIL_BORE_CLEARANCE_M
+from .rail_tunnel_floor import overhead_floor_limits
 from .road_grades import GRADE_LIMITS
 from .road_tunnels import LINING_DEPTH, fit_floor, floor_constraints, tunnel_surface
 from .route_tiles import geography
@@ -235,23 +236,6 @@ def _rail_crossing_profile(section, mouth, first, last, protected, footprint):
     ), other
 
 
-def _road_soffit_limits(pavement, crossing):
-    road = crossing.surface.vertices[crossing.surface.triangles]
-    lower, upper, xy, rail_weights = pavement_ground_overlay(
-        pavement, shapely.STRtree(shapely.polygons(road[:, :, :2]))
-    )
-    triangles = road[upper]
-    weights = triangle_weights(triangles[:, :, :2], xy)
-    soffit = np.sum(weights * triangles[:, :, 2], axis=1) - LINING_DEPTH
-    rail_offset = np.sum(pavement.offsets[lower] * rail_weights, axis=1)
-    yield from zip(
-        pavement.sections[lower],
-        rail_weights,
-        soffit - rail_offset - RAIL_BORE_CLEARANCE_M,
-        strict=True,
-    )
-
-
 def fit_under_cut_crossings(
     section, mouth, first, last, grade, maxima, protected, crossings
 ):
@@ -263,7 +247,12 @@ def fit_under_cut_crossings(
     limits = tuple(
         limit
         for crossing in crossings
-        for limit in _road_soffit_limits(rail.pavement, crossing)
+        for limit in overhead_floor_limits(
+            rail.pavement,
+            crossing.surface.vertices,
+            crossing.surface.triangles,
+            RAIL_BORE_CLEARANCE_M + LINING_DEPTH,
+        )
     )
     if not limits:
         return None

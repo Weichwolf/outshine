@@ -59,6 +59,7 @@ from .road_tunnels import (
     floor_constraints,
     prepare_tunnel,
     tunnel_surface,
+    wall_panels,
 )
 from .route_tiles import geography
 from .shared_rail import refit_rail_bed
@@ -84,6 +85,7 @@ class RailTunnel:
     gallery_base_m: float | None = None
     gallery_portals: tuple[tuple[int, shapely.Polygon], ...] = ()
     road_crossing: CuttingCrossing | None = None
+    closed_end: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -1247,6 +1249,10 @@ def draw_rail_tunnel(meshes, tunnel, height, crossing_openings=None):
         floor_material="rail ballast",
         covered_meshes=meshes if tunnel.clip_bounds is not None else None,
     )
+    if tunnel.closed_end:
+        rim = tunnel.bore.points[-1]
+        edges = np.stack((rim[:-1], rim[1:]), axis=1)
+        wall_panels(meshes, edges, edges + [0, 0, tunnel.bore.clearance])
     if tunnel.road_crossing is not None:
         draw_cut_crossing(
             draw,
