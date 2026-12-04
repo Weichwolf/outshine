@@ -45,6 +45,7 @@ from outshine.materials.mangrove_floor import (
 )
 from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
 from outshine.materials.soil_palette import ACACIA_ARGANIA_WOODLAND, soil_palette
+from outshine.terrain.basalt_relief import refine_block_lava
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     GRANITE_LICHEN,
@@ -57,6 +58,7 @@ from outshine.terrain.coastal_granite import (
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granodiorite import cube_surface, rock_field
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.mapped_scree import SCREE_DETAIL, mapped_scree
 from outshine.terrain.mineral_roads import (
     PALE_GRAVEL,
@@ -117,8 +119,10 @@ from outshine.terrain.stone_cover import (
     wall_runoff_drop,
 )
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
+from outshine.terrain.support_products import SupportProducts
 from outshine.terrain.trail_stones import VERGE_STONE, VOLCANIC_VERGE, trail_stones
 from outshine.terrain.volcanic import (
+    BLOCK_LAVA_FORM,
     PAHOEHOE_DETAIL,
     PAHOEHOE_FORM,
     PAHOEHOE_GROUND,
@@ -965,6 +969,27 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
         self.assertTrue(shapely.contains_xy(scree.footprint, 0, -15))
         self.assertFalse(shapely.intersects_xy(scree.footprint, 0, 15))
+
+    def test_block_lava_relief_preserves_fitted_path_and_covered_soil(self):
+        source = SimpleNamespace(
+            lon=-111.52, lat=35.36, datum=2000, metres=np.array([90_450.0, 110_950.0]),
+        )
+        atlas = SimpleNamespace(
+            geology_forms={BLOCK_LAVA_FORM: (1,)},
+            geology_cells=lambda lat, lon: (lat > source.lat).astype(int),
+            land_cells=lambda lat, lon: (np.where(lon < source.lon + 0.00013, 60, 10), None),
+        )
+        meshes = MeshBuffers()
+        meshes.update({"ground": ground(-23, 23), "unpaved path": ground(-1, 1)})
+        shore = ShoreGrade((), (), ShoreProtection(shapely.Polygon()))
+        local = LocalGeometry(geometry=meshes, support=SupportProducts(shore=shore))
+        refined = refine_block_lava(atlas, source, local, np.zeros(2), 850, 1.65, 2229)
+        self.assertEqual(set(refined), {"ground"})
+        height = indexed_surface_elevations(refined["ground"])
+        protected = np.array([[0, 16], [-13, -15], [20, 16]])
+        np.testing.assert_allclose(height(protected), protected @ [0.11, 0.02], atol=1e-7)
+        exposed = np.column_stack((np.linspace(-18, -5, 80), np.full(80, 14)))
+        self.assertGreater(np.ptp(height(exposed) - exposed @ [0.11, 0.02]), 0.1)
 
     def test_folded_lava_retains_relief_without_the_baked_tile_repeat(self):
         self.assertEqual(SURFACE_DETAIL[PAHOEHOE_GROUND], PAHOEHOE_DETAIL)

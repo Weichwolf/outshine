@@ -1,4 +1,4 @@
-"""Resolve low lava ledges on fitted natural banks."""
+"""Resolve coherent lava relief on fitted natural terrain."""
 
 import numpy as np
 import shapely
@@ -8,7 +8,9 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.natural_relief import (
     GRADE_REACH_M,
     TARGET_ERROR_PIXELS,
+    TerrainRelief,
     grade_difference,
+    natural_surface_reliefs,
     relief_contacts,
 )
 from outshine.terrain.sandstone_relief import cliff_marks
@@ -16,7 +18,12 @@ from outshine.terrain.surface_relief import (
     indexed_boundary_distance,
     refine_surface_reliefs,
 )
-from outshine.terrain.volcanic import BASALT_BANK_FORM, coherent_lava_footprint
+from outshine.terrain.volcanic import (
+    BASALT_BANK_FORM,
+    BLOCK_LAVA_FORM,
+    EXPOSED_VOLCANIC_COVER,
+    coherent_lava_footprint,
+)
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import segment_index
@@ -26,6 +33,41 @@ BANK_SPAN_M = 6.2
 CONTACT_M = 0.12
 MAX_RELIEF_M = 0.52
 BANK_MATERIALS = ("ground", "bare rock", "grass", "meadow", "scrub", "scree")
+BLOCK_LAVA_RELIEF = TerrainRelief(
+    115.0, 2.2, (), 0.46, 0.13, 1.1, adaptive_levels=2, height_error_m=0.032,
+)
+
+
+def block_lava_field(source, xy, _grade, recipe, seed):
+    lobes = patch_density(source, xy, seed ^ 0x5DD1, scale=0.62)
+    plates = patch_density(source, xy, seed ^ 0x51E8, scale=0.25)
+    clinker = patch_density(source, xy, seed ^ 0x6B6F, scale=0.12)
+    # Broken flow fronts retain broad relief between individual loose clasts.
+    broken = smooth_ramp(0.63 * lobes + 0.37 * plates, 0.36, 0.67)
+    seams = 1 - smooth_ramp(abs(clinker - 0.48), 0.015, 0.16)
+    return recipe.broad_m * (broken - 0.43) - recipe.narrow_m * seams
+
+
+def refine_block_lava(atlas, source, local, centre, focal, altitude_m, seed):
+    if atlas is None or BLOCK_LAVA_FORM not in atlas.geology_forms:
+        return {}
+    recipe = BLOCK_LAVA_RELIEF
+    habitat = coherent_lava_footprint(
+        atlas, source, recipe.reach_m + np.max(abs(centre)), form=BLOCK_LAVA_FORM,
+        land_classes=EXPOSED_VOLCANIC_COVER,
+    )
+    if habitat.is_empty:
+        return {}
+    meshes = {name: local[name] for name in BANK_MATERIALS if name in local}
+    reserve, exclusion = relief_contacts(
+        local, centre, recipe.reach_m, meshes, recipe.broad_m,
+        exclusion=local.support.shore.protection.footprint,
+    )
+    refined = natural_surface_reliefs(
+        meshes, source, centre, focal, altitude_m, seed, recipe,
+        reserve=reserve, exclusion=exclusion, habitat=habitat, field=block_lava_field,
+    )
+    return {name: mesh for name, mesh in refined.items() if mesh is not meshes[name]}
 
 
 def lava_ledge_relief(source, points, seed):

@@ -436,6 +436,12 @@ fine displacement. Route, building and water contacts still use their
 fitted elevations.
 [Aokigahara morphology and map scale](../terrain/2004-takahashi-aokigahara-lava.md)
 
+On exposed blocky lava, use the mapped flow and open cover to fit broken
+lobes and narrow hollows into the shared terrain. Fade this relief into
+fitted contacts and neighbouring cover. Fit loose fragments and plants
+afterwards so they inherit the same support.
+[Bonito flow morphology](https://www.nps.gov/articles/nps-geodiversity-atlas-sunset-crater-volcano-national-monument-arizona.htm)
+
 On wooded slab lava, nest the thin moss layer inside the basalt fraction.
 Weight colony patches by persistent moisture, the fitted surface normal
 and shelter inside woodland. Use the fitted tread boundary to fade nearby
