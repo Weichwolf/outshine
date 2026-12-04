@@ -50,7 +50,7 @@ def plan(form):
         whorl_size=3, first=(0.29, 0.52)[form], last=0.985, tip_scale=0.31,
         radius_parent_ratio=0.56, length_shape="rounded", length_scales=tuple(variation),
         angle=1.55, angle_tip=1.16, angle_variation=0.41,
-        bend=0.23, bend_variation=0.45, attachment_jitter=0.46, azimuth_variation=0.69,
+        bend=0.23, tip_bend=0.23, bend_variation=0.45, attachment_jitter=0.46, azimuth_variation=0.69,
     )
     twigs = AxisLevel(
         8, (0.31, 0.49)[form], 0.0072, 0.0009, first=0.38, last=0.98,

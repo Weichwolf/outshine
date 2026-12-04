@@ -78,6 +78,8 @@ class RegionalCanopyTest(unittest.TestCase):
              shapely.box(west, 50.998, west + 0.002, 51.002))
             for recipe, west in zip(species, (-95.002, -95.), strict=True)
         ]
+        pine, footprint = stands[0]
+        stands[0] = (pine, footprint.union(shapely.box(-94.998, 51.001, -94.996, 51.003)))
         atlas = SimpleNamespace(
             species=SimpleNamespace(records={recipe.TAXON_ID: {} for recipe in species}),
             geology_indices={}, forest_stands=lambda extent: iter(stands),
@@ -90,10 +92,10 @@ class RegionalCanopyTest(unittest.TestCase):
             atlas, source, 250, utc=datetime(2024, 7, 15, tzinfo=UTC),
         )
         selected, scale = inventory.classify(
-            np.array([[-45., 0.], [45., 0.], [220., 0.]]),
-            np.full((3, 3), (0.41, 0.32, 1.1)), True,
+            np.array([[-45., 0.], [45., 0.], [220., 0.], [220., 200.]]),
+            np.full((4, 3), (0.41, 0.32, 1.1)), True,
         )
-        self.assertEqual(list(selected), [banksiana.SPECIES, mariana.SPECIES, ""])
+        self.assertEqual(list(selected), [banksiana.SPECIES, mariana.SPECIES, "", banksiana.SPECIES])
         self.assertAlmostEqual(scale[0] * banksiana.HEIGHTS_M[1], scale[1] * mariana.HEIGHTS_M[1])
         anchor = np.array([[0, 0, 0, 0, 1]])
         for recipe in species:

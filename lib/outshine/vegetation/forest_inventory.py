@@ -172,12 +172,13 @@ class ForestInventory:
             if fuji_lava is not None else None
         )
         origin = np.array([source.lon, source.lat])
-        self.footprints = shapely.STRtree(
-            [
-                shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
-                for _, footprint in records
-            ]
-        )
+        self.footprints = np.array([
+            shapely.transform(footprint, lambda xy: (xy - origin) * source.metres)
+            for _, footprint in records
+        ], dtype=object)
+        # Index disconnected patches separately. One inventory class can span an entire region.
+        parts, self.footprint_rows = shapely.get_parts(self.footprints, return_index=True)
+        self.footprint_index = shapely.STRtree(parts)
         self.mixes = tuple(stand_mix(record) for record, _ in records)
         self.dominant_only = tuple(
             "dlr_tree_species" in record or "scanfi_species" in record
@@ -185,14 +186,14 @@ class ForestInventory:
             for record, _ in records
         )
         self.observed_woodland = tuple(
-            footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
+            footprint for (record, _), footprint in zip(records, self.footprints, strict=True)
             if "species" in record or "scanfi_species" in record
         )
         conifers = np.array([
             sum(share for code, share in record.get("species", ()) if code in VRI_RECIPES) >= 70
             for record, _ in records
         ], dtype=bool)
-        self.conifer_floor = shapely.union_all(self.footprints.geometries[conifers])
+        self.conifer_floor = shapely.union_all(self.footprints[conifers])
         self.montane = {}
         for recipe in MONTANE_RECIPES:
             indices = [
@@ -200,7 +201,7 @@ class ForestInventory:
                 if LANDFIRE_RECIPES.get(record.get("landfire_evt")) is recipe
             ]
             if indices:
-                self.montane[recipe.SPECIES] = shapely.union_all(self.footprints.geometries[indices])
+                self.montane[recipe.SPECIES] = shapely.union_all(self.footprints[indices])
         if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
             self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
         if self.dense_canopy is None and (
@@ -231,7 +232,7 @@ class ForestInventory:
         return tuple(
             (names[0], footprint)
             for (names, _, _), footprint, dominant in zip(
-                self.mixes, self.footprints.geometries, self.dominant_only, strict=True,
+                self.mixes, self.footprints, self.dominant_only, strict=True,
             )
             if dominant
         )
@@ -299,9 +300,10 @@ class ForestInventory:
     def classify(self, xy, marks, canopy):
         species = np.full(len(xy), "", dtype="<U24")
         scale = marks[:, 2].copy()
-        positions, polygons = self.footprints.query(
+        positions, patches = self.footprint_index.query(
             shapely.points(xy), predicate="covered_by"
         )
+        polygons = self.footprint_rows[patches]
         claimed = np.zeros(len(xy), dtype=bool)
         mature = np.broadcast_to(canopy, len(xy))
         for polygon in np.unique(polygons):
