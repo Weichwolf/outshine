@@ -23,6 +23,7 @@ from .entrances import STREET_STOREY_M, has_street_storey
 from .facade import draw_facade
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
+from .surface_platforms import draw_elevated_platform
 
 
 @dataclass(frozen=True)
@@ -226,7 +227,10 @@ def station_envelope(meshes, form, view, neighbours, front, wall_ground):
             lambda xy: np.full(len(xy), hall.floor + BALLAST_DEPTH),
             BALLAST_DEPTH,
         )
-    if hall.platform is not None:
+    if hall.fitted_platforms:
+        for platform in hall.fitted_platforms:
+            draw_elevated_platform(meshes, platform, hall.floor)
+    elif hall.platform is not None:
         for platform in polygons(hall.platform):
             slab(
                 meshes,

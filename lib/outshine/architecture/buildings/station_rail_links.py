@@ -1,6 +1,6 @@
 """Join two fitted rail decks through a mapped elevated station."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -15,6 +15,7 @@ from outshine.architecture.transport.elevated_rail import (
     deck_groups,
     lower_corridors,
 )
+from outshine.architecture.transport.rail_approaches import RailFormation
 from outshine.architecture.transport.rail_deck_supports import support_footprints
 from outshine.architecture.transport.rail_hardware import (
     RAIL_TOP_ABOVE_BED,
@@ -30,13 +31,20 @@ from outshine.architecture.transport.rail_parameters import (
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import terrain_triangles
 
-from .rail_station import MINIMUM_LINTEL, PLATFORM_REACH_M, StationHall
+from .rail_station import (
+    MINIMUM_LINTEL,
+    PLATFORM_REACH_M,
+    StationHall,
+)
+from .surface_platforms import plan_surface_platforms, seat_platform_fronts
 
 CONTACT_M = 2e-6
 PROFILE_STEP_M = 1.5
+MAXIMUM_BOARDING_EDGE_OFFSET_M = 0.15
 
 
 @dataclass(frozen=True, slots=True)
@@ -100,15 +108,13 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
     if len(touched) != 1:
         return None
     (form,) = touched
-    if (
-        form.station is not None
-        or form.passages
-        or not any(
-            platform.intersects(form.polygon)
-            and platform.dwithin(footprint, PLATFORM_REACH_M)
-            for platform in platforms
-        )
-    ):
+    platforms = [
+        platform
+        for platform in platforms
+        if platform.intersects(form.polygon)
+        and platform.dwithin(footprint, PLATFORM_REACH_M)
+    ]
+    if form.station is not None or form.passages or not platforms:
         return None
 
     def height(xy):
@@ -158,11 +164,13 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
         return None
     hall = StationHall(footprint.buffer(CONTACT_M), shapely.Polygon(), soffit, ceiling)
     products = []
+    running_axes = []
     for _, _, before, gap, after, recipe in tracks:
         run = shapely.remove_repeated_points(
             shapely.LineString([*before.coords, *gap.coords[1:-1], *after.coords]),
             tolerance=CONTACT_M,
         )
+        running_axes.append(run)
         xy = shapely.get_coordinates(shapely.segmentize(run, PROFILE_STEP_M))
         hardware, _ = build_rail_hardware(xy, 0.0, recipe)
         if hardware is None:
@@ -180,6 +188,42 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
             for axis in gaps
         ]
     ).intersection(footprint)
+    bed = patch_mesh(
+        ballast, lambda xy: height(xy) + BALLAST_DEPTH, lattice, PROFILE_STEP_M
+    )
+    candidate = seat_platform_fronts(platforms, gaps).intersection(form.polygon)
+    if not candidate.is_empty:
+        rail_space = shapely.union_all(
+            shapely.buffer(
+                running_axes, BALLAST_WIDTH / 2, cap_style="flat", join_style="mitre"
+            )
+        )
+        fenced = (approach.footprint, bridge.footprint, rail_space)
+        rail = RailFormation(
+            ballast,
+            np.asarray(spine.coords),
+            SurfaceSampler(bed, xy_tolerance_m=CONTACT_M),
+            running_axes=gaps,
+        )
+        enclosing = replace(hall, openings=hall.openings.union(candidate))
+        fitted = plan_surface_platforms(
+            candidate,
+            (enclosing,),
+            fenced,
+            (rail,),
+            form.polygon,
+            edge_tolerance=MAXIMUM_BOARDING_EDGE_OFFSET_M,
+        )
+        if fitted:
+            platform = shapely.union_all(
+                [part.footprint for part in fitted], grid_size=1e-6
+            )
+            hall = replace(
+                hall,
+                openings=hall.openings.union(platform, grid_size=1e-6),
+                platform=platform,
+                fitted_platforms=fitted,
+            )
     return StationRailLink(
         approach,
         bridge,
@@ -188,12 +232,7 @@ def _fit_link(approach, bridge, tracks, forms, platforms, corridors, terrain, wa
         hall,
         close_surface(floor, SLAB_DEPTH),
         footprint,
-        close_surface(
-            patch_mesh(
-                ballast, lambda xy: height(xy) + BALLAST_DEPTH, lattice, PROFILE_STEP_M
-            ),
-            BALLAST_DEPTH,
-        ),
+        close_surface(bed, BALLAST_DEPTH),
         supports[0],
         height,
         tuple(products),
@@ -215,7 +254,11 @@ def plan_station_rail_links(
     platforms = [
         g
         for name, g, tags in source.features
-        if name == "transportation" and tags.get("subclass") == "platform"
+        if name == "transportation"
+        and tags.get("subclass") == "platform"
+        and g.geom_type.endswith("Polygon")
+        and not tags.get("brunnel")
+        and tags.get("layer", 1) > 0
     ]
     if not approaches or not bridges or not platforms or not forms:
         return ()

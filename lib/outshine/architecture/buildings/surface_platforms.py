@@ -7,17 +7,22 @@ import shapely
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
 
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
 from outshine.geometry.polygons import polygons
 
-from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M
+from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M, PLATFORM_REACH_M
 
 PROFILE_SPACING_M = 5.0
 BOARDING_SAMPLE_M = 0.5
 MINIMUM_BOARDING_RUN_M = 4.0
+BOARDING_SEAT_OVERLAP_M = 0.03
+PLATFORM_NOSING_WIDTH_M = 0.16
+PLATFORM_WARNING_WIDTH_M = 0.30
 MAXIMUM_CROSSFALL = 0.02
 MAXIMUM_BOARDING_ERROR_M = 0.15
 MAXIMUM_OUTSIDE_EDGE_ERROR_M = 0.65
@@ -84,12 +89,12 @@ class SurfacePlatform:
         return level
 
 
-def _boarding_samples(area, beds):
+def _boarding_samples(area, beds, edge_tolerance):
     half = BALLAST_WIDTH / 2
-    reach = half + BOARDING_EDGE_TOLERANCE_M
+    reach = half + edge_tolerance
     near_platform = area.buffer(reach)
     for bed in beds:
-        if not bed.footprint.dwithin(area, BOARDING_EDGE_TOLERANCE_M):
+        if not bed.footprint.dwithin(area, edge_tolerance):
             continue
         axes = bed.running_axes or (shapely.LineString(bed.centreline),)
         for axis in axes:
@@ -120,6 +125,54 @@ def _boarding_samples(area, beds):
                 head = bed.surface.partition_heights(rail[use]) + RAIL_TOP_ABOVE_BED
                 if np.isfinite(head).all():
                     yield edge[use], head + BOARDING_HEIGHT_M
+
+
+def seat_platform_fronts(platforms, tracks):
+    additions = []
+    for area in platforms:
+        reach = area.buffer(PLATFORM_REACH_M)
+        for axis in tracks:
+            for part in shapely.get_parts(axis.intersection(reach)):
+                if (
+                    part.geom_type != "LineString"
+                    or part.length < MINIMUM_BOARDING_RUN_M
+                ):
+                    continue
+                count = 1 + int(np.ceil(part.length / BOARDING_SAMPLE_M))
+                points = shapely.line_interpolate_point(
+                    part, np.linspace(0, part.length, count)
+                )
+                rail = shapely.get_coordinates(points)
+                front = shapely.get_coordinates(
+                    shapely.get_point(shapely.shortest_line(points, area), -1)
+                )
+                delta = front - rail
+                distance = np.linalg.norm(delta, axis=1)
+                tangent = np.gradient(rail, axis=0)
+                norm = np.linalg.norm(tangent, axis=1)
+                lateral = tangent[:, ::-1] * [-1, 1]
+                side = np.sign((delta * lateral).sum(axis=1))
+                usable = (distance > BALLAST_WIDTH / 2) & (distance <= PLATFORM_REACH_M)
+                usable &= abs((delta * tangent).sum(axis=1)) <= 0.3 * distance * norm
+                links = np.flatnonzero(
+                    usable[:-1] & usable[1:] & (side[:-1] == side[1:])
+                )
+                if not len(links):
+                    continue
+                front += BOARDING_SEAT_OVERLAP_M * np.divide(
+                    delta,
+                    distance[:, None],
+                    out=np.zeros_like(delta),
+                    where=distance[:, None] > 0,
+                )
+                panels = shapely.polygons(
+                    np.stack(
+                        (rail[links], rail[links + 1], front[links + 1], front[links]),
+                        axis=1,
+                    )
+                )
+                additions.extend(shapely.make_valid(panels))
+    return shapely.union_all([*platforms, *additions], grid_size=1e-6)
 
 
 def _fit_platform(area, targets, covered):
@@ -203,7 +256,15 @@ def _boarding_edges(platform, targets):
                 yield edge
 
 
-def plan_surface_platforms(mapped, halls, occupied, rail_formations, extent):
+def plan_surface_platforms(
+    mapped,
+    halls,
+    occupied,
+    rail_formations,
+    extent,
+    *,
+    edge_tolerance=BOARDING_EDGE_TOLERANCE_M,
+):
     if mapped.is_empty or not rail_formations:
         return ()
     domain = shapely.union_all([hall.footprint for hall in halls])
@@ -219,7 +280,9 @@ def plan_surface_platforms(mapped, halls, occupied, rail_formations, extent):
         for candidate in (area, *polygons(covered)) if covered.area > 0 else (area,):
             if candidate.buffer(-0.5).is_empty:
                 continue
-            targets = tuple(_boarding_samples(candidate, rail_formations))
+            targets = tuple(
+                _boarding_samples(candidate, rail_formations, edge_tolerance)
+            )
             if not targets:
                 continue
             platform = _fit_platform(candidate, targets, covered)
@@ -233,3 +296,41 @@ def plan_surface_platforms(mapped, halls, occupied, rail_formations, extent):
             if candidate is area and edges:
                 break
     return tuple(result)
+
+
+def draw_elevated_platform(meshes, platform, floor):
+    edge = shapely.union_all(platform.boarding_edges)
+    outline = platform.footprint
+    nosing = outline.intersection(
+        edge.buffer(PLATFORM_NOSING_WIDTH_M, cap_style="flat"), grid_size=1e-6
+    )
+    warning = outline.intersection(
+        edge.buffer(PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M, cap_style="flat"),
+        grid_size=1e-6,
+    )
+    finishes = (
+        ("station terrazzo", outline.difference(warning, grid_size=1e-6)),
+        ("platform tactile", warning.difference(nosing, grid_size=1e-6)),
+        ("platform nosing", nosing),
+    )
+    for material, area in finishes:
+        for part in polygons(area):
+            if part.area <= 1e-6:
+                continue
+            top = patch_mesh(
+                part,
+                platform.heights,
+                platform.origin,
+                PROFILE_SPACING_M,
+                breaks=platform.breaks,
+            )
+            meshes.add(material, top.vertices, top.triangles)
+            edges = top.vertices[top.triangles[:, [[0, 1], [1, 2], [2, 0]]]].reshape(
+                -1, 2, 3
+            )
+            vertical_faces(
+                meshes,
+                "tunnel concrete",
+                boundary_edges(edges, outline.boundary),
+                floor,
+            )
