@@ -32,6 +32,8 @@ SOURCE_RELIEF_ERROR_M = 0.03
 SOURCE_RELIEF_CONTACT_M = 2.0
 SOURCE_RELIEF_LEVELS = 2
 MAX_NATIVE_RELIEF_LEVELS = 6
+GRANITE_ROLL_M = 0.20
+GRANITE_RIB_M = 0.045
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,7 +69,7 @@ SEDIMENTARY_RELIEF = TerrainRelief(
 )
 
 
-def resample_fitted_ground(local, source, radius):
+def resample_fitted_ground(local, source, radius, *, granite=None):
     """Recover DEM relief between fitted vertices while retaining the contact fit."""
     meshes = {name: local[name] for name in FITTED_GROUND_SURFACES if name in local}
     if not meshes:
@@ -77,6 +79,8 @@ def resample_fitted_ground(local, source, radius):
     native_limit = getattr(detail, "max_native_relief_m", None)
     has_native_coverage = native_limit is not None or callable(getattr(detail, "coverage", None))
     maximum_rise = max(SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M, native_limit or 0)
+    if granite is not None:
+        maximum_rise += GRANITE_ROLL_M + GRANITE_RIB_M
     reserve, exclusion = relief_contacts(
         local, centre, radius, meshes, maximum_rise,
         exclusion=local.support.shore.protection.footprint,
@@ -101,6 +105,13 @@ def resample_fitted_ground(local, source, radius):
         height = np.where(np.isfinite(height), height, 0.0)
         coarse_relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
         relief = coarse_relief + terrain_microrelief(source, xy)
+        if granite is not None:
+            weights = granite.sample(xy)
+            active = weights > 0
+            stations = xy[active]
+            roll = 2 * patch_density(source, stations, 0x29A7, scale=0.65) - 1
+            ribs = 2 * patch_density(source, stations, 0x0EB2, scale=0.22) - 1
+            relief[active] += weights[active] * (GRANITE_ROLL_M * roll + GRANITE_RIB_M * ribs)
         if has_native_coverage:
             native_relief = (
                 coarse_relief if native_limit is None else np.clip(height, -native_limit, native_limit)

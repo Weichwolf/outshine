@@ -22,7 +22,11 @@ from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
 from outshine.vegetation.canopy_survey import CanopySurvey
 from outshine.water.bed_soundings import with_bed_soundings
-from outshine.water.coastal_shoreline import ShorelineChange, refine_coastal_shorelines
+from outshine.water.coastal_shoreline import (
+    ShorelineChange,
+    refine_coastal_shorelines,
+    refine_natural_shorelines,
+)
 from outshine.water.coastal_survey import CoastalSurvey
 from outshine.water.connected_water import WATER_CONTROL_LAYERS, is_water_feature
 from outshine.water.inventory_footprints import inventory_water_features
@@ -331,12 +335,16 @@ def prepare_region(place, config, fov, focal):
     water_plan, shoreline_changes = refine_coastal_shorelines(
         source, water_plan, shorelines,
     )
+    observed_shores = {
+        (row.get("water_class", "ocean"), str(row["source_id"])) for row in shorelines
+    }
     coastal_survey = None
     if survey_id := place.get("coastal_survey"):
         coastal_survey = CoastalSurvey(
             source, config["coastal_surveys"][survey_id], cache
         )
         key = coastal_survey.key
+        observed_shores.add(key)
         if any(
             (row["water_class"], str(row["source_id"])) == key for row in still_water_levels
         ):
@@ -358,6 +366,15 @@ def prepare_region(place, config, fov, focal):
             else body
             for body in water_plan
         )
+    if config.get("natural_terrain_relief", True):
+        water_plan, inferred = refine_natural_shorelines(
+            source, water_plan, domain.buffer(180.0, quad_segs=4),
+            observed=observed_shores,
+            reservations=tuple(
+                contact.footprint for contact in (*crossings, *approaches)
+            ),
+        )
+        shoreline_changes += inferred
     water_plan = with_still_water_beds(water_plan, config.get("still_water_beds", ()))
     water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
     transport.build_bridges(source, water_plan)

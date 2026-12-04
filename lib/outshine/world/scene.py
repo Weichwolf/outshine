@@ -1054,7 +1054,7 @@ class SceneView:
         self.coastal_stacks = ()
         if self.natural_terrain_relief:
             self.local.geometry.update(
-                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M)
+                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M, granite=slab)
             )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)
@@ -1126,9 +1126,9 @@ class SceneView:
             else None
         )
         if not has_verge_rock:
-            bedrock = slab_support
-            if schist_support is not None:
-                bedrock = shapely.union_all((bedrock, schist_support))
+            bedrock = shapely.union_all((
+                slab_support, schist_support, slab.footprint if slab is not None else None,
+            ))
             self.refine_woodland_floor(
                 atlas, relief_centre, altitude_m=altitude_m, exclusion=bedrock,
             )

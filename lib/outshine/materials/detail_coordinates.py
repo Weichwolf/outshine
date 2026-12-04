@@ -34,6 +34,9 @@ from outshine.terrain.sandstone import (
 from outshine.terrain.shingle import SHINGLE
 from outshine.terrain.stone_cover import COLONIZATION_MATERIALS
 from outshine.terrain.stone_treads import QUARTZ_TREAD
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import SCHIST
 from outshine.terrain.substrates.sediment.gravel import GRANITIC_GRUS_SURFACE
 from outshine.terrain.substrates.soil.mineral import OCHRE_CLAY_LOAM_SURFACE
@@ -92,6 +95,7 @@ VARIED_DETAILS = frozenset(
         "sidewalk concrete",
         EVAPORITE_GROUND,
         "granodiorite",
+        GLACIATED_GRANITE_SURFACE,
         LIMESTONE_GLADES,
         *BEDDED_SANDSTONE_DETAILS,
         SERRA_SANDSTONE_DETAIL,

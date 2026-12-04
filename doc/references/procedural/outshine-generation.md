@@ -453,6 +453,8 @@ woodland support. Check the interpolated height at edge midpoints and
 face centres. In one pass, bisect eligible edges with a residual above
 28 mm. For a face centre above the same tolerance, bisect its longest
 eligible edge. Share each midpoint across material seams.
+Canonicalize near-coincident projected vertices on a micrometre grid in
+XYZ before bisection so independently evaluated cuts share the same edge.
 Keep the fitted vertices of any parent face that crosses a reservation.
 A 10 µm tolerance accounts for geometric rounding when classifying the
 faces. The height field measures the true clearance to the reservation.
@@ -475,13 +477,14 @@ When a native residual is enabled, the spacing of the measured raster
 determines the available refinement between fitted lattice vertices.
 Use the measured relief to replace inferred lava lobes where fine native
 coverage supplies their scale.
-On an eligible natural shore, sample this same height field on a narrow
-strip with a grade estimated from the bank. The intersection with the
-water level gives the shoreline inside the mapped corridor. Pin the ends
-of the strip to the original contact. Check intersections with civil
-surfaces and neighbouring water bodies before publishing the contour to
-land, water and bed meshes. Use registered waterline observations where
-available. Wave runup uses the resulting contact as its starting point.
+Use registered waterline observations where available. By default, sample
+long natural shoreline segments every 1.5 m near the loaded terrain.
+Estimate bank grade `s` from the landward elevation. With world-anchored
+height variation `h`, offset the waterline along the bank normal by
+`-D * m * tanh(h / (s * D))`, where `D` is 1.2 m and `m`
+eases to zero at mapped vertices, civil contacts and the refinement boundary.
+Keep fitted levels and connections between water bodies. Use the same
+contour for land, bed, water, dampness and wave runup.
 
 Along an ordinary natural bank, use the distance to the fitted waterline
 and the ground height above the local water level to fade dampness into

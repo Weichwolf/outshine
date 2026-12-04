@@ -399,15 +399,16 @@ class NaturalReliefTest(TestCase):
         self.assertLess(len(faces), 2000)
 
     def test_coarse_relief_splits_an_underresolved_shared_edge(self):
-        def patch(east):
+        def patch(east, height):
             vertices, quads = lattice(
-                east, np.arange(-4, 5, 2, dtype=float), lambda xy: np.zeros(len(xy)),
+                east, np.arange(-4, 5, 2, dtype=float), lambda xy: np.full(len(xy), height),
             )
             return vertices, terrain_triangles(quads)
 
+        # Earlier projected cuts can evaluate a shared vertex on different planes.
         meshes = {
-            "ground": patch(np.arange(-4, 1, 2, dtype=float)),
-            "forest floor": patch(np.arange(0, 5, 2, dtype=float)),
+            "ground": patch(np.arange(-4, 1, 2, dtype=float), 0.0),
+            "forest floor": patch(np.arange(0, 5, 2, dtype=float), 1e-10),
         }
 
         def displacement(points, _distance, _sample):
@@ -422,7 +423,9 @@ class NaturalReliefTest(TestCase):
         )
         for name in meshes:
             surface = indexed_surface_elevations(refined[name])
-            np.testing.assert_allclose(surface(np.array([[0, 1], [0, -1], [0, -3]])), [0.12, 0.0, 0.0])
+            np.testing.assert_allclose(
+                surface(np.array([[0, 1], [0, -1], [0, -3]])), [0.12, 0.0, 0.0], atol=1e-9,
+            )
             self.assertGreater(len(refined[name][1]), len(meshes[name][1]))
             self.assertLess(len(refined[name][1]), 2 * len(meshes[name][1]))
 
