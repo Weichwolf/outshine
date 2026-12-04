@@ -20,7 +20,9 @@ from outshine.architecture.transport.bridge_passages import (
     PassageRoute,
     fit_water_clearance,
     floor_mesh,
+    passage_routes,
     route_sections,
+    solve_profiles,
 )
 from outshine.architecture.transport.bridges import WaterCrossing, slab
 from outshine.architecture.transport.cycleway_approaches import (
@@ -40,6 +42,14 @@ from outshine.architecture.transport.rail_parameters import (
     BALLAST_WIDTH,
     MAXIMUM_RAIL_GRADE,
 )
+from outshine.architecture.transport.route_graph import (
+    RouteAttributes,
+    RouteGraph,
+    RouteNode,
+    RoutePath,
+)
+from outshine.architecture.transport.route_portals import route_portals
+from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -53,6 +63,80 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_water_bridge_carries_the_layered_walk_between_its_mapped_mouths(self):
+        origin = WORLD_CELLS // 2
+        ground = ("land", 0, "", "", False)
+        lower = ("land", -1, "", "", False)
+        tags = {
+            "class": "path",
+            "subclass": "footway",
+            "width": "2.4",
+            "surface": "paved",
+        }
+        paths = tuple(
+            RoutePath(
+                ((14, 8192, 8192), i),
+                RouteAttributes(
+                    "path", level, (1, -1), frozenset({"walk"}), tuple(tags.items())
+                ),
+                tuple(RouteNode((origin + x, origin - y), level) for x, y in points),
+            )
+            for i, (level, points) in enumerate(
+                (
+                    (ground, [(18, -36), (18, -22)]),
+                    (lower, [(18, -22), (17, -11), (18, 0), (18, 24)]),
+                    (ground, [(18, 24), (18, 36)]),
+                )
+            )
+        )
+        portals = route_portals(paths)
+        self.assertEqual(len(portals), 2)
+
+        def project(lon, lat):
+            cells = np.array([grid_point(x, y) for x, y in zip(lon, lat, strict=True)])
+            return (cells - origin) * [1, -1]
+
+        source = SimpleNamespace(
+            features=(),
+            metric=project,
+            lon=0.0,
+            lat=0.0,
+            metres=np.ones(2),
+            road_bridge_graph=RouteGraph(paths, (), (), (), portals),
+        )
+        land = box(-40, -40, 40, 40)
+        water = box(-14, -40, 12, 40)
+        bridge = WaterCrossing(
+            box(-20, -5, 20, 5),
+            WaterSpan(np.array([-20, 0]), np.array([1, 0]), 40, 2.0, 0),
+            box(-20, -4, 20, 4),
+            1,
+        )
+        floors = ((water, SimpleNamespace(level_at=lambda xy: np.zeros(len(xy)))),)
+        args = (source, (bridge,), land, water, floors, Polygon(), ())
+        (route,) = passage_routes(*args)
+        self.assertEqual(route.layer, -1)
+        self.assertEqual(route.line.coords[0], (18.0, -22.0))
+        self.assertEqual(route.line.coords[-1], (18.0, 24.0))
+        np.testing.assert_allclose(
+            np.linalg.norm(np.diff(route.sections, axis=1), axis=2)[[0, -1], 0],
+            2.4,
+            atol=1e-6,
+        )
+        height = lambda xy: np.ones(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 40)
+        sample = sample_profile(route, GroundSections(vertices, quads, height, ()))
+        (profile,), lift = solve_profiles((route,), (sample,), (bridge,), np.zeros(1))
+        fitted = floor_mesh(route, profile, sample)
+        np.testing.assert_allclose(
+            fitted.surface.partition_heights(np.asarray(route.line.coords)[[0, -1]]),
+            1.0,
+        )
+        _, columns, ceiling = route.ceilings[0]
+        self.assertTrue((profile[columns] <= ceiling + lift[0] + 1e-7).all())
+        source.road_bridge_graph = RouteGraph(paths, (), (), (), portals[:1])
+        self.assertEqual(passage_routes(*args), [])
+
     def test_split_deck_carriageway_keeps_paint_on_each_fragment(self):
         axis = shapely.MultiLineString([[(0, 0), (24, 0)], [(36, 0), (60, 0)]])
         tags = {"class": "secondary", "lanes": "2", "surface": "asphalt", "oneway": 1}
