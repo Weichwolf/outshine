@@ -44,6 +44,7 @@ from lib.tests.fixtures.vegetation.build_atlas import (
     background_cover_window,
     british_columbia_boundary_windows,
     covering_keys,
+    dlr_evidence_recipe,
     dlr_forest_evidence,
     dlr_forest_structure,
     fill_botanical_land,
@@ -117,7 +118,8 @@ class VegetationAtlasTest(unittest.TestCase):
 
     def test_dlr_openings_use_confirmed_loss_and_respect_view_month(self):
         keys = covering_keys(((48.60086, 8.20036),))
-        groups = np.full((400, 400), np.nan, dtype=np.float32)
+        width, height = dlr_evidence_recipe(keys)["species_groups"]["window"][2:]
+        groups = np.full((height, width), np.nan, dtype=np.float32)
         loss, confidence = groups.copy(), groups.copy()
         groups[20:24, 20:24] = 1
         groups[20:24, 24:28] = 666
