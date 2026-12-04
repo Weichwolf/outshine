@@ -25,6 +25,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .bridge_approaches import (
+    DESIGN_TIE_IN_M,
     bridge_approach_sets,
     bridge_contact_kind,
     extend_carriageway,
@@ -52,7 +53,12 @@ from .road_bridge_ground_forks import (
     road_bridge_ground_forks,
 )
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
-from .road_bridges import APPROACH_SLOPE_SAMPLE_M, BridgeGround, _lower_routes
+from .road_bridges import (
+    APPROACH_SLOPE_SAMPLE_M,
+    BridgeGround,
+    _lower_routes,
+    unresolved_road_crossings,
+)
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
 from .road_landing_grades import landing_grade_candidates, smooth_landing_shoulders
 from .road_landing_profiles import fit_landing_profiles, parent_join_curvature
@@ -1251,6 +1257,118 @@ def plan_road_bridge_networks(
             )
         )
         claimed.update(owned)
+    return tuple(decks)
+
+
+def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, claimed):
+    transport = tuple(
+        (axis, tags) for name, axis, tags in source.features if name == "transportation"
+    )
+    gaps = unresolved_road_crossings(transport, (), extent)
+    roads = [
+        (axis, tags)
+        for axis, tags in transport
+        if id(axis) in gaps
+        and id(axis) not in claimed
+        and axis.geom_type == "LineString"
+        and bridge_contact_kind(tags) == "motor"
+    ]
+    if not roads:
+        return ()
+    contacts, context = getattr(source, "road_bridge_context", ({}, ()))
+    buildings = shapely.union_all(
+        [
+            axis
+            for name, axis, tags in source.features
+            if name == "building" and not suppressed(tags)
+        ]
+    )
+    occupied = occupied.union(buildings)
+    local = BridgeGround(source, vertices, quads)
+    extended_ground = getattr(source, "road_terrain", None)
+    decks = []
+    for axis, tags in roads:
+        layer, grade = tags["layer"], GRADE_LIMITS[tags["class"]]
+        keys = tuple(map(tuple, np.round(np.asarray(axis.coords)[[0, -1]], 6)))
+        approaches = [contacts.get((layer, key)) for key in keys]
+        directions = route_directions(tags)
+        if (
+            any(a is None for a in approaches)
+            or (1 in directions and not (approaches[0].entry and approaches[1].exit))
+            or (-1 in directions and not (approaches[1].entry and approaches[0].exit))
+        ):
+            continue
+        width = carriageway_width(tags)
+        reach = DESIGN_TIE_IN_M + grade / GRADE_CHANGE_PER_M
+        # Adjacent tie sections can straddle different terrain breaks.
+        for shift in (0.0, -APPROACH_SLOPE_SAMPLE_M, APPROACH_SLOPE_SAMPLE_M):
+            extended = extend_carriageway(
+                axis, width, approaches, tie_reaches=dict.fromkeys(keys, reach + shift)
+            )
+            if extended is None:
+                continue
+            path, anchors, mouths, extensions = extended
+            footprint = route_area(path, width)
+            if (
+                footprint.geom_type != "Polygon"
+                or footprint.intersection(occupied).area > 1e-6
+            ):
+                continue
+            ground = local
+            if not ground.extent.covers(footprint):
+                radius = (
+                    max(abs(value) for value in footprint.bounds)
+                    + APPROACH_SLOPE_SAMPLE_M
+                )
+                grid = (
+                    extended_ground.grid(radius)
+                    if extended_ground is not None
+                    else None
+                )
+                if grid is None:
+                    continue
+                ground = BridgeGround(source, *grid)
+            lower = tuple(_lower_routes(footprint, mouths, extensions, context))
+            if not lower:
+                continue
+            result = _network_top(
+                footprint,
+                (path,),
+                np.array([grade]),
+                anchors,
+                lower,
+                (),
+                ground,
+                source,
+                limit_grade_change=True,
+            )
+            if result is None:
+                continue
+            top, solid = result
+            exclusion = shapely.union_all([reservation for _, _, reservation in lower])
+            owned = frozenset({id(axis)})
+            material, edge_markings = _carriageway_appearance(
+                owned, {id(axis): tags}, ()
+            )
+            decks.append(
+                RoadBridgeNetwork(
+                    footprint,
+                    exclusion,
+                    exclusion,
+                    layer,
+                    owned,
+                    None,
+                    top,
+                    solid,
+                    anchors,
+                    (path,),
+                    road_material=material,
+                    edge_markings=edge_markings,
+                    lane_dividers=network_lane_paint([(path, tags, width)], footprint),
+                )
+            )
+            occupied = occupied.union(footprint)
+            break
     return tuple(decks)
 
 

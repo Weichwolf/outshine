@@ -61,6 +61,47 @@ from outshine.world.view import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_short_mapped_span_uses_full_ground_approaches_for_clearance(self):
+        axis = shapely.LineString([(-12, 0), (12, 0)])
+        entry = shapely.LineString([(-12, 0), (-108, 0)])
+        exit_road = shapely.LineString([(12, 0), (108, 0)])
+        below = shapely.LineString([(0, -40), (0, 40)])
+        trunk = {"class": "trunk", "oneway": 1}
+        local = {"class": "secondary"}
+        approaches = {
+            (1, (-12, 0)): BridgeApproach(np.asarray(entry.coords), True, False),
+            (1, (12, 0)): BridgeApproach(np.asarray(exit_road.coords), False, True),
+        }
+        roads = ((entry, trunk), (exit_road, trunk), (below, local))
+        source = SimpleNamespace(
+            features=[
+                ("transportation", axis, trunk | {"brunnel": "bridge", "layer": 1}),
+                *(("transportation", line, tags) for line, tags in roads),
+            ],
+            height=lambda xy: np.zeros(len(xy)),
+            lat=0,
+            lon=0,
+            datum=0,
+            metres=np.full(2, 111000.0),
+            road_bridge_context=(approaches, roads),
+        )
+        world = assemble(source, 120)
+        self.assertFalse(world.architecture.road_crossing_gaps)
+        (bridge,) = world.architecture.bridge_networks
+        self.assertEqual(bridge.carriageways, frozenset({id(axis)}))
+        self.assertGreaterEqual(bridge.height([[0, 0]])[0] - SLAB_DEPTH, 4.8)
+        np.testing.assert_allclose(
+            support_height(world["road"], (0, 0)).min(), 0, atol=1e-7
+        )
+        path = bridge.axes[0]
+        xy = shapely.get_coordinates(shapely.segmentize(path, 0.2))
+        z = bridge.height(xy)
+        np.testing.assert_allclose(z[[0, -1]], 0, atol=1e-7)
+        self.assertLessEqual(
+            np.max(abs(np.diff(z)) / np.linalg.norm(np.diff(xy, axis=0), axis=1)),
+            0.08501,
+        )
+
     def test_motorway_crossing_keeps_clearance_through_a_ground_fork(self):
         bridge = shapely.LineString([(0, 0), (120, 0)])
         entry = shapely.LineString([(0, 0), (-100, 0)])

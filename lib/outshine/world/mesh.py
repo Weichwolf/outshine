@@ -70,6 +70,7 @@ from outshine.architecture.transport.rail_tunnels import (
 )
 from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
+    fit_remaining_road_crossings,
     plan_road_bridge_networks,
 )
 from outshine.architecture.transport.road_bridges import (
@@ -262,6 +263,17 @@ def assemble(
         ),
         {way for deck in elevated for way in deck.carriageways},
         decks=planar_decks,
+    )
+    bridges_fitted = (*elevated, *architecture.road_bridges)
+    architecture.bridge_networks += fit_remaining_road_crossings(
+        source,
+        vertices,
+        quads,
+        extent,
+        shapely.union_all(
+            [bodies, crossing_space, *(deck.footprint for deck in bridges_fitted)]
+        ),
+        {way for deck in bridges_fitted for way in deck.carriageways},
     )
     building_survey = survey_buildings(
         source.features, radius, getattr(source, "surface_rail_lines", None)
