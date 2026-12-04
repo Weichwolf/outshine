@@ -543,6 +543,7 @@ def tile_surface(
     terrain_projection=None,
     roadside_edges=None,
     salt_area=None,
+    sand_area=None,
 ):
     tile_id = receipt["tile"]
     nw, se = tile_rect(source, tile_id)
@@ -627,7 +628,7 @@ def tile_surface(
     tessellate = has_hillslope_relief and terrain_projection is not None
     neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
     routes = route_footprints(
-        data.get("transportation", {}), nw, se, neighborhood, focal
+        data.get("transportation", {}), nw, se, neighborhood, focal, sand_area=sand_area,
     ) if detail or has_incision else {}
     shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
     buildings = ()
@@ -1146,6 +1147,7 @@ def regional_meshes(
     terrain_projection=None,
     roadside_edges=None,
     salt_area=None,
+    sand_area=None,
 ):
     local = box(-radius, -radius, radius, radius)
     boundary = local.boundary
@@ -1198,6 +1200,7 @@ def regional_meshes(
                 terrain_projection=terrain_projection,
                 roadside_edges=roadside_edges,
                 salt_area=salt_area,
+                sand_area=sand_area,
             )
             if coastal_stacks:
                 domain = tile.difference(local)
@@ -1210,7 +1213,9 @@ def regional_meshes(
                 if owned.any():
                     nw, se = tile_rect(source, receipt["tile"])
                     nearby = tile.buffer(12.0, quad_segs=2)
-                    roads = route_footprints(data.get("transportation", {}), nw, se, nearby, focal)
+                    roads = route_footprints(
+                        data.get("transportation", {}), nw, se, nearby, focal, sand_area=sand_area,
+                    )
                     buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
                     reservations = shapely.union_all((
                         *roads.values(),

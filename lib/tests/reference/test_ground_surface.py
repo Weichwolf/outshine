@@ -1686,6 +1686,30 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_untagged_footway_leaves_mapped_sand_on_the_ground_support(self):
+        sand = box(-8, -5, 2, 5)
+        footway = {"class": "path", "subclass": "footway"}
+        route = [(-7, 0), (7, 0)]
+        source = SimpleNamespace(
+            lat=0, lon=0, datum=0, metres=np.array([111319.49, 111132.0]),
+            height=lambda xy: 0.1 * xy[:, 0] + 0.2 * xy[:, 1],
+            features=[
+                ("transportation", LineString(route), footway),
+                (
+                    "transportation", translate(LineString(route), yoff=3),
+                    footway | {"surface": "concrete"},
+                ),
+            ],
+        )
+        meshes = assemble(source, 10, sand_area=sand)
+        points = np.array([[-4, -1], [-4, 0], [-4, 1]])
+        np.testing.assert_allclose(
+            indexed_surface_elevations(meshes["ground"])(points), source.height(points),
+        )
+        sidewalk = indexed_surface_elevations(meshes["sidewalk"])
+        self.assertTrue(np.isneginf(sidewalk(points)).all())
+        self.assertTrue(np.isfinite(sidewalk(np.array([[5, 0], [-4, 3]]))).all())
+
     def test_bridge_approach_ownership_preserves_the_footway_below(self):
         road = {"class": "minor"}
         walk = {"class": "path", "subclass": "footway", "surface": "paved"}

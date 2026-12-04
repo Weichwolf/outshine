@@ -144,6 +144,10 @@ classification across areas that meet the previous sand edge and derive
 wetness from the resulting contact. Preserve source registration and tide
 uncertainty with the trace.
 
+Where an ordinary footway crosses mapped sand without a specified surface,
+the sand remains the walking support. Fit explicit paving, sidewalks and
+crossings using their route evidence.
+
 At La Digue, the public Seychelles DTM cache supplies the relative shape
 of the low coastal shelf where the coarse DEM spreads inland heights across
 the beach. Decode the pinned grayscale window, smooth the quantized values

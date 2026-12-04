@@ -395,6 +395,7 @@ def fit_ground_contacts(
     pending_seats = any(deck.ground_seats for deck in architecture.bridge_networks)
     ground_routes = partial(
         at_grade_routes,
+        sand_area=sand_area,
         carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
         carried_routes=ground_replacements,
         walk_cuts=None
