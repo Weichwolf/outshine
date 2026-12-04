@@ -542,7 +542,7 @@ def grassland_material(properties):
     return None
 
 
-def surface_labels(points, base, footprints):
+def surface_labels(points, base, footprints, *, cover_base=None):
     labels = base.copy()
     keys = np.asarray(tuple(footprints), dtype=labels.dtype)
     parts, owners = shapely.get_parts(tuple(footprints.values()), return_index=True)
@@ -550,6 +550,8 @@ def surface_labels(points, base, footprints):
     priority = np.full(len(points), len(keys), dtype=int)
     np.minimum.at(priority, sample, owners[matched])
     selected = priority < len(keys)
+    if cover_base is not None:
+        selected &= base == cover_base
     labels[selected] = keys[priority[selected]]
     return labels
 
@@ -579,7 +581,7 @@ def partition_ground(vertices, quads, base, names, footprints, *, breaks=()):
     )
 
 
-def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=()):
+def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=(), cover_base=None):
     xyz = vertices[triangles]
     areas = shapely.polygons(xyz[:, :, :2])
     boundary = shapely.boundary(list(footprints.values()))
@@ -592,7 +594,8 @@ def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=
     crossing[touched] = True
     fixed_xyz, fixed_faces = xyz[~crossing], triangles[~crossing]
     fixed = surface_labels(
-        shapely.points(fixed_xyz[:, :, :2].mean(axis=1)), base[~crossing], footprints
+        shapely.points(fixed_xyz[:, :, :2].mean(axis=1)), base[~crossing], footprints,
+        cover_base=cover_base,
     )
     for label in np.unique(fixed):
         yield names[label], vertices, fixed_faces[fixed == label]
@@ -605,7 +608,9 @@ def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=
     cells = shapely.get_parts(shapely.polygonize(shapely.get_parts(border)))
     samples = shapely.point_on_surface(cells)
     cell, parent = shapely.STRtree(source).query(samples, predicate="within")
-    labels = surface_labels(samples[cell], base[crossing][parent], footprints)
+    labels = surface_labels(
+        samples[cell], base[crossing][parent], footprints, cover_base=cover_base,
+    )
     ground = xyz[crossing][parent]
     for label in np.unique(labels):
         mask = labels == label
