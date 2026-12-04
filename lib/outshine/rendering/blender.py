@@ -1626,7 +1626,8 @@ def render(world, place, config, args):
                 airlight=cloud_airlight,
             )
         images, capture_s = capture_images(
-            scene, geometry, planes, compositor=reflection_compositor
+            scene, geometry, planes, compositor=reflection_compositor,
+            swash_receivers=shore_film if world.submerged is None else (),
         )
     if world.submerged is not None:
         capture = (planes[0], images[0]) if images else None

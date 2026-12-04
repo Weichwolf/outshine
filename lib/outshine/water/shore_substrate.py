@@ -1,4 +1,4 @@
-"""Material weights and plant exclusions for mapped mineral lake margins."""
+"""Material weights and plant exclusions for mineral shore margins."""
 
 from dataclasses import dataclass
 from functools import cached_property
@@ -33,6 +33,7 @@ DAMP_SOIL_MATERIALS = frozenset((
 )) - {CHANNEL_BANK}
 MINERAL_BED_BLENDS = {MICRITE_BED: MICRITE_SURFACE}
 MINERAL_BEDS = {"carbonate-mud": MICRITE_BED}
+COASTAL_SAND_DEPTH_M = (0.15, 0.65)
 
 
 @dataclass(frozen=True)
@@ -143,21 +144,29 @@ class MineralShore:
             return shapely.Polygon()
         return self.contact.buffer(BARE_WIDTH_M, quad_segs=4)
 
-    def submerged_sand(self, body, vertices):
+    def submerged_sand(self, body, vertices, *, source=None, swash_contact=None):
+        """Carry saturated sand into the adjacent shallow bed."""
+        coastal = body.water_class == "ocean" and swash_contact is not None and source is not None
         if (
             self.wet_sand is None
-            or body.water_class not in ("lake", "pond")
+            or (not coastal and body.water_class not in ("lake", "pond"))
             or body.profile is not None
             or body.control is not None
         ):
             return None
-        contact = self.contact.intersection(body.footprint.boundary.buffer(0.02))
+        contact = swash_contact if coastal else self.contact
+        contact = contact.intersection(body.footprint.boundary.buffer(0.02))
         if contact.is_empty:
             return None
-        xy = np.asarray(vertices)[:, :2]
+        vertices = np.asarray(vertices)
+        xy = vertices[:, :2]
         points = shapely.points(xy)
         distance = shapely.distance(points, contact)
         weight = 1 - smoothstep(np.clip((distance - 3.0) / 7.0, 0, 1))
+        if coastal:
+            shallow, deep = COASTAL_SAND_DEPTH_M
+            depth = body.heights(source, xy) - vertices[:, 2]
+            weight *= 1 - smoothstep(np.clip((depth - shallow) / (deep - shallow), 0, 1))
         weight *= self.protection.weight(points, xy, distance)
         return weight.astype("f4")
 

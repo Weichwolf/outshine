@@ -1621,6 +1621,7 @@ class SceneView:
             bed_deposits=self.bed_deposits,
             shingle_beds=shingle_beds(self.local.support.shore, self.shingle),
             benthic_covers=self.benthic_covers,
+            swashes=self.swashes,
         )
 
     def refine_sand_scarp(self, domain):

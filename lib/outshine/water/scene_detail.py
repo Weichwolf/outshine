@@ -51,6 +51,7 @@ class AquaticView:
         bed_deposits=None,
         shingle_beds=None,
         benthic_covers=None,
+        swashes=(),
     ):
         self.source = source
         self.domain = domain
@@ -72,6 +73,7 @@ class AquaticView:
         self.bed_deposits = {} if bed_deposits is None else bed_deposits
         self.shingle_beds = {} if shingle_beds is None else shingle_beds
         self.benthic_covers = {} if benthic_covers is None else benthic_covers
+        self.swashes = swashes
 
     @cached_property
     def water_beds(self):
@@ -217,6 +219,7 @@ class AquaticView:
         ):
             return {}
         result = {}
+        swash_contacts = {id(swash.body): swash.contact for swash in self.swashes}
         for body, (vertices, _) in self.water_beds:
             key = body.water_class, body.source_id
             blend = None
@@ -265,7 +268,9 @@ class AquaticView:
                     result[id(vertices)] = SHINGLE_BED, blend
                     continue
             if sand is not None:
-                blend = shore.submerged_sand(body, vertices)
+                blend = shore.submerged_sand(
+                    body, vertices, source=self.source, swash_contact=swash_contacts.get(id(body)),
+                )
                 if blend is not None and blend.any():
                     result[id(vertices)] = sand, blend
         return result
