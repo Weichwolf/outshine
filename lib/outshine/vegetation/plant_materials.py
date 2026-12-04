@@ -34,6 +34,7 @@ from outshine.vegetation.plants.ficinia import spiralis
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.frankenia import pauciflora
 from outshine.vegetation.plants.gomphrena import elegans
+from outshine.vegetation.plants.grewia import flavescens
 from outshine.vegetation.plants.halodule import wrightii
 from outshine.vegetation.plants.haloxylon import persicum
 from outshine.vegetation.plants.heteropogon import contortus
@@ -107,6 +108,7 @@ def _collect_materials():
         acinaciformis,
         pauciflora,
         elegans,
+        flavescens,
         maschalocarpum,
         quindiuense,
         calyculata,

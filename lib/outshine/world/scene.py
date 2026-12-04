@@ -4044,6 +4044,8 @@ class SceneView:
         if self.open_cover is not None:
             yield from cliff_plants(self.open_cover, self.local, self.eye[:2], seed)
             yield from savanna_woody(self.open_cover, self.local, self.eye[:2], seed)
+            if (rocky := self.rocky_grassland) is not None and rocky.scrub is not None:
+                yield from rocky.scrub.woody(self.local, self.eye)
             if self.peatland is not None:
                 yield from self.peatland.woody(self.local, self.eye, seed, self.focal)
                 snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0

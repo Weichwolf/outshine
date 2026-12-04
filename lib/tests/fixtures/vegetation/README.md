@@ -102,8 +102,9 @@ camera to reveal the patterned dry surface. The atlas uses two 2023
 Sentinel-2 acquisitions to constrain the persistent salt footprint and
 the exposed granite. The oblique granite station shifts the flank camera
 to show slab edges and loose fragments against the fitted ground. Use these
-two flank cameras to compare cured grasses rooted in soil pockets between
-slabs, with the approximate species mix informed by the regional flora.
+two flank cameras to compare cured grasses and low scrub rooted in soil
+pockets between slabs, with species mixtures informed by the regional
+flora. The pan camera checks the distant cover and exposed salt.
 The tread station moves forward from the pan camera.
 Use its down-looking view to inspect the estimated October 2009 tyre marks
 and the intact crust between them.

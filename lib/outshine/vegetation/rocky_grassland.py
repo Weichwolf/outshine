@@ -1,14 +1,13 @@
 """Root seasonally cured grass in observed soil pockets across rocky outcrops."""
 
 from dataclasses import dataclass
-from functools import cache
+from functools import cache, cached_property
 
 import numpy as np
 import shapely
 
 from outshine.materials.palette import SURFACES
 from outshine.terrain.exposure import PolygonExposure
-from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.mineral_surfaces import MINERAL_SURFACES, WEATHERED_GRANITE
 from outshine.water.shore_grade import smoothstep
 
@@ -18,6 +17,7 @@ from .landscape_cover import LandscapeCover, geographic_cover_grid, smooth_ramp
 from .open_cover import rooted_open_sites
 from .plant_sites import patch_density, scatter_mesh, tile_sites
 from .plants.heteropogon import contortus
+from .rocky_scrub import ROOTABLE_MATERIALS, RockyScrub
 from .woodland_sites import stem_reservations
 
 PROFILE = "seasonally-dry-rocky-grassland"
@@ -26,7 +26,6 @@ GEOMETRY_FADE_M = 25.0
 ROOTS_PER_M2 = 18.0
 HABITAT_REACH_M = 9500.0
 CONTORTUS_SHARE = 0.23
-ROOTABLE_MATERIALS = (*SOIL_MATERIALS, "scrub")
 MATERIALS = frozenset(
     (
         *ROOTABLE_MATERIALS,
@@ -123,6 +122,12 @@ class RockyGrassland:
     def contains(self, xy):
         return shapely.intersects_xy(self.domain, *xy.T)
 
+    @cached_property
+    def scrub(self):
+        return RockyScrub.place(
+            self.cover, self.domain, self.exposure, self.straw, self.seed
+        )
+
     def fields(self, xy):
         """Root acceptance and cured fraction shared by geometry and optical cover."""
         density, dry = np.zeros(len(xy)), np.zeros(len(xy))
@@ -135,6 +140,8 @@ class RockyGrassland:
         patch = 0.67 * broad + 0.33 * fine
         pockets = smoothstep(np.clip((patch - 0.31) / 0.39, 0, 1))
         density[eligible] = self.exposure.sample(points) * (0.023 + 0.88 * pockets)
+        if self.scrub is not None:
+            density[eligible] *= self.scrub.grass_share(points)
         dry[eligible] = np.clip(self.straw + 0.17 * (0.56 - pockets), 0, 1)
         return density, dry
 
@@ -214,7 +221,7 @@ class RockyGrassland:
     def landscape(self, eye):
         origin = np.array((self.source.lon, self.source.lat))
         lower, upper = np.asarray(self.domain.bounds).reshape(2, 2) + [[-6], [6]]
-        points, _, transform = geographic_cover_grid(
+        points, pitch, transform = geographic_cover_grid(
             self.source,
             origin + lower / self.source.metres,
             origin + upper / self.source.metres,
@@ -239,4 +246,6 @@ class RockyGrassland:
         pixels.reshape(-1, 4)[eligible] = np.column_stack(
             (colour * alpha[:, None], alpha)
         )
+        if self.scrub is not None:
+            pixels = self.scrub.overlay(pixels, pitch, transform, eye, eligible)
         return LandscapeCover(pixels, transform, MATERIALS)

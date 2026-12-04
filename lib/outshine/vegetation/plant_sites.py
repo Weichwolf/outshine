@@ -75,16 +75,17 @@ def bounded_sites(plan, lower, upper):
 
 
 def tile_sites(
-    source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None
+    source, centre, radius, seed, *, density, cell_size, receipts=None, footprint=None,
+    tiles=None,
 ):
-    """Draw tile-stable sites, with an optional bounded geographic footprint."""
+    """Draw stable sites from vector coverage or an explicit geographic tile set."""
     anchor = np.array([source.lon, source.lat])
     lower = anchor + (centre - radius) / source.metres
     upper = anchor + (centre + radius) / source.metres
-    for receipt in source.receipts if receipts is None else receipts:
-        if receipt["kind"] != "vector":
-            continue
-        tile = receipt["tile"]
+    if tiles is None:
+        receipts = source.receipts if receipts is None else receipts
+        tiles = (receipt["tile"] for receipt in receipts if receipt["kind"] == "vector")
+    for tile in tiles:
         lat, lon = tile_geography([[0, 1], [1, 0]], 1, tile)
         sw, ne = np.column_stack((lon, lat))
         metres = np.array([111319.49 * np.cos(np.deg2rad(lat.mean())), 111132.0])
