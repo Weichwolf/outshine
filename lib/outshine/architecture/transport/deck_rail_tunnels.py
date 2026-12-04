@@ -178,7 +178,7 @@ def _elevated_ports(join, mapped, observed, decks):
                 continue
             point, tangent = terminal
             recipe = deck.track_recipe(track)
-            elevation = deck.elevation + BALLAST_DEPTH
+            elevation = float(deck.height(point)) + BALLAST_DEPTH
             hardware, _ = build_rail_hardware(
                 np.asarray(track.coords), elevation, recipe
             )

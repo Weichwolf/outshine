@@ -701,9 +701,13 @@ the approach and 8% over the cutting. The fitted road and track give at least
 triangle overlaps. The buried end cross-sections coincide. The other
 Sydney course still reaches the unresolved yard junction.
 
-The two northern crops both retain the clearance. Their fitted surface
-deck heights differ by 0.23 m. The shared track profile follows the deck,
-and the upper road profile changes by up to 0.21 m.
+The dry elevated deck uses the longitudinal profile of the complete
+417 m source group. The emitted underside clears the road by at least
+4.95 m at 12,585 interior probes. The four rail heads are present at all
+16,630 probes at 0.10 m intervals, within the 3% grade limit. The two
+northern crops agree within 0.02 mm on the approach track and the crossing
+road. The deck contact agrees within 1 μm. Both crops retain 4.70 m rail
+clearance.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

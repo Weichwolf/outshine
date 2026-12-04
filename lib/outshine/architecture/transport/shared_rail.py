@@ -768,7 +768,7 @@ def _deck_ballast_anchors(axes, outline, decks, terminal_modes):
                     > RAIL_CONTACT_TOLERANCE_M
                 ):
                     continue
-                height = deck.elevation + BALLAST_DEPTH
+                height = float(deck.height(start)) + BALLAST_DEPTH
                 if point in anchors:
                     if (
                         abs(anchors[point].retained.mesh.vertices[0, 2] - height)

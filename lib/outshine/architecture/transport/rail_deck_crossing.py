@@ -223,7 +223,6 @@ def _fit_formation(
     *,
     deck_bed=None,
 ):
-    deck_z = deck.elevation + BALLAST_DEPTH
     support = _ballast_outline(owned).intersection(deck.footprint, grid_size=GRID_M)
     infill = None
     if deck_bed is not None:
@@ -252,7 +251,7 @@ def _fit_formation(
         keep_clear = hardware.heads.union(hardware.flangeways, grid_size=GRID_M)
         if independent.intersection(keep_clear).area > 1e-6:
             return None
-    allowance = float(np.max(abs(deck_z - BALLAST_DEPTH - height(contacts))))
+    allowance = float(np.max(abs(deck.height(contacts) - height(contacts))))
     below = tuple(
         t for t in tunnels if domain.intersects(t.footprint.difference(t.openings))
     )
@@ -268,7 +267,7 @@ def _fit_formation(
             below,
             overpasses=overpasses,
             approach_adjustment_m=allowance,
-            fixed_deck=(support, lambda xy: np.full(len(xy), deck_z)),
+            fixed_deck=(support, lambda xy: deck.height(xy) + BALLAST_DEPTH),
         )
         surface = SurfaceSampler(bed, xy_tolerance_m=4e-6, height_tolerance_m=4e-6)
     except ValueError:

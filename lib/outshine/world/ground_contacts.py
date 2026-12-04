@@ -207,6 +207,7 @@ from outshine.water.water_surface import (
 )
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import plan_contextual_plaza_approaches
+from outshine.world.rail_deck_context import rail_deck_profiles
 
 
 def _fit_deck_landings(
@@ -712,6 +713,7 @@ def fit_ground_contacts(
         ground_routes=roads,
         water_crossings=crossings,
         water_height=partial(maximum_water_height, source, water) if water else None,
+        profile_for=rail_deck_profiles(source),
     )
     rail_approaches = {}
     paved_rail_approaches = {}
