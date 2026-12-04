@@ -49,8 +49,6 @@ from outshine.terrain.ground_surface import (
     route_footprints,
     terrain_triangles,
 )
-from outshine.terrain.mineral_surfaces import SALT_ROAD_SURFACE
-from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_PRIORITY,
@@ -59,6 +57,7 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.terrain.lattice import boundary_stations, terrain_grid, terrain_height
+from outshine.terrain.mineral_surfaces import SALT_ROAD_SURFACE
 from outshine.terrain.regional_incision import (
     protect_regional_relief,
     regional_hillslope_relief,
@@ -67,6 +66,7 @@ from outshine.terrain.regional_tessellation import (
     refine_regional_triangles,
     stitch_tile_edges,
 )
+from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -610,9 +610,9 @@ def tile_surface(
         building_shells(data, nw, se, source, dem, radius, focal) if detail else []
     )
     names = (*REGIONAL_LAND, *ROUTE_MATERIALS)
-    tile_water = tuple(clipped_water(water_plan, tile.difference(local)))
-    water = shapely.union_all([footprint for _, footprint in tile_water])
-    footprints = {REGIONAL_CODES["regional water"]: water}
+    tile_water = dict(enumerate(clipped_water(water_plan, tile.difference(local)), len(names)))
+    footprints = {i: footprint for i, (_, footprint) in tile_water.items()}
+    water = shapely.union_all(list(footprints.values()))
     graded = {}
     salt_route = {}
     protected = shapely.Polygon()
@@ -635,7 +635,7 @@ def tile_surface(
                 ground, faces[outside], crossings, tile, approaches=adjoining
             )
         ]
-        graded = dict(enumerate(earthworks, start=len(names)))
+        graded = dict(enumerate(earthworks, start=len(names) + len(tile_water)))
         footprints.update(
             {i: work.footprint.intersection(tile) for i, (work, _) in graded.items()}
         )
@@ -776,8 +776,8 @@ def tile_surface(
         parts = partition(
             terrain,
             cells,
-            labels,
-            dict(enumerate(names)) | {i: i for i in graded} | salt_route,
+            labels.astype(int, copy=False),
+            dict(enumerate(names)) | {i: i for i in (*tile_water, *graded)} | salt_route,
             footprints,
             breaks=breaks,
         )
@@ -785,9 +785,16 @@ def tile_surface(
             if name in graded:
                 work, material = graded[name]
                 products.extend(earthwork_meshes(vertices, triangles, work, material))
-            elif name == "regional water":
+            elif name in tile_water:
                 edges = vertices[triangles[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
                 shore_walls(shore_parts, "regional soil", source, shore, edges)
+                # Reuse the partition's bank stations on both sides of the
+                # waterline. A separately capped footprint forms T-junctions.
+                body, _ = tile_water[name]
+                used, inverse = np.unique(triangles, return_inverse=True)
+                xy = vertices[used, :2]
+                surface = np.column_stack((xy, body.heights(source, xy)))
+                products.append(("regional water", surface, inverse.reshape(-1, 3)))
             elif shore.contacts and name in REGIONAL_GROUND:
                 used, inverse = np.unique(triangles, return_inverse=True)
                 fitted = shore.deform(source, vertices[used])
@@ -806,9 +813,6 @@ def tile_surface(
             mask = labels == i
             if mask.any():
                 products.append((name, terrain, cells[mask]))
-    products.extend(
-        ("regional water", *body.mesh(source, part)) for body, part in tile_water
-    )
     mask = (height > 0) & outside
     if mask.any():
         q = ground[faces[mask]].copy()
