@@ -132,19 +132,23 @@ class WoodlandSitesTest(unittest.TestCase):
             metres=np.array([111319.49, 111132.0]),
             receipts=({"kind": "vector", "tile": (14, 8192, 8192)},),
         )
-        wood = shapely.box(-31, -29, 45, 41)
+        woodland = shapely.box(-31, -29, 45, 41)
+        fragmented = shapely.union_all((
+            woodland.difference(shapely.box(-8, -7, 10, 6)),
+            shapely.box(-51, -35, -38, 23),
+        ))
         options = {"density": 0.20, "cell_size": 16}
-        selected = list(
-            tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
-        )
         reference = list(tile_sites(source, np.zeros(2), 85, 1729, **options))
         candidates = np.concatenate([np.column_stack(pair) for pair in reference])
-        expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
-        actual = np.concatenate([np.column_stack(pair) for pair in selected])
-        self.assertGreater(len(actual), 500)
-        np.testing.assert_array_equal(
-            actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
-        )
+        for wood in (woodland, fragmented):
+            with self.subTest(geometry=wood.geom_type):
+                selected = tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
+                expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
+                actual = np.concatenate([np.column_stack(pair) for pair in selected])
+                self.assertGreater(len(actual), 500)
+                np.testing.assert_array_equal(
+                    actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
+                )
 
     def test_atlas_woodland_preserves_gaps_across_overlapping_windows(self):
         metres = np.full(2, 120_000.0)
