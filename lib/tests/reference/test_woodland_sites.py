@@ -19,6 +19,8 @@ from outshine.vegetation.woodland_prior import (
     unmapped_woodland,
 )
 from outshine.vegetation.woodland_sites import (
+    DenseCanopy,
+    canopy_sites,
     cohort_sites,
     spaced_sites,
     stem_spacing,
@@ -132,19 +134,34 @@ class WoodlandSitesTest(unittest.TestCase):
             metres=np.array([111319.49, 111132.0]),
             receipts=({"kind": "vector", "tile": (14, 8192, 8192)},),
         )
-        wood = shapely.box(-31, -29, 45, 41)
+        woodland = shapely.box(-31, -29, 45, 41)
+        fragmented = shapely.union_all((
+            woodland.difference(shapely.box(-8, -7, 10, 6)),
+            shapely.box(-51, -35, -38, 23),
+        ))
         options = {"density": 0.20, "cell_size": 16}
-        selected = list(
-            tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
-        )
         reference = list(tile_sites(source, np.zeros(2), 85, 1729, **options))
         candidates = np.concatenate([np.column_stack(pair) for pair in reference])
-        expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
-        actual = np.concatenate([np.column_stack(pair) for pair in selected])
-        self.assertGreater(len(actual), 500)
-        np.testing.assert_array_equal(
-            actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
-        )
+        for wood in (woodland, fragmented):
+            with self.subTest(geometry=wood.geom_type):
+                selected = tile_sites(source, np.zeros(2), 3400, 1729, footprint=wood, **options)
+                expected = candidates[shapely.contains_xy(wood, *candidates[:, :2].T)]
+                actual = np.concatenate([np.column_stack(pair) for pair in selected])
+                self.assertGreater(len(actual), 500)
+                np.testing.assert_array_equal(
+                    actual[np.argsort(actual[:, 0])], expected[np.argsort(expected[:, 0])]
+                )
+
+    def test_supplemental_canopy_excludes_edge_only_contacts(self):
+        stand = shapely.box(0, 0, 18, 12)
+        woodland = shapely.union_all((stand, shapely.box(24, 0, 40, 12)))
+        surveyed = DenseCanopy(shapely.box(0, 0, 24, 12), 0.024, 2.9)
+        empty = np.empty((0, 2)), np.empty((0, 3))
+        with patch("outshine.vegetation.woodland_sites.cohort_sites", return_value=empty) as query:
+            canopy_sites(None, woodland, np.zeros(2), 40, 2226, dense_canopy=surveyed)
+        supplemental = query.call_args.args[1]
+        self.assertEqual(supplemental.geom_type, "Polygon")
+        self.assertTrue(supplemental.equals(stand))
 
     def test_atlas_woodland_preserves_gaps_across_overlapping_windows(self):
         metres = np.full(2, 120_000.0)

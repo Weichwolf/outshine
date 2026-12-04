@@ -82,6 +82,10 @@ def tile_sites(
     anchor = np.array([source.lon, source.lat])
     lower = anchor + (centre - radius) / source.metres
     upper = anchor + (centre + radius) / source.metres
+    component_index = (
+        shapely.STRtree(shapely.get_parts(footprint))
+        if footprint is not None and footprint.geom_type == "MultiPolygon" else None
+    )
     if tiles is None:
         receipts = source.receipts if receipts is None else receipts
         tiles = (receipt["tile"] for receipt in receipts if receipt["kind"] == "vector")
@@ -100,7 +104,14 @@ def tile_sites(
             for sites in bounded_sites(plan, local_lo, local_hi):
                 xy = (sw - anchor + sites["xy"] / metres) * source.metres
                 keep = np.sum((xy - centre) ** 2, axis=1) < radius**2
-                if footprint is not None:
+                if component_index is not None:
+                    candidates = np.flatnonzero(keep)
+                    matches, _ = component_index.query(
+                        shapely.points(xy[candidates]), predicate="within",
+                    )
+                    keep[:] = False
+                    keep[candidates[matches]] = True
+                elif footprint is not None:
                     keep &= shapely.contains_xy(footprint, *xy.T)
                 if keep.any():
                     yield xy[keep], sites["marks"][keep]

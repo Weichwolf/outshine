@@ -1034,24 +1034,31 @@ def forest_class_shapes(output, values, mask, crs, transform, namespace, key):
     return stands
 
 
-def dlr_forest_evidence(cache, output, keys, fetch):
+def dlr_evidence_recipe(keys):
     source = json.loads(
         (Path(__file__).parent / "development/hornisgrinde-forest-evidence.json").read_text()
     )
+    width, height = source["species_groups"]["window"][2:]
+    bounds = array_bounds(height, width, Affine(*source["transform"]))
+    extent = box(*transform_bounds(source["crs"], "EPSG:4326", *bounds))
+    if any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return source
+    return None
+
+
+def dlr_forest_evidence(cache, output, keys, fetch):
+    if (source := dlr_evidence_recipe(keys)) is None:
+        return None
     geo = {key: source[key] for key in ("crs", "transform")}
     width, height = source["species_groups"]["window"][2:]
     affine = Affine(*geo["transform"])
     crs = f"EPSG:{geo['crs']}"
-    bounds = array_bounds(height, width, affine)
-    extent = box(*transform_bounds(crs, "EPSG:4326", *bounds))
-    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
-        return None
 
     def read(key):
         recipe = source[key]
         if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
             raise FileNotFoundError(f"uncached DLR forest window {recipe['url']}; use --fetch")
-        values, _, _ = pinned_raster_window(recipe | geo, cache)
+        values, _, _ = pinned_raster_window(recipe | geo, cache, max_dimension=2400)
         if values.shape != (height, width):
             raise ValueError("DLR forest windows must share one native grid")
         return values
@@ -1073,19 +1080,25 @@ def dlr_forest_evidence(cache, output, keys, fetch):
     return stands, openings, source
 
 
-def dlr_forest_structure(cache, output, keys, fetch):
+def dlr_structure_recipe(keys):
     source = json.loads(
         (Path(__file__).parent / "development/hornisgrinde-forest-structure.json").read_text()
     )
     extent = box(*source["bounds"])
-    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+    if any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return source
+    return None
+
+
+def dlr_forest_structure(cache, output, keys, fetch):
+    if (source := dlr_structure_recipe(keys)) is None:
         return None
     grid = {key: source[key] for key in ("crs", "transform")}
     bands = {}
     for name, recipe in source["assets"].items():
         if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
             raise FileNotFoundError(f"uncached forest structure {recipe['url']}; use --fetch")
-        bands[name] = pinned_raster_window(recipe | grid, cache)[0]
+        bands[name] = pinned_raster_window(recipe | grid, cache, max_dimension=2400)[0]
     if bands["cover"].shape != bands["height"].shape or grid["crs"] != 4326:
         raise ValueError("forest structure requires matching geographic bands")
     stream = io.BytesIO()
@@ -3053,6 +3066,8 @@ def replay_atlas(site):
             and manifest["sources"]["species"]["catalog_sha256"] == species_catalog_digest()
             and source_pins(manifest) == pins
             and manifest["sources"].get("background_cover", []) == background
+            and manifest["sources"].get("dlr_forest_evidence") == dlr_evidence_recipe(keys)
+            and manifest["sources"].get("dlr_forest_structure") == dlr_structure_recipe(keys)
             and all(
                 (output / f"background-cover-{row['sha256']}.npz").is_file()
                 for row in manifest.get("background_cover", ())
