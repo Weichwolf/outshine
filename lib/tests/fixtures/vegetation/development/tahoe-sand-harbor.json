@@ -37,6 +37,29 @@
       "heading_deg": 334,
       "pitch_deg": -6.82,
       "water_eye_offset_m": -0.42
+    },
+    {
+      "id": "TahoeSandHarbor-CoveShore",
+      "latitude": 39.19726797,
+      "longitude": -119.93238493,
+      "heading_deg": 206,
+      "pitch_deg": -12
+    },
+    {
+      "id": "TahoeSandHarbor-CoveAbove",
+      "latitude": 39.19716073,
+      "longitude": -119.93237513,
+      "heading_deg": 228,
+      "pitch_deg": -14.02,
+      "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "TahoeSandHarbor-CoveBelow",
+      "latitude": 39.19716073,
+      "longitude": -119.93237513,
+      "heading_deg": 228,
+      "pitch_deg": -19.25,
+      "water_eye_offset_m": -0.4
     }
   ]
 }

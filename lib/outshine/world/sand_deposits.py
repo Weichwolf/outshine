@@ -136,8 +136,9 @@ def sand_at_observed_shore(footprint, changes):
 
 def regional_sand(
     name, vertices, faces, footprint, material, inner_edge=None, *, vegetation=None,
+    observed_surfaces=(),
 ):
-    if footprint is None or name not in ("regional soil", "sand"):
+    if footprint is None or name not in ("regional soil", "sand", *observed_surfaces):
         yield name, vertices, faces
         return
     batches = (

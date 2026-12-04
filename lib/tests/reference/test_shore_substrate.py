@@ -14,10 +14,16 @@ from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.restinga_shore import fitted_meshes
 from outshine.water.shingle_bed import SHINGLE_BED, shingle_beds
 from outshine.water.shore_grade import shore_grade
-from outshine.water.shore_substrate import BARE_WIDTH_M, mineral_shore, sandy_beds
+from outshine.water.shore_substrate import (
+    BARE_WIDTH_M,
+    mineral_shore,
+    observed_sandy_beds,
+    sandy_beds,
+)
 from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
 from outshine.water.water_surface import WaterBody
-from outshine.world.sand_deposits import sand_deposit
+from outshine.world.sand_deposits import regional_sand, sand_deposit
+from shapely import union_all
 from shapely.geometry import Point, box
 
 
@@ -190,6 +196,31 @@ class ShoreSubstrateTest(unittest.TestCase):
         np.testing.assert_allclose(weights, [1, 0.5, 0, 0], atol=1e-8)
         _, albedo, _ = surface_properties(GROUND_BLENDS[bed.material])
         self.assertEqual(tuple(albedo), SAND_PROFILES["pale-mixed-beach"].wet)
+
+    def test_observed_sand_deposit_keeps_gaps_and_protected_contacts(self):
+        source = SimpleNamespace(lon=-119.93, lat=39.19, metres=np.array([86400, 111000]))
+        lake = WaterBody(box(-35, -30, 35, 0), 0, water_class="lake", source_id="lake")
+        other = WaterBody(box(60, -30, 90, 0), 0, water_class="lake", source_id="other")
+        grade = shore_grade((lake, other), box(-90, -90, 90, 90), box(9, -7, 13, -1))
+        profile = SAND_PROFILES["granitic-shore"]
+        footprint = union_all((box(-30, -16, -5, 9), box(4, -20, 28, 7)))
+        beds = observed_sandy_beds(source, grade, profile, footprint)
+        self.assertEqual(tuple(beds), (("lake", "lake"),))
+        bed = beds["lake", "lake"]
+        samples = np.array([[-16, -3], [-8, -3], [0, -3], [11, -4], [20, -9]])
+        np.testing.assert_allclose(bed.blend(source, samples), [1, 0.5, 0, 0, 1], atol=1e-8)
+        self.assertEqual(surface_properties(GROUND_BLENDS[bed.material])[1], profile.wet)
+
+        xy = np.array([[-37.0, 12.0], [31.0, 12.0], [-37.0, -25.0], [31.0, -25.0]])
+        vertices = np.column_stack((xy, 0.2 * xy[:, 0]))
+        faces = np.array([[0, 1, 2], [1, 3, 2]])
+        parts = list(regional_sand(
+            "grass", vertices, faces, footprint, profile.sand,
+            observed_surfaces=profile.margin_surfaces,
+        ))
+        self.assertEqual({name for name, _, _ in parts}, {profile.sand, "grass"})
+        for _, positions, _ in parts:
+            np.testing.assert_allclose(positions[:, 2], 0.2 * positions[:, 0], atol=1e-7)
 
     def test_aerial_sand_mask_covers_distant_coast_and_respects_solved_routes(self):
         water = WaterBody(box(-35, -30, 15, 0), 0, water_class="ocean")

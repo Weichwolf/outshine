@@ -1543,6 +1543,15 @@ class NaturalMaterialsTest(unittest.TestCase):
             scene.ground_blend(scene.sand.tread, route), [1, 0.5, 0]
         )
 
+        scene.sand = SAND_PROFILES["granitic-shore"]
+        scene.observed_sand_surfaces = scene.sand.margin_surfaces
+        self.assertIsNone(scene.ground_blend(scene.sand.sand, vertices))
+        batches = list(scene.local_material("grass", vertices, faces))
+        self.assertEqual([batch[0] for batch in batches], [scene.sand.sand, "grass"])
+        for batch, face in zip(batches, faces, strict=True):
+            self.assertIs(batch[1], vertices)
+            np.testing.assert_array_equal(batch[2], [face])
+
     def test_regional_sand_cuts_the_footprint_without_changing_solved_heights(self):
         vertices, faces = ground(0, 20)
         substrate = box(6, -30, 16, 30)
