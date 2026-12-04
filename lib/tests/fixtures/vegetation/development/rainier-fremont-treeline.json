@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2025-07-19T12:34:49Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 63,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "rainier-fremont-treeline-sources.json",
+  "places": [
+    {
+      "id": "Rainier-FremontLookout",
+      "latitude": 46.933892,
+      "longitude": -121.675614,
+      "heading_deg": 203.463,
+      "pitch_deg": -11
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Rainier-FremontScree",
+      "origin": "Rainier-FremontLookout",
+      "pitch_deg": -30,
+      "utc": "2025-07-19T15:30:00Z"
+    }
+  ]
+}

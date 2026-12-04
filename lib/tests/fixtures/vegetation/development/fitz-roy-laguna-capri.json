@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2010-02-23T10:46:37Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "fitz-roy-laguna-capri-sources.json",
+  "places": [
+    {
+      "id": "FitzRoy-LagunaCapri",
+      "latitude": -49.304269,
+      "longitude": -72.927544,
+      "offset_east_north_m": [-69.12, 12.82],
+      "heading_deg": 293,
+      "pitch_deg": 2
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "FitzRoy-CapriShore",
+      "origin": "FitzRoy-LagunaCapri",
+      "pitch_deg": -17
+    }
+  ]
+}
