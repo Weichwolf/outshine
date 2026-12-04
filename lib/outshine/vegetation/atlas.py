@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 from dataclasses import dataclass
+from datetime import date
 from functools import lru_cache
 from math import isfinite
 from pathlib import Path
@@ -413,9 +414,22 @@ class VegetationAtlas:
             if extent.intersects(footprint):
                 yield rows[profile], footprint
 
-    def _surface_shapes(self, extent, field, label):
+    def woodland_openings(self, extent, utc):
+        """Use earlier, recent confirmed loss as an early-regrowth prior."""
+        def recent(row):
+            first = date.fromisoformat(row["first_month"] + "-01")
+            months = 12 * (utc.year - first.year) + utc.month - first.month
+            # Detection is precise to a month. The five-year regrowth window is a model default.
+            return 0 < months <= 60
+
+        for _, footprint in self._surface_shapes(
+            extent, "woodland_openings", "woodland opening", select=recent,
+        ):
+            yield footprint.intersection(extent)
+
+    def _surface_shapes(self, extent, field, label, *, select=None):
         for row in self.manifest.get(field, ()):
-            if not extent.intersects(shapely.box(*row["bounds"])):
+            if not extent.intersects(shapely.box(*row["bounds"])) or (select and not select(row)):
                 continue
             profile, digest = row["profile"], row["sha256"]
             data = (self.root / f"{profile}-{digest}.wkb").read_bytes()

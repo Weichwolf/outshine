@@ -457,6 +457,7 @@ from outshine.vegetation.woodland import WOODLAND_WATER_SETBACK_M, habitat, tree
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
+    dated_woodland_openings,
     mapped_woodland_openings,
     standalone_woodland,
     unmapped_woodland,
@@ -913,6 +914,9 @@ class SceneView:
                 atlas, self.source, self.stand_reach, self.stand_sources.features,
                 protected=(observed_woodland, *inventoried),
             ))
+            dated_openings = dated_woodland_openings(atlas, self.source, self.stand_reach, self.utc)
+            if not dated_openings.is_empty:
+                openings = openings.union(dated_openings.difference(protected))
             coastal_openings = cliff_shrubland(atlas, self.source, self.stand_reach)
             self.heath_footprint = self.heath_footprint.difference(protected)
             if coast:

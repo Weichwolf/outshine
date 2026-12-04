@@ -12,6 +12,7 @@ import sys
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from datetime import date
 from math import ceil, floor
 from pathlib import Path
 from tempfile import NamedTemporaryFile, TemporaryDirectory
@@ -83,7 +84,7 @@ from outshine.vegetation.wax_palm_pasture import PALM_PASTURE, PALM_PASTURE_WAY
 from outshine.vegetation.wood_pasture import DEHESA_UNIT
 from rasterio.features import rasterize
 from rasterio.features import shapes as raster_shapes
-from rasterio.transform import from_bounds
+from rasterio.transform import Affine, array_bounds, from_bounds
 from rasterio.warp import (
     Resampling,
     reproject,
@@ -945,27 +946,73 @@ def landfire_evt_stands(cache, output, keys, fetch):
     if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
         return []
     path = pinned_source(cache, "landfire-2023-maroon-evt-5070.tif", LANDFIRE_EVT, fetch)
-    by_class = defaultdict(list)
     classes = tuple(LANDFIRE_RECIPES)
     with rasterio.open(path) as raster:
         if str(raster.crs) != crs or tuple(raster.bounds) != bounds or raster.res != (30, 30):
             raise ValueError("LANDFIRE EVT window does not retain the native grid")
         values = raster.read(1)
-        for geometry, code in raster_shapes(values, mask=np.isin(values, classes), transform=raster.transform):
-            projected = shape(transform_geom(crs, "EPSG:4326", geometry))
-            by_class[int(code)].append(shapely.make_valid(projected))
+        return forest_class_shapes(
+            output, values, np.isin(values, classes), crs, raster.transform,
+            "landfire-2023-evt", "landfire_evt",
+        )
+
+
+def forest_class_shapes(output, values, mask, crs, transform, namespace, key):
+    by_class = defaultdict(list)
+    for geometry, code in raster_shapes(values, mask=mask, transform=transform):
+        projected = shape(transform_geom(crs, "EPSG:4326", geometry))
+        by_class[int(code)].append(shapely.make_valid(projected))
     stands = []
     for code, patches in sorted(by_class.items()):
         footprint = shapely.normalize(shapely.union_all(patches))
-        profile = f"landfire-2023-evt-{code}"
+        profile = f"{namespace}-{code}"
         payload = shapely.to_wkb(footprint, byte_order=1)
         digest = hashlib.sha256(payload).hexdigest()
         write_bytes(output / f"{profile}-{digest}.wkb", payload)
         stands.append({
             "profile": profile, "bounds": list(footprint.bounds), "sha256": digest,
-            "landfire_evt": code,
+            key: code,
         })
     return stands
+
+
+def dlr_forest_evidence(cache, output, keys, fetch):
+    source = json.loads(
+        (Path(__file__).parent / "development/hornisgrinde-forest-evidence.json").read_text()
+    )
+    geo = {key: source[key] for key in ("crs", "transform")}
+    width, height = source["species_groups"]["window"][2:]
+    affine = Affine(*geo["transform"])
+    crs = f"EPSG:{geo['crs']}"
+    bounds = array_bounds(height, width, affine)
+    extent = box(*transform_bounds(crs, "EPSG:4326", *bounds))
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return None
+
+    def read(key):
+        recipe = source[key]
+        if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
+            raise FileNotFoundError(f"uncached DLR forest window {recipe['url']}; use --fetch")
+        values, _, _ = pinned_raster_window(recipe | geo, cache)
+        if values.shape != (height, width):
+            raise ValueError("DLR forest windows must share one native grid")
+        return values
+
+    classes = read("species_groups")
+    stands = forest_class_shapes(
+        output, classes, np.isin(classes, np.arange(10)), crs, affine,
+        "dlr-2022-tree-group", "dlr_tree_species",
+    )
+    loss, confidence = read("monthly_loss"), read("loss_confidence")
+    openings = forest_class_shapes(
+        output, loss, (confidence == 1) & (loss >= 1) & (loss <= source["last_reliable_loss_code"]),
+        crs, affine, "dlr-monthly-canopy-loss", "loss_code",
+    )
+    first = date.fromisoformat(source["first_loss_month"] + "-01")
+    for opening in openings:
+        year, month = divmod(first.year * 12 + first.month - 2 + opening.pop("loss_code"), 12)
+        opening["first_month"] = f"{year:04d}-{month + 1:02d}"
+    return stands, openings, source
 
 
 def chile_communities(cache, keys, fetch):
@@ -3096,6 +3143,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     if forest_stands := landfire_evt_stands(cache, output, keys, fetch):
         manifest.setdefault("forest_stands", []).extend(forest_stands)
         manifest["sources"]["landfire_evt"] = LANDFIRE_EVT
+    if evidence := dlr_forest_evidence(cache, output, keys, fetch):
+        stands, openings, source = evidence
+        manifest.setdefault("forest_stands", []).extend(stands)
+        manifest["woodland_openings"] = openings
+        manifest["sources"]["dlr_forest_evidence"] = source
     coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders

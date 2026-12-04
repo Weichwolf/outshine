@@ -2,6 +2,7 @@ import hashlib
 import json
 import tempfile
 import unittest
+from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -40,6 +41,7 @@ from shapely.geometry import LineString, Point, box
 from lib.tests.fixtures.vegetation.build_atlas import (
     british_columbia_boundary_windows,
     covering_keys,
+    dlr_forest_evidence,
     fill_botanical_land,
     mungo_pct_observations,
     ontario_peatland_observations,
@@ -54,6 +56,41 @@ from lib.tests.fixtures.vegetation.mangrove_extent import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_dlr_openings_use_confirmed_loss_and_respect_view_month(self):
+        keys = covering_keys(((48.60086, 8.20036),))
+        groups = np.full((400, 400), np.nan, dtype=np.float32)
+        loss, confidence = groups.copy(), groups.copy()
+        groups[20:24, 20:24] = 1
+        groups[20:24, 24:28] = 666
+        loss[20:24, 20:24] = 13
+        confidence[20:24, 20:22] = 1
+        confidence[20:24, 22:24] = 3
+        loss[20:24, 24:28] = 98
+        confidence[20:24, 24:28] = 1
+        with tempfile.TemporaryDirectory() as folder, patch(
+            "lib.tests.fixtures.vegetation.build_atlas.pinned_raster_window",
+            side_effect=[(values, None, None) for values in (groups, loss, confidence)],
+        ):
+            root = Path(folder)
+            self.assertIsNone(dlr_forest_evidence(root, root, covering_keys(((0, 0),)), True))
+            with self.assertRaisesRegex(FileNotFoundError, "use --fetch"):
+                dlr_forest_evidence(root, root, keys, False)
+            stands, openings, _ = dlr_forest_evidence(root, root, keys, True)
+            [spruce] = stands
+            self.assertEqual(spruce["dlr_tree_species"], 1)
+            [opening] = openings
+            self.assertEqual(opening["first_month"], "2018-09")
+            atlas = VegetationAtlas.__new__(VegetationAtlas)
+            atlas.root = root
+            atlas.manifest = {"forest_stands": stands, "woodland_openings": openings}
+            extent = box(*spruce["bounds"])
+            for year, month in ((2018, 8), (2018, 9), (2023, 10)):
+                self.assertEqual(list(atlas.woodland_openings(extent, datetime(year, month, 1, tzinfo=UTC))), [])
+            [footprint] = atlas.woodland_openings(extent, datetime(2018, 10, 1, tzinfo=UTC))
+            [(_, stand)] = atlas.forest_stands(extent)
+            self.assertTrue(extent.covers(footprint))
+            self.assertAlmostEqual(footprint.area / stand.area, 0.5, places=4)
+
     def test_shingle_observations_follow_atlas_windows_and_keep_provenance(self):
         latitude, longitude = -54.8470671, -68.4799757
         key, _ = grid_cell(latitude, longitude)

@@ -14,6 +14,8 @@ from outshine.vegetation.forest_inventory import (
     ForestInventory,
 )
 from outshine.vegetation.plants.chamaecyparis import obtusa
+from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.tsuga import sieboldii
 from outshine.vegetation.regional_canopy import crown_template
 from outshine.vegetation.species_catalog import load_species_catalog
@@ -22,6 +24,25 @@ from lib.tests.fixtures.vegetation.build_atlas import bc_forest_stands, covering
 
 
 class CoastalConiferInventoryTest(unittest.TestCase):
+    def test_dominant_tree_groups_keep_shared_stature_and_skip_unresolved_forms(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=np.array([100_000, 100_000]))
+        records = tuple(
+            ({"dlr_tree_species": code}, shapely.box(x, -0.00025, x + 0.0005, 0.00025))
+            for code, x in enumerate((0.0, 0.0005, 0.001))
+        )
+        atlas = SimpleNamespace(
+            forest_stands=lambda extent: records,
+            geology_indices={}, species=load_species_catalog(),
+        )
+        inventory = ForestInventory.from_atlas(atlas, source, 250)
+        marks = np.array([[0.2, 0.4, 1.62], [0.8, 0.2, 1.34], [0.6, 0.7, 1.24]])
+        xy = np.array([[25.0, 0.0], [75.0, 0.0], [125.0, 0.0]])
+        for mature in (True, False):
+            species, scale = inventory.classify(xy, marks, mature)
+            np.testing.assert_array_equal(species, [sylvestris.SPECIES, abies.SPECIES, ""])
+            np.testing.assert_array_equal(scale, marks[:, 2])
+        self.assertEqual(inventory.observed_woodland, ())
+
     def test_lynn_inventory_resolves_basal_shares_and_shared_canopy_scale(self):
         source = SimpleNamespace(
             lon=-123.0182182707, lat=49.3444379802, metres=np.array([72_000, 111_000])

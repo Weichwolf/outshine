@@ -48,6 +48,12 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
 Use the same site IDs with `--vegetation-site` and pass the atlas to
 `lib.tests.render_places`.
 
+Hornisgrinde uses aligned 10 m DLR windows for 2022 dominant tree groups and
+confirmed monthly canopy loss. The renderer uses supported groups on the
+existing woodland anchors. It opens recent loss patches in views dated after
+the detection month. The five-year window represents procedural early regrowth.
+The source cannot resolve individual survivors, heights or regrowth rates.
+
 The Maroon Lake cases use the native 30 m LANDFIRE Existing Vegetation
 Type window for Rocky Mountain aspen woodland and subalpine spruce–fir.
 Use the September photographs for autumn crown contrast, stand openings
