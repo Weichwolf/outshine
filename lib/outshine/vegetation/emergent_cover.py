@@ -7,7 +7,7 @@ from outshine.vegetation.landscape_cover import LandscapeCover, geographic_cover
 from outshine.vegetation.waterline_plants import bank_density, bank_mesh_share
 
 
-def emergent_bank_cover(source, stands, water, exclusion, eye, seed):
+def emergent_bank_cover(source, stands, water, exclusion, eye, seed, *, trail_materials=()):
     origin = shapely.Point(eye)
     patches = [
         (patch, stand.banks) for stand in stands
@@ -42,5 +42,6 @@ def emergent_bank_cover(source, stands, water, exclusion, eye, seed):
     pixels /= np.maximum(1, pixels[:, 3:4])
     return LandscapeCover(
         np.rint(255 * pixels).astype(np.uint8).reshape((*points.shape[:2], 4)),
-        transform, frozenset(("ground", "grass", "scrub", "meadow", "wetland", "regional soil")),
+        transform,
+        frozenset(("ground", "grass", "scrub", "meadow", "wetland", "regional soil", *trail_materials)),
     )

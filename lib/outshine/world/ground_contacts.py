@@ -2294,6 +2294,8 @@ def fit_ground_contacts(
                 vegetation,
                 sand=sand_area if blend_dune_trails else None,
             )
+            if support.trail_shoulders:
+                support.trail_footprint = trail.difference(reserved)
             for shoulder in support.trail_shoulders.values():
                 breaks.extend(shoulder.breaks(trail))
         if trail_track_observations:

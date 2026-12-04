@@ -916,6 +916,7 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             link(colour, shade.inputs[0])
             link(canopy.outputs[0], shade.inputs["Scale"])
             colour = shade.outputs["Vector"]
+        regrowth = None
         if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
             _, mode = SECONDARY_GROUND_BLENDS.get(name, (None, None))
@@ -954,6 +955,13 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
         if roughness_image is not None:
             roughness = tree.nodes["Principled BSDF"].inputs["Roughness"]
             data = cover_texture(material, cover.transform, roughness_image)
+            covered_roughness = data["Color"]
+            if regrowth is not None:
+                factor = tree.nodes.new("ShaderNodeMath")
+                factor.operation = "MULTIPLY"
+                link(covered_roughness, factor.inputs[0])
+                link(regrowth.outputs[0], factor.inputs[1])
+                covered_roughness = factor.outputs[0]
             blend = tree.nodes.new("ShaderNodeMath")
             blend.operation = "MULTIPLY_ADD"
             if roughness.is_linked:
@@ -961,7 +969,7 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             else:
                 blend.inputs[0].default_value = roughness.default_value
             link(weight.outputs[0], blend.inputs[1])
-            link(data["Color"], blend.inputs[2])
+            link(covered_roughness, blend.inputs[2])
             link(blend.outputs[0], roughness)
 
 

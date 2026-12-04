@@ -134,6 +134,10 @@ As shoot geometry fades in the distance, carry the mixtures of live and
 standing dry material into the projected bank cover using the same mapped
 envelope and patch field. Dense mats contribute reflected colour at the
 support while their leaves are still visible as geometry.
+Continue this reflectance field through the fitted natural footpath
+shoulder. Use the same shoulder weight as the mineral surface blend to
+fade it toward the worn tread. Retain civil reservations for geometry and
+for the surfaces that receive the finish.
 
 Linux owns natural terrain and bed refinement in Python under
 [#2699](https://github.com/Weichwolf/outshine/issues/2699). The Mac OSM

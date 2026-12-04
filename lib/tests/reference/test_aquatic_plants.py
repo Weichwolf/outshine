@@ -10,6 +10,8 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     surface_elevations,
 )
+from outshine.terrain.open_trails import OPEN_SOIL_FOOTPATH
+from outshine.terrain.support_products import SupportProducts
 from outshine.vegetation.aquatic_plants import (
     REACH_M,
     SURFACE_GAP_M,
@@ -525,6 +527,45 @@ class WaterlinePlantsTest(TestCase):
             self.source, (grass,), shapely.Polygon(), shapely.Polygon(), np.zeros(2), 73,
         )
         self.assertGreater(cover.pixels[..., 3].max(), 170)
+
+    def test_bank_reflectance_extends_under_fitted_shoulders_with_roots_reserved(self):
+        box = shapely.box
+        body = WaterBody(box(10., -30., 35., 30.), 0., water_class="lake", source_id="34")
+        route = box(-2.5, -25., 2.5, 25.)
+        building = box(-6., 0., 5., 8.)
+        boulder = box(-3., -9., 3., -5.)
+        paved = box(-24., -4., -15., 4.)
+        outline = np.asarray(box(-25., -25., 25., 25.).exterior.coords) / self.source.metres
+        ring = outline + [self.source.lon, self.source.lat]
+        profile = aquatic_profiles(({
+            "water_class": "lake", "source_id": "34",
+            "waterline_stands": [{
+                "form": vaginatum.TAXON_ID, "lon_lat": ring,
+                "depth_m": (0., .08), "shoots_per_m2": 6.,
+            }],
+        },))
+        view = AquaticView(
+            source=self.source, domain=box(-30., -30., 30., 30.), water_plan=(body,),
+            mapped_lagoons={}, surface=None, mineral_shore=None, coastal_survey=None,
+            aquatic_profiles=profile, rocky_habitats={}, water_optics={}, submerged=None,
+            shore_exclusion=shapely.union_all((route, building, paved)), plant_exclusion=boulder,
+            eye=np.array([0., 0., 2.]), focal=900., canopy_seed=19,
+            land=SimpleNamespace(support=SupportProducts(
+                trail_footprint=route.difference(building),
+                trail_shoulders={OPEN_SOIL_FOOTPATH: None},
+            )),
+        )
+        cover = view.emergent_bank_cover
+        x, y, sx, sy = cover.transform
+        height, width = cover.pixels.shape[:2]
+        points = np.array([[0., -14.], [0., 4.], [0., -7.], [-20., 0.], [17., 0.]])
+        col, row = np.floor((points - [x, y]) * [sx * width, sy * height]).astype(int).T
+        alpha = cover.pixels[row, col, 3]
+        self.assertIn(OPEN_SOIL_FOOTPATH, cover.materials)
+        self.assertNotIn("sidewalk", cover.materials)
+        self.assertGreater(alpha[0], 0)
+        self.assertFalse(alpha[1:].any())
+        self.assertTrue(view.aquatic_exclusion.contains(shapely.Point(points[0])))
 
     def setUp(self):
         lat, lon = 48.226, 16.507
