@@ -691,7 +691,7 @@ reach, with fixed underground contacts at both ends. At its north end,
 both rail heads and 4.70 m of lining clearance are present at 200 probes
 per head over the last 20 m. The three crops agree within 0.2 mm on the
 300 m ballast profile sampled beneath Central. Projection shifts the north
-handoff by up to 3 cm along the course between crops.
+handoff by up to 4 cm along the course between crops.
 
 The northern deck contact and protected service-road crossing are within
 the separate 261.86 m approach. With the fitted deck contact held fixed,
