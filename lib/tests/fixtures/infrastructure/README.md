@@ -685,11 +685,19 @@ above the ballast. The crop at `-33.87694, 151.20599` contains the same
 continuation. Across the 300 m overlap tested, the height difference peaks
 at 28 mm and the handoff elevation differs by 1.1 mm.
 
-At the northern daylight connection, the mapped surface lead meets an
-elevated rail deck. The fitted deck contact is available. The ground-cover
-fit through the protected service-road crossing rejects the connection at
-that site. Its surface crossing and rail profile still need a joint fit.
-The other Sydney course still reaches the unresolved yard junction.
+The interior is now fitted separately from the north daylight connection.
+The crop at `-33.8698, 151.21678` contains the entire 4,851.53 m covered
+reach, with fixed underground contacts at both ends. At its north end,
+both rail heads and 4.70 m of lining clearance are present at 200 probes
+per head over the last 20 m. The three crops agree within 0.2 mm on the
+300 m ballast profile sampled beneath Central. Projection shifts the north
+handoff by up to 3 cm along the course between crops.
+
+The northern deck contact and protected service-road crossing are within
+the separate 261.86 m approach. With the fitted deck contact held fixed,
+existing ground allows at most 0.29 m of headroom at the crossing after
+reserving the lining. The crossing and track still need a joint fit. The
+other Sydney course still reaches the unresolved yard junction.
 
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths

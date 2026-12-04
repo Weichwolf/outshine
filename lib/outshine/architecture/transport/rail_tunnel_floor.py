@@ -76,10 +76,14 @@ def fit_bore_floor(
     *,
     grade=MAXIMUM_RAIL_GRADE,
     floor_maxima=(),
+    preferred_floor=None,
 ):
     prior = section.pavement.prior.copy()
-    covered = np.flatnonzero(section.required)
-    prior[covered[0] : covered[-1] + 2] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
+    if preferred_floor is None:
+        covered = np.flatnonzero(section.required)
+        prior[covered[0] : covered[-1] + 2] -= RAIL_BORE_CLEARANCE_M + LINING_DEPTH
+    else:
+        prior[:] = preferred_floor
     prior[0] = first.elevation
     if last is not None:
         prior[-1] = last.elevation

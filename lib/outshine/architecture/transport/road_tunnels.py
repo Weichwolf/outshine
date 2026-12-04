@@ -11,13 +11,10 @@ from scipy.optimize import linprog
 from scipy.sparse import coo_matrix
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    at_grade_width,
-    route_area,
-    terrain_triangles,
+from outshine.architecture.transport.bridge_passages import (
+    GRADE_CHANGE_PER_M,
+    route_sections,
 )
-from outshine.architecture.transport.bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
 from outshine.architecture.transport.passage_pavement import (
     MAXIMUM_GRADE,
@@ -43,6 +40,12 @@ from outshine.architecture.transport.tunnel_pair_layout import (
     tunnel_routes,
     upper_routes,
 )
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    route_area,
+    terrain_triangles,
+)
 
 PREFERRED_CLEARANCE = 4.5
 MINIMUM_CLEARANCE = 4.0
@@ -62,6 +65,7 @@ class TerrainTunnel:
     road_widths: tuple = ()
     lining: tuple[int, int] | None = None
     buried_end: bool = False
+    buried_start: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -424,6 +428,7 @@ def prepare_tunnel(
     rail_floor=False,
     approach_width=None,
     approach_width_limits=None,
+    buried_start=False,
     buried_end=False,
     require_midpoint_cover=True,
     start_height=None,
@@ -491,8 +496,12 @@ def prepare_tunnel(
         must_cover |= (station[1:] > cover_start) & (station[:-1] < cover_end)
     if buried_end:
         must_cover |= station[1:] > line.length - 2 * width
+    if buried_start:
+        must_cover[0] = True
     indices = np.flatnonzero(must_cover)
-    if indices[0] == 0 or (not buried_end and indices[-1] == len(cells) - 1):
+    if (not buried_start and indices[0] == 0) or (
+        not buried_end and indices[-1] == len(cells) - 1
+    ):
         return None
     required = np.zeros(len(cells), dtype=bool)
     required[indices[0] : indices[-1] + 1] = True
@@ -971,7 +980,12 @@ def draw_terrain_tunnel(
         wall_panels(meshes, low[~lined_panels], open_wall, reverse=side == 0)
         roof_wall = low[lined_panels] + ceiling
         wall_panels(covered_meshes, low[lined_panels], roof_wall, reverse=side == 0)
-    for station in (first,) if tunnel.buried_end else (first, last):
+    rims = (
+        station
+        for station, buried in ((first, tunnel.buried_start), (last, tunnel.buried_end))
+        if not buried
+    )
+    for station in rims:
         rim = points[station, np.arange(width - 1)[:, None] + [0, 1]] + ceiling
         bank = rim.copy()
         bank[:, :, 2] = height(rim[:, :, :2].reshape(-1, 2)).reshape(-1, 2)

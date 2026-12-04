@@ -841,17 +841,11 @@ class RailTunnelTest(unittest.TestCase):
         self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
         self.assertTrue(shapely.intersects_xy(wall, 3, floor + 1.7))
 
-    def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
+    def _through_cut_scene(self, scale, origin=0):
         scene = self._open_cut_scene()
         project = scene.metric
-        scene.metric = lambda lon, lat: project(lon, lat) * [6, 1]
-        scene.height = lambda xy: (
-            10
-            * np.minimum(
-                np.clip((xy[:, 0] + 160) / 60, 0, 1),
-                np.clip((250 - xy[:, 0]) / 60, 0, 1),
-            )
-        )
+        scene.metric = lambda lon, lat: project(lon, lat) * [scale, 1] - [origin, 0]
+        scene.features = []
         rail = {"class": "rail", "subclass": "rail"}
         scene.transport_graph = route_graph(
             {
@@ -872,6 +866,17 @@ class RailTunnelTest(unittest.TestCase):
             surface_rail_courses(scene.transport_graph, scene.metric)
         )
         scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
+        return scene
+
+    def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
+        scene = self._through_cut_scene(6)
+        scene.height = lambda xy: (
+            10
+            * np.minimum(
+                np.clip((xy[:, 0] + 160) / 60, 0, 1),
+                np.clip((250 - xy[:, 0]) / 60, 0, 1),
+            )
+        )
         world = assemble(scene, 350)
         near, far = world.architecture.rail_tunnels
         np.testing.assert_allclose(
@@ -894,6 +899,53 @@ class RailTunnelTest(unittest.TestCase):
             np.testing.assert_allclose(
                 roof - ballast, RAIL_BORE_CLEARANCE_M, atol=1e-7, rtol=0
             )
+
+    def test_buried_reach_survives_a_blocked_far_portal(self):
+        scene = self._through_cut_scene(12, origin=460)
+        scene.height = lambda xy: (
+            10
+            * np.minimum(
+                np.clip((xy[:, 0] + 730) / 60, 0, 1),
+                np.clip((20 - xy[:, 0]) / 60, 0, 1),
+            )
+        )
+        connected = assemble(scene, 240)
+        reference, portal = connected.architecture.rail_tunnels
+        np.testing.assert_allclose(
+            reference.bore.points[-1, [0, -1]],
+            portal.bore.points[-1, [-1, 0]],
+            atol=1e-7,
+            rtol=0,
+        )
+        scene.rail_tunnel_height = scene.height
+        scene.height = lambda xy: (
+            scene.rail_tunnel_height(xy)
+            + np.clip((35 - abs(xy[:, 0] + 205)) / 25, 0, 1)
+        )
+        road = shapely.LineString([(25, -65), (25, 65)])
+        scene.features.append(("transportation", road, {"class": "service"}))
+        world = assemble(scene, 240)
+        [interior] = world.architecture.rail_tunnels
+        self.assertTrue(interior.bore.buried_start and interior.bore.buried_end)
+        self.assertTrue(interior.bore.openings.is_empty)
+        self.assertTrue(interior.bore.footprint.disjoint(road))
+        np.testing.assert_array_equal(interior.bore.points, reference.bore.points)
+        stations = np.linspace(-220, -166, 541)
+        rail = indexed_surface_elevations(world["rail head"])
+        for side in (-1, 1):
+            xy = np.c_[stations, np.full_like(stations, side * RAIL_HEAD_SPACING_M / 2)]
+            head = rail(xy)
+            self.assertTrue(np.isfinite(head).all())
+            self.assertLessEqual(
+                np.max(abs(np.diff(head) / np.diff(stations))), 0.030001
+            )
+        xy = np.c_[stations, np.zeros_like(stations)]
+        floor = indexed_surface_elevations(world["rail ballast"])(xy)
+        roof = indexed_surface_elevations(world["bridge deck"])(xy)
+        np.testing.assert_allclose(roof - floor, RAIL_BORE_CLEARANCE_M, atol=1e-7)
+        self.assertTrue(
+            np.isfinite(indexed_surface_elevations(world["road"])([[25, 0]])).all()
+        )
 
     def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)
