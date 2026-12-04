@@ -113,6 +113,22 @@ class NaturalReliefTest(TestCase):
         residual = terrain_microrelief(source, stations) * (1 - source.raster_coverage(stations))
         np.testing.assert_allclose(sample(stations), [0.35, 0.8, -0.8, 0] + residual, atol=1e-12)
 
+    def test_flat_coarse_surface_is_tessellated_to_resolve_microrelief(self):
+        height = lambda xy: np.zeros(len(xy))
+        points, cells = lattice(np.arange(-24, 25, 8), np.arange(-24, 25, 8), height)
+        faces = terrain_triangles(cells)
+        protection = SimpleNamespace(footprint=shapely.box(0, -24, 8, 24))
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, faces)),
+            support=SupportProducts(terrain_lattice=points, shore=SimpleNamespace(protection=protection)),
+        )
+        source = SimpleNamespace(**vars(self.source), height=height, covered_height=height)
+        vertices, refined = resample_fitted_ground(local, source, 24)["ground"]
+        self.assertGreater(len(refined), len(faces))
+        self.assertGreater(np.ptp(vertices[:, 2]), 0.03)
+        sample = indexed_surface_elevations((vertices, refined))
+        np.testing.assert_array_equal(sample([[0, 4], [4, 4], [8, 4]]), 0)
+
     def test_default_normals_match_across_ground_materials_and_keep_vertical_faces(self):
         left, left_faces = plane(-2, -1, 0, 1)
         right, right_faces = plane(0, -1, 2, 1)
