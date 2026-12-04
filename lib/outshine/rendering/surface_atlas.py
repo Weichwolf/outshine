@@ -19,6 +19,7 @@ class SurfaceMap(IntEnum):
     COASTAL_SURF = 8
     SOLAR_SKY = 9
     LUNAR_SKY = 10
+    SHORE_DAMPNESS = 11
 
 
 MAX_LEVELS = 15
