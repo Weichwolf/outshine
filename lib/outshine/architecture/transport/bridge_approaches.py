@@ -83,6 +83,13 @@ def road_tie_in(approach, width, reach_m):
     return substring(approach, 0, float(choice[np.argmin(abs(choice - reach_m))]))
 
 
+def road_tie_edge(axis, width):
+    before, tip = np.asarray(axis.coords)[-2:]
+    forward = tip - before
+    side = forward[::-1] * [1, -1] / np.linalg.norm(forward)
+    return shapely.LineString(tip + np.outer([-width / 2, width / 2], side))
+
+
 def extend_carriageway(line, width, approaches, *, tie_reaches=None):
     anchors, mouths, extensions = [], [], []
     coords = np.asarray(line.coords)
@@ -99,11 +106,7 @@ def extend_carriageway(line, width, approaches, *, tie_reaches=None):
         if tied is None:
             return None
         route = np.asarray(tied.coords)
-        direction = route[-1] - route[-2]
-        side = direction[::-1] * [1, -1] / np.linalg.norm(direction)
-        anchors.append(
-            shapely.LineString(route[-1] + np.outer([-width / 2, width / 2], side))
-        )
+        anchors.append(road_tie_edge(tied, width))
         mouths.append(shapely.Point(route[0]))
         extensions.append(tied)
         coords = (
@@ -138,6 +141,35 @@ def mapped_approaches(graph, project, *, mode="motor"):
     return _mapped_approaches(
         graph.paths, graph.portals, project, mode, _public_modes_in
     )
+
+
+def mapped_bridge_fork_courses(graph, project):
+    forks = getattr(graph, "road_bridge_forks", ())
+    if not forks:
+        return
+    ends = defaultdict(list)
+    for path in graph.paths:
+        if path.attributes.kind not in GRADE_LIMITS:
+            continue
+        for nodes in (path.nodes, path.nodes[::-1]):
+            ends[nodes[0], nodes[1].point].append((nodes, path.attributes.tags))
+    for fork in forks:
+        keys = (
+            (fork.structure, fork.structure_next),
+            *((fork.ground, spoke) for spoke in fork.ground_spokes),
+        )
+        courses = []
+        for key in keys:
+            matches = ends.get(key, ())
+            if len(matches) != 1:
+                break
+            ((nodes, tags),) = matches
+            axis = shapely.LineString(
+                project(*np.asarray([geography(n.point) for n in nodes]).T)
+            )
+            courses.append((axis, dict(tags)))
+        if len(courses) == len(keys):
+            yield fork, courses
 
 
 def bridge_contact_kind(tags):

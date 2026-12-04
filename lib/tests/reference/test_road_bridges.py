@@ -9,6 +9,7 @@ import shapely
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
+    mapped_approaches,
     mapped_carriageway_approaches,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
@@ -37,6 +38,7 @@ from outshine.architecture.transport.route_graph import (
     RouteGraph,
     RouteNode,
     RoutePath,
+    route_graph,
 )
 from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
@@ -65,6 +67,8 @@ from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 from shapely.affinity import translate
+
+from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RoadBridgeTest(unittest.TestCase):
@@ -894,6 +898,59 @@ class RoadBridgeTest(unittest.TestCase):
         route = np.c_[np.linspace(-44, 44, 177), np.zeros(177)]
         self.assertTrue(np.isfinite(deck.height(route)).all())
         self.assertGreaterEqual(deck.height([[6.0, 0.0]])[0] - SLAB_DEPTH, 4.8)
+
+    def test_split_bridge_deck_reaches_both_arms_of_a_ground_fork(self):
+        road = {"class": "primary", "oneway": 1}
+        bridge = road | {"brunnel": "bridge", "layer": 1}
+        tile = layer(
+            way(1, [(1, 16), (6, 16)], road),
+            way(2, [(6, 16), (12, 16)], bridge),
+            way(3, [(12, 16), (22, 16)], bridge),
+            way(4, [(22, 16), (30, 16)], road),
+            way(5, [(22, 16), (30, 20)], road | {"ramp": 1}),
+            way(6, [(13, 7), (13, 25)], {"class": "minor"}),
+            extent=32,
+        )
+        graph = route_graph({WEST: tile})
+        (fork,) = graph.road_bridge_forks
+        centre = np.asarray(geography(fork.ground.point))
+
+        def project(lon, lat):
+            return 24_000 * (np.column_stack((lon, lat)) - centre)
+
+        features = {}
+        for path in graph.paths:
+            line = shapely.LineString(
+                project(*np.asarray([geography(node.point) for node in path.nodes]).T)
+            )
+            features[path.source[1]] = line, dict(path.attributes.tags)
+        source = SimpleNamespace(
+            features=[
+                ("transportation", line, tags) for line, tags in features.values()
+            ],
+            height=lambda points: np.zeros(len(points)),
+            metric=project,
+            road_bridge_graph=graph,
+            road_bridge_context=(
+                mapped_approaches(graph, project),
+                tuple(row for row in features.values() if not row[1].get("brunnel")),
+            ),
+        )
+        (deck,) = assemble(source, 370).architecture.bridge_networks
+        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(deck.carriageways, {id(features[i][0]) for i in (2, 3)})
+        for axis in deck.axes:
+            points = shapely.get_coordinates(shapely.segmentize(axis, 0.25))[1:-1]
+            heights = deck.height(points)
+            self.assertTrue(np.isfinite(heights).all())
+            grades = abs(np.diff(heights)) / np.linalg.norm(
+                np.diff(points, axis=0), axis=1
+            )
+            self.assertLessEqual(grades.max(), 0.10001)
+        crossing = features[3][0].intersection(features[6][0])
+        self.assertGreaterEqual(deck.height(crossing.coords)[0] - SLAB_DEPTH, 4.8)
+        for gate in deck.anchors:
+            np.testing.assert_allclose(deck.height(gate.centroid.coords), 0, atol=1e-7)
 
     def test_restricted_busway_fits_opposing_one_way_branches_with_clipped_approaches(
         self,

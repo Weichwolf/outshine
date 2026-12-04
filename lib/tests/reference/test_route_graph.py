@@ -938,6 +938,25 @@ class RouteGraphTest(unittest.TestCase):
         graph = route_graph({WEST: layer(stem, first, second, other)})
         self.assertEqual(graph.road_bridge_forks, ())
 
+    def test_one_way_bridge_continues_into_two_branches_of_its_road_class(self):
+        road = ROAD | {"oneway": 1}
+        stem = way(1, [(14, 8), (7, 8)], road | {"brunnel": "bridge", "layer": 1})
+        main = way(2, [(7, 8), (2, 8)], road)
+        for tags, expected in (
+            (road | {"ramp": 1}, True),
+            (road | {"class": "minor"}, False),
+            (road | {"oneway": 0}, False),
+        ):
+            branch = way(3, [(7, 8), (2, 12)], tags)
+            graph = route_graph({WEST: layer(stem, main, branch)})
+            self.assertEqual(len(graph.road_bridge_forks), int(expected))
+            if expected:
+                (fork,) = graph.road_bridge_forks
+                edges = set(graph.connections("motor"))
+                self.assertTrue(fork.leaves_bridge)
+                self.assertIn((fork.structure, fork.ground), edges)
+                self.assertNotIn((fork.ground, fork.structure), edges)
+
     def test_layered_road_connects_the_bridge_and_ground_with_source_directions(self):
         for direction in (1, -1, 0):
             tagged = ROAD | {"oneway": direction}

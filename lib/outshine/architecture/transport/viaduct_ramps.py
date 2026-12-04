@@ -1,6 +1,5 @@
 """Fit mapped road transitions between a viaduct and ground."""
 
-from collections import defaultdict
 from dataclasses import replace
 
 import numpy as np
@@ -10,13 +9,13 @@ from shapely.ops import split, substring
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 
+from .bridge_approaches import mapped_bridge_fork_courses
 from .bridge_junctions import patch_mesh
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import ROAD_GUARD_SHOULDER_M
 from .road_bridge_networks import BRIDGE_CLEARANCE_MARGIN_M, fit_bridge_surface
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M, _lower_routes
 from .road_grades import GRADE_LIMITS, carriageway_width
-from .route_tiles import geography
 from .stacked_bridge_approaches import (
     StackedBridgeApproach,
     _retaining_wall,
@@ -30,32 +29,6 @@ from .viaducts import SLAB_DEPTH, Viaduct, viaduct_columns
 CONTACT_M = 3e-6
 SURFACE_SPACING_M = 1.7
 PAVING_HEIGHT_M = 0.035
-
-
-def _fork_courses(graph, project):
-    ends = defaultdict(list)
-    for path in graph.paths:
-        if path.attributes.kind not in GRADE_LIMITS:
-            continue
-        for nodes in (path.nodes, path.nodes[::-1]):
-            ends[nodes[0], nodes[1].point].append((nodes, dict(path.attributes.tags)))
-
-    for fork in graph.road_bridge_forks:
-        keys = (
-            (fork.structure, fork.structure_next),
-            *((fork.ground, spoke) for spoke in fork.ground_spokes),
-        )
-        rows = [ends[key] for key in keys]
-        if any(len(matches) != 1 for matches in rows):
-            continue
-        courses = []
-        for [(nodes, tags)] in rows:
-            axis = shapely.LineString(
-                project(*np.array([geography(n.point) for n in nodes]).T)
-            )
-            courses.append((axis, tags))
-        courses[0] = (courses[0][0].reverse(), courses[0][1])
-        yield fork.structure.domain[1], tuple(courses)
 
 
 def _end_edge(axis, width):
@@ -358,8 +331,11 @@ def _fit_viaduct_ramp_forks(
     if not getattr(graph, "road_bridge_forks", ()):
         return {}
     fitted = {}
-    for layer, courses in _fork_courses(graph, source.metric):
-        stem = courses[0][0]
+    for fork, courses in mapped_bridge_fork_courses(graph, source.metric):
+        at_mouth, tags = courses[0]
+        stem = at_mouth.reverse()
+        courses = ((stem, tags), *courses[1:])
+        layer = fork.structure.domain[1]
         if not extent.intersects(stem):
             continue
         parents = [

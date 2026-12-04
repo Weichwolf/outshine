@@ -107,16 +107,7 @@ def _lower_path(path):
     )
 
 
-def _oneway_ramps(paths):
-    return (
-        path
-        for path in paths
-        if len(path.attributes.directions) == 1
-        and dict(path.attributes.tags).get("ramp") in (1, "1", "yes")
-    )
-
-
-def _road_fork(land, structure, structure_next, choices, ramps):
+def _road_fork(land, structure, structure_next, choices, roads):
     motor = "motor"
     enter = [link.ground_next for link in choices if motor in link.enter_modes]
     leave = [link.ground_next for link in choices if motor in link.exit_modes]
@@ -124,8 +115,16 @@ def _road_fork(land, structure, structure_next, choices, ramps):
     if (enter and leave) or len(arms) != 2:
         return None
     arriving = 0 if leave else 1
-    if motor not in ramps[structure].get(structure_next, ((), ()))[arriving] or any(
-        motor not in ramps[land].get(peer, ((), ()))[1 - arriving] for peer in arms
+    evidence = (
+        roads[structure].get(structure_next, ((), ()))[arriving],
+        *(roads[land].get(peer, ((), ()))[1 - arriving] for peer in arms),
+    )
+    if any(len(spoke) != 1 for spoke in evidence):
+        return None
+    ((kind, ramp), *branches) = (next(iter(spoke)) for spoke in evidence)
+    if any(
+        (ramp and not branch_ramp) or (not ramp and branch_kind != kind)
+        for branch_kind, branch_ramp in branches
     ):
         return None
     a, b = sorted(arms)
@@ -150,7 +149,16 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
     }
     candidates, forks, road_forks = [], defaultdict(list), []
     competing = Counter((node.point, node.domain[0]) for node in ends)
-    ramps = None
+    roads = None
+
+    def one_way(attributes, direction):
+        if len(attributes.directions) == 1 and "motor" in modes_in(
+            attributes, direction
+        ):
+            ramp = dict(attributes.tags).get("ramp") in (1, "1", "yes")
+            return ((attributes.kind, ramp),)
+        return ()
+
     for structure in sorted(ends, key=lambda node: (node.point, node.domain)):
         approaches = spokes[structure]
         land = ground.get((structure.point, structure.domain[0]))
@@ -191,9 +199,9 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
             and competing[structure.point, "land"] == 1
             and sum("motor" in a or "motor" in b for a, b in spokes[land].values()) == 2
         ):
-            if ramps is None:
-                ramps = _spokes(_oneway_ramps(paths), ends, modes_in)
-            fork = _road_fork(land, structure, structure_next, choices, ramps)
+            if roads is None:
+                roads = _spokes(paths, ends, one_way)
+            fork = _road_fork(land, structure, structure_next, choices, roads)
             if fork is not None:
                 road_forks.append(fork)
     counts = Counter(portal.ground for portal in candidates)
