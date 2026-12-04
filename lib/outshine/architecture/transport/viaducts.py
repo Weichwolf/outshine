@@ -1189,6 +1189,11 @@ def draw_viaduct(
     if paint is not None and extent is not None:
         paint = paint.intersection(extent)
     flat = outline
+    independent_guards = any(
+        shore.guard_runs is not None and not shore.crosses_deck
+        for shore in deck.shore_approaches
+    )
+    flat_deck = replace(deck, shore_approaches=()) if independent_guards else deck
     if road_tunnels:
         flat = flat.difference(
             shapely.union_all([item.deck_cut for item in road_tunnels])
@@ -1229,16 +1234,18 @@ def draw_viaduct(
             shore.footprint if old_surface is None else old_surface, grid_size=1e-6
         )
         if old_surface is not None and not shore.crosses_deck:
-            unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
-            guarded = guarded.difference(old_surface, grid_size=1e-6).union(
-                shore.footprint.difference(unguarded), grid_size=1e-6
-            )
+            guarded = guarded.difference(old_surface, grid_size=1e-6)
+            if shore.guard_runs is None:
+                unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
+                guarded = guarded.union(
+                    shore.footprint.difference(unguarded), grid_size=1e-6
+                )
     for piece in polygons(flat):
         slab(
             meshes,
             "bridge deck",
             piece,
-            deck.height,
+            flat_deck.height,
             SLAB_DEPTH,
             paved=paved,
             pedestrian=walks,
@@ -1277,7 +1284,7 @@ def draw_viaduct(
         edge_guards(
             meshes,
             piece,
-            deck,
+            flat_deck,
             [
                 *_guard_openings(piece, deck, approaches, track_beds, joined_pavement),
                 *(a.mouth_edge for a in stairs),
