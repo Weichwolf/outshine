@@ -1267,6 +1267,7 @@ def fit_ground_contacts(
             outside_rail_height,
             rail_design_for,
             architecture.rail_tunnels,
+            rail_enclosures or {},
         )
     for tunnel in architecture.rail_tunnels:
         if tunnel.bore.lift is not None:

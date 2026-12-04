@@ -12,7 +12,13 @@ from outshine.terrain.ground_surface import clip_route_areas, terrain_triangles
 
 from .bridge_passages import PROFILE_SPACING_M, route_sections
 from .passage_pavement import GroundSections
-from .rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH, RAIL_BORE_WIDTH_M
+from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
+from .rail_parameters import (
+    BALLAST_DEPTH,
+    BALLAST_WIDTH,
+    RAIL_BORE_CLEARANCE_M,
+    RAIL_BORE_WIDTH_M,
+)
 from .rail_routes import (
     project_rail_courses,
     rail_portal_leads,
@@ -27,10 +33,11 @@ from .rail_tunnels import (
     RailTunnel,
     _context_terrain,
     _context_tie,
+    _enclosed_openings,
     _source_tunnel_tie,
     _track_hardware,
 )
-from .road_tunnels import prepare_tunnel
+from .road_tunnels import LINING_DEPTH, prepare_tunnel
 from .route_portals import is_rail_cut
 
 
@@ -106,8 +113,36 @@ def _cover_start(line, mouth, protected):
     return mouth
 
 
+def _crossing_enclosures(line, candidates):
+    hosts = {}
+    for footprint, roof in candidates.items():
+        crossing = footprint.intersection(line)
+        if crossing.geom_type != "LineString" or crossing.is_empty:
+            continue
+        if any(
+            footprint.covers(shapely.Point(end))
+            for end in (line.coords[0], line.coords[-1])
+        ):
+            continue
+        middle = crossing.interpolate(0.5, normalized=True)
+        if footprint.covers(middle.buffer(RAIL_BORE_WIDTH_M / 2)):
+            hosts[footprint] = roof
+    return hosts
+
+
+def _host_floor_limits(section, hosts):
+    limits = np.full(len(section.station), np.inf)
+    for footprint, roof in hosts.items():
+        overlap = shapely.area(shapely.intersection(section.cells, footprint))
+        panels = np.flatnonzero(overlap > AREA_TOLERANCE_M2)
+        limit = roof - RAIL_BORE_CLEARANCE_M - LINING_DEPTH - RAIL_CONTACT_TOLERANCE_M
+        np.minimum.at(limits, panels, limit)
+        np.minimum.at(limits, panels + 1, limit)
+    return tuple(((i,), (1.0,), limits[i]) for i in np.flatnonzero(np.isfinite(limits)))
+
+
 def _fit_cut_bore(
-    line, mouth, tie, design, protected, occupied, vertices, outside_height
+    line, mouth, tie, design, protected, occupied, vertices, outside_height, hosts
 ):
     width = RAIL_BORE_WIDTH_M
     corridor = line.buffer(width, cap_style="square", join_style="mitre")
@@ -133,6 +168,10 @@ def _fit_cut_bore(
         lattice,
         rail_floor=True,
         approach_width=BALLAST_WIDTH,
+        approach_width_limits=(
+            design.track.gauge_m,
+            design.track.sleeper_length_m + 4 * RAIL_CONTACT_TOLERANCE_M,
+        ),
         buried_end=True,
         require_midpoint_cover=False,
     )
@@ -161,7 +200,7 @@ def _fit_cut_bore(
             cover.height[in_cut] + BALLAST_DEPTH,
             strict=True,
         )
-    )
+    ) + _host_floor_limits(section, hosts)
     bore = fit_covered_suffix(
         section,
         lattice,
@@ -172,11 +211,15 @@ def _fit_cut_bore(
     )
     if bore is None or bore.openings.intersection(protected).area > AREA_TOLERANCE_M2:
         return None
+    enclosures = _enclosed_openings(bore, hosts)
+    if enclosures is None:
+        return None
     hardware = _track_hardware(bore, design.track)
     if hardware is None:
         return None
     first, last = bore.covered
-    return bore, hardware, shapely.union_all(section.cells[first:last], grid_size=1e-6)
+    cover = shapely.union_all(section.cells[first:last], grid_size=1e-6)
+    return bore, hardware, cover, enclosures
 
 
 def plan_rail_cut_bores(
@@ -190,6 +233,7 @@ def plan_rail_cut_bores(
     outside_height,
     design_for,
     existing,
+    portal_enclosures,
 ):
     if graph is None or not graph.rail_cut_links:
         return ()
@@ -232,9 +276,10 @@ def plan_rail_cut_bores(
         )
         if not line.is_simple:
             continue
+        hosts = _crossing_enclosures(line, portal_enclosures)
         fixed = shapely.union_all(
             [
-                *protected,
+                *(shape for shape in protected if shape not in hosts),
                 *(
                     entry.footprint
                     for i, entry in enumerate(formations)
@@ -251,10 +296,11 @@ def plan_rail_cut_bores(
             blocked,
             vertices,
             outside_height,
+            hosts,
         )
         if fit is None:
             continue
-        bore, hardware, cover = fit
+        bore, hardware, cover, enclosures = fit
         blocked = blocked.union(bore.footprint)
         owners, contacts = frozenset(), ()
         if tie.formation is not None:
@@ -271,6 +317,14 @@ def plan_rail_cut_bores(
             openings=clip_route_areas((bore.openings,), extent),
         )
         results.append(
-            RailTunnel(local, hardware, owners, contacts, extent.bounds, cover)
+            RailTunnel(
+                local,
+                hardware,
+                owners,
+                contacts,
+                extent.bounds,
+                cover,
+                enclosures=enclosures,
+            )
         )
     return tuple(results)
