@@ -13,6 +13,28 @@
       "longitude": 169.640836,
       "heading_deg": 323,
       "pitch_deg": -5
+    },
+    {
+      "id": "Lindis-AerialNear",
+      "latitude": -44.58778380813249,
+      "longitude": 169.6403743759299,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "vertical_fov_deg": 49,
+      "utc": "2014-03-01T00:20:00Z",
+      "weather": "clear",
+      "absolute_eye_m": 1117
+    },
+    {
+      "id": "Lindis-AerialWide",
+      "latitude": -44.58778380813249,
+      "longitude": 169.6403743759299,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "vertical_fov_deg": 49,
+      "utc": "2014-03-01T00:20:00Z",
+      "weather": "clear",
+      "absolute_eye_m": 1215
     }
   ],
   "comparison_views": [

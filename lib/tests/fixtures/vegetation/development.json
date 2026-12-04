@@ -7275,7 +7275,9 @@
       "capture": "development/lindis.json",
       "views": [
         "Lindis-TussockValley",
-        "Lindis-TussockVerge"
+        "Lindis-TussockVerge",
+        "Lindis-AerialNear",
+        "Lindis-AerialWide"
       ],
       "reference_photos": [
         {
@@ -7292,17 +7294,57 @@
           "use": "Compare cured snow-tussock slopes, sparse greener patches and how the roadside joins the open grassland."
         }
       ],
+      "aerial_references": [
+        {
+          "view": "Lindis-AerialNear",
+          "acquisition_date_range": ["2014-02-05", "2014-03-26"],
+          "author": "Toitū Te Whenua Land Information New Zealand",
+          "url": "https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.json",
+          "image_url": "https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.tiff",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.4,
+          "crs": 2193,
+          "ground_plane_m": 950,
+          "span_m": [128, 72],
+          "raster_overview": 1,
+          "raster_window": [5130, 7540, 320, 180],
+          "bounds": [1333252, 5057312, 1333380, 5057384],
+          "size_px": [320, 180],
+          "sha256": "b2207d1a65a8ed9eb174f6bf3428c5039483dba9cbf06df1a5f5104a47f0911b"
+        },
+        {
+          "view": "Lindis-AerialWide",
+          "acquisition_date_range": ["2014-02-05", "2014-03-26"],
+          "author": "Toitū Te Whenua Land Information New Zealand",
+          "url": "https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.json",
+          "image_url": "https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.tiff",
+          "license": "CC BY 4.0",
+          "registration": "solved_ground",
+          "source_resolution_m": 0.4,
+          "crs": 2193,
+          "ground_plane_m": 950,
+          "span_m": [256, 144],
+          "raster_overview": 2,
+          "raster_window": [4970, 7450, 640, 360],
+          "bounds": [1333188, 5057276, 1333444, 5057420],
+          "size_px": [320, 180],
+          "sha256": "80b9ee0552ee617c50fac9317404c83a1d818c7cbbeaa6f959d82b7292720c8e"
+        }
+      ],
       "habitat_references": [
         "https://www.doc.govt.nz/Documents/about-doc/role/policies-and-plans/canterbury-cms/canterbury-cms-volume-2.pdf#page=68",
         "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/lindis-conservation-area/"
       ],
       "checks": [
         "Check the dominant low tussock form and its continuity across the open hills.",
-        "Check the path from disturbed shoulder to continuous tussock without an artificial colour edge."
+        "Check the path from disturbed shoulder to continuous tussock without an artificial colour edge.",
+        "Compare the road footprint and the distribution of low-cover and exposed ground patches at both aerial scales."
       ],
       "evidence_gaps": [
         "The pinned file is the Wikimedia rendition at 1280 pixels. Orientation is inferred from the northwest bend of the mapped road. The lower camera moves 27 m toward the verge.",
-        "The exact cloud shadows and species-level cover near the camera are unknown."
+        "The exact cloud shadows and species-level cover near the camera are unknown.",
+        "LINZ reports a survey interval for the aerial tile. The March scenario time and solar direction are inferred. Use the orthophoto for spatial structure and treat colour comparisons as diagnostic."
       ]
     },
     {
