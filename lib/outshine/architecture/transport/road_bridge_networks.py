@@ -69,7 +69,7 @@ from .shared_carriageway_decks import (
     shared_bridgeheads,
     shared_carriageway_deck,
 )
-from .surface import _sorted_boundary, close_surface
+from .surface import _sorted_boundary, close_surface, slab_for_rendering
 from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
@@ -1700,15 +1700,15 @@ def draw_road_bridge_network(
             target.add(material, local, triangles)
 
     meshes = SimpleNamespace(add=add)
-    solid = deck.solid
-    size = len(deck.top.triangles)
+    top_count = len(deck.top.triangles)
+    solid, size = slab_for_rendering(deck.solid, top_count)
     meshes.add(deck.road_material, solid.vertices, solid.triangles[:size])
     meshes.add("bridge deck", solid.vertices, solid.triangles[size:])
     _draw_pavement_paint(meshes, deck, extent)
     if deck.retaining_edges is not None:
         vertical_faces(meshes, "retaining wall", *deck.retaining_edges)
-    edges = _sorted_boundary(solid.triangles[:size])
-    ab = solid.vertices[edges]
+    edges = _sorted_boundary(deck.solid.triangles[:top_count])
+    ab = deck.solid.vertices[edges]
     xy = ab[:, :, :2]
     openings = shapely.union_all(deck.anchors).buffer(0.25)
     segments = shapely.linestrings(xy)
