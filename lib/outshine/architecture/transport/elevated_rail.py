@@ -11,9 +11,14 @@ from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridges import edge_guards, slab
+from outshine.architecture.transport.deck_grades import section_deck_edge
 from outshine.architecture.transport.rail_arch import (
     RailArch,
     draw_rail_arch,
+)
+from outshine.architecture.transport.rail_deck_profiles import (
+    RailDeckProfile,
+    clears_rail_deck_profile,
 )
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
@@ -67,6 +72,7 @@ class ElevatedRailDeck:
     headers: tuple[shapely.Polygon, ...] = ()
     minimum_elevation: float | None = None
     turnouts: tuple[DeckRailTurnout, ...] = ()
+    profile: RailDeckProfile | None = None
 
     @cached_property
     def superstructure(self):
@@ -79,9 +85,13 @@ class ElevatedRailDeck:
     @property
     def clearance_top(self):
         rail = BALLAST_DEPTH + RAIL_TOP_ABOVE_BED + LOWER_CLEARANCE["rail"]
+        if self.profile is not None:
+            return float(self.profile.elevations.max()) + rail
         return self.elevation + (max(rail, self.arch.height) if self.arch else rail)
 
     def height(self, xy):
+        if self.profile is not None:
+            return self.profile.height(xy)
         return np.full(np.asarray(xy).shape[:-1], self.elevation)
 
     def track_recipe(self, line):
@@ -268,13 +278,22 @@ def water_deck_conflicts(footprint, crossings, soffit):
 
 
 def supported_sections(
-    footprint, tracks, buildings, lower_routes, elevation, water, *, frame_domain=None
+    footprint,
+    tracks,
+    buildings,
+    lower_routes,
+    elevation,
+    water,
+    *,
+    frame_domain=None,
+    profile=None,
 ):
     obstacles = shapely.union_all(
         [
             item.footprint
             for item in buildings
-            if item.top > elevation - SLAB_DEPTH
+            if profile is None
+            and item.top > elevation - SLAB_DEPTH
             and item.bottom < elevation + BALLAST_DEPTH + STATION_CLEARANCE
         ]
     )
@@ -285,12 +304,16 @@ def supported_sections(
             *(
                 item.footprint
                 for item in buildings
-                if item.bottom < elevation - SLAB_DEPTH
+                if profile is not None or item.bottom < elevation - SLAB_DEPTH
             ),
         ]
     )
     overpasses = shapely.union_all(
-        [item.footprint for item in buildings if item.top <= elevation - SLAB_DEPTH]
+        [
+            item.footprint
+            for item in buildings
+            if profile is not None or item.top <= elevation - SLAB_DEPTH
+        ]
     )
     sections = [
         (part, True) for part in shapely.get_parts(footprint.difference(obstacles))
@@ -421,6 +444,18 @@ def _frame_workspace(scope, extent, reserved, water, buildings, decks, level, so
     )
 
 
+def _clears_buildings(profile, footprint, buildings):
+    for item in buildings:
+        area = item.footprint.intersection(footprint)
+        if area.area <= 1e-8:
+            continue
+        parts = shapely.intersection(area, profile.strips(area))
+        underside = profile.height(shapely.get_coordinates(parts)).min() - SLAB_DEPTH
+        if underside < item.top:
+            return False
+    return True
+
+
 def plan_elevated_rail(
     features,
     extent,
@@ -434,6 +469,7 @@ def plan_elevated_rail(
     ground_routes=None,
     water_crossings=(),
     water_height=None,
+    profile_for=None,
 ):
     groups = deck_groups(features, extent, water, allow_wet=water_height is not None)
     if not groups:
@@ -503,6 +539,25 @@ def plan_elevated_rail(
             default=-np.inf,
         )
         elevation = max(elevation, low_roof + SLAB_DEPTH + DECK_CLEARANCE_MARGIN)
+        profile = None
+        if profile_for is not None and not crossed and wet.is_empty:
+            candidate = profile_for(mode, group)
+            depth = SLAB_DEPTH + DECK_CLEARANCE_MARGIN
+            contacts = [(footprint, depth)] + [
+                (area, corridor.clearance + depth)
+                for corridor, area in joined
+                if area.area > 0 and not ports.intersection(corridor.endpoints)
+            ]
+            if (
+                candidate is not None
+                and _clears_buildings(candidate, footprint, neighbours)
+                and clears_rail_deck_profile(
+                    candidate,
+                    contacts,
+                    lambda area: terrain_upper_bound(area, cells, height),
+                )
+            ):
+                profile = candidate
         water_contacts = tuple(
             water_deck_conflicts(footprint, water_crossings, elevation - SLAB_DEPTH)
         )
@@ -553,6 +608,7 @@ def plan_elevated_rail(
             elevation,
             wet,
             frame_domain=frame_domain,
+            profile=profile,
         ):
             recipes = tuple(_track_recipes(carried, evidence))
             if any(recipe is None for recipe in recipes):
@@ -602,6 +658,7 @@ def plan_elevated_rail(
                     recipes,
                     headers,
                     minimum,
+                    profile=profile if arch is None else None,
                 )
             )
     return fit_deck_turnouts(decks, features)
@@ -629,10 +686,12 @@ def draw_track_hardware(
     extent,
     *,
     head_replacement=None,
+    profile=None,
 ):
-    hardware, _ = build_rail_hardware(
-        track_centreline(line, *approaches, station), elevation, recipe
-    )
+    centre = track_centreline(line, *approaches, station)
+    if profile is not None:
+        centre = section_deck_edge(centre, profile)
+    hardware, _ = build_rail_hardware(centre, elevation, recipe)
     if hardware is None:
         return
     sleepers = bake_rail_sleepers(hardware.sleeper_transforms)
@@ -641,12 +700,21 @@ def draw_track_hardware(
         ("rail sleeper", sleepers),
     ):
         vertices = product.vertices.copy()
+        if profile is not None:
+            vertices[:, 2] += (
+                profile.height(vertices[:, :2]) + BALLAST_DEPTH - elevation
+            )
         for approach in approaches:
             if approach is not None:
                 on_bed = shapely.dwithin(
                     shapely.points(vertices[:, :2]), approach.footprint, 1e-6
                 )
-                vertices[on_bed, 2] += approach.heights(vertices[on_bed]) - elevation
+                seat = (
+                    elevation
+                    if profile is None
+                    else profile.height(vertices[on_bed, :2]) + BALLAST_DEPTH
+                )
+                vertices[on_bed, 2] += approach.heights(vertices[on_bed]) - seat
         faces = product.triangles
         if extent is not None and any(a is not None for a in approaches):
             vertices, faces = crop_triangles(vertices, faces, extent.bounds)
@@ -702,7 +770,14 @@ def draw_elevated_rail(
         for choices in turnouts.values()
         for turnout in choices
     ]
-    slab(meshes, "bridge deck", deck.superstructure, deck.height, SLAB_DEPTH)
+    slab(
+        meshes,
+        "bridge deck",
+        deck.superstructure,
+        deck.height,
+        SLAB_DEPTH,
+        span=deck.profile,
+    )
     edge_guards(
         meshes,
         shapely.orient_polygons(deck.footprint),
@@ -712,22 +787,24 @@ def draw_elevated_rail(
             *(edge for fork in forks for edge in fork.formation.open_ends),
             *guard_openings,
         ),
+        section_length=1.8 if deck.profile is not None else None,
     )
     if deck.arch is not None:
         draw_rail_arch(
             meshes, deck.arch, deck.elevation, BALLAST_DEPTH + STATION_CLEARANCE
         )
     for support in deck.supports:
-        top = deck.elevation - SLAB_DEPTH + 0.02
         samples = shapely.get_coordinates(support)
-        depth = top - float(np.min(height(samples))) + 0.3
+        top = deck.height(samples) - SLAB_DEPTH + 0.02
+        depth = float(np.max(top) - np.min(height(samples))) + 0.3
         if depth > 0:
             slab(
                 meshes,
                 "bridge deck",
                 support,
-                lambda xy, z=top: np.full(len(xy), z),
+                lambda xy: deck.height(xy) - SLAB_DEPTH + 0.02,
                 depth,
+                span=deck.profile,
             )
     aliases = {line for fork in forks for line in fork.aliases}
     for line in deck.tracks:
@@ -759,8 +836,9 @@ def draw_elevated_rail(
                     meshes,
                     "rail ballast",
                     polygon,
-                    lambda xy, z=top: np.full(len(xy), z),
+                    lambda xy: deck.height(xy) + BALLAST_DEPTH,
                     BALLAST_DEPTH,
+                    span=deck.profile,
                 )
         if owned or joined or (id(deck), line) not in shared_hardware:
             stems = (
@@ -793,6 +871,7 @@ def draw_elevated_rail(
                 head_replacement=head_replacements.get(line)
                 if head_replacements
                 else None,
+                profile=deck.profile,
             )
         for turnout in branches:
             for material, vertices, faces in turnout.products(deck):

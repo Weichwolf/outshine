@@ -378,7 +378,7 @@ def _deck_ports(graph, project, decks, approaches):
                 )
                 if bed.boundary.buffer(CONTACT_TOLERANCE_M).covers(cap):
                     ports[tuple(point)].append(
-                        (deck.elevation, tangent, cap, ground_next, bed)
+                        (float(deck.height(point)), tangent, cap, ground_next, bed)
                     )
     return ports
 

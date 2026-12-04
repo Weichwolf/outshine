@@ -401,10 +401,11 @@ def plan_rail_approaches(
                         ),
                     ]
                 )
+                elevation = float(deck.height(point)) + ballast_depth
                 if deck.mode == "light_rail" and outside_height is not None:
                     approach = _fit_light_rail_approach(
                         line,
-                        deck.elevation + ballast_depth,
+                        elevation,
                         width,
                         extent,
                         occupied,
@@ -420,7 +421,7 @@ def plan_rail_approaches(
                         occupied = occupied.union(road_space)
                     approach = fit_rail_approach(
                         line,
-                        deck.elevation + ballast_depth,
+                        elevation,
                         width,
                         extent,
                         occupied,
@@ -434,7 +435,7 @@ def plan_rail_approaches(
                 finish = approach if end == -1 else None
                 hardware, _ = build_rail_hardware(
                     track_centreline(track, start, finish),
-                    deck.elevation + ballast_depth,
+                    elevation,
                 )
                 if hardware is not None:
                     result[(track, end)] = approach

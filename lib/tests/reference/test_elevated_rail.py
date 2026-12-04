@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_envelope import BuildingVolume
 from outshine.architecture.buildings.platform_canopies import (
     PlatformCanopy,
     fit_platform_annexes,
@@ -16,7 +17,10 @@ from outshine.architecture.transport.bridge_junctions import BridgeJunction, pat
 from outshine.architecture.transport.bridges import WaterCrossing
 from outshine.architecture.transport.elevated_rail import (
     BALLAST_DEPTH,
+    DECK_CLEARANCE_MARGIN,
+    VEHICLE_CLEARANCE,
     ElevatedRailDeck,
+    deck_footprint,
     draw_elevated_rail,
     plan_elevated_rail,
 )
@@ -43,6 +47,7 @@ from outshine.architecture.transport.rail_bridge_forks import (
     DeckRailFork,
     retune_fork_to_ground_routes,
 )
+from outshine.architecture.transport.rail_deck_profiles import fit_rail_deck_profile
 from outshine.architecture.transport.rail_deck_routes import deck_turnout_courses
 from outshine.architecture.transport.rail_deck_supports import (
     FRAME_SPAN_M,
@@ -103,6 +108,60 @@ from shapely.affinity import rotate
 
 
 class ElevatedRailTest(unittest.TestCase):
+    def test_profile_keeps_bridge_rail_and_road_clearance_across_crops(self):
+        axis = shapely.LineString([(-90, 0), (90, 0)])
+        roads = [shapely.LineString([(x, -28), (x, 28)]) for x in (-40, 40)]
+        pavement = shapely.union_all([route_area(road, 7) for road in roads])
+        footprint = deck_footprint((axis,))
+        depth = SLAB_DEPTH + DECK_CLEARANCE_MARGIN
+        height = lambda xy: 0.018 * xy[:, 0]
+        profile = fit_rail_deck_profile(
+            (axis,),
+            footprint,
+            [
+                (footprint, depth),
+                (footprint.intersection(pavement), depth + VEHICLE_CLEARANCE),
+            ],
+            lambda shape: float(np.max(height(shapely.get_coordinates(shape)))),
+        )
+        features = [("transportation", axis, {"class": "rail", "brunnel": "bridge"})]
+        vertices, quads = terrain_grid(SimpleNamespace(height=height), 100)
+        xs = np.linspace(-52.25, 52.25, 419)
+        centre = np.c_[xs, np.zeros_like(xs)]
+        south_head = np.c_[xs, np.full_like(xs, -RAIL_HEAD_SPACING_M / 2)]
+        surfaces = []
+        for west, east in ((-95, 55), (-55, 95)):
+            extent = shapely.box(west, -50, east, 50)
+            [deck] = plan_elevated_rail(
+                features,
+                extent,
+                shapely.Polygon(),
+                (BuildingVolume(shapely.box(4, 1, 6, 2), 0.0, 1.0),),
+                shapely.Polygon(),
+                vertices,
+                quads,
+                height,
+                ground_routes={"road": pavement.intersection(extent)},
+                profile_for=lambda *_: profile,
+            )
+            self.assertIs(deck.profile, profile)
+            meshes = MeshBuffers()
+            draw_elevated_rail(meshes, deck, height, {}, {})
+            soffit = indexed_surface_elevations(meshes["bridge deck"])(
+                centre, ceiling=deck.height(centre) - SLAB_DEPTH / 2
+            )
+            head = indexed_surface_elevations(meshes["rail head"])(south_head)
+            self.assertTrue(np.isfinite(head).all())
+            self.assertGreaterEqual(
+                (soffit - height(centre))[
+                    shapely.intersects_xy(pavement, *centre.T)
+                ].min(),
+                VEHICLE_CLEARANCE,
+            )
+            self.assertGreater(np.ptp(head), 0.5)
+            surfaces.append(head)
+        np.testing.assert_allclose(*surfaces, atol=1e-7, rtol=0)
+
     def test_rail_clearance_uses_solid_areas_from_mixed_footprint_overlays(self):
         solid = shapely.box(0, 0, 5, 5)
         rim = shapely.LineString([(8, 0), (8, 5)])
