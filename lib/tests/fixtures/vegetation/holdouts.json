@@ -2365,142 +2365,267 @@
       ]
     },
     {
-      "id": "whc-1415",
+      "id": "nps-voya",
       "continent": "North America",
       "partition": "holdout",
-      "stratum": "Boreal forest and freshwater contacts",
-      "name": "Pimachiowin Aki",
+      "stratum": "Canadian Shield mixed boreal woodland and bedrock freshwater margins",
+      "name": "Voyageurs National Park, Rainy Lake at Brule Narrows South",
       "countries": [
-        "CA"
+        "US"
       ],
-      "latitude": 51.8264166667,
-      "longitude": -95.4112777778,
-      "source_id": "1415",
+      "latitude": 48.601058333,
+      "longitude": -92.929497222,
+      "anchor_source": "nps",
+      "source_id": "voya",
+      "source_url": "https://www.nps.gov/voya/",
       "independence": {
-        "status": "exposed",
-        "reason": "The Artery Lake woodland photographs informed the SCANFI integration and conifer recipes in #2228."
+        "status": "replacement",
+        "replaces": "whc-1415"
       },
-      "capture": "holdout/pimachiowin.json",
+      "capture": "holdout/voyageurs-brule-narrows.json",
       "views": [
-        "ArteryLake-GraniteStand",
-        "ArteryLake-GraniteContact",
-        "ArteryLake-BurnRecovery",
-        "Bloodvein-ArteryOutlet",
-        "ArteryLake-WestShore",
-        "ArteryLake-WestAbove",
-        "ArteryLake-WestBelow"
+        "Voyageurs-BruleBedrock",
+        "Voyageurs-BruleWoodland",
+        "Voyageurs-BruleBank",
+        "Voyageurs-BruleAbove",
+        "Voyageurs-BruleBelow"
       ],
       "reference_photos": [
         {
-          "date": "2024-07-12",
-          "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
-          "image_url": "https://www.paddleplanner.com/images/userphotos/27633-RedLakeRunner-972692.jpg?maxwidth=1500&maxheight=1500&speed=2",
-          "sha256": "c3b9522ac6f8f8a46759af1653a4b34f67a9f5b21529f3b252efdd38550de97a",
-          "author": "RedLakeRunner",
+          "date": "2020-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:R29_-_Brule_Narrows_South_looking_out_from_site_core_%2823304109-4422-4c2d-9128-f1b0808f7ebe%29.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/76/R29_-_Brule_Narrows_South_looking_out_from_site_core_%2823304109-4422-4c2d-9128-f1b0808f7ebe%29.JPG",
+          "sha256": "7fa6b2b1fd3fee64f25040cc5d8fdb0e6967d2ebb99c225a6146cd402aad845d",
+          "author": "U.S. National Park Service",
+          "license": "PD-USGov-NPS",
           "camera": {
-            "latitude": 51.33733,
-            "longitude": -95.12581,
-            "heading_deg": 0
+            "latitude": 48.601058333,
+            "longitude": -92.929497222,
+            "heading_deg": 192.58761
           },
-          "use": "Compare open granite, low ground plants and live conifers framing the campsite."
+          "use": "Exposed rock and thin litter at the campsite opening, with woodland continuity on the opposite bank"
         },
         {
-          "date": "2024-07-12",
-          "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
-          "image_url": "https://www.paddleplanner.com/images/userphotos/27321-RedLakeRunner-302132.jpg?maxwidth=1500&maxheight=1500&speed=2",
-          "sha256": "68db324149d01fcc0b6a7b64e6c2d74296a7806aa32ff151207d2a62689fa1c9",
-          "author": "RedLakeRunner",
+          "date": "2020-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:R29_-_Brule_Narrows_South_view_looking_into_core_site_area_%2800d1e95d-d561-48e4-818d-314a6cd6c035%29.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1b/R29_-_Brule_Narrows_South_view_looking_into_core_site_area_%2800d1e95d-d561-48e4-818d-314a6cd6c035%29.JPG",
+          "sha256": "9b918cfe7c99d8b87a1fbe9f4c33ea557565d4f4fdd61e866876295a8343f83a",
+          "author": "U.S. National Park Service",
+          "license": "PD-USGov-NPS",
           "camera": {
-            "latitude": 51.33687,
-            "longitude": -95.11686
+            "latitude": 48.601027778,
+            "longitude": -92.929527778,
+            "heading_deg": 35.48788
           },
-          "use": "Compare standing burned stems, fallen wood, low regrowth and exposed wet shore rock."
+          "use": "Low woody cover, young conifers and rock beside the opening"
         },
         {
-          "date": "2024-07-12",
-          "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
-          "image_url": "https://www.paddleplanner.com/images/userphotos/27634-RedLakeRunner-715499.jpg?maxwidth=1500&maxheight=1500&speed=2",
-          "sha256": "41e10741b9e39dba5baf52cebfcf6ad8fa86477495594c1eae2d340d37fa4da2",
-          "author": "RedLakeRunner",
+          "date": "2020-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:R29_-_Brule_Narrows_South_view_of_boat_access_from_shore_%284756fadd-87a7-43d3-92de-6396186d82ad%29.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f6/R29_-_Brule_Narrows_South_view_of_boat_access_from_shore_%284756fadd-87a7-43d3-92de-6396186d82ad%29.JPG",
+          "sha256": "6a96b1875a91e5da6bf677ed595d2c66b8f19c266435491bcf446350cf4e68e8",
+          "author": "U.S. National Park Service",
+          "license": "PD-USGov-NPS",
           "camera": {
-            "latitude": 51.3382,
-            "longitude": -95.1385,
-            "heading_deg": 90
+            "latitude": 48.601086111,
+            "longitude": -92.929205556,
+            "heading_deg": 166.88254
           },
-          "use": "Compare the broad channel and exposed granitic approach by the Bloodvein outlet."
+          "use": "Rounded bedrock at the water margin, low shoreline growth and the distant stand"
         },
         {
-          "date": "2024-07-13",
-          "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
-          "image_url": "https://www.paddleplanner.com/images/userphotos/27635-RedLakeRunner-552586.jpg?maxwidth=1500&maxheight=1500&speed=2",
-          "sha256": "36a9e287d8b20dd046bff11a060c0a8ac05653aeb0f5a95f5114a64b3a734d80",
-          "author": "RedLakeRunner",
+          "date": "2020-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:R29_-_Brule_Narrows_South_view_of_boat_access_from_water_%28ecab0edf-3d97-46dd-909d-6e6e077984ba%29.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/cf/R29_-_Brule_Narrows_South_view_of_boat_access_from_water_%28ecab0edf-3d97-46dd-909d-6e6e077984ba%29.JPG",
+          "sha256": "e47312eddc27c4433ed0888b98a7363e54d4bc816e23b36ade891f662f003541",
+          "author": "U.S. National Park Service",
+          "license": "PD-USGov-NPS",
           "camera": {
-            "latitude": 51.33156,
-            "longitude": -95.1236,
-            "heading_deg": 270
+            "latitude": 48.600941667,
+            "longitude": -92.929222222,
+            "heading_deg": 333.99892
           },
-          "use": "Compare exposed rock, sparse dead stems and the open lake beyond the shoreline."
+          "use": "Rock-to-water contact, sheltered freshwater colour and pine crown architecture from the lake"
         }
       ],
       "habitat_references": [
-        "https://whc.unesco.org/en/list/1415/",
-        "https://files.ontario.ca/environment-and-energy/parks-and-protected-areas/mnr_bpp0407.pdf",
-        "https://chrs.ca/sites/default/files/2020-11/Bloodvein_River_2008-2018_10-Year_Monitoring_Report.pdf",
-        "https://open.canada.ca/data/dataset/83d09a07-542a-4d52-97b2-2e475c808806",
-        "https://data.ontario.ca/dataset/bathymetry-lines"
+        "https://www.nps.gov/im/vmi-voya.htm",
+        "https://www.nps.gov/articles/nps-geodiversity-atlas-voyageurs-national-park.htm"
       ],
-      "disturbance_observations": {
-        "source": "Ontario Ministry of Natural Resources Fire Disturbance Area",
-        "license": "https://www.ontario.ca/page/open-government-licence-ontario",
-        "access_date": "2026-11-30",
-        "url": "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open09/MapServer/28/query?where=1%3D1&geometry=-95.15%2C51.315%2C-95.10%2C51.353&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=true&f=geojson",
-        "query_digest": "ee02a869aa1bfaef3d904e33bde5a546c4ee5c32454de57f746ab1103a5137e9",
-        "digest_encoding": "UTF-8 output and newline from jq -cS '[.features[] | {geometry, properties}] | sort'.",
-        "fire_id": "RED16",
-        "fire_year": 2021,
-        "record_id": 165649032,
-        "view_positions_inside_perimeter": [
-          "ArteryLake-GraniteStand",
-          "ArteryLake-BurnRecovery",
-          "ArteryLake-WestShore"
-        ]
-      },
-      "bathymetry_observations": {
-        "source": "Ontario Ministry of Natural Resources Bathymetry Line, Artery Lake WBY_LID 15-3518-56881",
-        "license": "https://www.ontario.ca/page/open-government-licence-ontario",
-        "access_date": "2026-11-30",
-        "url": "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open01/MapServer/30/query?where=1%3D1&geometry=-95.128%2C51.330%2C-95.121%2C51.334&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OGF_ID%2CDEPTH%2CSURVEY_METHOD%2CSURVEY_DATE%2CLOCATION_ACCURACY&returnGeometry=true&f=geojson",
-        "query_digest": "76bb23dab5c252d938765f32613d988b3f87b2842dc92bb697c13eded93509ef",
-        "digest_encoding": "UTF-8 output and newline from jq -cS '[.features[] | {geometry, properties}] | sort'.",
-        "comparison_view": "ArteryLake-WestBelow",
-        "distance_projection": "EPSG:32615",
-        "distance_to_contour_m": {
-          "-1": 33.54,
-          "-2": 46.35,
-          "-6": 236.56
-        },
-        "location_accuracy_m": 10,
-        "survey_date": null
-      },
+      "water_level_observations": [
+        {
+          "station": "05PB007",
+          "date": "2020-07-26",
+          "daily_mean_m": 337.588,
+          "vertical_datum": "United States Coast and Geodetic Survey Datum",
+          "source": {
+            "url": "https://api.weather.gc.ca/collections/hydrometric-daily-mean/items/05PB007.2020-07-26?f=json",
+            "sha256": "67e6e66f8e17a0d9940fcbd1a63972f2e92e0138e270850d923fd3779cc29845"
+          },
+          "station_metadata": {
+            "url": "https://api.weather.gc.ca/collections/hydrometric-stations/items/05PB007?f=json",
+            "sha256": "58571107bd214644f473bddf10a117490310d77daef09e4ab856417e2d01b906"
+          },
+          "use": "Independent daily lake stage at a station about 29 km west-northwest of the cameras"
+        }
+      ],
       "checks": [
-        "Compare rounded exposed rock, live conifers and low cover at the photographed granite stand.",
-        "Inspect the orthophoto-mapped granite slab, its vegetation margin and the fitted lake contact at Granite Contact.",
-        "Compare standing dead stems, live cover and early regrowth around the photographed burn. Check locally variable coverage inside the mapped fire perimeter.",
-        "Compare the rocky land-water transition and forest silhouette at the outlet and west shore.",
-        "Replay the paired water-relative cameras off the west shore and compare lake-bed visibility and surface continuity. Check the inferred shallow slope against the independent survey contours."
+        "Compare sparse ground cover and exposed bedrock beside dense low woody growth at the campsite opening",
+        "Compare relative crown sizes, conifer silhouettes, forest openings and land-to-water continuity over the opposite bank",
+        "Inspect the fitted bank and bed from both sides of the surface at the same location and preserve the gauge datum in stage comparisons"
       ],
       "evidence_gaps": [
-        "The album records the photo dates, positions and some compass directions. Local exposure time is approximated as 13:00 CDT, and pitches and view widths are estimates.",
-        "The two photographed shore positions fall on the water side of the pinned polygon boundary. Corresponding dry cameras are shifted about 8 m and 7 m inland. The pinned map does not supply a footpath at these stations.",
-        "Ontario maps the exterior fire perimeter with a stated positional accuracy of within 100 m. Apparent inclusion cannot establish severity or burned status at individual trees. The dated ground photographs distinguish live cover from visible fire effects.",
-        "The historic transect contours support a shore-to-deep-water comparison. Their survey date is unavailable. The water pair uses the fitted level and the normal inferred bed. Camera-date surface elevation, flow, and optical coefficients are unresolved.",
-        "Granite Contact is an additional material inspection station on the slab mapped from the 2007–2011 orthophotography. Its camera pose is inferred and the earlier photo replay is retained."
+        "Camera geotags, true headings, times and nominal 35 mm-equivalent focal lengths come from the original EXIF. Pitch and eye offsets are estimated.",
+        "The fitted map puts the boat geotag about 5.5 m landward of the lake polygon. The water-relative pair moves 14 m along the reverse photo bearing onto the fitted lake.",
+        "The above-water photograph provides the bank and water-colour comparison. The underwater view has no matching photograph or surveyed nearshore bed.",
+        "Gauge and renderer height datums require a registered conversion. The daily gauge level does not establish instantaneous stage at Brule Narrows and does not drive the reference scene."
       ],
-      "assessment": {
-        "status": "open",
-        "summary": "The replay now uses SCANFI to put jack pine and black spruce on the mapped forest slopes. Closure-based recruitment fills part of the thin silhouette across the lake. Exposed granite still reads as brown forest floor and the burned foreground lacks the photographed snags and fallen wood. The inferred 3.60 m bed at the 12 m offshore camera sits on the shoreward side of the historic 1 m contour. The submerged frame is nearly featureless in both backends."
-      }
+      "atlas_replay": {
+        "tile_pins": "atlas-holdout-voyageurs-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "replays": [
+        {
+          "id": "whc-1415",
+          "continent": "North America",
+          "partition": "replay",
+          "stratum": "Boreal forest and freshwater contacts",
+          "name": "Pimachiowin Aki",
+          "countries": [
+            "CA"
+          ],
+          "latitude": 51.8264166667,
+          "longitude": -95.4112777778,
+          "source_id": "1415",
+          "independence": {
+            "status": "exposed",
+            "reason": "The Artery Lake woodland photographs informed the SCANFI integration and conifer recipes in #2228."
+          },
+          "capture": "holdout/pimachiowin.json",
+          "views": [
+            "ArteryLake-GraniteStand",
+            "ArteryLake-GraniteContact",
+            "ArteryLake-BurnRecovery",
+            "Bloodvein-ArteryOutlet",
+            "ArteryLake-WestShore",
+            "ArteryLake-WestAbove",
+            "ArteryLake-WestBelow"
+          ],
+          "reference_photos": [
+            {
+              "date": "2024-07-12",
+              "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
+              "image_url": "https://www.paddleplanner.com/images/userphotos/27633-RedLakeRunner-972692.jpg?maxwidth=1500&maxheight=1500&speed=2",
+              "sha256": "c3b9522ac6f8f8a46759af1653a4b34f67a9f5b21529f3b252efdd38550de97a",
+              "author": "RedLakeRunner",
+              "camera": {
+                "latitude": 51.33733,
+                "longitude": -95.12581,
+                "heading_deg": 0
+              },
+              "use": "Compare open granite, low ground plants and live conifers framing the campsite."
+            },
+            {
+              "date": "2024-07-12",
+              "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
+              "image_url": "https://www.paddleplanner.com/images/userphotos/27321-RedLakeRunner-302132.jpg?maxwidth=1500&maxheight=1500&speed=2",
+              "sha256": "68db324149d01fcc0b6a7b64e6c2d74296a7806aa32ff151207d2a62689fa1c9",
+              "author": "RedLakeRunner",
+              "camera": {
+                "latitude": 51.33687,
+                "longitude": -95.11686
+              },
+              "use": "Compare standing burned stems, fallen wood, low regrowth and exposed wet shore rock."
+            },
+            {
+              "date": "2024-07-12",
+              "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
+              "image_url": "https://www.paddleplanner.com/images/userphotos/27634-RedLakeRunner-715499.jpg?maxwidth=1500&maxheight=1500&speed=2",
+              "sha256": "41e10741b9e39dba5baf52cebfcf6ad8fa86477495594c1eae2d340d37fa4da2",
+              "author": "RedLakeRunner",
+              "camera": {
+                "latitude": 51.3382,
+                "longitude": -95.1385,
+                "heading_deg": 90
+              },
+              "use": "Compare the broad channel and exposed granitic approach by the Bloodvein outlet."
+            },
+            {
+              "date": "2024-07-13",
+              "url": "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
+              "image_url": "https://www.paddleplanner.com/images/userphotos/27635-RedLakeRunner-552586.jpg?maxwidth=1500&maxheight=1500&speed=2",
+              "sha256": "36a9e287d8b20dd046bff11a060c0a8ac05653aeb0f5a95f5114a64b3a734d80",
+              "author": "RedLakeRunner",
+              "camera": {
+                "latitude": 51.33156,
+                "longitude": -95.1236,
+                "heading_deg": 270
+              },
+              "use": "Compare exposed rock, sparse dead stems and the open lake beyond the shoreline."
+            }
+          ],
+          "habitat_references": [
+            "https://whc.unesco.org/en/list/1415/",
+            "https://files.ontario.ca/environment-and-energy/parks-and-protected-areas/mnr_bpp0407.pdf",
+            "https://chrs.ca/sites/default/files/2020-11/Bloodvein_River_2008-2018_10-Year_Monitoring_Report.pdf",
+            "https://open.canada.ca/data/dataset/83d09a07-542a-4d52-97b2-2e475c808806",
+            "https://data.ontario.ca/dataset/bathymetry-lines"
+          ],
+          "disturbance_observations": {
+            "source": "Ontario Ministry of Natural Resources Fire Disturbance Area",
+            "license": "https://www.ontario.ca/page/open-government-licence-ontario",
+            "access_date": "2026-11-30",
+            "url": "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open09/MapServer/28/query?where=1%3D1&geometry=-95.15%2C51.315%2C-95.10%2C51.353&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=%2A&returnGeometry=true&f=geojson",
+            "query_digest": "ee02a869aa1bfaef3d904e33bde5a546c4ee5c32454de57f746ab1103a5137e9",
+            "digest_encoding": "UTF-8 output and newline from jq -cS '[.features[] | {geometry, properties}] | sort'.",
+            "fire_id": "RED16",
+            "fire_year": 2021,
+            "record_id": 165649032,
+            "view_positions_inside_perimeter": [
+              "ArteryLake-GraniteStand",
+              "ArteryLake-BurnRecovery",
+              "ArteryLake-WestShore"
+            ]
+          },
+          "bathymetry_observations": {
+            "source": "Ontario Ministry of Natural Resources Bathymetry Line, Artery Lake WBY_LID 15-3518-56881",
+            "license": "https://www.ontario.ca/page/open-government-licence-ontario",
+            "access_date": "2026-11-30",
+            "url": "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_OPEN_DATA/LIO_Open01/MapServer/30/query?where=1%3D1&geometry=-95.128%2C51.330%2C-95.121%2C51.334&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OGF_ID%2CDEPTH%2CSURVEY_METHOD%2CSURVEY_DATE%2CLOCATION_ACCURACY&returnGeometry=true&f=geojson",
+            "query_digest": "76bb23dab5c252d938765f32613d988b3f87b2842dc92bb697c13eded93509ef",
+            "digest_encoding": "UTF-8 output and newline from jq -cS '[.features[] | {geometry, properties}] | sort'.",
+            "comparison_view": "ArteryLake-WestBelow",
+            "distance_projection": "EPSG:32615",
+            "distance_to_contour_m": {
+              "-1": 33.54,
+              "-2": 46.35,
+              "-6": 236.56
+            },
+            "location_accuracy_m": 10,
+            "survey_date": null
+          },
+          "checks": [
+            "Compare rounded exposed rock, live conifers and low cover at the photographed granite stand.",
+            "Inspect the orthophoto-mapped granite slab, its vegetation margin and the fitted lake contact at Granite Contact.",
+            "Compare standing dead stems, live cover and early regrowth around the photographed burn. Check locally variable coverage inside the mapped fire perimeter.",
+            "Compare the rocky land-water transition and forest silhouette at the outlet and west shore.",
+            "Replay the paired water-relative cameras off the west shore and compare lake-bed visibility and surface continuity. Check the inferred shallow slope against the independent survey contours."
+          ],
+          "evidence_gaps": [
+            "The album records the photo dates, positions and some compass directions. Local exposure time is approximated as 13:00 CDT, and pitches and view widths are estimates.",
+            "The two photographed shore positions fall on the water side of the pinned polygon boundary. Corresponding dry cameras are shifted about 8 m and 7 m inland. The pinned map does not supply a footpath at these stations.",
+            "Ontario maps the exterior fire perimeter with a stated positional accuracy of within 100 m. Apparent inclusion cannot establish severity or burned status at individual trees. The dated ground photographs distinguish live cover from visible fire effects.",
+            "The historic transect contours support a shore-to-deep-water comparison. Their survey date is unavailable. The water pair uses the fitted level and the normal inferred bed. Camera-date surface elevation, flow, and optical coefficients are unresolved.",
+            "Granite Contact is an additional material inspection station on the slab mapped from the 2007–2011 orthophotography. Its camera pose is inferred and the earlier photo replay is retained."
+          ],
+          "assessment": {
+            "status": "open",
+            "summary": "The replay now uses SCANFI to put jack pine and black spruce on the mapped forest slopes. Closure-based recruitment fills part of the thin silhouette across the lake. Exposed granite still reads as brown forest floor and the burned foreground lacks the photographed snags and fallen wood. The inferred 3.60 m bed at the 12 m offshore camera sits on the shoreward side of the historic 1 m contour. The submerged frame is nearly featureless in both backends."
+          }
+        }
+      ]
     },
     {
       "id": "whc-1149",
