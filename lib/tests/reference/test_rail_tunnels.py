@@ -27,6 +27,7 @@ from outshine.architecture.transport.rail_ballast import (
     RailBoreConnection,
     fit_connected_rail_ballast,
 )
+from outshine.architecture.transport.rail_bore_junctions import RailJunctionBore
 from outshine.architecture.transport.rail_crossing_approaches import (
     draw_crossing_approach,
     fit_crossing_approach,
@@ -914,23 +915,27 @@ class RailTunnelTest(unittest.TestCase):
         )
         self.assertTrue(meshes["bridge metal"][1])
 
-    def _through_cut_scene(self, scale, origin=0):
+    def _through_cut_scene(self, scale, origin=0, *, branch=False):
         scene = self._open_cut_scene()
         project = scene.metric
         scene.metric = lambda lon, lat: project(lon, lat) * [scale, 1] - [origin, 0]
         scene.features = []
         rail = {"class": "rail", "subclass": "rail"}
+        buried = rail | {"brunnel": "tunnel", "layer": -2}
+        main = [(52, 64), (83, 64), (105, 64)] if branch else [(52, 64), (105, 64)]
+        branches = (
+            (way(5, [(83, 64), (98, 49)], buried | {"service": "yard"}),)
+            if branch
+            else ()
+        )
         scene.transport_graph = route_graph(
             {
                 WEST: layer(
                     way(1, [(9, 64), (31, 64)], rail),
                     way(2, [(31, 64), (52, 64)], rail | {"layer": -1}),
-                    way(
-                        3,
-                        [(52, 64), (105, 64)],
-                        rail | {"brunnel": "tunnel", "layer": -2},
-                    ),
+                    way(3, main, buried),
                     way(4, [(105, 64), (119, 64)], rail),
+                    *branches,
                     extent=128,
                 )
             }
@@ -941,15 +946,57 @@ class RailTunnelTest(unittest.TestCase):
         scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
         return scene
 
+    @staticmethod
+    def _turnout_terrain(xy):
+        return 10 * np.minimum(
+            np.clip((xy[:, 0] + 160) / 60, 0, 1),
+            np.clip((250 - xy[:, 0]) / 60, 0, 1),
+        )
+
+    def test_buried_turnout_connects_three_bores_with_aligned_port_sections(self):
+        scene = self._through_cut_scene(6, branch=True)
+        scene.height = self._turnout_terrain
+        world = assemble(scene, 350)
+        tunnels = world.architecture.rail_tunnels
+        [room] = [
+            product.bore
+            for product in tunnels
+            if isinstance(product.bore, RailJunctionBore)
+        ]
+        floor = indexed_surface_elevations(world["rail ballast"])
+        roof = indexed_surface_elevations(world["bridge deck"])
+        for port in room.ports:
+            contacts = [
+                points
+                for product in tunnels
+                if product.bore is not room
+                for points in product.bore.points[[0, -1]]
+                if port.hausdorff_distance(shapely.LineString(points[[0, -1], :2]))
+                < 2e-6
+            ]
+            [edge] = contacts
+            np.testing.assert_allclose(edge[:, 2], room.points[0, 2], atol=1e-7, rtol=0)
+            point = np.asarray(port.interpolate(0.5, normalized=True).coords[0])
+            normal = np.diff(np.asarray(port.coords), axis=0)[0][::-1]
+            normal = normal / np.linalg.norm(normal) * 0.025
+            probes = np.stack((point - normal, point + normal))
+            np.testing.assert_allclose(
+                roof(probes) - floor(probes), RAIL_BORE_CLEARANCE_M, atol=1e-6, rtol=0
+            )
+
+    def test_buried_turnout_preserves_the_entry_cut_if_an_arm_lacks_cover(self):
+        scene = self._through_cut_scene(6, branch=True)
+        scene.height = lambda xy: (
+            self._turnout_terrain(xy)
+            - 15 * ((xy[:, 0] > 165) & (xy[:, 0] < 185) & (xy[:, 1] > 6))
+        )
+        [entry] = assemble(scene, 350).architecture.rail_tunnels
+        self.assertTrue(entry.bore.openings.covers(shapely.Point(-200, 0)))
+        self.assertTrue(entry.bore.buried_end)
+
     def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
         scene = self._through_cut_scene(6)
-        scene.height = lambda xy: (
-            10
-            * np.minimum(
-                np.clip((xy[:, 0] + 160) / 60, 0, 1),
-                np.clip((250 - xy[:, 0]) / 60, 0, 1),
-            )
-        )
+        scene.height = self._turnout_terrain
         world = assemble(scene, 350)
         near, far = world.architecture.rail_tunnels
         np.testing.assert_allclose(

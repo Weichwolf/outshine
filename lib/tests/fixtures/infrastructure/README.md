@@ -698,8 +698,18 @@ A supported 94.93 m service spur crosses the open cutting twice. It
 uses the feeder height and approach grade, within the service limit on
 the approach and 8% over the cutting. The fitted road and track give at least
 4.70 m of clearance below the 0.30 m slab at all 633 vertices of their
-triangle overlaps. The buried end cross-sections coincide. The other
-Sydney course still reaches the unresolved yard junction.
+triangle overlaps. The buried end cross-sections coincide.
+
+The other Sydney course now joins three covered bores in one turnout room
+near `-33.86789, 151.21323`. Its floor and ceiling span 625 m². The two test
+crops have matching section positions and floor levels at all three ports.
+Each crop retains 4.70 m of clearance at all 9,980 room samples on a 0.25 m
+grid and all 80 centreline samples per port at 0.025 m spacing. Both heads
+of the selected route are present at all 1,228 samples per head at 0.10 m
+spacing within the room. The incoming bore joins the southern handoff,
+the through bore reaches the north surface formation, and the yard bore
+stops under cover ahead of the second mapped turnout. The connection from
+this track's north surface formation to the elevated deck remains open.
 
 The dry elevated deck uses the longitudinal profile of the complete
 417 m source group. The emitted underside clears the road by at least
