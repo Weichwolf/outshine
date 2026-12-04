@@ -138,6 +138,14 @@ def mapped_woodland_openings(atlas, source, reach, features, *, protected=()):
     )
 
 
+def dated_woodland_openings(atlas, source, reach, utc):
+    origin = np.array([source.lon, source.lat])
+    delta = reach / source.metres
+    extent = shapely.box(*(origin - delta), *(origin + delta))
+    footprints = shapely.union_all(list(atlas.woodland_openings(extent, utc)))
+    return shapely.transform(footprints, lambda xy: (xy - origin) * source.metres)
+
+
 def unmapped_woodland(
     woodland, features, protected=(), *,
     observed=None, boreal=None, coastal=None, floodplain=None, standalone=None,

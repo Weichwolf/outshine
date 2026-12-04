@@ -7,8 +7,8 @@ from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.chamaecyparis import obtusa
-from outshine.vegetation.plants.picea import engelmannii
-from outshine.vegetation.plants.pinus import jeffreyi
+from outshine.vegetation.plants.picea import abies, engelmannii
+from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
 from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
@@ -23,6 +23,8 @@ CONIFER_RECIPES = COASTAL_CONIFERS | {
 }
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
+DLR_RECIPES = {0: sylvestris, 1: abies}
+DLR_FORMS = {code: recipe.SPECIES for code, recipe in DLR_RECIPES.items()} | {5: "beech", 6: "oak"}
 MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
@@ -44,6 +46,8 @@ def inventoried_forms(species, marks):
 
 
 def stand_mix(record):
+    if (code := record.get("dlr_tree_species")) is not None:
+        return np.array([DLR_FORMS[code]]), np.ones(1), np.ones(1)
     if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is not None:
         return np.array([recipe.SPECIES]), np.ones(1), np.ones(1)
     rows = record["species"]
@@ -89,9 +93,10 @@ class ForestInventory:
             ]
         )
         self.mixes = tuple(stand_mix(record) for record, _ in records)
+        self.dominant_only = tuple("dlr_tree_species" in record for record, _ in records)
         self.observed_woodland = tuple(
             footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
-            if "landfire_evt" not in record
+            if "species" in record
         )
         conifers = np.array([
             sum(share for code, share in record.get("species", ()) if code in VRI_RECIPES) >= 70
@@ -116,11 +121,16 @@ class ForestInventory:
         delta = reach / source.metres
         origin = np.array([source.lon, source.lat])
         extent = shapely.box(*(origin - delta), *(origin + delta))
-        records = tuple(
-            (record, footprint) for record, footprint in atlas.forest_stands(extent)
-            if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is None
-            or recipe.TAXON_ID in atlas.species.records
-        )
+        records = []
+        for record, footprint in atlas.forest_stands(extent):
+            if (code := record.get("dlr_tree_species")) is not None:
+                if code not in DLR_FORMS:
+                    continue
+                recipe = DLR_RECIPES.get(code)
+            else:
+                recipe = LANDFIRE_RECIPES.get(record.get("landfire_evt"))
+            if recipe is None or recipe.TAXON_ID in atlas.species.records:
+                records.append((record, footprint))
         fuji_lava = None
         if (
             FUJI_LAVA_UNIT in atlas.geology_indices
@@ -158,6 +168,8 @@ class ForestInventory:
             names, cumulative, multipliers = self.mixes[polygon]
             choices = np.searchsorted(cumulative, marks[selected, 0], side="right")
             species[selected] = names[choices]
+            if self.dominant_only[polygon]:
+                continue
             if names[0] in self.montane:
                 is_aspen = names[0] == tremuloides.SPECIES
                 adult, young = selected[mature[selected]], selected[~mature[selected]]

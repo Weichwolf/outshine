@@ -300,6 +300,13 @@ ground and low vegetation so the same place keeps its habitat as camera
 distance changes. Place fallback grasses and low shrubs on solved soil
 and keep their full footprints clear of routes, structures and water.
 
+Apply mapped dominant tree groups to the shared anchors where compatible
+forms exist. Keep the procedural stature distribution when the source has
+no height measurements. Use independently dated, sustained canopy loss
+to open both local and regional woodland after the detection month while
+protecting independently inventoried stands. Treat the early-regrowth
+window as a procedural prior and keep it distinct from the composition map.
+
 Where regional succession evidence supports young conifers above scrub,
 use reliable canopy returns to constrain both cohorts on the same site
 grid. Increase the conifer share smoothly over the locally selected

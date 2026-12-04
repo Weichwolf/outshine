@@ -1,0 +1,24 @@
+{
+  "crs": 3035,
+  "transform": [10.0, 0.0, 4186230.0, 0.0, -10.0, 2835570.0],
+  "license": "CC BY 4.0",
+  "species_groups": {
+    "doi": "10.15489/smh8w3j8i962",
+    "url": "https://download.geoservice.dlr.de/TREE_SPECIES_DE/files/treespecies_de_2022.tif",
+    "window": [16138, 73069, 400, 400],
+    "sha256": "c5b168d7de9145e0c2fece82a5784bdb63e95d1663594ea986ca980f19e22ca5"
+  },
+  "monthly_loss": {
+    "doi": "10.15489/ef9wwc5sff75",
+    "url": "https://download.geoservice.dlr.de/FCCL/files/FCCL_DE_P1M.tif",
+    "window": [16968, 72727, 400, 400],
+    "sha256": "589544dd70a2e1daa8cd237fe25498d8113fd3accd8b926b8fc3040c698c45cc"
+  },
+  "loss_confidence": {
+    "url": "https://download.geoservice.dlr.de/FCCL/files/FCCL_DE_P1M_MASK.tif",
+    "window": [16968, 72727, 400, 400],
+    "sha256": "72c90e29fde90e8ed9e40871616cd45729009db6974a902cf244ef711b5e96ad"
+  },
+  "first_loss_month": "2017-09",
+  "last_reliable_loss_code": 93
+}
