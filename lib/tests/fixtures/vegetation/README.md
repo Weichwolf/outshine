@@ -247,6 +247,8 @@ orthophoto. The wider window uses the 2× overview. Register both views
 against the solved slopes to inspect the vegetation patches, exposed
 ground and road edge. The February–March 2014 survey interval is known.
 The March render time and its illumination are inferred.
+The tussock handoff uses distance from the camera to the fitted support,
+including elevation differences on the slopes and from above.
 [LINZ tile metadata](https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.json)
 
 Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba

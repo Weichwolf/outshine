@@ -31,7 +31,11 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import RegionalOpenCover
-from outshine.vegetation.snow_tussock import crown_opacity, geometry_share
+from outshine.vegetation.snow_tussock import (
+    crown_distance,
+    crown_opacity,
+    geometry_share,
+)
 from shapely.geometry import LineString, Point, box
 
 LATITUDE = -50.98
@@ -116,6 +120,19 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertTrue(np.all(material[:, 0] == 0))
         self.assertTrue(np.all(near[:, -1] == 0))
         self.assertTrue(np.all(np.diff(material, axis=1) >= 0))
+
+    def test_snow_tussock_handoff_accounts_for_height_above_each_support(self):
+        xy = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 0.0], [4.0, 0.0]])
+        height = np.array([0.0, 60.0, -120.0, -np.inf])
+        share = geometry_share(crown_distance(xy, height, np.zeros(3)))
+        self.assertEqual(share[0], 1)
+        self.assertGreater(share[1], 0)
+        self.assertLess(share[1], 1)
+        np.testing.assert_array_equal(share[2:], 0)
+        altitude = np.array([0.0, 0.0, 165.0])
+        aerial = geometry_share(crown_distance(xy, height, altitude))
+        np.testing.assert_array_equal(aerial, 0)
+        np.testing.assert_allclose(crown_opacity(0.5, aerial), crown_opacity(0.5, 0))
 
     def test_vector_scrub_reaches_headlands_outside_the_atlas_raster_window(self):
         footprint = box(2350, 90, 2650, 210).difference(box(2460, 120, 2500, 170))
