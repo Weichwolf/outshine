@@ -11,6 +11,7 @@ from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
+from outshine.vegetation.grass_cover import GRASS_REACH_M, rooted_blades
 from outshine.vegetation.grass_season import dry_herb_fields
 from outshine.vegetation.observed_low import (
     CURED_GROUND_FORB,
@@ -26,6 +27,9 @@ CANDIDATE_ROOTS_M2 = 6.0
 GROUND_MATERIALS = ("ground", "scrub")
 DRY_BIOMES = (2, 7, 12, DESERT_BIOME)
 MESIC_BIOMES = (1, 4, 5, 6, 9, 11, 14)
+TEMPERATE_SWARD_BIOMES = (4, 5, 8)
+DRY_GRASS_ABUNDANCE = 0.64
+MESIC_GRASS_ABUNDANCE = 0.88
 OPEN_CODES = {"grass": 30, "meadow": 30, "scrub": 20}
 
 
@@ -59,6 +63,7 @@ class GroundVegetationPrior:
     moss: float
     straw: float
     stone_moisture: float
+    sward: float = 0.0
 
     @classmethod
     def from_site(cls, latitude, time, biome, *, elevation_m=0.0):
@@ -71,15 +76,24 @@ class GroundVegetationPrior:
             return cls(0.14, 0.0, 0.019, 0.82, 0.14)
         if biome in DRY_BIOMES:
             return cls(
-                0.64, 0.039 * (1 - alpine), 0.085, 0.40 + 0.28 * seasonal * winter, 0.42
+                DRY_GRASS_ABUNDANCE, 0.039 * (1 - alpine), 0.085,
+                0.40 + 0.28 * seasonal * winter, 0.42,
             )
         stone_moisture = 0.84 if biome in MESIC_BIOMES else 0.54
+        abundance = MESIC_GRASS_ABUNDANCE - 0.64 * poleward
+        sward = 0.0
+        if biome in TEMPERATE_SWARD_BIOMES:
+            sward = smoothstep(np.clip(
+                (abundance - DRY_GRASS_ABUNDANCE) / (MESIC_GRASS_ABUNDANCE - DRY_GRASS_ABUNDANCE),
+                0, 1,
+            ))
         return cls(
-            0.88 - 0.64 * poleward,
+            abundance,
             0.075 * (1 - max(poleward, alpine)),
             0.26 - 0.14 * poleward,
             0.16 + 0.56 * seasonal * winter,
             stone_moisture,
+            sward,
         )
 
 
@@ -115,6 +129,32 @@ def default_tuft(short, variant):
         width_m=(0.0035, 0.008),
     )
     return mesh["vertices"], mesh["faces"]
+
+
+def mapped_sward_batches(
+    source, surfaces, eye, seed, prior, regional, blocked, exclude, *,
+    straw, snow_depth_m=0.0, woodland_openings=None,
+):
+    """Root the low layer of a sward when atlas grass is fitted as generic soil."""
+    if regional is None or regional.green_cover is not None or prior.sward == 0:
+        return
+    support = rock_support(surfaces, eye[:2], GRASS_REACH_M, blocked, materials=GROUND_MATERIALS)
+    if support is None:
+        return
+    height_at, domain = support
+    # Provide room for the spread of the short blades behind the fitted edge.
+    footprint = domain.buffer(-0.20)
+    if footprint.is_empty:
+        return
+
+    def excluded(xy):
+        land = ground_codes(source, regional, xy, footprint, woodland_openings=woodland_openings)
+        return (land != 30) | exclude(xy)
+
+    yield from rooted_blades(
+        height_at, source, eye, seed, exclude=excluded, density=lambda _: prior.sward,
+        seasonal_straw=straw, footprint=footprint, snow_depth_m=snow_depth_m,
+    )
 
 
 def grass_batches(

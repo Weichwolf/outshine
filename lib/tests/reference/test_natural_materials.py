@@ -861,6 +861,39 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertTrue(np.any(points[:, 0] > 13))
         self.assertTrue(np.all((points[:, 0] < -3) | (points[:, 0] > 13)))
 
+    def test_mapped_grass_sward_fills_unlabelled_ground_between_reservations(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]), features=[],
+        )
+        atlas = SimpleNamespace(land_cells=lambda lat, lon: (np.where(lon < 15.00012, 30, 60), None))
+        cover = SimpleNamespace(
+            atlas=atlas, green_cover=None,
+            coordinates=lambda xy: (np.array([source.lon, source.lat]) + xy / source.metres).T,
+        )
+        surfaces = {"ground": ground(-20, 20), "unpaved path": ground(-1, 1)}
+        points = np.column_stack(([-5, 0, 3, 6, 13], np.zeros(5)))
+        marks = np.tile([0.17, 0.76, 1e-5], (len(points), 1))
+
+        def sites(*args, footprint, **kwargs):
+            inside = shapely.contains_xy(footprint, *points.T)
+            return [(points[inside], marks[inside])]
+
+        time = datetime(2025, 7, 1)
+        wet = default_cover.GroundVegetationPrior.from_site(43, time, 4)
+        dry = default_cover.GroundVegetationPrior.from_site(43, time, 7)
+
+        def draws(prior):
+            return list(default_cover.mapped_sward_batches(
+                source, surfaces, np.array([0, 0, 1.65]), 2083, prior, cover,
+                box(2, -3, 4, 3), lambda xy: xy[:, 0] == 6, straw=0.18,
+            ))
+
+        with patch("outshine.vegetation.grass_cover.tile_sites", side_effect=sites):
+            self.assertFalse(draws(dry))
+            batches = draws(wet)
+        blades = np.concatenate([vertices for _, vertices, _ in batches])
+        self.assertTrue(np.all(np.abs(blades[:, 0] + 5) < 0.2))
+
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
         surfaces = MeshBuffers()
         surfaces["ground"] = ground(-23, 23)
