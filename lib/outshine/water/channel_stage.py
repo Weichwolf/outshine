@@ -55,9 +55,11 @@ def supported_footprint(source, body, height):
     vertices, quads = lattice(*axes, lambda xy: np.zeros(len(xy)))
     xy = vertices[:, :2]
     depth = body.level + STAGE_TOLERANCE_M - height(xy)
+    triangles = terrain_triangles(quads)
     # Unknown land heights supply no evidence for moving the mapped contact.
-    depth = np.where(np.isfinite(depth), depth, 0.0)
-    points, faces = clip_triangles(xy, terrain_triangles(quads), depth)
+    known = np.isfinite(depth[triangles]).all(axis=1)
+    points, clipped = clip_triangles(xy, triangles[known], depth)
+    faces = np.concatenate((clipped, triangles[~known]))
     pieces = shapely.polygons(points[faces])
     supported = shapely.union_all(pieces[shapely.area(pieces) > 1e-10], grid_size=1e-6)
     return footprint.intersection(supported)

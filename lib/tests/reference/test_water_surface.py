@@ -381,6 +381,13 @@ class WaterSurfaceTests(TestCase):
             )
             self.assertIs(kept, channel)
 
+        pieces = terrain_supported_channel_stages(
+            source, (channel,), lambda xy: np.where(xy[:, 1] > 6, np.nan, slope(xy)),
+        )
+        partly_supported = shapely.union_all([piece.footprint for piece in pieces])
+        self.assertTrue(partly_supported.covers(box(15, 18, 24, 44)))
+        self.assertFalse(partly_supported.intersects(box(15, -44, 24, -18)))
+
     def test_fallback_stage_contour_keeps_geographic_stations_as_the_view_moves(self):
         origin = np.array([138.55, -31.34])
         metres = metres_at(origin[1])
