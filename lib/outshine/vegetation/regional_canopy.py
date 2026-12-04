@@ -60,7 +60,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_sprays,
 )
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea.abies import spruce_plan
+from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.populus import tremuloides
@@ -185,26 +185,6 @@ def broadleaf_crown(species, form):
     return vertices, faces
 
 
-def needle_crown():
-    sprays, _ = needle_sprays(spruce_plan(1), 32)
-    base, top = sprays[:, 2].min(), sprays[:, 2].max()
-    height = top - base
-    fraction = (sprays[:, 2] - base) / height
-    radii = np.linalg.norm(sprays[:, :2], axis=1)
-    skirt = np.quantile(radii[fraction < 0.36], 0.95)
-    middle = np.quantile(radii[(fraction >= 0.36) & (fraction < 0.65)], 0.95)
-    lower, upper = (
-        needle_lobe((0, 0, base), ((0, 0), (0.19 * height, skirt), (0.76 * height, 0))),
-        needle_lobe(
-            (0.12, 0, base),
-            ((0.31 * height, 0), (0.49 * height, middle), (height, 0)),
-        ),
-    )
-    return np.vstack((lower[0], upper[0])), np.vstack(
-        (lower[1], upper[1] + len(lower[0]))
-    )
-
-
 def redcedar_crown(form):
     plant = redcedar_plan(form)
     sprays, _ = redcedar_sprays(plant, 32)
@@ -287,6 +267,12 @@ def coastal_crown_sprays(sprays, fill, *, sectors=6):
 
 @cache
 def crown_template(species, form):
+    if species == abies.SPECIES:
+        wood = abies.spruce_plan(1).wood
+        axis = wood.axis(())
+        stem = axis_mesh(axis.length, axis.bend, *wood.radii(()), 2, 4)
+        rooted = lean_tree(wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
+        return abies.regional_crown(1, False), (rooted, stem["faces"])
     if (conifer_recipe := CONIFER_RECIPES.get(species)) is not None:
         plant = conifer_recipe.plan(form)
         axis = plant.wood.axis(())
@@ -318,9 +304,7 @@ def crown_template(species, form):
         level = sylvestris.pine_plan(form).wood.levels[0]
         stem = axis_mesh(level.length, 0.025, level.base_radius, level.tip_radius, 2, 4)
     else:
-        crown = (
-            needle_crown() if species == "spruce" else broadleaf_crown(species, form)
-        )
+        crown = broadleaf_crown(species, form)
         stem = axis_mesh(7.0, 0.04, 0.28, 0.09, 2, 3)
     upright = stem["vertices"][:, (0, 2, 1)] * (1, -1, 1)
     if species == sylvestris.SPECIES:
@@ -330,9 +314,9 @@ def crown_template(species, form):
 
 @cache
 def compact_woodland_crown(species, form):
+    if species == abies.SPECIES:
+        return abies.regional_crown(1, True)
     crown, _ = crown_template(species, form)
-    if species == "spruce":
-        return crown
     vertices, _ = crown
     centre = vertices[:, :2].mean(axis=0)
     bottom, top = vertices[:, 2].min(), vertices[:, 2].max()
@@ -598,8 +582,17 @@ def crown_batches(sites):
     for key, placements in sites:
         groups.setdefault(key, []).append(placements)
     for (species, form, *detail), placements in groups.items():
+        if species == abies.SPECIES:
+            anchors = np.concatenate(placements)
+            variants = np.floor(anchors[:, 3] * (3 / (2 * np.pi))).astype(int) % 3
+            for variant in np.unique(variants):
+                meshes = {abies.FOLIAGE: abies.regional_crown(int(variant), bool(detail))}
+                if not detail:
+                    meshes[abies.BARK] = crown_template(species, form)[1]
+                yield f"Regional {species} {form} variant {variant}", meshes, anchors[variants == variant]
+            continue
         if detail:
-            material = {"spruce": "needle crown", sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage"}.get(
+            material = {sylvestris.SPECIES: f"{sylvestris.SPECIES} foliage"}.get(
                 species, "foliage",
             )
             yield (
@@ -689,8 +682,6 @@ def crown_batches(sites):
         canopy = (
             f"{REDCEDAR} crown"
             if species == REDCEDAR
-            else "needle crown"
-            if species == "spruce"
             else "foliage"
         )
         bark = (

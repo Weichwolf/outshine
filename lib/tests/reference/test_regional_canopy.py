@@ -60,6 +60,27 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_distant_norway_spruce_retains_whorls_and_varies_the_crown(self):
+        anchors = np.array([[0, 0, 0, 0.2, 1], [20, 0, 0, 2.8, 1], [40, 0, 0, 5.4, 1]])
+        batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))
+        np.testing.assert_array_equal(np.concatenate([row[2] for row in batches]), anchors)
+        for variant, (_, surfaces, _) in enumerate(batches):
+            self.assertEqual(tuple(surfaces), (abies.FOLIAGE,))
+            crown = surfaces[abies.FOLIAGE]
+            vertices, faces = crown
+            self.assertLessEqual(len(faces), 72)
+            rings = np.linalg.norm(vertices[:-2, :2], axis=1).reshape(-1, 6).mean(axis=1)
+            self.assertGreater(rings[0], rings[1])
+            self.assertGreater(rings[2], rings[1])
+            expanded = abies.regional_crown(variant, False)
+            for heading in (0, 47, 114):
+                compact_area = projected_pixels(crown, heading, 10)
+                detailed_area = projected_pixels(expanded, heading, 10)
+                self.assertGreater(compact_area, 0.78 * detailed_area)
+                self.assertLess(compact_area, 1.15 * detailed_area)
+        areas = [projected_pixels(row[1][abies.FOLIAGE], 15, 10) for row in batches]
+        self.assertEqual(len(set(areas)), 3)
+
     def test_distant_woodland_keeps_visible_crowns_on_the_same_rooted_support(self):
         source = SimpleNamespace(
             metres=np.array([73_000, 111_000]), lat=48.60, lon=8.20, datum=1100, features=(),

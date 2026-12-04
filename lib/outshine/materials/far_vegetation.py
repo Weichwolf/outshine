@@ -5,6 +5,7 @@ import numpy as np
 from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.grass_season import STRAW_BLADES
+from outshine.vegetation.plants.picea import abies
 
 # Conditional cover, from the topmost visible layer to the substrate.
 # Rows describe canopy, shrubs, herbs and grasses, and thin cover.
@@ -40,9 +41,9 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude):
     grass = (0.82 * green + 0.18 * np.asarray(forb)) * (1 - straw) + straw * np.asarray(dry)
     grass_r = (0.82 * green_r**4 + 0.18 * forb_r**4) * (1 - straw) + straw * dry_r**4
     broadleaf, broadleaf_r = SURFACES["foliage"]
-    conifer, conifer_r = SURFACES["needle crown"]
+    conifer, conifer_r = SURFACES[abies.FOLIAGE]
     needle = np.clip((abs(latitude) - 31) / 27, 0.1, 0.94) if name == "wood" else 0.0
-    crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + needle * np.asarray(conifer)
+    crown = 0.56 * np.asarray(broadleaf) * (1 - needle) + 0.72 * needle * np.asarray(conifer)
     crown_r = (1 - needle) * broadleaf_r**4 + needle * conifer_r**4
     moss, moss_r = SURFACES[MOSS_MAT]
     colours = [crown, 0.70 * np.asarray(forb), grass, moss, substrate[0]]
