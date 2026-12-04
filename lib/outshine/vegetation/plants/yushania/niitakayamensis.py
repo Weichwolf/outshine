@@ -31,7 +31,7 @@ MATERIALS = {
 def clump(variant, detail):
     rng = np.random.default_rng(450297 + variant)
     meshes = MeshBuffers()
-    for culm in range(5):
+    for culm in range(7):
         bearing = culm * 2.39996 + rng.uniform(-0.28, 0.28)
         outward = np.array([np.cos(bearing), np.sin(bearing), 0.0])
         lateral = np.array([-outward[1], outward[0], 0.0])
@@ -41,7 +41,7 @@ def clump(variant, detail):
         stem = base + (0.105 * nodes**2)[:, None] * outward
         stem[:, 2] = height * nodes
         radius = rng.uniform(0.0020, 0.0033) * (1 - 0.76 * nodes)
-        if detail > 0:
+        if detail == 2:
             # The lower stations form the bare part of the segmented culm.
             circular_sweep(meshes, stem, lateral, radius[:, None, None], CULM, sides=5)
         for node in (2, 3, 4, 5):

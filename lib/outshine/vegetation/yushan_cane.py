@@ -22,21 +22,22 @@ from outshine.vegetation.woodland_sites import spaced_sites
 
 SOIL_SUPPORT = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
 TAIWAN_ECOREGION = 283  # Taiwan subtropical evergreen forests, WWF/RESOLVE atlas index.
-REACH_M = 69
-CANDIDATES_M2 = 11.0
-SPACING_M = 0.25
+REACH_M = 55
+# Moderate clumps bracket the low end of the culm density reported at Tataka.
+CANDIDATES_M2 = 35.0
+SPACING_M = 0.155
 SALT = 0x50E1
 
 
 def geometry_share(distance):
-    return 1 - smooth_ramp(distance, 19, REACH_M)
+    return 1 - smooth_ramp(distance, 14, REACH_M)
 
 
 def unresolved_canopy(density, scale, share):
     disc = np.pi * SPACING_M**2
     stems = -np.expm1(-CANDIDATES_M2 * density * disc) / disc
     # Average the projected leaf area of the five species clumps.
-    leaf_area = 0.046 * scale**2
+    leaf_area = 0.064 * scale**2
     return -np.expm1(-stems * (1 - share) * leaf_area)
 
 
@@ -116,7 +117,7 @@ class CaneStand:
         live = np.mod(47 * marks[kept, 1], 1) < geometry_share(distance)
         kept, distance = kept[live], distance[live]
         variants = np.floor(5 * np.mod(13 * marks[kept, 0], 1)).astype(int)
-        group = variants * 3 + np.digitize(distance, (28.0, 12.0))
+        group = variants * 3 + np.digitize(distance, (20.0, 8.0))
         for key in np.unique(group):
             rows = kept[group == key]
             variant, detail = divmod(int(key), 3)
