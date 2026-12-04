@@ -1,0 +1,96 @@
+import unittest
+
+import numpy as np
+from outshine.rendering.image import gl_context
+
+
+class SurfaceAtlasTest(unittest.TestCase):
+    def test_padded_mip_regions_match_native_clamped_sampling(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.surface_atlas import (
+                SurfaceMap,
+                atlas_defines,
+                upload_surface_atlas,
+            )
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = "\n".join(("#version 410 core", *atlas_defines())) + "\n"
+            fragment += glsl.shader(glsl.HERE / "surface_atlas.glsl")
+            fragment += """
+            uniform sampler2D nativeMap;
+            uniform int role;
+            uniform vec2 uv, dx, dy;
+            layout(location=0) out vec4 reference;
+            layout(location=1) out vec4 packedSample;
+            void main() {
+                reference = textureGrad(nativeMap, uv, dx, dy);
+                packedSample = surfaceMapSample(role, uv, dx, dy);
+            }
+            """
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            images = [ctx.texture((1, 1), 4, dtype="f4") for _ in range(2)]
+            target = ctx.framebuffer(images)
+            rng = np.random.default_rng(1965)
+            maps = {}
+            for role, dtype, size, channels in (
+                (SurfaceMap.GROUND_TRANSITION, "f1", (13, 7), 4),
+                (SurfaceMap.COASTAL_SURF, "f2", (5, 17), 3),
+                (SurfaceMap.SOLAR_SKY, "f4", (11, 6), 4),
+                (SurfaceMap.HABITAT_ROUGHNESS, "f1", (9, 8), 1),
+            ):
+                values = rng.random((*size[::-1], channels))
+                data = (
+                    (values * 255).astype("u1")
+                    if dtype == "f1"
+                    else values.astype(dtype)
+                )
+                texture = ctx.texture(size, channels, data, dtype=dtype)
+                texture.repeat_x = texture.repeat_y = False
+                if role != SurfaceMap.SOLAR_SKY:
+                    texture.build_mipmaps()
+                maps[role] = texture
+            maps[SurfaceMap.LUNAR_SKY] = maps[SurfaceMap.SOLAR_SKY]
+            atlas, layout = upload_surface_atlas(ctx, program, maps, 1)
+            try:
+                target.use()
+                program["nativeMap"].value = 0
+                for role, texture in maps.items():
+                    program["role"].value = role
+                    texture.use(0)
+                    for uv in ((0.37, 0.64), (0.0, 1.0), (1.0, 0.0), (1.3, -0.2)):
+                        program["uv"].value = uv
+                        for footprint in (0.5, 2.0, 3.1, 4.0, 64.0):
+                            with self.subTest(role=role, uv=uv, footprint=footprint):
+                                program["dx"].value = (footprint / texture.width, 0.0)
+                                program["dy"].value = (0.0, 0.5 / texture.height)
+                                quad.render(vertices=3)
+                                expected, packed = [
+                                    np.frombuffer(image.read(), dtype="f4")
+                                    for image in images
+                                ]
+                                tolerance = 2 / 255 if texture.dtype == "f1" else 0.002
+                                np.testing.assert_allclose(
+                                    packed, expected, atol=tolerance
+                                )
+                program["role"].value = SurfaceMap.HORIZON
+                quad.render(vertices=3)
+                np.testing.assert_array_equal(
+                    np.frombuffer(images[1].read(), dtype="f4"), 0
+                )
+            finally:
+                for resource in (
+                    quad,
+                    target,
+                    *images,
+                    program,
+                    atlas,
+                    layout,
+                    *set(maps.values()),
+                ):
+                    resource.release()

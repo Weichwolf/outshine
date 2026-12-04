@@ -12,8 +12,7 @@ const int kBlendTreadEdge=2;
 #include "environmentSampling.glsl"
 #include "archived_sky.glsl"
 #include "shadow_atlas.glsl"
-uniform sampler2D skyView;
-uniform sampler2D lunarSkyView;
+#include "surface_atlas.glsl"
 uniform float lunarSkyScale;
 uniform sampler2D veil;
 uniform sampler2D detailMap;
@@ -63,7 +62,6 @@ uniform vec2 crustGrain;
 uniform int terrainCoverMode;
 uniform vec2 landscapeBlend;
 uniform bool landscapeSubstrate;
-uniform sampler2D terrainCover;
 uniform vec4 terrainTransform;
 uniform bool hasHorizonLandscape;
 uniform vec4 horizonLandscapeTransform;
@@ -71,19 +69,14 @@ uniform bool hasLandscapeDetail;
 uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
 uniform bool hasGroundTransition;
-uniform sampler2D groundTransitionMap;
 uniform vec4 groundTransitionTransform;
-uniform sampler2D groundTransitionDetailMap;
 uniform vec4 groundTransitionDetailTransform;
 uniform vec2 groundTransitionDetailFade;
 uniform bool hasHabitatCover;
-uniform sampler2D habitatCoverMap;
 uniform vec4 habitatCoverTransform;
-uniform sampler2D habitatCoverDetailMap;
 uniform vec4 habitatCoverDetailTransform;
 uniform vec2 habitatCoverDetailFade;
 uniform bool hasHabitatRoughness;
-uniform sampler2D habitatRoughnessMap;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -101,7 +94,6 @@ uniform float glassIor;
 uniform bool waterSurface;
 uniform float waterIor;
 uniform vec4 waterBedTransform;
-uniform sampler2D coastalSurfMap;
 uniform vec4 coastalSurfTransform;
 uniform vec3 coastalFoamUnderside;
 uniform vec3 bedAlbedo;
@@ -132,7 +124,6 @@ uniform bool reflectionCapture;
 uniform vec4 reflectionClip;
 uniform vec4 reflectionPlane0;
 uniform vec4 reflectionPlane1;
-uniform sampler2D surfaceAuxiliaryMap;
 uniform sampler2D reflectionMap;
 uniform int reflectionCount;
 uniform mat4 viewProjection;
@@ -510,6 +501,10 @@ float visibilityDepth(vec3 ray, float start, float end) {
   return depth;
 }
 
+vec4 sampleSurfaceMap(int map, vec2 uv, vec4 transform, vec2 dx, vec2 dy) {
+  return surfaceMapSample(map, uv, dx * transform.zw, dy * transform.zw);
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -537,7 +532,8 @@ void main(){
   if (waterSurface) {
     vec2 uv = (point.xy - waterBedTransform.xy) * waterBedTransform.zw;
     bedSample = texture(detailMap, uv);
-    vec3 surf = texture(coastalSurfMap, (point.xy - coastalSurfTransform.xy) * coastalSurfTransform.zw).rgb;
+    vec2 surfUv = (point.xy - coastalSurfTransform.xy) * coastalSurfTransform.zw;
+    vec3 surf = sampleSurfaceMap(SURFACE_MAP_COASTAL_SURF, surfUv, coastalSurfTransform, dx.xy, dy.xy).rgb;
     coastalFoam = surf.r;
     n = waveNormal(n, view, 1. - bedSample.a, surf.gb, unresolvedWater, whitecap);
   }
@@ -548,13 +544,15 @@ void main(){
   float mineralGrain=1.;
   if (terrainCoverMode != 0) {
     vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
-    if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))))
-      coverage=texture(terrainCover,uv);
+    if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
+      int map = terrainCoverMode == kHorizonCover ? SURFACE_MAP_HORIZON : SURFACE_MAP_LANDSCAPE;
+      coverage=sampleSurfaceMap(map,uv,terrainTransform,dx.xy,dy.xy);
+    }
     if (terrainCoverMode==kLandscapeCover && hasLandscapeDetail) {
       float distanceM=length(point.xy);
       if (distanceM < landscapeDetailFade.y) {
         vec2 fineUv=(point.xy-landscapeDetailTransform.xy)*landscapeDetailTransform.zw;
-        vec4 fine=texture(surfaceAuxiliaryMap,clamp(fineUv,vec2(0.),vec2(1.)));
+        vec4 fine=sampleSurfaceMap(SURFACE_MAP_LANDSCAPE_DETAIL,fineUv,landscapeDetailTransform,dx.xy,dy.xy);
         coverage=mix(fine,coverage,smoothstep(landscapeDetailFade.x,landscapeDetailFade.y,distanceM));
       }
     }
@@ -669,7 +667,9 @@ void main(){
     vec2 uv=(point.xy-groundTransitionTransform.xy)*groundTransitionTransform.zw;
     vec2 fineUV=(point.xy-groundTransitionDetailTransform.xy)*groundTransitionDetailTransform.zw;
     float regional=smoothstep(groundTransitionDetailFade.x,groundTransitionDetailFade.y,length(point.xy));
-    vec4 transition=mix(texture(groundTransitionDetailMap,fineUV),texture(groundTransitionMap,uv),regional);
+    vec4 coarse=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION,uv,groundTransitionTransform,dx.xy,dy.xy);
+    vec4 fine=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION_DETAIL,fineUV,groundTransitionDetailTransform,dx.xy,dy.xy);
+    vec4 transition=mix(fine,coarse,regional);
     material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
   }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
@@ -680,7 +680,7 @@ void main(){
   if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {
     vec2 uv=(point.xy-horizonLandscapeTransform.xy)*horizonLandscapeTransform.zw;
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
-      vec4 landscape=texture(surfaceAuxiliaryMap,uv);
+      vec4 landscape=sampleSurfaceMap(SURFACE_MAP_LANDSCAPE,uv,horizonLandscapeTransform,dx.xy,dy.xy);
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
     }
   }
@@ -688,10 +688,13 @@ void main(){
     vec2 uv=(point.xy-habitatCoverTransform.xy)*habitatCoverTransform.zw;
     vec2 fineUV=(point.xy-habitatCoverDetailTransform.xy)*habitatCoverDetailTransform.zw;
     float regional=smoothstep(habitatCoverDetailFade.x,habitatCoverDetailFade.y,length(point.xy));
-    vec4 habitat=mix(texture(habitatCoverDetailMap,fineUV),texture(habitatCoverMap,uv),regional);
+    vec4 coarse=sampleSurfaceMap(SURFACE_MAP_HABITAT,uv,habitatCoverTransform,dx.xy,dy.xy);
+    vec4 fine=sampleSurfaceMap(SURFACE_MAP_HABITAT_DETAIL,fineUV,habitatCoverDetailTransform,dx.xy,dy.xy);
+    vec4 habitat=mix(fine,coarse,regional);
     material.rgb=material.rgb*(1.-habitat.a)+habitat.rgb;
     if (hasHabitatRoughness)
-      material.a=material.a*(1.-habitat.a)+texture(habitatRoughnessMap,uv).r;
+      material.a=material.a*(1.-habitat.a)+
+        sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
   }
   float swash = 0.;
   if (hasShoreSubstrate) {
@@ -837,17 +840,18 @@ void main(){
   vec3 ray = -view;
   float distanceKm = length(point - eye) * .001;
   vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
-  ivec2 skySize = textureSize(skyView, 0);
+  ivec2 skySize = surfaceMapSize(SURFACE_MAP_SOLAR_SKY);
   MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
       SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
       MediumLutSize(float(skySize.x), float(skySize.y)));
-  vec3 airlight = texture(skyView, vec2(hazeUv.U, hazeUv.V)).rgb *
+  vec3 airlight = surfaceMapLevel(SURFACE_MAP_SOLAR_SKY, vec2(hazeUv.U, hazeUv.V), 0).rgb *
                   (2.5 / 1.2) * solarIrradianceScale;
   if (lunarSkyScale > 0.) {
     MediumUv lunarUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
         SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), moonDirection)),
         MediumLutSize(float(skySize.x), float(skySize.y)));
-    airlight += texture(lunarSkyView, vec2(lunarUv.U, lunarUv.V)).rgb * (2.5 / 1.2) * lunarSkyScale;
+    airlight += surfaceMapLevel(SURFACE_MAP_LUNAR_SKY, vec2(lunarUv.U, lunarUv.V), 0).rgb *
+                (2.5 / 1.2) * lunarSkyScale;
   }
   light = mix(airlight, light, transmission);
   if (visibilityLayers[0].z > 0.)

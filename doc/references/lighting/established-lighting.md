@@ -27,3 +27,5 @@ Geodetic spotlights express on-axis intensity in candela. The reference converts
 GLSL uses the face normal for shadow queries. For supplied terrain and rock shading normals, it reflects the inward component across the face tangent plane and preserves the tangential component. The correction is continuous as the shading normal crosses the tangent plane. Compare direct incidence and shadow visibility separately when diagnosing grazing facets. [Geometric and shading normals](https://pbr-book.org/4ed/Reflection_Models/BSDF_Representation)
 
 GLSL glazing uses the scene's current directional radiance for reflections with its own glass Fresnel response. Dark surroundings therefore produce dark reflections at nighttime exposure.
+
+The GLSL reference binds its clamped surface maps and atmospheric airlight in one atlas to fit the OpenGL 4.1 fragment sampler budget. Each map stores its own mip levels with edge padding. The shader measures the sampling footprint in the source map and blends adjacent levels. [GLSL samplers](https://wikis.khronos.org/opengl/Sampler_%28GLSL%29) · [Texture filtering](https://wikis.khronos.org/opengl/Sampler_Object)

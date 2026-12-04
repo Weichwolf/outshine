@@ -105,6 +105,11 @@ from outshine.rendering.snow import (
     visible_snow,
 )
 from outshine.rendering.stars import visible_stars
+from outshine.rendering.surface_atlas import (
+    SurfaceMap,
+    atlas_defines,
+    upload_surface_atlas,
+)
 from outshine.rendering.water_reflection import (
     LEVEL_TOLERANCE_M,
     camera_axes,
@@ -195,22 +200,14 @@ SKYLIGHT_SHADOW_SPAN = (96.0, 256.0)
 SKYLIGHT_TILE = 768
 SKYLIGHT_ATLAS_TILES = (4, 2)
 SHADOW_TEXTURE_UNIT = 3
-AUXILIARY_TEXTURE_UNIT = 4
-TERRAIN_TEXTURE_UNIT = 13
+SURFACE_ATLAS_TEXTURE_UNIT = 4
 SHORE_TEXTURE_UNIT = 16
 TRANSMISSION_TEXTURE_UNIT = 17
-LUNAR_SKY_TEXTURE_UNIT = 18
 WOODLAND_RELIEF_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
-GROUND_TRANSITION_TEXTURE_UNIT = 23
-GROUND_TRANSITION_DETAIL_UNIT = 24
-HABITAT_COVER_TEXTURE_UNIT = 25
-HABITAT_COVER_DETAIL_UNIT = 26
 WALL_RUNOFF_TEXTURE_UNIT = 27
-HABITAT_ROUGHNESS_TEXTURE_UNIT = 28
-COASTAL_SURF_TEXTURE_UNIT = 29
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -221,6 +218,16 @@ GROUND_TRANSITION_DETAIL = 6
 HABITAT_COVER = 7
 HABITAT_DETAIL = 8
 HABITAT_ROUGHNESS = 9
+ATLAS_COVER_MAPS = {
+    HORIZON_COVER: SurfaceMap.HORIZON,
+    LANDSCAPE_COVER: SurfaceMap.LANDSCAPE,
+    LANDSCAPE_DETAIL: SurfaceMap.LANDSCAPE_DETAIL,
+    GROUND_TRANSITION: SurfaceMap.GROUND_TRANSITION,
+    GROUND_TRANSITION_DETAIL: SurfaceMap.GROUND_TRANSITION_DETAIL,
+    HABITAT_COVER: SurfaceMap.HABITAT,
+    HABITAT_DETAIL: SurfaceMap.HABITAT_DETAIL,
+    HABITAT_ROUGHNESS: SurfaceMap.HABITAT_ROUGHNESS,
+}
 
 SCREEN = """#version 410 core
 out vec2 ndc;
@@ -236,8 +243,9 @@ def shader(path):
             f"#define WATER_WAVE_COUNT {len(WAVELENGTHS_M)}\n"
             f"#define GRAVITY_WAVE_START {GRAVITY_WAVE_START}\n"
         )
+        surface_maps = "\n".join(atlas_defines()) + "\n"
         src = src.replace(
-            version, version + waves + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
+            version, version + waves + surface_maps + CAUSTIC_UNIFORMS + CAUSTIC_SAMPLE, 1
         )
     # GLSL 4.10 requires constant initializers for local const declarations.
     if path.name == "AtmosphereCore.h":
@@ -959,9 +967,7 @@ def cover_texture(ctx, cover):
     return texture, cover.transform
 
 
-def cover_pair(ctx, prog, cover, prefix, coarse_unit, fine_unit):
-    prog[f"{prefix}Map"].value = coarse_unit
-    prog[f"{prefix}DetailMap"].value = fine_unit
+def cover_pair(ctx, prog, cover, prefix):
     if cover is None:
         return None
     coarse, transform = cover_texture(ctx, cover)
@@ -969,8 +975,6 @@ def cover_pair(ctx, prog, cover, prefix, coarse_unit, fine_unit):
     fine, fine_transform = (
         cover_texture(ctx, detail) if detail is not None else (coarse, transform)
     )
-    coarse.use(coarse_unit)
-    fine.use(fine_unit)
     prog[f"{prefix}Transform"].value = transform
     prog[f"{prefix}DetailTransform"].value = fine_transform
     prog[f"{prefix}DetailFade"].value = detail.fade_m if detail is not None else (0, 1)
@@ -990,13 +994,7 @@ def draw_surfaces(
     snow_depth_m=0.0,
 ):
     cover_mode = None
-    auxiliary = None
     warped = None
-    landscape = terrain.get(LANDSCAPE_COVER)
-    horizon_landscape = (
-        landscape[0] if landscape is not None and "distant terrain" in landscape[2] else None
-    )
-    detail_cover = terrain.get(LANDSCAPE_DETAIL)
     transition = terrain.get(GROUND_TRANSITION)
     habitat = terrain.get(HABITAT_COVER)
     for batch in draws:
@@ -1029,18 +1027,7 @@ def draw_surfaces(
             cover_mode = mode
             prog["terrainCoverMode"].value = mode
             if mode:
-                texture, transform = terrain[mode][:2]
-                texture.use(TERRAIN_TEXTURE_UNIT)
-                prog["terrainTransform"].value = transform
-        # The two landscape maps serve separate terrain draws.
-        auxiliary_map = None
-        if mode == HORIZON_COVER:
-            auxiliary_map = horizon_landscape
-        elif mode == LANDSCAPE_COVER and detail_cover is not None:
-            auxiliary_map = detail_cover[0]
-        if auxiliary_map is not None and auxiliary_map is not auxiliary:
-            auxiliary_map.use(AUXILIARY_TEXTURE_UNIT)
-            auxiliary = auxiliary_map
+                prog["terrainTransform"].value = terrain[mode][1]
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["landscapeSubstrate"].value = base in LANDSCAPE_SUBSTRATES
         prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
@@ -1155,7 +1142,6 @@ def set_visibility_layers(program, world, eye_m):
 def capture_reflections(
     ctx, prog, draws, textures, terrain, world, projection_matrix, planes
 ):
-    prog["surfaceAuxiliaryMap"].value = AUXILIARY_TEXTURE_UNIT
     prog["reflectionMap"].value = REFLECTION_TEXTURE_UNIT
     prog["reflectionTolerance"].value = LEVEL_TOLERANCE_M
     reaches = np.zeros(2)
@@ -1526,10 +1512,6 @@ def render(
     prog["skySpecularMap"].value = 7
     prog["skyBrdf"].value = 8
     prog["waterSky"].value = 10
-    sky.use(0)
-    prog["skyView"].value = 0
-    (lunar_sky or sky).use(LUNAR_SKY_TEXTURE_UNIT)
-    prog["lunarSkyView"].value = LUNAR_SKY_TEXTURE_UNIT
     prog["lunarSkyScale"].value = lunar_flux / REFERENCE_SOLAR_IRRADIANCE
     sky.use(2)
     prog["detailMap"].value = 2
@@ -1570,32 +1552,22 @@ def render(
     surf_map.repeat_x = surf_map.repeat_y = False
     if surf is not None:
         surf_map.build_mipmaps()
-    surf_map.use(COASTAL_SURF_TEXTURE_UNIT)
-    prog["coastalSurfMap"].value = COASTAL_SURF_TEXTURE_UNIT
     prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
     prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
-    if pair := cover_pair(
-        ctx, prog, world.ground_transition, "groundTransition",
-        GROUND_TRANSITION_TEXTURE_UNIT, GROUND_TRANSITION_DETAIL_UNIT,
-    ):
+    if pair := cover_pair(ctx, prog, world.ground_transition, "groundTransition"):
         terrain_maps[GROUND_TRANSITION], terrain_maps[GROUND_TRANSITION_DETAIL] = pair
     habitat = world.habitat_cover
-    if pair := cover_pair(
-        ctx, prog, habitat, "habitatCover",
-        HABITAT_COVER_TEXTURE_UNIT, HABITAT_COVER_DETAIL_UNIT,
-    ):
+    if pair := cover_pair(ctx, prog, habitat, "habitatCover"):
         terrain_maps[HABITAT_COVER], terrain_maps[HABITAT_DETAIL] = pair
     roughness = habitat.roughness if habitat is not None else None
     prog["hasHabitatRoughness"].value = roughness is not None
-    prog["habitatRoughnessMap"].value = HABITAT_ROUGHNESS_TEXTURE_UNIT
     if roughness is not None:
         texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
-        texture.use(HABITAT_ROUGHNESS_TEXTURE_UNIT)
         terrain_maps[HABITAT_ROUGHNESS] = (texture,)
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
@@ -1609,13 +1581,25 @@ def render(
             prog["hasLandscapeDetail"].value = True
             prog["landscapeDetailTransform"].value = transform
             prog["landscapeDetailFade"].value = cover.detail.fade_m
+    cover_maps = {ATLAS_COVER_MAPS[mode]: row[0] for mode, row in terrain_maps.items()}
+    surface_atlas, atlas_layout = upload_surface_atlas(
+        ctx, prog,
+        {
+            **cover_maps,
+            SurfaceMap.SOLAR_SKY: sky,
+            SurfaceMap.LUNAR_SKY: lunar_sky or sky,
+            SurfaceMap.COASTAL_SURF: surf_map,
+        },
+        SURFACE_ATLAS_TEXTURE_UNIT,
+    )
+    for texture in dict.fromkeys(cover_maps.values()):
+        texture.release()
+    surf_map.release()
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
     prog["hasSwashFilm"].value = shore is not None and shore.has_film
     prog["hasSwashFoam"].value = shore is not None and shore.has_foam
     prog["swashReflectionTolerance"].value = FILM_REFLECTION_TOLERANCE_M
-    terrain_maps[HORIZON_COVER][0].use(TERRAIN_TEXTURE_UNIT)
-    prog["terrainCover"].value = TERRAIN_TEXTURE_UNIT
     for name, (colour, roughness) in (
         ("wetMineral", shore.wet if shore is not None else MINERAL_WET),
         ("crustMineral", MINERAL_CRUST),
@@ -1777,9 +1761,10 @@ def render(
     if caustics is not None:
         caustics.release()
     bed_map.release()
-    surf_map.release()
-    for texture in dict.fromkeys(row[0] for row in terrain_maps.values()):
-        texture.release()
+    if shore is not None:
+        terrain_maps[SHORE_SUBSTRATE][0].release()
+    surface_atlas.release()
+    atlas_layout.release()
     if sun_map_texture is not None:
         sun_map_texture.release()
     save_view(ctx, target, Path(output), linear=linear, exposure_ev=world.exposure_ev)
