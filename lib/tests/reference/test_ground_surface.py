@@ -1686,6 +1686,26 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_bridge_approach_ownership_preserves_the_footway_below(self):
+        road = {"class": "minor"}
+        walk = {"class": "path", "subclass": "footway", "surface": "paved"}
+        products = at_grade_routes(
+            [
+                (LineString([(-12, 0), (12, 0)]), road),
+                (LineString([(-12, 8), (12, 8)]), road),
+                (LineString([(4, -5), (4, 4)]), road),
+                (LineString([(0, -4), (0, 13)]), walk),
+                (LineString([(9, -4), (9, 13)]), walk),
+            ],
+            box(-13, -6, 13, 14),
+            carried_road_axes=LineString([(-5, -1e-6), (5, -1e-6)]),
+        )
+        self.assertTrue(products["sidewalk"].covers(Point(0, 0)))
+        self.assertFalse(products["road"].covers(Point(0, 0)))
+        for xy in ((0, 8), (4, 0), (9, 0)):
+            self.assertTrue(products["road"].covers(Point(xy)))
+            self.assertFalse(products["sidewalk"].covers(Point(xy)))
+
     def test_stone_surface_only_on_the_tagged_path(self):
         paved = LineString([(0, 0), (20, 0)])
         forest = LineString([(0, 3), (20, 3)])

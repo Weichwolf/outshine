@@ -111,6 +111,7 @@ class RoadBridgeNetwork:
     ground_paint: shapely.Geometry | None = None
     retaining_edges: tuple[np.ndarray, np.ndarray] | None = None
     ground_pavement: shapely.Geometry | None = None
+    carried_ground_axes: tuple[shapely.LineString, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -1231,6 +1232,9 @@ def plan_road_bridge_networks(
                 ground_pavement=ground_approaches.ground_pavement
                 if ground_approaches is not None
                 else None,
+                carried_ground_axes=ground_approaches.approaches
+                if ground_approaches is not None
+                else (),
             )
         )
         claimed.update(owned)
