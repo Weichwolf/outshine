@@ -7,14 +7,6 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
-    indexed_surface_elevations,
-    partition_triangles,
-    route_area,
-)
 from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridges import ROAD_GUARD_SHOULDER_M
@@ -28,6 +20,14 @@ from outshine.architecture.transport.viaducts import (
     SLAB_DEPTH,
     VEHICLE_CLEARANCE_M,
     Viaduct,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    indexed_surface_elevations,
+    partition_triangles,
+    route_area,
 )
 
 BANK_TRANSITION_MARGIN_M = 3.0
@@ -52,7 +52,7 @@ class StackedBridgeApproach:
     replaced_surface: shapely.Geometry | None = None
     walks: shapely.Geometry = field(default_factory=shapely.Polygon)
     at_grade: shapely.Geometry | None = None
-    guard_runs: tuple[shapely.LineString, ...] = ()
+    guard_runs: tuple[shapely.LineString, ...] | None = None
 
     @cached_property
     def heights(self):
