@@ -52,6 +52,7 @@ from .road_bridge_ground_forks import (
     RoadBridgeGroundApproaches,
     road_bridge_ground_forks,
 )
+from .road_bridge_piers import RoadBridgePier, draw_road_bridge_piers
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
@@ -119,6 +120,7 @@ class RoadBridgeNetwork:
     retaining_edges: tuple[np.ndarray, np.ndarray] | None = None
     ground_pavement: shapely.Geometry | None = None
     carried_ground_axes: tuple[shapely.LineString, ...] = ()
+    piers: tuple[RoadBridgePier, ...] | None = None
 
     @cached_property
     def _elevations(self):
@@ -1024,7 +1026,9 @@ def _couple_networks(candidate, previous, decks, ground, source, protected):
     except (ValueError, shapely.GEOSException):
         return None
     for index, top, solid in zip(tuple(group)[1:], tops[1:], solids[1:], strict=True):
-        decks[index] = replace(decks[index], top=top, solid=solid, aprons=())
+        decks[index] = replace(
+            decks[index], top=top, solid=solid, aprons=(), piers=None
+        )
     return tops[0], solids[0], aprons
 
 
@@ -1571,7 +1575,7 @@ def _finish_landing_patch(ground, fitted, grade, networks, profiles, context):
     if adjusted is not None:
         surface, *decks = adjusted
         networks = tuple(
-            replace(item, top=top, solid=close_surface(top, SLAB_DEPTH))
+            replace(item, top=top, solid=close_surface(top, SLAB_DEPTH), piers=None)
             for item, top in zip(networks, decks, strict=True)
         )
     try:
@@ -1733,6 +1737,9 @@ def draw_road_bridge_network(
             ),
             0.92,
         )
+    if deck.piers is not None:
+        draw_road_bridge_piers(meshes, deck.piers)
+        return
     wet_panels = None
     for axis in deck.axes:
         points = shapely.get_coordinates(

@@ -21,6 +21,12 @@ class RoadBridgePier:
     foundation: Mesh
 
 
+def draw_road_bridge_piers(meshes, piers):
+    for pier in piers:
+        for body in pier.contact.body, pier.foundation:
+            meshes.add("bridge deck", body.vertices, body.triangles)
+
+
 def _span_piers(stations, feet, candidates, first, last, span_m, place):
     while stations[last] - stations[first] > span_m:
         next_station = stations[first] + min(

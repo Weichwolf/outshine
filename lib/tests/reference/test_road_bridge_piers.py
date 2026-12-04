@@ -3,8 +3,14 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.road_bridge_networks import (
+    RoadBridgeNetwork,
+    draw_road_bridge_network,
+)
 from outshine.architecture.transport.road_bridge_piers import fit_road_bridge_piers
+from outshine.architecture.transport.surface import close_surface
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.lattice import lattice, terrain_height
 
@@ -47,6 +53,43 @@ class RoadBridgePierTest(unittest.TestCase):
             self.assertAlmostEqual(
                 pier.foundation.vertices[:, 2].min(), bottom[:, 2].min() - 1
             )
+
+        footprint = shapely.box(0, -2, 40, 2)
+        empty = shapely.Polygon()
+        solid = close_surface(deck, recipe["slab_depth_m"])
+        network = RoadBridgeNetwork(
+            footprint,
+            crossing,
+            empty,
+            1,
+            frozenset(),
+            None,
+            deck,
+            solid,
+            (footprint.boundary,),
+            (axis,),
+            piers=piers,
+        )
+        meshes = MeshBuffers()
+        draw_road_bridge_network(
+            meshes,
+            network,
+            relief,
+            relief,
+            footprint.buffer(2).envelope,
+            water=empty,
+            footing_height=relief,
+        )
+        self.assertEqual(
+            len(meshes["bridge deck"][1]),
+            len(solid.triangles)
+            - len(deck.triangles)
+            + sum(
+                len(part.triangles)
+                for pier in piers
+                for part in (pier.contact.body, pier.foundation)
+            ),
+        )
         self.assertIsNone(
             fit_road_bridge_piers(
                 deck, (axis,), ground, shapely.box(3, -4, 37, 4), **recipe
