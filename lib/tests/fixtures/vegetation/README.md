@@ -107,7 +107,7 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/inland-alkali
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-site bw-kubu-island-sua-pan --vegetation-site hu-hortobagy-eastern-puszta \
-  --vegetation-atlas build/vegetation-atlas/inland-alkali --paired --engine eevee
+  --vegetation-atlas build/vegetation-atlas/inland-alkali --paired --engine cycles
 ```
 
 Magadi, Xiaoyoukeng, Braies, Mammoth, Waimangu and Tebenquiche add
