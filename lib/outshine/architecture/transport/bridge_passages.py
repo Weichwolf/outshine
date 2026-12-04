@@ -1,7 +1,7 @@
 """Fit dry lower routes and the height of the decks that cover them."""
 
 from dataclasses import dataclass, replace
-from itertools import pairwise
+from itertools import chain, pairwise
 
 import numpy as np
 import shapely
@@ -28,6 +28,7 @@ from outshine.architecture.transport.passage_pavement import (
     triangle_weights,
 )
 from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
+from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.stepped_bridge import fit_stepped_bridge
 from outshine.architecture.transport.water_span import DECK_PROFILE_ERROR_M
 from outshine.contracts import Mesh
@@ -36,6 +37,7 @@ from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
     path_material,
+    path_width,
     route_area,
 )
 
@@ -65,6 +67,7 @@ class PassageRoute:
     floor: np.ndarray
     material: str
     stair_contacts: tuple[StairContact, ...]
+    layer: int = 0
 
 
 @dataclass(frozen=True)
@@ -376,12 +379,7 @@ def align_walkway_profiles(features, decks, water):
     return result
 
 
-def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
-    if not len(floors):
-        return []
-    routes = []
-    seen = set()
-    occupied = shapely.Polygon()
+def _ground_passage_axes(source, domain):
     for name, geom, tags in source.features:
         if (
             name != "transportation"
@@ -392,70 +390,116 @@ def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
         width = at_grade_width(tags)
         if width is None or not geom.geom_type.endswith("LineString"):
             continue
-        for path in shapely.get_parts(geom.intersection(domain.buffer(-1))):
-            if path.geom_type != "LineString":
-                continue
-            contacts = list(transverse_contacts(path, crossings, water))
-            if not contacts:
-                continue
+        for path in shapely.get_parts(geom.intersection(domain)):
+            if path.geom_type == "LineString":
+                yield path, width, path_material(tags), 0
+
+
+def _layered_passage_axes(source, domain):
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is None:
+        return
+    lower_domain = ("land", -1, "", "", False)
+    mouths = {
+        portal.structure
+        for portal in graph.portals
+        if portal.structure.domain == lower_domain
+        and "walk" in portal.enter_modes & portal.exit_modes
+    }
+    if not mouths:
+        return
+    for path in graph.paths:
+        if (
+            path.attributes.kind != "path"
+            or path.attributes.domain != lower_domain
+            or "walk" not in path.attributes.public_modes
+            or path.nodes[0] not in mouths
+            or path.nodes[-1] not in mouths
+            or path.nodes[0] == path.nodes[-1]
+        ):
+            continue
+        points = source.metric(
+            *np.asarray([geography(node.point) for node in path.nodes]).T
+        )
+        axis = shapely.LineString(points)
+        if axis.is_simple and domain.covers(axis):
+            tags = dict(path.attributes.tags)
+            yield axis, path_width(tags), path_material(tags), -1
+
+
+def passage_routes(source, crossings, domain, water, floors, blocked, stairs):
+    if not len(floors):
+        return []
+    routes = []
+    seen = set()
+    occupied = shapely.Polygon()
+    interior = domain.buffer(-1)
+    paths = chain(
+        _ground_passage_axes(source, interior), _layered_passage_axes(source, interior)
+    )
+    for path, width, material, layer in paths:
+        contacts = list(transverse_contacts(path, crossings, water))
+        if not contacts:
+            continue
+        line = path
+        if not layer:
             start = max(0, min(a for _, a, _ in contacts) - PROFILE_REACH_M)
             end = min(path.length, max(b for _, _, b in contacts) + PROFILE_REACH_M)
             line = substring(path, start, end)
             line = clear_approach_tails(
                 line, width, occupied, crossings, water, contacts
             )
-            if line is None:
+        if line is None:
+            continue
+        key = shapely.normalize(line)
+        if key in seen:
+            continue
+        seen.add(key)
+        sampled = route_sections(line, width, spread_miters=bool(layer))
+        if sampled is None:
+            continue
+        station, sections, cells, footprint = sampled
+        if (
+            footprint.intersects(water)
+            or footprint.intersection(blocked.union(occupied)).area > 1e-5
+        ):
+            continue
+        ports = stair_contacts(line, cells, footprint, stairs)
+        if ports is None:
+            continue
+        ceilings = []
+        for i, bridge in enumerate(crossings):
+            cells_under = shapely.intersects(cells, bridge.footprint)
+            if not cells_under.any():
                 continue
-            key = shapely.normalize(line)
-            if key in seen:
-                continue
-            seen.add(key)
-            sampled = route_sections(line, width)
-            if sampled is None:
-                continue
-            station, sections, cells, footprint = sampled
-            if (
-                footprint.intersects(water)
-                or footprint.intersection(blocked.union(occupied)).area > 1e-5
-            ):
-                continue
-            ports = stair_contacts(line, cells, footprint, stairs)
-            if ports is None:
-                continue
-            ceilings = []
-            for i, bridge in enumerate(crossings):
-                cells_under = shapely.intersects(cells, bridge.footprint)
-                if not cells_under.any():
-                    continue
-                columns = np.flatnonzero(
-                    np.r_[cells_under, False] | np.r_[False, cells_under]
-                )
-                top = bridge.span.height(sections[columns]).min(axis=1)
-                ceilings.append(
-                    (i, columns, top - bridge.thickness - CLEARANCE_M - 0.02)
-                )
-            if not ceilings:
-                continue
-            centres = sections.mean(axis=1)
-            level = water_clearance(source, floors, centres)
-            lower = np.full(len(station), -np.inf)
-            near = shapely.dwithin(shapely.points(centres), water, 12)
-            lower[near] = level[near]
-            for _, columns, _ in ceilings:
-                lower[columns] = level[columns]
-            routes.append(
-                PassageRoute(
-                    line,
-                    station,
-                    sections,
-                    footprint,
-                    tuple(ceilings),
-                    lower,
-                    path_material(tags),
-                    tuple(ports),
-                )
+            columns = np.flatnonzero(
+                np.r_[cells_under, False] | np.r_[False, cells_under]
             )
-            occupied = occupied.union(footprint, grid_size=1e-6)
+            top = bridge.span.height(sections[columns]).min(axis=1)
+            ceilings.append((i, columns, top - bridge.thickness - CLEARANCE_M - 0.02))
+        if not ceilings:
+            continue
+        centres = sections.mean(axis=1)
+        level = water_clearance(source, floors, centres)
+        lower = np.full(len(station), -np.inf)
+        near = shapely.dwithin(shapely.points(centres), water, 12)
+        lower[near] = level[near]
+        for _, columns, _ in ceilings:
+            lower[columns] = level[columns]
+        routes.append(
+            PassageRoute(
+                line,
+                station,
+                sections,
+                footprint,
+                tuple(ceilings),
+                lower,
+                material,
+                tuple(ports),
+                layer,
+            )
+        )
+        occupied = occupied.union(footprint, grid_size=1e-6)
     return routes
 
 
@@ -588,6 +632,22 @@ def fit_bridge_levels(
     routes = passage_routes(source, eligible, domain, water, floors, blocked, stairs)
     if not routes:
         return None
+    result = _fit_passage_levels(
+        routes, crossings, eligible, vertices, quads, terrain, fit_banks
+    )
+    if result is not None:
+        return result
+    ground = [route for route in routes if not route.layer]
+    if ground and len(ground) < len(routes):
+        return _fit_passage_levels(
+            ground, crossings, eligible, vertices, quads, terrain, fit_banks
+        )
+    return None
+
+
+def _fit_passage_levels(
+    routes, crossings, eligible, vertices, quads, terrain, fit_banks
+):
     required = {index for route in routes for index, _, _ in route.ceilings}
     raw_ground = GroundSections(vertices, quads, terrain, ())
     raw = [sample_profile(route, raw_ground) for route in routes]
