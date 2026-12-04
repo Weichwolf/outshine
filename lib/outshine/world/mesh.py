@@ -562,6 +562,7 @@ def assemble(
             architecture.rail_deck_hardware,
             guard_openings=rail_portals.get(id(deck), ()),
             extent=extent,
+            head_replacements=fitted.rail_head_replacements,
             forks=tuple(
                 fork for fork in architecture.elevated_rail_forks if fork.deck is deck
             ),

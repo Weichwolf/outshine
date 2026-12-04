@@ -45,5 +45,6 @@ class GroundContactFit:
     wall_ground: WallGround | None
     rail_decks: Sequence
     rail_approaches: Mapping
+    rail_head_replacements: Mapping
     junctions: Sequence
     revised_viaducts: Mapping

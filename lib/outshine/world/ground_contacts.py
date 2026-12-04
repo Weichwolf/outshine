@@ -94,6 +94,7 @@ from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
+    plaza_switch_surfaces,
     plaza_track_layout,
     unclaimed_plaza_tracks,
 )
@@ -1759,6 +1760,7 @@ def fit_ground_contacts(
         surface,
         indices,
     )
+    head_cuts = {}
     if graph is not None:
         plazas = pedestrian_plazas(paved)
         claimed_tracks = shapely.union_all(
@@ -1773,10 +1775,9 @@ def fit_ground_contacts(
                 ),
             ]
         )
+        plaza_layout = plaza_track_layout(graph, source.metric, plazas)
         plaza_rails = street_tram_surfaces(
-            unclaimed_plaza_tracks(
-                plaza_track_layout(graph, source.metric, plazas), claimed_tracks
-            ),
+            unclaimed_plaza_tracks(plaza_layout, claimed_tracks),
             extent,
             plazas,
             (*embedded_rail_blockers, claimed_tracks),
@@ -1785,11 +1786,47 @@ def fit_ground_contacts(
             indices,
             centre_space=plazas,
         )
+        switches, head_cuts = plaza_switch_surfaces(
+            plaza_layout,
+            paved,
+            plazas,
+            paved_rail_approaches,
+            extent,
+            embedded_rail_blockers,
+            viaducts,
+            surface,
+            indices,
+        )
+        if switches:
+            for name, other in (
+                ("tram rail", "tram flangeway"),
+                ("tram flangeway", "tram rail"),
+            ):
+                old = plaza_rails.get(name, shapely.Polygon())
+                plaza_rails[name] = old.difference(
+                    switches[other], grid_size=1e-6
+                ).union(switches[name], grid_size=1e-6)
+            plaza_rails["tram slab"] = plaza_rails.get(
+                "tram slab", shapely.Polygon()
+            ).union(switches["tram slab"], grid_size=1e-6)
         for name, area in plaza_rails.items():
-            tram[name] = tram.get(name, shapely.Polygon()).union(area, grid_size=1e-6)
+            material = tram.get(name, shapely.Polygon())
+            tram[name] = shapely.union_all(
+                [*polygons(material), *polygons(area)], grid_size=1e-6
+            )
     rail_grooves = shapely.union_all(
-        [joined.grooves for joined in paved_rail_approaches.values()]
+        [
+            joined.grooves.difference(head_cuts[key])
+            if key in head_cuts
+            else joined.grooves
+            for key, joined in paved_rail_approaches.items()
+        ]
     ).intersection(extent)
+    rail_head_replacements = {}
+    for (track, _), cut in head_cuts.items():
+        rail_head_replacements[track] = rail_head_replacements.get(
+            track, shapely.Polygon()
+        ).union(cut)
     if not rail_grooves.is_empty:
         tram["tram flangeway"] = rail_grooves.union(
             tram.get("tram flangeway", shapely.Polygon())
@@ -2166,6 +2203,7 @@ def fit_ground_contacts(
                     (None, None),
                     deck.track_recipe(track),
                     extent,
+                    head_replacement=rail_head_replacements.get(track),
                 )
     for route in architecture.funiculars:
         draw_funicular(meshes, route, height)
@@ -2235,6 +2273,7 @@ def fit_ground_contacts(
         wall_ground=wall_ground,
         rail_decks=rail_decks,
         rail_approaches=rail_approaches,
+        rail_head_replacements=rail_head_replacements,
         junctions=junctions,
         revised_viaducts=revised_viaducts,
     )

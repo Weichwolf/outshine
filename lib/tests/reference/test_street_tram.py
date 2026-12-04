@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_plaza_tracks import plaza_switch_surfaces
 from outshine.architecture.transport.rail_turnouts import (
     TrackLayout,
     Turnout,
@@ -32,6 +33,34 @@ class StreetTramTests(unittest.TestCase):
         return street_tram_surfaces(
             (self.line,), self.extent, self.road, (), decks, self.vertices, self.faces
         )
+
+    def test_plaza_crossover_cuts_the_owned_rail_at_the_shared_flange(self):
+        crossing = shapely.LineString([(0, -6), (0, 6)])
+        formation = SimpleNamespace(
+            centreline=np.asarray(self.line.coords),
+            footprint=self.line.buffer(1.65, cap_style="flat"),
+            gauge_m=1.435,
+        )
+        approach = SimpleNamespace(
+            formation=formation, earthwork=SimpleNamespace(footprint=shapely.Polygon())
+        )
+        tags = {"class": "transit", "subclass": "light_rail", "service": "crossover"}
+        surfaces, cuts = plaza_switch_surfaces(
+            TrackLayout((self.line, crossing), ()),
+            [(crossing, tags)],
+            self.extent,
+            {"owned": approach},
+            self.extent,
+            (),
+            (),
+            self.vertices,
+            self.faces,
+        )
+        flange = shapely.Point(0.6945, 0.7535)
+        self.assertTrue(cuts["owned"].covers(flange))
+        self.assertTrue(surfaces["tram flangeway"].covers(flange))
+        self.assertFalse(surfaces["tram rail"].covers(flange))
+        self.assertFalse(cuts["owned"].covers(shapely.Point(5, 0.7535)))
 
     def test_a_mapped_plaza_edge_can_support_the_full_rail_bed(self):
         plaza = shapely.box(-7, -0.3, 7, 3)
