@@ -69,6 +69,23 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.render_pl
   --backend glsl
 ```
 
+The spring and littoral cases cover Zelenci, Ichetucknee, Lake Bunyonyi,
+Five Flower Lake, Lake Titicaca and Te Waikoropupū. Compare the photographed
+chalk, submerged timber, emergent reeds and wooded banks. The Florida pair
+looks at the same fitted water patch from both sides of the surface. The
+Te Waikoropupū stations inspect the bed from the visitor side. Use the
+fitted surfaces for replay and the source records for the limits on water
+level, bed geometry, clarity and plant cover.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site si-zelenci-spring-chalk-margin --site us-ichetucknee-blue-hole-spring-run \
+  --site ug-lake-bunyonyi-kagarama-margins --site cn-jiuzhaigou-five-flower-lake \
+  --site pe-titicaca-chucuito-totora --site nz-waikoropupu-main-spring-margin \
+  --check-pins lib/tests/fixtures/vegetation/atlas-spring-and-littoral-margins-pins.json \
+  --output build/vegetation-atlas/spring-and-littoral-margins
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

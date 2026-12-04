@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2015-09-14T15:23:22Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 13,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bunyonyi-spring-margin-sources.json",
+  "places": [
+    {
+      "id": "Bunyonyi-KagaramaLongView",
+      "latitude": -1.252382,
+      "longitude": 29.944253,
+      "heading_deg": 257,
+      "pitch_deg": -6
+    },
+    {
+      "id": "Bunyonyi-RutindaShore",
+      "latitude": -1.26875,
+      "longitude": 29.93632,
+      "heading_deg": 263,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 43
+    }
+  ]
+}
