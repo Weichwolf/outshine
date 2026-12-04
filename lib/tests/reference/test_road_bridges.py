@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
+    GroundRoadArm,
     mapped_carriageway_approaches,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
@@ -20,6 +21,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
     face_height,
     fit_bridge_surface,
+    plan_road_bridge_networks,
     surface_overlay,
 )
 from outshine.architecture.transport.road_bridges import (
@@ -51,7 +53,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.terrain.lattice import lattice
+from outshine.terrain.lattice import lattice, terrain_grid
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -59,6 +61,81 @@ from outshine.world.view import support_height
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_motorway_crossing_keeps_clearance_through_a_ground_fork(self):
+        bridge = shapely.LineString([(0, 0), (120, 0)])
+        entry = shapely.LineString([(0, 0), (-100, 0)])
+        exit_road = shapely.LineString([(120, 0), (151, 0)])
+        arms = tuple(
+            GroundRoadArm(shapely.LineString([(151, 0), (217, y)]), width, 0.07)
+            for y, width in ((0, 7.5), (22, 3.75))
+        )
+        lower = shapely.LineString([(97, -28), (97, 28)])
+        tags = {"class": "motorway", "oneway": 1, "surface": "paved"}
+        features = (
+            ("transportation", bridge, tags | {"brunnel": "bridge", "layer": 1}),
+            ("transportation", entry, tags),
+            ("transportation", exit_road, tags),
+            ("transportation", lower, {"class": "secondary"}),
+            *(("transportation", arm.axis, tags) for arm in arms),
+        )
+        contacts = {
+            (1, (0.0, 0.0)): BridgeApproach(
+                np.asarray(entry.coords),
+                True,
+                False,
+                road=GroundRoadArm(entry, 7.5, 0.07),
+            ),
+            (1, (120.0, 0.0)): BridgeApproach(
+                np.asarray(exit_road.coords),
+                False,
+                True,
+                arms,
+                road=GroundRoadArm(exit_road, 7.5, 0.07),
+            ),
+        }
+        source = SimpleNamespace(
+            features=features,
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=(
+                contacts,
+                tuple((axis, row) for _, axis, row in features[1:]),
+            ),
+        )
+        extent = shapely.box(-245, -245, 245, 245)
+        grid = terrain_grid(source, 245)
+        occupied = shapely.Polygon()
+        [deck] = plan_road_bridge_networks(
+            source, *grid, (), (), occupied, extent=extent
+        )
+        self.assertEqual(deck.carriageways, frozenset({id(bridge)}))
+        self.assertEqual(len(deck.anchors), 3)
+        self.assertGreaterEqual(deck.height([[97, 0]])[0] - SLAB_DEPTH, 4.8)
+        self.assertFalse(deck.earthworks.covers(shapely.Point(97, 0)))
+        self.assertTrue(deck.earthworks.covers(shapely.Point(151, 0)))
+        for axis in deck.axes:
+            positions = shapely.get_coordinates(shapely.segmentize(axis, 0.25))[1:-1]
+            heights = deck.height(positions)
+            self.assertTrue(np.isfinite(heights).all())
+            delta = np.linalg.norm(np.diff(positions, axis=0), axis=1)
+            self.assertLessEqual(np.max(abs(np.diff(heights)) / delta), 0.07001)
+        cropped = shapely.box(-190, -190, 190, 190)
+        horizons = []
+
+        def regional_ground(radius):
+            horizons.append(radius)
+            return terrain_grid(source, radius)
+
+        source.road_terrain = SimpleNamespace(grid=regional_ground)
+        [regional] = plan_road_bridge_networks(
+            source, *terrain_grid(source, 190), (), (), occupied, extent=cropped
+        )
+        self.assertGreater(horizons[0], 215.0)
+        self.assertTrue(deck.footprint.equals_exact(regional.footprint, 1e-7))
+        contacts[1, (120.0, 0.0)] = replace(contacts[1, (120.0, 0.0)], junction=())
+        self.assertFalse(
+            plan_road_bridge_networks(source, *grid, (), (), occupied, extent=extent)
+        )
+
     def test_an_outlined_deck_reports_only_unfitted_end_fragments(self):
         axis = shapely.LineString([(-30, 0), (30, 0)])
         outline = shapely.box(-20, -3, 20, 3)
