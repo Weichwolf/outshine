@@ -24,6 +24,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygons
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_routes,
@@ -162,13 +163,89 @@ def clip_bank_junctions(junctions, extent):
             )
 
 
+def _bank_walk_pavement(features, crossings, junctions, ground_ends, roads):
+    if not crossings or not ground_ends:
+        return {}, {}
+    banks = shapely.STRtree([junction.footprint for junction in junctions])
+    decks = defaultdict(list)
+    for crossing in crossings:
+        paths = crossing.path_areas
+        if (
+            crossing.layer <= 0
+            or not paths
+            or crossing.steps is not None
+            or crossing.road_access is not None
+        ):
+            continue
+        adjacent = banks.query(crossing.footprint, "dwithin", distance=TOLERANCE_M)
+        if len(adjacent):
+            decks[crossing.layer].append(
+                (
+                    crossing,
+                    shapely.union_all(paths),
+                    shapely.union_all(banks.geometries[adjacent]),
+                )
+            )
+    if not decks:
+        return {}, {}
+    connections = shapely.STRtree(shapely.points(tuple(ground_ends)))
+    carriageways = carriageway_footprint(roads)
+    carried = {}
+    deck_walks = defaultdict(list)
+    for geometry, tags in features:
+        layer = tags.get("layer", 0)
+        if (
+            layer not in decks
+            or tags.get("brunnel")
+            or tags.get("indoor") in (1, "1", "yes", "true")
+            or tags.get("subclass") in {"corridor", "platform", "steps"}
+            or route_class(tags) != "path"
+            or not geometry.geom_type.endswith("Polygon")
+        ):
+            continue
+        material = path_material(tags)
+        supported, covered = [], []
+        for area in polygons(shapely.make_valid(geometry)):
+            contacts = [
+                (crossing, paths, bank)
+                for crossing, paths, bank in decks[layer]
+                if area.intersection(paths).length > TOLERANCE_M
+            ]
+            associated = shapely.union_all([bank for _, _, bank in contacts])
+            grounded = [
+                piece
+                for piece in polygons(area.intersection(associated))
+                if connections.query(piece, "dwithin", distance=TOLERANCE_M).size
+            ]
+            if grounded:
+                supported.extend(grounded)
+                for crossing, paths, _ in contacts:
+                    surface = shapely.union_all(
+                        list(polygons(area.intersection(crossing.footprint)))
+                    )
+                    covered.append(surface)
+                    added = surface.difference(paths.union(crossing.pavement))
+                    if not added.is_empty:
+                        deck_walks[id(crossing)].append((material, added))
+        if not supported:
+            continue
+        bank = shapely.union_all(supported)
+        roads[material] = shapely.union_all(
+            [roads[material], bank.difference(carriageways)], grid_size=1e-6
+        )
+        carried[id(geometry)] = shapely.union_all([bank, *covered])
+    return carried, deck_walks
+
+
 def junction_pavement(features, crossings, junctions, joined_spans, roads):
     if not junctions:
-        return {}
+        return {}, crossings
     approach_area = shapely.union_all([j.footprint for j in junctions])
     served = [c for c in crossings if any(c.span is s for s in joined_spans)]
     endpoints, _ = bridge_routes(("transportation", g, tags) for g, tags in features)
-    carried = {}
+    carried, deck_walks = _bank_walk_pavement(
+        features, served, junctions, endpoints["pedestrian"], roads
+    )
     for geom, tags in features:
         kind = route_class(tags)
         width = path_width(tags) if kind == "path" else ROAD_WIDTH.get(kind)
@@ -204,7 +281,13 @@ def junction_pavement(features, crossings, junctions, joined_spans, roads):
             )
         if parts:
             carried[id(geom)] = shapely.union_all(parts)
-    return carried
+    fitted = [
+        replace(crossing, walk_surfaces=(*crossing.walk_surfaces, *new_walks))
+        if (new_walks := deck_walks.get(id(crossing)))
+        else crossing
+        for crossing in crossings
+    ]
+    return carried, fitted
 
 
 def route_with_banks(route, endpoints):
