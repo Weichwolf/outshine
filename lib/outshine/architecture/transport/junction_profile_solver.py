@@ -1,5 +1,7 @@
 """Fit road junction faces and route stations in the same height solve."""
 
+from time import perf_counter
+
 import numpy as np
 import shapely
 from scipy import sparse
@@ -228,32 +230,41 @@ def solve_junction_profiles(problem, surfaces, layouts, windows, crossings, budg
     relative_objective = np.r_[problem.cost, np.zeros_like(weights)]
     profile_row_max = abs(problem.matrix).max(axis=1).toarray().ravel()
     row_scale = np.ones(len(relative_limits))
-    row_scale[: len(profile_row_max)] = np.sqrt(np.maximum(1.0, profile_row_max))
-    system = (sparse.diags(row_scale) @ system).tocsc()
-    relative_limits *= row_scale
+    base_scale = np.sqrt(np.maximum(1.0, profile_row_max))
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.max_threads = 1
     settings.max_iter = budget.max_iterations
-    settings.time_limit = budget.time_limit_s
     settings.tol_feas = 1e-9
-    fit = clarabel.DefaultSolver(
-        penalty,
-        relative_objective,
-        system,
-        relative_limits,
-        cones,
-        settings,
-    ).solve()
-    correction = np.asarray(fit.x)
-    if correction.shape != (size,):
-        return None
-    x = reference + correction
-    if (
-        not np.isfinite(x).all()
-        or not problem.accepts(x[: starts[0]])
-        or abs(contacts @ x).max(initial=0) > CONTACT_TOLERANCE_M
-    ):
+    deadline = perf_counter() + budget.time_limit_s
+    for profile_weight in (1.0, 2.0):
+        row_scale[: len(base_scale)] = profile_weight * base_scale
+        scaled_system = (sparse.diags(row_scale) @ system).tocsc()
+        remaining = deadline - perf_counter()
+        if remaining <= 0:
+            return None
+        settings.time_limit = remaining
+        fit = clarabel.DefaultSolver(
+            penalty,
+            relative_objective,
+            scaled_system,
+            relative_limits * row_scale,
+            cones,
+            settings,
+        ).solve()
+        correction = np.asarray(fit.x)
+        if correction.shape != (size,):
+            return None
+        x = reference + correction
+        if (
+            np.isfinite(x).all()
+            and problem.accepts(x[: starts[0]])
+            and abs(contacts @ x).max(initial=0) <= CONTACT_TOLERANCE_M
+        ):
+            break
+        if str(fit.status) not in ("Solved", "AlmostSolved"):
+            return None
+    else:
         return None
     profiles = problem.meshes(x[: starts[0]])
     patches = []
