@@ -30,6 +30,8 @@ class SupportProducts:
     bank_boundary: tuple = ()
     trail_litter_edges: BaseGeometry | None = None
     trail_shoulders: object | None = None
+    # Exposed path area for continuous shoulder material sampling.
+    trail_footprint: BaseGeometry | None = None
     paired_trails: tuple = ()
     forest_road_contacts: object | None = None
     natural_pavement_edges: BaseGeometry | None = None

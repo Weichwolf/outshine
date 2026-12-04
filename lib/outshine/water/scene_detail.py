@@ -106,9 +106,19 @@ class AquaticView:
             stand for key, group in self.bank_stands.items() if key in mapped
             for stand in group
         )
+        exclusion = self.aquatic_exclusion
+        receivers = ()
+        support = self.land.support if self.land is not None else None
+        if support is not None and support.trail_footprint is not None:
+            # Continue the reflectance field beneath the supported trail shoulder.
+            # Its draw weights decide where it is visible. Root reservations stay intact.
+            exclusion = self.shore_exclusion.difference(support.trail_footprint)
+            if self.plant_exclusion is not None:
+                exclusion = exclusion.union(self.plant_exclusion)
+            receivers = tuple(support.trail_shoulders)
         return emergent_bank_cover(
             self.source, stands, shapely.union_all([body.footprint for body in self.water_plan]),
-            self.aquatic_exclusion, self.eye[:2], self.canopy_seed,
+            exclusion, self.eye[:2], self.canopy_seed, trail_materials=receivers,
         )
 
     @cached_property

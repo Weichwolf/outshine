@@ -703,9 +703,9 @@ void main(){
       SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
     material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
   }
+  float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
+  float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
-    float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
-    float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
   }
   if (terrainCoverMode==kHorizonCover && hasHorizonLandscape) {
@@ -721,11 +721,11 @@ void main(){
     float regional=smoothstep(habitatCoverDetailFade.x,habitatCoverDetailFade.y,length(point.xy));
     vec4 coarse=sampleSurfaceMap(SURFACE_MAP_HABITAT,uv,habitatCoverTransform,dx.xy,dy.xy);
     vec4 fine=sampleSurfaceMap(SURFACE_MAP_HABITAT_DETAIL,fineUV,habitatCoverDetailTransform,dx.xy,dy.xy);
-    vec4 habitat=mix(fine,coarse,regional);
+    vec4 habitat=mix(fine,coarse,regional)*regrowth;
     material.rgb=material.rgb*(1.-habitat.a)+habitat.rgb;
     if (hasHabitatRoughness)
       material.a=material.a*(1.-habitat.a)+
-        sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
+        regrowth*sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
   }
   float swash = 0.;
   if (hasShoreDampness) {
