@@ -49,6 +49,7 @@ from outshine.vegetation.mangroves import (
 )
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
 from outshine.vegetation.mountain_birch import ROOT_SINK_M
+from outshine.vegetation.needle_sprays import coastal_crown_sprays, tiered_conifer_crown
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.betula.pubescens import (
@@ -249,38 +250,6 @@ def open_pine_crown(sprays, *, compact):
     return np.concatenate(vertices), np.concatenate(faces)
 
 
-def coastal_crown_sprays(sprays, fill, *, sectors=6, bands=10, closed=False):
-    # Fit crossed planes to nearby sprays. Whole crown hulls fill the open
-    # space between branch tiers, especially when seen from above.
-    sprays = sprays.reshape(-1, 8, 3)
-    centres = sprays.mean(axis=1)
-    azimuth = np.arctan2(centres[:, 1], centres[:, 0])
-    column = (sectors * (azimuth + np.pi) / (2 * np.pi)).astype(int) % sectors
-    height = centres[:, 2]
-    row = np.minimum(bands - 1, (bands * (height - height.min()) / np.ptp(height)).astype(int))
-    labels = column + sectors * row
-    directions = np.concatenate((np.eye(3), -np.eye(3)))
-    triangles = np.array(
-        [[2, 0, 1], [2, 1, 3], [2, 3, 4], [2, 4, 0],
-         [5, 1, 0], [5, 3, 1], [5, 4, 3], [5, 0, 4]]
-        if closed else [[2, 1, 5], [2, 5, 4], [2, 0, 5], [2, 5, 3]]
-    )
-    vertices, faces = [], []
-    for label in np.unique(labels):
-        points = sprays[labels == label].reshape(-1, 3)
-        if len(points) < 16:
-            continue
-        origin = points.mean(axis=0)
-        _, axes = np.linalg.eigh(np.cov(points.T))
-        if closed and np.linalg.det(axes) < 0:
-            axes[:, 0] *= -1
-        lo, hi = np.quantile((points - origin) @ axes, [0.03, 0.97], axis=0)
-        planes = ((lo + hi) / 2 + fill * directions * (hi - lo) / 2) @ axes.T
-        faces.append(triangles + 6 * len(vertices))
-        vertices.append(planes + origin)
-    return np.concatenate(vertices), np.concatenate(faces)
-
-
 @cache
 def crown_template(species, form):
     if species == abies.SPECIES:
@@ -294,7 +263,9 @@ def crown_template(species, form):
         axis = plant.wood.axis(())
         stem = axis_mesh(axis.length, axis.bend, *plant.wood.radii(()), 4, 5)
         rooted = lean_tree(plant.wood, stem["vertices"] @ axis.frame.T + axis.origin, oak=False)
-        if (regional_foliage := getattr(conifer_recipe, "regional_foliage_mesh", None)) is not None:
+        if species in SCANFI_RECIPES:
+            crown = tiered_conifer_crown(conifer_recipe, plant)
+        elif (regional_foliage := getattr(conifer_recipe, "regional_foliage_mesh", None)) is not None:
             vertices, faces = regional_foliage(plant)
             crown = lean_tree(plant.wood, vertices, oak=False), faces
         else:
@@ -304,7 +275,7 @@ def crown_template(species, form):
                 conifer_recipe.CROWN_SPRAY_FILL,
                 sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
                 bands=getattr(conifer_recipe, "CROWN_SPRAY_BANDS", 10),
-                closed=species in (kawakamii.SPECIES, *SCANFI_RECIPES),
+                closed=species == kawakamii.SPECIES,
             )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
@@ -338,12 +309,7 @@ def compact_woodland_crown(species, form):
         return pine_crown(form, compact=True)
     if species in (kawakamii.SPECIES, *SCANFI_RECIPES):
         recipe = CONIFER_RECIPES[species]
-        plant = recipe.plan(form)
-        sprays, _ = recipe.foliage_mesh(plant, 32)
-        return coastal_crown_sprays(
-            lean_tree(plant.wood, sprays, oak=False), recipe.CROWN_SPRAY_FILL,
-            sectors=recipe.CROWN_SPRAY_SECTORS, bands=5, closed=True,
-        )
+        return tiered_conifer_crown(recipe, recipe.plan(form), compact=True)
     crown, _ = crown_template(species, form)
     vertices, _ = crown
     centre = vertices[:, :2].mean(axis=0)

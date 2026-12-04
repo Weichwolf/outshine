@@ -10,6 +10,7 @@ from outshine.vegetation import NeedledPlant
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.forest_inventory import (
     CONIFER_RECIPES,
+    SCANFI_RECIPES,
     ForestInventory,
     ForestStructure,
 )
@@ -108,6 +109,24 @@ class RegionalCanopyTest(unittest.TestCase):
             self.assertLess(len(compact_woodland_crown(recipe.SPECIES, 1)[1]), 120)
             for key in ((recipe.SPECIES, 1), (recipe.SPECIES, 1, "compact")):
                 self.assertIn(recipe.CROWN, next(crown_batches([(key, anchor)]))[1])
+
+    def test_scanfi_crown_lods_keep_projected_foliage(self):
+        for recipe in (banksiana, mariana):
+            plant = recipe.plan(1)
+            vertices, faces = recipe.foliage_mesh(plant, 4)
+            nearby = lean_tree(plant.wood, vertices, oak=False), faces
+            regional = crown_template(recipe.SPECIES, 1)[0]
+            compact = compact_woodland_crown(recipe.SPECIES, 1)
+            for elevation in (0, 20, 55, 90):
+                for bearing in (15, 55, 100, 160):
+                    with self.subTest(species=recipe.SPECIES, elevation=elevation, bearing=bearing):
+                        areas = [
+                            projected_pixels(mesh, bearing, elevation, samples_per_m=24)
+                            for mesh in (nearby, regional, compact)
+                        ]
+                        for area in areas[1:]:
+                            self.assertGreater(area / areas[0], 0.78)
+                            self.assertLess(area / areas[0], 1.25)
 
     def test_mapped_taiwan_fir_keeps_its_layered_crown_and_filtered_material(self):
         source = SimpleNamespace(lat=24.17, lon=121.28, metres=np.array([102000, 111000]))
@@ -476,9 +495,10 @@ class RegionalCanopyTest(unittest.TestCase):
     def test_mature_regional_conifers_preserve_open_crown_projection(self):
         for species, recipe in CONIFER_RECIPES.items():
             plant = recipe.plan(1)
+            foliage = recipe.CROWN if species in SCANFI_RECIPES else f"{species} foliage"
             local = geometry(
                 plant, DISTANT_LEAF_STEP, has_stem=False, species=species
-            )[f"{species} foliage"]
+            )[foliage]
             regional, _ = crown_template(species, 1)
             self.assertLessEqual(len(regional[1]), 120)
             for heading in (0, 45, 90, 135):
