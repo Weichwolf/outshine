@@ -116,6 +116,7 @@ class Viaduct:
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
     deck_grade: DeckGrade | None = None
     walk_materials: tuple[tuple[int, str], ...] = ()
+    water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
 
     @cached_property
     def gradient(self):
@@ -620,6 +621,7 @@ def _fit_stacked_crossing(
                 prescribed_profile=deck_plane is not None,
                 deck_grade=deck_grade,
                 walk_materials=walk_materials,
+                water_crossing=waterway,
             )
         )
     return tuple(result)
