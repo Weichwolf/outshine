@@ -1055,14 +1055,15 @@ use conditional fractions from the top layer down through the ground.
 Combine linear reflectance and filter the fourth power of roughness before
 converting to the renderer's roughness input. Preserve mapped water and
 woodland openings. The same filtered material blends into regional terrain.
-Ordinary stands blend over projected crown diameters of 1.5 to 3.5 pixels.
+Ordinary stands blend over projected crown diameters of 1.05 to 2.65 pixels.
 For focal length `f` in pixels, crown diameter `w` in metres and distance
 `d` in metres, the diameter in pixels is `f * w / d`. Average the complement
 of the shared geometry visibility curve over crown sizes weighted by area.
 Where the atlas provides a dominant group, use its crown width and foliage
 reflectance. Compute each cover class's residual weight before filtering
-mixed texels. Low cover also waits until the horizon texel footprint can be
-resolved without a grid near the camera.
+mixed texels. Retain the world-anchored crown texture as the filtered
+reflectance takes over. Low cover also waits until the horizon texel
+footprint can be resolved without a grid near the camera.
 Regional habitat materials take precedence where there is local evidence.
 
 Keep the ordinary woodland anchors on the solved forest surface through the

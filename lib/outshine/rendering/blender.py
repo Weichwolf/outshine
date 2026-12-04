@@ -398,6 +398,8 @@ def detail_nodes(material, name, colour, surface):
     variance.inputs[2].default_value = 1.68
     tint = nodes.new("ShaderNodeMath")
     tint.operation = "MULTIPLY"
+    if name == CANOPY_DETAIL:
+        tint.name = "Regional canopy reflectance"
     link(channels.outputs["Red"], tint.inputs[0])
     link(variance.outputs[0], tint.inputs[1])
     base = nodes.new("ShaderNodeVectorMath")
@@ -881,7 +883,7 @@ def blend_landscape_detail(material, coarse, detail, fade):
     return colour.outputs[0], alpha.outputs[0]
 
 
-def apply_landscape_cover(cover, *, ground_transition=False):
+def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detail=False):
     image = cover_image("Landscape vegetation", cover)
     fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
     roughness_image = (
@@ -905,6 +907,12 @@ def apply_landscape_cover(cover, *, ground_transition=False):
         if fine is not None:
             detail = cover_texture(material, cover.detail.transform, fine)
             colour, alpha = blend_landscape_detail(material, texture, detail, cover.detail.fade_m)
+        if retain_canopy_detail and (canopy := tree.nodes.get("Regional canopy reflectance")) is not None:
+            shade = tree.nodes.new("ShaderNodeVectorMath")
+            shade.operation = "SCALE"
+            link(colour, shade.inputs[0])
+            link(canopy.outputs[0], shade.inputs["Scale"])
+            colour = shade.outputs["Vector"]
         if affine := LANDSCAPE_BLEND.get(name):
             masks = tree.nodes.new("ShaderNodeAttribute")
             _, mode = SECONDARY_GROUND_BLENDS.get(name, (None, None))
@@ -1463,7 +1471,7 @@ def render(world, place, config, args):
     if transition := world.ground_transition:
         apply_landscape_cover(transition, ground_transition=True)
     if vegetation := world.terrain_cover.regional:
-        apply_landscape_cover(vegetation)
+        apply_landscape_cover(vegetation, retain_canopy_detail=True)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
     if cover := world.habitat_cover:

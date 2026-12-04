@@ -94,8 +94,8 @@ from outshine.vegetation.woodland_stem import lean_tree
 CROWN_HEIGHT_M = 14.0
 MIN_CROWN_PIXELS = 12.0
 FULL_CROWN_PIXELS = 16.0
-WOODLAND_MIN_PIXELS = 1.5
-WOODLAND_FULL_PIXELS = 3.5
+WOODLAND_MIN_PIXELS = 1.05
+WOODLAND_FULL_PIXELS = 2.65
 WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5

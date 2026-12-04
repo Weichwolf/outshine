@@ -573,6 +573,7 @@ void main(){
     vec4 fine=sampleSurfaceMap(SURFACE_MAP_GROUND_TRANSITION_DETAIL,fineUV,groundTransitionDetailTransform,dx.xy,dy.xy);
     transition=mix(fine,coarse,regional);
   }
+  float canopyReflectance = 1.;
   if (hasDetail || hasGroundBlend) {
     vec3 objectNormal=vec3(
         dot(vec2(rotation.x,rotation.y),n.xy),
@@ -612,7 +613,10 @@ void main(){
       if (hasShoreSubstrate)
         mineralGrain=clamp(fine.r*crustGrain.x+crustGrain.y,0.,1.);
       float macro=blendDetailAxes ? boxDetail(detailMap,objectNormal,broadPoint,detailScale.y).a : texture(detailMap,broadUv/detailScale.y).a;
-      material.rgb*=fine.r*(1.68+.64*macro)*mix(vec3(1.),detailTint,fine.a);
+      float detailReflectance = fine.r * (1.68 + .64 * macro);
+      if (canopy)
+        canopyReflectance = detailReflectance;
+      material.rgb*=detailReflectance*mix(vec3(1.),detailTint,fine.a);
       material.a=fine.g;
       height = (fine.b-.5) * detailScale.z + woodlandHeight.x;
     }
@@ -696,7 +700,7 @@ void main(){
       SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
     float roughness=sampleSurfaceMap(
       SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
-    material=material*(1.-vegetation.a)+vec4(vegetation.rgb,roughness);
+    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
   }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
