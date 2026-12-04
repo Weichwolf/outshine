@@ -6,15 +6,20 @@ from functools import partial
 
 import numpy as np
 import shapely
-from scipy.sparse import coo_matrix
+from scipy.sparse import coo_matrix, vstack
 from scipy.sparse.csgraph import connected_components
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_approach import APPROACH_REACH
 from outshine.architecture.transport.heights import (
-    HeightBudget,
     _face_gradients,
     fit_surface_heights,
+)
+from outshine.architecture.transport.road_grade_contacts import (
+    GRADE_CHANGE_PER_M,
+    TOLERANCE_M,
+    fixed_join_curvature,
+    surface_index,
 )
 from outshine.architecture.transport.route_class import route_class
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M, tram_routes
@@ -39,6 +44,13 @@ BANK_SHOULDER_M = 20.0
 class BridgeJunction:
     footprint: shapely.Geometry
     mesh: Mesh
+
+
+@dataclass(frozen=True, slots=True)
+class _BankMouth:
+    edge: shapely.LineString
+    course: shapely.LineString
+    contact: tuple[float, float]
 
 
 def crossing_features(features, crossings):
@@ -477,7 +489,7 @@ def _bank_openings(leg, footprint, rim, width):
     ]
 
 
-def route_bank_edges(crossing, route, width, banks):
+def _bank_mouths(crossing, route, width, banks):
     footprint = crossing.footprint
     rim = footprint.boundary
     for approach in (shapely.reverse(route), route):
@@ -509,12 +521,17 @@ def route_bank_edges(crossing, route, width, banks):
             )
             gate = shapely.line_merge(rim.intersection(route_area(tail, width)))
             mouths.extend(
-                edge
+                _BankMouth(edge, trace, exit_point.coords[0])
                 for edge in shapely.get_parts(gate)
                 if edge.geom_type == "LineString"
-                and shapely.dwithin(edge, exit_point, 2e-6)
+                and shapely.dwithin(edge, exit_point, TOLERANCE_M)
             )
         yield mouths
+
+
+def route_bank_edges(crossing, route, width, banks):
+    for mouths in _bank_mouths(crossing, route, width, banks):
+        yield [mouth.edge for mouth in mouths]
 
 
 def bank_constraints(crossings, endpoints, routes, roads, trams):
@@ -524,18 +541,31 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
     tram_beds = defaultdict(list)
     for crossing, route in trams:
         tram_beds[id(crossing)].append(route_area(route, TRAM_BED_WIDTH_M))
-    cores = []
+    cores, profiles = [], []
     for crossing in crossings:
         rim = crossing.footprint.boundary
         contacts = [rim.intersection(area) for area in tram_beds[id(crossing)]]
         path_areas = crossing.path_areas
         contacts_at_both_ends = bool(contacts)
+        profile_roads = (
+            crossing.span.crown is None
+            and not crossing.inferred_carriageway
+            and not crossing.pavement.is_empty
+        )
+        paved = crossing.pavement.buffer(TOLERANCE_M) if profile_roads else None
         for route, mode, width in crossing_routes(
             crossing, endpoints, routes, partial_roads=True
         ):
             if mode != "road" and (mode != "pedestrian" or not path_areas):
                 continue
-            openings = tuple(route_bank_edges(crossing, route, width, endpoints[mode]))
+            mouths = tuple(_bank_mouths(crossing, route, width, endpoints[mode]))
+            openings = [[mouth.edge for mouth in bank] for bank in mouths]
+            if mode == "road" and paved is not None:
+                profiles.extend(
+                    (mouth, width, crossing.span, paved)
+                    for bank in mouths
+                    for mouth in bank
+                )
             contacts_at_both_ends |= all(openings)
             if all(openings) or (mode == "road" and any(openings)):
                 gates = [edge for bank in openings for edge in bank]
@@ -554,7 +584,13 @@ def bank_constraints(crossings, endpoints, routes, roads, trams):
         edges.append((rim if contacts.is_empty else contacts, crossing.span))
         selected = None if contacts_at_both_ends or contacts.is_empty else contacts
         cores.append((crossing, approach_core(crossing, selected)))
-    return edges, shapely.union_all(paving), shapely.union_all(sidewalks), cores
+    return (
+        edges,
+        shapely.union_all(paving),
+        shapely.union_all(sidewalks),
+        cores,
+        profiles,
+    )
 
 
 def bank_walk_openings(features, decks, junctions, joined):
@@ -660,8 +696,47 @@ def patch_mesh(footprint, terrain, lattice, spacing, *, breaks=()):
     return Mesh(np.c_[xy, terrain(xy)], inverse.reshape(-1, 3))
 
 
+def _bank_grade_change(mesh, footprint, profiles):
+    rows, bias = [], []
+    index = None
+    for mouth, width, span, paved in profiles:
+        if not footprint.dwithin(mouth.edge, TOLERANCE_M):
+            continue
+        if index is None:
+            index = surface_index(mesh)
+        for matrix, fixed in fixed_join_curvature(
+            mouth.course,
+            mouth.edge,
+            mouth.contact,
+            width,
+            mesh,
+            span.height,
+            paved.covers,
+            index=index,
+        ):
+            rows.append(matrix)
+            bias.append(fixed)
+    if rows:
+        matrix = vstack(rows, format="csc")
+        fixed = np.concatenate(bias)
+        return (
+            vstack((matrix, -matrix), format="csc"),
+            np.r_[GRADE_CHANGE_PER_M - fixed, GRADE_CHANGE_PER_M + fixed],
+        )
+    return None
+
+
 def graded_patch(
-    mesh, footprint, exterior, core, bank_edges, road, track, shoulder, walkways
+    mesh,
+    footprint,
+    exterior,
+    core,
+    bank_edges,
+    road,
+    track,
+    shoulder,
+    walkways,
+    profiles,
 ):
     xy = mesh.vertices[:, :2]
     points = shapely.points(xy)
@@ -694,7 +769,10 @@ def graded_patch(
             limits[bare_shoulder], np.linalg.norm(prior, axis=1)
         )
     frames = np.eye(2)[None] / limits[:, None, None]
-    result = fit_surface_heights(mesh, frames, fixed=pins, budget=HeightBudget())
+    grade_change = _bank_grade_change(mesh, footprint, profiles)
+    result = fit_surface_heights(mesh, frames, fixed=pins, ceiling=grade_change)
+    if result.mesh is None and grade_change is not None:
+        result = fit_surface_heights(mesh, frames, fixed=pins)
     return result.mesh
 
 
@@ -730,7 +808,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
     if not served:
         return [], []
     trams = tram_routes(features, served)
-    bank_edges, carriageway, sidewalks, cores = bank_constraints(
+    bank_edges, carriageway, sidewalks, cores, profiles = bank_constraints(
         served, endpoints, routes, roads, trams
     )
     track = shapely.union_all(
@@ -786,6 +864,7 @@ def bridge_junctions(features, crossings, domain, water, roads, vertices, terrai
             track,
             shoulder,
             pedestrian,
+            profiles,
         )
         if solved is None:
             failed.add(group)

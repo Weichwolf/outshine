@@ -27,6 +27,7 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
+from outshine.architecture.transport.road_grade_contacts import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.stepped_bridge import fit_stepped_bridge
 from outshine.architecture.transport.water_span import DECK_PROFILE_ERROR_M
 from outshine.contracts import Mesh
@@ -42,7 +43,6 @@ CLEARANCE_M = 2.60
 FLOOR_ABOVE_WATER_M = 0.25
 UNDERSIDE_ABOVE_WATER_M = 0.05
 INFERRED_ROAD_FREEBOARD_M = 0.6
-GRADE_CHANGE_PER_M = 0.006
 PROFILE_REACH_M = 55
 PROFILE_SPACING_M = 1.75
 
