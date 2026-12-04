@@ -15,8 +15,9 @@ from outshine.terrain.regional_tessellation import (
     minimum_angle,
     refine_regional_triangles,
 )
+from outshine.water.shore_grade import ShoreProtection
 from outshine.water.water_surface import WaterBody
-from outshine.world.regional import regional_tile_grid, tile_surface
+from outshine.world.regional import TerrainSeam, regional_tile_grid, tile_surface
 from outshine.world.scene import SurfaceDraw, subdivide_ground_draw
 from outshine.world.view import Projection, direction
 
@@ -289,6 +290,46 @@ class RegionalTessellationTest(unittest.TestCase):
                 np.unique(dry[span.all(axis=1)].reshape(-1, 3), axis=0),
                 np.unique(wet.reshape(-1, 3), axis=0),
             )
+
+    def test_regional_bank_stays_joined_to_paving_beyond_local_protection(self):
+        source = SimpleNamespace(lat=0., lon=0., datum=0., metres=np.full(2, 111_000.0))
+        dem = SimpleNamespace(sample=lambda lat, lon: np.full(len(lat), 3.0))
+        vertices, _ = lattice([-250, 0, 250], [-250, 0, 250], np.full(9, 3.0))
+        seam = TerrainSeam(vertices, 250, ())
+        water = WaterBody(shapely.box(-30, 230, 0, 280), 0.0)
+        sidewalk = {
+            "extent": 100,
+            "features": [{
+                "geometry": {"type": "LineString", "coordinates": [(65, 10), (65, 100)]},
+                "properties": {
+                    "class": "path", "subclass": "footway", "surface": "asphalt", "width": "1.8",
+                },
+            }],
+        }
+        local_shore = ShoreProtection(shapely.box(5.1, 235, 6.9, 250))
+        with patch(
+            "outshine.world.regional.tile_rect",
+            return_value=np.array([[-20., 270.], [20., 240.]]),
+        ):
+            products, _ = tile_surface(
+                source, {"tile": (14, 10, 10)}, dem, 250, 250,
+                {"transportation": sidewalk}, (), (), seam,
+                water_plan=(water,), local_shore=local_shore,
+            )
+
+        def height(material, points):
+            return np.maximum.reduce([
+                indexed_surface_elevations((vertices, faces))(points)
+                for name, vertices, faces in products if name == material
+            ])
+
+        stations = np.linspace(251, 262, 67)
+        for edge in (5.1, 6.9):
+            points = np.column_stack((np.full(len(stations), edge), stations))
+            land, paved = height("regional soil", points), height("sidewalk", points)
+            self.assertTrue(np.isfinite(land).all() and np.isfinite(paved).all())
+            np.testing.assert_allclose(land, paved, rtol=0, atol=2e-6)
+        self.assertLess(height("regional soil", [[2., 257.]])[0], 2.9)
 
     def test_adjacent_tiles_use_an_intermediate_grid_when_two_levels_apart(self):
         def tile_bounds(_source, tile):

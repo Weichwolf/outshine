@@ -109,7 +109,9 @@ class ShoreGrade:
             uses = seam_distance < SHORE_REACH_M
             blend = 1 - smoothstep(seam_distance[uses] / SHORE_REACH_M)
             local = protection.weight(bank_points[uses], xy[uses], distance[uses])
-            weights[uses] += blend * (local - weights[uses])
+            # The local window can extend a reservation across its edge. Its
+            # clipped footprint must never release a fitted regional contact.
+            weights[uses] -= blend * np.maximum(weights[uses] - local, 0)
         pullback = weights
         feet = None
         if self.revetments is not None:
