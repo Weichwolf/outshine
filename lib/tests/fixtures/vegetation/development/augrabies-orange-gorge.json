@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2025-04-06T07:10:27Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "Augrabies-OrangeGorge",
+      "latitude": -28.59121,
+      "longitude": 20.338144,
+      "heading_deg": 345,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 24,
+      "utc": "2025-04-06T07:10:27Z",
+      "weather": "clear",
+      "support": "sidewalk"
+    },
+    {
+      "id": "Augrabies-GneissScrub",
+      "latitude": -28.592751,
+      "longitude": 20.338266,
+      "heading_deg": 5,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 43,
+      "utc": "2025-04-06T06:42:53Z",
+      "weather": "overcast",
+      "support": "unpaved path"
+    }
+  ],
+  "source_pins": "augrabies-orange-gorge-sources.json"
+}

@@ -9377,6 +9377,393 @@
         "The date and local time come from EXIF. The reported position is inside mapped woodland. The replay is about 70 m west-northwest, on the landward side of the fitted lake margin, as described by the photograph. The bearing follows the Fitz Roy group and the lens field is estimated.",
         "The 2010 image constrains exposed ground and canopy distribution at stand scale. The bathymetry, fine shoreline and individual species are unresolved."
       ]
+    },
+    {
+      "id": "si-soca-velika-korita",
+      "continent": "Europe",
+      "name": "Great Soča Gorge",
+      "stratum": "Incised Alpine limestone river slot with rocky banks and autumn woodland",
+      "latitude": 46.340612,
+      "longitude": 13.651173,
+      "partition": "development",
+      "capture": "development/soca-velika-korita.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "SocaGorge-WestSlot",
+        "SocaGorge-EastSlot"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-10-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Velika_korita_Soce_%288%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0d/Velika_korita_Soce_%288%29.jpg",
+          "sha256": "000a1fe642290cc4e973c68abe3a76e9a2a956c704ee67601d9360a830e5c4e5",
+          "author": "Krzysztof Golik",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.340612,
+            "longitude": 13.651173,
+            "heading_deg": 265
+          },
+          "use": "Compare the westward pale limestone slot, autumn woodland and visible turquoise channel."
+        },
+        {
+          "date": "2021-10-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Velika_korita_Soce_%286%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c9/Velika_korita_Soce_%286%29.jpg",
+          "sha256": "50732b92d0501531f8b1624c450ee0395b6f4439281eccaad2323259de8066e3",
+          "author": "Krzysztof Golik",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.340632,
+            "longitude": 13.651186,
+            "heading_deg": 94
+          },
+          "use": "Compare the steep upstream rock walls, low vegetation and narrow water surface."
+        }
+      ],
+      "habitat_references": [
+        "https://www.tnp.si/sl/obisk-parka/aktivnosti/pohodnistvo/soska-pot/",
+        "https://www.soca-valley.com/en/in-search-of-adventure/nature/2020122811445323/the-great-soca-gorge/"
+      ],
+      "checks": [
+        "Compare both directions from the fitted footway. Preserve the open slot below the autumn canopy.",
+        "Check the pale exposed limestone, rock-plant contacts and continuing water surface."
+      ],
+      "evidence_gaps": [
+        "The headings are recorded in the GPS metadata. Pitch and field of view are estimated from the photographs.",
+        "The fitted footway provides the camera support. Gorge cross-sections, flow and the photographed water level remain unresolved."
+      ]
+    },
+    {
+      "id": "us-kenai-exit-glacier-foreland",
+      "continent": "North America",
+      "name": "Exit Glacier foreland",
+      "stratum": "Glacial retreat terrain with deciduous riparian succession, open rock and remnant ice",
+      "latitude": 60.184219,
+      "longitude": -149.631364,
+      "partition": "development",
+      "capture": "development/kenai-exit-glacier-foreland.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ExitGlacier-Foreland",
+        "ExitGlacier-Succession"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-07-25",
+          "url": "https://commons.wikimedia.org/wiki/File:Exit_Glacier%2C_Harding_Icefield%2C_Kenai_Fjords_National_Park%2C_Alaska.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Exit_Glacier%2C_Harding_Icefield%2C_Kenai_Fjords_National_Park%2C_Alaska.jpg/960px-Exit_Glacier%2C_Harding_Icefield%2C_Kenai_Fjords_National_Park%2C_Alaska.jpg",
+          "sha256": "8493eff9e8f06f3acc1c0055e9ffe3f611bb9a3535d18b927bb06b19b8823445",
+          "author": "OKJaguar",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 60.184219,
+            "longitude": -149.631364,
+            "heading_deg": 239.930908
+          },
+          "use": "Compare the exposed glacier and bedrock against the shrub and young deciduous cover below."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/kefj/learn/nature/plant-communities.htm",
+        "https://www.nps.gov/kefj/planyourvisit/exit-glacier-area.htm"
+      ],
+      "checks": [
+        "Compare the colour and form of the glacier and surrounding rock at the reported heading.",
+        "The downward control checks patch size and succession on the young foreland."
+      ],
+      "evidence_gaps": [
+        "The image records a true heading. Lens field and tilt are estimated. Camera elevation comes from the solved ground.",
+        "The 2023 ice margin, the age of individual stands and the glacier thickness are unresolved. The image URL serves a 960 px rendition."
+      ]
+    },
+    {
+      "id": "za-augrabies-orange-gorge",
+      "continent": "Africa",
+      "name": "Augrabies and the Orange River gorge",
+      "stratum": "Orange River Broken Veld with sparse shrub cover and exposed weathered gneiss",
+      "latitude": -28.59121,
+      "longitude": 20.338144,
+      "partition": "development",
+      "capture": "development/augrabies-orange-gorge.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Augrabies-OrangeGorge",
+        "Augrabies-GneissScrub"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-04-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Augrabies_Falls_National_Park_Orange_River_gorge_downstream_of_the_falls_seen_from_the_left_bank_03.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/5c/Augrabies_Falls_National_Park_Orange_River_gorge_downstream_of_the_falls_seen_from_the_left_bank_03.jpg/960px-Augrabies_Falls_National_Park_Orange_River_gorge_downstream_of_the_falls_seen_from_the_left_bank_03.jpg",
+          "sha256": "0f32f80796e0e0bab88c738b47a90c12c14fc239b460a1ed5fc0dedc7d71f00f",
+          "author": "Ymblanter",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -28.59121,
+            "longitude": 20.338144
+          },
+          "use": "Compare the sparse plant pockets, rounded rock foreground and the incision beyond the viewpoint."
+        },
+        {
+          "date": "2025-04-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Augrabies_Falls_National_Park_Area_around_the_falls_01.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ed/Augrabies_Falls_National_Park_Area_around_the_falls_01.jpg/960px-Augrabies_Falls_National_Park_Area_around_the_falls_01.jpg",
+          "sha256": "9243f5085f3f49a5144ec5f97751513759cbc0b46a5b1a57af3bfb4aa428e907",
+          "author": "Ymblanter",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -28.592751,
+            "longitude": 20.338266
+          },
+          "use": "Compare the low broken scrub, exposed rock and distant skyline under overcast light."
+        }
+      ],
+      "habitat_references": [
+        "https://www.sanparks.org/parks/augrabies-falls/explore/fauna-flora/vegetation",
+        "https://www.sanparks.org/wp-content/uploads/2024/02/Augrabies-Falls-National-Park-Management-Plan.pdf#page=18"
+      ],
+      "checks": [
+        "Compare the weathering form and tone of the gneiss across the lookout and scrub stations.",
+        "Keep vegetation concentrated in broken patches and soil pockets."
+      ],
+      "evidence_gaps": [
+        "Both bearings, pitches and lens fields are estimated. The camera timestamps follow the declared EXIF offset.",
+        "The shoreline level and individual shrub taxa have no local survey. The image URLs serve 960 px renditions."
+      ]
+    },
+    {
+      "id": "vn-trang-an-karst-waterway",
+      "continent": "Asia",
+      "name": "Tràng An karst waterways",
+      "stratum": "Tropical forest over steep tower limestone at a sheltered navigable channel",
+      "latitude": 20.245552,
+      "longitude": 105.908991,
+      "partition": "development",
+      "capture": "development/trang-an-karst-waterway.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "TrangAn-LimestoneWaterway",
+        "TrangAn-OpenKarst",
+        "TrangAn-KarstAerial"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-02-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1428_5272.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c6/Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1428_5272.jpg/960px-Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1428_5272.jpg",
+          "sha256": "eef539fd3f0d300970e8f9133ee306840ec88e8a218262bac7cd9035e27f6411",
+          "author": "Jakub Hałun",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 20.245552,
+            "longitude": 105.908991
+          },
+          "use": "Compare the water foreground, steep forested limestone and separate bank vegetation at the boat station."
+        },
+        {
+          "date": "2024-02-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1433_5283.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1433_5283.jpg/960px-Trang_An_Landscape_Complex%2C_Ninh_Binh_Province%2C_Vietnam%2C_20240202_1433_5283.jpg",
+          "sha256": "97d25a2bf5967f2bd1a658f438cf298ad355fcdaa34f27e98175f03d65f2a406",
+          "author": "Jakub Hałun",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 20.245877,
+            "longitude": 105.906728
+          },
+          "use": "Compare canopy drape, vertical pale stone and fine emergent bank vegetation around the more open basin."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1438/"
+      ],
+      "checks": [
+        "Use the boat station and registered nadir views to check the water opening and vegetation beside it.",
+        "Compare the near cliff face and wooded upper slopes with the second perspective reference."
+      ],
+      "evidence_gaps": [
+        "The first camera uses a water-relative height over the inventory footprint. The second geotag falls on mapped land and replays from that support. Bearings and lens fields are estimated.",
+        "The same-day Sentinel-2 view is cloud-covered. The clear 12 February observation locates a bounded open channel at 10 m resolution. Other arms, photographed stage, bathymetry and individual plants remain unresolved.",
+        "The image URLs serve 960 px renditions. The spectral footprint and its registered aerial are derived from the same Sentinel-2 overpass."
+      ],
+      "aerial_references": [
+        {
+          "view": "TrangAn-KarstAerial",
+          "date": "2024-02-12",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_48QWH_20240212_0_L2A",
+          "image_url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/TCI.tif",
+          "crs": "EPSG:32648",
+          "sha256": "08247cec8c92f259124d2f33d02a1670c6f2e8cc60d824ea90ee90c38461cc60",
+          "size_px": [
+            42,
+            36
+          ],
+          "span_m": [
+            420.0,
+            360.0
+          ],
+          "bounds": [
+            594720.0,
+            2238730.0,
+            595140.0,
+            2239090.0
+          ],
+          "raster_window": [
+            9474,
+            6095,
+            42,
+            36
+          ],
+          "ground_plane_m": 0,
+          "registration": "solved_ground",
+          "use": "Compare the registered distribution of the water opening and the bank and canopy cover at the documented Sentinel-2 resolution."
+        }
+      ]
+    },
+    {
+      "id": "br-chapada-veadeiros-rio-preto",
+      "continent": "South America",
+      "name": "Rio Preto in Chapada dos Veadeiros",
+      "stratum": "Quartzite river shelves, Cerrado rock crevices and gallery forest around the canyon",
+      "latitude": -14.159515,
+      "longitude": -47.840722,
+      "partition": "development",
+      "capture": "development/chapada-veadeiros-rio-preto.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "RioPreto-RockShelves",
+        "RioPreto-GalleryForest"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-09-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Corredeiras_do_Rio_Preto.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Corredeiras_do_Rio_Preto.jpg/960px-Corredeiras_do_Rio_Preto.jpg",
+          "sha256": "ebb46672f0b7c35c93d039ac0d884fdbbb8f3fcb9377a6b5f869e0cc70c5835b",
+          "author": "Pedro Sloboda Jorge",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -14.159515,
+            "longitude": -47.840722
+          },
+          "use": "Compare river shelves, pools and plants rooted in splits in the rock."
+        },
+        {
+          "date": "2020-10-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_da_Chapada_dos_Veadeiros_-_Pedro_Fatore_%2808%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/Parque_Nacional_da_Chapada_dos_Veadeiros_-_Pedro_Fatore_%2808%29.jpg/960px-Parque_Nacional_da_Chapada_dos_Veadeiros_-_Pedro_Fatore_%2808%29.jpg",
+          "sha256": "b31eaf33781bc83452e28e3c52db25016bd9f504ae360b23c42cea3ab0fbaf33",
+          "author": "Pedro Fatore",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -14.169269,
+            "longitude": -47.849332
+          },
+          "use": "Compare the exposed falls and gallery forest inside the canyon."
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1035/",
+        "https://www.gov.br/icmbio/pt-br/assuntos/biodiversidade/unidade-de-conservacao/unidades-de-biomas/cerrado/lista-de-ucs/parna-da-chapada-dos-veadeiros/arquivos/pm_chapada_dos_veadeiros_1.pdf#page=256"
+      ],
+      "checks": [
+        "Compare the abrupt channels and pools among exposed quartzite shelves.",
+        "Keep gallery woodland distinguishable from the open Cerrado and small plants on rock."
+      ],
+      "evidence_gaps": [
+        "Pose angles are estimated from the river axis and visual context. The photos show different reaches and dates.",
+        "The map near Corredeiras contains a river axis. Water widths, pools, vertical falls and seasonal stages require more evidence.",
+        "The image URLs serve 960 px renditions."
+      ]
+    },
+    {
+      "id": "au-flinders-brachina-gorge",
+      "continent": "Oceania",
+      "name": "Brachina Gorge and its western foothills",
+      "stratum": "Dry rocky wash with riparian trees and a sparse semi-arid foothill plain",
+      "latitude": -31.340642,
+      "longitude": 138.553491,
+      "partition": "development",
+      "capture": "development/flinders-brachina-gorge.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-valleys-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Brachina-DryCreek",
+        "Brachina-FoothillWash"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-08-13",
+          "url": "https://commons.wikimedia.org/wiki/File:Brachina_Gorge_%2843647786685%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Brachina_Gorge_%2843647786685%29.jpg/960px-Brachina_Gorge_%2843647786685%29.jpg",
+          "sha256": "d65471a7b7be2e3af3bf87a53d01ec1abad1a235517de49ff96d2cb2f244218d",
+          "author": "Donald Hobern",
+          "license": "CC BY 2.0",
+          "camera": {
+            "latitude": -31.340642,
+            "longitude": 138.553491
+          },
+          "use": "Compare dry bed gravel, informal access tracks and isolated trees at the foot of the gorge."
+        },
+        {
+          "date": "2020-11-12",
+          "url": "https://commons.wikimedia.org/wiki/File:The_Flinders_Ranges_from_Brachina_Gorge_Road.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/0e/The_Flinders_Ranges_from_Brachina_Gorge_Road.jpg/960px-The_Flinders_Ranges_from_Brachina_Gorge_Road.jpg",
+          "sha256": "1c82874cdaa1146b8acd980499ac05d8dc0e609f8acd7aca4b0da3058f9d81eb",
+          "author": "Hjkraus",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -31.332612,
+            "longitude": 138.513987,
+            "heading_deg": 15
+          },
+          "use": "Compare the density of low shrubs over exposed stones on the western foothills."
+        }
+      ],
+      "habitat_references": [
+        "https://www.parks.sa.gov.au/insider-tips/drive-brachina-gorge",
+        "https://www.parks.sa.gov.au/parks/ikara-flinders-ranges-national-park"
+      ],
+      "checks": [
+        "Keep the dry wash and track substrate legible without a uniform colour strip.",
+        "Compare riparian tree spacing with the smaller, sparser foothill vegetation."
+      ],
+      "evidence_gaps": [
+        "The foothill panorama records the heading. Framing and the gorge camera orientation are estimated.",
+        "The photograph shows a dry bed in August. The map records an intermittent drainage line and does not specify the observed stage.",
+        "The image URLs serve 960 px renditions."
+      ]
     }
   ]
 }

@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2023-07-25T19:29:54Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "ExitGlacier-Foreland",
+      "latitude": 60.184219,
+      "longitude": -149.631364,
+      "heading_deg": 239.930908,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 24,
+      "utc": "2023-07-25T19:29:54Z",
+      "weather": "clear",
+      "support": "ground"
+    },
+    {
+      "id": "ExitGlacier-Succession",
+      "latitude": 60.184219,
+      "longitude": -149.631364,
+      "heading_deg": 239.930908,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 40,
+      "utc": "2023-07-25T19:29:54Z",
+      "weather": "clear",
+      "support": "ground"
+    }
+  ],
+  "source_pins": "kenai-exit-glacier-foreland-sources.json"
+}
