@@ -2466,7 +2466,7 @@
             "url": "https://api.weather.gc.ca/collections/hydrometric-stations/items/05PB007?f=json",
             "sha256": "58571107bd214644f473bddf10a117490310d77daef09e4ab856417e2d01b906"
           },
-          "use": "Independent daily lake stage at a station about 29 km west-northwest of the cameras"
+          "use": "Independent daily lake stage at a station about 29 km west of the cameras"
         }
       ],
       "checks": [
@@ -2485,6 +2485,15 @@
         "required_layers": [
           "tiles"
         ]
+      },
+      "assessment": {
+        "status": "open",
+        "views": [
+          "Voyageurs-BruleBedrock",
+          "Voyageurs-BruleWoodland",
+          "Voyageurs-BruleBank"
+        ],
+        "summary": "The lake and the distant tree line are present. GLSL and EEVEE place tall stems and a dark understory on the photographed sunny rock opening. The inland view also misses the low shrub edge and exposed bedrock. The submerged bed remains inferred."
       },
       "replays": [
         {
