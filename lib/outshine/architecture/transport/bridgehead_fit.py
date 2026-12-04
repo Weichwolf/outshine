@@ -16,7 +16,11 @@ from .bridge_junctions import BridgeJunction, patch_mesh
 from .bridgehead_roads import lower_bridgehead_roads, mapped_bridgehead_roads
 from .bridgehead_walks import BridgeheadWalk, draw_bridgehead_walk, fit_bridgehead_walks
 from .cantilever_anchors import CantileverBank, fit_cantilever_bank
-from .road_bridge_piers import RoadBridgePier, fit_road_bridge_piers
+from .road_bridge_piers import (
+    RoadBridgePier,
+    draw_road_bridge_piers,
+    fit_road_bridge_piers,
+)
 from .road_cut import RoadCut, _soil_patch, fit_road_cut
 from .road_grades import GRADE_LIMITS, SHOULDER_GRADE, carriageway_width
 from .route_tiles import geography
@@ -380,6 +384,4 @@ def draw_bridgehead(meshes, approach, extent):
     cropped = SimpleNamespace(add=add)
     for walk in approach.walks:
         draw_bridgehead_walk(cropped, walk)
-    for pier in approach.piers:
-        for body in (pier.contact.body, pier.foundation):
-            add("bridge deck", body.vertices, body.triangles)
+    draw_road_bridge_piers(cropped, approach.piers)
