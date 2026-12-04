@@ -10,8 +10,8 @@ from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
-from outshine.vegetation.plants.picea import abies, engelmannii
-from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
+from outshine.vegetation.plants.picea import abies, engelmannii, mariana
+from outshine.vegetation.plants.pinus import banksiana, jeffreyi, sylvestris
 from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
@@ -27,14 +27,18 @@ from outshine.vegetation.woodland_sites import (
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
 FUJI_CONIFERS = (obtusa, sieboldii)
+SCANFI_RECIPES = {recipe.SPECIES: recipe for recipe in (banksiana, mariana)}
 CONIFER_RECIPES = COASTAL_CONIFERS | {
-    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi, engelmannii, kawakamii)
+    species.SPECIES: species for species in (*FUJI_CONIFERS, *SCANFI_RECIPES.values(), jeffreyi, engelmannii, kawakamii)
 }
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
 DLR_RECIPES = {0: sylvestris, 1: abies}
 DLR_FORMS = {code: recipe.SPECIES for code, recipe in DLR_RECIPES.items()} | {5: "beech", 6: "oak"}
-STRUCTURE_HEIGHTS_M = {recipe.SPECIES: recipe.HEIGHTS_M[1] for recipe in DLR_RECIPES.values()}
+STRUCTURE_HEIGHTS_M = {
+    recipe.SPECIES: recipe.HEIGHTS_M[1]
+    for recipe in (*DLR_RECIPES.values(), *SCANFI_RECIPES.values())
+}
 MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
@@ -123,6 +127,8 @@ def inventoried_forms(species, marks):
 
 
 def stand_mix(record):
+    if species := record.get("scanfi_species"):
+        return np.array([species]), np.ones(1), np.ones(1)
     if (code := record.get("dlr_tree_species")) is not None:
         return np.array([DLR_FORMS[code]]), np.ones(1), np.ones(1)
     if (recipe := LANDFIRE_RECIPES.get(record.get("landfire_evt"))) is not None:
@@ -174,12 +180,13 @@ class ForestInventory:
         )
         self.mixes = tuple(stand_mix(record) for record, _ in records)
         self.dominant_only = tuple(
-            "dlr_tree_species" in record or record.get("taiwan_formation") == 1
+            "dlr_tree_species" in record or "scanfi_species" in record
+            or record.get("taiwan_formation") == 1
             for record, _ in records
         )
         self.observed_woodland = tuple(
             footprint for (record, _), footprint in zip(records, self.footprints.geometries, strict=True)
-            if "species" in record
+            if "species" in record or "scanfi_species" in record
         )
         conifers = np.array([
             sum(share for code, share in record.get("species", ()) if code in VRI_RECIPES) >= 70
@@ -242,6 +249,10 @@ class ForestInventory:
                 if code not in DLR_FORMS:
                     continue
                 recipe = DLR_RECIPES.get(code)
+            elif (species := record.get("scanfi_species")) is not None:
+                recipe = SCANFI_RECIPES.get(species)
+                if recipe is None or utc is None or utc.year not in record["camera_years"]:
+                    continue
             elif record.get("taiwan_formation") == 1:
                 recipe = kawakamii
                 if recipe.TAXON_ID not in atlas.species.candidate_ids(("TAI",)):
@@ -265,7 +276,10 @@ class ForestInventory:
         structure = None
         if (
             utc is not None
-            and any(record.get("dlr_tree_species") in DLR_RECIPES for record, _ in records)
+            and any(
+                record.get("dlr_tree_species") in DLR_RECIPES or "scanfi_species" in record
+                for record, _ in records
+            )
             and (window := atlas.forest_structure(extent, utc.year)) is not None
         ):
             structure = ForestStructure(*window)

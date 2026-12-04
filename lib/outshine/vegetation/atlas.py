@@ -415,8 +415,15 @@ class VegetationAtlas:
                 yield rows[profile], footprint
 
     def forest_structure(self, extent, year):
-        record = self.manifest.get("forest_structure")
-        if record is None or record["year"] != year or not extent.intersects(shapely.box(*record["bounds"])):
+        records = self.manifest.get("forest_structures", ())
+        if existing := self.manifest.get("forest_structure"):
+            records = (*records, existing)
+        record = next((
+            row for row in records
+            if year in row.get("camera_years", (row["year"],))
+            and extent.intersects(shapely.box(*row["bounds"]))
+        ), None)
+        if record is None:
             return None
         digest = record["sha256"]
         data = (self.root / f"forest-structure-{digest}.npz").read_bytes()

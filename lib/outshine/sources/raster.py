@@ -24,7 +24,7 @@ def pinned_raster_window(recipe, cache, *, max_dimension=512):
         raise ValueError("expected a bounded native raster window")
     window = Window(col, row, width, height)
     transform = Affine(*recipe["transform"])
-    crs = rasterio.crs.CRS.from_epsg(recipe["crs"])
+    crs = rasterio.crs.CRS.from_user_input(recipe["crs"])
     size = 4 * width * height
 
     def read_window(raster, url):

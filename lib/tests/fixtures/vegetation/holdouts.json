@@ -2376,6 +2376,10 @@
       "latitude": 51.8264166667,
       "longitude": -95.4112777778,
       "source_id": "1415",
+      "independence": {
+        "status": "exposed",
+        "reason": "The Artery Lake woodland photographs informed the SCANFI integration and conifer recipes in #2228."
+      },
       "capture": "holdout/pimachiowin.json",
       "views": [
         "ArteryLake-GraniteStand",

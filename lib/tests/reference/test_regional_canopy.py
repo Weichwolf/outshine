@@ -19,8 +19,8 @@ from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea import abies, engelmannii
-from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
+from outshine.vegetation.plants.picea import abies, engelmannii, mariana
+from outshine.vegetation.plants.pinus import banksiana, jeffreyi, sylvestris
 from outshine.vegetation.plants.populus import tremuloides
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
@@ -67,6 +67,41 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_scanfi_conifers_use_observed_height_and_share_lod_optics(self):
+        source = SimpleNamespace(lon=-95., lat=51., metres=np.array([70000, 111000]))
+        shape = (192, 192)
+        window = ((0.0004, 0., -95.04, 0., -0.0003, 51.03),
+                  np.full(shape, 8.), np.full(shape, 50.))
+        species = (banksiana, mariana)
+        stands = [
+            ({"scanfi_species": recipe.SPECIES, "camera_years": [2024, 2025]},
+             shapely.box(west, 50.998, west + 0.002, 51.002))
+            for recipe, west in zip(species, (-95.002, -95.), strict=True)
+        ]
+        atlas = SimpleNamespace(
+            species=SimpleNamespace(records={recipe.TAXON_ID: {} for recipe in species}),
+            geology_indices={}, forest_stands=lambda extent: iter(stands),
+            forest_structure=lambda extent, year: window,
+        )
+        self.assertIsNone(ForestInventory.from_atlas(
+            atlas, source, 250, utc=datetime(2020, 7, 15, tzinfo=UTC),
+        ))
+        inventory = ForestInventory.from_atlas(
+            atlas, source, 250, utc=datetime(2024, 7, 15, tzinfo=UTC),
+        )
+        selected, scale = inventory.classify(
+            np.array([[-45., 0.], [45., 0.], [220., 0.]]),
+            np.full((3, 3), (0.41, 0.32, 1.1)), True,
+        )
+        self.assertEqual(list(selected), [banksiana.SPECIES, mariana.SPECIES, ""])
+        self.assertAlmostEqual(scale[0] * banksiana.HEIGHTS_M[1], scale[1] * mariana.HEIGHTS_M[1])
+        anchor = np.array([[0, 0, 0, 0, 1]])
+        for recipe in species:
+            self.assertLessEqual(len(crown_template(recipe.SPECIES, 1)[0][1]), 120)
+            self.assertLess(len(compact_woodland_crown(recipe.SPECIES, 1)[1]), 120)
+            for key in ((recipe.SPECIES, 1), (recipe.SPECIES, 1, "compact")):
+                self.assertIn(recipe.CROWN, next(crown_batches([(key, anchor)]))[1])
+
     def test_mapped_taiwan_fir_keeps_its_layered_crown_and_filtered_material(self):
         source = SimpleNamespace(lat=24.17, lon=121.28, metres=np.array([102000, 111000]))
         inventory = ForestInventory(

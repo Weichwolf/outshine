@@ -32,6 +32,7 @@ from outshine.vegetation.forest_inventory import (
     MONTANE_FULL_PIXELS,
     MONTANE_MIN_PIXELS,
     MONTANE_RECIPES,
+    SCANFI_RECIPES,
     inventoried_forms,
 )
 from outshine.vegetation.guinean_forest import (
@@ -98,10 +99,13 @@ MIN_CROWN_PIXELS = 12.0
 FULL_CROWN_PIXELS = 16.0
 WOODLAND_MIN_PIXELS = 1.05
 WOODLAND_FULL_PIXELS = 2.65
-WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES, kawakamii.SPECIES)
+WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES, kawakamii.SPECIES, *SCANFI_RECIPES)
 # Representative horizontal diameters of the regional crown templates.
 WOODLAND_WIDTH_M = 5.5
-WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.0}
+WOODLAND_SPECIES_WIDTH_M = {
+    abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.0,
+    "jack pine": 4.2, "black spruce": 2.5,
+}
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
@@ -300,7 +304,7 @@ def crown_template(species, form):
                 conifer_recipe.CROWN_SPRAY_FILL,
                 sectors=getattr(conifer_recipe, "CROWN_SPRAY_SECTORS", 6),
                 bands=getattr(conifer_recipe, "CROWN_SPRAY_BANDS", 10),
-                closed=species == kawakamii.SPECIES,
+                closed=species in (kawakamii.SPECIES, *SCANFI_RECIPES),
             )
         return crown, (rooted, stem["faces"])
     if species in (BORNEO_TREE, GUINEAN_TREE, reticulata.SPECIES, nitida.SPECIES, floodplain.SPECIES):
@@ -332,12 +336,13 @@ def compact_woodland_crown(species, form):
         return abies.regional_crown(1, True)
     if species == sylvestris.SPECIES:
         return pine_crown(form, compact=True)
-    if species == kawakamii.SPECIES:
-        plant = kawakamii.plan(form)
-        sprays, _ = kawakamii.foliage_mesh(plant, 32)
+    if species in (kawakamii.SPECIES, *SCANFI_RECIPES):
+        recipe = CONIFER_RECIPES[species]
+        plant = recipe.plan(form)
+        sprays, _ = recipe.foliage_mesh(plant, 32)
         return coastal_crown_sprays(
-            lean_tree(plant.wood, sprays, oak=False), kawakamii.CROWN_SPRAY_FILL,
-            sectors=kawakamii.CROWN_SPRAY_SECTORS, bands=5, closed=True,
+            lean_tree(plant.wood, sprays, oak=False), recipe.CROWN_SPRAY_FILL,
+            sectors=recipe.CROWN_SPRAY_SECTORS, bands=5, closed=True,
         )
     crown, _ = crown_template(species, form)
     vertices, _ = crown
@@ -479,7 +484,7 @@ def rooted_crowns(
         ordinary = ~(cedars | tropical | guineans | floodplain_stand | coihues | andean)
         ordinary &= np.isin(surveyed, ("", *WOODLAND_FORMS))
         # Stature recipes can reduce ordinary anchors to the low coastal canopy.
-        ordinary &= marks[:, 2] >= CANOPY_SCALE[0]
+        ordinary &= (marks[:, 2] >= CANOPY_SCALE[0]) | np.isin(surveyed, tuple(SCANFI_RECIPES))
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     compact = ordinary.copy()

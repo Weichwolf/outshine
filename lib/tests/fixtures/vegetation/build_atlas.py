@@ -1064,6 +1064,63 @@ def dlr_forest_structure(cache, output, keys, fetch):
     }, source
 
 
+def scanfi_forest_evidence(cache, output, keys, fetch):
+    source = json.loads(
+        Path(__file__).with_name("holdout").joinpath("artery-scanfi-2025.json").read_text()
+    )
+    extent = box(*source["bounds"])
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return None
+    grid = {key: source[key] for key in ("crs", "transform")}
+    bands = {}
+    for name, recipe in source["assets"].items():
+        if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
+            raise FileNotFoundError(f"uncached SCANFI window {recipe['url']}; use --fetch")
+        values, native_transform, crs = pinned_raster_window(recipe | grid, cache)
+        geographic = from_bounds(*extent.bounds, *values.shape[::-1])
+        bands[name] = np.full_like(values, np.nan)
+        reproject(
+            source=values, destination=bands[name], src_transform=native_transform,
+            src_crs=crs, src_nodata=np.nan, dst_transform=geographic, dst_crs="EPSG:4326",
+            dst_nodata=np.nan, resampling=Resampling.nearest,
+        )
+
+    cover, height = bands["att_closure"], bands["att_height"]
+    pine, spruce = bands["spsCC_jackPine"], bands["spsCC_blackSpruce"]
+    valid = (
+        (height >= 2) & (cover >= 10) & (pine + spruce >= 0.56 * cover)
+        & (bands["spsCC_broadleaf"] < 0.40 * cover)
+    )
+    stands = []
+    for species, mask in (("jack pine", pine >= spruce), ("black spruce", spruce > pine)):
+        cells = valid & mask
+        footprints = [shape(row) for row, _ in raster_shapes(
+            cells.astype("u1"), mask=cells, transform=geographic,
+        )]
+        footprint = shapely.normalize(shapely.union_all(footprints))
+        if footprint.is_empty:
+            continue
+        profile = f"scanfi-{species.replace(' ', '-')}"
+        payload = shapely.to_wkb(footprint, byte_order=1)
+        digest = hashlib.sha256(payload).hexdigest()
+        write_bytes(output / f"{profile}-{digest}.wkb", payload)
+        stands.append({
+            "profile": profile, "bounds": footprint.bounds, "sha256": digest,
+            "scanfi_species": species, "camera_years": source["camera_years"],
+        })
+
+    stream = io.BytesIO()
+    np.savez_compressed(stream, height=height, cover=cover)
+    payload = stream.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"forest-structure-{digest}.npz", payload)
+    return stands, {
+        "bounds": source["bounds"], "year": source["year"],
+        "camera_years": source["camera_years"], "transform": tuple(geographic)[:6],
+        "sha256": digest,
+    }, source
+
+
 def taiwan_vegetation_evidence(cache, output, keys, fetch):
     source = json.loads(
         (Path(__file__).parent / "development/hehuanshan-vegetation-evidence.json").read_text()
@@ -3292,6 +3349,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         window, source = structure
         manifest["forest_structure"] = window
         manifest["sources"]["dlr_forest_structure"] = source
+    if evidence := scanfi_forest_evidence(cache, output, keys, fetch):
+        stands, window, source = evidence
+        manifest.setdefault("forest_stands", []).extend(stands)
+        manifest.setdefault("forest_structures", []).append(window)
+        manifest["sources"]["scanfi_forest_evidence"] = source
     if evidence := taiwan_vegetation_evidence(cache, output, keys, fetch):
         formations, source = evidence
         manifest.setdefault("forest_stands", []).extend(
