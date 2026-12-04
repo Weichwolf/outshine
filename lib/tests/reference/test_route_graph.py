@@ -858,6 +858,52 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(route_graph({WEST: layer(bridge, blocked)}).portals, ())
         self.assertEqual(len(route_graph({WEST: layer(bridge, a)}).portals), 1)
 
+    def test_directed_bridge_ramp_fork_preserves_both_mapped_arms(self):
+        stem = [(14, 8), (7, 8)]
+        arms = ([(7, 8), (2, 4)], [(7, 8), (2, 12)])
+        for direction in (1, -1):
+            ramp = ROAD | {"ramp": 1, "oneway": direction}
+            bridge = ramp | {"brunnel": "bridge", "layer": 1}
+            graph = route_graph(
+                {
+                    WEST: layer(
+                        way(1, stem, bridge),
+                        *(way(i, a, ramp) for i, a in enumerate(arms, 2)),
+                    )
+                }
+            )
+            (fork,) = graph.road_bridge_forks
+            self.assertEqual(fork.leaves_bridge, direction == 1)
+            edges = set(graph.connections("motor"))
+            edge = (fork.structure, fork.ground)[::direction]
+            self.assertIn(edge, edges)
+            self.assertNotIn(edge[::-1], edges)
+            self.assertEqual(
+                set(fork.ground_spokes),
+                {
+                    b.point
+                    for a, b in (e[::direction] for e in edges)
+                    if a == fork.ground
+                },
+            )
+            self.assertEqual(graph.portals, ())
+
+    def test_bridge_ramp_fork_requires_ramp_evidence_and_one_bridge(self):
+        ramp = ROAD | {"ramp": 1, "oneway": 1}
+        bridge = ramp | {"brunnel": "bridge", "layer": 1}
+        stem = way(1, [(14, 8), (7, 8)], bridge)
+        first = way(2, [(7, 8), (2, 4)], ramp)
+        for tags in (ROAD | {"oneway": 1}, ramp | {"oneway": 0}):
+            graph = route_graph(
+                {WEST: layer(stem, first, way(3, [(7, 8), (2, 12)], tags))}
+            )
+            self.assertEqual(graph.road_bridge_forks, ())
+
+        second = way(3, [(7, 8), (2, 12)], ramp)
+        other = way(4, [(15, 9), (7, 8)], bridge | {"layer": 2})
+        graph = route_graph({WEST: layer(stem, first, second, other)})
+        self.assertEqual(graph.road_bridge_forks, ())
+
     def test_layered_cycleway_connects_only_in_its_mapped_direction(self):
         cycleway = {"class": "path", "subclass": "cycleway", "foot": "no", "oneway": 1}
         bridge = cycleway | {"brunnel": "bridge"}

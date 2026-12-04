@@ -13,6 +13,7 @@ from .route_portals import (
     RouteRailBridgeFork,
     RouteRailLayerJoin,
     RouteRailTunnelJoint,
+    RouteRoadBridgeFork,
     route_bridge_joints,
     route_mouths,
     route_portals,
@@ -105,6 +106,7 @@ class RouteGraph:
     rail_bridge_forks: tuple[RouteRailBridgeFork, ...] = ()
     rail_layer_joins: tuple[RouteRailLayerJoin, ...] = ()
     rail_cut_links: tuple[RoutePortal, ...] = ()
+    road_bridge_forks: tuple[RouteRoadBridgeFork, ...] = ()
 
     @property
     def rail_paths(self):
@@ -147,6 +149,12 @@ class RouteGraph:
                 yield portal.ground, portal.structure
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
+        if mode == "motor":
+            for fork in self.road_bridge_forks:
+                if fork.leaves_bridge:
+                    yield fork.structure, fork.ground
+                else:
+                    yield fork.ground, fork.structure
         if mode == "rail":
             for link in self.rail_cut_links:
                 if mode in link.enter_modes:
@@ -319,10 +327,13 @@ def route_graph(tiles, *, bounds=None):
         )
     )
     paths = shared_bridge_approaches(paths)
-    portals, rail_bridge_forks = route_mouths(paths)
+    portals, rail_bridge_forks, road_bridge_forks = route_mouths(paths)
     cells = [fragment.cell for fragment in fragments]
     road_bridge_geometry = recover_road_bridge_joins(
-        paths, cells, {portal.structure for portal in portals}
+        paths,
+        cells,
+        {portal.structure for portal in portals}
+        | {fork.structure for fork in road_bridge_forks},
     )
     bridge_joints = _rail_bridge_joints(paths) | {
         portal.ground
@@ -368,6 +379,7 @@ def route_graph(tiles, *, bounds=None):
         rail_bridge_forks,
         route_rail_layer_joins(paths, portals),
         route_rail_cut_links(paths),
+        road_bridge_forks,
     )
 
 
