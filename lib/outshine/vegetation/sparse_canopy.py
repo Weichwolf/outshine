@@ -9,13 +9,15 @@ from scipy.ndimage import distance_transform_edt, find_objects, label, maximum_f
 from scipy.spatial import cKDTree
 
 from outshine.terrain.ground_surface import SOIL_MATERIALS, ground_heights
+from outshine.vegetation import NeedledPlant
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.open_cover import rooted_open_sites
+from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.sideroxylon import spinosum
-from outshine.vegetation.woodland import geometry
+from outshine.vegetation.woodland import CONIFERS, geometry
 from outshine.vegetation.woodland_stem import lean_tree
 
-SPARSE_TREE_RECIPES = {spinosum.TAXON_ID: spinosum}
+SPARSE_TREE_RECIPES = {recipe.TAXON_ID: recipe for recipe in (spinosum, jeffreyi)}
 CONNECTIVITY = np.ones((3, 3), dtype=bool)
 MIN_PATCH_M2 = 8.0
 SPLIT_PATCH_M2 = 130.0
@@ -95,18 +97,20 @@ def crown_sites(heights, pitch, minimum_return, height_band):
 def _prototype(taxon, form, step):
     recipe = SPARSE_TREE_RECIPES[taxon]
     plant = recipe.plan(form)
+    conifer = isinstance(plant, NeedledPlant)
+    wood = plant.wood if conifer else plant
     simple_stem = step >= 512
     products = geometry(
         plant, step, has_stem=not simple_stem,
         species=recipe.SPECIES, leaf_area_ratio=recipe.LEAF_AREA_RATIO,
     )
     if simple_stem:
-        stem = plant.levels[0]
+        stem = wood.levels[0]
         bark = axis_mesh(stem.length, stem.bend, stem.base_radius, stem.tip_radius, 3, 6)
-        products.add(recipe.BARK, lean_tree(plant, bark["vertices"], oak=False), bark["faces"])
+        products.add(recipe.BARK, lean_tree(wood, bark["vertices"], oak=False), bark["faces"])
     meshes = {
         recipe.BARK: tuple(map(np.asarray, products[recipe.BARK])),
-        recipe.LEAVES: tuple(map(np.asarray, products["foliage"])),
+        recipe.LEAVES: tuple(map(np.asarray, products[recipe.LEAVES if conifer else "foliage"])),
     }
     vertices = np.concatenate([part[0] for part in meshes.values()])
     return meshes, np.linalg.norm(vertices[:, :2], axis=1).max(), vertices[:, 2].max()
@@ -117,7 +121,7 @@ def _width_variant(taxon, form, step, width_index):
     meshes, radius, height = _prototype(taxon, form, step)
     width = WIDTH_STEPS[width_index]
     scale = (width, width, 1)
-    if step >= 512:
+    if step >= 512 or SPARSE_TREE_RECIPES[taxon].SPECIES in CONIFERS:
         _, reference_radius, reference_height = _prototype(taxon, form, 32)
         scale = (width * reference_radius / radius,) * 2 + (reference_height / height,)
     return {

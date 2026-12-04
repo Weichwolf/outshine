@@ -7,6 +7,7 @@ from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.chamaecyparis import obtusa
+from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
@@ -15,7 +16,9 @@ from outshine.vegetation.woodland_sites import CANOPY_SCALE, DenseCanopy
 VRI_RECIPES = {"FDC": menziesii, "HW": heterophylla, "CW": plicata}
 COASTAL_CONIFERS = {species.SPECIES: species for species in VRI_RECIPES.values()}
 FUJI_CONIFERS = (obtusa, sieboldii)
-CONIFER_RECIPES = COASTAL_CONIFERS | {species.SPECIES: species for species in FUJI_CONIFERS}
+CONIFER_RECIPES = COASTAL_CONIFERS | {
+    species.SPECIES: species for species in (*FUJI_CONIFERS, jeffreyi)
+}
 FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 
 

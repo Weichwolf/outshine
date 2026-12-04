@@ -60,6 +60,115 @@
       "heading_deg": 228,
       "pitch_deg": -19.25,
       "water_eye_offset_m": -0.4
+    },
+    {
+      "id": "TahoeSandHarbor-Pines",
+      "latitude": 39.19680466,
+      "longitude": -119.9336587,
+      "heading_deg": 304.2,
+      "pitch_deg": 12,
+      "support": "ground"
     }
-  ]
+  ],
+  "canopy_height_raster": {
+    "url": "https://opentopography.s3.sdsc.edu/raster/TAHOE/TAHOE_hh/hh_39119B82.img",
+    "sha256": "2762c2d4da60bcf30f894b413780b312aabf539bf93b53790886e10e2059be0c",
+    "window": [
+      829,
+      11562,
+      464,
+      680
+    ],
+    "crs": 26910,
+    "transform": [
+      0.5,
+      0.0,
+      764690.0,
+      0.0,
+      -0.5,
+      4343330.0
+    ],
+    "window_snapshot": "tahoe-sand-harbor-chm-2010.f32.gz",
+    "minimum_return_m": 4.0,
+    "height_band_m": [
+      6.0,
+      39.0
+    ],
+    "sparse_tree_taxon": "outshine:taxon:wcvp:379708",
+    "habitat_lon_lat": [
+      [
+        -119.93428418,
+        39.19781206
+      ],
+      [
+        -119.93392814,
+        39.19792936
+      ],
+      [
+        -119.93346557,
+        39.19791718
+      ],
+      [
+        -119.93310394,
+        39.19774719
+      ],
+      [
+        -119.93307697,
+        39.19720315
+      ],
+      [
+        -119.93315033,
+        39.19684757
+      ],
+      [
+        -119.93322424,
+        39.19656237
+      ],
+      [
+        -119.93345429,
+        39.19643049
+      ],
+      [
+        -119.93387257,
+        39.19654567
+      ],
+      [
+        -119.93424491,
+        39.19671875
+      ],
+      [
+        -119.93434171,
+        39.19698874
+      ],
+      [
+        -119.93439508,
+        39.19734204
+      ]
+    ],
+    "derivation": {
+      "survey": "https://doi.org/10.5069/G9PN93H2",
+      "acquisition_dates": [
+        "2010-08-11",
+        "2010-08-24"
+      ],
+      "ground_url": "https://opentopography.s3.sdsc.edu/raster/TAHOE/TAHOE_be/he_39119B82.img",
+      "ground_window": [
+        518,
+        11322,
+        1040,
+        1040
+      ],
+      "ground_window_sha256": "18d71d49d80d0c87babf2be36e0b38506ff357f1884f214f641967565303598b",
+      "surface_window": [
+        519,
+        11322,
+        1040,
+        1040
+      ],
+      "surface_window_sha256": "5e8af3f11318d819f5792052b8c6713776f1d0b2a29f4458730d3e45ed6208d8",
+      "method": "Subtract co-registered ground elevations from first-return surface elevations, then retain rows 240..919 and columns 310..773 of the shared half-metre window. The vertical datum cancels in the subtraction.",
+      "taxon_reference": "https://parks.nv.gov/parks/lake-tahoe-nevada-state-park",
+      "taxon_limit": "Lidar measures structure, not species or stem coordinates. Jeffrey pine is a field-supported habitat prior within the cape; individual identifications and the stem locations within the crowns are inferred."
+    }
+  }
 }

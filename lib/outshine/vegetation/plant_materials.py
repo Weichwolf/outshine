@@ -50,7 +50,7 @@ from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.picea import abies, mariana
 from outshine.vegetation.plants.pilosocereus import arrabidae
-from outshine.vegetation.plants.pinus import flexilis, monophylla, sylvestris
+from outshine.vegetation.plants.pinus import flexilis, jeffreyi, monophylla, sylvestris
 from outshine.vegetation.plants.poliomintha import incana
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.polystichum import munitum
@@ -139,6 +139,7 @@ def _collect_materials():
         abies,
         mariana,
         flexilis,
+        jeffreyi,
         monophylla,
         sylvestris,
         incana,

@@ -1,0 +1,98 @@
+"""Open montane crowns and grouped needles of Pinus jeffreyi."""
+
+from functools import cache
+
+import numpy as np
+
+from outshine.materials.plant import PlantMaterial
+from outshine.vegetation import (
+    AxisLevel,
+    Needle,
+    NeedledPlant,
+    NeedlePattern,
+    PlantPlan,
+)
+from outshine.vegetation.coastal_conifer import foliage_step as conifer_foliage_step
+from outshine.vegetation.montane_trees import needle_sprays
+
+from ._needles import plan_needles
+
+TAXON_ID = "outshine:taxon:wcvp:379708"
+SPECIES = "Jeffrey pine"
+BARK = f"{SPECIES} bark"
+LEAVES = f"{SPECIES} foliage"
+FORM_COUNT = 4
+LEAF_AREA_RATIO = 1.0
+NEEDLE = Needle(length=0.174, radius=0.00095, aspect=0.62)
+SPRAY_WIDTH_M = 0.35
+CROWN_SPRAY_FILL = 0.71
+FASCICLES = NeedlePattern(
+    spacing=0.021, group_size=3, first=0.32, pitch=0.58, spread=0.28,
+    short_length=0.006, scale_variation=0.24,
+)
+
+
+def bark_detail(noise, fine, grain, patches):
+    plates = noise((14.6, 9.5)) + 0.38 * noise((36, 19))
+    fissures = np.exp(-((plates / 0.19) ** 2))
+    height = 0.012 * np.tanh(0.90 * abs(plates)) - 0.0060 * fissures + 0.0017 * fine
+    tint = 0.96 + 0.13 * plates - 0.27 * fissures + 0.12 * patches + 0.035 * grain
+    return tint, 0.87 + 0.08 * fissures, height, 0.53 + 0.13 * patches
+
+
+MATERIALS = {
+    BARK: PlantMaterial(
+        (0.169, 0.107, 0.074), 0.91, detail=BARK, bake_detail=bark_detail,
+        detail_seed=1708, relief=0.70,
+    ),
+    LEAVES: PlantMaterial((0.068, 0.108, 0.055), 0.75, transmission=0.15),
+}
+
+
+def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
+    return conifer_foliage_step(
+        plant, scale, horizontal_m, eye_above_root_m, focal_pixels, width=SPRAY_WIDTH_M,
+    )
+
+
+def foliage_mesh(plant, step):
+    if step <= 2:
+        return plan_needles(plant, stride=2)
+    return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.72)
+
+
+@cache
+def plan(form):
+    seed = 379708 + 1477 * form
+    count = (28, 34, 37, 33)[form]
+    branch_lengths = np.random.default_rng(seed).uniform(0.53, 1.0, count)
+    stem = AxisLevel(
+        1, (12.2, 17.5, 20.6, 23.5)[form], (0.245, 0.37, 0.49, 0.58)[form],
+        0.013, bend=(0.09, 0.065, 0.14, 0.11)[form], bend_variation=0.047,
+    )
+    limbs = AxisLevel(
+        count, (2.9, 4.2, 5.0, 4.85)[form], (0.043, 0.061, 0.084, 0.088)[form],
+        0.0076, whorl_size=4, first=(0.31, 0.43, 0.51, 0.57)[form], last=0.97,
+        radius_parent_ratio=0.52, tip_scale=(0.30, 0.40, 0.56, 0.53)[form],
+        length_shape="rounded", length_scales=tuple(branch_lengths),
+        angle=(1.53, 1.58, 1.68, 1.72)[form], angle_tip=0.92, angle_variation=0.31,
+        bend=-0.83, tip_bend=1.25, bend_variation=0.28,
+        attachment_jitter=0.42, azimuth_variation=0.55,
+    )
+    twigs = AxisLevel(
+        9, (0.67, 0.86, 1.08, 1.14)[form], 0.012, 0.0012,
+        first=0.28, last=0.98, length_shape="rounded", tip_scale=0.66,
+        radius_parent_ratio=0.56, angle=1.03, angle_tip=0.49, angle_variation=0.34,
+        bend=0.31, bend_variation=0.24, upward_bias=0.23,
+        azimuth_variation=0.74, attachment_jitter=0.40,
+    )
+    shoots = AxisLevel(
+        5, 0.28, 0.0035, 0.00055, first=0.41, last=0.97, tip_scale=0.75,
+        radius_parent_ratio=0.60, angle=0.79, angle_variation=0.23,
+        bend=0.20, upward_bias=0.21, attachment_jitter=0.29,
+    )
+    return NeedledPlant(
+        PlantPlan(seed, (stem, limbs, twigs, shoots), ()),
+        (None, None, FASCICLES, FASCICLES),
+        (NEEDLE,),
+    )
