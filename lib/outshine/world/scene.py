@@ -4074,7 +4074,11 @@ class SceneView:
 
     def opening_shrubs(self, seed):
         openings = self.woodland_openings
-        if openings is None or not openings.dwithin(shapely.Point(self.eye[:2]), SHRUB_REACH_M):
+        if (
+            self.open_cover is None
+            or openings is None
+            or not openings.dwithin(shapely.Point(self.eye[:2]), SHRUB_REACH_M)
+        ):
             return
         support = rock_support(
             self.local, self.eye[:2], SHRUB_REACH_M + 3, self.default_cover_exclusion,

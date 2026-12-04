@@ -7093,6 +7093,10 @@
       "longitude": -41.4925,
       "partition": "development",
       "capture": "development/jurubatiba.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-development-pins.json",
+        "required_layers": ["sand_deposits", "shore_substrates", "water_optics"]
+      },
       "views": [
         "Jurubatiba-LagoonMargin",
         "Jurubatiba-LagoonSwash",
