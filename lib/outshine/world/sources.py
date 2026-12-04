@@ -366,16 +366,22 @@ class LocalScene:
         )
 
     @cached_property
+    def active_bridge_approaches(self):
+        return {
+            mode: mapped_approaches(self._road_route_graph, self.metric, mode=mode)
+            for mode in ("walk", "bicycle")
+        }
+
+    @cached_property
     def active_bridge_ramps(self):
-        graph = self._road_route_graph
         return {
             mode: mapped_bridge_ramps(
-                graph,
+                self._road_route_graph,
                 self.metric,
-                mapped_approaches(graph, self.metric, mode=mode),
+                contacts,
                 mode=mode,
             )
-            for mode in ("walk", "bicycle")
+            for mode, contacts in self.active_bridge_approaches.items()
         }
 
     def road_bridge_feeders(self, layer, outline, *, include_single=False):
@@ -388,15 +394,11 @@ class LocalScene:
             include_single=include_single,
         )
 
-    @cached_property
-    def _shared_bridge_contacts(self):
-        return mapped_approaches(self._road_route_graph, self.metric, mode="bicycle")
-
     def shared_bridge_feeders(self, layer, outline):
         return mapped_bridge_feeders(
             self._road_route_graph,
             self.metric,
-            self._shared_bridge_contacts,
+            self.active_bridge_approaches["bicycle"],
             layer,
             outline,
             include_single=True,
