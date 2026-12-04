@@ -1,0 +1,119 @@
+"""Pack clamped reference textures and their own mip chains into one sampler."""
+
+from enum import IntEnum
+from math import ceil, isqrt
+
+import moderngl
+import numpy as np
+
+
+class SurfaceMap(IntEnum):
+    HORIZON = 0
+    LANDSCAPE = 1
+    LANDSCAPE_DETAIL = 2
+    GROUND_TRANSITION = 3
+    GROUND_TRANSITION_DETAIL = 4
+    HABITAT = 5
+    HABITAT_DETAIL = 6
+    HABITAT_ROUGHNESS = 7
+    COASTAL_SURF = 8
+    SOLAR_SKY = 9
+    LUNAR_SKY = 10
+
+
+MAX_LEVELS = 15
+WIDTH_ALIGNMENT = 64
+DTYPES = {"f1": np.uint8, "f2": np.float16, "f4": np.float32}
+
+
+def atlas_defines():
+    yield f"#define SURFACE_ATLAS_LEVEL_COUNT {MAX_LEVELS}"
+    yield f"#define SURFACE_ATLAS_MAP_COUNT {len(SurfaceMap)}"
+    for role in SurfaceMap:
+        yield f"#define SURFACE_MAP_{role.name} {int(role)}"
+
+
+def mip_sizes(texture):
+    width, height = texture.size
+    trilinear = texture.filter[0] == moderngl.LINEAR_MIPMAP_LINEAR
+    levels = max(width, height).bit_length() if trilinear else 1
+    if levels > MAX_LEVELS:
+        raise ValueError("Surface atlas input has too many mip levels")
+    return [(max(1, width >> level), max(1, height >> level)) for level in range(levels)]
+
+
+def pack_regions(sizes, limit):
+    """Pack one-texel borders with first-fit shelves, tallest regions first."""
+    ordered = sorted(range(len(sizes)), key=lambda i: sizes[i][::-1], reverse=True)
+    padded = [(w + 2, h + 2) for w, h in sizes]
+    width = max(max(w for w, _ in padded), isqrt(sum(w * h for w, h in padded)))
+    width = min(limit, ceil(width / WIDTH_ALIGNMENT) * WIDTH_ALIGNMENT)
+    while True:
+        rects = [None] * len(sizes)
+        shelves = []
+        height = used_width = 0
+        for i in ordered:
+            w, h = padded[i]
+            if w > width:
+                break
+            shelf = next((row for row in shelves if row[1] + w <= width), None)
+            if shelf is None:
+                if height + h > limit:
+                    break
+                shelf = [height, 0]
+                shelves.append(shelf)
+                height += h
+            y, x = shelf
+            rects[i] = (x + 1, y + 1, *sizes[i])
+            shelf[1] += w
+            used_width = max(used_width, shelf[1])
+        else:
+            return (used_width, height), rects
+        if width == limit:
+            raise ValueError("Reference surface maps exceed the OpenGL texture atlas dimensions")
+        width = min(limit, width * 2)
+
+
+def upload_surface_atlas(ctx, prog, maps, unit):
+    """Keep the driver-generated mip texels and filter them within padded regions."""
+    chains = {}
+    levels = [(None, 0, (1, 1))]
+    for texture in maps.values():
+        if texture not in chains:
+            sizes = mip_sizes(texture)
+            chains[texture] = (len(levels), len(sizes))
+            levels.extend((texture, level, size) for level, size in enumerate(sizes))
+    (width, height), rects = pack_regions(
+        [size for _, _, size in levels], ctx.info["GL_MAX_TEXTURE_SIZE"]
+    )
+    pixels = np.zeros((height, width, 4), dtype="f4")
+    for (texture, level, (w, h)), (x, y, _, _) in zip(levels[1:], rects[1:], strict=True):
+        image = np.frombuffer(texture.read(level=level, alignment=1), DTYPES[texture.dtype])
+        region = pixels[y - 1:y + h + 1, x - 1:x + w + 1]
+        data = image.reshape(h, w, texture.components)
+        destination = region[1:-1, 1:-1]
+        destination[..., :texture.components] = data
+        if texture.dtype == "f1":
+            destination[..., :texture.components] /= 255.0
+        if texture.components < 4:
+            destination[..., 3] = 1.0
+        region[1:-1, 0] = region[1:-1, 1]
+        region[1:-1, -1] = region[1:-1, -2]
+        region[0] = region[1]
+        region[-1] = region[-2]
+
+    directory = np.zeros((len(SurfaceMap) * (MAX_LEVELS + 1), 4), dtype="i4")
+    for role in SurfaceMap:
+        start, count = chains.get(maps.get(role), (0, 1))
+        directory[role * MAX_LEVELS:role * MAX_LEVELS + count] = rects[start:start + count]
+        directory[len(SurfaceMap) * MAX_LEVELS + role, 0] = count - 1
+    atlas = ctx.texture((width, height), 4, pixels, dtype="f4")
+    atlas.repeat_x = atlas.repeat_y = False
+    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    buffer = ctx.buffer(directory.tobytes())
+    block = prog["SurfaceAtlasLayout"]
+    block.binding = 1
+    buffer.bind_to_uniform_block(block.binding)
+    atlas.use(unit)
+    prog["surfaceAtlas"].value = unit
+    return atlas, buffer
