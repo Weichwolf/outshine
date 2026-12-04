@@ -9,10 +9,10 @@
   "places": [
     {
       "id": "Gavarnie-Cirque",
-      "latitude": 42.734279,
+      "latitude": 42.731422,
       "longitude": -0.009785,
-      "heading_deg": 173,
-      "pitch_deg": 5
+      "heading_deg": 174,
+      "pitch_deg": 9
     }
   ],
   "comparison_views": [

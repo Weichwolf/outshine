@@ -19,7 +19,8 @@
     {
       "id": "Rainier-FremontScree",
       "origin": "Rainier-FremontLookout",
-      "pitch_deg": -30
+      "pitch_deg": -30,
+      "utc": "2025-07-19T15:30:00Z"
     }
   ]
 }

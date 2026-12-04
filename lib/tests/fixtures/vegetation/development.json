@@ -9141,7 +9141,7 @@
         "Inspect the downward view for sparse growth in broken rock and the apparent size of loose fragments."
       ],
       "evidence_gaps": [
-        "The photographs share a trail geotag. The replay aims towards Sneeuberg, which appears behind the tower in the wider photograph. The tower position and silhouette require finer terrain evidence.",
+        "The photographs share a trail geotag. The replay aims towards Sneeuberg, which appears behind the tower in the wider photograph. The tower position, silhouette and sandstone debris require finer terrain evidence.",
         "The mist in the source is local. The replay uses an overcast scenario and the available terrain inputs."
       ]
     },
@@ -9204,7 +9204,7 @@
       "continent": "Europe",
       "name": "Cirque de Gavarnie",
       "stratum": "Montane wooded margins below alpine limestone walls and seasonal snow",
-      "latitude": 42.734279,
+      "latitude": 42.731422,
       "longitude": -0.009785,
       "partition": "development",
       "capture": "development/gavarnie-cirque-woodland.json",
@@ -9236,8 +9236,8 @@
         "Inspect the downward view for rock and vegetation contact at the wooded margin."
       ],
       "evidence_gaps": [
-        "The compass heading follows the cirque wall and the historical lens field is approximated. The high white patches are visible in the 2006 photograph without a pinned snow-depth survey.",
-        "The downward view uses the same reported geographic station. It is a separate replay for the substrate."
+        "The replay sits on a mapped footway about 317 m south of the reported geotag, beyond the building footprints that block the original view in the fitted scene. The compass heading follows the cirque wall and the historical lens field is approximated.",
+        "The high white patches are visible in the 2006 photograph without a pinned snow-depth survey. The separate downward view uses the same replay station for the substrate."
       ]
     },
     {
@@ -9274,11 +9274,11 @@
       ],
       "checks": [
         "Check that forest occupies the lower bands and leaves the exposed lookout ridge open.",
-        "Compare low cushions and angular scree under the dawn light, and preserve the permanent snow and ice at the massif scale."
+        "Compare low cushions and angular scree using the same-station daylight control, and preserve the permanent snow and ice at the massif scale."
       ],
       "evidence_gaps": [
         "The image records the bearing and a UTC offset. The replay frames a narrower sector and places the eye at ground level at the reported lookout station.",
-        "Snowline and individual conifer taxa require separate field evidence."
+        "The dawn replay has deep foreground shade. The downward view uses a later daylight scenario to expose the substrate. Snowline and individual conifer taxa require separate field evidence."
       ]
     },
     {
