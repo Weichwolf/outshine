@@ -410,6 +410,7 @@ class AquaticView:
                     self.eye[:2],
                     self.canopy_seed,
                     profile.waterline_stands,
+                    focal_px=self.focal,
                 )
             else:
                 continue
