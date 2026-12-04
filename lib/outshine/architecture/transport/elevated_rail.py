@@ -36,7 +36,11 @@ from outshine.architecture.transport.rail_hardware import (
     rail_recipe_from_tags,
 )
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
-from outshine.architecture.transport.rail_routes import connected_deck_courses
+from outshine.architecture.transport.rail_routes import (
+    connected_deck_courses,
+    project_rail_courses,
+    trace_rail_chains,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 from outshine.architecture.transport.water_span import WATERWAY_HEADROOM_M
 from outshine.geometry.mesh_crop import crop_triangles
@@ -139,6 +143,26 @@ def deck_rail_mode(tags):
     ):
         return mode
     return None
+
+
+def canonical_rail_deck_features(features, graph, project):
+    for item in features:
+        name, _, tags = item
+        if not (
+            name == "transportation"
+            and tags.get("brunnel") == "bridge"
+            and deck_rail_mode(tags) == "rail"
+        ):
+            yield item
+    chains = defaultdict(list)
+    for path in graph.paths:
+        tags = dict(path.attributes.tags)
+        if tags.get("brunnel") == "bridge" and deck_rail_mode(tags) == "rail":
+            chains[path.attributes.tags].append(path.nodes)
+    for tags, paths in chains.items():
+        properties = dict(tags)
+        for _, axis in project_rail_courses(trace_rail_chains(paths), project):
+            yield "transportation", axis, properties
 
 
 def deck_footprint(tracks):

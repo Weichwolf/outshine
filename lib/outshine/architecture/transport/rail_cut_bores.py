@@ -18,7 +18,7 @@ from .rail_bore_junctions import (
     build_rail_junction,
     plan_rail_junction,
 )
-from .rail_cut_crossings import fit_cut_crossing, service_spurs
+from .rail_cut_crossings import fit_cut_crossing, fit_under_cut_crossings, service_spurs
 from .rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -412,6 +412,7 @@ def _fit_cut_bore(
     handoff=None,
     spurs=(),
     crossing_obstacles=None,
+    crossings=(),
 ):
     width = RAIL_BORE_WIDTH_M
     buried = isinstance(tie, BuriedContact)
@@ -459,7 +460,7 @@ def _fit_cut_bore(
         and section.footprint.intersection(tie.support).area > AREA_TOLERANCE_M2
     ):
         return None
-    crossing = None
+    crossing, shared = None, ()
     if buried:
         bore = fit_bore_floor(
             section,
@@ -486,23 +487,44 @@ def _fit_cut_bore(
                 strict=True,
             )
         )
-        bore = fit_covered_suffix(
-            section,
-            lattice,
-            replace(tie, grade=-tie.grade),
-            (None, None),
-            last=handoff,
-            grade=design.maximum_bore_grade,
-            floor_maxima=maxima,
+        first = replace(tie, grade=-tie.grade)
+        grade = design.maximum_bore_grade
+        shared = tuple(
+            existing
+            for existing in crossings
+            if section.footprint.intersection(existing.footprint).area
+            > AREA_TOLERANCE_M2
         )
-        if bore is None and tie.section is not None and handoff is not None and spurs:
+        if shared:
+            if handoff is None:
+                return None
+            bore = fit_under_cut_crossings(
+                section, mouth, first, handoff, grade, maxima, protected, shared
+            )
+        else:
+            bore = fit_covered_suffix(
+                section,
+                lattice,
+                first,
+                (None, None),
+                last=handoff,
+                grade=grade,
+                floor_maxima=maxima,
+            )
+        if (
+            bore is None
+            and not shared
+            and tie.section is not None
+            and handoff is not None
+            and spurs
+        ):
             fit = fit_cut_crossing(
                 section,
                 line,
                 mouth,
-                replace(tie, grade=-tie.grade),
+                first,
                 handoff,
-                design.maximum_bore_grade,
+                grade,
                 maxima,
                 spurs,
                 vertices,
@@ -514,6 +536,7 @@ def _fit_cut_bore(
                 bore, crossing = fit
     if bore is None or (
         crossing is None
+        and not shared
         and bore.openings.intersection(protected).area > AREA_TOLERANCE_M2
     ):
         return None
@@ -557,6 +580,7 @@ def _fit_reaches(
     spurs,
     obstacles,
     solved,
+    crossings,
 ):
     products = []
     for reach in reaches:
@@ -579,9 +603,14 @@ def _fit_reaches(
             if reach.start is not None
             else _crossing_enclosures(line, portal_enclosures)
         )
+        support = tie.support if reach.lead is not None else None
         fixed = shapely.union_all(
             [
-                *(shape for shape in protected if shape not in hosts),
+                *(
+                    shape
+                    for shape in protected
+                    if shape not in hosts and shape is not support
+                ),
                 *(
                     entry.footprint
                     for i, entry in enumerate(formations)
@@ -602,6 +631,10 @@ def _fit_reaches(
             handoff=reach.end,
             spurs=spurs,
             crossing_obstacles=obstacles,
+            crossings=(
+                *crossings,
+                *(p.road_crossing for p in products if p.road_crossing is not None),
+            ),
         )
         if fit is None:
             continue
@@ -742,6 +775,11 @@ def plan_rail_cut_bores(
                 spurs,
                 obstacles,
                 solved,
+                tuple(
+                    p.road_crossing
+                    for p in (*existing, *results)
+                    if p.road_crossing is not None
+                ),
             )
             if candidate is not None and extent.intersects(junction.footprint):
                 if not _joined_room(junction, products, extent, terminal.elevation):
