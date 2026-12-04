@@ -1,5 +1,6 @@
 import unittest
 from dataclasses import replace
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -844,6 +845,55 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertFalse(model.architecture.road_crossing_gaps)
         rendered = np.asarray(model["bridge deck"][0])
         self.assertLessEqual(np.abs(rendered[:, :2]).max(), 80.0)
+
+    def test_bridge_component_spans_source_way_splits_without_a_fork(self):
+        west, join, east = (-44.0, 0.0), (0.0, 0.0), (44.0, 0.0)
+        tags = {"class": "primary", "oneway": 1, "brunnel": "bridge", "layer": 1}
+        domain = ("land", 1, "bridge", "", False)
+        nodes = tuple(
+            RouteNode((WORLD_CELLS // 2 + 1000 * i, WORLD_CELLS // 2), domain)
+            for i in range(3)
+        )
+        points = dict(
+            zip((geography(node.point) for node in nodes), (west, join, east))
+        )
+        attributes = RouteAttributes(
+            "primary", domain, (1,), frozenset({"motor"}), tuple(tags.items())
+        )
+        paths = tuple(
+            RoutePath(((14, 8192, 8192), i), attributes, pair)
+            for i, pair in enumerate(pairwise(nodes))
+        )
+        first = shapely.MultiLineString([[west, (-20, 0)], [(-20, 0), join]])
+        second = shapely.LineString([join, east])
+        lower = shapely.LineString([(6, -35), (6, 35)])
+        lower_tags = {"class": "minor"}
+        source = SimpleNamespace(
+            features=[
+                ("transportation", first, tags),
+                ("transportation", second, tags),
+                ("transportation", lower, lower_tags),
+            ],
+            height=lambda p: np.zeros(len(p)),
+            metric=lambda lon, lat: np.array(
+                [points[point] for point in zip(lon, lat, strict=True)]
+            ),
+            road_bridge_graph=SimpleNamespace(bridge_road_paths=paths),
+            road_bridge_context=(
+                {
+                    (1, west): BridgeApproach(np.array([west, (-140, 0)]), True, False),
+                    (1, east): BridgeApproach(np.array([east, (140, 0)]), False, True),
+                },
+                [(lower, lower_tags)],
+            ),
+        )
+        model = assemble(source, 115.0)
+        (deck,) = model.architecture.bridge_networks
+        self.assertEqual(deck.carriageways, frozenset({id(first), id(second)}))
+        self.assertEqual(len(deck.anchors), 2)
+        route = np.c_[np.linspace(-44, 44, 177), np.zeros(177)]
+        self.assertTrue(np.isfinite(deck.height(route)).all())
+        self.assertGreaterEqual(deck.height([[6.0, 0.0]])[0] - SLAB_DEPTH, 4.8)
 
     def test_restricted_busway_fits_opposing_one_way_branches_with_clipped_approaches(
         self,
