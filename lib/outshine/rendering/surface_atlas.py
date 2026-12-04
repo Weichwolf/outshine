@@ -39,7 +39,9 @@ def mip_sizes(texture):
     levels = max(width, height).bit_length() if trilinear else 1
     if levels > MAX_LEVELS:
         raise ValueError("Surface atlas input has too many mip levels")
-    return [(max(1, width >> level), max(1, height >> level)) for level in range(levels)]
+    return [
+        (max(1, width >> level), max(1, height >> level)) for level in range(levels)
+    ]
 
 
 def pack_regions(sizes, limit):
@@ -70,7 +72,9 @@ def pack_regions(sizes, limit):
         else:
             return (used_width, height), rects
         if width == limit:
-            raise ValueError("Reference surface maps exceed the OpenGL texture atlas dimensions")
+            raise ValueError(
+                "Reference surface maps exceed the OpenGL texture atlas dimensions"
+            )
         width = min(limit, width * 2)
 
 
@@ -86,30 +90,38 @@ def upload_surface_atlas(ctx, prog, maps, unit):
     (width, height), rects = pack_regions(
         [size for _, _, size in levels], ctx.info["GL_MAX_TEXTURE_SIZE"]
     )
-    pixels = np.zeros((height, width, 4), dtype="f4")
-    for (texture, level, (w, h)), (x, y, _, _) in zip(levels[1:], rects[1:], strict=True):
-        image = np.frombuffer(texture.read(level=level, alignment=1), DTYPES[texture.dtype])
-        region = pixels[y - 1:y + h + 1, x - 1:x + w + 1]
+    atlas = ctx.texture((width, height), 4, dtype="f4")
+    atlas.repeat_x = atlas.repeat_y = False
+    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
+    x, y, _, _ = rects[0]
+    atlas.write(np.zeros((3, 3, 4), dtype="f4"), viewport=(x - 1, y - 1, 3, 3))
+    for (texture, level, (w, h)), (x, y, _, _) in zip(
+        levels[1:], rects[1:], strict=True
+    ):
+        image = np.frombuffer(
+            texture.read(level=level, alignment=1), DTYPES[texture.dtype]
+        )
+        region = np.zeros((h + 2, w + 2, 4), dtype="f4")
         data = image.reshape(h, w, texture.components)
         destination = region[1:-1, 1:-1]
-        destination[..., :texture.components] = data
+        destination[..., : texture.components] = data
         if texture.dtype == "f1":
-            destination[..., :texture.components] /= 255.0
+            destination[..., : texture.components] /= 255.0
         if texture.components < 4:
             destination[..., 3] = 1.0
         region[1:-1, 0] = region[1:-1, 1]
         region[1:-1, -1] = region[1:-1, -2]
         region[0] = region[1]
         region[-1] = region[-2]
+        atlas.write(region, viewport=(x - 1, y - 1, w + 2, h + 2))
 
     directory = np.zeros((len(SurfaceMap) * (MAX_LEVELS + 1), 4), dtype="i4")
     for role in SurfaceMap:
         start, count = chains.get(maps.get(role), (0, 1))
-        directory[role * MAX_LEVELS:role * MAX_LEVELS + count] = rects[start:start + count]
+        directory[role * MAX_LEVELS : role * MAX_LEVELS + count] = rects[
+            start : start + count
+        ]
         directory[len(SurfaceMap) * MAX_LEVELS + role, 0] = count - 1
-    atlas = ctx.texture((width, height), 4, pixels, dtype="f4")
-    atlas.repeat_x = atlas.repeat_y = False
-    atlas.filter = (moderngl.LINEAR, moderngl.LINEAR)
     buffer = ctx.buffer(directory.tobytes())
     block = prog["SurfaceAtlasLayout"]
     block.binding = 1

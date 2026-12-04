@@ -46,7 +46,9 @@ class SurfaceAtlasTest(unittest.TestCase):
             ):
                 values = rng.random((*size[::-1], channels))
                 data = (
-                    (values * 255).astype("u1") if dtype == "f1" else values.astype(dtype)
+                    (values * 255).astype("u1")
+                    if dtype == "f1"
+                    else values.astype(dtype)
                 )
                 texture = ctx.texture(size, channels, data, dtype=dtype)
                 texture.repeat_x = texture.repeat_y = False
@@ -69,13 +71,26 @@ class SurfaceAtlasTest(unittest.TestCase):
                                 program["dy"].value = (0.0, 0.5 / texture.height)
                                 quad.render(vertices=3)
                                 expected, packed = [
-                                    np.frombuffer(image.read(), dtype="f4") for image in images
+                                    np.frombuffer(image.read(), dtype="f4")
+                                    for image in images
                                 ]
                                 tolerance = 2 / 255 if texture.dtype == "f1" else 0.002
-                                np.testing.assert_allclose(packed, expected, atol=tolerance)
+                                np.testing.assert_allclose(
+                                    packed, expected, atol=tolerance
+                                )
                 program["role"].value = SurfaceMap.HORIZON
                 quad.render(vertices=3)
-                np.testing.assert_array_equal(np.frombuffer(images[1].read(), dtype="f4"), 0)
+                np.testing.assert_array_equal(
+                    np.frombuffer(images[1].read(), dtype="f4"), 0
+                )
             finally:
-                for resource in (quad, target, *images, program, atlas, layout, *set(maps.values())):
+                for resource in (
+                    quad,
+                    target,
+                    *images,
+                    program,
+                    atlas,
+                    layout,
+                    *set(maps.values()),
+                ):
                     resource.release()
