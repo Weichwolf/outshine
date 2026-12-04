@@ -904,6 +904,44 @@ class RouteGraphTest(unittest.TestCase):
         graph = route_graph({WEST: layer(stem, first, second, other)})
         self.assertEqual(graph.road_bridge_forks, ())
 
+    def test_layered_road_connects_the_bridge_and_ground_with_source_directions(self):
+        for direction in (1, -1, 0):
+            tagged = ROAD | {"oneway": direction}
+            layered = tagged | {"layer": 1}
+            graph = route_graph(
+                {
+                    WEST: layer(
+                        way(1, [(1, 8), (5, 8)], layered | {"brunnel": "bridge"}),
+                        way(2, [(5, 8), (7, 8)], layered),
+                        way(3, [(7, 8), (11, 7)], layered),
+                        way(4, [(11, 7), (14, 7)], tagged),
+                    )
+                }
+            )
+            (relay,) = graph.road_bridge_relays
+            self.assertEqual(len(relay.course), 3)
+            self.assertEqual(relay.course[-1].domain, ("land", 1, "", "", False))
+            self.assertEqual(relay.bridge.domain[2], "bridge")
+            self.assertEqual(relay.ground.domain[1], 0)
+            edges = set(graph.connections("motor"))
+            outbound = (
+                (relay.bridge, relay.course[0]),
+                (relay.course[-1], relay.ground),
+            )
+            for edge in outbound:
+                self.assertEqual(edge in edges, direction >= 0)
+                self.assertEqual(edge[::-1] in edges, direction <= 0)
+
+    def test_layered_road_requires_an_unbranched_relay_at_the_same_level(self):
+        bridge = way(1, [(1, 8), (5, 8)], ROAD | {"layer": 1, "brunnel": "bridge"})
+        approach = way(2, [(5, 8), (8, 8), (11, 8)], ROAD | {"layer": 1})
+        ground = way(3, [(11, 8), (15, 8)], ROAD)
+        spur = way(4, [(8, 8), (9, 11)], ROAD | {"layer": 1})
+        other_level = approach | {"properties": ROAD | {"layer": 2}}
+        for ways in ((bridge, approach, spur, ground), (bridge, other_level, ground)):
+            graph = route_graph({WEST: layer(*ways)})
+            self.assertFalse(graph.road_bridge_relays)
+
     def test_layered_cycleway_connects_only_in_its_mapped_direction(self):
         cycleway = {"class": "path", "subclass": "cycleway", "foot": "no", "oneway": 1}
         bridge = cycleway | {"brunnel": "bridge"}
