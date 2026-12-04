@@ -31,6 +31,42 @@ class ProfileJoin:
     contact: shapely.Point | shapely.LineString
 
 
+@dataclass(frozen=True, slots=True)
+class CrossingProfileProblem:
+    profiles: tuple
+    offsets: np.ndarray
+    matrix: sparse.csr_matrix
+    limits: np.ndarray
+    equality: sparse.csr_matrix | None
+    bounds: tuple
+    cost: np.ndarray
+
+    def accepts(self, heights):
+        return (
+            heights.shape == self.cost.shape
+            and np.isfinite(heights).all()
+            and (self.matrix @ heights - self.limits).max(initial=0)
+            <= CLEARANCE_TOLERANCE_M
+            and (
+                self.equality is None
+                or abs(self.equality @ heights).max(initial=0) <= CLEARANCE_TOLERANCE_M
+            )
+            and all(
+                (lo is None or value >= lo - CLEARANCE_TOLERANCE_M)
+                and (hi is None or value <= hi + CLEARANCE_TOLERANCE_M)
+                for value, (lo, hi) in zip(heights, self.bounds, strict=True)
+            )
+        )
+
+    def meshes(self, heights):
+        return tuple(
+            profile.mesh(heights[start:stop])
+            for profile, start, stop in zip(
+                self.profiles, self.offsets[:-1], self.offsets[1:], strict=True
+            )
+        )
+
+
 def _overlap_rows(first, second, area, surfaces, offsets, *, boundary=False):
     above, below = surfaces[first], surfaces[second]
     xy, a, b = surface_overlay(above, below, area, boundary=boundary)
@@ -48,12 +84,12 @@ def _overlap_rows(first, second, area, surfaces, offsets, *, boundary=False):
     ).tocsr()
 
 
-def fit_crossing_profiles(
+def crossing_profile_problem(
     profiles, crossings, *, joins=(), cost_weights=None, budget=DEFAULT_BUDGET
 ):
     profiles, crossings, joins = tuple(profiles), tuple(crossings), tuple(joins)
     if not profiles or any(profile is None for profile in profiles):
-        return ()
+        return None
     cost_weights = (
         np.ones(len(profiles)) if cost_weights is None else np.asarray(cost_weights)
     )
@@ -68,7 +104,7 @@ def fit_crossing_profiles(
     if (crossings or joins) and (
         offsets[-1] > budget.max_vertices or rows > budget.max_faces
     ):
-        return ()
+        return None
     surfaces = (
         tuple(
             Mesh(np.c_[profile.points, np.zeros(len(profile.points))], profile.faces)
@@ -93,10 +129,10 @@ def fit_crossing_profiles(
             crossing.above, crossing.below, crossing.area, surfaces, offsets
         )
         if contact is None:
-            return ()
+            return None
         rows += contact.shape[0]
         if rows > budget.max_faces:
-            return ()
+            return None
         overlap.append(contact)
         clearance.append(np.full(contact.shape[0], -crossing.clearance_m))
     joined = []
@@ -115,10 +151,10 @@ def fit_crossing_profiles(
             join.first, join.second, join.contact, surfaces, offsets, boundary=True
         )
         if contact is None:
-            return ()
+            return None
         rows += contact.shape[0]
         if rows > budget.max_faces:
-            return ()
+            return None
         joined.append(contact)
     equality = sparse.vstack(joined, format="csr") if joined else None
     local = (
@@ -128,37 +164,45 @@ def fit_crossing_profiles(
     )
     matrix = sparse.vstack([local, *overlap], format="csr") if overlap else local
     limits = np.concatenate([*(profile.limits for profile in profiles), *clearance])
-    bounds = [bound for profile in profiles for bound in profile.bounds]
-    fit = linprog(
+    return CrossingProfileProblem(
+        profiles,
+        offsets,
+        matrix,
+        limits,
+        equality,
+        tuple(bound for profile in profiles for bound in profile.bounds),
         np.concatenate(
             [
                 profile.cost * w
                 for profile, w in zip(profiles, cost_weights, strict=True)
             ]
         ),
-        A_ub=matrix,
-        b_ub=limits,
-        A_eq=equality,
-        b_eq=np.zeros(equality.shape[0]) if equality is not None else None,
-        bounds=bounds,
+    )
+
+
+def linear_profile_fit(problem, budget):
+    fit = linprog(
+        problem.cost,
+        A_ub=problem.matrix,
+        b_ub=problem.limits,
+        A_eq=problem.equality,
+        b_eq=np.zeros(problem.equality.shape[0])
+        if problem.equality is not None
+        else None,
+        bounds=problem.bounds,
         method="highs",
         options={
             "time_limit": budget.time_limit_s,
             "primal_feasibility_tolerance": 1e-8,
         },
     )
-    if (
-        not fit.success
-        or not np.isfinite(fit.x).all()
-        or (matrix @ fit.x - limits).max(initial=0) > CLEARANCE_TOLERANCE_M
-        or (
-            equality is not None and abs(equality @ fit.x).max() > CLEARANCE_TOLERANCE_M
-        )
-    ):
-        return ()
-    return tuple(
-        profile.mesh(fit.x[start:stop])
-        for profile, start, stop in zip(
-            profiles, offsets[:-1], offsets[1:], strict=True
-        )
+    return problem.meshes(fit.x) if fit.success and problem.accepts(fit.x) else ()
+
+
+def fit_crossing_profiles(
+    profiles, crossings, *, joins=(), cost_weights=None, budget=DEFAULT_BUDGET
+):
+    problem = crossing_profile_problem(
+        profiles, crossings, joins=joins, cost_weights=cost_weights, budget=budget
     )
+    return linear_profile_fit(problem, budget) if problem is not None else ()

@@ -6,11 +6,13 @@ from itertools import combinations
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT, SurfaceSampler
 
 from .bridge_junctions import BridgeJunction, patch_mesh
-from .crossing_profiles import ProfileJoin, fit_crossing_profiles
+from .crossing_profiles import ProfileJoin, crossing_profile_problem, linear_profile_fit
 from .heights import HeightBudget, fit_surface_heights
+from .junction_profile_solver import crossing_clearances_fit, solve_junction_profiles
 
 CONTACT_TOLERANCE_M = 2e-6
 DEFAULT_BUDGET = HeightBudget()
@@ -22,6 +24,21 @@ class ProfileJunctionWindow:
     footprint: shapely.Polygon
     maximum_grade: float
     spacing_m: float = 1.5
+
+
+@dataclass(frozen=True, slots=True)
+class _JunctionLayout:
+    mesh: Mesh
+    footprint: shapely.Polygon
+    ports: tuple
+
+    def contact_points(self, panel_faces, port):
+        source = shapely.get_coordinates(
+            shapely.intersection(shapely.boundary(panel_faces), port)
+        )
+        edge = self.mesh.vertices[:, :2]
+        nearby = shapely.dwithin(shapely.points(edge), port, CONTACT_TOLERANCE_M)
+        return np.vstack((shapely.get_coordinates(port), source, edge[nearby]))
 
 
 def _heights(samplers, xy):
@@ -50,7 +67,7 @@ def fit_crossing_profiles_with_junctions(
     joins=(),
     budget=DEFAULT_BUDGET,
 ):
-    profiles, junctions = tuple(profiles), tuple(junctions)
+    profiles, crossings, junctions = tuple(profiles), tuple(crossings), tuple(junctions)
     if any(profile is None for profile in profiles):
         return None
     indices = set()
@@ -85,32 +102,59 @@ def fit_crossing_profiles_with_junctions(
                 for line in shapely.get_parts(ports[first].intersection(ports[second]))
                 if line.geom_type == "LineString" and line.length > CONTACT_TOLERANCE_M
             )
-    surfaces = fit_crossing_profiles(profiles, crossings, joins=contacts, budget=budget)
+    problem = crossing_profile_problem(
+        profiles, crossings, joins=contacts, budget=budget
+    )
+    if problem is None:
+        return None
+    surfaces = linear_profile_fit(problem, budget)
     if not surfaces:
         return None
-    patches = []
+    layouts, approaches = [], []
     for junction in junctions:
-        patch = fit_profile_junction(
-            (surfaces[index] for index in junction.approaches),
-            junction.footprint,
-            maximum_grade=junction.maximum_grade,
-            spacing_m=junction.spacing_m,
-            budget=budget,
+        rows = tuple(surfaces[index] for index in junction.approaches)
+        layout = _junction_layout(
+            rows, junction.footprint, junction.maximum_grade, junction.spacing_m, budget
         )
-        if patch is None or any(
-            patch.footprint.intersection(previous.footprint).area
+        if layout is None or any(
+            layout.footprint.intersection(previous.footprint).area
             > CONTACT_TOLERANCE_M**2
-            for previous in patches
+            for previous in layouts
         ):
             return None
-        patches.append(patch)
-    return surfaces, tuple(patches)
+        layouts.append(layout)
+        approaches.append(rows)
+    patches = tuple(
+        _fit_junction(layout, rows, junction.maximum_grade, budget)
+        for layout, rows, junction in zip(layouts, approaches, junctions, strict=True)
+    )
+    if all(patches) and crossing_clearances_fit(
+        surfaces, patches, junctions, crossings
+    ):
+        return surfaces, patches
+    result = solve_junction_profiles(
+        problem, surfaces, layouts, junctions, crossings, budget
+    )
+    if result is None:
+        return None
+    surfaces, patches = result
+    if not all(
+        _seams_fit(layout, (surfaces[i] for i in junction.approaches), patch.mesh)
+        for layout, junction, patch in zip(layouts, junctions, patches, strict=True)
+    ):
+        return None
+    return surfaces, patches
 
 
 def fit_profile_junction(
     approaches, window, *, maximum_grade, spacing_m=1.5, budget=DEFAULT_BUDGET
 ):
     approaches = tuple(approaches)
+    layout = _junction_layout(approaches, window, maximum_grade, spacing_m, budget)
+    return _fit_junction(layout, approaches, maximum_grade, budget) if layout else None
+
+
+def _junction_layout(approaches, window, maximum_grade, spacing_m, budget):
     if len(approaches) < 2 or window.is_empty:
         return None
     if (
@@ -141,9 +185,6 @@ def fit_profile_junction(
         for part, open_port in zip(outlines, open_ports, strict=True)
     ):
         return None
-    joins = shapely.union_all(
-        [port for port in ports if port.length > CONTACT_TOLERANCE_M]
-    )
     breaks = []
     for faces in panels:
         edges = shapely.boundary(faces)
@@ -178,8 +219,19 @@ def fit_profile_junction(
         > outline.length * CONTACT_TOLERANCE_M
     ):
         return None
+    return _JunctionLayout(initial, footprint, tuple(ports))
+
+
+def _fit_junction(layout, approaches, maximum_grade, budget):
+    initial = layout.mesh
+    samplers = [
+        SurfaceSampler(surface, xy_tolerance_m=CONTACT_TOLERANCE_M)
+        for surface in approaches
+    ]
     xy = initial.vertices[:, :2]
-    patch_edge = footprint.boundary
+    joins = shapely.union_all(
+        [port for port in layout.ports if port.length > CONTACT_TOLERANCE_M]
+    )
     pins = np.flatnonzero(
         shapely.dwithin(shapely.points(xy), joins, CONTACT_TOLERANCE_M)
     )
@@ -197,24 +249,22 @@ def fit_profile_junction(
         budget=budget,
         area_weighted=True,
     ).mesh
-    if fitted is None:
+    if fitted is None or not _seams_fit(layout, approaches, fitted):
         return None
+    return BridgeJunction(layout.footprint, fitted)
+
+
+def _seams_fit(layout, approaches, fitted):
     patch = SurfaceSampler(fitted, xy_tolerance_m=CONTACT_TOLERANCE_M)
-    output = shapely.get_coordinates(patch_edge)
-    for sample, faces, port in zip(samplers, panels, ports, strict=True):
+    for surface, port in zip(approaches, layout.ports, strict=True):
         if port.length <= CONTACT_TOLERANCE_M:
             continue
-        steps = shapely.get_coordinates(
-            shapely.intersection(shapely.boundary(faces), port)
-        )
-        adjacent = output[
-            shapely.dwithin(shapely.points(output), port, CONTACT_TOLERANCE_M)
-        ]
-        points = np.vstack((shapely.get_coordinates(port), steps, adjacent))
+        sample = SurfaceSampler(surface, xy_tolerance_m=CONTACT_TOLERANCE_M)
+        points = layout.contact_points(_projected_faces(surface), port)
         before, after = _heights((sample, patch), points)
         if (
             not np.isfinite([before, after]).all()
             or abs(before - after).max() > CONTACT_TOLERANCE_M
         ):
-            return None
-    return BridgeJunction(footprint, fitted)
+            return False
+    return True
