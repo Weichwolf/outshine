@@ -275,6 +275,7 @@
         "https://crcleme.org.au/Educ/rgg/6-squeaky_beach/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-coastlines/",
         "https://knowledge.dea.ga.gov.au/data/product/dea-intertidal/",
+        "https://doi.org/10.26186/89644",
         "https://www.parks.vic.gov.au/-/media/project/pv/main/parks/documents/visitor-guides-and-publications/wilsons-promontory-national-park/wilsons-promontory-national-park-visitor-guide.pdf?rev=68fd611f1c0e42599c21dd200584df87#page=2",
         "https://biod-gis.mapshare.vic.gov.au/arcgis/rest/services/CoastKit/Bathymetry/MapServer/15"
       ],
@@ -298,6 +299,7 @@
         "The road-edge camera is a geometric replay on the mapped road, aligned toward a former stem location. The road width comes from its class default. Regional maintenance photographs guide the mineral margin. Its width and grain at this station remain inferred.",
         "The photographed shore view is reconstructed 40 m seaward of its geotag, which falls behind the fitted waterline. Camera height and orientation are inferred. Vertical field of view comes from the EXIF focal length and pixel pitch. The EXIF time is interpreted as local daylight time.",
         "The granite morphology camera is 24 m from the 2019 geotag over fitted ground. It compares the nearby block field, with orientation estimated from the recorded magnetic bearing.",
+        "The Geoscience Australia five-metre lidar window constrains headland relief. The local offset to modelled mean sea level and rock details below grid scale remain unresolved.",
         "The intertidal replay uses the 2015 annual shoreline at modelled mean sea level. The 2016 intertidal elevation epoch supplies 10 m cells where available. CoastKit soundings constrain the submerged bar. The surf-zone join, local datum offset, photo tide and optical clarity remain uncertain."
       ],
       "walk": "SqueakyBeach-Footpath",

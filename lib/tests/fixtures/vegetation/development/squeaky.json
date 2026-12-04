@@ -6,6 +6,23 @@
   "vertical_fov_deg": 54,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "squeaky-sources.json",
+  "terrain_detail_raster": {
+    "zoom": 16,
+    "feather_m": 75,
+    "max_native_relief_m": 6,
+    "route_protection": {"margin_m": 1, "feather_m": 3},
+    "elevation": {
+      "url": "https://services.ga.gov.au/gis/services/DEM_LiDAR_5m_2025/MapServer/WCSServer?SERVICE=WCS&VERSION=1.0.0&REQUEST=GetCoverage&COVERAGE=1&CRS=EPSG%3A4283&BBOX=146.29697612912491%2C-39.04002780195748%2C146.32401229691422%2C-39.01799407566811&WIDTH=491&HEIGHT=427&FORMAT=GeoTIFF&INTERPOLATION=nearest+neighbor",
+      "sha256": "e01fca4e2b5ff03698b6bfeee3ef637d9ce74194cf192215ba7448df35f61c93",
+      "download": true,
+      "crs": 4283,
+      "window": [0, 0, 491, 427],
+      "transform": [5.506347818595714e-05, 0, 146.29697612912491, 0, -5.160123252778703e-05, -39.01799407566811],
+      "vertical_datum": "WCS elevations; local offset to modelled mean sea level unresolved",
+      "source": "Geoscience Australia 5 m bare-earth lidar DEM, GDA94 WCS grid, CC BY 4.0",
+      "metadata_url": "https://doi.org/10.26186/89644"
+    }
+  },
   "places": [
     {
       "id": "SqueakyBeach-Near",

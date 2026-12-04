@@ -104,16 +104,20 @@ class RasterElevationDetail:
         self.geographic_scale = None
         if self.elevation.crs.linear_units == "metre":
             self.spacing = np.array((np.hypot(affine.b, affine.e), np.hypot(affine.a, affine.d)))
-        elif self.elevation.crs.to_epsg() == 4326 and affine.b == affine.d == 0:
+        elif self.elevation.crs.is_geographic and affine.b == affine.d == 0:
+            from pyproj import Transformer
+
             # Preserve native cell coordinates and measure the bounded window's
             # feather and route distances at its centre.
             rows, columns = self.elevation.shape
-            lon, lat = affine * (columns / 2, rows / 2)
-            stations = ecef([lat, lat + affine.e, lat], [lon, lon, lon + affine.a], 0)
+            x, y = affine @ (columns / 2, rows / 2)
+            to_wgs84 = Transformer.from_crs(self.elevation.crs, 4326, always_xy=True)
+            lon, lat = to_wgs84.transform([x, x, x + affine.a], [y, y + affine.e, y])
+            stations = ecef(lat, lon, 0)
             self.spacing = np.linalg.norm(stations[1:] - stations[0], axis=1)
             self.geographic_scale = self.spacing[::-1] / np.abs([affine.a, affine.e])
         else:
-            raise ValueError("terrain detail requires a metre grid or an axis-aligned WGS84 grid")
+            raise ValueError("terrain detail requires a metre grid or an axis-aligned geographic grid")
         distance = distance_transform_edt(
             np.pad(self.elevation.valid, 1), sampling=self.spacing
         )[1:-1, 1:-1]
