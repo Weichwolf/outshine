@@ -414,6 +414,17 @@ class VegetationAtlas:
             if extent.intersects(footprint):
                 yield rows[profile], footprint
 
+    def forest_structure(self, extent, year):
+        record = self.manifest.get("forest_structure")
+        if record is None or record["year"] != year or not extent.intersects(shapely.box(*record["bounds"])):
+            return None
+        digest = record["sha256"]
+        data = (self.root / f"forest-structure-{digest}.npz").read_bytes()
+        if hashlib.sha256(data).hexdigest() != digest:
+            raise ValueError("changed forest structure window")
+        with np.load(io.BytesIO(data), allow_pickle=False) as archive:
+            return record["transform"], archive["height"], archive["cover"]
+
     def woodland_openings(self, extent, utc):
         """Use earlier, recent confirmed loss as an early-regrowth prior."""
         def recent(row):

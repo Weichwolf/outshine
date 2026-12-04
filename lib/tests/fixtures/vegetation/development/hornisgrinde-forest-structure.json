@@ -1,0 +1,42 @@
+{
+  "year": 2020,
+  "license": "CC BY 4.0",
+  "doi": "10.3390/rs15081969",
+  "assets": {
+    "cover": {
+      "url": "https://download.geoservice.dlr.de/FSG/files//2020/2020_cover_cover_cog.tif",
+      "window": [
+        25730,
+        71814,
+        512,
+        512
+      ],
+      "sha256": "fb560257f8b9d131034fc0248da5fc8a9a869632b91450a606d5a05174c147ac"
+    },
+    "height": {
+      "url": "https://download.geoservice.dlr.de/FSG/files//2020/2020_rh_95_rh95_cog.tif",
+      "window": [
+        25730,
+        71814,
+        512,
+        512
+      ],
+      "sha256": "65473b4dea6c3519f884547d48136b49c05c0ae099be970bf222c65cfdbf7d84"
+    }
+  },
+  "crs": 4326,
+  "transform": [
+    8.983152841195215e-05,
+    0.0,
+    8.178980998851419,
+    0.0,
+    -8.983152841195215e-05,
+    48.6070315399516
+  ],
+  "bounds": [
+    8.178980998851419,
+    48.56103779740468,
+    8.22497474139834,
+    48.6070315399516
+  ]
+}

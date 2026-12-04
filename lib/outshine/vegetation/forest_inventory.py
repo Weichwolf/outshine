@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.volcanic import SLAB_LAVA_FORM, coherent_lava_footprint
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.plant_sites import patch_density
@@ -25,9 +26,43 @@ FUJI_LAVA_UNIT = "GSJ-Fuji-V03:Sd-Aog"
 LANDFIRE_RECIPES = {7011: tremuloides, 7055: engelmannii, 7056: engelmannii}
 DLR_RECIPES = {0: sylvestris, 1: abies}
 DLR_FORMS = {code: recipe.SPECIES for code, recipe in DLR_RECIPES.items()} | {5: "beech", 6: "oak"}
+STRUCTURE_HEIGHTS_M = {recipe.SPECIES: recipe.HEIGHTS_M[1] for recipe in DLR_RECIPES.values()}
 MONTANE_RECIPES = (tremuloides, engelmannii)
 MONTANE_MIN_PIXELS = 3.5
 MONTANE_FULL_PIXELS = 6.5
+
+
+class ForestStructure:
+    """Sample dated stand height with a gradual return to the procedural prior."""
+
+    def __init__(self, transform, height, cover):
+        dx, u, west, v, dy, north = transform
+        if u != 0 or v != 0 or dx <= 0 or dy >= 0 or height.shape != cover.shape:
+            raise ValueError("forest structure requires a north-up geographic grid")
+        self.transform = west, north, dx, dy
+        self.support = np.where(
+            np.isfinite(height) & np.isfinite(cover) & (height > 0),
+            np.clip((cover - 12) / (28 - 12), 0, 1),
+            0,
+        )
+        self.weighted_height = np.where(self.support > 0, height, 0) * self.support
+
+    def scales(self, lon, lat, species, default):
+        west, north, dx, dy = self.transform
+        row = (lat - north) / dy
+        col = (lon - west) / dx
+        rows, cols = self.weighted_height.shape
+        pixels = np.array((row.ravel(), col.ravel()))
+        support = RasterSamples.interpolate(self.support, pixels).reshape(row.shape)
+        heights = RasterSamples.interpolate(self.weighted_height, pixels).reshape(row.shape)
+        height = np.divide(heights, support, out=np.zeros_like(heights), where=support > 0)
+        edge = np.minimum(np.minimum(row, rows - row), np.minimum(col, cols - col))
+        feather = np.clip(edge / 12, 0, 1)
+        weight = support * feather**2 * (3 - 2 * feather)
+        rank = np.clip((default - CANOPY_SCALE[0]) / (CANOPY_SCALE[1] - CANOPY_SCALE[0]), 0, 1)
+        # RH95 describes the upper canopy of a patch. Keep variation among its adults.
+        fitted = height * (0.76 + 0.34 * rank) / STRUCTURE_HEIGHTS_M[species]
+        return default + weight * (fitted - default)
 
 
 def inventoried_forms(species, marks):
@@ -77,10 +112,11 @@ def stand_mix(record):
 
 
 class ForestInventory:
-    def __init__(self, records, source, *, fuji_lava=None, utc=None):
+    def __init__(self, records, source, *, fuji_lava=None, utc=None, structure=None):
         self.source = source
         self.fuji_lava = fuji_lava
         self.utc = utc
+        self.structure = structure
         self.dense_canopy = (
             DenseCanopy(fuji_lava, additional_candidates_m2=0.073, spacing_m=2.13)
             if fuji_lava is not None else None
@@ -153,7 +189,17 @@ class ForestInventory:
             )
             if not footprint.is_empty:
                 fuji_lava = footprint
-        return cls(records, source, fuji_lava=fuji_lava, utc=utc) if records or fuji_lava is not None else None
+        structure = None
+        if (
+            utc is not None
+            and any(record.get("dlr_tree_species") in DLR_RECIPES for record, _ in records)
+            and (window := atlas.forest_structure(extent, utc.year)) is not None
+        ):
+            structure = ForestStructure(*window)
+        return (
+            cls(records, source, fuji_lava=fuji_lava, utc=utc, structure=structure)
+            if records or fuji_lava is not None else None
+        )
 
     def aspen_season(self, xy):
         if self.utc is None:
@@ -179,6 +225,10 @@ class ForestInventory:
             choices = np.searchsorted(cumulative, marks[selected, 0], side="right")
             species[selected] = names[choices]
             if self.dominant_only[polygon]:
+                if self.structure is not None and names[0] in STRUCTURE_HEIGHTS_M:
+                    adult = selected[mature[selected]]
+                    lon, lat = (xy[adult] / self.source.metres + [self.source.lon, self.source.lat]).T
+                    scale[adult] = self.structure.scales(lon, lat, names[0], scale[adult])
                 continue
             if names[0] in self.montane:
                 is_aspen = names[0] == tremuloides.SPECIES

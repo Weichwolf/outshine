@@ -1038,6 +1038,32 @@ def dlr_forest_evidence(cache, output, keys, fetch):
     return stands, openings, source
 
 
+def dlr_forest_structure(cache, output, keys, fetch):
+    source = json.loads(
+        (Path(__file__).parent / "development/hornisgrinde-forest-structure.json").read_text()
+    )
+    extent = box(*source["bounds"])
+    if not any(extent.intersects(box(*tile_bounds(key))) for key in keys):
+        return None
+    grid = {key: source[key] for key in ("crs", "transform")}
+    bands = {}
+    for name, recipe in source["assets"].items():
+        if not fetch and not (cache / "surveys" / recipe["sha256"]).is_file():
+            raise FileNotFoundError(f"uncached forest structure {recipe['url']}; use --fetch")
+        bands[name] = pinned_raster_window(recipe | grid, cache)[0]
+    if bands["cover"].shape != bands["height"].shape or grid["crs"] != 4326:
+        raise ValueError("forest structure requires matching geographic bands")
+    stream = io.BytesIO()
+    np.savez_compressed(stream, **bands)
+    payload = stream.getvalue()
+    digest = hashlib.sha256(payload).hexdigest()
+    write_bytes(output / f"forest-structure-{digest}.npz", payload)
+    return {
+        "bounds": source["bounds"], "year": source["year"],
+        "transform": grid["transform"], "sha256": digest,
+    }, source
+
+
 def chile_communities(cache, keys, fetch):
     selection = [box(*tile_bounds(key)) for key in keys]
     relevant = [tile for tile in selection if tile.intersects(CHILE_EXTENT)]
@@ -3231,6 +3257,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         manifest.setdefault("forest_stands", []).extend(stands)
         manifest["woodland_openings"] = openings
         manifest["sources"]["dlr_forest_evidence"] = source
+    if structure := dlr_forest_structure(cache, output, keys, fetch):
+        window, source = structure
+        manifest["forest_structure"] = window
+        manifest["sources"]["dlr_forest_structure"] = source
     coastal_boulders, coastal_evidence = coastal_boulder_observations(keys)
     if coastal_boulders:
         manifest["coastal_boulders"] = coastal_boulders

@@ -21,6 +21,7 @@ from outshine.terrain.horizon_cover import (
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.default_cover import GroundVegetationPrior
+from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import unresolved_woodland_share
 
@@ -78,6 +79,26 @@ class HorizonCoverTest(unittest.TestCase):
         cured, _ = filtered_vegetation_surface("grass", SURFACES["ground"], prior, 1, 48)
         self.assertGreater(green[1], green[0])
         self.assertGreater(cured[0] / cured[1], green[0] / green[1])
+
+    def test_taller_observed_spruce_keeps_its_crowns_longer(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        grid = (0.005, 0, 8.04, 0, -0.005, 48.76)
+        structure = ForestStructure(grid, np.full((64, 64), 26.0), np.full((64, 64), 60.0))
+        wood = shapely.box(-3500, -2000, 3500, 2000)
+        options = {
+            "size": 64, "source": source, "vegetation_prior": prior, "focal": 770,
+            "woodland_stands": ((abies.SPECIES, wood),),
+        }
+        old, fitted = [
+            rasterize_cover(
+                [(COVER_CODES["wood"], wood)], (-4000, -4000, 4000, 4000),
+                forest_structure=evidence, **options,
+            )
+            for evidence in (None, structure)
+        ]
+        self.assertLess(fitted.regional.pixels[32, 54, 3], old.regional.pixels[32, 54, 3])
+        self.assertEqual(fitted.regional.pixels[2, 54, 3], 0)
 
     def test_spruce_shoot_optics_continue_into_the_forest_mix(self):
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)

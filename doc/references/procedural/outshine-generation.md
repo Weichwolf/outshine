@@ -1085,6 +1085,13 @@ understory and substrate. [Hovi et al. 2024](https://doi.org/10.1111/2041-210X.1
 Prefer the fuller end of plausible cover where woodland is supported and
 spacing is uncertain. Documented openings and fitted water constrain placement.
 
+Use dated upper-canopy heights to size mature crowns where a stand composition
+map identifies the conifers. Treat the height as a stand observation and vary
+individual crowns within it. Use the same fitted size distribution in the
+projected-width transition. Blend into the default at the edge of the survey
+and in low-confidence cells indicated by sparse canopy cover.
+[DLR Forest Structure Germany](https://web.geoservice.dlr.de/web/datasets/forest_structure)
+
 For tall snow tussock, use the inventoried grassland mask and native-range
 evidence on the solved ground. Sample one geographic stand intensity and
 curing field for both crowns and material. Estimate the retained intensity

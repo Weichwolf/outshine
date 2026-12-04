@@ -8,7 +8,11 @@ import numpy as np
 import shapely
 from outshine.vegetation import NeedledPlant
 from outshine.vegetation.coastal_conifer import vertical_height
-from outshine.vegetation.forest_inventory import CONIFER_RECIPES, ForestInventory
+from outshine.vegetation.forest_inventory import (
+    CONIFER_RECIPES,
+    ForestInventory,
+    ForestStructure,
+)
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
 from outshine.vegetation.plants.chamaecyparis import obtusa
@@ -61,6 +65,23 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_a_dated_roof_height_sets_adult_conifer_size(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        grid = (0.0001, 0, 8.1968, 0, -0.0001, 48.6032)
+        height = np.full((64, 64), 26.0)
+        cover = np.full((64, 64), 54.0)
+        cover[:, :12] = 0
+        structure = ForestStructure(grid, height, cover)
+        inventory = ForestInventory(
+            [({"dlr_tree_species": 1}, shapely.box(8.19, 48.59, 8.21, 48.61))],
+            source, structure=structure,
+        )
+        xy = np.array([[0, 0], [5, 0], [-204, 0], [290, 0]])
+        marks = np.tile([0.2, 0.5, 1.425], (4, 1))
+        species, scale = inventory.classify(xy, marks, [True, False, True, True])
+        np.testing.assert_array_equal(species, [abies.SPECIES] * 4)
+        np.testing.assert_allclose(scale, [0.93 * 26 / abies.HEIGHTS_M[1], 1.425, 1.425, 1.425])
+
     def test_distant_norway_spruce_retains_whorls_and_varies_the_crown(self):
         anchors = np.array([[0, 0, 0, 0.1, 1], [20, 0, 0, 2.0, 1], [40, 0, 0, 5.6, 1]])
         batches = list(crown_batches([((abies.SPECIES, 1, "compact"), anchors)]))
