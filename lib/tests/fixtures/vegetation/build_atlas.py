@@ -2990,6 +2990,35 @@ def development_keys():
     )
 
 
+def replay_atlas(site):
+    """Prepare the pinned atlas for a reference site's complete set of views."""
+    settings = site["atlas_replay"]
+    inventory = json.loads(Path(__file__).with_name(settings["tile_pins"]).read_text())
+    keys = site_keys((site,))
+    pins = {tile_name(key): inventory[tile_name(key)] for key in keys}
+    root = ROOT / "build/vegetation-atlas"
+    output = root / site["id"]
+    atlas = output / "atlas.json"
+    layers = settings["required_layers"]
+    if atlas.is_file():
+        manifest = json.loads(atlas.read_text(encoding="utf-8"))
+        if (
+            all(manifest.get(layer) for layer in layers)
+            and manifest["sources"]["species"]["catalog_sha256"] == species_catalog_digest()
+            and source_pins(manifest) == pins
+            and all(
+                (output / f"{name}-{tile['sha256']}.npz").is_file()
+                for name, tile in manifest["tiles"].items()
+            )
+        ):
+            return output
+    manifest = build_atlas(root / "sources", output, keys, fetch=True, pinned=pins)
+    missing = [layer for layer in layers if not manifest.get(layer)]
+    if missing:
+        raise ValueError(f"{site['id']}: atlas replay needs {', '.join(missing)}")
+    return output
+
+
 def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watch=False):
     cache.mkdir(parents=True, exist_ok=True)
     output.mkdir(parents=True, exist_ok=True)
