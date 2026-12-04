@@ -23,13 +23,21 @@ from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
+from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
 from outshine.architecture.transport.road_bridges import _lower_routes
-from outshine.architecture.transport.route_graph import RouteNode
+from outshine.architecture.transport.route_graph import (
+    RouteAttributes,
+    RouteNode,
+    RoutePath,
+)
 from outshine.architecture.transport.route_portals import (
     RoutePortal,
     RouteRailBridgeFork,
 )
-from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.route_tiles import geography, grid_point
+from outshine.architecture.transport.stacked_bridge_approaches import (
+    StackedBridgeApproach,
+)
 from outshine.architecture.transport.stacked_bridge_feeders import (
     BridgeFeeder,
     _feeders_clear,
@@ -80,6 +88,91 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_layered_ramps_share_a_deck_seat_and_fitted_ground_crossing(self):
+        bridge = ("land", 1, "bridge", "", False)
+        raised = ("land", 1, "", "", False)
+        ground = ("land", 0, "", "", False)
+        modes = frozenset({"motor"})
+        scale = 100_000
+
+        def node(x, y, domain):
+            return RouteNode(grid_point(x / scale, y / scale), domain)
+
+        def project(lon, lat):
+            return scale * np.column_stack((lon, lat))
+
+        fork = node(-13, 0, bridge)
+        main = RoutePath(
+            ((14, 0, 0), 1),
+            RouteAttributes("secondary", bridge, (1, -1), modes, ()),
+            (node(-105, 0, bridge), fork, node(0, 0, bridge)),
+        )
+        exit_road = RoutePath(
+            ((14, 0, 0), 2),
+            RouteAttributes("secondary", bridge, (1,), modes, ()),
+            (fork, node(0, 4, bridge)),
+        )
+        relays = tuple(
+            RoadBridgeRelay(
+                path.nodes[-1],
+                (node(0, y, raised), node(60, end, raised)),
+                node(60, end, ground),
+                (("class", "secondary"), ("oneway", oneway)),
+                inbound,
+                modes,
+            )
+            for path, y, end, inbound, oneway in (
+                (main, 0, 0, modes, 0),
+                (exit_road, 4, 15, frozenset(), 1),
+            )
+        )
+        parent = shapely.LineString(
+            project(*np.asarray([geography(n.point) for n in main.nodes]).T)
+        )
+        outline = shapely.box(-110, -5, 0.001, 7)
+        deck = Viaduct(
+            outline,
+            route_area(parent, 6.5),
+            1,
+            frozenset({id(parent)}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            110,
+            5.0,
+            0,
+            supports=(),
+        )
+        walk = shapely.LineString([(43, -9), (43, 24)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            metric=project,
+            road_bridge_graph=SimpleNamespace(
+                bridge_road_paths=(main, exit_road), road_bridge_relays=relays
+            ),
+            viaduct_context=(
+                ("transportation", walk, {"class": "path", "subclass": "footway"}),
+            ),
+            features=(("transportation", parent, {"class": "secondary"}),),
+        )
+        extent = shapely.box(-120, -25, 90, 28)
+        grid = terrain_grid(source, 140)
+        revised = fit_viaduct_ramps(source, (deck,), extent, (), *grid, ())
+        (ramp,) = revised[id(deck)].shore_approaches
+        self.assertGreater(ramp.walks.area, 0)
+        for relay in relays:
+            axis = shapely.LineString(
+                project(*np.asarray([geography(n.point) for n in relay.course]).T)
+            )
+            cross = shapely.get_coordinates(axis.intersection(walk))
+            self.assertAlmostEqual(ramp.heights(cross)[0], 0.0)
+            points = shapely.get_coordinates(
+                shapely.line_interpolate_point(
+                    axis, np.linspace(0.01, axis.length - 0.01, 61)
+                )
+            )
+            self.assertTrue(np.isfinite(ramp.heights(points)).all())
+
     def test_off_ramp_reaches_ground_before_a_mapped_footway(self):
         axis = shapely.LineString([(-98, 0), (0.2, 0)])
         road = shapely.LineString([(0.2, 0), (75, 0)])
@@ -153,6 +246,53 @@ class ViaductTest(unittest.TestCase):
         footway = shapely.box(10, -10, 27, -9)
         self.assertTrue(
             _isolated_deck_end(stem, deck, main.union(footway), 2.0, root).is_empty
+        )
+
+    def test_ramp_removes_the_skew_deck_edge_from_the_driving_envelope(self):
+        outline = shapely.Polygon(
+            [(-8, -8), (11.6980768, -8), (19.3074085, 8), (-8, 8)]
+        )
+        ramp_area = shapely.box(1, -5, 25, 5)
+
+        def approach(area, replaced=None):
+            top = patch_mesh(area, lambda xy: 4.0 - 0.16 * (xy[:, 0] - 1), [0, 0], 2)
+            return StackedBridgeApproach(
+                area,
+                area,
+                shapely.Polygon(),
+                (),
+                top,
+                close_surface(top, 1.0),
+                np.empty((0, 4, 3)),
+                replaced_surface=replaced,
+                guard_runs=(),
+            )
+
+        deck = Viaduct(
+            outline,
+            outline,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            27,
+            4,
+            0,
+            supports=(),
+            shore_approaches=(
+                approach(shapely.box(-15, -15, -14, -14)),
+                approach(ramp_area, outline.intersection(ramp_area)),
+            ),
+        )
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, deck, lambda xy: np.zeros(len(xy)))
+        vertices, faces = map(np.asarray, meshes["bridge deck"])
+        triangles = vertices[faces]
+        old_slab = triangles[triangles[:, :, 2].min(axis=1) >= 3]
+        plan = shapely.convex_hull(shapely.multipoints(old_slab[:, :, :2]))
+        self.assertFalse(
+            shapely.intersects(plan, shapely.LineString([(12, 0), (19, 0)])).any()
         )
 
     def test_off_ramp_fork_descends_over_a_lower_road_to_both_ground_arms(self):

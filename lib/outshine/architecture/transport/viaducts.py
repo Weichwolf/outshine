@@ -1229,13 +1229,13 @@ def draw_viaduct(
                     join_corners=True,
                     section_length=1.8,
                 )
-        old_surface = shore.replaced_surface
-        cut = shore.footprint if old_surface is None else old_surface
-        flat = polygonal_area(flat.difference(polygonal_area(cut), grid_size=1e-6))
-        if old_surface is not None and not shore.crosses_deck:
-            guarded = polygonal_area(
-                guarded.difference(polygonal_area(old_surface), grid_size=1e-6)
-            )
+        owns_deck_edge = shore.guard_runs is not None and not shore.crosses_deck
+        cut = polygonal_area(
+            shore.footprint if replaced is None or owns_deck_edge else replaced
+        )
+        flat = polygonal_area(flat.difference(cut, grid_size=1e-6))
+        if replaced is not None and not shore.crosses_deck:
+            guarded = polygonal_area(guarded.difference(cut, grid_size=1e-6))
             if shore.guard_runs is None:
                 unguarded = shore.earthworks.difference(shore.walks, grid_size=1e-6)
                 guarded = polygonal_area(
