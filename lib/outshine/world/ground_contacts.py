@@ -392,7 +392,7 @@ def fit_ground_contacts(
     original = water_site.original
     crossings = list(water_site.crossings)
     joined_spans = water_site.joined_spans
-    joined = {id(span) for span in joined_spans}
+    joined_road_spans = {id(span) for span in joined_spans}
     passages = list(water_site.passages)
     approaches = list(water_site.approaches)
     junctions = list(water_site.junctions)
@@ -2065,7 +2065,8 @@ def fit_ground_contacts(
         [
             crossing.road_paint.difference(crossing.footprint)
             for crossing in crossings
-            if id(crossing.span) in joined and crossing.road_paint is not None
+            if id(crossing.span) in joined_road_spans
+            and crossing.road_paint is not None
         ]
     ).intersection(junction_area)
     ground_paint = shapely.get_parts(
