@@ -7,7 +7,7 @@ from math import tau
 
 import numpy as np
 import shapely
-from scipy.ndimage import binary_propagation
+from scipy.ndimage import binary_propagation, maximum_filter
 
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.connected_water import STILL_WATER
@@ -59,9 +59,8 @@ class ShoreSwash:
         film = np.zeros(len(xy))
         foam = np.zeros(len(xy))
         points = shapely.points(xy)
-        dry = shapely.intersects_xy(self.sand, *xy.T) & ~shapely.intersects_xy(
-            self.body.footprint, *xy.T
-        )
+        water = shapely.intersects_xy(self.body.footprint, *xy.T)
+        dry = shapely.intersects_xy(self.sand, *xy.T) & ~water
         selected = np.flatnonzero(dry)
         edges, _ = segment_index((self.contact,))
         if not len(edges):
@@ -101,6 +100,11 @@ class ShoreSwash:
             foam[rows] = self.profile.foam_fraction * film[rows] * front * patches * (
                 0.22 + 0.78 * advance
             )
+        # The dry mesh ends at the water contact. Pad its optical mask by one
+        # texel into water so bilinear sampling keeps the connected film there.
+        sheet = np.zeros(shape)
+        sheet.flat[indices] = film
+        film[water] = maximum_filter(sheet, size=3, mode="constant").flat[indices[water]]
         return film, foam
 
 

@@ -206,6 +206,7 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual(weights_at(peak, (-12, 3.4), 3), 255)
         self.assertEqual(weights_at(peak, (18, 3.4), 3), 0)
         self.assertEqual(weights_at(peak, (6, 0.8), 3), 0)
+        self.assertEqual(weights_at(peak, (-12, -0.1), 3), 255)
         self.assertEqual(weights_at(peak, (-12, -0.8), 3), 0)
         self.assertEqual(weights_at(peak, (-12, 7), 3), 0)
         np.testing.assert_array_equal(
@@ -360,6 +361,19 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertTrue(all(wet < dry for wet, dry in zip(colour, profile.dry)))
         self.assertEqual(roughness, profile.wet_roughness)
         self.assertGreater(roughness, SAND_PROFILES["restinga-dune"].wet_roughness)
+
+    def test_sand_under_an_ocean_swash_fades_with_depth_and_distance(self):
+        ocean = WaterBody(box(-30, -25, 30, 0), 0, water_class="ocean")
+        grade = shore_grade((ocean,), box(-36, -30, 36, 12), box(5, -2, 8, 3))
+        sand = box(-25, 0, 20, 7)
+        shore = mineral_shore(grade, {}, sand=SAND_PROFILES["quartz-beach"], sand_area=sand)
+        source = SimpleNamespace(lon=146.3, lat=-39., metres=np.array([86600, 111017]), datum=0)
+        xy = np.array([[-10, -1], [-10, -2], [-10, -2], [-10, -10], [6, -1], [24, -1]])
+        vertices = np.c_[xy, ocean.heights(source, xy) - [0.12, 0.40, 0.7, 0.12, 0.1, 0.1]]
+        contact = shore.contact.intersection(box(-15, -1, 12, 1))
+        weights = shore.submerged_sand(ocean, vertices, source=source, swash_contact=contact)
+        np.testing.assert_allclose(weights, [1, 0.5, 0, 0, 0, 0], atol=1e-6)
+        self.assertIsNone(shore.submerged_sand(ocean, vertices, source=source))
 
     def test_broad_sandy_apron_wets_the_native_tread(self):
         water = WaterBody(box(-90, -50, 90, 0), 0, water_class="ocean")

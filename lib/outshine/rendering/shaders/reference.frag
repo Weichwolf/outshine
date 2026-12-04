@@ -810,6 +810,16 @@ void main(){
 #endif
   gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
   if (reflectionCapture) {
+    float opacity = 1.;
+    if (!submergedView && swash > 0.) {
+      // Let rays continue past the wet receiver in its own planar capture.
+      float planeHeight = dot(reflectionClip, vec4(point, 1.)) - .5 * reflectionTolerance;
+      float match = 1. - smoothstep(.75 * swashReflectionTolerance,
+                                    swashReflectionTolerance, abs(planeHeight));
+      opacity -= swash * match;
+      if (opacity <= 0.)
+        discard;
+    }
     if (submergedView) {
       float offset = reflectionClip.w - .5 * reflectionTolerance;
       float depth = max(dot(point, reflectionClip.xyz) + offset, 0.);
@@ -824,7 +834,7 @@ void main(){
                           max(dot(ray, reflectionClip.xyz), 1e-6), 0., end);
       light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, start, end)));
     }
-    colour=vec4(light,1.);
+    colour=vec4(opacity*light,opacity);
     return;
   }
   if (submergedView) {

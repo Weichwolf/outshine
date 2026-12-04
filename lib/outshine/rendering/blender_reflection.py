@@ -172,8 +172,10 @@ def warped_window(tree, window, delta, plane, axes):
 
 
 @contextmanager
-def capture_clip(materials):
+def capture_clip(materials, swash_receivers):
     patches = []
+    coefficients = []
+    film = {material.name: weight for material, weight in swash_receivers}
     try:
         for material in materials:
             tree = material.node_tree
@@ -187,16 +189,34 @@ def capture_clip(materials):
             clip.operation = "LESS_THAN"
             transparent = nodes.new("ShaderNodeBsdfTransparent")
             mix = nodes.new("ShaderNodeMixShader")
-            patches.append(
-                (tree, target, source, (position, normal, clip, transparent, mix))
-            )
+            added = [position, normal, clip, transparent, mix]
+            patches.append((tree, target, source, added))
+            # Keep the existing cut plane and make its own shallow wet
+            # receiver transparent to the mirror camera.
+            weight = clip.outputs[0]
+            threshold = clip.inputs[1]
+            if material.name in film:
+                cutoff = nodes.new("ShaderNodeValue")
+                added.append(cutoff)
+                threshold = cutoff.outputs[0]
+                tree.links.new(threshold, clip.inputs[1])
+                clearance = scalar(tree, "SUBTRACT", normal.outputs["Value"], threshold)
+                height = scalar(tree, "SUBTRACT", clearance, LEVEL_TOLERANCE_M / 2)
+                depth = scalar(tree, "ABSOLUTE", height, 0)
+                match = fade_out(
+                    tree, depth, 0.75 * FILM_REFLECTION_TOLERANCE_M, FILM_REFLECTION_TOLERANCE_M,
+                )
+                receiver = scalar(tree, "MULTIPLY", film[material.name], match)
+                weight = scalar(tree, "MAXIMUM", weight, receiver)
+                added.extend(socket.node for socket in (clearance, height, depth, match, receiver, weight))
+            coefficients.append((normal.inputs[1], threshold))
             tree.links.new(position.outputs["Position"], normal.inputs[0])
             tree.links.new(normal.outputs["Value"], clip.inputs[0])
-            tree.links.new(clip.outputs[0], mix.inputs[0])
+            tree.links.new(weight, mix.inputs[0])
             tree.links.new(source, mix.inputs[1])
             tree.links.new(transparent.outputs[0], mix.inputs[2])
             tree.links.new(mix.outputs[0], target)
-        yield [(nodes[1].inputs[1], nodes[2].inputs[1]) for _, _, _, nodes in patches]
+        yield coefficients
     finally:
         for tree, target, source, nodes in patches:
             for node in reversed(nodes):
@@ -210,7 +230,7 @@ def mirrored_camera(scene, plane, pose):
     scene.camera.matrix_world = mirror @ pose @ flip_up
 
 
-def capture_images(scene, geometry, planes, *, compositor=None):
+def capture_images(scene, geometry, planes, *, compositor=None, swash_receivers=()):
     start = perf_counter()
     settings = scene.render
     format_before = settings.image_settings.file_format
@@ -244,7 +264,7 @@ def capture_images(scene, geometry, planes, *, compositor=None):
             obj.hide_render = True
         with (
             TemporaryDirectory(prefix="outshine-vienna-reflection-") as tmp,
-            capture_clip(materials) as clips,
+            capture_clip(materials, swash_receivers) as clips,
         ):
             for i, plane in enumerate(planes):
                 mirrored_camera(scene, plane, pose)
