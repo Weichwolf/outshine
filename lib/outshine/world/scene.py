@@ -101,7 +101,14 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
-from outshine.terrain.mineral_surfaces import MINERAL_BASES, MINERAL_SURFACES, mapped_minerals
+from outshine.terrain.mineral_surfaces import (
+    MINERAL_BASES,
+    MINERAL_SURFACES,
+    SALT_ROAD_SURFACE,
+    SALT_WORN_SURFACES,
+    mapped_minerals,
+)
+from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_wear
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_FLOORS,
@@ -669,6 +676,13 @@ class SceneView:
         self.mineral_surfaces = mapped_minerals(atlas, self.source, self.canopy_seed, HORIZON_RANGE_M)
         salt = self.mineral_surfaces.get(SALT_CRUST)
         self.salt_footprint = salt.footprint if salt is not None else None
+        self.observed_salt_wear = (
+            observed_salt_wear(
+                self.source, config.get("salt_wear_observations", ()), utc.date().isoformat(),
+                salt, domain, self.water_plan,
+            )
+            if salt is not None else None
+        )
         self.sedimentary_cover = (
             sedimentary_cover(self.source, atlas, recipe, self.canopy_seed)
             if (recipe := config.get("sedimentary_terrain")) is not None else None
@@ -832,6 +846,8 @@ class SceneView:
             edge for mineral in self.mineral_surfaces.values()
             if not (edge := mineral.exposure.boundary.intersection(domain)).is_empty
         )
+        if self.observed_salt_wear is not None:
+            substrate_breaks.extend(self.observed_salt_wear.breaks())
         self.woodland_prior = None
         green_cover = None
         self.green_cover_receipts = ()
@@ -1003,6 +1019,7 @@ class SceneView:
             mineral_roadside=self.mineral_roadside,
             trail_track_observations=config.get("trail_track_observations", ()),
             sand_area=self.sand_area,
+            salt_area=self.salt_footprint,
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings,
@@ -1983,6 +2000,7 @@ class SceneView:
             natural_terrain_relief=self.natural_terrain_relief,
             terrain_projection=self.regional_terrain_projection,
             roadside_edges=roadside_edges,
+            salt_area=self.salt_footprint,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None
@@ -2010,6 +2028,11 @@ class SceneView:
             if roadside_edges is not None and (edges := roadside_edges.get(tile.bounds)) is not None:
                 road_distance = indexed_boundary_distance(edges)
             for name, verts, faces in products:
+                if name == SALT_ROAD_SURFACE:
+                    verts, faces = index_triangles(verts, faces)
+                    salt = self.mineral_surfaces[SALT_CRUST].sample(verts[:, :2])
+                    wear = np.full(len(verts), REGIONAL_TREAD_FRACTION, dtype="f4")
+                    self.substrate_blends[id(verts)] = np.column_stack((salt, wear))
                 if name == "sand" and self.sand and self.sand_footprint is None:
                     name = self.sand.sand
                 batches = regional_sand(
@@ -2171,7 +2194,10 @@ class SceneView:
             if not candidates:
                 yield from self.volcanic_surfaces(name, vertices, faces)
                 continue
-            yield from self.blended_substrate(name, vertices, faces, candidates)
+            yield from self.blended_substrate(
+                name, vertices, faces, candidates,
+                salt_wear=self.observed_salt_wear if local else None,
+            )
 
     def jointed_basalt_surface(self, name, vertices, faces):
         atlas = self.open_cover.atlas if self.open_cover is not None else None
@@ -2208,7 +2234,7 @@ class SceneView:
         if len(faces):
             yield name, vertices, faces
 
-    def blended_substrate(self, name, vertices, faces, candidates):
+    def blended_substrate(self, name, vertices, faces, candidates, *, salt_wear=None):
         if len(faces):
             points = np.asarray(vertices)
             triangles = np.asarray(faces)
@@ -2231,6 +2257,12 @@ class SceneView:
                 if mixed in SCHIST_BLENDS:
                     moss = self.stone_moss_on("bare rock", visible, drawn, detached=False)
                     blend = np.column_stack((blend, moss))
+                if salt_wear is not None and mixed in SALT_WORN_SURFACES:
+                    relief, wear = salt_wear.fields(self.source, visible[:, :2], self.canopy_seed)
+                    if wear.any():
+                        visible[:, 2] += relief * blend
+                        blend = np.column_stack((blend, wear))
+                        mixed = SALT_WORN_SURFACES[mixed]
                 self.substrate_blends[id(visible)] = blend
                 yield mixed, visible, drawn
             if occupied.all():
@@ -2705,6 +2737,21 @@ class SceneView:
                 yield material, points, indices
             return
         base = self.soil_surfaces.get(name, name)
+        if name == "unpaved road" and self.local.support.salt_tracks is not None and len(faces):
+            tracks = self.local.support.salt_tracks
+            points, triangles = np.asarray(vertices), np.asarray(faces, dtype=int)
+            centres = points[triangles, :2].mean(axis=1)
+            on_salt = shapely.intersects_xy(tracks.footprint, *centres.T)
+            if on_salt.any():
+                visible, indices = index_triangles(points, triangles[on_salt])
+                relief, wear = tracks.fields(self.source, visible[:, :2], self.canopy_seed)
+                salt = self.mineral_surfaces[SALT_CRUST].sample(visible[:, :2])
+                visible[:, 2] += relief * salt
+                self.substrate_blends[id(visible)] = np.column_stack((salt, wear))
+                yield SALT_ROAD_SURFACE, visible, indices
+                faces = triangles[~on_salt]
+                if not len(faces):
+                    return
         if (
             name == "unpaved road"
             and len(faces)

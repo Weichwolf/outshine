@@ -23,8 +23,17 @@ MINERAL_SURFACES = {
     for base in MINERAL_PARENTS
     for target, _ in MINERAL_PROFILES.values()
 }
+SALT_WORN_SURFACES = {
+    mixed: f"worn {mixed}"
+    for (_, target), mixed in MINERAL_SURFACES.items()
+    if target == SALT_CRUST
+}
+SALT_ROAD_SURFACE = "unpaved road on salt crust"
 MINERAL_BASES = {name: base for (base, _), name in MINERAL_SURFACES.items()}
+MINERAL_BASES.update({worn: MINERAL_BASES[mixed] for mixed, worn in SALT_WORN_SURFACES.items()})
+MINERAL_BASES[SALT_ROAD_SURFACE] = "unpaved road"
 MINERAL_BLENDS = {name: target for (_, target), name in MINERAL_SURFACES.items()}
+MINERAL_BLENDS.update(dict.fromkeys((*SALT_WORN_SURFACES.values(), SALT_ROAD_SURFACE), SALT_CRUST))
 
 
 @dataclass(frozen=True, slots=True)

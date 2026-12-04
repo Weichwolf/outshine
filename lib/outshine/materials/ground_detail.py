@@ -29,7 +29,12 @@ from outshine.materials.cypress_litter import (
     bake_cypress_litter,
 )
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
-from outshine.materials.salt_crust import SALT_CRUST, bake_salt_crust
+from outshine.materials.salt_crust import (
+    SALT_CRUST,
+    SALT_TREAD,
+    bake_salt_crust,
+    bake_salt_tread,
+)
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
     EVAPORITE_MAT_BED,
@@ -217,6 +222,7 @@ SMOOTH_HEIGHT_DETAILS = frozenset((BED_MATERIAL, EVAPORITE_MAT, MICRITE_SURFACE)
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
     SALT_CRUST: 48.0,
+    SALT_TREAD: 48.0,
     BASALT_BANK: 75.0,
     EVAPORITE_GROUND: 24.0,
     SCREE_DETAIL: 42.0,
@@ -302,6 +308,7 @@ DETAIL_SCALES = {
     BEACH_TREAD_DETAIL: (0.92, 38.3, 0.008),
     DRY_CLAY: (2.81, 31.3, 0.022),
     SALT_CRUST: (4.8, 172.0, 0.044),
+    SALT_TREAD: (3.5, 113.0, 0.018),
 }
 DETAIL_TINTS = {
     EVAPORITE_MAT: MAT_TINT,
@@ -488,6 +495,7 @@ SURFACE_DETAIL = {
     "wetland": "soil",
     DRY_CLAY: DRY_CLAY,
     SALT_CRUST: SALT_CRUST,
+    SALT_TREAD: SALT_TREAD,
     "regional wood": CANOPY_DETAIL,
     MAQUIS_COVER: CANOPY_DETAIL,
     MAQUIS_FLOOR: "meadow",
@@ -1248,6 +1256,7 @@ def ground_detail(name):
         OCHRE_CLAY_LOAM_SURFACE,
         MICRITE_SURFACE,
         SALT_CRUST,
+        SALT_TREAD,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1587,6 +1596,8 @@ def ground_detail(name):
         tint, roughness, height, macro = bake_salt_crust(
             rng, fine, grain, (noise(rng, 8.2), noise(rng, 9.4)), patches, noise(rng, 18),
         )
+    elif name == SALT_TREAD:
+        tint, roughness, height, macro = bake_salt_tread(fine, grain, patches)
     elif name == LEAF_LITTER_DETAIL:
         tint, roughness, height, macro = bake_litter(
             rng, fine, grain, noise(rng, 30), noise(rng, 15), patches, DETAIL_SPAN_M

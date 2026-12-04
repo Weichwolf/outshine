@@ -8106,7 +8106,8 @@
         "KubuIsland-BaobabFlank",
         "KubuIsland-BaobabCrown",
         "KubuIsland-SuaPan",
-        "KubuIsland-SaltCrust"
+        "KubuIsland-SaltCrust",
+        "KubuIsland-SaltTreads"
       ],
       "reference_photos": [
         {
@@ -8129,7 +8130,7 @@
             "latitude": -20.908489,
             "longitude": 25.778903
           },
-          "use": "Compare near-coplanar salt ground, local dark and wet patches, and the wooded island silhouette across the pan."
+          "use": "Compare near-coplanar salt ground, shallow crossing tyre marks, and the wooded island silhouette across the pan."
         }
       ],
       "habitat_references": [
@@ -8138,6 +8139,7 @@
       ],
       "checks": [
         "Keep the pan mostly exposed and separate its fine, light crust from the rough granite flank and cured ground cover.",
+        "Compare recorded and inferred tyre wear with intact salt between lanes and at the shoulder. Keep explicit surfacing and fitted water independent of the wear.",
         "Compare the measured tree stature and broadly spaced leaf-off forms at the flank. Keep the wooded profile localized to its higher rocky support in the distant telephoto view."
       ],
       "evidence_gaps": [
@@ -8145,6 +8147,7 @@
         "The crown comparison turns the estimated camera from the same station to frame the surveyed baobab. The June 2011 survey gives girth and photo-estimated height. Exact crown architecture, species identification and colocated stem positions remain uncertain.",
         "The wide photograph reports its GPS station and GPS time. The heading follows the landmark, and pitch and effective field of view are inferred from the photo and lens data.",
         "The crust comparison looks down from the same GPS station. Satellite observations constrain the bright dry-pan footprint, and laser-scanned examples from elsewhere on Sua Pan constrain plausible relief.",
+        "The tread comparison moves closer to the foreground ruts. Their lines are estimated by projecting the dated photo onto the flat pan. Track depth, width and use intensity are inferred.",
         "The two photos record different dates and seasons. They compare the terrain and landscape structure at each date. Local wetness, historic water extent and individual crowns require separate evidence."
       ]
     },
