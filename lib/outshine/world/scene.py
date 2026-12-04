@@ -2948,6 +2948,8 @@ class SceneView:
             vegetation_prior=self.ground_vegetation_prior,
             straw=self.seasonal_straw,
             seed=self.canopy_seed,
+            woodland_stands=(self.forest_inventory.dominant_woodland if self.forest_inventory else ()),
+            woodland_openings=self.woodland_openings,
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),

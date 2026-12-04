@@ -94,9 +94,12 @@ from outshine.vegetation.woodland_stem import lean_tree
 CROWN_HEIGHT_M = 14.0
 MIN_CROWN_PIXELS = 12.0
 FULL_CROWN_PIXELS = 16.0
-WOODLAND_MIN_PIXELS = 2.2
-WOODLAND_FULL_PIXELS = 6.0
+WOODLAND_MIN_PIXELS = 1.05
+WOODLAND_FULL_PIXELS = 2.65
 WOODLAND_FORMS = ("oak", "beech", "spruce", sylvestris.SPECIES)
+# Representative horizontal diameters of the regional crown templates.
+WOODLAND_WIDTH_M = 5.5
+WOODLAND_SPECIES_WIDTH_M = {abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7}
 REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
@@ -109,22 +112,23 @@ def woodland_crown_reach(focal):
     return max(crown_reach(focal), min(8000, 7.75 * focal))
 
 
-def woodland_visibility(projected, distance, focal):
+def woodland_visibility(width_m, distance, focal):
+    pixels = focal * width_m / np.maximum(distance, 1.0)
     visible = np.clip(
-        (projected - WOODLAND_MIN_PIXELS) / (WOODLAND_FULL_PIXELS - WOODLAND_MIN_PIXELS),
+        (pixels - WOODLAND_MIN_PIXELS) / (WOODLAND_FULL_PIXELS - WOODLAND_MIN_PIXELS),
         0, 1,
     )
     reach = woodland_crown_reach(focal)
     edge = np.clip((reach - distance) / (0.25 * reach), 0, 1)
-    return visible * edge**2 * (3 - 2 * edge)
+    return visible**2 * (3 - 2 * visible) * edge**2 * (3 - 2 * edge)
 
 
-def unresolved_woodland_share(distance, focal):
+def unresolved_woodland_share(distance, focal, species=None):
     # Average the same projected-size test across the ordinary stand's size prior.
     lo, hi = CANOPY_SCALE
     sizes = lo + (hi - lo) * (np.arange(5) + 0.5) / 5
-    distance = np.maximum(distance[..., None], 1.0)
-    visibility = woodland_visibility(focal * CROWN_HEIGHT_M * sizes / distance, distance, focal)
+    width = WOODLAND_SPECIES_WIDTH_M.get(species, WOODLAND_WIDTH_M)
+    visibility = woodland_visibility(width * sizes, distance[..., None], focal)
     return 1 - np.average(visibility, axis=-1, weights=sizes**2)
 
 
@@ -464,7 +468,11 @@ def rooted_crowns(
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     compact = ordinary.copy()
     if ordinary.any():
-        visibility[ordinary] = woodland_visibility(projected[ordinary], distance[ordinary], focal)
+        known = surveyed[ordinary]
+        width = np.full(len(known), WOODLAND_WIDTH_M)
+        for species, diameter in WOODLAND_SPECIES_WIDTH_M.items():
+            width[known == species] = diameter
+        visibility[ordinary] = woodland_visibility(width * scale[ordinary], distance[ordinary], focal)
         rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
         compact[ordinary] = projected[ordinary] < 10 + 4 * rank
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility

@@ -114,6 +114,16 @@ class ForestInventory:
         if self.dense_canopy is None and (aspen := self.montane.get(tremuloides.SPECIES)) is not None:
             self.dense_canopy = DenseCanopy(aspen, additional_candidates_m2=0.032, spacing_m=2.75)
 
+    @property
+    def dominant_woodland(self):
+        return tuple(
+            (names[0], footprint)
+            for (names, _, _), footprint, dominant in zip(
+                self.mixes, self.footprints.geometries, self.dominant_only, strict=True,
+            )
+            if dominant
+        )
+
     @classmethod
     def from_atlas(cls, atlas, source, reach, *, utc=None):
         if atlas is None:

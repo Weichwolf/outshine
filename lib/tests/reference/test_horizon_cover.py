@@ -9,10 +9,17 @@ from outshine.materials.far_vegetation import (
 )
 from outshine.materials.palette import SURFACES
 from outshine.materials.salt_crust import SALT_CRUST
-from outshine.terrain.horizon_cover import COVER_CODES, COVER_MATERIALS, rasterize_cover
+from outshine.terrain.horizon_cover import (
+    COVER_CODES,
+    COVER_MATERIALS,
+    rasterize_cover,
+    regional_vegetation,
+)
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.default_cover import GroundVegetationPrior
+from outshine.vegetation.plants.picea import abies
+from outshine.vegetation.regional_canopy import unresolved_woodland_share
 
 
 def material_pixel(name):
@@ -21,6 +28,44 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_regional_cover_transfers_each_class_before_combining_optics(self):
+        codes = np.zeros((16, 16), dtype=np.uint8)
+        wood, scrub = COVER_CODES["wood"], COVER_CODES["scrub"]
+        codes[6:8, 6:8] = (wood, scrub)
+        palette = np.zeros((256, 4), dtype=np.uint8)
+        palette[wood] = (120, 0, 0, 160)
+        palette[scrub] = (0, 200, 0, 240)
+        cover = regional_vegetation(
+            codes, palette, np.ones((8, 8)), np.array([2000, -80]), np.array([40, 40]), 880,
+        )
+        share = unresolved_woodland_share(np.hypot(2140, 60), 880)
+        self.assertGreater(share, 0)
+        self.assertLess(share, 1)
+        np.testing.assert_array_equal(
+            cover.pixels[3, 3], np.rint((60 * share, 100, 0, 127.5 * (1 + share))),
+        )
+        self.assertEqual(cover.roughness[3, 3], round(80 * share + 120))
+
+    def test_surveyed_crowns_supply_colour_without_painting_over_openings(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        woods = shapely.box(-5000, 0, 5000, 4000)
+        water = shapely.box(1000, 2200, 2000, 3100)
+        opening = shapely.box(2000, 2200, 3000, 3100)
+        cover = rasterize_cover(
+            [(COVER_CODES["wood"], woods), (COVER_CODES["water"], water)],
+            (-6000, -4000, 6000, 4000), size=120,
+            woodland_stands=((abies.SPECIES, shapely.box(0, 0, 5000, 4000)),),
+            woodland_openings=opening, source=source, vegetation_prior=prior, focal=770,
+        )
+        # Equal distances put both species in the same transition band. A spruce
+        # stand has a smaller horizontal crown footprint than the default mix.
+        row, untyped, spruce = 70, 36, 83
+        self.assertGreater(cover.regional.pixels[row, spruce, 3], cover.regional.pixels[row, untyped, 3])
+        self.assertFalse(np.array_equal(cover.pixels[row, spruce], cover.pixels[row, untyped]))
+        self.assertEqual(cover.regional.pixels[100, 75, 3], 0)
+        self.assertEqual(cover.regional.pixels[100, 85, 3], 0)
+
     def test_filtered_layers_keep_gaps_and_mix_seasonal_optics(self):
         weights = visible_fractions([0.5, 0.5, 0.5, 0.5])
         np.testing.assert_allclose(weights, (0.5, 0.25, 0.125, 0.0625, 0.0625))
