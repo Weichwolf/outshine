@@ -150,6 +150,10 @@ from outshine.terrain.stone_cover import (
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
 from outshine.terrain.substrates.bedrock.igneous.basalt import BASALT
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE,
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.terrain.substrates.bedrock.igneous.granodiorite import GRANODIORITE
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     GREENSCHIST,
@@ -382,6 +386,7 @@ SURFACES = {
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": GRANODIORITE.optical,
+    GLACIATED_GRANITE_SURFACE: GLACIATED_GRANITE.optical,
     COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     SHEETED_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     GRANITE_LICHEN: ((0.41, 0.135, 0.034), 0.92),

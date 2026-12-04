@@ -996,7 +996,11 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
 The Artery Lake capture of Pimachiowin Aki pairs geotagged views of
 granite, live conifers and post-fire regrowth with the Bloodvein outlet
 and a water-relative pair. The manifest pins the independent Ontario
-fire perimeter and nearby survey contours for comparison.
+fire perimeter and nearby survey contours for comparison. Granite Contact is
+an additional ground view of the mapped rock exposures. The older Forest
+Resources Inventory orthophotography supplies their boundaries, and the
+Ontario bedrock map supports the granite recipe. The photo replay retains
+its original camera.
 
 ```sh
 nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

@@ -166,6 +166,9 @@ from outshine.terrain.stone_cover import (
     WALL_WATERLINE_FILM,
 )
 from outshine.terrain.stone_treads import QUARTZ_TREAD
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST,
     SCHIST_SURFACES,
@@ -447,6 +450,7 @@ SURFACE_DETAIL = {
     "glacial granodiorite block": "granodiorite",
     RAVINE_GRANITE: "granodiorite",
     WEATHERED_GRANITE: "granodiorite",
+    GLACIATED_GRANITE_SURFACE: "granodiorite",
     GRANITIC_GRUS_SURFACE: GRANITIC_GRUS_SURFACE,
     VERGE_STONE: VERGE_STONE,
     "bare rock": "granodiorite",
