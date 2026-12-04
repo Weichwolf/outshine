@@ -438,6 +438,7 @@ class WaterCrossing:
     road_paint: shapely.Geometry | None = None
     route_context: tuple = ()
     arch_centres: int = 1
+    pier_layout_width_m: float | None = None
 
     @property
     def requires_bank_fit(self):
@@ -984,7 +985,9 @@ def pier_positions(crossing):
     span = crossing.span
     axis = crossing.axis
     length = span.length if axis is None else axis.length
-    width = crossing.footprint.area / length
+    width = crossing.pier_layout_width_m
+    if width is None:
+        width = crossing.footprint.area / length
     intervals = int(np.ceil(length / max(35.0, 3 * width)))
     for distance in np.linspace(0, length, intervals + 1)[1:-1]:
         if axis is None:
