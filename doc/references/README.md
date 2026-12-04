@@ -219,8 +219,9 @@ Code, surface assets and training datasets follow separate decisions.
   fehlende Waldflächen, wenn auch die weitere Nachbarschaft Baumdeckung zeigt.
   Die Klasse umfasst auch Plantagen. Zusammenhängende Gras- und
   Strauchzellen der Klassen 20 und 30 erhalten Offenflächen innerhalb
-  grob kartierter, untypisierter Wälder. Artenmischung, Stammdichte und
-  Bodenoberfläche brauchen zusätzliche Ortsbelege.
+  grob kartierter, untypisierter Wälder. Klasse 60 begrenzt den geschätzten
+  Bewuchs im Fernmaterial auf zehn Prozent. Artenmischung, Stammdichte und
+  der konkrete Untergrund brauchen zusätzliche Ortsbelege.
   [RESOLVE](https://doi.org/10.1093/biosci/bix014) ·
   [ESA WorldCover](https://esa-worldcover.org/en/data-access) ·
   [WorldCover-Produkthandbuch, S. 15](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15) ·

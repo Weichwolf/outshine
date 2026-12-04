@@ -4,7 +4,9 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.materials.far_vegetation import (
+    SPARSE_VEGETATION,
     filtered_vegetation_surface,
+    vegetation_fractions,
     visible_fractions,
 )
 from outshine.materials.palette import SURFACES
@@ -75,6 +77,39 @@ class HorizonCoverTest(unittest.TestCase):
         cured, _ = filtered_vegetation_surface("grass", SURFACES["ground"], prior, 1, 48)
         self.assertGreater(green[1], green[0])
         self.assertGreater(cured[0] / cured[1], green[0] / green[1])
+
+    def test_sparse_atlas_class_transfers_only_its_plant_fraction(self):
+        source = SimpleNamespace(lat=39.0, lon=-106.9, metres=np.array([86600, 111000]))
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, lon: (np.full(len(lat), 60), np.zeros(len(lat))),
+        )
+        dry = GroundVegetationPrior(0.14, 0, 0.019, 0.82, 0.14)
+        humid = GroundVegetationPrior(1, 0.075, 0.50, 0.16, 0.84)
+        amounts = []
+        for prior in (dry, humid):
+            cover = rasterize_cover(
+                [
+                    (COVER_CODES["bare rock"], shapely.box(3200, -1000, 4800, 1000)),
+                    (COVER_CODES["grass"], shapely.box(5200, -1000, 6800, 1000)),
+                ],
+                (0, -4000, 8000, 4000), size=80,
+                source=source, atlas=atlas, vegetation_prior=prior, focal=800,
+            )
+            amount = vegetation_fractions(SPARSE_VEGETATION, prior)[:-1].sum()
+            amounts.append(amount)
+            self.assertLessEqual(amount, 0.1 + 1e-12)
+            opacity = cover.regional.pixels[40, 24, 3]
+            self.assertEqual(opacity, min(round(255 * amount), 25))
+            foliage, roughness = filtered_vegetation_surface(
+                SPARSE_VEGETATION, None, prior, prior.straw, source.lat,
+            )
+            np.testing.assert_allclose(cover.regional.pixels[40, 24, :3], opacity * foliage, atol=1)
+            self.assertAlmostEqual(cover.regional.roughness[40, 24], opacity * roughness, delta=1)
+            self.assertEqual(cover.regional.pixels[40, 40, 3], 0)
+            self.assertEqual(cover.regional.pixels[40, 60, 3], 255)
+            np.testing.assert_array_equal(cover.pixels[40, 40], material_pixel("bare rock"))
+        self.assertGreater(amounts[0], 0)
+        self.assertLess(amounts[0], amounts[1])
 
     def test_atlas_gaps_receive_vegetation_and_woodland_fades_after_open_cover(self):
         source = SimpleNamespace(lat=0, lon=0, metres=np.array([111319.49, 110574.28]))
