@@ -73,7 +73,11 @@ class VegetationCorpusTest(unittest.TestCase):
                     (site["latitude"], site["longitude"]), development_anchors
                 )
                 self.assertTrue(site["stratum"])
-                self.assertEqual(site["id"], f"whc-{site['source_id']}")
+                namespace = site.get("anchor_source", "whc")
+                self.assertEqual(site["id"], f"{namespace}-{site['source_id']}")
+                if namespace != "whc":
+                    self.assertTrue(site["source_url"].startswith("https://"))
+                self.assertNotEqual(site.get("independence", {}).get("status"), "exposed")
                 self.assertLess(abs(site["latitude"]), 85.05112878)
                 self.assertLess(abs(site["longitude"]), 180)
 
@@ -487,7 +491,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-25": 6,
             "whc-774": 7,
             "whc-889": 5,
-            "whc-1415": 7,
+            "nps-voya": 5,
             "whc-155": 5,
             "whc-1432": 7,
             "whc-289": 5,
@@ -587,6 +591,22 @@ class VegetationCorpusTest(unittest.TestCase):
         self.assertGreater(above["water_eye_offset_m"], 0)
         self.assertLess(below["water_eye_offset_m"], 0)
         self.assertLess(bed["water_eye_offset_m"], below["water_eye_offset_m"])
+
+    def test_brule_narrows_reserves_a_new_anchor_and_keeps_the_artery_replay(self):
+        captures = load_holdout_captures()
+        site = captures["nps-voya"]
+        replay = captures[site["independence"]["replaces"]]
+        self.assertEqual(replay["id"], "whc-1415")
+        self.assertEqual(replay["partition"], "replay")
+        self.assertEqual(replay["independence"]["status"], "exposed")
+        self.assertEqual(replay["capture"], "holdout/pimachiowin.json")
+        self.assertEqual(len(site_views(replay, {})), 7)
+        views = {view["id"]: view for view, _ in site_views(site, {})}
+        above, below = views["Voyageurs-BruleAbove"], views["Voyageurs-BruleBelow"]
+        for key in ("latitude", "longitude", "heading_deg", "offset_east_north_m", "utc"):
+            self.assertEqual(above[key], below[key])
+        self.assertGreater(above["water_eye_offset_m"], 0)
+        self.assertLess(below["water_eye_offset_m"], 0)
 
     def test_otter_point_replay_preserves_the_development_recipe(self):
         site_id = "mw-otter-point-replay"

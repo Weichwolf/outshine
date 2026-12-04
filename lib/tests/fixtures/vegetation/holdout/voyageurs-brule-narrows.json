@@ -1,0 +1,68 @@
+{
+  "seed": 2226,
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 75,
+  "source_snapshot": "20260927_080001_pt",
+  "utc": "2020-07-26T15:56:37Z",
+  "places": [
+    {
+      "id": "Voyageurs-BruleBedrock",
+      "latitude": 48.601058333,
+      "longitude": -92.929497222,
+      "heading_deg": 192.58761,
+      "pitch_deg": -26,
+      "vertical_fov_deg": 75,
+      "support": "ground"
+    },
+    {
+      "id": "Voyageurs-BruleWoodland",
+      "latitude": 48.601027778,
+      "longitude": -92.929527778,
+      "heading_deg": 35.48788,
+      "pitch_deg": -15,
+      "vertical_fov_deg": 75,
+      "support": "ground",
+      "utc": "2020-07-26T15:56:19Z"
+    },
+    {
+      "id": "Voyageurs-BruleBank",
+      "latitude": 48.601086111,
+      "longitude": -92.929205556,
+      "heading_deg": 166.88254,
+      "pitch_deg": -25,
+      "vertical_fov_deg": 90,
+      "support": "ground",
+      "utc": "2020-07-26T15:54:34Z"
+    },
+    {
+      "id": "Voyageurs-BruleAbove",
+      "latitude": 48.600941667,
+      "longitude": -92.929222222,
+      "heading_deg": 333.99892,
+      "pitch_deg": 5,
+      "vertical_fov_deg": 61,
+      "water_eye_offset_m": 0.75,
+      "utc": "2020-07-26T15:46:54Z",
+      "offset_east_north_m": [
+        6.14,
+        -12.58
+      ]
+    },
+    {
+      "id": "Voyageurs-BruleBelow",
+      "latitude": 48.600941667,
+      "longitude": -92.929222222,
+      "heading_deg": 333.99892,
+      "pitch_deg": -26,
+      "vertical_fov_deg": 61,
+      "water_eye_offset_m": -0.4,
+      "utc": "2020-07-26T15:46:54Z",
+      "offset_east_north_m": [
+        6.14,
+        -12.58
+      ]
+    }
+  ],
+  "source_pins": "voyageurs-brule-narrows-sources.json"
+}

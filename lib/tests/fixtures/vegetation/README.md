@@ -888,15 +888,14 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --paired --blender build/blender-5.3.1/blender --output build/vegetation-review/2226-six-development-sites
 ```
 
-`holdouts.json` reserves ten independent site anchors per continent. The
-coordinates are the World Heritage property reference points published by
-UNESCO. Captured entries provide solved camera poses, pinned source digests
-and dated visual evidence. Use the reserved sites for final
+`holdouts.json` reserves ten independent site anchors per continent.
+Most anchors use the property coordinates and labels published by UNESCO
+under CC BY-SA 4.0. Each replacement from another authority specifies its
+own source. Captured entries provide solved camera poses, pinned source
+digests and dated visual evidence. Use the reserved sites for final
 evaluation. If a capture informs recipe tuning, retain its verdict under the
-anchor's `replays` and qualify a comparable independent capture on the same
-continent. The selected
-coordinates and labels were adapted from the World Heritage List under
-CC BY-SA 4.0. The manifest lists the dataset and source record identifiers.
+replacement anchor's `replays` and qualify a comparable independent capture
+on the same continent.
 The photo date can be a calendar month or year where the source gives only that
 precision.
 [UNESCO World Heritage List](https://data.unesco.org/explore/assets/whc001/)
@@ -1041,7 +1040,23 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-cabo-cruz --backend glsl
 ```
 
-The Artery Lake capture of Pimachiowin Aki pairs geotagged views of
+Voyageurs National Park replaces Pimachiowin Aki in the boreal woodland
+and freshwater margin stratum. The NPS photographs of Brule Narrows South
+pin four recorded camera directions from 26 July 2020. The shallows pair
+uses the fitted lake, with a 14 m offset from the boat photo to reach
+mapped water. The Fort Frances gauge provides the dated lake level in
+its declared datum for evaluation. The camera pitch, nearshore bathymetry
+and local stage remain inferred.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --holdout nps-voya --check-pins lib/tests/fixtures/vegetation/atlas-holdout-voyageurs-pins.json \
+  --output build/vegetation-atlas/holdout-voyageurs
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout nps-voya --backend glsl
+```
+
+The archived Artery Lake capture of Pimachiowin Aki pairs geotagged views of
 granite, live conifers and post-fire regrowth with the Bloodvein outlet
 and a water-relative pair. The manifest pins the independent Ontario
 fire perimeter and nearby survey contours for comparison. Granite Contact is

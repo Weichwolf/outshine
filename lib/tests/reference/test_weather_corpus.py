@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from lib.tests import render_places
 from lib.tests.fixtures.infrastructure.catalog import load_survey
-from lib.tests.fixtures.vegetation.catalog import CONTINENTS, load_holdout_anchors
+from lib.tests.fixtures.vegetation.catalog import CONTINENTS, load_holdout_captures
 from lib.tests.fixtures.vegetation.catalog import load_sites as vegetation_sites
 from lib.tests.fixtures.vienna.catalog import load_catalog
 from lib.tests.fixtures.weather.catalog import (
@@ -69,7 +69,7 @@ class WeatherCorpusTest(unittest.TestCase):
         development = load_anchors("development")
         ids = set(development)
         positions = {coordinates(site) for site in development.values()}
-        vegetation = {site["id"]: site for site in load_holdout_anchors()}
+        vegetation = load_holdout_captures()
         infrastructure = {window.area: window for window in load_survey()}
 
         for site in sites:
@@ -85,7 +85,9 @@ class WeatherCorpusTest(unittest.TestCase):
                 self.assertTrue(site["stratum"])
                 if site["source"] == "vegetation":
                     anchor = vegetation[site_id]
-                    self.assertEqual(anchor["partition"], "holdout")
+                    self.assertIn(anchor["partition"], ("holdout", "replay"))
+                    if anchor["partition"] == "replay":
+                        self.assertEqual(anchor["independence"]["status"], "exposed")
                     self.assertEqual(anchor["continent"], site["continent"])
                     self.assertEqual(at, coordinates(anchor))
                 elif site["source"] == "infrastructure":
@@ -169,8 +171,7 @@ class WeatherCorpusTest(unittest.TestCase):
             len({coordinates(site) for site in sites.values()}), len(sites)
         )
         self.assertTrue(sites.keys() >= load_sites().keys())
-        for site in load_holdout_anchors():
-            self.assertNotIn(site["id"], sites)
+        self.assertTrue(sites.keys().isdisjoint(load_holdout_captures()))
 
         records = {
             "weather-pilot": load_sites(),
