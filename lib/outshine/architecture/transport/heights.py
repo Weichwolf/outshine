@@ -139,7 +139,17 @@ def fit_height_adjustment(heights, constraints, limits, cost, free, linear, budg
 
 
 def _conic_fit(
-    xy, faces, target, frames, seconds, iterations, pins, ranges, ceiling, area_weighted
+    xy,
+    faces,
+    target,
+    frames,
+    seconds,
+    iterations,
+    pins,
+    ranges,
+    ceiling,
+    area_weighted,
+    bend_weight,
 ):
     import clarabel
     from scipy import sparse
@@ -148,7 +158,8 @@ def _conic_fit(
     datum = float(np.median(target))
     shifted = target - datum
     count = len(target) + int(not area_weighted)
-    coefficients = np.einsum("fki,fij->fkj", frames, _gradient_weights(xy, faces))
+    gradients = _gradient_weights(xy, faces)
+    coefficients = np.einsum("fki,fij->fkj", frames, gradients)
     cone_coefficients = np.concatenate(
         (np.zeros((len(faces), 1, 3)), -coefficients), axis=1
     )
@@ -160,9 +171,18 @@ def _conic_fit(
         corners = xy[faces]
         areas = abs(np.linalg.det(corners[:, 1:] - corners[:, :1])) / 6.0
         weights = np.bincount(faces.ravel(), np.repeat(areas, 3), minlength=count)
-        weights /= weights.mean()
-        quadratic = sparse.diags(weights, format="csc")
-        objective = -weights * shifted
+        mean_area = weights.mean()
+        quadratic = sparse.diags(weights / mean_area, format="csc")
+        if bend_weight:
+            bending = surface_bends(
+                xy,
+                faces,
+                corners.mean(axis=1),
+                gradients,
+                weight=bend_weight / mean_area,
+            )
+            quadratic += bending.T @ bending
+        objective = -quadratic @ shifted
     else:
         error, bounds = _error_rows(shifted)
         blocks.insert(0, error)
@@ -240,11 +260,13 @@ def fit_surface_heights(
     ranges: Mapping[int, tuple[float, float]] | None = None,
     ceiling=None,
     area_weighted: bool = False,
+    bend_length_m: float = 0.0,
 ) -> HeightFit:
     """Fit a height prior under norm(frame @ triangle_gradient) <= 1.
 
     Frames map east/north gradients to normalized longitudinal/crossfall limits.
     By default minimize maximum deviation. Area weighting uses squared error.
+    A bend length penalizes curvature of the change to an area-weighted prior.
     Vertex ranges constrain contacts that may move within a given height interval.
     A ceiling constrains sparse height combinations at off-vertex contacts.
     One shared vertex owns each height. Fixed contacts use the same local Z datum.
@@ -256,6 +278,14 @@ def fit_surface_heights(
     began = time.perf_counter()
     if not isinstance(surface, Mesh) or not isinstance(budget, HeightBudget):
         raise ValueError("owned Mesh and explicit HeightBudget required")  # noqa: TRY004
+    squared_length = float(bend_length_m) * float(bend_length_m)
+    bend_weight = squared_length * squared_length
+    if (
+        not isfinite(bend_weight)
+        or bend_length_m < 0
+        or (bend_length_m and not area_weighted)
+    ):
+        raise ValueError("a finite nonnegative bend length requires area weighting")
     n, f = len(surface.vertices), len(surface.triangles)
     if n > budget.max_vertices or f > budget.max_faces:
         return HeightFit(
@@ -380,6 +410,7 @@ def fit_surface_heights(
         ranges,
         ceiling,
         area_weighted,
+        bend_weight,
     )
     reasons = {
         "MaxTime": "time_budget_without_valid_surface",
