@@ -793,6 +793,12 @@ road surface before footway `27615490`. All 695 emitted road probes
 along the ramp and past the crossing are present. Sampled grade stays
 within 12%. Two probes 2 mm either side of the paved tie-in differ by
 0.05 mm vertically. All 111 probes across the footway are present.
+
+The source graph also qualifies three explicitly layered road approaches
+around deck `10989531732`. Way `2259086842` is a 55.88 m eastbound
+approach and way `1724112420` supplies 50.24 m and 48.57 m bidirectional
+approaches at opposite ends of the deck. The graph keeps their source
+layers and links each approach to its mapped bridge and ground junction.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

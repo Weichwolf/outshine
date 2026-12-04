@@ -1,0 +1,127 @@
+"""Qualify mapped layered roads between a bridge and a ground junction."""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import pairwise
+from typing import TYPE_CHECKING
+
+from .route_portals import _spokes
+from .route_tiles import opposing_spokes
+
+if TYPE_CHECKING:
+    from .route_graph import RouteNode
+
+
+@dataclass(frozen=True, slots=True)
+class RoadBridgeRelay:
+    bridge: RouteNode
+    course: tuple[RouteNode, ...]
+    ground: RouteNode
+    tags: tuple
+    inbound: frozenset[str]
+    outbound: frozenset[str]
+
+    def connections(self, mode):
+        if mode in self.inbound:
+            yield self.ground, self.course[-1]
+            yield self.course[0], self.bridge
+        if mode in self.outbound:
+            yield self.bridge, self.course[0]
+            yield self.course[-1], self.ground
+
+
+def _layered_roads(paths):
+    graph = defaultdict(dict)
+    for path in paths:
+        attributes = path.attributes
+        family, layer, structure, floor, indoor = attributes.domain
+        if (
+            layer is None
+            or layer <= 0
+            or (family, structure, floor, indoor) != ("land", "", "", False)
+        ):
+            continue
+        forward, reverse = attributes.modes_in(1), attributes.modes_in(-1)
+        tags = attributes.tags
+        for a, b in pairwise(path.nodes):
+            graph[a].setdefault(b, set()).add((tags, forward, reverse))
+            graph[b].setdefault(a, set()).add((tags, reverse, forward))
+    return graph
+
+
+def _follow_layered_road(graph, start):
+    course = [start]
+    visited = {start}
+    current, previous = start, None
+    tags = None
+    outgoing, incoming = None, None
+    while options := [node for node in graph[current] if node != previous]:
+        if len(options) != 1:
+            return None
+        (next_node,) = options
+        if next_node in visited or len(graph[current][next_node]) != 1:
+            return None
+        ((observed, forward, reverse),) = graph[current][next_node]
+        if tags is not None and observed != tags:
+            return None
+        tags = observed
+        outgoing = forward if outgoing is None else outgoing & forward
+        incoming = reverse if incoming is None else incoming & reverse
+        if "motor" not in outgoing | incoming:
+            return None
+        visited.add(next_node)
+        course.append(next_node)
+        previous, current = current, next_node
+    return tuple(course), tags, incoming, outgoing
+
+
+def road_bridge_relays(paths):
+    roads = tuple(path for path in paths if "motor" in path.attributes.public_modes)
+    graph = _layered_roads(roads)
+    tips = {
+        node for node, peers in graph.items() if node.cut is None and len(peers) == 1
+    }
+    if not tips:
+        return ()
+    positions = {node.point for node in tips}
+    bridge_ends = {
+        node
+        for path in roads
+        for node in (path.nodes[0], path.nodes[-1])
+        if node.cut is None and node.domain[2] == "bridge" and node.point in positions
+    }
+    deck = {(node.point, node.domain[1]): node for node in bridge_ends}
+    spokes = _spokes(roads, tips | bridge_ends)
+    ground = {
+        node.point: node for node in spokes if node.domain == ("land", 0, "", "", False)
+    }
+    relays = []
+    for start in sorted(tips, key=lambda node: (node.point, node.domain)):
+        bridge = deck.get((start.point, start.domain[1]))
+        if bridge is None or len(spokes[bridge]) != 1 or start.point in ground:
+            continue
+        traced = _follow_layered_road(graph, start)
+        if traced is None:
+            continue
+        course, tags, incoming, outgoing = traced
+        end = course[-1]
+        land = ground.get(end.point)
+        if land is None or end.cut is not None or (end.point, end.domain[1]) in deck:
+            continue
+        ((bridge_next, (arrive, depart)),) = spokes[bridge].items()
+        if not opposing_spokes(start.point, course[1].point, bridge_next):
+            continue
+        into, out = set(), set()
+        for peer, (land_arrive, land_depart) in spokes[land].items():
+            if opposing_spokes(end.point, course[-2].point, peer):
+                into.update(land_arrive & incoming & depart)
+                out.update(land_depart & outgoing & arrive)
+        if "motor" in into | out:
+            relays.append(
+                RoadBridgeRelay(
+                    bridge, course, land, tags, frozenset(into), frozenset(out)
+                )
+            )
+    return tuple(relays)
