@@ -10178,6 +10178,7 @@
       ],
       "habitat_references": [
         "https://www.env.go.jp/nature/nationalparks/list/kushiro-shitsugen/spot/",
+        "https://www.kushiro-shitsugen-np.jp/tenbou/kottaro/",
         "https://www.env.go.jp/en/nature/npr/ramsar/ramsar.html"
       ],
       "checks": [
@@ -10186,6 +10187,7 @@
       ],
       "evidence_gaps": [
         "The lookouts are at different stations and were photographed in different years. Bearings, pitch and viewpoint heights are estimates.",
+        "The Kottaro view faces the northeast pond opening visible from the geotag in the GSI seamless aerial imagery.",
         "The imagery supports vegetation structure. Local species abundance, peat thickness and seasonal stages remain unregistered."
       ]
     },
