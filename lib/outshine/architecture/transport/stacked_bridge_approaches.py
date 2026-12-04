@@ -55,6 +55,7 @@ class StackedBridgeApproach:
     at_grade: shapely.Geometry | None = None
     guard_runs: tuple[shapely.LineString, ...] | None = None
     road_paint: shapely.Geometry | None = None
+    deck_pavement: shapely.Geometry = field(default_factory=shapely.Polygon)
 
     @cached_property
     def heights(self):

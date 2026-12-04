@@ -10,6 +10,7 @@ from outshine.architecture.transport.bridge_approaches import (
     MappedBridgeRamp,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_passages import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.bridge_truss import (
     draw_double_deck_truss,
     draw_through_truss,
@@ -24,7 +25,11 @@ from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
 from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
-from outshine.architecture.transport.road_bridges import _lower_routes
+from outshine.architecture.transport.road_bridges import (
+    APPROACH_SLOPE_SAMPLE_M,
+    _lower_routes,
+)
+from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteNode,
@@ -1692,6 +1697,14 @@ class ViaductTest(unittest.TestCase):
         for side in (-1, 1):
             xy = np.c_[stations, np.full(len(stations), side * 1.55)]
             np.testing.assert_allclose(markings(xy), asphalt(xy) + 0.008, atol=1e-6)
+        stations = np.arange(-252.0, -30.0, 0.25)
+        step = APPROACH_SLOPE_SAMPLE_M
+        for lateral in (-1.5, 0.0, 1.5):
+            xy = np.c_[stations, np.full(len(stations), lateral)]
+            separation = np.array([[-step, 0.0], [0.0, 0.0], [step, 0.0]])
+            z = asphalt((xy[:, None, :] + separation).reshape(-1, 2)).reshape(-1, 3)
+            curvature = np.diff(z, n=2, axis=1) / step**2
+            self.assertLessEqual(np.abs(curvature).max(), GRADE_CHANGE_PER_M + 1e-6)
 
     def test_shallow_bridge_ramp_preserves_the_road_clearance_below(self):
         crossing = shapely.LineString([(-185, -45), (-185, 45)])
@@ -1715,6 +1728,32 @@ class ViaductTest(unittest.TestCase):
         girders = indexed_surface_elevations(world["bridge metal"])(xy)
         asphalt = indexed_surface_elevations(world["road"])(xy)
         np.testing.assert_allclose(girders - asphalt, 1.05, atol=0.05)
+
+    def test_short_ground_contact_still_constrains_the_ramp_bend(self):
+        width = 4.0
+        course = shapely.LineString([(-3, 0), (12, 0)])
+        contact = shapely.LineString([(0, -width / 2), (0, width / 2)])
+        surface = patch_mesh(
+            shapely.box(0, -width / 2, 12, width / 2),
+            lambda xy: 0.08 * xy[:, 0],
+            np.zeros(2),
+            2.0,
+        )
+        samples = tuple(
+            fixed_join_curvature(
+                course,
+                contact,
+                (0, 0),
+                width,
+                surface,
+                lambda xy: np.zeros(len(xy)),
+                lambda _: True,
+            )
+        )
+        self.assertGreater(len(samples), 1)
+        for rows, bias in samples:
+            grade_change = rows @ surface.vertices[:, 2] + bias
+            self.assertAlmostEqual(grade_change.max(), 0.04)
 
     def test_stacked_road_joins_land_without_blocking_a_lower_cross_street(self):
         span = shapely.box(-80, -14, 100, 14)

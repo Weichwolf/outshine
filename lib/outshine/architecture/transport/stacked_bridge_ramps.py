@@ -11,12 +11,17 @@ from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_bridge_networks import (
+    BRIDGE_CROSSFALL,
     _rail_foundation_exclusions,
     fit_bridge_surface,
 )
 from outshine.architecture.transport.road_bridge_piers import _span_piers
-from outshine.architecture.transport.road_bridges import _lower_routes
+from outshine.architecture.transport.road_bridges import (
+    APPROACH_SLOPE_SAMPLE_M,
+    _lower_routes,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.stacked_bridge_approaches import (
     StackedBridgeApproach,
     _retaining_wall,
@@ -248,6 +253,7 @@ def _fit_ramp(
     source, upper, lower, axis, ground_tail, ramp, width, tags, grid, slab_depth
 ):
     strip = route_area(axis, width)
+    deck_pavement = strip.intersection(upper.footprint)
     footprint = strip.difference(upper.footprint)
     seam = strip.intersection(upper.footprint.boundary)
     if (
@@ -272,21 +278,58 @@ def _fit_ramp(
         pinned = mesh.vertices.copy()
         contact = shapely.dwithin(shapely.points(pinned[:, :2]), seam, 2e-6)
         pinned[contact, 2] = upper.height(pinned[contact, :2])
+        surface = Mesh(pinned, mesh.triangles)
+        grade = GRADE_LIMITS[tags["class"]]
+        profiles = tuple(
+            part
+            for offset in np.arange(-5, 6) * (0.09 * width)
+            for part in shapely.get_parts(
+                axis.offset_curve(offset, join_style="mitre").intersection(footprint)
+            )
+            if part.geom_type == "LineString"
+        )
+        paved = upper.pavement.union(deck_pavement).buffer(2e-6)
+        deck_join = fixed_join_curvature(
+            axis, seam, ramp.points[0], width, surface, upper.height, paved.covers
+        )
+        street = shapely.LineString(ramp.ground.points)
+        after_tie = substring(
+            street, ground_tail.length, ground_tail.length + 2 * width
+        )
+        ground_course = shapely.LineString(
+            np.vstack(
+                (np.asarray(after_tie.coords)[:0:-1], np.asarray(axis.coords)[::-1])
+            )
+        )
+        ground_join = fixed_join_curvature(
+            ground_course,
+            tie,
+            b,
+            width,
+            surface,
+            ground.height,
+            route_area(street, width).buffer(2e-6).covers,
+        )
         top = fit_bridge_surface(
-            Mesh(pinned, mesh.triangles),
+            surface,
             [axis],
-            np.array([GRADE_LIMITS[tags["class"]]]),
+            np.array([grade]),
             (tie, seam),
             lower_routes,
             (),
             ground,
             source,
             slab_depth=slab_depth,
+            bounded_corridors=((axis, width, grade, BRIDGE_CROSSFALL),),
+            crossfall_contacts=shapely.union_all((tie, seam)),
+            limit_grade_change=True,
+            profile_axes=profiles,
+            join_curvature=(*deck_join, *ground_join),
         )
         if top is None or not _uses_lower_clearance(top, lower, slab_depth):
             return None
         solid = close_surface(top, slab_depth)
-    except ValueError:
+    except (ValueError, shapely.GEOSException):
         return None
     earthworks = (
         route_area(ground_tail, width)
@@ -311,6 +354,7 @@ def _fit_ramp(
             edge_lines=True,
             origin=shapely.Point(ramp.points[0]),
         ),
+        deck_pavement=deck_pavement,
     )
 
 
@@ -351,7 +395,7 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             continue
         start = shapely.get_coordinates(road.interpolate(6))[0]
         street = shapely.LineString(ramp.ground.points)
-        reach = min(25.0, street.length - 5.0)
+        reach = min(25.0, street.length - 1.5 * APPROACH_SLOPE_SAMPLE_M)
         if reach < 6:
             continue
         widest = carriageway_width(tags)
@@ -363,7 +407,13 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             and widest > lanes * LOCAL_LANE_WIDTH_M
         ):
             widths.append(lanes * LOCAL_LANE_WIDTH_M)
-        lengths = sorted({reach, min(reach, 18.0), min(reach, 8.0)}, reverse=True)
+        lengths = {
+            reach,
+            min(reach, street.length - 5.0),
+            min(reach, 18.0),
+            min(reach, 8.0),
+        }
+        lengths = sorted((length for length in lengths if length >= 6.0), reverse=True)
         for depth, width, length in product(
             (SLAB_DEPTH, EDGE_GIRDER_SLAB_DEPTH_M), widths, lengths
         ):
@@ -389,4 +439,12 @@ def fit_stacked_bridge_ramps(source, deck, lower, vertices, quads):
             ):
                 fitted.append(option)
                 break
-    return replace(deck, shore_approaches=tuple(fitted)) if fitted else deck
+    if not fitted:
+        return deck
+    pavement = shapely.union_all([approach.deck_pavement for approach in fitted])
+    return replace(
+        deck,
+        shore_approaches=tuple(fitted),
+        pavement=deck.pavement.union(pavement),
+        lane_space=deck.lane_space.union(pavement),
+    )

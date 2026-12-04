@@ -68,6 +68,7 @@ from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0
+BRIDGE_CROSSFALL = 0.045
 CHANNEL_CLEARANCE_M = 5.0
 BRIDGE_CLEARANCE_MARGIN_M = 0.15
 CONTACT_TOLERANCE_M = 2e-6
@@ -308,7 +309,7 @@ def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
     frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
     directed = np.einsum("fij,fjk->fik", frame, coefficients)
     grades = _gradient_matrix(faces, directed, len(xy))[:, : len(xy)]
-    crossfall = _contact_crossfall(0.045, points, anchors)
+    crossfall = _contact_crossfall(BRIDGE_CROSSFALL, points, anchors)
     limits = np.c_[road_limits[best], crossfall].ravel()
 
     # Junction faces carry every crossing lane's grade, including turning lanes.
@@ -580,6 +581,7 @@ def fit_bridge_surface(
     tie_adjustment_m=0.0,
     limit_grade_change=False,
     profile_axes=None,
+    join_curvature=(),
 ):
     problem = _bridge_surface_problem(
         surface,
@@ -600,6 +602,17 @@ def fit_bridge_surface(
     if limit_grade_change:
         problem = _longitudinal_profile(
             problem, axes if profile_axes is None else profile_axes
+        )
+    if join_curvature:
+        bounded, rows, bias = _with_join_curvature(problem, join_curvature)
+        fitted = _solve_bridge_surface(bounded, tie_adjustment_m)
+        if fitted is not None:
+            return fitted
+        weight = SMOOTHING_LENGTH_M**4 / rows.shape[0]
+        problem = replace(
+            problem,
+            objective=triu(problem.objective + weight * (rows.T @ rows), format="csc"),
+            linear=problem.linear + weight * (rows.T @ bias),
         )
     return _solve_bridge_surface(problem, tie_adjustment_m)
 
@@ -1248,10 +1261,7 @@ def _bridge_edge_paint(footprint, anchors):
     return sides.buffer(EDGE_PAINT_WIDTH_M / 2, cap_style="flat", quad_segs=2)
 
 
-def _fit_parent_join(link, deck, problem, top):
-    tracks = tuple(parent_join_curvature(link, deck, top))
-    if not tracks:
-        return top, problem
+def _with_join_curvature(problem, tracks):
     matrix = vstack([track[0] for track in tracks], format="csc")
     bias = np.concatenate([track[1] for track in tracks])
     bounded = replace(
@@ -1263,6 +1273,14 @@ def _fit_parent_join(link, deck, problem, top):
             problem.limits, GRADE_CHANGE_PER_M - bias, GRADE_CHANGE_PER_M + bias
         ],
     )
+    return bounded, matrix, bias
+
+
+def _fit_parent_join(link, deck, problem, top):
+    tracks = tuple(parent_join_curvature(link, deck, top))
+    if not tracks:
+        return top, problem
+    bounded, matrix, bias = _with_join_curvature(problem, tracks)
     vertices = top.vertices
     if np.max(abs(matrix @ vertices[:, 2] + bias)) <= GRADE_CHANGE_PER_M + 1e-7:
         return top, bounded
