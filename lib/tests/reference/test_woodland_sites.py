@@ -24,10 +24,19 @@ from outshine.vegetation.woodland_sites import (
     stem_spacing,
     woodland_sites,
 )
+from outshine.world.scene import SceneView
 from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_mapped_opening_is_valid_without_an_atlas(self):
+        view = SimpleNamespace(
+            open_cover=None,
+            woodland_openings=shapely.box(-5, -5, 5, 5),
+            eye=np.array([0., 0., 1.7]),
+        )
+        self.assertEqual(list(SceneView.opening_shrubs(view, 1)), [])
+
     def test_surveyed_openings_keep_only_the_satellite_supported_area(self):
         atlas = SimpleNamespace(
             woodland_openings=lambda extent, utc: (),
