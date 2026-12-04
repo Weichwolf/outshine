@@ -9,7 +9,7 @@ from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
-from outshine.terrain.lattice import terrain_grid, terrain_height
+from outshine.terrain.lattice import axes, terrain_grid, terrain_height
 from outshine.terrain.microrelief import MAX_MICRORELIEF_M, terrain_microrelief
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
@@ -30,6 +30,8 @@ FITTED_GROUND_SURFACES = (
 SOURCE_RELIEF_LIMIT_M = 0.35
 SOURCE_RELIEF_ERROR_M = 0.03
 SOURCE_RELIEF_CONTACT_M = 2.0
+SOURCE_RELIEF_LEVELS = 2
+MAX_NATIVE_RELIEF_LEVELS = 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +86,14 @@ def resample_fitted_ground(local, source, radius):
         lattice = terrain_grid(source, radius)[0]
     else:
         lattice = np.column_stack((lattice[:, :2], source.covered_height(lattice[:, :2])))
+    levels = SOURCE_RELIEF_LEVELS
+    if native_limit is not None and (spacing := getattr(detail, "spacing", None)) is not None:
+        stride = max(np.diff(axis).max() for axis in axes(lattice))
+        # Two bisections halve the longest span of a regular terrain cell.
+        levels = int(np.clip(
+            2 * np.ceil(np.log2(stride / max(spacing))),
+            SOURCE_RELIEF_LEVELS, MAX_NATIVE_RELIEF_LEVELS,
+        ))
 
     def displacement(points, contact_distance, _sample):
         xy = points[:, :2]
@@ -103,7 +113,7 @@ def resample_fitted_ground(local, source, radius):
     refined = refine_surface_reliefs(
         meshes, centre, displacement, reach_m=radius, step_m=None, clearance_m=0,
         reserve=reserve, exclusion=exclusion, retain_coarse=True,
-        coarse_error_m=SOURCE_RELIEF_ERROR_M, coarse_levels=2,
+        coarse_error_m=SOURCE_RELIEF_ERROR_M, coarse_levels=levels,
     )
     return {
         name: mesh if mesh is meshes[name] else index_triangles(*mesh)

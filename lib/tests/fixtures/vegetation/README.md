@@ -1423,6 +1423,11 @@ outline leaves older caldera surfaces available to their own evidence.
 [USGS DS 961](https://pubs.usgs.gov/publication/ds961) ·
 [Chã das Caldeiras survey](https://doi.org/10.5281/zenodo.4718520)
 
+The Bonito views also share a pinned 512 × 512 m native window of the
+2019 USGS 3DEP bare-earth DEM. Its metre samples constrain the flow fronts
+and trail grade. Fine fragments and the arrangement of loose clasts
+remain procedural. [Window and project metadata](https://www.sciencebase.gov/catalog/item/60679a43d34edc0435c0b132)
+
 The two Idaho captures also use `CRMO-VMI` plant communities from the 2009
 NPS release based on 2007 aerial imagery. These units distinguish limber pine
 and antelope bitterbrush stands from barren cinders. Individual plants are

@@ -471,6 +471,10 @@ protected contacts. Plant placement consumes the refined soil surface.
 Add centimetre-scale, world-anchored height variation where the local
 terrain data lack fine detail. Subdivide shared edges by height error and
 fade the inferred relief into native surveyed surfaces and reservations.
+When a native residual is enabled, the spacing of the measured raster
+determines the available refinement between fitted lattice vertices.
+Use the measured relief to replace inferred lava lobes where fine native
+coverage supplies their scale.
 On an eligible natural shore, sample this same height field on a narrow
 strip with a grade estimated from the bank. The intersection with the
 water level gives the shoreline inside the mapped corridor. Pin the ends

@@ -45,7 +45,11 @@ from outshine.materials.mangrove_floor import (
 )
 from outshine.materials.palette import GROUND_BLENDS, SECONDARY_GROUND_BLENDS, SURFACES
 from outshine.materials.soil_palette import ACACIA_ARGANIA_WOODLAND, soil_palette
-from outshine.terrain.basalt_relief import refine_block_lava
+from outshine.terrain.basalt_relief import (
+    BLOCK_LAVA_RELIEF,
+    block_lava_field,
+    refine_block_lava,
+)
 from outshine.terrain.coastal_granite import (
     COASTAL_GRANITE,
     GRANITE_LICHEN,
@@ -969,6 +973,18 @@ class NaturalMaterialsTest(unittest.TestCase):
         )
         self.assertTrue(shapely.contains_xy(scree.footprint, 0, -15))
         self.assertFalse(shapely.intersects_xy(scree.footprint, 0, 15))
+
+    def test_block_lava_relief_fades_into_the_native_grid(self):
+        source = SimpleNamespace(
+            lon=-111.52, lat=35.36, metres=np.array([90_450.0, 110_950.0]),
+        )
+        points = np.array([[2, 4], [6, -1], [-3, 8]])
+        args = source, points, None, BLOCK_LAVA_RELIEF, 2229
+        inferred = block_lava_field(*args)
+        self.assertGreater(np.ptp(inferred), 0.04)
+        source.terrain_detail = SimpleNamespace(max_native_relief_m=6, spacing=(1, 1))
+        source.raster_coverage = lambda xy: np.array([0, 0.5, 1])
+        np.testing.assert_allclose(block_lava_field(*args), inferred * [1, 0.5, 0])
 
     def test_block_lava_relief_preserves_fitted_path_and_covered_soil(self):
         source = SimpleNamespace(

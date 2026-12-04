@@ -8945,7 +8945,8 @@
       "views": [
         "BonitoFlow-Stand",
         "BonitoFlow-Clasts",
-        "BonitoFlow-AaTrail"
+        "BonitoFlow-AaTrail",
+        "BonitoFlow-LavaFront"
       ],
       "reference_photos": [
         {
@@ -8964,6 +8965,7 @@
       ],
       "habitat_references": [
         "https://pubs.usgs.gov/publication/ds961",
+        "https://www.sciencebase.gov/catalog/item/60679a43d34edc0435c0b132",
         "https://home.nps.gov/sucr/learn/nature/geology.htm",
         "https://www.nps.gov/sucr/planyourvisit/hikes-and-trails.htm",
         "https://home.nps.gov/sucr/learn/historyculture/places.htm"
@@ -8971,11 +8973,11 @@
       "checks": [
         "Keep prominent coarse basalt blocks and deep openings between clasts.",
         "Check that pioneer trees and shrubs are concentrated in gaps and that exposed lava stays extensive.",
-        "Inspect the exposed lava from the mapped trail in a separate near view."
+        "Inspect the exposed lava and the crest of its front from the mapped trail and compare them with the native 1 m survey."
       ],
       "evidence_gaps": [
         "EXIF gives the camera position, focal length and local Arizona time. The rock detail photo has no distant landmark to resolve bearing.",
-        "The replay bearing is inferred toward the flow. The USGS map groups flow textures in one unit. Fine blocks and soil-filled pockets are procedural."
+        "The replay bearing is inferred toward the flow. The USGS map groups flow textures in one unit. The 2019 bare-earth grid constrains larger relief. Fine blocks and soil-filled pockets are procedural."
       ]
     },
     {
