@@ -28,5 +28,32 @@
       "origin": "BonitoFlow-Stand",
       "pitch_deg": -24
     }
-  ]
+  ],
+  "terrain_detail_raster": {
+    "zoom": 17,
+    "feather_m": 55,
+    "max_native_relief_m": 6,
+    "elevation": {
+      "url": "https://prd-tnm.s3.amazonaws.com/StagedProducts/Elevation/1m/Projects/AZ_Coconino_2019_B19/TIFF/USGS_1M_12_x45y392_AZ_Coconino_2019_B19.tif",
+      "sha256": "06301d8ef412e0ea32b829a0a4f649a1669abdfc120e2f28c35e0083db259b88",
+      "crs": 26912,
+      "window": [
+        2312,
+        6109,
+        512,
+        512
+      ],
+      "transform": [
+        1.0,
+        0.0,
+        452305.9999718889,
+        0.0,
+        -1.0,
+        3913897.000054545
+      ],
+      "vertical_datum": "NAVD88",
+      "source": "USGS 3DEP 1 m bare-earth DEM, AZ Coconino 2019 B19, 12 x45y392",
+      "metadata_url": "https://www.sciencebase.gov/catalog/item/60679a43d34edc0435c0b132"
+    }
+  }
 }

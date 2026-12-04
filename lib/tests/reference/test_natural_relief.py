@@ -117,6 +117,32 @@ class NaturalReliefTest(TestCase):
         sample = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
         np.testing.assert_allclose(sample(stations), [0.35, 0.35, -0.35, 0] + residual, atol=1e-12)
 
+    def test_native_grid_spacing_recovers_a_narrow_ridge_between_fitted_vertices(self):
+        def height(xy):
+            return 2.5 * np.maximum(0, 1 - abs(xy[:, 0] - 3) / 2.4)
+
+        points, cells = lattice(np.arange(-24, 25, 8), np.arange(-16, 17, 8), height)
+        path = shapely.box(-2, -16, 0, 16)
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, terrain_triangles(cells))),
+            support=SupportProducts(
+                terrain_lattice=points, shore=SimpleNamespace(protection=SimpleNamespace(footprint=path)),
+            ),
+        )
+        detail = SimpleNamespace(max_native_relief_m=5)
+        source = SimpleNamespace(
+            **vars(self.source), height=height, covered_height=height, terrain_detail=detail,
+            raster_coverage=lambda xy: np.ones(len(xy)),
+        )
+        default = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        detail.spacing = (1, 1)
+        native = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        x, y = np.meshgrid(np.linspace(2.5, 7, 40), [-7, -3, 1, 5])
+        stations = np.column_stack((x.ravel(), y.ravel()))
+        target = height(stations)
+        self.assertLess(np.mean(abs(native(stations) - target)), 0.5 * np.mean(abs(default(stations) - target)))
+        np.testing.assert_array_equal(native([[-1, -5], [0, 3]]), 0)
+
     def test_flat_coarse_surface_is_tessellated_to_resolve_microrelief(self):
         height = lambda xy: np.zeros(len(xy))
         points, cells = lattice(np.arange(-24, 25, 8), np.arange(-24, 25, 8), height)

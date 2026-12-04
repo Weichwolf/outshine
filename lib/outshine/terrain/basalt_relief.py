@@ -45,7 +45,14 @@ def block_lava_field(source, xy, _grade, recipe, seed):
     # Broken flow fronts retain broad relief between individual loose clasts.
     broken = smooth_ramp(0.63 * lobes + 0.37 * plates, 0.36, 0.67)
     seams = 1 - smooth_ramp(abs(clinker - 0.48), 0.015, 0.16)
-    return recipe.broad_m * (broken - 0.43) - recipe.narrow_m * seams
+    relief = recipe.broad_m * (broken - 0.43) - recipe.narrow_m * seams
+    detail = getattr(source, "terrain_detail", None)
+    if (
+        getattr(detail, "max_native_relief_m", None) is not None
+        and max(getattr(detail, "spacing", (np.inf,))) <= 2
+    ):
+        relief *= 1 - source.raster_coverage(xy)
+    return relief
 
 
 def refine_block_lava(atlas, source, local, centre, focal, altitude_m, seed):
