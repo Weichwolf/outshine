@@ -1545,6 +1545,7 @@ class NaturalMaterialsTest(unittest.TestCase):
 
         scene.sand = SAND_PROFILES["granitic-shore"]
         scene.observed_sand_surfaces = scene.sand.margin_surfaces
+        self.assertIsNone(scene.ground_blend(scene.sand.sand, vertices))
         batches = list(scene.local_material("grass", vertices, faces))
         self.assertEqual([batch[0] for batch in batches], [scene.sand.sand, "grass"])
         for batch, face in zip(batches, faces, strict=True):

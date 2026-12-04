@@ -3740,7 +3740,10 @@ class SceneView:
                         return field.periphyton
         if name == DRY_CLAY:
             return self.dry_pan.sand_weights(vertices)
-        if self.sand and self.sand.transition_m and name == self.sand.sand:
+        if (
+            self.sand and self.sand.transition_m and name == self.sand.sand
+            and not self.observed_sand_surfaces
+        ):
             margin = sand_margin(
                 self.sand_edge, vertices, self.sand.transition_m,
                 source=self.source, seed=self.canopy_seed,
