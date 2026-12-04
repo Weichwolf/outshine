@@ -21,7 +21,7 @@ def _above_floor(polygon, levels):
     return shapely.Polygon(result) if len(result) >= 3 else shapely.Polygon()
 
 
-def pavement_excavation(pavement, vertices, faces, area):
+def pavement_excavation(pavement, vertices, faces, area, *, contact_margin_m=0.0):
     if area.is_empty:
         return area
     road = shapely.polygons(pavement.vertices[pavement.triangles, :2])
@@ -42,7 +42,11 @@ def pavement_excavation(pavement, vertices, faces, area):
     elevation = (triangle_weights(ground[:, :, :2], points) * ground[:, :, 2]).sum(
         axis=1
     )
-    gaps = elevation - face_height(pavement, above[valid][owner], points)
+    gaps = (
+        elevation
+        - face_height(pavement, above[valid][owner], points)
+        + contact_margin_m
+    )
     stops = np.flatnonzero(np.diff(owner)) + 1
     patches = [
         _above_floor(outline[:-1], dz[:-1])

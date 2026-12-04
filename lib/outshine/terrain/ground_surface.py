@@ -37,6 +37,8 @@ MINERAL_TRAIL_SHOULDER_M = 0.54
 MEADOW_MARGIN_M = 2.4
 DIRT_ROAD_SHOULDER_M = 0.82
 DIRT_ROAD_CENTRE_M = (1.60, 2.45)
+ROAD_AXIS_SNAP_M = 2e-6
+MINIMUM_CARRIED_AXIS_OVERLAP_M = 0.001
 UNPAVED_SURFACES = {
     "unpaved",
     "compacted",
@@ -259,11 +261,37 @@ def _path_footprints(paths, carriageways):
         yield material, footprint
 
 
+def _ground_road_parts(axis, carried_axis_strips):
+    if carried_axis_strips is None or not axis.intersects(carried_axis_strips):
+        return (axis,)
+    coincident = tuple(
+        piece
+        for piece in shapely.get_parts(axis.intersection(carried_axis_strips))
+        if piece.geom_type == "LineString"
+        and piece.length >= MINIMUM_CARRIED_AXIS_OVERLAP_M
+    )
+    if not coincident:
+        return (axis,)
+    taken = shapely.union_all(coincident).buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+    return shapely.get_parts(axis.difference(taken))
+
+
 def at_grade_routes(
-    features, domain, *, focal=None, replaced_paths=(), road_widths=None
+    features,
+    domain,
+    *,
+    focal=None,
+    replaced_paths=(),
+    road_widths=None,
+    carried_road_axes=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
+    carried_axis_strips = (
+        carried_road_axes.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+        if carried_road_axes is not None
+        else None
+    )
     for geom, props in features:
         kind = route_class(props)
         width = at_grade_width(props)
@@ -306,9 +334,10 @@ def at_grade_routes(
                         if road_widths
                         else width
                     )
-                    area = route_area(part, adjusted)
-                    carriageways.append((part, area))
-                    footprints[material].append(area)
+                    for axis in _ground_road_parts(part, carried_axis_strips):
+                        area = route_area(axis, adjusted)
+                        carriageways.append((axis, area))
+                        footprints[material].append(area)
                 else:
                     paths.append((material, part, width))
             continue
