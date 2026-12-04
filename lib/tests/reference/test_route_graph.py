@@ -14,9 +14,11 @@ from outshine.architecture.transport.bridgehead_roads import (
 from outshine.architecture.transport.rail_design import index_rail_designs
 from outshine.architecture.transport.rail_routes import (
     surface_rail_chains,
+    surface_rail_courses,
     surface_rail_lines,
 )
 from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph
+from outshine.architecture.transport.rail_tunnels import tunnel_alignments
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
@@ -235,6 +237,54 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(len(result.portals), 2)
         self.assertEqual(len(result.seam_pairs), 2)
         self.assertEqual({frontier.source[1] for frontier in result.frontiers}, {90})
+
+    def test_paired_tunnel_ends_change_layer_and_carry_the_course_across_tiles(self):
+        outer = RAIL | {"brunnel": "tunnel", "layer": -1, "oneway": 1}
+        inner = outer | {"layer": -2}
+        beyond = (EAST[0], EAST[1] + 1, EAST[2])
+        base = {
+            WEST: layer(
+                way(70, [(1, 8), (5, 8)], RAIL), way(71, [(5, 8), (20, 8)], outer)
+            )
+        }
+        sources = {
+            EAST: layer(
+                way(71, [(-4, 8), (8, 8)], outer), way(72, [(8, 8), (20, 8)], inner)
+            ),
+            beyond: layer(
+                way(72, [(-4, 8), (8, 8)], inner), way(73, [(8, 8), (14, 8)], RAIL)
+            ),
+        }
+        local = route_graph(base)
+        graph = extend_tunnel_graph(local, base, local, sources.get, lambda _: True)
+        [join] = graph.rail_layer_joins
+        directed = set(graph.connections("rail"))
+        self.assertIn((join.upper, join.lower), directed)
+        self.assertNotIn((join.lower, join.upper), directed)
+        self.assertEqual(graph.frontiers, ())
+        project = lambda lon, lat: np.column_stack((lon * 1e5, lat * 1e5))
+        courses = tuple(surface_rail_courses(graph, project))
+        [(axis, leads, ways)] = tunnel_alignments(
+            graph, project, courses, include_ways=True
+        )
+        self.assertEqual(ways, {71, 72})
+        self.assertEqual(
+            [lead.coords[0] for lead in leads], [axis.coords[0], axis.coords[-1]]
+        )
+
+    def test_projected_interior_crossing_and_incompatible_gauge_keep_tunnels_separate(
+        self,
+    ):
+        tags = RAIL | {"brunnel": "tunnel", "layer": -1, "gauge": "1435"}
+        first = way(71, [(2, 8), (8, 8)], tags)
+        deep = tags | {"layer": -2}
+        for other in (
+            way(72, [(6, 5), (8, 8), (12, 8)], deep),
+            way(72, [(8, 8), (14, 8)], deep | {"gauge": "1000"}),
+        ):
+            with self.subTest(other=other):
+                graph = route_graph({WEST: layer(first, other)})
+                self.assertEqual(graph.rail_layer_joins, ())
 
     def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
         primary = {"class": "primary"}

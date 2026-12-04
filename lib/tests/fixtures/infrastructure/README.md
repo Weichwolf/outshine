@@ -646,6 +646,14 @@ stay at or above their input height. In the same crop the number of
 heads on the two northern courses. The highest remaining grade is 6.72%.
 The crop has mapped underground rails but no fitted bores for those lines.
 
+The underground route graph now traces two separate Sydney Central courses
+of 4.89 km and 5.24 km across source tile seams and the mapped layer changes
+between -2, -3 and -4. At the south ends, each tunnel meets its own unroofed
+rail approach tagged layer -1. Those approaches need fitted open-cut
+profiles before the bores can be accepted. A controlled two-layer fixture
+retains both rail heads at 41 stations per head across the layer change
+and preserves 4.70 m of clearance above the ballast floor.
+
 The west approach meets the existing road viaduct and follows the light-rail
 course for 438.78 m, with 403.81 m on the deck. Independent roads and paths
 remain below the crossing. Two side-column bents carry the deck above a

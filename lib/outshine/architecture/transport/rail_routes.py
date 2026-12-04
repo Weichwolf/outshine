@@ -141,13 +141,17 @@ def ground_rail_extensions(graph, project):
     return extend
 
 
-def trace_rail_chains(paths):
+def trace_rail_chains(paths, *, split_at_turns=True):
     links = defaultdict(set)
     for nodes in paths:
         for a, b in pairwise(nodes):
             links[a].add(b)
             links[b].add(a)
-    stops = {node for node, neighbors in links.items() if not _through(node, neighbors)}
+    stops = {
+        node
+        for node, neighbors in links.items()
+        if len(neighbors) != 2 or (split_at_turns and not _through(node, neighbors))
+    }
     used = set()
     ordered = sorted(links, key=lambda node: (node not in stops, _node_key(node)))
     for first in ordered:

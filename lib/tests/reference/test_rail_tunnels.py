@@ -731,7 +731,7 @@ class RailTunnelTest(unittest.TestCase):
         for y in (-4, 4):
             self.assertTrue(np.isfinite(ballast(np.c_[x, np.full_like(x, y)])).all())
 
-    def test_offscreen_tunnel_grade_can_continue_through_a_mapped_switch(self):
+    def test_offscreen_tunnel_grade_continues_across_layers_and_a_mapped_switch(self):
         scene = self._scene((64,), 4.8)
         rail = {"class": "rail", "subclass": "rail"}
         tunnel = rail | {"brunnel": "tunnel", "layer": -1}
@@ -739,9 +739,10 @@ class RailTunnelTest(unittest.TestCase):
             {
                 WEST: layer(
                     way(1, [(9, 64), (31, 64)], rail),
-                    way(2, [(31, 64), (97, 64)], tunnel),
+                    way(2, [(31, 64), (64, 64)], tunnel),
                     way(3, [(97, 64), (102, 64), (124, 64)], rail),
                     way(4, [(102, 64), (119, 69)], rail | {"service": "siding"}),
+                    way(5, [(64, 64), (97, 64)], tunnel | {"layer": -2}),
                     extent=128,
                 )
             }
@@ -753,6 +754,15 @@ class RailTunnelTest(unittest.TestCase):
         ballast = indexed_surface_elevations(world["rail ballast"])([(0, 0)])[0]
         roof = indexed_surface_elevations(world["bridge deck"])([(0, 0)])[0]
         self.assertAlmostEqual(roof - ballast, RAIL_BORE_CLEARANCE_M)
+        rail = indexed_surface_elevations(world["rail head"])
+        x = np.linspace(-1, 1, 41)
+        for side in (-1, 1):
+            y = np.full_like(x, side * RAIL_HEAD_SPACING_M / 2)
+            heads = rail(np.c_[x, y])
+            self.assertTrue(np.isfinite(heads).all())
+            self.assertLessEqual(
+                np.max(abs(np.diff(heads) / np.diff(x))), MAXIMUM_RAIL_GRADE + 1e-6
+            )
 
     def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)

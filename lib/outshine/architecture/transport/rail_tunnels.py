@@ -34,7 +34,12 @@ from .rail_ballast import RailBoreConnection
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
 from .rail_parameters import RAIL_BORE_WIDTH_M
-from .rail_routes import ground_rail_extensions, surface_rail_courses
+from .rail_routes import (
+    ground_rail_extensions,
+    project_rail_courses,
+    surface_rail_courses,
+    trace_rail_chains,
+)
 from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -133,8 +138,9 @@ def tunnel_alignments(graph, project, courses, *, include_ways=False):
                         [geography(node.point) for node in nodes[i:]]
                     )
                     leads[key].add(shapely.LineString(project(*positions.T)))
-    connections = defaultdict(set)
-    tunnel_parts = defaultdict(lambda: defaultdict(set))
+    aliases = {join.upper: join.lower for join in graph.rail_layer_joins}
+    parts = []
+    memberships = defaultdict(set)
     for path in graph.paths:
         if (
             path.attributes.domain[0] != "rail"
@@ -142,41 +148,26 @@ def tunnel_alignments(graph, project, courses, *, include_ways=False):
             or len(path.nodes) < 2
         ):
             continue
-        positions = project(
-            *np.asarray([geography(node.point) for node in path.nodes]).T
-        )
-        line = shapely.LineString(positions)
-        if line.length <= CONTACT_TOLERANCE_M:
+        nodes = tuple(aliases.get(node, node) for node in path.nodes)
+        parts.append(nodes)
+        if include_ways:
+            for a, b in pairwise(nodes):
+                memberships[frozenset((a, b))].add(path.source[1])
+    chains = trace_rail_chains(parts, split_at_turns=False)
+    for nodes, axis in project_rail_courses(chains, project):
+        if axis.length <= CONTACT_TOLERANCE_M:
             continue
-        domain = path.attributes.domain
-        tunnel_parts[domain][shapely.normalize(line)].add(path.source[1])
-        for node, point in zip(
-            (path.nodes[0], path.nodes[-1]), positions[[0, -1]], strict=True
-        ):
-            if node in portals:
-                connections[domain, tuple(point)].update(leads[portals[node]])
-    for domain, parts in sorted(tunnel_parts.items()):
-        lines = sorted(parts, key=lambda x: x.wkb)
-        merged = shapely.line_merge(shapely.MultiLineString(lines))
-        index = shapely.STRtree(lines) if include_ways else None
-        for axis in sorted(shapely.get_parts(merged), key=lambda x: x.wkb):
-            if axis.is_ring or not axis.is_simple:
-                continue
-            ends = [
-                connections[domain, point]
-                for point in (axis.coords[0], axis.coords[-1])
-            ]
-            if all(len(end) == 1 for end in ends):
-                leads = tuple(next(iter(end)) for end in ends)
-                if index is None:
-                    yield axis, leads
-                else:
-                    ways = {
-                        way
-                        for part in index.query(axis, predicate="covers")
-                        for way in parts[lines[part]]
-                    }
-                    yield axis, leads, ways
+        ends = [leads.get(portals.get(node), ()) for node in (nodes[0], nodes[-1])]
+        if any(len(end) != 1 for end in ends):
+            continue
+        approaches = tuple(next(iter(end)) for end in ends)
+        if include_ways:
+            ways = {
+                way for edge in pairwise(nodes) for way in memberships[frozenset(edge)]
+            }
+            yield axis, approaches, ways
+        else:
+            yield axis, approaches
 
 
 def _replacement_tie(lead, index, formation, *, retained=None):

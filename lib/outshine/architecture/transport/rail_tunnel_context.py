@@ -21,6 +21,11 @@ def rail_layer(layer):
 
 
 def _connected_nodes(graph, seeds):
+    joined = {
+        node: peer
+        for join in graph.rail_layer_joins
+        for node, peer in ((join.lower, join.upper), (join.upper, join.lower))
+    }
     incidence = defaultdict(list)
     pending = []
     for path in graph.paths:
@@ -40,6 +45,8 @@ def _connected_nodes(graph, seeds):
             if node not in nodes:
                 nodes.add(node)
                 pending.extend(incidence[node])
+                if node in joined:
+                    pending.extend(incidence[joined[node]])
     return nodes
 
 
