@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.vegetation.plants.grewia import flavescens
 from outshine.vegetation.plants.heteropogon import contortus
 from outshine.vegetation.rocky_grassland import (
     PROFILE,
@@ -18,6 +19,7 @@ class RockyGrasslandTest(unittest.TestCase):
         origin = np.array([25.0, -21.0])
         metres = np.array([104000.0, 111000.0])
         source = SimpleNamespace(
+            receipts=(),
             lon=origin[0],
             lat=origin[1],
             metres=metres,
@@ -32,7 +34,7 @@ class RockyGrasslandTest(unittest.TestCase):
             atlas=SimpleNamespace(
                 rocky_grasslands=lambda window: ((PROFILE, outline),),
                 native_mask=lambda lat, lon, taxon: np.full(
-                    len(lat), taxon == contortus.TAXON_ID
+                    len(lat), taxon in (contortus.TAXON_ID, flavescens.TAXON_ID)
                 ),
             ),
         )
@@ -104,6 +106,41 @@ class RockyGrasslandTest(unittest.TestCase):
         self.assertGreater(summer_rain_straw(cold, -21), 0.85)
         self.assertGreater(summer_rain_straw(warm, 21), 0.85)
         self.assertLess(summer_rain_straw(cold, 21), 0.35)
+
+    def test_shrub_instances_and_filtered_cover_follow_the_same_anchors(self):
+        xy = np.array([[-12.0, 0.0], [14.0, 8.0]])
+        marks = np.array([[0.007, 0.8, 0.0], [0.03, 0.5, 0.0]])
+        base = np.array([[-40, -40, 2], [40, -40, 2], [40, 40, 2], [-40, 40, 2]])
+        surfaces = {"ground": (base, np.array([[0, 1, 2], [0, 2, 3]]))}
+        with patch(
+            "outshine.vegetation.rocky_scrub.tile_sites", return_value=[(xy, marks)]
+        ):
+            scrub = self.sward.scrub
+        self.assertIsNotNone(scrub)
+        eye = np.array([0.0, 0.0, 3.65])
+        far_eye = np.array([-210.0, 0.0, 3.65])
+        batches = {
+            profile: (mesh, rows)
+            for profile, _, mesh, rows in scrub.woody(surfaces, eye)
+        }
+        self.assertEqual(set(batches), {flavescens.PROFILE, "dry-rocky-scrub-1"})
+        named_mesh, placement = batches[flavescens.PROFILE]
+        self.assertIn(flavescens.LEAVES, named_mesh)
+        np.testing.assert_allclose(placement[0, :3], [-12, 0, 1.988])
+        self.assertEqual(list(scrub.woody(surfaces, far_eye)), [])
+        np.testing.assert_allclose(scrub.grass_share(xy), 0.29)
+        np.testing.assert_allclose(scrub.grass_share(xy + [0, 3]), 1)
+        raster = np.zeros((20, 20, 4), dtype="f4")
+        transform = (-40.0, -40.0, 0.0125, 0.0125)
+        near = scrub.overlay(
+            raster, np.array([4, 4]), transform, eye, np.ones(400, dtype=bool)
+        )
+        far = scrub.overlay(
+            raster, np.array([4, 4]), transform, far_eye, np.ones(400, dtype=bool)
+        )
+        np.testing.assert_array_equal(near[..., 3] > 0, far[..., 3] > 0)
+        self.assertGreater(far[..., 3].sum(), 2 * near[..., 3].sum())
+        self.assertEqual(far[10, 10, 3], 0)
 
 
 if __name__ == "__main__":

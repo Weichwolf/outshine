@@ -1,4 +1,4 @@
-# Seasonal grass on the Lekhubu granite
+# Seasonal grass and scrub on the Lekhubu granite
 
 Slotta et al. describe shallow soils with grasses and shrubs among the
 granite outcrops, with most rain falling between October and April. The
@@ -18,3 +18,16 @@ curing more clearly than species identity.
 [Sua Pan flora, §1.6](https://fileserver-az.core.ac.uk/download/pdf/37386284.pdf#page=12) ·
 [Botswana National Herbarium voucher, p. 25](https://www.sanbi.org/wp-content/uploads/2024/06/2015_Grasses_in_the_Botswana_NBG.pdf#page=31) ·
 [Kew, Plants of the World Online](https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:404772-1)
+
+The ground photograph also shows scattered low shrubs in the soil pockets.
+Du Plessis lists the rough-leaved raisin in regional shrublands. The
+Botswana flora describes *Grewia flavescens* on rocky hillsides and the
+SANBI account describes its spreading stems and rough, serrated leaves.
+Use low cohorts as one component of the shrub mixture. The field sources
+constrain form and habitat. Density, seasonal leaf retention and the
+locations of individual shrubs are inferred. Use the ground reference for
+the gaps between shrubs and the contrast between green leaves and cured grass.
+[Sua Pan flora, §1.6](https://fileserver-az.core.ac.uk/download/pdf/37386284.pdf#page=12) ·
+[Flora of Botswana](https://www.botswanaflora.com/speciesdata/species.php?species_id=138440) ·
+[SANBI morphology and habitat](https://pza.sanbi.org/Grewia-flavescens) ·
+[Kew accepted name](https://powo.science.kew.org/taxon/834301-1)
