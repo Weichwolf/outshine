@@ -144,7 +144,7 @@ class RoadBridgeNetwork:
         return self.footprint.intersection(pads).difference(self.lower_routes)
 
 
-def _layout(carriageways, layer, approaches, *, tie_reaches=None):
+def _layout(carriageways, layer, approaches, *, tie_reaches=None, allow_through=False):
     physical = all(bridge_contact_kind(tags) != "motor" for _, tags in carriageways)
     incidence = defaultdict(list)
     for road in carriageways:
@@ -154,7 +154,9 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None):
         for terminal, point in enumerate(np.round(np.asarray(line.coords)[[0, -1]], 6)):
             inbound, outbound = (backward, forward) if terminal else (forward, backward)
             incidence[tuple(point)].append((id(line), terminal, inbound, outbound))
-    if not physical and not any(len(arms) == 3 for arms in incidence.values()):
+    if not (physical or allow_through) and not any(
+        len(arms) == 3 for arms in incidence.values()
+    ):
         return None
 
     links = {}
@@ -199,7 +201,7 @@ def _layout(carriageways, layer, approaches, *, tie_reaches=None):
         axes.append(axis)
         limits.append(GRADE_LIMITS[tags["class"]])
         areas.append(route_area(axis, width))
-    if len(anchors) < (2 if physical else 3):
+    if len(anchors) < (2 if physical or allow_through else 3):
         return None
     footprint = shapely.union_all(areas, grid_size=1e-6)
     switches = [
@@ -762,7 +764,7 @@ def _context_network_inputs(source, roads, extent, contacts):
         graph, source.metric, roads, extent
     ):
         portals = contacts[bridge_contact_kind(rows[0][1])]
-        layout = _layout(rows, layer, portals)
+        layout = _layout(rows, layer, portals, allow_through=True)
         if layout is not None:
             yield _BridgeInput(
                 layer, owned, None, layout, layout.footprint, (), (), rows
@@ -1057,23 +1059,24 @@ def _carriageway_appearance(owned, properties, parking):
 def plan_road_bridge_networks(
     source, vertices, quads, outlines, water_bodies, occupied, *, extent=None
 ):
-    roads = [
+    mapped = [
         (line, tags)
         for name, line, tags in source.features
         if name == "transportation"
         and tags.get("brunnel") == "bridge"
         and tags.get("layer", 0) > 0
         and tags.get("class") in GRADE_LIMITS
-        and line.geom_type == "LineString"
+        and line.geom_type in ("LineString", "MultiLineString")
     ]
-    if not roads or (
+    if not mapped or (
         extent is None
         and not outlines
-        and not any(tags.get("service") in PARKING_SERVICE for _, tags in roads)
+        and not any(tags.get("service") in PARKING_SERVICE for _, tags in mapped)
     ):
         return ()
+    roads = [(line, tags) for line, tags in mapped if line.geom_type == "LineString"]
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
-    all_contacts = bridge_approach_sets(source, approaches, roads)
+    all_contacts = bridge_approach_sets(source, approaches, mapped)
     if not any(all_contacts.values()):
         return ()
     buildings = shapely.STRtree(
@@ -1088,10 +1091,10 @@ def plan_road_bridge_networks(
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
     walkways = None
     fixed = occupied
-    road_properties = {id(line): tags for line, tags in roads}
+    road_properties = {id(line): tags for line, tags in mapped}
     regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
     contextual = (
-        tuple(_context_network_inputs(source, roads, extent, all_contacts))
+        tuple(_context_network_inputs(source, mapped, extent, all_contacts))
         if extent is not None
         else ()
     )
@@ -1198,7 +1201,8 @@ def plan_road_bridge_networks(
                 source,
                 protected,
                 contextual=from_context,
-                limit_grade_change=kind != "motor",
+                limit_grade_change=kind != "motor"
+                or (from_context and len(anchors) == 2),
             )
         if result is None and kind == "service" and not water:
             from .service_underpasses import fit_service_underpass

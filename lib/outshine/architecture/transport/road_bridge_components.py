@@ -45,7 +45,7 @@ def _components(graph):
                     if neighbor in pending:
                         pending.remove(neighbor)
                         todo.append(neighbor)
-        if len(members) >= 3 or contact_kind != "motor":
+        if len(members) >= 2 or contact_kind != "motor":
             yield members
 
 
