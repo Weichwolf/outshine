@@ -7933,6 +7933,153 @@
         "Both render headings and the close camera are inferred. The clear-sky diagnostic retains direct sun. Cloud positions at the photograph time are unknown.",
         "The pinned transport layer lacks the road near the geotag. The exact extent of Araucaria at the road is unresolved."
       ]
+    },
+    {
+      "id": "us-tahoe-sand-harbor",
+      "continent": "North America",
+      "name": "Sand Harbor, eastern Lake Tahoe, Nevada",
+      "stratum": "Clear montane lake, granite boulders and interspersed sand beside a pine shore",
+      "latitude": 39.19649,
+      "longitude": -119.93354,
+      "partition": "development",
+      "capture": "development/tahoe-sand-harbor.json",
+      "views": [
+        "TahoeSandHarbor-Shore",
+        "TahoeSandHarbor-Above",
+        "TahoeSandHarbor-Below"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-09-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Bouldered_Bay%2C_Lake_Tahoe%2C_NV_9-10_%2831571145151%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ae/Bouldered_Bay%2C_Lake_Tahoe%2C_NV_9-10_%2831571145151%29.jpg",
+          "sha256": "b2b86a67cef730405509314481e5421e12039f2d793a99b97f48be56445176b2",
+          "author": "inkknife_2000 (D. Graham)",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 39.194145,
+            "longitude": -119.932404
+          },
+          "use": "Compare partially submerged granite, the near-shore granular bed and the rapid change of apparent depth."
+        },
+        {
+          "date": "2010-09-02",
+          "url": "https://commons.wikimedia.org/wiki/File:Sand_Harbor%2C_Lake_Tahoe%2C_NV_2010_%2830116857730%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/1/1c/Sand_Harbor%2C_Lake_Tahoe%2C_NV_2010_%2830116857730%29.jpg",
+          "sha256": "b178db569f462b6dc99866587408461662938d9d5d0e6c9df99e29d36d19f3e3",
+          "author": "inkknife_2000 (D. Graham)",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the interleaved sand, rocks and open conifer shore in the same harbor."
+        },
+        {
+          "date": "2016-01-08",
+          "url": "https://www.usgs.gov/media/images/underwater-view-periphyton-rocks-and-lake-tahoe-shoreline-0",
+          "image_url": "https://d9-wret.s3.us-west-2.amazonaws.com/assets/palladium/production/s3fs-public/thumbnails/image/GOPR3382.JPG",
+          "sha256": "2e3b55bb0b4b37527f128741d44e414606cd5879ef864748021f38a055e7a554",
+          "author": "Nevada Water Science Center, USGS",
+          "license": "Public domain",
+          "use": "Use this regional underwater still for periphyton on rock; the date is the USGS release date and the original station and capture date are unreported."
+        }
+      ],
+      "habitat_references": [
+        "https://tahoe.ucdavis.edu/sites/g/files/dgvnsk4286/files/inline-files/StateOfTheLake2011_0.pdf#page=73",
+        "https://tahoe.ucdavis.edu/sites/g/files/dgvnsk4286/files/inline-files/Sand%20Harbor%20Asian%20Clam%20Survey%20Annual%20Report%202021_FINAL.pdf#page=3"
+      ],
+      "checks": [
+        "Separate pale rock, visible sand and deeper blue water at the bank and against the same bed above and below the surface.",
+        "Check shoreline boulder silhouettes and their contacts. Use the USGS underwater image for a qualitative lake-wide rock film comparison."
+      ],
+      "evidence_gaps": [
+        "The published geotag falls offshore in the pinned shoreline map. The comparison cameras use a mapped Sand Harbor shore segment and synthetic headings.",
+        "The lake level is fitted from the pinned terrain. The 2021 depth contours guide interpretation of nearshore slopes but are not applied as soundings. Local clarity, plant cover and individual boulder locations remain unresolved."
+      ]
+    },
+    {
+      "id": "br-bonito-rio-sucuri",
+      "continent": "South America",
+      "name": "Upper Rio Sucuri, Bonito, Mato Grosso do Sul",
+      "stratum": "Transparent carbonate spring river with a pale shallow bed, submerged macrophytes and emergent banks",
+      "latitude": -21.2661,
+      "longitude": -56.558397,
+      "partition": "development",
+      "capture": "development/rio-sucuri.json",
+      "views": [
+        "RioSucuri-Shore",
+        "RioSucuri-Above",
+        "RioSucuri-Below"
+      ],
+      "reference_photos": [
+        {
+          "date": "2016-06-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Rio_Sucuri_Bonito_MS_2.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/fe/Rio_Sucuri_Bonito_MS_2.jpg",
+          "sha256": "65593948e3d3fc3a9bd132624bfc81560e386b6a6984c0c235cc9b55ac450ab7",
+          "author": "Jgernhardt",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the visible pale channel floor beside the riparian vegetation and the emergent plant belt."
+        },
+        {
+          "date": "2016-06-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Peixes_no_Rio_Sucuri_Bonito_MS.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/c4/Peixes_no_Rio_Sucuri_Bonito_MS.jpg",
+          "sha256": "fab4b98c616c80262f403da2970fd5fc52e7a8d74a7f5de1cde04c38ea987860",
+          "author": "Jgernhardt",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare underwater visibility, the pale substrate and the low submerged leaves behind the fish."
+        }
+      ],
+      "habitat_references": [
+        "https://www.alice.cnptia.embrapa.br/handle/doc/1174266",
+        "https://doi.org/10.5752/P.2318-2962.2020v30n61p499",
+        "https://www.scielo.cl/scielo.php?pid=S0716-078X2012000300012&script=sci_arttext",
+        "https://www.agbbauru.org.br/publicacoes/revista/anoXVIII_1/agb_v18n1_jandez2014_web.pdf"
+      ],
+      "checks": [
+        "Keep the shallow pale bed legible under the clear water. Compare a vegetated margin with gaps in the channel.",
+        "Use the above and below pair to check rooted macrophytes, bank continuity and flow along the fitted reach."
+      ],
+      "evidence_gaps": [
+        "The photographer's longitude is inconsistent with the published Sucuri sampling longitude. The station follows the mapped upper reach near the field coordinates and the photographs serve as reach-level references.",
+        "The optical scenario, local bathymetry and seasonal community layout are inferred. The floristic inventory dates from 1999."
+      ]
+    },
+    {
+      "id": "jp-towada-yasumiya-littoral",
+      "continent": "Asia",
+      "name": "Yasumiya littoral, Lake Towada, Japan",
+      "stratum": "Cool caldera lake with a developed shore, forested rim and localized vegetated shallows",
+      "latitude": 40.426843,
+      "longitude": 140.892657,
+      "partition": "development",
+      "capture": "development/towada-yasumiya.json",
+      "views": [
+        "TowadaYasumiya-Shore",
+        "TowadaYasumiya-Above",
+        "TowadaYasumiya-Below"
+      ],
+      "reference_photos": [
+        {
+          "date": "2019-05-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Towadako_Yasumiya_02.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/60/Towadako_Yasumiya_02.jpg",
+          "sha256": "ffdbd92a423e7d8ef976e301a17c71f4184aca61f7041e0e87b6248223f067af",
+          "author": "Marho",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the developed water margin, forested caldera slopes and clear-water surface colour around Yasumiya."
+        }
+      ],
+      "habitat_references": [
+        "https://www.jstage.jst.go.jp/article/rikusui/84/2/84_127/_pdf",
+        "https://www.nies.go.jp/50th/archive/houkoku/pdf/r-146.pdf"
+      ],
+      "checks": [
+        "Compare the littoral contact with the opposite caldera rim from eye height.",
+        "Check the upper bed across the waterline at the same shallow station. Keep vegetation localized to suitable flats and let the bed fall out of sight farther away."
+      ],
+      "evidence_gaps": [
+        "The ground photo establishes the locality and time without an exact camera pose. All stations are synthetic.",
+        "The 1997 and 2021 surveys constrain regional aquatic habitat. The local bed profile, water level, optics and precise aquatic plant cover at these stations remain unmeasured."
+      ]
     }
   ]
 }

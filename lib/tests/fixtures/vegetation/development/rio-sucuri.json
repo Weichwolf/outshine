@@ -1,0 +1,42 @@
+{
+  "seed": 2226,
+  "utc": "2016-06-17T18:52:49Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "rio-sucuri-sources.json",
+  "water_optics": [
+    {
+      "water_class": "river",
+      "source_id": "229638187",
+      "secchi_depth_m": 4.0,
+      "reference": "Synthetic clarity setting for shallow carbonate water. Costa-Pereira (2012) reports long horizontal underwater visibility; that quantity is distinct from the modeled Secchi depth."
+    }
+  ],
+  "places": [
+    {
+      "id": "RioSucuri-Shore",
+      "latitude": -21.2661,
+      "longitude": -56.558397,
+      "heading_deg": 195,
+      "pitch_deg": -12
+    },
+    {
+      "id": "RioSucuri-Above",
+      "latitude": -21.266172,
+      "longitude": -56.558456,
+      "heading_deg": 102,
+      "pitch_deg": -16.23,
+      "water_eye_offset_m": 0.68
+    },
+    {
+      "id": "RioSucuri-Below",
+      "latitude": -21.266172,
+      "longitude": -56.558456,
+      "heading_deg": 102,
+      "pitch_deg": -7.58,
+      "water_eye_offset_m": -0.24
+    }
+  ]
+}
