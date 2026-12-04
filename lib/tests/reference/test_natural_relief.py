@@ -151,6 +151,25 @@ class NaturalReliefTest(TestCase):
         self.assertIsNone(rock.normals)
         self.assertIs(road, draws[-1])
 
+    def test_colonized_steep_rock_welds_to_ground_without_smoothing_a_wall(self):
+        floor, floor_faces = plane(-2, -1, 0, 1)
+        rock, rock_faces = plane(0, -1, 2, 1)
+        rock[:, 2] = 2.6 * rock[:, 0]
+        rock = np.vstack((rock, [2, 1, 7]))
+        rock_faces = np.vstack((rock_faces, [1, 2, 4]))
+        draws = [
+            SurfaceDraw("ground", floor, floor_faces, None, (1, 0)),
+            SurfaceDraw("bare rock with lichen", rock, rock_faces, None, (1, 0)),
+            SurfaceDraw("retaining wall with lichen", rock, rock_faces, None, (1, 0)),
+        ]
+        ground, colonized, vertical, wall = shade_continuous_ground(
+            draws, {"ground", "bare rock"}, steep_rock={"bare rock"},
+        )
+        np.testing.assert_allclose(ground.normals[[1, 2]], colonized.normals[[0, 3]])
+        np.testing.assert_array_equal(vertical.faces, [[1, 2, 4]])
+        self.assertIsNone(vertical.normals)
+        self.assertIs(wall, draws[-1])
+
     def test_slab_lava_keeps_the_tread_and_mapped_flow_boundary(self):
         habitat = shapely.box(-10, -9, 10, 9)
         mesh = natural_surface_relief(
