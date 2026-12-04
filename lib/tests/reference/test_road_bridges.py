@@ -58,6 +58,7 @@ from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
+from shapely.affinity import translate
 
 
 class RoadBridgeTest(unittest.TestCase):
@@ -100,6 +101,25 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertLessEqual(
             np.max(abs(np.diff(z)) / np.linalg.norm(np.diff(xy, axis=0), axis=1)),
             0.08501,
+        )
+        shift = np.array([1.35, -0.8])
+        moved = SimpleNamespace(**vars(source))
+        moved.features = [
+            (name, translate(line, *shift), tags)
+            for name, line, tags in source.features
+        ]
+        moved.road_bridge_context = (
+            {
+                (level, tuple(point + shift)): replace(
+                    approach, points=approach.points + shift
+                )
+                for (level, point), approach in approaches.items()
+            },
+            tuple((translate(line, *shift), tags) for line, tags in roads),
+        )
+        (translated,) = assemble(moved, 120).architecture.bridge_networks
+        np.testing.assert_allclose(
+            translated.height(xy[1:-1] + shift), z[1:-1], atol=1e-5
         )
 
     def test_motorway_crossing_keeps_clearance_through_a_ground_fork(self):

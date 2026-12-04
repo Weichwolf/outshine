@@ -647,11 +647,23 @@ def _solve_bridge_surface(problem, tie_adjustment_m):
     return Mesh(np.c_[surface.vertices[:, :2], result], surface.triangles)
 
 
-def _network_top(footprint, axes, limits, anchors, lower, water, ground, source, **fit):
+def _network_top(
+    footprint,
+    axes,
+    limits,
+    anchors,
+    lower,
+    water,
+    ground,
+    source,
+    *,
+    lattice_origin=(0.0, 0.0),
+    **fit,
+):
     if footprint.is_empty or footprint.area < 1e-7:
         return None
     try:
-        surface = patch_mesh(footprint, ground.height, np.zeros(2), 4.0)
+        surface = patch_mesh(footprint, ground.height, np.asarray(lattice_origin), 4.0)
         top = fit_bridge_surface(
             surface, axes, limits, anchors, lower, water, ground, source, **fit
         )
@@ -1340,6 +1352,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
                 (),
                 ground,
                 source,
+                lattice_origin=axis.coords[0],
                 limit_grade_change=True,
             )
             if result is None:
