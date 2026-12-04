@@ -70,7 +70,7 @@ class WaterTransmissionTest(TestCase):
         source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
         body = WaterBody(box(-10, -10, 10, 10), 0, water_class="river", source_id="42")
         footprint = np.asarray(box(-5, -5, 5, 5).exterior.coords) / source.metres
-        deposits = mineral_bed_deposits([{
+        deposits = mineral_bed_deposits(source, [{
             "water_class": "river",
             "source_id": "42",
             "sediment": "carbonate-mud",
