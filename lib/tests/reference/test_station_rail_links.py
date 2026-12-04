@@ -4,14 +4,23 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
+from outshine.architecture.buildings.surface_platforms import (
+    MAXIMUM_BOARDING_ERROR_M,
+    draw_elevated_platform,
+)
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
     deck_footprint,
 )
 from outshine.architecture.transport.rail_arch import plan_rail_arch
-from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_hardware import (
+    RAIL_TOP_ABOVE_BED,
+    RailRecipe,
+)
+from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.lattice import terrain_grid
 
 
@@ -107,3 +116,30 @@ class StationRailLinkTest(unittest.TestCase):
         self.assertFalse(self.plan((self.road,)))
         self.assertFalse(self.plan((self.platform, self.road), ground_m=5))
         self.assertFalse(self.plan((self.platform,), engaged=(self.bridge.tracks[0],)))
+
+    def test_mapped_platform_tracks_the_sloped_rail_and_keeps_its_finishes(self):
+        [link] = self.plan((self.platform, self.road))
+        [platform] = link.hall.fitted_platforms
+        self.assertTrue(link.hall.openings.buffer(2e-6).covers(platform.footprint))
+        rail = shapely.LineString([(0.0, 2.0), (120.0, 2.0)])
+        self.assertGreaterEqual(
+            platform.footprint.distance(rail), BALLAST_WIDTH / 2 - 2e-6
+        )
+        [edge] = platform.boarding_edges
+        self.assertGreater(edge.length, 50)
+        edge_points = shapely.get_coordinates(edge)
+        self.assertLessEqual((edge_points[:, 1] - 2.0).max(), 1.8)
+        rail_points = edge_points.copy()
+        rail_points[:, 1] = 2.0
+        rise = platform.heights(edge_points) - (
+            link.height(rail_points) + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+        )
+        np.testing.assert_allclose(rise, 0.8, atol=MAXIMUM_BOARDING_ERROR_M)
+        self.assertGreater(np.ptp(platform.elevation), 0.5)
+        products = MeshBuffers()
+        draw_elevated_platform(products, platform, link.hall.floor)
+        for name in ("platform nosing", "platform tactile", "station terrazzo"):
+            self.assertGreater(len(products[name][1]), 0)
+        self.assertEqual(
+            np.min(np.asarray(products["tunnel concrete"][0])[:, 2]), link.hall.floor
+        )

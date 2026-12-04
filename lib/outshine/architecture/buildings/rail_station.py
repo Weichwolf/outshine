@@ -14,7 +14,10 @@ from outshine.architecture.transport.elevated_rail import (
     track_centreline,
 )
 from outshine.architecture.transport.rail_approaches import rail_neighbors
-from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, build_rail_hardware
+from outshine.architecture.transport.rail_hardware import (
+    RAIL_TOP_ABOVE_BED,
+    build_rail_hardware,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 
 PORTAL_HALF_WIDTH = 1.95
@@ -39,6 +42,7 @@ class StationHall:
     concourse: shapely.Geometry | None = None
     stairwells: shapely.Geometry | None = None
     upper_ceiling: float | None = None
+    fitted_platforms: tuple = ()
 
     @property
     def platform_top(self):
