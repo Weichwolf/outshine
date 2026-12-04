@@ -42,7 +42,15 @@ def habitat(cover, xy):
     candidates = np.flatnonzero(supported)
     if len(candidates):
         land, _ = cover.land_cells(xy[candidates], include_wood=True)
-        supported[candidates] = np.isin(land, (20, 30, 60))
+        allowed = np.isin(land, (20, 30, 60))
+        built = land == 50
+        if built.any():
+            # The grassland inventory and exact road footprint resolve mixed built-up pixels.
+            samples = xy[candidates[built]]
+            pitch = cover.source.metres / CELLS_PER_DEGREE
+            limits = np.r_[samples.min(axis=0) - pitch, samples.max(axis=0) + pitch]
+            allowed[built] = reserved_routes(cover.source, samples, 2 * pitch, limits)
+        supported[candidates] = allowed
         supported[candidates] &= cover.atlas.native_mask(
             lat[candidates],
             lon[candidates],
@@ -223,6 +231,9 @@ def raster(cover, eye, seed, dem, reach, resolution, ground_height):
     shade = 0.67 + 0.54 * patch_density(
         cover.source, xy[rows], seed ^ 0x3CAE, scale=2.3
     )
+    if max(pitch) < 1.6:
+        clumps = patch_density(cover.source, xy[rows], seed ^ 0x513E, scale=0.27)
+        shade *= 1 + 0.24 * (clumps - 0.5) * (1 - share)
     lower = litter * (1 - opacity)
     channels = np.column_stack(
         (
