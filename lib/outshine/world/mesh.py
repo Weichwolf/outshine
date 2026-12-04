@@ -34,6 +34,10 @@ from outshine.architecture.buildings.rail_station import (
     MINIMUM_LINTEL,
     plan_station_halls,
 )
+from outshine.architecture.buildings.station_rail_links import (
+    draw_station_rail_link,
+    plan_station_rail_links,
+)
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
     plan_mounted_indoor_routes,
@@ -459,6 +463,37 @@ def assemble(
             rail_portals[deck].append(opening)
     for span in architecture.viaduct_rail_approaches:
         rail_portals[span.owner].append(span.deck_opening)
+    station_halls, station_tracks = plan_station_halls(
+        source.features, fitted.rail_decks, forms, fitted.rail_approaches
+    )
+    station_links = plan_station_rail_links(
+        source,
+        extent,
+        viaducts,
+        fitted.rail_decks,
+        [form for form in forms if form.polygon not in station_halls],
+        vertices,
+        quads,
+        bodies,
+        {
+            *(axis for axis, _ in fitted.rail_approaches),
+            *(axis for axis, _ in station_tracks),
+            *(axis for _, axis in architecture.rail_deck_hardware),
+            *(fork.track for fork in architecture.elevated_rail_forks),
+            *(landing.track for landing in architecture.viaduct_rail_landings),
+        },
+    )
+    shared_station_tracks = defaultdict(set)
+    for link in station_links:
+        station_halls[link.building] = link.hall
+        for owner, lines in zip(
+            (link.approach, link.bridge), zip(*link.tracks), strict=True
+        ):
+            shared_station_tracks[id(owner)].update(lines)
+            rail_portals[id(owner)].append(
+                owner.footprint.boundary.intersection(link.footprint.buffer(2e-6))
+            )
+        draw_station_rail_link(meshes, link, grade)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
         road_tunnels = tuple(
@@ -477,7 +512,11 @@ def assemble(
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(original)),
             road_tunnels=road_tunnels,
-            guard_openings=rail_portals.get(id(original), ()),
+            guard_openings=(
+                *rail_portals.get(id(original), ()),
+                *(rail_portals.get(id(viaduct), ()) if viaduct is not original else ()),
+            ),
+            shared_rail_tracks=shared_station_tracks.get(id(viaduct), ()),
             ground_minimum=lambda area: (
                 architecture.landing_ground or station_ground()
             ).minimum(area),
@@ -556,9 +595,6 @@ def assemble(
                     forms[i] = replace(
                         form, foundation=replace(foundation, sole_m=bed - SINK_M)
                     )
-    station_halls, station_tracks = plan_station_halls(
-        source.features, fitted.rail_decks, forms, fitted.rail_approaches
-    )
     if station_halls:
         forms = [
             replace(form, station=station_halls[form.polygon])
@@ -573,7 +609,9 @@ def assemble(
             grade,
             fitted.rail_approaches,
             station_tracks,
-            architecture.rail_deck_hardware,
+            architecture.rail_deck_hardware.union(
+                (id(deck), axis) for axis in shared_station_tracks.get(id(deck), ())
+            ),
             guard_openings=rail_portals.get(id(deck), ()),
             extent=extent,
             head_replacements=fitted.rail_head_replacements,
