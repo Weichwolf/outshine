@@ -51,11 +51,13 @@ uniform vec3 overlayScale;
 uniform vec3 overlayTint;
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
-uniform bool relativeShoreWet;
+uniform bool hasShoreDampness;
 uniform bool hasSwashFilm;
 uniform bool hasSwashFoam;
 uniform float swashReflectionTolerance;
 uniform vec4 shoreTransform;
+uniform vec4 shoreDampnessTransform;
+uniform vec4 dampSurfaceFactor;
 uniform vec4 wetMineral;
 uniform vec4 crustMineral;
 uniform vec4 gravelMineral;
@@ -711,12 +713,16 @@ void main(){
         sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
   }
   float swash = 0.;
+  if (hasShoreDampness) {
+    vec2 uv=(point.xy-shoreDampnessTransform.xy)*shoreDampnessTransform.zw;
+    float damp=sampleSurfaceMap(SURFACE_MAP_SHORE_DAMPNESS,uv,shoreDampnessTransform,dx.xy,dy.xy).r;
+    material *= mix(vec4(1.),dampSurfaceFactor,damp);
+  }
   if (hasShoreSubstrate) {
     vec2 uv=(point.xy-shoreTransform.xy)*shoreTransform.zw;
     vec4 weights=texture(shoreMap,uv);
     material=mix(material,gravelMineral,weights.b);
-    vec4 wet = relativeShoreWet ? material * wetMineral : wetMineral;
-    material=mix(material,wet,weights.r);
+    material=mix(material,wetMineral,weights.r);
     material=hasSwashFoam ? mix(material,swashFoam,weights.g)
                          : mix(material,crustMineral,weights.g*mineralGrain);
     if (hasSwashFilm)

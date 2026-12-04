@@ -4,12 +4,14 @@ from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import numpy as np
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.aeolian_sand import SAND_BED_MATERIALS, SAND_PROFILES
 from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.materials.ground_detail import surface_detail_scale
 from outshine.materials.palette import GROUND_BLENDS, surface_properties
 from outshine.rendering.refracted_bed import bed_appearance
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.mineral_surfaces import SALT_ROAD_SURFACE
 from outshine.terrain.shingle import SHINGLE
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.restinga_shore import fitted_meshes
@@ -25,6 +27,7 @@ from outshine.water.shore_substrate import (
 from outshine.water.swash import ShoreSwash, SwashProfile, fitted_swashes
 from outshine.water.water_surface import WaterBody
 from outshine.world.sand_deposits import regional_sand, sand_deposit
+from outshine.world.scene import SceneView
 from shapely import union_all
 from shapely.geometry import Point, box
 
@@ -35,6 +38,7 @@ def weights_at(appearance, xy, channels=slice(0, 3)):
     x, y = np.floor((np.array(xy) - [east, north]) * [sx * width, sy * height]).astype(
         int
     )
+    x, y = np.clip([x, y], 0, [width - 1, height - 1])
     return appearance.pixels[y, x, channels]
 
 
@@ -47,7 +51,9 @@ class ShoreSubstrateTest(unittest.TestCase):
         shore = damp_soil_shore(grade)
         product = shore.appearance(
             source, np.array([0, 0, 2]), 2226,
-            height=lambda xy: np.where(xy[:, 0] < -6, 0.5, 0.02 * xy[:, 1]),
+            height=lambda xy: np.select(
+                [xy[:, 1] < 0, xy[:, 0] < -6], [-np.inf, 0.5], default=0.02 * xy[:, 1],
+            ),
         )
         near, damp, dry = (weights_at(product, (0, y))[0] for y in (0.08, 1.2, 3.0))
         self.assertGreater(near, damp)
@@ -55,10 +61,41 @@ class ShoreSubstrateTest(unittest.TestCase):
         self.assertEqual(dry, 0)
         self.assertEqual(weights_at(product, (8, 0.25))[0], 0)
         self.assertEqual(weights_at(product, (-8, 0.25))[0], 0)
+        self.assertEqual(weights_at(product, (0, -0.8))[0], 0)
         self.assertTrue(shore.bare.is_empty)
         self.assertNotIn(CHANNEL_BANK, product.materials)
         self.assertTrue(product.relative_wet)
         self.assertFalse(product.has_film)
+
+    def test_authored_shore_retains_default_dampness_on_other_ground(self):
+        mineral = WaterBody(box(-25, -15, -10, 0), 0, water_class="lake", source_id="a")
+        ordinary = WaterBody(box(10, -15, 25, 0), 0, water_class="pond", source_id="b")
+        grade = shore_grade((mineral, ordinary), box(-35, -25, 35, 20), box(16, 0, 19, 3))
+        scene = SimpleNamespace(
+            eye=np.array([0, 3, 2]), canopy_seed=2226,
+            source=SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0),
+            mineral_shore=mineral_shore(grade, {("lake", "a"): "carbonate-gravel"}),
+            shore_appearance_reach=76, submerged=None, swashes=(),
+            soil_surfaces={"ground": "regional soil"},
+        )
+        points = np.array([[-35, 0, 0], [35, 0, 0], [35, 4, 0.12], [-35, 4, 0.12]])
+        scene.local = MeshBuffers(
+            ground=(points, np.array([[0, 1, 3], [3, 1, 2]]))
+        )
+        scene.local.support = SimpleNamespace(shore=grade)
+        damp = SceneView.shore_dampness.func(scene)
+        mineral_finish = SceneView.shore_appearance.func(scene)
+
+        self.assertGreater(weights_at(damp, (21, 0.3))[0], 190)
+        self.assertGreater(weights_at(damp, (21, 1.1))[0], 0)
+        self.assertEqual(weights_at(damp, (21, 3.2))[0], 0)
+        self.assertEqual(weights_at(damp, (17, 0.3))[0], 0)
+        self.assertIn("regional soil", damp.materials)
+        self.assertNotIn("paving", damp.materials)
+        self.assertNotIn(SALT_ROAD_SURFACE, damp.materials)
+        self.assertTrue(damp.relative_wet)
+        self.assertFalse(mineral_finish.relative_wet)
+        self.assertGreater(weights_at(mineral_finish, (-18, 2.0))[2], 130)
 
     def test_shingle_uses_only_the_evidenced_shallow_natural_contact(self):
         ocean = WaterBody(box(-30, -30, 30, 0), 0, water_class="ocean", source_id="shore")

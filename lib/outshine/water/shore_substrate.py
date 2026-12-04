@@ -290,7 +290,8 @@ def soil_shore_weights(source, xy, distance, rise, seed):
     saturated = 1 - smoothstep(np.clip((distance - 0.15) / width, 0, 1))
     low_ground = 1 - smoothstep(np.clip((rise - 0.025) / 0.28, 0, 1))
     dry = np.zeros_like(saturated)
-    return saturated * low_ground, dry, dry
+    wet = np.where(np.isfinite(rise), saturated * low_ground, 0)
+    return wet, dry, dry
 
 
 def damp_soil_shore(grade):

@@ -495,8 +495,8 @@ from outshine.water.shore_substrate import (
     DAMP_SOIL_MATERIALS,
     MINERAL_BED_BLENDS,
     SHORE_VIEW_M,
-    mineral_bed_deposits,
     damp_soil_shore,
+    mineral_bed_deposits,
     mineral_shore,
     observed_sandy_beds,
     sandy_beds,
@@ -3063,25 +3063,52 @@ class SceneView:
         )
 
     @cached_property
-    def shore_appearance(self):
-        grade = self.local.support.shore
-        shore = self.mineral_shore or damp_soil_shore(grade)
+    def shore_appearance_reach(self):
+        height = max(
+            (self.eye[2] - body.level for body in self.local.support.shore.bodies), default=0
+        )
+        return float(np.clip(2 * height, SHORE_VIEW_M, 220))
+
+    @cached_property
+    def shore_dampness(self):
+        shore = damp_soil_shore(self.local.support.shore)
         if shore is None:
             return None
-        height = max(
-            (self.eye[2] - body.level for body in grade.bodies), default=0
+        reach = self.shore_appearance_reach
+        ground = planting_surface(self.local, self.eye[:2], DAMP_SOIL_MATERIALS, reach=reach)
+        if ground is None:
+            return None
+        appearance = shore.appearance(
+            self.source, self.eye, self.canopy_seed, view_reach_m=reach,
+            height=indexed_surface_elevations(ground),
         )
-        reach_m = float(np.clip(2 * height, SHORE_VIEW_M, 220))
-        ground_height = None
-        if shore.soil_banks:
-            ground = planting_surface(self.local, self.eye[:2], DAMP_SOIL_MATERIALS, reach=reach_m)
-            if ground is None:
-                return None
-            ground_height = indexed_surface_elevations(ground)
+        if appearance is None:
+            return None
+        materials = {
+            *appearance.materials,
+            *(self.soil_surfaces.get(name, name) for name in appearance.materials),
+            "regional soil", "regional wood",
+            *(profile.sand for profile in SAND_PROFILES.values()),
+            *SAND_PARENT_BLENDS, *SAND_VEGETATION_BLENDS,
+            *MORAINE_BLENDS, *SHINGLE_BLENDS, *SCHIST_BLENDS, *SCREE_BLENDS,
+            *BASALT_BANK_SURFACES.values(),
+        }
+        parents = {"regional soil", "regional wood", *appearance.materials}
+        materials.update(name for name, base in MINERAL_BASES.items() if base in parents)
+        materials.update(name for name, base in VOLCANIC_BASES.items() if base in parents)
+        materials.update(
+            mixed for _, surfaces in SANDSTONE_RECIPES.values()
+            for name, mixed in surfaces.items() if name in parents
+        )
+        return replace(appearance, materials=frozenset(materials))
+
+    @cached_property
+    def shore_appearance(self):
+        if (shore := self.mineral_shore) is None:
+            return None
         return shore.appearance(
-            self.source, self.eye, self.canopy_seed, view_reach_m=reach_m,
+            self.source, self.eye, self.canopy_seed, view_reach_m=self.shore_appearance_reach,
             swashes=self.swashes if self.submerged is None else (),
-            height=ground_height,
         )
 
     def fit_swashes(self, config):

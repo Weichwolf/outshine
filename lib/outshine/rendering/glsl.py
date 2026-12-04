@@ -219,6 +219,7 @@ GROUND_TRANSITION_DETAIL = 6
 HABITAT_COVER = 7
 HABITAT_DETAIL = 8
 HABITAT_ROUGHNESS = 9
+SHORE_DAMPNESS = 10
 ATLAS_COVER_MAPS = {
     HORIZON_COVER: SurfaceMap.HORIZON,
     LANDSCAPE_COVER: SurfaceMap.LANDSCAPE,
@@ -228,6 +229,7 @@ ATLAS_COVER_MAPS = {
     HABITAT_COVER: SurfaceMap.HABITAT,
     HABITAT_DETAIL: SurfaceMap.HABITAT_DETAIL,
     HABITAT_ROUGHNESS: SurfaceMap.HABITAT_ROUGHNESS,
+    SHORE_DAMPNESS: SurfaceMap.SHORE_DAMPNESS,
 }
 
 SCREEN = """#version 410 core
@@ -998,6 +1000,7 @@ def draw_surfaces(
     warped = None
     transition = terrain.get(GROUND_TRANSITION)
     habitat = terrain.get(HABITAT_COVER)
+    dampness = terrain.get(SHORE_DAMPNESS)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
@@ -1007,6 +1010,7 @@ def draw_surfaces(
         base, rgb, rough = surface_properties(name)
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
+        prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
         prog["surface"].value = (*rgb, rough)
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
@@ -1584,6 +1588,10 @@ def render(
             prog["hasLandscapeDetail"].value = True
             prog["landscapeDetailTransform"].value = transform
             prog["landscapeDetailFade"].value = cover.detail.fade_m
+    if damp := world.shore_dampness:
+        terrain_maps[SHORE_DAMPNESS] = (*cover_texture(ctx, damp), damp.materials)
+        prog["shoreDampnessTransform"].value = damp.transform
+        prog["dampSurfaceFactor"].value = (*damp.wet[0], damp.wet[1])
     cover_maps = {ATLAS_COVER_MAPS[mode]: row[0] for mode, row in terrain_maps.items()}
     surface_atlas, atlas_layout = upload_surface_atlas(
         ctx, prog,
@@ -1600,7 +1608,6 @@ def render(
     surf_map.release()
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)
-    prog["relativeShoreWet"].value = shore is not None and shore.relative_wet
     prog["hasSwashFilm"].value = shore is not None and shore.has_film
     prog["hasSwashFoam"].value = shore is not None and shore.has_foam
     prog["swashReflectionTolerance"].value = FILM_REFLECTION_TOLERANCE_M

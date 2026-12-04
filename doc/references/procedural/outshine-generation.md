@@ -485,9 +485,12 @@ available. Wave runup uses the resulting contact as its starting point.
 
 Along an ordinary natural bank, use the distance to the fitted waterline
 and the ground height above the local water level to fade dampness into
-the surrounding soil. Scale the existing reflectance and roughness through
-the same mask in GLSL and Blender so local material detail remains visible.
-Retain authored sand and mineral profiles and respect protected civil contacts.
+the surrounding soil, gravel, sand and exposed rock. Scale the existing
+reflectance and roughness through the same mask in GLSL and Blender so local
+material detail remains visible. Run this default on all fitted natural banks
+independently of authored sand and mineral profiles. Apply those profiles
+over the damp substrate where their mapped weights are present. Limit the
+default to supported ground and respect protected civil contacts.
 [Soil moisture and reflectance](https://doi.org/10.2136/sssaj2002.7220)
 
 Refine shallow soft beds before evaluating their optical depth and rock or

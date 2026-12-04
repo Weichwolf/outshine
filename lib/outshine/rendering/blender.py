@@ -994,7 +994,8 @@ def mix_material_surface(material, weight, colour, roughness, *, relative=False)
 
 
 def apply_shore_appearance(appearance):
-    image = cover_image("Shore material weights", appearance)
+    label = "Shore dampness" if appearance.relative_wet else "Shore material weights"
+    image = cover_image(label, appearance)
     film = []
     for name in sorted(appearance.materials):
         material = bpy.data.materials.get(name)
@@ -1465,6 +1466,8 @@ def render(world, place, config, args):
         apply_landscape_cover(cover)
     if cover := world.habitat_cover:
         apply_landscape_cover(cover)
+    if damp := world.shore_dampness:
+        apply_shore_appearance(damp)
     shore = world.shore_appearance
     shore_film = apply_shore_appearance(shore) if shore is not None else ()
     if world.weather_state is not None and world.weather_state.snow_depth_m > 0:
