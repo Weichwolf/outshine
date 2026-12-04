@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
-from shapely.ops import substring
+from shapely.ops import split, substring
 
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 
@@ -125,6 +125,46 @@ def _raised_edges(top, ground, openings):
     )
 
 
+def _isolated_deck_end(stem, footprint, protected, width, root):
+    carried = stem.intersection(footprint)
+    if carried.geom_type != "LineString" or carried.length <= 2 * width:
+        return shapely.Polygon()
+    tip = max(stem.project(shapely.Point(xy)) for xy in carried.coords)
+    limit = tip - width
+    first = max(stem.project(shapely.Point(xy)) for xy in shapely.get_coordinates(root))
+    reach = np.linalg.norm(np.ptp(np.asarray(footprint.bounds).reshape(2, 2), axis=0))
+    tip_point = stem.interpolate(limit)
+    for station in np.arange(first + width, limit - width, width / 2):
+        a, centre, b = shapely.get_coordinates(
+            shapely.line_interpolate_point(stem, [station - 1, station, station + 1])
+        )
+        side = (b - a)[::-1] * [1, -1] / np.linalg.norm(b - a)
+        crossing = shapely.LineString(centre + np.outer([-reach, reach], side))
+        sections = shapely.get_parts(crossing.intersection(footprint))
+        local = [
+            part
+            for part in sections
+            if part.geom_type == "LineString"
+            and part.dwithin(shapely.Point(centre), CONTACT_M)
+        ]
+        if len(local) != 1 or local[0].intersects(protected):
+            continue
+        ends = np.asarray(local[0].coords)[[0, -1]]
+        step = (ends[1] - ends[0]) / local[0].length * (2 * CONTACT_M)
+        divider = shapely.LineString([ends[0] - step, ends[1] + step])
+        tail = next(
+            (
+                part
+                for part in shapely.get_parts(split(footprint, divider))
+                if part.covers(tip_point)
+            ),
+            None,
+        )
+        if tail is not None and not tail.intersects(protected):
+            return tail
+    return shapely.Polygon()
+
+
 def _fitted_lower_surfaces(lower, earthworks, ground, lattice):
     for work, material in earthworks:
         if material not in {"road", "paving", "sidewalk"}:
@@ -156,18 +196,19 @@ def _fit_fork(source, deck, courses, adjacent, blocked, vertices, quads, earthwo
         or top_area.intersection(blocked).area > CONTACT_M
     ):
         return None
+    walks = shapely.union_all([area for _, area in deck.walks])
     replacement = top_area.intersection(deck.footprint)
     if (
         replacement.area <= CONTACT_M
-        or replacement.intersection(
-            shapely.union_all([area for _, area in deck.walks])
-        ).area
-        > CONTACT_M
+        or replacement.intersection(walks).area > CONTACT_M
     ):
         return None
     root = _parent_seat(stem, rims[0], top_area, adjacent)
     if root is None or not deck.footprint.buffer(CONTACT_M).covers(root):
         return None
+    abandoned = _isolated_deck_end(
+        stem, deck.footprint, adjacent.union(walks), rims[0], root
+    ).difference(top_area)
     low = _ground_routes(source, top_area, arms, rims[1:])
     anchors = tuple(
         _end_edge(axis, width) for axis, width in zip(arms, rims[1:], strict=True)
@@ -203,11 +244,14 @@ def _fit_fork(source, deck, courses, adjacent, blocked, vertices, quads, earthwo
     except ValueError:
         return None
 
+    removed = replacement.union(abandoned)
     retained, supports = [], []
     for centre, pier in viaduct_columns(deck):
         if top_area.covers(pier):
             supports.append((centre, pier))
-        elif replacement.intersection(pier).area > CONTACT_M:
+        elif abandoned.covers(pier):
+            continue
+        elif removed.intersection(pier).area > CONTACT_M:
             return None
         else:
             retained.append((centre, pier))
@@ -231,7 +275,13 @@ def _fit_fork(source, deck, courses, adjacent, blocked, vertices, quads, earthwo
         replaced_surface=replacement,
         guard_runs=_raised_edges(top, ground, shapely.union_all([root, *anchors])),
     )
-    return replace(deck, supports=tuple(retained), shore_approaches=(approach,))
+    return replace(
+        deck,
+        footprint=deck.footprint.difference(abandoned),
+        pavement=deck.pavement.difference(abandoned),
+        supports=tuple(retained),
+        shore_approaches=(approach,),
+    )
 
 
 def fit_viaduct_ramp_forks(source, decks, extent, blocked, vertices, quads, earthworks):

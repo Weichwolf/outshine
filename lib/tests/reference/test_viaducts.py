@@ -46,6 +46,7 @@ from outshine.architecture.transport.viaduct_rail_landings import (
 from outshine.architecture.transport.viaduct_ramp_forks import (
     _fit_fork as fit_ramp_fork,
 )
+from outshine.architecture.transport.viaduct_ramp_forks import _isolated_deck_end
 from outshine.architecture.transport.viaduct_road_landings import (
     fit_viaduct_road_landings,
 )
@@ -75,6 +76,25 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_ramp_replacement_reclaims_only_the_isolated_end_of_the_deck(self):
+        stem = shapely.LineString([(4, 0), (13, -6), (26, -7), (30, -7)])
+        deck = shapely.union_all(
+            [
+                shapely.box(0, -2, 35, 9),
+                shapely.box(0, -10, 14, 3),
+                shapely.box(12, -10, 27, -5),
+            ]
+        )
+        main = shapely.box(0, 1, 35, 8)
+        root = shapely.box(0, -4, 8, 4)
+        end = _isolated_deck_end(stem, deck, main, 2.0, root)
+        self.assertTrue(end.covers(shapely.Point(25, -9)))
+        self.assertFalse(end.intersects(main))
+        footway = shapely.box(10, -10, 27, -9)
+        self.assertTrue(
+            _isolated_deck_end(stem, deck, main.union(footway), 2.0, root).is_empty
+        )
+
     def test_off_ramp_fork_descends_over_a_lower_road_to_both_ground_arms(self):
         stem = shapely.LineString([(0, 0), (23, -5), (88, -16), (118, -20)])
         arms = (

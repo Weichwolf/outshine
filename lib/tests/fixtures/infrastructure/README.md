@@ -779,8 +779,9 @@ The same road deck has a separate off-ramp terminal at
 graph retains both exits through one directed bridge fork. The other
 bridge and ground paths keep their existing connections. The fitted ramp
 starts on the shared deck pavement and removes the 9.80 m step at the
-fork. Its 120.55 m stem descends to both mapped ground arms. The surface
-fit reserves headroom over three footways and the service road, including
+fork. Its 120.55 m stem descends to both mapped ground arms. The isolated
+deck end is removed where it serves no other route. The surface fit
+reserves headroom over three footways and the service road, including
 the raised walkway surface. Both arms and the stem have emitted pavement
 at all 1,967 centreline probes in the walking crop. Peak sampled grade
 is 11.32%. The emitted floor and soffit intersections leave at least
