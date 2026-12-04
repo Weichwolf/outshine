@@ -163,18 +163,26 @@ class CanopySurveyTest(unittest.TestCase):
         xy = np.array([[300.0, 60.0]])
         ground = np.array([[270, 30, 2], [330, 30, 2], [330, 100, 2], [270, 100, 2]])
         products = [("regional soil", ground, np.array([[0, 1, 2, 3]]))]
-        [((taxon, group), poses)] = regional_sparse_crowns(
-            jeffreyi.TAXON_ID, xy, np.array([[112.0, 77.0, 18.0, 10.0]]),
-            products, box(260, 20, 340, 105), box(300, 90, 310, 95), focal=780,
-        )
-        meshes = sparse_tree_variant(taxon, group)
-        self.assertEqual(set(meshes), {jeffreyi.BARK, jeffreyi.LEAVES})
-        height = max(points[:, 2].max() for points, _ in meshes.values())
-        self.assertAlmostEqual(poses[0, 4] * height, 18.0)
-        self.assertAlmostEqual(poses[0, 2], 2 - 0.026)
-        foliage = MultiPoint(meshes[jeffreyi.LEAVES][0][:, :2]).convex_hull
-        diameter = 2 * poses[0, 4] * np.sqrt(foliage.area / np.pi)
-        self.assertLess(abs(diameter - 10), 1.2)
+        for focal in (780, 260):
+            with self.subTest(focal=focal):
+                [((taxon, group), poses)] = regional_sparse_crowns(
+                    jeffreyi.TAXON_ID, xy, np.array([[112.0, 77.0, 18.0, 10.0]]),
+                    products, box(260, 20, 340, 105), box(300, 90, 310, 95), focal=focal,
+                )
+                meshes = sparse_tree_variant(taxon, group)
+                self.assertEqual(set(meshes), {jeffreyi.BARK, jeffreyi.LEAVES})
+                height = max(points[:, 2].max() for points, _ in meshes.values())
+                self.assertAlmostEqual(poses[0, 4] * height, 18.0)
+                self.assertAlmostEqual(poses[0, 2], 2 - 0.026)
+                leaves, faces = meshes[jeffreyi.LEAVES]
+                foliage = MultiPoint(leaves[:, :2]).convex_hull
+                diameter = 2 * poses[0, 4] * np.sqrt(foliage.area / np.pi)
+                self.assertLess(abs(diameter - 10), 1.2)
+                if focal == 260:
+                    self.assertLessEqual(len(faces), 120)
+                    bark = meshes[jeffreyi.BARK][0]
+                    lower_bole = bark[bark[:, 2] < 0.2 * height, :2]
+                    self.assertLess(np.linalg.norm(lower_bole, axis=1).max(), 0.1 * height)
         self.assertEqual(jeffreyi.plan(0).patterns[2].group_size, 3)
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
