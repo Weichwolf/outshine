@@ -14,7 +14,7 @@ from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.picea import abies
-from outshine.vegetation.plants.pinus import sylvestris
+from outshine.vegetation.plants.pinus import jeffreyi, sylvestris
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
@@ -25,6 +25,7 @@ from outshine.vegetation.regional_canopy import (
     crown_template,
     rooted_crowns,
 )
+from outshine.vegetation.sparse_canopy import WIDTH_STEPS, _width_variant
 from outshine.vegetation.woodland import (
     COARSE_LEAF_STEP,
     DISTANT_LEAF_STEP,
@@ -263,6 +264,21 @@ class RegionalCanopyTest(unittest.TestCase):
                         reference = projected_pixels(local, heading, pitch)
                         self.assertGreater(cover, 0.70 * reference)
                         self.assertLess(cover, 1.36 * reference)
+
+    def test_surveyed_jeffrey_pines_keep_projected_cover_at_the_regional_detail_change(self):
+        width_index = np.argmin(abs(WIDTH_STEPS - 1))
+        for form in range(jeffreyi.FORM_COUNT):
+            adjacent, compact = (
+                _width_variant(jeffreyi.TAXON_ID, form, step, width_index)[jeffreyi.LEAVES]
+                for step in (128, 512)
+            )
+            for heading in (0, 45, 90, 135):
+                for pitch in (0, 15, 45, 90):
+                    with self.subTest(form=form, heading=heading, pitch=pitch):
+                        cover = projected_pixels(compact, heading, pitch)
+                        reference = projected_pixels(adjacent, heading, pitch)
+                        self.assertGreater(cover, 0.8 * reference)
+                        self.assertLess(cover, 1.25 * reference)
 
     def test_japanese_hemlock_ribbons_keep_the_physical_leaf_dimensions(self):
         for form in (0, 1):
