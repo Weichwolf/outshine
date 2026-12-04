@@ -35,6 +35,9 @@ from outshine.architecture.transport.route_portals import (
     RouteRailBridgeFork,
 )
 from outshine.architecture.transport.route_tiles import geography, grid_point
+from outshine.architecture.transport.stacked_bridge_approaches import (
+    StackedBridgeApproach,
+)
 from outshine.architecture.transport.stacked_bridge_feeders import (
     BridgeFeeder,
     _feeders_clear,
@@ -243,6 +246,53 @@ class ViaductTest(unittest.TestCase):
         footway = shapely.box(10, -10, 27, -9)
         self.assertTrue(
             _isolated_deck_end(stem, deck, main.union(footway), 2.0, root).is_empty
+        )
+
+    def test_ramp_removes_the_skew_deck_edge_from_the_driving_envelope(self):
+        outline = shapely.Polygon(
+            [(-8, -8), (11.6980768, -8), (19.3074085, 8), (-8, 8)]
+        )
+        ramp_area = shapely.box(1, -5, 25, 5)
+
+        def approach(area, replaced=None):
+            top = patch_mesh(area, lambda xy: 4.0 - 0.16 * (xy[:, 0] - 1), [0, 0], 2)
+            return StackedBridgeApproach(
+                area,
+                area,
+                shapely.Polygon(),
+                (),
+                top,
+                close_surface(top, 1.0),
+                np.empty((0, 4, 3)),
+                replaced_surface=replaced,
+                guard_runs=(),
+            )
+
+        deck = Viaduct(
+            outline,
+            outline,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            27,
+            4,
+            0,
+            supports=(),
+            shore_approaches=(
+                approach(shapely.box(-15, -15, -14, -14)),
+                approach(ramp_area, outline.intersection(ramp_area)),
+            ),
+        )
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, deck, lambda xy: np.zeros(len(xy)))
+        vertices, faces = map(np.asarray, meshes["bridge deck"])
+        triangles = vertices[faces]
+        old_slab = triangles[triangles[:, :, 2].min(axis=1) >= 3]
+        plan = shapely.convex_hull(shapely.multipoints(old_slab[:, :, :2]))
+        self.assertFalse(
+            shapely.intersects(plan, shapely.LineString([(12, 0), (19, 0)])).any()
         )
 
     def test_off_ramp_fork_descends_over_a_lower_road_to_both_ground_arms(self):
