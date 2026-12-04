@@ -2496,7 +2496,7 @@
       ],
       "assessment": {
         "status": "open",
-        "summary": "All six views have zero woody instances in EEVEE. Both backends show mostly bare slopes where the 2024 photographs show live conifers, standing dead stems and regrowth. The woodland prior requires adjacent mapped woodland and yields no trees at the WorldCover granite stand. Exposed granite is rendered as a largely uniform brown ground surface. The inferred 3.60 m bed at the 12 m offshore camera sits on the shoreward side of the historic 1 m contour. The submerged frame is nearly featureless in both backends."
+        "summary": "The replay now uses SCANFI to put jack pine and black spruce on the mapped forest slopes. Closure-based recruitment fills part of the thin silhouette across the lake. Exposed granite still reads as brown forest floor and the burned foreground lacks the photographed snags and fallen wood. The inferred 3.60 m bed at the 12 m offshore camera sits on the shoreward side of the historic 1 m contour. The submerged frame is nearly featureless in both backends."
       }
     },
     {
