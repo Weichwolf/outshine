@@ -31,7 +31,15 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.observed_low import opening_footprint
 from outshine.vegetation.open_cover import RegionalOpenCover
-from outshine.vegetation.snow_tussock import crown_opacity, geometry_share
+from outshine.vegetation.snow_tussock import (
+    MAP_UNIT,
+    crown_distance,
+    crown_opacity,
+    geometry_share,
+)
+from outshine.vegetation.snow_tussock import (
+    habitat as tussock_habitat,
+)
 from shapely.geometry import LineString, Point, box
 
 LATITUDE = -50.98
@@ -116,6 +124,38 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertTrue(np.all(material[:, 0] == 0))
         self.assertTrue(np.all(near[:, -1] == 0))
         self.assertTrue(np.all(np.diff(material, axis=1) >= 0))
+
+    def test_snow_tussock_handoff_accounts_for_height_above_each_support(self):
+        xy = np.array([[0.0, 0.0], [20.0, 0.0], [20.0, 0.0], [4.0, 0.0]])
+        height = np.array([0.0, 60.0, -120.0, -np.inf])
+        share = geometry_share(crown_distance(xy, height, np.zeros(3)))
+        self.assertEqual(share[0], 1)
+        self.assertGreater(share[1], 0)
+        self.assertLess(share[1], 1)
+        np.testing.assert_array_equal(share[2:], 0)
+        altitude = np.array([0.0, 0.0, 165.0])
+        aerial = geometry_share(crown_distance(xy, height, altitude))
+        np.testing.assert_array_equal(aerial, 0)
+        np.testing.assert_allclose(crown_opacity(0.5, aerial), crown_opacity(0.5, 0))
+
+    def test_snow_tussock_ignores_mixed_built_pixels_only_at_a_mapped_road(self):
+        xy = np.array([[0, 0], [0, 8], [0, 30], [5, 8], [10, 8], [-10, 8]], dtype=float)
+        source = SimpleNamespace(
+            metres=np.array([78000, 111132]),
+            features=(("transportation", LineString(((-40, 0), (40, 0))), {"class": "primary"}),),
+        )
+        cover = SimpleNamespace(
+            source=source,
+            coordinates=lambda points: points.T,
+            land_cells=lambda points, **kwargs: (np.array([50, 50, 50, 80, 0]), None),
+            atlas=SimpleNamespace(
+                observation_indices={MAP_UNIT: 1},
+                observed_cells=lambda lat, lon: (np.array([1, 1, 1, 1, 1, 0]), None),
+                observation_mask=lambda codes, units: codes == 1,
+                native_mask=lambda lat, lon, taxon: np.ones(len(lat), dtype=bool),
+            ),
+        )
+        np.testing.assert_array_equal(tussock_habitat(cover, xy), [1, 1, 0, 0, 0, 0])
 
     def test_vector_scrub_reaches_headlands_outside_the_atlas_raster_window(self):
         footprint = box(2350, 90, 2650, 210).difference(box(2460, 120, 2500, 170))

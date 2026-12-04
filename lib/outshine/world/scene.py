@@ -2979,7 +2979,7 @@ class SceneView:
     @cached_property
     def landscape_cover(self):
         tussock = snow_tussock.landscape(
-            self.open_cover, self.eye, self.canopy_seed, self.transport.dem,
+            self.open_cover, self.eye, self.canopy_seed, self.transport.dem, self.local,
         )
         if tussock is not None:
             return tussock

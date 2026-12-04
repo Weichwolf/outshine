@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from scipy.ndimage import distance_transform_edt
 
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import CELLS_PER_DEGREE
 from outshine.vegetation.landscape_cover import (
@@ -16,6 +17,7 @@ from outshine.vegetation.landscape_cover import (
     reserved_routes,
     smooth_ramp,
 )
+from outshine.vegetation.open_cover import planting_surface
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.plants.chionochloa import rigida
 from outshine.vegetation.woodland_sites import spaced_sites
@@ -40,7 +42,15 @@ def habitat(cover, xy):
     candidates = np.flatnonzero(supported)
     if len(candidates):
         land, _ = cover.land_cells(xy[candidates], include_wood=True)
-        supported[candidates] = np.isin(land, (20, 30, 60))
+        allowed = np.isin(land, (20, 30, 60))
+        built = land == 50
+        if built.any():
+            # The grassland inventory and exact road footprint resolve mixed built-up pixels.
+            samples = xy[candidates[built]]
+            pitch = cover.source.metres / CELLS_PER_DEGREE
+            limits = np.r_[samples.min(axis=0) - pitch, samples.max(axis=0) + pitch]
+            allowed[built] = reserved_routes(cover.source, samples, 2 * pitch, limits)
+        supported[candidates] = allowed
         supported[candidates] &= cover.atlas.native_mask(
             lat[candidates],
             lon[candidates],
@@ -73,6 +83,11 @@ def community_fields(cover, xy, seed, dem):
 
 def geometry_share(distance):
     return 1 - smooth_ramp(distance, FULL_GEOMETRY_M, GEOMETRY_REACH_M)
+
+
+def crown_distance(xy, height, eye):
+    horizontal = np.linalg.norm(xy - eye[:2], axis=1)
+    return np.hypot(horizontal, height - eye[2])
 
 
 def crown_opacity(density, share):
@@ -125,13 +140,15 @@ def batches(cover, surfaces, eye, seed, dem):
     height = heights_at(xy)
     supported = np.isfinite(height) & shapely.contains_xy(domain, *xy.T)
     xy, marks, height = xy[supported], marks[supported], height[supported]
+    distance = crown_distance(xy, height, eye)
+    if not (distance < GEOMETRY_REACH_M).any():
+        return
     clearance = shapely.distance(domain.boundary, shapely.points(xy))
     scale = 0.63 + 0.49 * np.mod(13 * marks[:, 1], 1)
     variants = np.floor(3 * np.mod(7 * marks[:, 0], 1)).astype(int)
     radius = np.array([crown_extent(int(v)) for v in variants]) * scale
     eligible = np.flatnonzero(clearance > radius + 0.06)
     kept = eligible[spaced_sites(xy[eligible], marks[eligible, 0], SPACING_M)]
-    distance = np.linalg.norm(xy - centre, axis=1)
     share = geometry_share(distance)
     kept = kept[np.mod(31 * marks[kept, 0], 1) < share[kept]]
     if not len(kept):
@@ -159,13 +176,15 @@ def batches(cover, surfaces, eye, seed, dem):
         )
 
 
-def landscape(cover, eye, seed, dem):
+def landscape(cover, eye, seed, dem, surfaces):
     if cover is None or MAP_UNIT not in cover.atlas.observation_indices:
         return None
-    coarse = raster(cover, eye, seed, dem, MATERIAL_REACH_M, 2 * CELLS_PER_DEGREE)
+    ground = planting_surface(surfaces, eye[:2], SOIL_SUPPORT, reach=GEOMETRY_REACH_M)
+    height = indexed_surface_elevations(ground) if ground is not None else None
+    coarse = raster(cover, eye, seed, dem, MATERIAL_REACH_M, 2 * CELLS_PER_DEGREE, height)
     if coarse is None:
         return None
-    detail = raster(cover, eye, seed, dem, 315, 112_000)
+    detail = raster(cover, eye, seed, dem, 315, 112_000, height)
     return LandscapeCover(
         *coarse,
         LANDSCAPE_MATERIALS | {"distant terrain"},
@@ -173,7 +192,7 @@ def landscape(cover, eye, seed, dem):
     )
 
 
-def raster(cover, eye, seed, dem, reach, resolution):
+def raster(cover, eye, seed, dem, reach, resolution, ground_height):
     window = raster_window(
         cover,
         "observed_vegetation",
@@ -192,7 +211,11 @@ def raster(cover, eye, seed, dem, reach, resolution):
     eligible &= ~reserved_routes(cover.source, xy, pitch, bounds)
     rows = np.flatnonzero(eligible)
     density, cured = community_fields(cover, xy[rows], seed, dem)
-    share = geometry_share(np.linalg.norm(xy[rows] - eye[:2], axis=1))
+    share = np.zeros(len(rows))
+    if ground_height is not None:
+        near = np.linalg.norm(xy[rows] - eye[:2], axis=1) < GEOMETRY_REACH_M
+        samples = xy[rows[near]]
+        share[near] = geometry_share(crown_distance(samples, ground_height(samples), eye))
     opacity = crown_opacity(density, share)
     edges = distance_transform_edt(
         np.pad(eligible.reshape(shape), 1), sampling=pitch[::-1]
@@ -208,6 +231,9 @@ def raster(cover, eye, seed, dem, reach, resolution):
     shade = 0.67 + 0.54 * patch_density(
         cover.source, xy[rows], seed ^ 0x3CAE, scale=2.3
     )
+    if max(pitch) < 1.6:
+        clumps = patch_density(cover.source, xy[rows], seed ^ 0x513E, scale=0.27)
+        shade *= 1 + 0.24 * (clumps - 0.5) * (1 - share)
     lower = litter * (1 - opacity)
     channels = np.column_stack(
         (

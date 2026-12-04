@@ -237,9 +237,19 @@ Build Lindis Pass with `--site nz-lindis-pass-tussock` and
 `--check-pins lib/tests/fixtures/vegetation/atlas-lindis-pins.json`.
 The compiler adds mapped tall tussock cover from LCDB v5 (2012/13).
 The source bounds the grassland community. WCVP supplies the South Island
-range evidence for narrow-leaved snow tussock. Compare the rooted crowns,
-the distant slopes and the cleared verge in the two existing views.
+range evidence for narrow-leaved snow tussock. The eye-level cameras show
+rooted crowns, distant slopes and the cleared verge.
 [LCDB v5 source](https://lris.scinfo.org.nz/layer/104400-lcdb-v50-land-cover-database-version-50-mainland-new-zealand-deprecated/)
+
+The two north-up Lindis aerial views share a centre on the pass. They
+cover 128 × 72 m at 0.4 m and 256 × 144 m at 0.8 m from the same LINZ
+orthophoto. The wider window uses the 2× overview. Register both views
+against the solved slopes to inspect the vegetation patches, exposed
+ground and road edge. The February–March 2014 survey interval is known.
+The March render time and its illumination are inferred.
+The tussock handoff uses distance from the camera to the fitted support,
+including elevation differences on the slopes and from above.
+[LINZ tile metadata](https://nz-imagery.s3.ap-southeast-2.amazonaws.com/southland/southland-central-otago_2013-2014_0.4m/rgb/2193/CA14_5000_0704.json)
 
 Skilpad, Pulag, Campo Imperatore, Johnston Ridge, Kalbarri and Jurubatiba
 sample low cover over exposed ground. Their close and landscape cameras

@@ -157,9 +157,16 @@ class VegetationCorpusTest(unittest.TestCase):
                             width_px / height_px,
                             places=4,
                         )
-                        self.assertEqual(
-                            date.fromisoformat(row["date"]).isoformat(), row["date"]
-                        )
+                        if period := row.get("acquisition_date_range"):
+                            self.assertNotIn("date", row)
+                            first, last = period
+                            start, end = date.fromisoformat(first), date.fromisoformat(last)
+                            self.assertEqual([start.isoformat(), end.isoformat()], period)
+                            self.assertLess(start, end)
+                        else:
+                            self.assertEqual(
+                                date.fromisoformat(row["date"]).isoformat(), row["date"]
+                            )
                         self.assertRegex(row["sha256"], r"^[0-9a-f]{64}$")
                 if "walk" in site:
                     walk_config = captures[0][1]
