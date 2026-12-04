@@ -526,12 +526,13 @@ def _fit_stacked_crossing(
     deck_plane=None,
     paint_origin=None,
     deck_grade=None,
+    visible_routes=None,
 ):
     local = footprint.intersection(domain)
-    wet = local.intersection(water)
-    has_water = wet.area > 1e-6
     evidenced_stack = np.isfinite(minimum_soffit)
-    if not has_water and not evidenced_stack:
+    fit_area = local if visible_routes is None else footprint
+    wet = fit_area.intersection(water)
+    if wet.area <= 1e-6 and not evidenced_stack:
         return ()
     direction, first, last = footprint_axis(footprint)
     levels = _stacked_surfaces(footprint, direction, upper)
@@ -570,11 +571,11 @@ def _fit_stacked_crossing(
         for part in shapely.get_parts(route.intersection(waterway))
         if part.geom_type == "LineString" and not part.is_empty
     )
-    obstacles = clearance_surfaces(local, direction, (first, last), lower, ())
+    obstacles = clearance_surfaces(fit_area, direction, (first, last), lower, ())
     base = _stacked_deck_base(
         origin,
         wet,
-        local,
+        fit_area,
         transverse,
         ferry_parts,
         height,
@@ -586,11 +587,14 @@ def _fit_stacked_crossing(
     if base is None:
         return ()
     gradient = np.zeros(2) if deck_plane is None else deck_plane[1]
+    drawn_routes = upper if visible_routes is None else visible_routes
+    if visible_routes is not None:
+        levels = _stacked_surfaces(footprint, direction, drawn_routes)
     result = []
     for level, lift in ((layer, 0.0), (above, separation)):
-        rows, pavement = levels[level]
+        rows, pavement = levels.get(level, ((), shapely.Polygon()))
         walks, walk_materials = _carried_walks(
-            footprint, direction, upper, level, pavement
+            footprint, direction, drawn_routes, level, pavement
         )
         result.append(
             Viaduct(
@@ -610,7 +614,7 @@ def _fit_stacked_crossing(
                 tracks=tracks if level == layer else (),
                 lane_space=pavement,
                 road_paint=_viaduct_road_paint(
-                    rows, upper, pavement, pavement, origin=paint_origin
+                    rows, drawn_routes, pavement, pavement, origin=paint_origin
                 ),
                 stack_spacing=lift,
                 prescribed_profile=deck_plane is not None,
@@ -890,7 +894,7 @@ def local_viaducts(
     project=None,
     rail_courses=None,
     water_bridge_profiles=None,
-    truss_context=None,
+    bridge_context=None,
 ):
     outlines = _bridge_outlines(features)
     steel_trusses = {
@@ -901,11 +905,24 @@ def local_viaducts(
         and tags.get("id") is not None
         and geom.intersects(domain)
     }
-    support = truss_context() if steel_trusses and truss_context is not None else ()
+    identifiers = {tags["id"] for _, tags in outlines if tags.get("id") is not None}
+    support = bridge_context() if identifiers and bridge_context is not None else ()
+    support_outlines = [
+        (geom, tags)
+        for geom, tags in _bridge_outlines(support)
+        if tags.get("id") in identifiers
+    ]
+    context_outlines = defaultdict(list)
     if support:
+        for level, identifier, shape in mapped_bridge_outlines(
+            [*outlines, *support_outlines], domain
+        ):
+            if identifier is not None:
+                context_outlines[level, identifier].append(shape)
+        context_index = shapely.STRtree([geom for _, geom, _ in support])
         outlines.extend(
             (geom, tags)
-            for geom, tags in _bridge_outlines(support)
+            for geom, tags in support_outlines
             if tags.get("id") in steel_trusses
         )
     local_routes = _viaduct_routes(features, domain)
@@ -955,21 +972,41 @@ def local_viaducts(
             <= 0
         ):
             deck_grade = None
-        stack = _fit_stacked_crossing(
-            extended,
-            layer,
-            upper,
-            lower,
-            water,
-            ferries,
-            height,
-            fit_domain,
-            minimum_soffit,
-            tracks,
-            plane,
-            paint_origin,
-            deck_grade,
-        )
+        stack = ()
+        if design is None and (components := context_outlines.get((layer, identifier))):
+            span = max(components, key=lambda part: part.intersection(footprint).area)
+            search = span.envelope.buffer(max(ROAD_WIDTH.values()), join_style="mitre")
+            context = [support[i] for i in sorted(context_index.query(search))]
+            carried, beneath, _, navigation, wet = _viaduct_routes(context, search)
+            stack = _fit_stacked_crossing(
+                span,
+                layer,
+                carried,
+                beneath,
+                wet,
+                navigation,
+                height,
+                domain,
+                minimum_soffit,
+                tracks,
+                visible_routes=upper,
+            )
+        if not stack:
+            stack = _fit_stacked_crossing(
+                extended,
+                layer,
+                upper,
+                lower,
+                water,
+                ferries,
+                height,
+                fit_domain,
+                minimum_soffit,
+                tracks,
+                plane,
+                paint_origin,
+                deck_grade,
+            )
         if stack:
             spans = (*spans, *approach_spans)
             supports = _approach_piers(spans, features, water, domain, layer, project)

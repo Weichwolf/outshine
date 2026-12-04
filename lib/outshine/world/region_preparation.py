@@ -218,7 +218,7 @@ def prepare_region(place, config, fov, focal):
         project=source.metric,
         rail_courses=lambda: source.viaduct_rail_courses,
         water_bridge_profiles=source.water_bridge_profiles,
-        truss_context=lambda: source.viaduct_context,
+        bridge_context=lambda: source.viaduct_context,
     )
     water = shapely.union_all(
         [
