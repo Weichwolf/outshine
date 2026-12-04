@@ -877,10 +877,11 @@ void main(){
 #endif
   }
   if (swash > 0.) {
-    // Use a level optical sheet, free of the sand grain normals beneath it.
-    vec3 ray = reflect(-view, vec3(0., 0., 1.));
-    float weight = swash * waterFresnel(view.z, waterIor);
-    light = mix(light, reflectedEnvironment(ray, ray, lunarVisibility, 0.), weight);
+    vec3 level = vec3(0., 0., 1.);
+    vec3 ray = reflect(-view, level);
+    vec3 bodyLight = hasTransmission ? transmittedScene(light, view, level, level) : light;
+    vec3 reflected = reflectedEnvironment(ray, ray, lunarVisibility, 0.);
+    light = mix(light, mix(bodyLight, reflected, waterFresnel(view.z, waterIor)), swash);
   }
   // The veil carries extinction. The mapping uses only the shared planet geometry.
   Medium air = referenceAir(0.);

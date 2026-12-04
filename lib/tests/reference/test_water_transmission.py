@@ -4,6 +4,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 import numpy as np
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.evaporite_mat import EVAPORITE_MAT, EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import ground_detail
@@ -42,10 +43,11 @@ from outshine.water.optics import (
 from outshine.water.scene_detail import AquaticView
 from outshine.water.shore_substrate import mineral_bed_deposits
 from outshine.water.surveyed_reef import CARBONATE_REEF_BED, REEF_STONE_MATERIAL
+from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_bed import shallow_still_water_weight
 from outshine.water.water_surface import WaterBody
 from outshine.world.view import direction
-from shapely import Point, box
+from shapely import Point, box, intersects_xy, polygons, union_all
 
 
 class WaterTransmissionTest(TestCase):
@@ -239,6 +241,52 @@ class WaterTransmissionTest(TestCase):
         self.assertTrue(np.all(residual > caustic_decay(DEFAULT_OPTICS, 1.0)))
         steep_diffuse = replace(DEFAULT_OPTICS, downwelling=(2.0, 2.0, 2.0))
         np.testing.assert_array_equal(caustic_decay(steep_diffuse, cosine), (0, 0, 0))
+
+    def test_swash_aperture_carries_the_same_sand_and_light_across_the_contact(self):
+        sea = WaterBody(box(0, -10, 10, 10), 0, water_class="ocean", source_id="shore")
+        sand = box(-5, -3, 0, 3).difference(box(-2, -2, -1, -1))
+        contact = sea.footprint.boundary.intersection(sand)
+        swash = ShoreSwash(
+            SwashProfile(0.3, 5, 9), sea, contact, sand, lambda xy: np.zeros(len(xy)), 0,
+        )
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        ground = np.array([[-5, -3, 0], [0, -3, 0], [0, 3, 0], [-5, 3, 0]])
+        bed = np.array([[0, -3, 0], [8, -3, 0], [8, 3, 0], [0, 3, 0]])
+        material = SAND_BED_MATERIALS["quartz beach sand"]
+        source = SimpleNamespace(lon=0, lat=0, metres=np.full(2, 111000), datum=0)
+        world = SimpleNamespace(
+            eye=np.array([-4., 0., 1.7]), frame=source, sun=np.array([0., 0., 1.]),
+            local={"ground": (ground, faces)}, look=direction(90, -24), focal=700,
+            shore_appearance=SimpleNamespace(has_film=True), swashes=(swash,),
+            mineral_shore=SimpleNamespace(sand_material="quartz beach sand"),
+            submerged=None, water_optics={}, rocky_habitats={},
+            aquatic=SimpleNamespace(
+                water_beds=((sea, (bed, faces)),), mapped_lagoons={}, bed_rock_geometry={},
+                coastal_survey=SimpleNamespace(key=("ocean", "shore")), waterline_geometry={},
+                bed_material=lambda vertices: (material, np.ones(len(vertices))),
+                bed_plants=lambda *_: (), floating_roots=lambda _: (),
+            ),
+        )
+        film, wet = aperture_geometry(world, (1, 1, 1))
+        self.assertEqual(film.bed, wet.bed)
+        self.assertTrue((film.receiver[:, 0] <= 0).all())
+        film_area = union_all(polygons(film.receiver[film.faces, :2]))
+        self.assertTrue(intersects_xy(film_area, -1.5, -0.9))
+        self.assertFalse(intersects_xy(film_area, -1.5, -1.5))
+        dry_at_edge = np.flatnonzero((film.receiver[:, :2] == [0, -3]).all(axis=1))[0]
+        wet_at_edge = np.flatnonzero((wet.receiver[:, :2] == [0, -3]).all(axis=1))[0]
+        np.testing.assert_allclose(
+            film.clip[dry_at_edge, [0, 1, 3]], wet.clip[wet_at_edge, [0, 1, 3]], atol=3e-6,
+        )
+        film_order = film.clip[film.clip[:, 3] > 0, 2] / film.clip[film.clip[:, 3] > 0, 3]
+        self.assertGreater(film_order.min(), wet.clip[wet_at_edge, 2] / wet.clip[wet_at_edge, 3])
+        self.assertGreater(np.ptp(film_order), 0)
+        np.testing.assert_allclose(film.light[dry_at_edge], wet.light[wet_at_edge])
+        np.testing.assert_allclose(film.beam[dry_at_edge], wet.beam[wet_at_edge])
+        np.testing.assert_array_equal(film.scatter_and_cover[dry_at_edge], wet.scatter_and_cover[wet_at_edge])
+        world.shore_appearance.has_film = False
+        (wet_only,) = aperture_geometry(world, (1, 1, 1))
+        np.testing.assert_array_equal(wet_only.clip, wet.clip)
 
     def test_caustic_texture_interpolates_depth_and_returns_neutral_outside(self):
         try:

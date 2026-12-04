@@ -2,14 +2,17 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from functools import partial
 from itertools import chain
 
 import numpy as np
 import shapely
 
 from outshine.architecture.transport.fords import submerged_ford_surfaces
+from outshine.geometry.mesh_buffers import index_triangles
 from outshine.geometry.normals import vertex_normals
 from outshine.geometry.triangle_clip import clip_triangles
+from outshine.materials.aeolian_sand import SAND_BED_MATERIALS
 from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.palette import WATER_IOR, surface_properties
 from outshine.rendering.refracted_bed import (
@@ -19,6 +22,7 @@ from outshine.rendering.refracted_bed import (
 )
 from outshine.rendering.water_reflection import camera_axes
 from outshine.terrain.granodiorite import ROCK_MATERIAL
+from outshine.terrain.ground_surface import project_triangles
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -282,6 +286,83 @@ def _transmission_bodies(world):
         yield body, bed, fords.get(identity, ())
 
 
+def _sandy_film_mesh(ground, swash, eye, reach):
+    approach = swash.contact.intersection(shapely.Point(eye[:2]).buffer(reach))
+    if approach.is_empty:
+        return None
+    film = (
+        swash.sand.intersection(approach.buffer(swash.profile.reach_m))
+        .difference(swash.body.footprint)
+    )
+    if film.is_empty:
+        return None
+    vertices, faces = ground
+    triangles = np.asarray(vertices)[np.asarray(faces)]
+    low, high = np.asarray(film.bounds).reshape(2, 2)
+    close = (triangles[..., :2].min(axis=1) <= high).all(axis=1)
+    close &= (triangles[..., :2].max(axis=1) >= low).all(axis=1)
+    triangles = triangles[close]
+    cells, parents = shapely.get_parts(
+        shapely.intersection(shapely.polygons(triangles[..., :2]), film),
+        return_index=True,
+    )
+    filled = shapely.area(cells) > 0
+    if not filled.any():
+        return None
+    return index_triangles(*project_triangles(cells[filled], triangles[parents[filled]]))
+
+
+def _sandy_film_aperture(world, swash, bed, basis, sun_inside, capture_range, pack):
+    sand = SAND_BED_MATERIALS.get(world.mineral_shore.sand_material)
+    if sand is None or world.aquatic.bed_material(bed[0])[0] != sand:
+        return None
+    full_reach, reach = capture_range
+    mesh = _sandy_film_mesh(world.local["ground"], swash, world.eye, reach)
+    if mesh is None:
+        return None
+    vertices, faces = mesh
+    screen_x, screen_y, forward = ((vertices - world.eye) @ basis.T).T
+    radius = np.linalg.norm(vertices[:, :2] - world.eye[:2], axis=1)
+    opacity = 1 - smoothstep(np.clip((radius - full_reach) / (reach - full_reach), 0, 1))
+    visible = (forward > 0.05) & (opacity > 0)
+    selected = aperture_faces(faces, screen_x, screen_y, forward, visible)
+    if not len(selected):
+        return None
+    # Continue the same sand with a negligible water path on the landward side.
+    # Submerged receivers retain priority where the projections overlap.
+    order = 0.995 + 0.004 * np.minimum(radius / reach, 1)
+    clip = np.column_stack((screen_x, screen_y, order * forward, forward)).astype("f4")
+    cosine = np.maximum(0, vertex_normals(vertices, faces) @ sun_inside)
+    zero = np.zeros(len(vertices))
+    return pack(
+        sand, clip, vertices, selected, cosine, np.ones(len(vertices)), opacity, zero, zero,
+    )
+
+
+def _pack_aperture(
+    name, clip, vertices, faces, cosine, blend, opacity, depth, distance,
+    *, level, sun_up, direct_sun, optics, decay,
+):
+    appearance = bed_appearance(name, level, blend is not None)
+    reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
+    diffuse, beam, scatter = transmitted_light(
+        depth, distance, sun_up, direct_sun, optics, reflectance,
+    )
+    if appearance is None:
+        beam *= cosine[:, None]
+    cover = np.zeros_like(opacity) if blend is None else blend
+    return ApertureBatch(
+        clip,
+        np.column_stack((diffuse, opacity)).astype("f4"),
+        np.column_stack((beam, cosine)).astype("f4"),
+        np.column_stack((scatter, cover)).astype("f4"),
+        np.column_stack((vertices[:, :2], depth)).astype("f4"),
+        faces,
+        appearance,
+        decay,
+    )
+
+
 def aperture_geometry(world, direct_sun):
     if world.submerged is not None:
         return
@@ -293,6 +374,11 @@ def aperture_geometry(world, direct_sun):
     sun_inside = refracted_sun(world.sun)
     eye = shapely.Point(world.eye[:2])
     survey = getattr(world.aquatic, "coastal_survey", None)
+    film = getattr(world, "shore_appearance", None)
+    swashes = (
+        {id(swash.body): swash for swash in world.swashes}
+        if film is not None and film.has_film else {}
+    )
     for body, bed, fords in _transmission_bodies(world):
         if body.profile is not None:
             continue
@@ -319,6 +405,17 @@ def aperture_geometry(world, direct_sun):
             continue
         optics = body_optics(body, world.water_optics)
         decay = caustic_decay(optics, sun_inside[2])
+        pack = partial(
+            _pack_aperture, level=level, sun_up=world.sun[2],
+            direct_sun=direct_sun, optics=optics, decay=decay,
+        )
+        swash = swashes.get(id(body))
+        if bed is not None and swash is not None:
+            film_batch = _sandy_film_aperture(
+                world, swash, bed, basis, sun_inside, (full_reach, reach), pack,
+            )
+            if film_batch is not None:
+                yield film_batch
         surroundings = ()
         if bed is not None and (weight > 0 or local_shingle or local_cover):
             bed_weight = None if configured else weight
@@ -381,29 +478,7 @@ def aperture_geometry(world, direct_sun):
                 "f4"
             )
             depth = np.maximum(0, level - vertices[:, 2])
-            appearance = bed_appearance(name, level, blend is not None)
-            reflectance = 1.0 if appearance is not None else surface_properties(name)[1]
-            diffuse, beam, scatter = transmitted_light(
-                depth,
-                distance,
-                world.sun[2],
-                direct_sun,
-                optics,
-                reflectance,
-            )
-            if appearance is None:
-                beam *= cosine[:, None]
-            cover = np.zeros_like(opacity) if blend is None else blend
-            yield ApertureBatch(
-                clip,
-                np.column_stack((diffuse, opacity)).astype("f4"),
-                np.column_stack((beam, cosine)).astype("f4"),
-                np.column_stack((scatter, cover)).astype("f4"),
-                np.column_stack((vertices[:, :2], depth)).astype("f4"),
-                faces,
-                appearance,
-                decay,
-            )
+            yield pack(name, clip, vertices, faces, cosine, blend, opacity, depth, distance)
 
 
 def transmitted_light(depth, distance, sun_up, direct_sun, optics, reflectance):
