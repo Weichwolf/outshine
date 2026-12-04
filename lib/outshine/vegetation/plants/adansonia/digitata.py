@@ -91,16 +91,16 @@ def branch(meshes, origin, bearing, reach, rise, radius, rng, detailed):
     outward = np.array([np.cos(bearing), np.sin(bearing), 0.0]) * reach
     side = np.array([-outward[1], outward[0], 0.0]) * rng.uniform(-0.16, 0.16)
     up = np.array([0.0, 0.0, 1.0])
-    shoulder = 0.12 * reach + 0.33 * rise
+    shoulder = 0.086 * reach + 0.29 * rise
     controls = (
         origin,
-        origin + 0.24 * outward + shoulder * up,
-        origin + 0.69 * outward + side + (0.72 * rise + 0.19 * reach) * up,
+        origin + 0.27 * outward + shoulder * up,
+        origin + 0.70 * outward + side + (0.77 * rise + 0.29 * reach) * up,
         origin + outward + rise * up,
     )
     radius = min(radius, 0.16 * np.hypot(reach, rise))
     return woody_axis(
-        meshes, controls, radius, min(0.004, 0.13 * radius), rng,
+        meshes, controls, radius, min(0.033, 0.18 * radius), rng,
         stations=13 if detailed else 7,
         sides=14 if detailed and radius >= 0.08 else 8,
         wander=0.019 * reach, material=BARK,
@@ -142,24 +142,24 @@ def crown(meshes, height, fork_height, z, centre, radius, rng, detailed, foliage
     phase = rng.uniform(0, 2 * np.pi)
     tips = []
     for i in range(int(rng.integers(5, 8))):
-        level = fork_height * rng.uniform(0.71, 0.97)
+        level = fork_height * rng.uniform(0.72, 0.98)
         origin = np.array([np.interp(level, z, coord) for coord in centre.T])
         bearing = phase + 2.39996 * i + rng.uniform(-0.52, 0.52)
-        reach = height * (rng.uniform(0.12, 0.22) if i == 0 else rng.uniform(0.24, 0.40))
-        terminal = height * (0.965 if i == 0 else rng.uniform(0.67, 0.86))
+        reach = height * (rng.uniform(0.23, 0.34) if i == 0 else rng.uniform(0.33, 0.52))
+        terminal = height * (0.96 if i == 0 else rng.uniform(0.57, 0.80))
         stem = radius * rng.uniform(0.33, 0.53) * (1.08 if i == 0 else 1.0)
         limb = branch(meshes, origin, bearing, reach, terminal - level, stem, rng, detailed)
-        for j, station in enumerate(np.linspace(0.39, 0.97, int(rng.integers(3, 5)))):
+        for j, station in enumerate(np.linspace(0.33, 0.99, int(rng.integers(4, 6)))):
             base = limb(station)
             heading = bearing + (-1)**j * rng.uniform(0.31, 1.29)
-            extent = reach * rng.uniform(0.27, 0.52) * (1.15 - 0.38 * station)
-            lift = extent * rng.uniform(-0.59, 0.54)
+            extent = reach * rng.uniform(0.34, 0.53) * (1.15 - 0.38 * station)
+            lift = extent * rng.uniform(-0.62, 0.56)
             lift = min(lift, height - 0.10 * extent - base[2])
             fork = branch(
                 meshes, base, heading, extent, lift,
-                stem * (1 - station) ** 0.87 * rng.uniform(0.29, 0.53), rng, detailed,
+                stem * (0.08 + (1 - station) ** 0.9) * rng.uniform(0.30, 0.52), rng, detailed,
             )
-            for k, step in enumerate(np.linspace(0.42, 1.0, int(rng.integers(3, 5)))):
+            for k, step in enumerate(np.linspace(0.36, 1.0, int(rng.integers(4, 6)))):
                 root = fork(step)
                 yaw = heading + (-1)**k * rng.uniform(0.35, 1.41)
                 length = min(1.0, extent * rng.uniform(0.28, 0.55)) * (1.2 - 0.31 * step)

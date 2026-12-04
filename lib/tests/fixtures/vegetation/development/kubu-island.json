@@ -31,7 +31,8 @@
       "origin": "KubuIsland-BaobabFlank",
       "id": "KubuIsland-BaobabCrown",
       "heading_deg": 62.9,
-      "pitch_deg": 11
+      "pitch_deg": 6.4,
+      "vertical_fov_deg": 42
     }
   ]
 }
