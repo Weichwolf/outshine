@@ -220,6 +220,7 @@ from outshine.water.water_surface import (
 )
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import (
+    contextual_rail_deck_height,
     plan_contextual_plaza_approaches,
     plan_contextual_water_decks,
 )
@@ -1392,6 +1393,9 @@ def fit_ground_contacts(
             overpasses=rail_overpasses,
             context_graph=tunnel_context,
             outside_height=outside_rail_height,
+            outside_deck=cache(partial(contextual_rail_deck_height, source))
+            if hasattr(source, "route_window")
+            else None,
             design_for=rail_design_for,
             portal_enclosures=rail_enclosures,
         )

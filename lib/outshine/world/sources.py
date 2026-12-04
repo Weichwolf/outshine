@@ -41,6 +41,7 @@ from outshine.architecture.transport.suspension_bridges import (
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
+from outshine.sources.coverage import check_source_pins
 from outshine.sources.elevation import Elevation, ElevationDetail
 from outshine.sources.elevation_sources import terrain_detail_sources
 from outshine.sources.esri_elevation import EsriElevation
@@ -104,6 +105,14 @@ class LocalScene:
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
+        self._route_window_options = {
+            "detail_tiles": detail_tiles,
+            "detail_provider": detail_provider,
+            "detail_raster": detail_raster,
+            "rail_designs": rail_designs,
+            "transport_attributes": transport_attributes,
+            "dry_intermittent_ids": dry_intermittent_ids,
+        }
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
         self.buried_rails = tuple(buried_rails)
@@ -204,6 +213,29 @@ class LocalScene:
     def elevation(self, receipts, *, for_water_level=False):
         detail = self.water_level_detail if for_water_level else self.terrain_detail
         return Elevation(receipts, detail=detail)
+
+    def route_window(self, point, radius):
+        lon, lat = np.asarray(point) / self.metres + [self.lon, self.lat]
+        lon = float(dem_longitude(lon))
+        if self._pins is not None and any(
+            tile_source(kind, tile, self._snapshot)[2] not in self._pins
+            for kind, zoom in (("elevation", 12), ("vector", VECTOR_ZOOM))
+            for tile in covering_tiles(lat, lon, radius, zoom)
+        ):
+            return None
+        window = LocalScene(
+            {"latitude": lat, "longitude": lon},
+            self._snapshot,
+            self._cache,
+            radius,
+            pins=self._pins,
+            **self._route_window_options,
+        )
+        receipts = (*window.receipts, *window.detail_receipts)
+        check_source_pins(receipts, self._pins)
+        existing = {row["url"] for row in self.receipts}
+        self.receipts.extend(row for row in receipts if row["url"] not in existing)
+        return window
 
     def raster_coverage(self, xy):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T

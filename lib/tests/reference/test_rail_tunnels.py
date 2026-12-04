@@ -1097,6 +1097,44 @@ class RailTunnelTest(unittest.TestCase):
             self.assertTrue(np.all(rail(np.c_[x, np.full_like(x, y)]) > floor))
         self.assertTrue(np.all(np.isneginf(rail([[-41, 0.75], [41, 0.75]]))))
 
+    def test_context_bore_keeps_the_built_deck_contact_outside_the_crop(self):
+        scene = self._scene((64,), 8, west_bridge=((9, 64), (-16, 67)))
+        self._crop_rail_graph(scene)
+        extent = shapely.box(-25, -25, 25, 25)
+        vertices, quads = terrain_grid(scene, 25)
+        contact = (-55, 0)
+        deck_level = 0.48
+
+        def elevation_at_port(point, gauge, _reach):
+            np.testing.assert_allclose(point, contact, atol=1e-8, rtol=0)
+            self.assertEqual(gauge, RailRecipe().gauge_m)
+            return deck_level
+
+        [tunnel], _ = plan_rail_tunnels(
+            scene.transport_graph,
+            scene.metric,
+            (),
+            (),
+            extent,
+            (),
+            (),
+            vertices,
+            quads,
+            scene.height,
+            features=scene.features,
+            frozen=(),
+            context_graph=scene.rail_context_graph,
+            outside_height=scene.height,
+            outside_deck=elevation_at_port,
+        )
+        centre = tunnel.bore.points[:, [0, -1]].mean(axis=1)
+        if centre[0, 0] > centre[-1, 0]:
+            centre = centre[::-1]
+        np.testing.assert_allclose(
+            centre[0], [*contact, deck_level + BALLAST_DEPTH], atol=1e-6
+        )
+        self.assertAlmostEqual(centre[1, 2], centre[0, 2], places=6)
+
     def test_context_bore_clears_a_portal_conflict_with_its_anchors_fixed(self):
         scene = self._scene((64,), 8)
         self._crop_rail_graph(scene)
