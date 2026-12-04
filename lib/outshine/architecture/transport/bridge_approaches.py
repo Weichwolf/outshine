@@ -1,6 +1,6 @@
 """Trace mapped ground approaches to elevated road portals."""
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from functools import cache
 from itertools import groupby, islice, pairwise
@@ -313,9 +313,12 @@ def mapped_bridge_ramps(graph, project, ground_approaches, *, mode="motor"):
     joints = graph.bridge_transitions(mode)
     if not joints:
         return {}
+    contacts_per_upper = Counter(joint.upper for joint in joints)
     outward = _mode_spokes(graph.paths, lambda domain: domain[2] == "bridge", mode)
     result = {}
     for joint in joints:
+        if contacts_per_upper[joint.upper] != 1:
+            continue
         required = ({-1} if joint.to_upper else set()) | (
             {1} if joint.to_lower else set()
         )

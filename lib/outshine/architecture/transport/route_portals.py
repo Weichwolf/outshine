@@ -235,16 +235,28 @@ def route_bridge_joints(paths, *, mode="motor"):
         if len(nodes) != 2 or point in surface:
             continue
         lower, upper = nodes
-        if len(spokes[lower]) != 1 or len(spokes[upper]) != 1:
+        approaches = spokes[lower]
+        split = mode == "motor" and len(approaches) == 2
+        if len(spokes[upper]) != 1 or (len(approaches) != 1 and not split):
             continue
-        ((near, (lower_arrive, lower_leave)),) = spokes[lower].items()
         ((far, (upper_arrive, upper_leave)),) = spokes[upper].items()
-        if not opposing_spokes(point, near, far):
+        directions = [
+            RouteBridgeJoint(
+                lower,
+                upper,
+                near,
+                mode in arrive & upper_leave,
+                mode in upper_arrive & leave,
+            )
+            for near, (arrive, leave) in approaches.items()
+            if opposing_spokes(point, near, far)
+        ]
+        if split and {(j.to_upper, j.to_lower) for j in directions} != {
+            (True, False),
+            (False, True),
+        }:
             continue
-        to_upper = mode in lower_arrive & upper_leave
-        to_lower = mode in upper_arrive & lower_leave
-        if to_upper or to_lower:
-            joints.append(RouteBridgeJoint(lower, upper, near, to_upper, to_lower))
+        joints.extend(j for j in directions if j.to_upper or j.to_lower)
     return tuple(joints)
 
 
