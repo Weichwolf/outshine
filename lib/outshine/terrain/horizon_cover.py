@@ -40,6 +40,7 @@ from outshine.world.regional import tile_rect, view_sector
 
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
+REGIONAL_TEXEL_M = 12.0
 WOODLAND_STANDS = {
     f"wood with {species}": species
     for species in (*DLR_FORMS.values(), kawakamii.SPECIES, *SCANFI_RECIPES)
@@ -187,19 +188,23 @@ def distant_cover(
         woodland_openings=woodland_openings,
         forest_structure=forest_structure,
         source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
-        focal=focal,
+        focal=focal, regional_texel_m=REGIONAL_TEXEL_M,
     )
     return replace(cover, receipts=tuple(receipts))
 
 
-def fill_atlas_cover(values, source, atlas, lower, upper):
+def fill_atlas_cover(values, source, atlas, lower, upper, *, subpixels=False):
     """Fill unmapped subpixels from the atlas without overwriting vector evidence."""
-    height, width = values.shape
-    coarse = values.reshape(height // 2, 2, width // 2, 2)
-    missing = (coarse == 0).any(axis=(1, 3))
+    if subpixels:
+        missing = values == 0
+        samples = values
+    else:
+        height, width = values.shape
+        coarse = values.reshape(height // 2, 2, width // 2, 2)
+        missing = (coarse == 0).any(axis=(1, 3))
+        samples = np.zeros(missing.shape, dtype=np.uint8)
     pitch = (upper - lower) / np.array(missing.shape[::-1])
     inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
-    samples = np.zeros(missing.shape, dtype=np.uint8)
     for first in range(0, len(missing), 96):
         rows, cols = np.nonzero(missing[first:first + 96])
         rows += first
@@ -207,14 +212,19 @@ def fill_atlas_cover(values, source, atlas, lower, upper):
         lon, lat = inverse(*xy.T, inverse=True)
         codes, _ = atlas.land_cells(lat, lon)
         samples[rows, cols] = WORLDCOVER_CODES[codes]
-    np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
+    if not subpixels:
+        np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
+
+
+def regional_reach(focal):
+    return np.clip(12 * focal, 6000, 15000) + 3500
 
 
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, sparse_cover=0.0, source=None, structure=None,
 ):
-    size = len(contrast)
-    reach = np.clip(12 * focal, 6000, 15000) + 3500
+    size = np.array(contrast.shape[::-1])
+    reach = regional_reach(focal)
     start = np.maximum(0, np.floor((-reach - lower) / pitch).astype(int))
     stop = np.minimum(size, np.ceil((reach - lower) / pitch).astype(int))
     if np.any(stop - start < 3):
@@ -275,21 +285,22 @@ def regional_vegetation(
     )
 
 
-def rasterize_cover(
-    footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
-    mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
-    vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
+def rasterize_codes(
+    footprints, lower, upper, size, *, source, atlas, woodland_stands, woodland_openings,
+    subpixels=False,
 ):
-    lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
-    span = 2 * size
-    values = Image.new("L", (span, span))
+    span = 2 * np.asarray(size)
+    values = Image.new("L", tuple(span))
+    extent = shapely.box(*lower, *upper)
 
     def coordinates(ring):
         points = (np.asarray(ring.coords) - lower) * scale
         return np.floor(points * span).astype(int)
 
     def paint(image, geometry, code):
+        if not geometry.intersects(extent):
+            return
         for polygon in shapely.get_parts(shapely.get_parts(geometry)):
             if polygon.geom_type == "Polygon" and not polygon.is_empty:
                 paint_cover(
@@ -299,6 +310,68 @@ def rasterize_cover(
                     code,
                 )
 
+    if atlas is not None:
+        for code, geometry in footprints:
+            if code == COVER_CODES["wood"] and geometry.intersects(extent):
+                for part in shapely.get_parts(shapely.get_parts(geometry)):
+                    if part.geom_type != "Polygon":
+                        continue
+                    for opening in part.interiors:
+                        paint_cover(values, coordinates(opening), [], COVER_CODES["woodland opening"])
+    for code, geometry in sorted(footprints, key=lambda row: row[0]):
+        paint(values, geometry, code)
+
+    codes = np.array(values)
+    if atlas is not None:
+        fill_atlas_cover(codes, source, atlas, lower, upper, subpixels=subpixels)
+    if woodland_stands or woodland_openings is not None:
+        stand_map = Image.new("L", tuple(span))
+        # On overlap use the same first-record priority as ForestInventory.classify.
+        for species, footprint in reversed(woodland_stands):
+            paint(stand_map, footprint, COVER_CODES[f"wood with {species}"])
+        if woodland_openings is not None:
+            paint(stand_map, woodland_openings, COVER_CODES["woodland opening"])
+        stands = np.asarray(stand_map)
+        np.copyto(codes, stands, where=(codes == COVER_CODES["wood"]) & (stands > 0))
+    return codes
+
+
+def vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover):
+    weights = np.zeros(256, dtype=np.uint8)
+    weights[list(VEGETATION_CODES)] = 255
+    weights[SPARSE_CODE] = round(255 * sparse_cover)
+    width, height = np.array(codes.shape[::-1]) // 2
+    density = weights[codes].reshape(height, 2, width, 2).mean(axis=(1, 3), dtype=np.float32) / 255
+    contrast = np.ones_like(density)
+    for first in range(0, height, 128):
+        rows, cols = np.nonzero(density[first:first + 128])
+        rows += first
+        xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
+        patch = patch_density(source, xy, seed ^ 0xA8C1, scale=30)
+        contrast[rows, cols] = 1 + 0.24 * (patch - 0.5) * density[rows, cols]
+    return contrast
+
+
+def regional_grid(lower, upper, focal, texel_m):
+    reach = regional_reach(focal)
+    lo, hi = np.maximum(lower, -reach), np.minimum(upper, reach)
+    if np.any(hi <= lo):
+        return None
+    # Bound the reference map size for long lenses and cover its filter gutter.
+    step = max(texel_m, np.max(hi - lo) / (COVER_SIZE - 4))
+    first = np.floor(lo / step).astype(int) - 1
+    stop = np.ceil(hi / step).astype(int) + 1
+    return first * step, stop * step, stop - first
+
+
+def rasterize_cover(
+    footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
+    mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
+    vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
+    regional_texel_m=None,
+):
+    lower, upper = np.asarray(bounds).reshape(2, 2)
+    scale = 1.0 / (upper - lower)
     surfaces = COVER_MATERIALS.copy()
     if sand_footprint is not None:
         footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
@@ -309,42 +382,14 @@ def rasterize_cover(
         for material, footprint in mineral_footprints:
             footprints.append((len(surfaces), footprint))
             surfaces[material] = SURFACES[material]
-    if atlas is not None:
-        for code, geometry in footprints:
-            if code == COVER_CODES["wood"]:
-                for part in shapely.get_parts(shapely.get_parts(geometry)):
-                    if part.geom_type != "Polygon":
-                        continue
-                    for opening in part.interiors:
-                        paint_cover(values, coordinates(opening), [], COVER_CODES["woodland opening"])
-    for code, geometry in sorted(footprints, key=lambda row: row[0]):
-        paint(values, geometry, code)
-
-    density = None
-    sparse_cover = 0.0
-    if atlas is not None or vegetation_prior is not None:
-        codes = np.asarray(values).copy()
-        if atlas is not None:
-            fill_atlas_cover(codes, source, atlas, lower, upper)
-        if vegetation_prior is not None:
-            if woodland_stands or woodland_openings is not None:
-                stand_map = Image.new("L", (span, span))
-                # On overlap use the same first-record priority as ForestInventory.classify.
-                for species, footprint in reversed(woodland_stands):
-                    paint(stand_map, footprint, COVER_CODES[f"wood with {species}"])
-                if woodland_openings is not None:
-                    paint(stand_map, woodland_openings, COVER_CODES["woodland opening"])
-                stands = np.asarray(stand_map)
-                np.copyto(codes, stands, where=(codes == COVER_CODES["wood"]) & (stands > 0))
-            sparse_cover = vegetation_fractions(SPARSE_VEGETATION, vegetation_prior)[:-1].sum()
-            contrast_weight = np.zeros(256, dtype=np.uint8)
-            contrast_weight[list(VEGETATION_CODES)] = 255
-            # The 8-bit cover map cannot represent exactly ten percent.
-            contrast_weight[SPARSE_CODE] = min(round(255 * sparse_cover), int(255 * SPARSE_COVER_LIMIT))
-            sparse_cover = contrast_weight[SPARSE_CODE] / 255
-            density = contrast_weight[codes].reshape(size, 2, size, 2)
-            density = density.mean(axis=(1, 3), dtype=np.float32) / 255
-        values = Image.fromarray(codes)
+    raster_options = {
+        "source": source,
+        "atlas": atlas,
+        "woodland_stands": woodland_stands if vegetation_prior is not None else (),
+        "woodland_openings": woodland_openings if vegetation_prior is not None else None,
+    }
+    codes = rasterize_codes(footprints, lower, upper, (size, size), **raster_options)
+    values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
     if vegetation_prior is not None:
         vegetation_straw = vegetation_prior.straw if straw is None else straw
@@ -367,16 +412,14 @@ def rasterize_cover(
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
     contrast = None
-    if density is not None:
-        contrast = np.ones(density.shape, dtype=np.float32)
-        for first in range(0, size, 128):
-            rows, cols = np.nonzero(density[first:first + 128])
-            rows += first
-            xy = lower + (np.column_stack((cols, rows)) + 0.5) / (size * scale)
-            patch = patch_density(source, xy, seed ^ 0xA8C1, scale=30)
-            change = 1 + 0.24 * (patch - 0.5) * density[rows, cols]
-            contrast[rows, cols] = change
-            pixels[rows, cols, :3] = np.rint(pixels[rows, cols, :3] * change[:, None])
+    sparse_cover = 0.0
+    pitch = (upper - lower) / size
+    if vegetation_prior is not None:
+        amount = vegetation_fractions(SPARSE_VEGETATION, vegetation_prior)[:-1].sum()
+        # The 8-bit cover map cannot represent exactly ten percent.
+        sparse_cover = min(round(255 * amount), int(255 * SPARSE_COVER_LIMIT)) / 255
+        contrast = vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover)
+        pixels[..., :3] = np.rint(pixels[..., :3] * contrast[..., None])
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
     regional = None
@@ -386,8 +429,18 @@ def rasterize_cover(
             SPARSE_VEGETATION, None, vegetation_prior, vegetation_straw, source.lat,
         )
         palette[SPARSE_CODE] = np.rint(np.asarray((*foliage, roughness)) * 255)
+        if regional_texel_m is not None and (grid := regional_grid(lower, upper, focal, regional_texel_m)):
+            lower_regional, upper_regional, regional_size = grid
+            pitch = (upper_regional - lower_regional) / regional_size
+            codes = rasterize_codes(
+                footprints, lower_regional, upper_regional, regional_size,
+                **raster_options, subpixels=True,
+            )
+            contrast = vegetation_contrast(codes, source, lower_regional, pitch, seed, sparse_cover)
+        else:
+            lower_regional = lower
         regional = regional_vegetation(
-            codes, palette, contrast, lower, 1 / (size * scale), focal, sparse_cover=sparse_cover,
+            codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional)
