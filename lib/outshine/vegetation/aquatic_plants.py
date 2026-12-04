@@ -128,6 +128,9 @@ def aquatic_profiles(recipes):
                     tuple(stand["depth_m"]),
                     stand["shoots_per_m2"],
                     stand.get("depth_fade_m", 0.23),
+                    emergent_height_m=tuple(heights)
+                    if (heights := stand.get("emergent_height_m")) is not None
+                    else None,
                 )
                 for stand in row.get("waterline_stands", ())
             ),

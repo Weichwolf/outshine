@@ -62,8 +62,13 @@ def culm(meshes, centres, t, direction, radius):
     meshes.add(CULM, surface.reshape(-1, 3), topology["faces"][: -2 * len(angle)])
 
 
-def shoot(above, below, root, bed, depth, size, direction, clearance):
+def shoot(
+    above, below, root, bed, depth, size, direction, clearance, *, emergent_height_m=None
+):
     height = 1.10 + 0.89 * size
+    if emergent_height_m is not None:
+        low, high = emergent_height_m
+        height = depth + low + (high - low) * size
     lean = height * (0.016 + 0.067 * size)
     if depth >= height or clearance <= lean + 0.065:
         return

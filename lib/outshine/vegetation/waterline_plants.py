@@ -1,7 +1,7 @@
 """Put rooted floating leaves and emergent culms on the fitted water interface."""
 
 from dataclasses import dataclass
-from functools import cache, lru_cache
+from functools import cache, lru_cache, partial
 
 import numpy as np
 import shapely
@@ -27,6 +27,7 @@ class WaterlineStand:
     depth: tuple[float, float]
     shoots_per_m2: float
     depth_fade_m: float = 0.23
+    emergent_height_m: tuple[float, float] | None = None
 
     def __post_init__(self):
         if self.form not in WATERLINE_SHOOTS:
@@ -37,6 +38,10 @@ class WaterlineStand:
             raise ValueError("waterline stands require finite positive density")
         if not (0 < self.depth_fade_m < np.inf):
             raise ValueError("waterline stands require a finite positive depth fade")
+        if self.emergent_height_m is not None:
+            low, high = self.emergent_height_m
+            if self.form != californicus.TAXON_ID or not (0 < low < high < np.inf):
+                raise ValueError("junco emergence requires ordered finite positive heights")
         polygon = shapely.Polygon(self.lon_lat)
         if not polygon.is_valid or polygon.area == 0:
             raise ValueError("waterline stands require a valid footprint")
@@ -59,15 +64,19 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
             continue
         sites = list(
             tile_sites(
-                source, eye, REACH_M, seed, density=stand.shoots_per_m2, cell_size=4
+                source,
+                eye,
+                REACH_M,
+                seed,
+                density=stand.shoots_per_m2,
+                cell_size=4,
+                footprint=patch.intersection(habitat),
             )
         )
         if not sites:
             continue
         xy = np.concatenate([points for points, _ in sites])
         marks = np.concatenate([values for _, values in sites])
-        inside = shapely.contains_xy(patch.intersection(habitat), *xy.T)
-        xy, marks = xy[inside], marks[inside]
         bed = sample_bed(xy)
         depth = body.heights(source, xy) - bed
         low, high = stand.depth
@@ -86,6 +95,8 @@ def waterline_meshes(source, body, mesh, exclusion, eye, seed, stands):
         density *= smoothstep(np.clip(depth_margin / stand.depth_fade_m, 0, 1))
         keep = marks[:, 2] < density
         shoot = WATERLINE_SHOOTS[stand.form]
+        if stand.emergent_height_m is not None:
+            shoot = partial(shoot, emergent_height_m=stand.emergent_height_m)
         for root, base, water_depth, mark, free in zip(
             xy[keep], bed[keep], depth[keep], marks[keep], clearance[keep], strict=True
         ):

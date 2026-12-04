@@ -579,6 +579,39 @@ class WaterlinePlantsTest(TestCase):
         height = dry[:, -1, :, 2].mean(axis=1) - roots[:, 2]
         self.assertTrue(np.all((height >= 1.1) & (height < 2.0)))
 
+    def test_mapped_totora_stature_reaches_the_air_from_a_deeper_bed(self):
+        vertices, faces = self.bed
+        self.bed = vertices - [0, 0, 2.0], faces
+        zone = shapely.box(-4, -4, 4, 4)
+        footprint = np.asarray(zone.exterior.coords) / self.source.metres + [
+            self.source.lon, self.source.lat
+        ]
+        recipe = {
+            "form": californicus.TAXON_ID,
+            "lon_lat": footprint.tolist(),
+            "depth_m": [2.5, 4.5],
+            "shoots_per_m2": 8,
+            "emergent_height_m": [0.75, 1.9],
+        }
+        row = {"water_class": "pond", "source_id": "lake", "waterline_stands": [recipe]}
+        profile = aquatic_profiles((row,))["pond", "lake"]
+        above, below = waterline_meshes(
+            self.source, self.body, self.bed, self.exclusion,
+            np.zeros(2), 2083, profile.waterline_stands,
+        )
+        dry = np.asarray(above[californicus.CULM][0]).reshape(-1, 7, 6, 3)
+        wet = np.asarray(below[californicus.CULM][0]).reshape(-1, 5, 6, 3)
+        roots = wet[:, 0].mean(axis=1)
+        self.assertGreater(len(roots), 30)
+        np.testing.assert_allclose(
+            roots[:, 2], indexed_surface_elevations(self.bed)(roots[:, :2]), atol=1e-10
+        )
+        np.testing.assert_array_equal(dry[:, 0], wet[:, -1])
+        surface = self.body.heights(self.source, roots[:, :2])
+        np.testing.assert_allclose(dry[:, 0, :, 2].mean(axis=1), surface, atol=1e-10)
+        emerged = dry[:, -1, :, 2].mean(axis=1) - surface
+        self.assertTrue(np.all((emerged >= 0.75) & (emerged <= 1.9)))
+
     def test_shallow_refraction_keeps_stems_and_uses_the_surface_leaf_silhouette(self):
         triangle = np.array(
             [[0.0, 0.0, -0.004], [0.1, 0.0, -0.004], [0.1, 0.1, -0.004]]
