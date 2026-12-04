@@ -24,4 +24,6 @@ The cloud layer takes its diffuse source from the atmospheric multiple-scatterin
 
 Geodetic spotlights express on-axis intensity in candela. The reference converts intensity using 127.5 klx extraterrestrial normal solar illuminance and a scene-linear solar irradiance of 2.5. EEVEE uses an explicit distance cutoff to preserve the effective reach under changes in exposure. GLSL applies the same range and angular attenuation with perspective depth maps. [NBS Building Science Series 152, eq. 3.12](https://nvlpubs.nist.gov/nistpubs/Legacy/BSS/nbsbuildingscience152.pdf) · [EEVEE light settings](https://docs.blender.org/manual/en/5.0/render/eevee/light_settings.html)
 
+GLSL uses the face normal for shadow queries. For supplied terrain and rock shading normals, it reflects the inward component across the face tangent plane and preserves the tangential component. The correction is continuous as the shading normal crosses the tangent plane. Compare direct incidence and shadow visibility separately when diagnosing grazing facets. [Geometric and shading normals](https://pbr-book.org/4ed/Reflection_Models/BSDF_Representation)
+
 GLSL glazing uses the scene's current directional radiance for reflections with its own glass Fresnel response. Dark surroundings therefore produce dark reflections at nighttime exposure.

@@ -520,10 +520,14 @@ void main(){
   vec3 geometricNormal=n;
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
-    // Keep continuous support normals aligned with their underlying face.
-    // A glancing camera can see the face while looking away from the smooth normal.
-    vec3 hemisphere = hasSupportNormals || hasGroundBlend || submergedView ? geometricNormal : view;
-    if(dot(n,hemisphere)<0.) n=-n;
+    if (hasSupportNormals) {
+      // Keep the tangential component continuous as a smooth support normal
+      // crosses the face plane. Negating it would reverse the lit direction.
+      n -= 2. * min(dot(n, geometricNormal), 0.) * geometricNormal;
+    } else {
+      vec3 hemisphere = hasGroundBlend || submergedView ? geometricNormal : view;
+      if (dot(n, hemisphere) < 0.) n = -n;
+    }
     if(beddedOverlay) n=normalize(mix(geometricNormal,n,smoothstep(0.,1.,blendWeight)));
   }
   float unresolvedWater = 0.;

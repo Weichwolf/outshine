@@ -18,10 +18,11 @@ class GlslShadowTest(unittest.TestCase):
 
         with context as ctx:
             vertex = glsl.SCREEN.replace(
-                "out vec2 ndc;", "out vec2 ndc; out vec3 point,smoothNormal;",
+                "out vec2 ndc;",
+                "out vec2 ndc; out vec3 point,smoothNormal; uniform vec3 suppliedNormal;",
             ).replace(
                 "gl_Position=vec4(ndc,0.,1.);",
-                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); smoothNormal=vec3(.6,0.,.8);",
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); smoothNormal=suppliedNormal;",
             )
             fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
                 "  float unresolvedWater = 0.;",
@@ -33,11 +34,22 @@ class GlslShadowTest(unittest.TestCase):
             try:
                 target.use()
                 program["eye"].value = (-3.0, 0.0, 0.05)
+                program["suppliedNormal"].value = (0.6, 0.0, 0.8)
                 for support, expected in ((True, [0.6, 0.0, 0.8]), (False, [-0.6, 0.0, -0.8])):
                     program["hasSupportNormals"].value = support
                     quad.render(vertices=3)
                     pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
                     np.testing.assert_allclose(pixels.reshape(4, 3), np.tile(expected, (4, 1)))
+                program["hasSupportNormals"].value = True
+                for supplied, expected in (
+                    ((0.8, 0.0, -0.6), (0.8, 0.0, 0.6)),
+                    ((1.0, 0.0, -1e-4), (1.0, 0.0, 1e-4)),
+                    ((1.0, 0.0, 1e-4), (1.0, 0.0, 1e-4)),
+                ):
+                    program["suppliedNormal"].value = supplied
+                    quad.render(vertices=3)
+                    pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4")
+                    np.testing.assert_allclose(pixels.reshape(4, 3), np.tile(expected, (4, 1)), atol=1e-6)
             finally:
                 target.release()
                 quad.release()
