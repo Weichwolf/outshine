@@ -207,21 +207,21 @@ def _track_parts(track, deck, clip, occupied):
             yield bed, hardware, stations
 
 
-def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
+def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=(), shared_tracks=()):
     if not deck.tracks:
         return shapely.Polygon()
     clip = deck.footprint.envelope if extent is None else extent
     landings = tuple(landings)
     joined = {entry.track for entry in landings}
     products = [
-        product
+        (track.axis, *product)
         for track in deck.tracks
         if track.axis not in joined
         for product in _track_parts(track, deck, clip, occupied)
     ]
     beds = shapely.union_all(
         [
-            *(area for area, _, _ in products),
+            *(area for _, area, _, _ in products),
             *(entry.deck_bed for entry in landings),
         ]
     )
@@ -235,7 +235,9 @@ def draw_viaduct_tracks(meshes, deck, occupied, extent, landings=()):
                 BALLAST_DEPTH,
                 span=deck.deck_grade,
             )
-    for _, hardware, _ in products:
+    for axis, _, hardware, _ in products:
+        if axis in shared_tracks:
+            continue
         for material, mesh in (
             ("rail head", hardware.rails),
             ("rail sleeper", bake_rail_sleepers(hardware.sleeper_transforms)),

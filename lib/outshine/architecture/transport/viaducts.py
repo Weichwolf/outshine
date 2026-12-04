@@ -1219,6 +1219,7 @@ def draw_viaduct(
     joined_pavement=None,
     road_tunnels=(),
     guard_openings=(),
+    shared_rail_tracks=(),
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1248,7 +1249,12 @@ def draw_viaduct(
         (material, shapely.union_all(areas)) for material, areas in paths.items()
     )
     track_beds = draw_viaduct_tracks(
-        meshes, deck, deck.lane_space.union(walks), extent, rail_landings
+        meshes,
+        deck,
+        deck.lane_space.union(walks),
+        extent,
+        rail_landings,
+        shared_rail_tracks,
     )
     paved = pavement.difference(walks.union(track_beds))
     paint = deck.road_paint
