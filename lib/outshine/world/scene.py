@@ -430,6 +430,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_canopy import crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
+from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.sparse_canopy import survey_replaces_tree
@@ -3004,6 +3005,8 @@ class SceneView:
     def habitat_cover(self):
         if self.sedimentary_cover is not None:
             return self.sedimentary_cover
+        if (rocky := self.rocky_grassland) is not None:
+            return rocky.landscape(self.eye)
         if (heath := self.cliff_heath) is not None:
             return cliff_heath_landscape(heath)
         scrub = self.coastal_scrub
@@ -3339,6 +3342,8 @@ class SceneView:
         snow_depth = (
             self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
         )
+        if (rocky := self.rocky_grassland) is not None:
+            yield from rocky.batches(self.local, self.eye, snow_depth_m=snow_depth)
         deposit = self.scree_deposit
         yield from grass_batches(
             self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
@@ -3624,6 +3629,15 @@ class SceneView:
         return shapely.union_all(masks)
 
     @cached_property
+    def rocky_grassland(self):
+        if self.open_cover is None or not self.open_cover.atlas.manifest.get("rocky_grasslands"):
+            return None
+        reserved = shapely.union_all((self.default_cover_exclusion, self.recorded_tree_spacing))
+        return RockyGrassland.from_scene(
+            self.open_cover, self.utc, self.canopy_seed, self.stand_sources.features, reserved,
+        )
+
+    @cached_property
     def boreal_floor(self):
         if self.boreal_woodland is None or self.birch_atlas is not None:
             return None
@@ -3720,6 +3734,8 @@ class SceneView:
             if self.open_cover is None else self.open_cover.replaces(xy)
         )
         exclusion |= snow_tussock.habitat(self.open_cover, xy)
+        if (rocky := self.rocky_grassland) is not None:
+            exclusion |= rocky.contains(xy)
         if self.paramo_grassland:
             exclusion |= paramo.suitability(self.open_cover, xy) > 0
         if self.foredunes is not None:

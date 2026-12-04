@@ -172,6 +172,7 @@
       "field_sources": [
         "https://doi.org/10.1016/j.quaint.2011.02.040",
         "https://doi.org/10.1016/j.tecto.2022.229678",
+        "https://doi.org/10.3112/erdkunde.2017.01.02",
         "https://commons.wikimedia.org/wiki/File:KubuIsland_02.jpg"
       ],
       "observations": [
@@ -255,7 +256,7 @@
           }
         }
       ],
-      "interpretation": "An envelope digitised around the eastern exposed granite and grus mosaic. The mapped bright pan and a 9 m setback exclude salt flats. The ground photograph guides the appearance of the granite. The geological account supports steep jointing. Individual joint strikes, slab positions, grus and plant patches are inferred."
+      "interpretation": "An envelope digitised around the eastern exposed granite and grus mosaic. A 9 m setback excludes the bright salt flats. The geology and baobab surveys support steep joints and grass on shallow soil. The ground photo shows cured tufts in pockets. Joint strikes, individual slabs, grus and plant patches are inferred."
     }
   },
   "features": [
@@ -3606,6 +3607,7 @@
     },
     {
       "profile": "weathered-granite",
+      "herbaceous_profile": "seasonally-dry-rocky-grassland",
       "source": "lekhubu-granite-surface",
       "geometry": {
         "type": "Polygon",

@@ -395,6 +395,9 @@ class VegetationAtlas:
     def mineral_surfaces(self, extent):
         yield from self._surface_shapes(extent, "mineral_surfaces", "mineral surface")
 
+    def rocky_grasslands(self, extent):
+        yield from self._surface_shapes(extent, "rocky_grasslands", "rocky grassland")
+
     def moraine_deposits(self, extent):
         yield from self._surface_shapes(extent, "moraine_deposits", "moraine deposit")
 

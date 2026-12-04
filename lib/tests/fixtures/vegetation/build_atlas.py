@@ -2398,16 +2398,19 @@ def coastal_fractional_cover(cache, output, keys, fetch, extent, region):
     return {"bounds": source["bounds"], "sha256": digest, **geo}, source
 
 
-def observed_surface_shapes(output, keys, layer):
+def observed_surface_shapes(output, keys, layer, *, profile_field="profile"):
     document = json.loads(Path(__file__).with_name(f"{layer}s.json").read_text())
     if document["format"] != f"outshine-{layer}-1":
         raise ValueError(f"unsupported {layer} observations")
     extent = shapely.union_all([box(*tile_bounds(key)) for key in keys])
     areas, evidence = defaultdict(list), {}
     for feature in document["features"]:
+        profile = feature.get(profile_field)
+        if profile is None:
+            continue
         footprint = shape(feature["geometry"]).intersection(extent)
         if footprint.area:
-            areas[feature["profile"]].append(footprint)
+            areas[profile].append(footprint)
             evidence[feature["source"]] = document["sources"][feature["source"]]
     records = []
     for profile, parts in sorted(areas.items()):
@@ -3007,6 +3010,11 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
     if mineral_surfaces:
         manifest["mineral_surfaces"] = mineral_surfaces
         manifest["sources"].update(mineral_surface_sources)
+        rocky_grasslands, _ = observed_surface_shapes(
+            output, keys, "mineral-surface", profile_field="herbaceous_profile"
+        )
+        if rocky_grasslands:
+            manifest["rocky_grasslands"] = rocky_grasslands
     stack_rows = json.loads(Path(__file__).with_name("coastal-stacks.json").read_text())
     if stacks := [
         row for row in stack_rows

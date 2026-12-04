@@ -8136,18 +8136,21 @@
       ],
       "habitat_references": [
         "https://doi.org/10.3112/erdkunde.2017.01.02",
-        "https://doi.org/10.1016/j.quaint.2011.02.040"
+        "https://doi.org/10.1016/j.quaint.2011.02.040",
+        "https://fileserver-az.core.ac.uk/download/pdf/37386284.pdf#page=12",
+        "https://www.sanbi.org/wp-content/uploads/2024/06/2015_Grasses_in_the_Botswana_NBG.pdf#page=31"
       ],
       "checks": [
         "Keep the pan mostly exposed and separate its fine, light crust from the rough granite flank and cured ground cover.",
         "Compare recorded and inferred tyre wear with intact salt between lanes and at the shoulder. Keep explicit surfacing and fitted water independent of the wear.",
         "Compare the measured tree stature and broadly spaced leaf-off forms at the flank. Keep the wooded profile localized to its higher rocky support in the distant telephoto view.",
-        "Compare low fractured granite slabs and smaller fragments at the original flank station and the shifted downward view."
+        "Compare low fractured granite slabs, smaller fragments and cured grass pockets at the flank station and its shifted downward view. Keep the dry salt crust clear of the rocky grassland."
       ],
       "evidence_gaps": [
         "The close photograph lacks a camera position. The station and heading follow the island flank near a sampled baobab and are inferred.",
         "The crown comparison turns the estimated camera from the same station to frame the surveyed baobab. The June 2011 survey gives girth and photo-estimated height. Exact crown architecture, species identification and colocated stem positions remain uncertain.",
         "The granite comparison shifts the inferred flank station. The mapped outcrop constrains the placement envelope, and the photo guides exposed block form and spacing. Exact joints and individual blocks are inferred.",
+        "The ground photo shows curing and patchiness. The regional Sua Pan flora supports Heteropogon contortus as one plausible component. The local grass mixture, abundance and individual roots are inferred.",
         "The wide photograph reports its GPS station and GPS time. The heading follows the landmark, and pitch and effective field of view are inferred from the photo and lens data.",
         "The crust comparison looks down from the same GPS station. Satellite observations constrain the bright dry-pan footprint, and laser-scanned examples from elsewhere on Sua Pan constrain plausible relief.",
         "The tread comparison moves closer to the foreground ruts. Their lines are estimated by projecting the dated photo onto the flat pan. Track depth, width and use intensity are inferred.",
