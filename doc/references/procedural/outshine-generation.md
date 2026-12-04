@@ -486,6 +486,13 @@ eases to zero at mapped vertices, civil contacts and the refinement boundary.
 Keep fitted levels and connections between water bodies. Use the same
 contour for land, bed, water, dampness and wave runup.
 
+For a mapped intermittent channel with only an estimated flat stage,
+check the bank against the terrain elevations. If the mapped envelope
+would pull the terrain down farther than the natural bank grade over the
+14 m grading strip, intersect the envelope with the terrain contour at
+the estimated stage plus 1 m of DEM tolerance. Keep unmapped elevations
+and fitted flow profiles out of this inference.
+
 For a dated dry observation on a mapped intermittent channel, apply
 `dry_channel_footprints` to the fitted water plan. Scope each observation
 to the source ID, water class and geographic area supported by the

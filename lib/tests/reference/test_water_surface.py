@@ -18,6 +18,7 @@ from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.bed_soundings import with_bed_soundings
+from outshine.water.channel_stage import terrain_supported_channel_stages
 from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
@@ -349,6 +350,36 @@ class WaterSurfaceTests(TestCase):
             self.assertEqual((body.water_class, body.source_id, body.level), ("river", "14", 2.5))
             self.assertIs(body.profile, profile)
         self.assertFalse(list(clipped_water(pieces[:2], box(0, 35, 30, 65))))
+
+    def test_fallback_channel_stage_cannot_cut_an_unrelated_hillslope(self):
+        source = SimpleNamespace(lon=0.0, lat=0.0, metres=metres_at(0), datum=250.0)
+        channel = WaterBody(
+            box(-25, -45, 25, 45), 0.0, water_class="river",
+            source_id="mapped-envelope", intermittent=True,
+        )
+        slope = lambda xy: 0.65 * xy[:, 0]
+        perennial = replace(channel, intermittent=False)
+        fitted = replace(channel, profile=SimpleNamespace())
+        lake = replace(channel, water_class="lake")
+        wet, *untouched = terrain_supported_channel_stages(
+            source, (channel, perennial, fitted, lake), slope,
+        )
+        self.assertEqual(untouched, [perennial, fitted, lake])
+        self.assertEqual(wet.source_id, channel.source_id)
+        self.assertEqual(wet.level, channel.level)
+        self.assertTrue(wet.footprint.covers(box(-24, -44, 0, 44)))
+        self.assertAlmostEqual(wet.footprint.bounds[2], 1 / 0.65, places=3)
+        self.assertTrue(channel.footprint.covers(wet.footprint))
+        shore = shore_grade((wet,), box(-30, -50, 30, 50), Polygon())
+        hillside = np.array([[19, 0], [22, 0], [25, 0]])
+        existing = np.column_stack((hillside, slope(hillside)))
+        np.testing.assert_array_equal(shore.deform(source, existing), existing)
+
+        for height in (0.5, np.nan):
+            kept, = terrain_supported_channel_stages(
+                source, (channel,), lambda xy, level=height: np.full(len(xy), level),
+            )
+            self.assertIs(kept, channel)
 
     def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
         axis = LineString([(1.1, -26), (1.1, 26)])
