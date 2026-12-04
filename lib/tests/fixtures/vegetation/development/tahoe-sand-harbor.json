@@ -166,7 +166,7 @@
         1040
       ],
       "surface_window_sha256": "5e8af3f11318d819f5792052b8c6713776f1d0b2a29f4458730d3e45ed6208d8",
-      "method": "Subtract co-registered ground elevations from first-return surface elevations, then retain rows 240..919 and columns 310..773 of the shared half-metre window. The vertical datum cancels in the subtraction.",
+      "method": "Subtract co-registered ground elevations from surface elevations, then retain rows 240..919 and columns 310..773 of the shared half-metre window. The vertical datum cancels in the subtraction.",
       "taxon_reference": "https://parks.nv.gov/parks/lake-tahoe-nevada-state-park",
       "taxon_limit": "Lidar measures structure, not species or stem coordinates. Jeffrey pine is a field-supported habitat prior within the cape; individual identifications and the stem locations within the crowns are inferred."
     }

@@ -24,7 +24,7 @@ LEAVES = f"{SPECIES} foliage"
 FORM_COUNT = 4
 LEAF_AREA_RATIO = 1.0
 NEEDLE = Needle(length=0.174, radius=0.00095, aspect=0.62)
-SPRAY_WIDTH_M = 0.35
+SPRAY_WIDTH_M = 0.43
 CROWN_SPRAY_FILL = 0.71
 FASCICLES = NeedlePattern(
     spacing=0.021, group_size=3, first=0.32, pitch=0.58, spread=0.28,
@@ -80,7 +80,7 @@ def plan(form):
         attachment_jitter=0.42, azimuth_variation=0.55,
     )
     twigs = AxisLevel(
-        9, (0.67, 0.86, 1.08, 1.14)[form], 0.012, 0.0012,
+        12, (0.67, 0.86, 1.08, 1.14)[form], 0.012, 0.0012,
         first=0.28, last=0.98, length_shape="rounded", tip_scale=0.66,
         radius_parent_ratio=0.56, angle=1.03, angle_tip=0.49, angle_variation=0.34,
         bend=0.31, bend_variation=0.24, upward_bias=0.23,

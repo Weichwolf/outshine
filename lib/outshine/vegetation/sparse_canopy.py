@@ -113,16 +113,22 @@ def _prototype(taxon, form, step):
         recipe.LEAVES: tuple(map(np.asarray, products[recipe.LEAVES if conifer else "foliage"])),
     }
     vertices = np.concatenate([part[0] for part in meshes.values()])
-    return meshes, np.linalg.norm(vertices[:, :2], axis=1).max(), vertices[:, 2].max()
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    crown_radius = radius
+    if conifer:
+        # The survey diameter describes crown area. Keep the outer radius for clearances.
+        outline = shapely.MultiPoint(meshes[recipe.LEAVES][0][:, :2]).convex_hull
+        crown_radius = np.sqrt(outline.area / np.pi)
+    return meshes, radius, vertices[:, 2].max(), crown_radius
 
 
 @cache
 def _width_variant(taxon, form, step, width_index):
-    meshes, radius, height = _prototype(taxon, form, step)
+    meshes, radius, height, _ = _prototype(taxon, form, step)
     width = WIDTH_STEPS[width_index]
     scale = (width, width, 1)
     if step >= 512 or SPARSE_TREE_RECIPES[taxon].SPECIES in CONIFERS:
-        _, reference_radius, reference_height = _prototype(taxon, form, 32)
+        _, reference_radius, reference_height, _ = _prototype(taxon, form, 32)
         scale = (width * reference_radius / radius,) * 2 + (reference_height / height,)
     return {
         material: (vertices * scale, faces)
@@ -144,9 +150,9 @@ def _placements(taxon, xy, marks, ground, clearance, steps):
     ):
         mark = int(row) * 73856093 ^ int(column) * 19349663
         form = mark % recipe.FORM_COUNT
-        _, radius, model_height = _prototype(taxon, form, 32)
+        _, radius, model_height, crown_radius = _prototype(taxon, form, 32)
         scale = height / model_height
-        width = min(diameter * 0.5, free - 0.075) / (radius * scale)
+        width = min(diameter * 0.5 / crown_radius, (free - 0.075) / radius) / scale
         width_index = np.searchsorted(WIDTH_STEPS, width, side="right") - 1
         if width_index < 0:
             continue

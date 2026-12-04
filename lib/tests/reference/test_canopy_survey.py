@@ -16,7 +16,7 @@ from outshine.vegetation.sparse_canopy import (
 )
 from pyproj import Transformer
 from rasterio.crs import CRS
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, MultiPoint, box
 
 
 class CanopySurveyTest(unittest.TestCase):
@@ -172,6 +172,9 @@ class CanopySurveyTest(unittest.TestCase):
         height = max(points[:, 2].max() for points, _ in meshes.values())
         self.assertAlmostEqual(poses[0, 4] * height, 18.0)
         self.assertAlmostEqual(poses[0, 2], 2 - 0.026)
+        foliage = MultiPoint(meshes[jeffreyi.LEAVES][0][:, :2]).convex_hull
+        diameter = 2 * poses[0, 4] * np.sqrt(foliage.area / np.pi)
+        self.assertLess(abs(diameter - 10), 1.2)
         self.assertEqual(jeffreyi.plan(0).patterns[2].group_size, 3)
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):
