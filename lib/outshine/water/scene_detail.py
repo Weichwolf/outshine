@@ -257,8 +257,18 @@ class AquaticView:
                 if blend.any():
                     result[id(vertices)] = observed[0].material, blend
                     continue
+            shore_blend = (
+                shore.submerged_sand(
+                    body, vertices, source=self.source, swash_contact=swash_contacts.get(id(body)),
+                )
+                if sand is not None else None
+            )
             if deposit := self.bed_deposits.get(key):
                 blend = deposit.weights(self.source, body, vertices)
+                if deposit.material == sand and shore_blend is not None:
+                    # A mapped deposit edge can coincide with the waterline.
+                    # Retain the saturated bank's material across that join.
+                    np.maximum(blend, shore_blend, out=blend)
                 if blend.any():
                     result[id(vertices)] = deposit.material, blend
                     continue
@@ -267,12 +277,8 @@ class AquaticView:
                 if blend.any():
                     result[id(vertices)] = SHINGLE_BED, blend
                     continue
-            if sand is not None:
-                blend = shore.submerged_sand(
-                    body, vertices, source=self.source, swash_contact=swash_contacts.get(id(body)),
-                )
-                if blend is not None and blend.any():
-                    result[id(vertices)] = sand, blend
+            if shore_blend is not None and shore_blend.any():
+                result[id(vertices)] = sand, shore_blend
         return result
 
     def bed_material(self, vertices):
