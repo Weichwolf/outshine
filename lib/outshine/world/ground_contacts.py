@@ -1614,12 +1614,24 @@ def fit_ground_contacts(
         if isinstance(deck, Viaduct)
         for approach in deck.shore_approaches
     )
+    profiled_bridge_cuts = tuple(
+        (bridge, bridge.earthworks)
+        for bridge in architecture.bridge_networks
+        if bridge.ground_pavement is not None
+    )
     bridge_cuts = shapely.union_all(
         [
-            *(bridge.earthworks for bridge in architecture.bridge_networks),
+            *(
+                bridge.earthworks
+                for bridge in architecture.bridge_networks
+                if bridge.ground_pavement is None
+            ),
             *(approach.earthworks for approach in bridge_approaches),
             *(feeder.earthworks for feeder in architecture.water_bridge_feeders),
         ]
+    )
+    reserved_bridge_cuts = shapely.union_all(
+        [bridge_cuts, *(area for _, area in profiled_bridge_cuts)]
     )
     if any(
         layer == "waterway" and tags.get("brunnel") == "tunnel"
@@ -1630,7 +1642,7 @@ def fit_ground_contacts(
             [
                 bodies,
                 reserved_decks,
-                bridge_cuts,
+                reserved_bridge_cuts,
                 junction_area,
                 track_paving,
                 crossing_cuts,
@@ -1684,7 +1696,7 @@ def fit_ground_contacts(
                     reserved_decks,
                     track_paving,
                     crossing_cuts,
-                    bridge_cuts,
+                    reserved_bridge_cuts,
                     *structures,
                     *roads.values(),
                     *(item.footprint for item, _ in earthworks),
@@ -1775,7 +1787,16 @@ def fit_ground_contacts(
         surface, indices = replace_terrain_patch(
             surface, indices, vertices_in_crop, faces_in_crop
         )
-    cut_banks = []
+    cut_banks = [
+        pavement_excavation(
+            deck.top,
+            surface,
+            indices,
+            area.intersection(extent).difference(bodies),
+            contact_margin_m=0.002,
+        )
+        for deck, area in profiled_bridge_cuts
+    ]
     for deck, cut in (
         *deck_excavations,
         *(
