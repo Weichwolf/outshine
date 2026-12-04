@@ -1122,13 +1122,14 @@ def _guard_openings(outline, deck, approaches, track_beds, joined_pavement=None)
 
 def _draw_shore(meshes, approach, pavement, walks, paint=None):
     vertices, faces = approach.top.vertices, approach.top.triangles
-    walks = walks.union(approach.walks)
+    walks = polygonal_area(walks.union(approach.walks))
+    pavement = polygonal_area(pavement.union(approach.pavement))
     for material, positions, triangles in partition_triangles(
         vertices,
         faces,
         np.zeros(len(faces), dtype=int),
         {0: "bridge deck", 1: "paving", 2: "road"},
-        {1: walks, 2: pavement.union(approach.pavement)},
+        {1: walks, 2: pavement},
     ):
         meshes.add(material, positions, triangles)
         if material == "road" and paint is not None:
