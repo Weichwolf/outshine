@@ -97,10 +97,13 @@ form and granite contact and the telephoto view for the wooded island
 silhouette across the pan. The photos record different dates and the close
 camera is inferred. The crown view turns from that same station to frame
 the surveyed tree. The atlas takes one stem per distinguishable location
-from the June 2011 girth survey. In Hortobágy, two dated GPS stations
-compare low spring cover and a worn track. Two overlapping Sentinel-2 color windows from the
-following day check broad cover and the track through the same fitted
-ground. The source resolves 10 m pixels and provides displayed RGB.
+from the June 2011 girth survey. The salt-crust view tilts down from the pan
+camera to reveal the patterned dry surface. The atlas uses two 2023
+Sentinel-2 acquisitions to constrain the persistent salt footprint and
+the exposed granite. Use the ground photos for the dry surface appearance.
+In Hortobágy, two dated GPS stations compare low spring cover and a worn
+track. Two overlapping 10 m Sentinel-2 windows from the following day check
+broad cover and the track through the same fitted ground.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

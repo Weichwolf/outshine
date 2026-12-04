@@ -36,6 +36,7 @@ from outshine.materials.cypress_litter import (
 )
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.mangrove_floor import (
     MANGROVE_FLOOR_BLENDS,
     MANGROVE_FLOOR_SURFACES,
@@ -100,6 +101,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.mineral_surfaces import MINERAL_BASES, MINERAL_SURFACES, mapped_minerals
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_FLOORS,
@@ -664,6 +666,9 @@ class SceneView:
         utc = self.utc
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
+        self.mineral_surfaces = mapped_minerals(atlas, self.source, self.canopy_seed, HORIZON_RANGE_M)
+        salt = self.mineral_surfaces.get(SALT_CRUST)
+        self.salt_footprint = salt.footprint if salt is not None else None
         self.sedimentary_cover = (
             sedimentary_cover(self.source, atlas, recipe, self.canopy_seed)
             if (recipe := config.get("sedimentary_terrain")) is not None else None
@@ -823,6 +828,10 @@ class SceneView:
                     substrate_breaks.append(self.sand_inner)
         if self.dry_pan is not None:
             substrate_breaks.extend((self.dry_pan.edge, self.dry_pan.inner_edge))
+        substrate_breaks.extend(
+            edge for mineral in self.mineral_surfaces.values()
+            if not (edge := mineral.exposure.boundary.intersection(domain)).is_empty
+        )
         self.woodland_prior = None
         green_cover = None
         self.green_cover_receipts = ()
@@ -1682,6 +1691,8 @@ class SceneView:
             exclusions.append(self.beach_relief_area(wet_span[1]) if wet_span else beach)
         if self.dry_pan is not None:
             exclusions.append(self.dry_pan.footprint)
+        if self.salt_footprint is not None:
+            exclusions.append(self.salt_footprint)
         if self.sand and self.sand.erosion:
             exclusions.append(self.sand_area)
         if self.serra_outcrop is not None:
@@ -1831,6 +1842,7 @@ class SceneView:
                 *(self.soil_surfaces.get(name, name) for name in FITTED_GROUND_SURFACES),
                 *FITTED_GROUND_SURFACES,
                 *SANDSTONE_OUTCROP_SURFACES,
+                *MINERAL_BASES,
                 *MORAINE_BLENDS,
                 *SHINGLE_BLENDS,
                 *SCHIST_BLENDS,
@@ -2146,6 +2158,11 @@ class SceneView:
                 candidates = {mixed: self.shingle, **candidates}
             if self.coastal_schist is not None and (mixed := SCHIST_SURFACES.get(name)) is not None:
                 candidates = {mixed: self.coastal_schist, **candidates}
+            candidates.update({
+                mixed: exposure
+                for material, exposure in self.mineral_surfaces.items()
+                if (mixed := MINERAL_SURFACES.get((name, material))) is not None
+            })
             candidates = {
                 mixed: exposure
                 for mixed, exposure in candidates.items()
@@ -2818,6 +2835,9 @@ class SceneView:
             sand_material=self.sand.sand if self.sand else None,
             sand_footprint=self.sand_footprint,
             sand_vegetation=self.sand_vegetation,
+            mineral_footprints=tuple(
+                (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
+            ),
         )
 
     @cached_property
@@ -3107,6 +3127,8 @@ class SceneView:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = np.zeros(len(xy), dtype=bool)
+        if self.salt_footprint is not None:
+            exclude |= shapely.intersects_xy(self.salt_footprint, *xy.T)
         if self.coastal_schist is not None:
             exclude |= self.coastal_schist.sample(xy) > 0.74
         if self.serra_outcrop is not None:
@@ -3525,7 +3547,7 @@ class SceneView:
     def default_cover_exclusion(self):
         masks = [body.footprint for body in self.water_plan]
         masks.extend(
-            geometry for geometry in (self.plant_exclusion, self.sand_footprint)
+            geometry for geometry in (self.plant_exclusion, self.sand_footprint, self.salt_footprint)
             if geometry is not None
         )
         masks.extend(
@@ -3712,6 +3734,7 @@ class SceneView:
             or name == PALE_GRAVEL
             or name in SANDSTONE_BLENDS
             or name in EVAPORITE_BLENDS
+            or name in MINERAL_BASES
             or name in GLADE_BLENDS
             or name in SCREE_BLENDS
             or name in MORAINE_BLENDS

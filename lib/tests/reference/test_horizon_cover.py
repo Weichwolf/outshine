@@ -3,8 +3,10 @@ import unittest
 import numpy as np
 import shapely
 from outshine.materials.palette import SURFACES
+from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.horizon_cover import COVER_CODES, COVER_MATERIALS, rasterize_cover
 from outshine.terrain.land_cover import cover_material
+from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 
 
 def material_pixel(name):
@@ -13,6 +15,22 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_observed_minerals_replace_broad_cover_and_preserve_openings(self):
+        pan = shapely.box(1, 1, 18, 15).difference(shapely.box(4, 3, 9, 8))
+        island = shapely.box(5, 4, 8, 7)
+        cover = rasterize_cover(
+            [(COVER_CODES["wetland"], shapely.box(0, 0, 20, 20))],
+            (0, 0, 20, 20), size=40,
+            mineral_footprints=((SALT_CRUST, pan), (WEATHERED_GRANITE, island)),
+        )
+        for x, y, surface in ((13, 13, SALT_CRUST), (6, 5, WEATHERED_GRANITE)):
+            colour, roughness = SURFACES[surface]
+            np.testing.assert_array_equal(
+                cover.pixels[2 * y, 2 * x], np.rint(255 * np.asarray((*colour, roughness))),
+            )
+        np.testing.assert_array_equal(cover.pixels[13, 17], material_pixel("wetland"))
+        np.testing.assert_array_equal(cover.pixels[34, 31], material_pixel("wetland"))
+
     def test_surveyed_sand_keeps_unrelated_sand_its_original_colour(self):
         features = [(COVER_CODES["sand"], shapely.box(1, 1, 19, 19))]
         cover = rasterize_cover(

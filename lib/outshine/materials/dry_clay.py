@@ -6,13 +6,12 @@ from scipy.spatial import cKDTree
 DRY_CLAY = "dry clay pan"
 
 
-def bake_dry_clay(rng, fine, grain, abrasion, warp, dust, patina):
-    size = len(fine)
-    divisions = 16
+def polygon_edge_distance(rng, shape, warp, divisions, *, warp_strength):
+    size = shape[0]
     grid = np.indices((divisions, divisions)).reshape(2, -1).T
     seeds = (grid + rng.uniform(0.04, 0.96, grid.shape)) * (size / divisions)
-    xy = np.moveaxis(np.indices(fine.shape, dtype=np.float32), 0, -1)
-    xy = (xy + 3.2 * np.stack(warp, axis=-1)) % size
+    xy = np.moveaxis(np.indices(shape, dtype=np.float32), 0, -1)
+    xy = (xy + warp_strength * np.stack(warp, axis=-1)) % size
     distance, indices = cKDTree(seeds, boxsize=size).query(xy, k=6)
     first = seeds[indices[:, :, :1]]
     neighbours = seeds[indices[:, :, 1:]]
@@ -20,7 +19,11 @@ def bake_dry_clay(rng, fine, grain, abrasion, warp, dust, patina):
     bisectors = (distance[:, :, 1:] ** 2 - distance[:, :, :1] ** 2) / (
         2 * np.linalg.norm(offset, axis=-1)
     )
-    edge = np.min(bisectors, axis=-1)
+    return np.min(bisectors, axis=-1)
+
+
+def bake_dry_clay(rng, fine, grain, abrasion, warp, dust, patina):
+    edge = polygon_edge_distance(rng, fine.shape, warp, 16, warp_strength=3.2)
     thickness = 0.95 + 0.35 * np.tanh(abrasion)
     dust = np.clip(0.28 + 0.35 * dust, 0, 0.87)
     joint = np.exp(-((edge / thickness) ** 2)) * (1 - 0.73 * dust)
