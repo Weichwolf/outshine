@@ -15,6 +15,7 @@ from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
+    fill_atlas_cover,
     rasterize_cover,
     regional_vegetation,
 )
@@ -32,6 +33,53 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_regional_grid_retains_narrow_clearings_in_the_crown_transition(self):
+        source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        clearing = shapely.box(-1202, -4900, -1178, -4500)
+        wood = shapely.box(-1600, -5500, -800, -3800).difference(clearing)
+        options = {
+            "size": 256, "source": source, "vegetation_prior": prior, "focal": 780,
+            "woodland_stands": ((abies.SPECIES, wood),),
+        }
+        coarse, detail = [
+            rasterize_cover(
+                [(COVER_CODES["wood"], wood)], (-20000, -12000, 20000, 0),
+                regional_texel_m=texel, **options,
+            )
+            for texel in (None, 12)
+        ]
+
+        def opacity(cover, x, y):
+            east, north, sx, sy = cover.transform
+            h, w = cover.pixels.shape[:2]
+            return cover.pixels[int((y - north) * sy * h), int((x - east) * sx * w), 3]
+
+        np.testing.assert_array_equal(coarse.pixels, detail.pixels)
+        self.assertGreater(opacity(coarse.regional, -1190, -4700), 0)
+        self.assertEqual(opacity(detail.regional, -1190, -4700), 0)
+        self.assertGreater(opacity(detail.regional, -1230, -4700), 100)
+        h, w = detail.regional.pixels.shape[:2]
+        dx, dy = 1 / (np.array([w, h]) * detail.regional.transform[2:])
+        self.assertAlmostEqual(dx, dy)
+        self.assertLess(dx, 13.0)
+
+    def test_regional_atlas_samples_preserve_evidence_on_each_side_of_an_edge(self):
+        source = SimpleNamespace(lat=0, lon=0)
+
+        def land_cells(lat, lon):
+            return np.where(lon < 0, 10, 30), np.zeros(len(lat))
+
+        evidence = SimpleNamespace(land_cells=land_cells)
+        codes = np.zeros((2, 2), dtype=np.uint8)
+        codes[1, 0] = COVER_CODES["water"]
+        fill_atlas_cover(codes, source, evidence, np.array([-6, -6]), np.array([6, 6]), subpixels=True)
+        np.testing.assert_array_equal(
+            codes,
+            [[COVER_CODES["wood"], COVER_CODES["grass"]],
+             [COVER_CODES["water"], COVER_CODES["grass"]]],
+        )
+
     def test_regional_cover_transfers_each_class_before_combining_optics(self):
         codes = np.zeros((16, 16), dtype=np.uint8)
         wood, scrub = COVER_CODES["wood"], COVER_CODES["scrub"]

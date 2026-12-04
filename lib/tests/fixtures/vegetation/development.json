@@ -8437,6 +8437,10 @@
       "longitude": 8.200325,
       "partition": "development",
       "capture": "development/hornisgrinde-mummelsee.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-development-pins.json",
+        "required_layers": ["forest_stands", "forest_structure", "woodland_openings"]
+      },
       "views": [
         "Hornisgrinde-RootedSlope",
         "Hornisgrinde-Mummelsee"
