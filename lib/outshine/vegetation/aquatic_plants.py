@@ -127,6 +127,7 @@ def aquatic_profiles(recipes):
                     tuple(map(tuple, stand["lon_lat"])),
                     tuple(stand["depth_m"]),
                     stand["shoots_per_m2"],
+                    stand.get("depth_fade_m", 0.23),
                 )
                 for stand in row.get("waterline_stands", ())
             ),

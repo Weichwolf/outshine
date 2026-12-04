@@ -24,11 +24,13 @@ from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plant_sites import bounded_sites, scatter_mesh
 from outshine.vegetation.plants.carpophyllum import maschalocarpum
+from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.pontederia import azurea, crassipes
 from outshine.vegetation.plants.potamogeton import illinoensis
 from outshine.vegetation.plants.schoenoplectus import californicus
 from outshine.vegetation.waterline_plants import (
     LEAF_DRAFT_M,
+    WATERLINE_SHOOTS,
     WaterlineStand,
     waterline_meshes,
 )
@@ -495,6 +497,43 @@ class WaterlinePlantsTest(TestCase):
         self.assertLessEqual(
             set(map(tuple, np.round(dry[:, 0].reshape(-1, 3), 10))), surface
         )
+
+    def test_gomphrena_stems_join_at_waterline_and_root_on_the_fitted_bed(self):
+        vertices, faces = self.bed
+        self.bed = vertices + [0, 0, 0.58], faces
+        self.zone = shapely.box(-8, -5, 8, 5)
+        sample = indexed_surface_elevations(self.bed)
+        roots = []
+        collars = 0
+
+        def witnessed(above, below, root, bed, depth, size, heading, clearance):
+            nonlocal collars
+            before = [len(part.get(elegans.STEM, ((), ()))[0]) for part in (above, below)]
+            elegans.shoot(above, below, root, bed, depth, size, heading, clearance)
+            if len(above.get(elegans.STEM, ((), ()))[0]) == before[0]:
+                return
+            roots.append([*root, bed])
+            cuts = []
+            for part, first in zip((above, below), before, strict=True):
+                stems = np.asarray(part[elegans.STEM][0][first:])
+                at_surface = np.isclose(stems[:, 2], bed + depth, atol=1e-10, rtol=0)
+                cuts.append(np.unique(np.round(stems[at_surface], 9), axis=0))
+            np.testing.assert_array_equal(*cuts)
+            collars += len(cuts[0]) > 4
+
+        with patch.dict(WATERLINE_SHOOTS, {elegans.TAXON_ID: witnessed}):
+            above, below = self.plants(elegans.TAXON_ID, np.array([1.0, 0.0]))
+        roots = np.asarray(roots)
+        self.assertGreater(len(roots), 20)
+        self.assertEqual(collars, len(roots))
+        np.testing.assert_allclose(roots[:, 2], sample(roots[:, :2]), atol=1e-10, rtol=0)
+        for part, sign in ((above, 1), (below, -1)):
+            self.assertIn(elegans.STEM, part)
+            self.assertLessEqual(part.keys(), PLANT_MATERIALS.keys())
+            stems = np.asarray(part[elegans.STEM][0])
+            offset = stems[:, 2] - self.body.heights(self.source, stems[:, :2])
+            self.assertTrue((sign * offset > -2e-5).all())
+        self.assertIn(elegans.LEAF, above)
 
     def test_camalote_roots_in_the_bed_and_joins_petioles_at_the_surface(self):
         above, below = self.plants(azurea.TAXON_ID, np.array([1.0, 0.0]))

@@ -9,6 +9,7 @@ import shapely
 
 from outshine.architecture.transport.fords import submerged_ford_surfaces
 from outshine.geometry.normals import vertex_normals
+from outshine.geometry.triangle_clip import clip_triangles
 from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.palette import WATER_IOR, surface_properties
 from outshine.rendering.refracted_bed import (
@@ -259,34 +260,7 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
 
 
 def _clip_submerged(vertices, faces, levels):
-    depth = levels - vertices[:, 2]
-    inside = depth[faces] >= 0
-    count = inside.sum(axis=1)
-    clipped = [faces[count == 3]]
-    points = [vertices]
-    offset = len(vertices)
-    for submerged_count in (1, 2):
-        mixed = faces[count == submerged_count]
-        if not len(mixed):
-            continue
-        # Start at the lone vertex, preserving the triangle winding.
-        lone = (depth[mixed] >= 0) == (submerged_count == 1)
-        order = (np.argmax(lone, axis=1)[:, None] + np.arange(3)) % 3
-        a, b, c = np.take_along_axis(mixed, order, axis=1).T
-        intersections = []
-        for end in (b, c):
-            fraction = depth[a] / (depth[a] - depth[end])
-            points.append(
-                vertices[a] + fraction[:, None] * (vertices[end] - vertices[a])
-            )
-            intersections.append(np.arange(offset, offset + len(end)))
-            offset += len(end)
-        ab, ac = intersections
-        if submerged_count == 1:
-            clipped.append(np.column_stack((a, ab, ac)))
-        else:
-            clipped.extend((np.column_stack((ab, b, c)), np.column_stack((ab, c, ac))))
-    return np.concatenate(points), np.concatenate(clipped)
+    return clip_triangles(vertices, faces, levels - vertices[:, 2])
 
 
 def _transmission_meshes(world, level, ford):
