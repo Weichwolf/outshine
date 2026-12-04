@@ -68,7 +68,9 @@ def _road_faces(index, carriageways, gradients):
     )
 
 
-def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_length):
+def _fit_patch(
+    vertices, faces, selected, fixed, caps, roads, trams, smooth_length, cover_nodes
+):
     tram_faces, frames = trams
     rail = selected[tram_faces]
     corridor = faces[tram_faces[rail]]
@@ -95,6 +97,7 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
     if len(nodes) > GRADE_BUDGET.max_vertices or len(local) > GRADE_BUDGET.max_faces:
         return None
     locked = np.flatnonzero(fixed[nodes])
+    fill_only = np.flatnonzero(cover_nodes[nodes] & ~fixed[nodes])
     xy, prior = vertices[nodes, :2], vertices[nodes, 2]
     coefficients = _gradient_weights(xy, local)
     rail_limits = limits[-len(corridor) :]
@@ -123,10 +126,12 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
             GRADE_BUDGET,
             excess_limits=excess_limits,
             smoothing=(xy, smooth_length) if smooth_length else None,
+            fill_only=fill_only,
         )
         if heights is None or not np.isfinite(heights).all():
             continue
         heights[locked] = prior[locked]
+        heights[fill_only] = np.maximum(heights[fill_only], prior[fill_only])
         slopes = _face_gradients(xy, local, heights)
         deviation = np.linalg.norm(np.einsum("fki,fi->fk", limits, slopes), axis=1)
         if np.all(
@@ -138,7 +143,15 @@ def _fit_patch(vertices, faces, selected, fixed, caps, roads, trams, smooth_leng
 
 
 def fit_tram_grades(
-    vertices, quads, trams, carriageways, protected, *, focus=None, smooth_length=0.0
+    vertices,
+    quads,
+    trams,
+    carriageways,
+    protected,
+    *,
+    tunnel_cover=(),
+    focus=None,
+    smooth_length=0.0,
 ):
     """Regrade shared pavement while retaining fixed terrain and structural contacts."""
     if not trams:
@@ -160,6 +173,10 @@ def fit_tram_grades(
     roads = _road_faces(index, carriageways, gradients)
     caps = np.maximum(np.linalg.norm(gradients, axis=1), SHOULDER_GRADE)
     border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
+    cover_nodes = np.zeros(len(vertices), dtype=bool)
+    if len(tunnel_cover):
+        _, cover_faces = index.query(tunnel_cover, predicate="intersects")
+        cover_nodes[faces[cover_faces].ravel()] = True
     result = vertices
     for selected in _patches(vertices, quads, violations, protected):
         fixed = border.copy()
@@ -173,6 +190,7 @@ def fit_tram_grades(
             roads,
             (tram_faces, frames),
             smooth_length,
+            cover_nodes,
         )
         if fit is not None:
             if result is vertices:

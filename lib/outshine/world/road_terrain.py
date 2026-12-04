@@ -4,9 +4,15 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.architecture.buildings.building_footprints import building_footprints
-from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
+from outshine.architecture.transport.rail_parameters import (
+    BALLAST_WIDTH,
+    MAXIMUM_GRADE_CHANGE,
+    MAXIMUM_RAIL_GRADE,
+    RAIL_BORE_WIDTH_M,
+)
 from outshine.architecture.transport.rail_plaza_tracks import (
     pedestrian_plazas,
     plaza_grading_axes,
@@ -40,6 +46,7 @@ TERRAIN_ZOOM = 16
 VECTOR_ZOOM = 14
 CELLS_PER_TILE = 128
 ROAD_LAYERS = ("building", "transportation", "water")
+RAIL_PORTAL_TRANSITION_M = 2 * MAXIMUM_RAIL_GRADE / MAXIMUM_GRADE_CHANGE
 
 
 def dem_longitude(longitude):
@@ -170,6 +177,38 @@ def _reservations(features, *, mercator=False, fit_tram=False, plazas=None):
                 _, latitude = geodetic([(0, lo), (0, hi)])
                 width /= np.cos(np.deg2rad(latitude)).min()
             yield route_area(geometry, width)
+
+
+def _tram_reservations(features, plazas):
+    fixed, cover = [], []
+    for feature in features:
+        name, geometry, tags = feature
+        layer = str(tags.get("layer", ""))
+        if (
+            name != "transportation"
+            or tags.get("class") != "rail"
+            or tags.get("brunnel") != "tunnel"
+            or not (layer.startswith("-") and layer[1:].isdecimal() and int(layer) < 0)
+            or not geometry.geom_type.endswith("LineString")
+        ):
+            fixed.extend(_reservations((feature,), fit_tram=True, plazas=plazas))
+            continue
+        for line in shapely.get_parts(geometry):
+            reach = RAIL_PORTAL_TRANSITION_M
+            width = RAIL_BORE_WIDTH_M
+            if line.length <= 2 * reach:
+                fixed.append(route_area(line, width))
+                continue
+            cover.append(route_area(line, width))
+            fixed.extend(
+                (
+                    route_area(substring(line, 0, reach), width),
+                    route_area(
+                        substring(line, line.length - reach, line.length), width
+                    ),
+                )
+            )
+    return fixed, cover
 
 
 class RoadTerrain:
@@ -384,12 +423,14 @@ class RoadTerrain:
                     vertices, quads, roads, tuple(_reservations(local))
                 ).vertices
             if trams:
+                protected, covered = _tram_reservations(local, plazas)
                 vertices = fit_tram_grades(
                     vertices,
                     quads,
                     trams,
                     carriageways,
-                    tuple(_reservations(local, fit_tram=True, plazas=plazas)),
+                    protected,
+                    tunnel_cover=covered,
                 )
             heights = vertices[:, 2].reshape(heights.shape)
         return TerrainTile(longitude, latitude, heights)
@@ -471,12 +512,14 @@ class RoadTerrain:
         roads = tuple(
             carriageway_axes(graph.paths, project, shapely.box(*lower, *upper))
         )
+        protected, covered = _tram_reservations(local, plazas)
         fit = fit_tram_grades(
             vertices,
             quads,
             trams,
             roads,
-            tuple(_reservations(local, fit_tram=True, plazas=plazas)),
+            protected,
+            tunnel_cover=covered,
             focus=focus,
             smooth_length=max(ROAD_WIDTH.values()) / 2,
         )

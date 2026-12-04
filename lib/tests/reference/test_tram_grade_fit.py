@@ -3,6 +3,7 @@ import unittest
 import numpy as np
 import shapely
 from outshine.architecture.transport.tram_grades import fit_tram_grades
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.terrain.lattice import lattice, terrain_height
 
 
@@ -71,3 +72,24 @@ class TramGradeFitTests(unittest.TestCase):
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.03, 0.015])
         line = shapely.LineString(((-3, 0), (3, 0)))
         self.assertIs(fit_tram_grades(prior, quads, (line,), (), ()), prior)
+
+    def test_tram_grading_preserves_cover_between_tunnel_portals(self):
+        axis = np.arange(-24, 25, dtype=float)
+        prior, quads = lattice(axis, axis, lambda xy: xy @ [0.08, 0.015])
+        tram = shapely.LineString(((-7, 0), (7, 0)))
+        cover = shapely.box(-18, 0.24, 18, 0.28)
+        portals = (shapely.box(-18, -1, -13, 1), shapely.box(13, -1, 18, 1))
+        fitted = fit_tram_grades(
+            prior, quads, (tram,), (), portals, tunnel_cover=(cover,)
+        )
+        pinned = shapely.intersects_xy(shapely.union_all(portals), *prior[:, :2].T)
+        np.testing.assert_array_equal(fitted[pinned], prior[pinned])
+        x = np.linspace(-18, 18, 289)
+        probes = np.column_stack((x, np.full_like(x, 0.26)))
+        lift = terrain_height(fitted, probes) - terrain_height(prior, probes)
+        self.assertGreaterEqual(lift.min(), -1e-10)
+        self.assertGreater(lift.max(), 0)
+        x = np.linspace(-7, 7, 141)
+        for y in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+            z = terrain_height(fitted, np.column_stack((x, np.full_like(x, y))))
+            self.assertLessEqual(np.max(abs(np.diff(z) / np.diff(x))), 0.06001)
