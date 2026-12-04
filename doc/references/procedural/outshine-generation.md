@@ -1095,6 +1095,19 @@ including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
 
+For ordinary oak, beech and chestnut forms in cool northern woodland,
+estimate the seasonal leaf area from the date, biome, latitude and
+elevation. Share the leaf fraction across local leaves, regional crowns
+and material-only woodland. Retain rooted stems and branch structure
+through dormancy. Use bark for the remaining projected crown area and
+adjust optical closure before splitting it between geometry and material.
+For summer closure `c` and seasonal projected crown area ratio `a`, use
+`1 - (1 - c)^a` as the effective closure. The ratio includes the retained
+evergreen area in mixed stands.
+Treat the dates as a climatic prior. Local weather histories, autumn
+pigment and other regions' deciduous species require separate evidence.
+[Spring and autumn phenology sources](../README.md)
+
 The default horizon material uses mapped cover first and the atlas in
 unmapped cells. Wetlands, shrubland, grasslands, woodland and thin cover
 use conditional fractions from the top layer down through the ground.

@@ -1727,7 +1727,8 @@ def render(
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
     for _, meshes, plants in chain(
-        crown_batches(crown_sites), world.aquatic.aquatic_plants(), world.paramo_tufts
+        crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
+        world.aquatic.aquatic_plants(), world.paramo_tufts,
     ):
         blends = getattr(meshes, "surface_blends", {})
         draws.extend(

@@ -323,6 +323,7 @@ from outshine.vegetation.coastal_scrub import (
 from outshine.vegetation.coastal_strand import coastal_strand
 from outshine.vegetation.craters_woodland import craters_woodland
 from outshine.vegetation.deadwood import deadwood_batches
+from outshine.vegetation.deciduous_season import deciduous_leaf_fraction
 from outshine.vegetation.default_cover import (
     GroundVegetationPrior,
     grass_batches,
@@ -628,6 +629,7 @@ def prepare_view(place, config):
 
 
 class SceneView:
+    deciduous_leaf_area = 1.0
     gravel_trails = ()
     rocky_trails = ()
     stone_treads = None
@@ -720,6 +722,10 @@ class SceneView:
             if atlas is not None and atlas.mineral_road_tiles else ({}, None)
         )
         sample = atlas.sample(self.source.lat, self.source.lon) if atlas else None
+        self.deciduous_leaf_area = deciduous_leaf_fraction(
+            self.source.lat, utc, sample.biome_id if sample else None,
+            elevation_m=self.source.datum,
+        )
         self.seasonal_straw = seasonal_straw(self.source.lat, utc, sample)
         self.ground_vegetation_prior = GroundVegetationPrior.from_site(
             self.source.lat, utc, sample.biome_id if sample else None,
@@ -3044,6 +3050,7 @@ class SceneView:
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),
+            deciduous_leaf_area=self.deciduous_leaf_area,
         )
 
     @cached_property
@@ -4352,6 +4359,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
+            deciduous_leaf_area=self.deciduous_leaf_area,
         )
         if "forest floor" in self.local:
             exclude = None
