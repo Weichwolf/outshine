@@ -8,7 +8,6 @@ import shapely
 from shapely.geometry import LineString, Point, Polygon
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 from outshine.architecture.transport.bridge_approach import APPROACH_REACH
 from outshine.architecture.transport.bridge_passages import (
     Passage,
@@ -16,7 +15,10 @@ from outshine.architecture.transport.bridge_passages import (
     floor_mesh,
     route_sections,
 )
-from outshine.architecture.transport.bridges import SOFFIT_EDGE_MARGIN, STAIR_SOFFIT_THICKNESS
+from outshine.architecture.transport.bridges import (
+    SOFFIT_EDGE_MARGIN,
+    STAIR_SOFFIT_THICKNESS,
+)
 from outshine.architecture.transport.deck_walk_links import (
     DeckWalkLink,
     fit_deck_link,
@@ -44,6 +46,11 @@ from outshine.architecture.transport.underdeck_paths import (
     walkable_paths,
 )
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.terrain.ground_surface import (
+    GroundRouteReplacement,
+    at_grade_width,
+    ground_route_source,
+)
 
 STAIR_HEADROOM = 2.10
 
@@ -53,6 +60,7 @@ class CyclewayLanding:
     span: WaterSpan
     path: Passage
     stairs: tuple[tuple[int, Stairway, DeckWalkLink], ...]
+    replacement: GroundRouteReplacement
     recess: shapely.Geometry | None = None
     lower_paths: tuple[Passage, ...] = ()
     footways: tuple[FootwayConnection, ...] = ()
@@ -68,9 +76,14 @@ def mapped_cycleway_landings(features):
                 continue
             if tags.get("brunnel") == "bridge":
                 decks[tags.get("layer", 1)].update((line.coords[0], line.coords[-1]))
-            elif at_grade_width(tags) is not None:
+            elif (width := at_grade_width(tags)) is not None:
+                source = ground_route_source(line, tags)
                 for oriented in (line, shapely.reverse(line)):
-                    banks[oriented.coords[0]][oriented.wkb] = oriented
+                    banks[oriented.coords[0]][source, oriented] = (
+                        oriented,
+                        source,
+                        width,
+                    )
     return banks, decks
 
 
@@ -433,7 +446,6 @@ def cycleway_approaches(
         for c in crossings
     ):
         return
-    width = ROAD_WIDTH["path"]
     banks, decks = mapped_cycleway_landings(features)
     ground = None
     footways = None
@@ -450,22 +462,28 @@ def cycleway_approaches(
         landings, axes = [], {}
         contacts = decks[crossing.layer] & banks.keys()
         for end in sorted(contacts):
+            if len(banks[end]) != 1:
+                continue
+            line, source, width = next(iter(banks[end].values()))
             if not (
-                len(banks[end]) == 1
-                and shapely.dwithin(carried, Point(end), width / 4)
+                shapely.dwithin(carried, Point(end), width / 4)
                 and shapely.dwithin(crossing.footprint.boundary, Point(end), width / 4)
             ):
                 continue
-            line = next(iter(banks[end].values()))
             xyz = np.asarray(line.coords)
             direction = xyz[1] - xyz[0]
-            if np.linalg.norm(direction) <= 1e-6:
+            original_lead = np.linalg.norm(direction)
+            if original_lead <= 1e-6:
                 continue
-            direction /= np.linalg.norm(direction)
+            direction /= original_lead
             edge = deck_edge(xyz[0], direction, width, crossing.footprint)
             if edge is None:
                 continue
-            guide = LineString(np.vstack((edge.mean(axis=0), xyz[1:])))
+            mouth = edge.mean(axis=0)
+            fitted_lead = np.linalg.norm(xyz[1] - mouth)
+            if fitted_lead <= 1e-6:
+                continue
+            guide = LineString(np.vstack((mouth, xyz[1:])))
             reach = min(guide.length - 0.51, APPROACH_REACH)
             if ground is None:
                 ground = ground_factory()
@@ -503,7 +521,15 @@ def cycleway_approaches(
                 fit = replace(
                     fit, side_openings=tuple(link.deck_edge for _, _, link in attached)
                 )
-                landings.append(CyclewayLanding(crossing.span, fit, attached, recess))
+                end_station = original_lead * min(length / fitted_lead, 1.0) + max(
+                    length - fitted_lead, 0.0
+                )
+                replaced = GroundRouteReplacement(
+                    source, substring(line, 0, end_station)
+                )
+                landings.append(
+                    CyclewayLanding(crossing.span, fit, attached, replaced, recess)
+                )
                 break
         if any(landing.recess is not None for landing in landings):
             shared = fit_shared_lower_path(

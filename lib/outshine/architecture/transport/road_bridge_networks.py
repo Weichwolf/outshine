@@ -18,6 +18,7 @@ from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
+    GroundRouteReplacement,
     at_grade_width,
     carriageway_material,
     indexed_surface_elevations,
@@ -121,6 +122,7 @@ class RoadBridgeNetwork:
     ground_pavement: shapely.Geometry | None = None
     carried_ground_axes: tuple[shapely.LineString, ...] = ()
     piers: tuple[RoadBridgePier, ...] | None = None
+    ground_replacements: tuple[GroundRouteReplacement, ...] = ()
 
     @cached_property
     def _elevations(self):
