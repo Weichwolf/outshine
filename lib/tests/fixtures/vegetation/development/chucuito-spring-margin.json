@@ -1,0 +1,26 @@
+{
+  "seed": 2226,
+  "utc": "2025-06-15T12:21:21Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 49,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "chucuito-spring-margin-sources.json",
+  "places": [
+    {
+      "id": "Titicaca-ChucuitoReedPocket",
+      "latitude": -15.890744,
+      "longitude": -69.886791,
+      "heading_deg": 53,
+      "pitch_deg": -6
+    },
+    {
+      "id": "Titicaca-ChucuitoLittoral",
+      "latitude": -15.8878522,
+      "longitude": -69.8862307,
+      "heading_deg": 3,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 44
+    }
+  ]
+}

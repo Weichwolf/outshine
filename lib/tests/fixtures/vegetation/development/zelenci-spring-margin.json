@@ -1,0 +1,36 @@
+{
+  "seed": 2226,
+  "utc": "2014-05-01T11:42:26Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 41.1,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "zelenci-spring-margin-sources.json",
+  "water_wind": {
+    "speed_m_s": 0.35
+  },
+  "places": [
+    {
+      "id": "Zelenci-PoolAndSlopes",
+      "latitude": 46.492497,
+      "longitude": 13.737594,
+      "heading_deg": 100,
+      "pitch_deg": -6,
+      "offset_east_north_m": [
+        -2,
+        5
+      ]
+    },
+    {
+      "id": "Zelenci-ChalkMargin",
+      "latitude": 46.492497,
+      "longitude": 13.737594,
+      "heading_deg": 133,
+      "pitch_deg": -27,
+      "offset_east_north_m": [
+        -6,
+        2
+      ]
+    }
+  ]
+}

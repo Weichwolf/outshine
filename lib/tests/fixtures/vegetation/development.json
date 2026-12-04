@@ -8555,6 +8555,245 @@
         "Discharge, pool depth and underwater cover are unobserved. Examine the surface and visible bed from the bank.",
         "The retained Flickr renditions are 768 × 1024 and 683 × 1024 pixels."
       ]
+    },
+    {
+      "id": "si-zelenci-spring-chalk-margin",
+      "continent": "Europe",
+      "stratum": "Alpine chalk spring pool, low wetland edge and wooded mountain backdrop",
+      "latitude": 46.492497,
+      "longitude": 13.737594,
+      "partition": "development",
+      "capture": "development/zelenci-spring-margin.json",
+      "views": [
+        "Zelenci-PoolAndSlopes",
+        "Zelenci-ChalkMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-05-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Zelenci_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Zelenci_01.jpg",
+          "sha256": "628ae5ce7ef7fa88fc6daac40d9ab2b1d0cdfa8798adb9e4eb061ccf18f47c75",
+          "author": "Mihael Grmek",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.492497,
+            "longitude": 13.737594
+          },
+          "use": "Compare pale bed patches, sky reflection, the low wetland margin and the wooded slope."
+        }
+      ],
+      "habitat_references": [
+        "https://www.tnp.si/en/visiting-park/landmaks/zelenci/"
+      ],
+      "checks": [
+        "Compare clear water and pale lacustrine chalk at the bank.",
+        "Check whether distant conifer cover and low wetland plants remain distinct in the same view."
+      ],
+      "evidence_gaps": [
+        "The shore replay uses a small offset toward the mapped footway. Bearings and pitch are estimated.",
+        "The reserve describes lake chalk and springs. Use a light-wind scenario for the nearly still reflection in the photograph. Bed depth, upwelling positions and optical coefficients remain unresolved."
+      ]
+    },
+    {
+      "id": "us-ichetucknee-blue-hole-spring-run",
+      "continent": "North America",
+      "stratum": "Clear Florida karst spring run and mixed submerged and emergent macrophytes",
+      "latitude": 29.980269,
+      "longitude": -82.758433,
+      "partition": "development",
+      "capture": "development/ichetucknee-spring-margin.json",
+      "views": [
+        "Ichetucknee-BlueHoleBank",
+        "Ichetucknee-RunAbove",
+        "Ichetucknee-RunBelow"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-03-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Ichetucknee_Springs_State_Park_Blue_Hole_Spring_11.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/a7/Ichetucknee_Springs_State_Park_Blue_Hole_Spring_11.jpg",
+          "sha256": "2b5b9cdcffa0e9d211fea9db36edd596a4aaef96afdc20dc76d1ba3165ad65c2",
+          "author": "Michael Rivera",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 29.980269,
+            "longitude": -82.758433
+          },
+          "use": "Compare bank roots, low emergent vegetation and floating or submerged patches on the photographed spring margin."
+        }
+      ],
+      "habitat_references": [
+        "https://www.floridastateparks.org/learn/springs-ichetucknee",
+        "https://floridadep.gov/sites/default/files/ISSP_River%20ecosystem%20health%20and%20access%20mgmt_detailed%20outline_graphics.pdf#page=1",
+        "https://floridaspringsinstitute.org/wp-content/uploads/2020/03/SFR_Phase2_Quarter1_Final.pdf#page=34"
+      ],
+      "checks": [
+        "Locate the spring run relative to roots and emergent leaves.",
+        "Compare the same water patch from above and below for bed visibility and submerged cover."
+      ],
+      "evidence_gaps": [
+        "The bank view uses a small offset toward the spring run. The water-relative cameras aim at the fitted bed 3 m from their shared position, on bearing 355 degrees. The recorded photograph does not resolve the true bed depth there.",
+        "The park survey identifies river-scale plant assemblages. Exact observed cover and depth at the paired stations remain unknown.",
+        "The spring's horizontal visibility measurement supports the clarity scenario. The March station's spectral coefficients are inferred."
+      ]
+    },
+    {
+      "id": "ug-lake-bunyonyi-kagarama-margins",
+      "continent": "Africa",
+      "stratum": "Highland lake with wooded and cultivated steep slopes and patchy emergent fringe",
+      "latitude": -1.252382,
+      "longitude": 29.944253,
+      "partition": "development",
+      "capture": "development/bunyonyi-spring-margin.json",
+      "views": [
+        "Bunyonyi-KagaramaLongView",
+        "Bunyonyi-RutindaShore"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-09-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Lake_Bunyonyi_%28%22Place_of_many_little_birds%22%29.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/2f/Lake_Bunyonyi_%28%22Place_of_many_little_birds%22%29.jpg",
+          "sha256": "e875554a27ff6a6f294ff7c8af4f7a569bc7e53d2f2c668822bf2af78bc7e4f2",
+          "author": "Thomas Fuhrmann",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -1.252382,
+            "longitude": 29.944253
+          },
+          "use": "Compare the long-view arrangement of ridges, peninsulas, dark shoreline cover and water under low evening light."
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.1111/j.1365-2427.1973.tb00067.x"
+      ],
+      "checks": [
+        "Retain wooded shore geometry and visible bands of land use across the basin.",
+        "Inspect the low vegetation and water contact at a separate mapped landing."
+      ],
+      "evidence_gaps": [
+        "Near terrain occludes the lake at the photo geotag on the pinned elevation grid. The long view uses the mapped viewpoint about 720 m south of that tag and an inferred bearing toward the valley. The shore station is near Rutinda.",
+        "The published emergent flora survey is historical. Recent papyrus extent, bed depth, haze and water level on the camera date remain unresolved."
+      ]
+    },
+    {
+      "id": "cn-jiuzhaigou-five-flower-lake",
+      "continent": "Asia",
+      "stratum": "Sichuan mountain lake with submerged timber, mineral bed and autumn woodland",
+      "latitude": 33.158554,
+      "longitude": 103.878779,
+      "partition": "development",
+      "capture": "development/jiuzhaigou-spring-margin.json",
+      "views": [
+        "FiveFlowerLake-AutumnShore",
+        "FiveFlowerLake-BedOblique"
+      ],
+      "reference_photos": [
+        {
+          "date": "2012-10-21",
+          "url": "https://commons.wikimedia.org/wiki/File:%E4%B9%9D%E5%AF%A8%E6%BA%9D-%E4%BA%94%E8%8A%B1%E6%B5%B7_Jiuzhaigou_Five_Flower_Lake_1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/dc/%E4%B9%9D%E5%AF%A8%E6%BA%9D-%E4%BA%94%E8%8A%B1%E6%B5%B7_Jiuzhaigou_Five_Flower_Lake_1.jpg",
+          "sha256": "d110f9bd35e1c1bb2ae4b66da2c9687b7c9ff38390fc612d9bdf847ab108bbd4",
+          "author": "Culantor Lin",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 33.158554,
+            "longitude": 103.878779
+          },
+          "use": "Compare the shallow visible timber, the forest-backed shoreline and fall crown colour."
+        }
+      ],
+      "habitat_references": [
+        "https://english.aircas.cas.cn/newsroom/re/202211/t20221106_323033.html"
+      ],
+      "checks": [
+        "Compare the lake boundary, aquatic transparency and autumn crown contrast.",
+        "Inspect the visible bed and log-scale features from a lower oblique direction."
+      ],
+      "evidence_gaps": [
+        "The photograph predates the 2017 earthquake. Current terrain and vector inputs are a present-day scaffold. Bearings and offsets are inferred.",
+        "The photo shows submerged timber but its positions and surface height have no survey in the replay. Water hue alone cannot identify substrate or aquatic species."
+      ]
+    },
+    {
+      "id": "pe-titicaca-chucuito-totora",
+      "continent": "South America",
+      "stratum": "High Andean freshwater littoral with dense emergent totora and small open channels",
+      "latitude": -15.890744,
+      "longitude": -69.886791,
+      "partition": "development",
+      "capture": "development/chucuito-spring-margin.json",
+      "views": [
+        "Titicaca-ChucuitoReedPocket",
+        "Titicaca-ChucuitoLittoral"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-06-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Totoral_a_orillas_del_Lago_Titicaca.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/20/Totoral_a_orillas_del_Lago_Titicaca.jpg",
+          "sha256": "d26f14d4d5e0567330ec14d6ab2e461c7e0a7203a3fa305ce10e9a1889a93e76",
+          "author": "Lourdes Velarde Capaca",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -15.890744,
+            "longitude": -69.886791
+          },
+          "use": "Compare culm height, standing dry litter and the opening at the waterline."
+        }
+      ],
+      "habitat_references": [
+        "https://www.gob.pe/institucion/sernanp/informes-publicaciones/1749491-reserva-nacional-del-titicaca"
+      ],
+      "checks": [
+        "Compare the reed enclosure and small water opening at the geotag.",
+        "Inspect the nearest mapped wetland band at the lake edge, about 325 m north of the photo tag."
+      ],
+      "evidence_gaps": [
+        "The close photo is portrait. The replay records a landscape inspection of the same pocket. Bearing and water depth are inferred.",
+        "The phone geotag resolves to dry ground in the pinned atlas and its altitude conflicts with the published lake elevation. Keep that geotag as a separate control. Treat the nearby WorldCover wetland edge as an inferred inspection station."
+      ]
+    },
+    {
+      "id": "nz-waikoropupu-main-spring-margin",
+      "continent": "Oceania",
+      "stratum": "Very clear cold marble-karst spring with bryophytes and shrub-lined banks",
+      "latitude": -40.847956,
+      "longitude": 172.768567,
+      "partition": "development",
+      "capture": "development/waikoropupu-spring-margin.json",
+      "views": [
+        "Waikoropupu-MainSpringBank",
+        "Waikoropupu-MainSpringBed"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Clear_waters_of_Te_Waikoropupu_Springs.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/da/Clear_waters_of_Te_Waikoropupu_Springs.jpg",
+          "sha256": "a1f284cb704fa73cc45cc9fa60f68af0dcd408c81e4e8a5f5ff9aac81c6b3bd1",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "camera": {
+            "latitude": -40.847956,
+            "longitude": 172.768567
+          },
+          "use": "Compare transmission through the main pool and low plant patches along the edge."
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/nelson-tasman/places/takaka-area/te-waikoropupu-springs/",
+        "https://www.tasman.govt.nz/my-region/environment/environmental-management/water/water-management/freshwater-management-units-2/takaka-fmu/te-waikoropupu-springs-wco-information-and-data"
+      ],
+      "checks": [
+        "Inspect the clear pool, visible bottom and dark margin from the visitor side.",
+        "Compare two above-water angles for reflection and bed visibility."
+      ],
+      "evidence_gaps": [
+        "Both stations use the visitor side of the pool, consistent with the water contact closure. Bearings and pitch are estimated.",
+        "The pool photograph sets no measured Secchi depth or plot-scale bryophyte coverage. Local bed form and optical coefficients are unresolved."
+      ]
     }
   ]
 }
