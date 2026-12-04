@@ -162,7 +162,7 @@ class BridgePassageTest(unittest.TestCase):
         tags = {"class": "path", "subclass": "footway", "width": "1.8", "id": 1}
         features = (
             (area, tags),
-            (LineString([(-20, 0), (-7, 0)]), tags | {"id": 2}),
+            (LineString([(-20, 0), (-7, 0)]), tags | {"id": 2, "width": "3"}),
             (LineString([(7, 0), (20, 0)]), tags | {"id": 3}),
         )
 
@@ -184,6 +184,16 @@ class BridgePassageTest(unittest.TestCase):
         self.assertTrue(sidewalk.covers(LineString([(-19, 0), (19, 0)])))
         self.assertFalse(cuts(shoulder, 5.0))
         self.assertFalse(cuts(box(-1, -4, 1, 4), 2.0))
+        self.assertFalse(cuts(box(-13, 1.5, -10, 2.0), 2.0))
+
+        over_entry = box(-13, 1, -10, 2)
+        self.assertFalse(area.intersects(over_entry))
+        entry_cut = cuts(over_entry, 2.0)
+        self.assertEqual([key[0] for key in entry_cut], [2])
+        at_entry = at_grade_routes(features, domain, walk_cuts=entry_cut)["sidewalk"]
+        self.assertAlmostEqual(at_entry.intersection(over_entry).area, 0.0)
+        self.assertTrue(at_entry.covers(LineString([(-19, 0), (19, 0)])))
+        self.assertFalse(cuts(box(-13, -2, -10, 2), 2.0))
 
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)

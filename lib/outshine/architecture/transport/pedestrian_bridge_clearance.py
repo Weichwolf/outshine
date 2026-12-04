@@ -53,12 +53,51 @@ def _walk_observations(features, carried):
 
 
 def _connected_walk(area, blocked, rough, entries, radius):
+    before = area.difference(rough, grid_size=1e-6).buffer(-radius, quad_segs=12)
+    ports = []
+    for entry in entries:
+        points = shapely.get_coordinates(before.intersection(entry))
+        if not len(points):
+            return False
+        station = shapely.line_locate_point(entry, shapely.points(points)).max()
+        ports.append(entry.interpolate(station))
     usable = area.difference(blocked.union(rough), grid_size=1e-6)
     core = usable.buffer(-radius, quad_segs=12)
     return any(
-        bool(shapely.dwithin(piece, entries, CONTACT_TOLERANCE_M).all())
+        bool(shapely.dwithin(piece, ports, CONTACT_TOLERANCE_M).all())
         for piece in shapely.get_parts(core)
     )
+
+
+def _outer_entries(area, reach, approaches, minimum_length):
+    for _, axis, _, _ in approaches:
+        for entry in shapely.get_parts(axis.intersection(reach).difference(area)):
+            if entry.geom_type != "LineString" or entry.length < minimum_length:
+                continue
+            first, last = shapely.get_point(entry, [0, -1])
+            start_distance, end_distance = area.distance(first), area.distance(last)
+            if min(start_distance, end_distance) > CONTACT_TOLERANCE_M:
+                yield entry.reverse()
+            elif start_distance > end_distance:
+                entry = entry.reverse()
+            yield entry
+
+
+def _blocked_walk_area(area, decks, indices, vertices, faces):
+    blocked = []
+    for i in indices:
+        deck = decks[i]
+        overlap = polygonal_area(area.intersection(deck.footprint))
+        if not overlap.is_empty:
+            cut = pavement_excavation(
+                deck.top,
+                vertices,
+                faces,
+                overlap,
+                contact_margin_m=SLAB_DEPTH + LOWER_CLEARANCE["path"],
+            )
+            blocked.append(polygonal_area(cut))
+    return shapely.union_all(blocked, grid_size=1e-6)
 
 
 def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
@@ -79,7 +118,7 @@ def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
     accepted = shapely.Polygon()
     for key, area, width in areas:
         reach = area.buffer(3 * width)
-        if not domain.covers(reach) or not len(deck_index.query(area, "intersects")):
+        if not domain.covers(reach) or not len(deck_index.query(reach, "intersects")):
             continue
         attached = []
         for i in sorted(route_index.query(area, "dwithin", distance=widest / 2)):
@@ -89,12 +128,7 @@ def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
                 attached.append((route, axis, band.intersection(reach), path_width))
         if not attached:
             continue
-        entries = [
-            part
-            for _, axis, _, _ in attached
-            for part in shapely.get_parts(axis.intersection(reach).difference(area))
-            if part.geom_type == "LineString" and part.length >= width / 2
-        ]
+        entries = tuple(_outer_entries(area, reach, attached, width / 2))
         if len(entries) < 2:
             continue
         connected = shapely.union_all(
@@ -104,19 +138,12 @@ def pedestrian_bridge_clearance(features, networks, vertices, quads, domain):
             continue
         if faces is None:
             faces = terrain_triangles(quads)
-        margin = SLAB_DEPTH + LOWER_CLEARANCE["path"]
-        blocked = shapely.union_all(
-            [
-                pavement_excavation(
-                    networks[i].top,
-                    vertices,
-                    faces,
-                    connected.intersection(networks[i].footprint),
-                    contact_margin_m=margin,
-                )
-                for i in sorted(deck_index.query(connected, "intersects"))
-            ],
-            grid_size=1e-6,
+        blocked = _blocked_walk_area(
+            connected,
+            networks,
+            sorted(deck_index.query(connected, "intersects")),
+            vertices,
+            faces,
         )
         if blocked.is_empty:
             continue
