@@ -990,8 +990,9 @@ Keep the regular regional grid beyond the join to the detailed local support.
 Insert the local height samples along the shared edge into its incident
 triangles. After the final local and regional material cuts, use the union of
 their coincident terrain edge stations on both sides of the join. Interpolate
-the material and normal fields within each draw. Preserve separate fitted
-levels and confine new subdivisions to the triangles incident to the join.
+the material and normal fields within each draw. Include fitted roads, paths
+and paving in this join. Preserve separate fitted levels and confine new
+subdivisions to the triangles incident to the join.
 
 Use nested grids of 64, 128 or 256 cells per side for regional terrain
 worldwide. Adjacent grids differ by at most one level. Determine the shared
