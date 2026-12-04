@@ -25,9 +25,13 @@ MATERIALS = {
 def crown(variant, detailed, cured):
     seed = 418712 + variant
     mesh = graminoid_tuft_mesh(
-        seed, 24 if detailed else 10, 5 if detailed else 3,
-        length_m=(0.17, 0.37), width_m=(0.0034, 0.0065) if detailed else (0.005, 0.009),
-        lean_rad=(0.10, 0.58), bend_rad=(0.51, 1.51),
+        seed,
+        24 if detailed else 10,
+        5 if detailed else 3,
+        length_m=(0.17, 0.37),
+        width_m=(0.0034, 0.0065) if detailed else (0.005, 0.009),
+        lean_rad=(0.10, 0.58),
+        bend_rad=(0.51, 1.51),
     )
     leaves = STRAW if cured else GREEN
     result = MeshBuffers()
@@ -43,7 +47,12 @@ def crown(variant, detailed, cured):
         centre[:, 2] = height * t - 0.008
         tube(result, leaves, centre, 0.00155 - 0.00068 * t, sides=4)
         raceme_axis = 0.26 * along + [0.0, 0.0, 0.96]
-        axis = centre[-1] + rng.uniform(0.036, 0.069) * np.array([0.0, 0.48, 1.0])[:, None] * raceme_axis
+        axis = (
+            centre[-1]
+            + rng.uniform(0.036, 0.069)
+            * np.array([0.0, 0.48, 1.0])[:, None]
+            * raceme_axis
+        )
         tube(result, AWNS, axis, np.array([0.0029, 0.0021, 0.0011]), sides=4)
         if detailed and cured:
             side = np.array((-along[1], along[0], 0.0))

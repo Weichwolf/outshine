@@ -27,10 +27,19 @@ ROOTS_PER_M2 = 18.0
 HABITAT_REACH_M = 9500.0
 CONTORTUS_SHARE = 0.23
 ROOTABLE_MATERIALS = (*SOIL_MATERIALS, "scrub")
-MATERIALS = frozenset((
-    *ROOTABLE_MATERIALS, "regional soil", "regional wood", "distant terrain",
-    *(mixed for (_, target), mixed in MINERAL_SURFACES.items() if target == WEATHERED_GRANITE),
-))
+MATERIALS = frozenset(
+    (
+        *ROOTABLE_MATERIALS,
+        "regional soil",
+        "regional wood",
+        "distant terrain",
+        *(
+            mixed
+            for (_, target), mixed in MINERAL_SURFACES.items()
+            if target == WEATHERED_GRANITE
+        ),
+    )
+)
 
 
 def summer_rain_straw(time, latitude):
@@ -49,11 +58,20 @@ def geometry_share(distance):
 def pocket_tuft(variant, detailed, dry):
     """Represent narrow-bladed companion grasses where the species is unresolved."""
     mesh = graminoid_tuft_mesh(
-        0x7A53 + variant, 22 if detailed else 9, 5 if detailed else 3,
-        length_m=(0.13, 0.39), width_m=(0.0040, 0.0085) if detailed else (0.006, 0.012),
-        lean_rad=(0.26, 0.74), bend_rad=(0.77, 1.82),
+        0x7A53 + variant,
+        22 if detailed else 9,
+        5 if detailed else 3,
+        length_m=(0.13, 0.39),
+        width_m=(0.0040, 0.0085) if detailed else (0.006, 0.012),
+        lean_rad=(0.26, 0.74),
+        bend_rad=(0.77, 1.82),
     )
-    return {"savanna straw blades" if dry else "savanna grass blades": (mesh["vertices"], mesh["faces"])}
+    return {
+        "savanna straw blades" if dry else "savanna grass blades": (
+            mesh["vertices"],
+            mesh["faces"],
+        )
+    }
 
 
 @dataclass(frozen=True)
@@ -72,11 +90,13 @@ class RockyGrassland:
         lon, lat = np.array((source.lon, source.lat))
         dx, dy = HABITAT_REACH_M / source.metres
         window = shapely.box(lon - dx, lat - dy, lon + dx, lat + dy)
-        footprint = shapely.union_all([
-            shapely.transform(shape, lambda points: source.metric(*points.T))
-            for profile, shape in cover.atlas.rocky_grasslands(window)
-            if profile == PROFILE
-        ])
+        footprint = shapely.union_all(
+            [
+                shapely.transform(shape, lambda points: source.metric(*points.T))
+                for profile, shape in cover.atlas.rocky_grasslands(window)
+                if profile == PROFILE
+            ]
+        )
         if not footprint.area:
             return None
         reach = HABITAT_REACH_M
@@ -89,8 +109,11 @@ class RockyGrassland:
             return None
         shapely.prepare(domain)
         return cls(
-            cover, PolygonExposure(footprint, footprint.boundary, 10.0), domain,
-            summer_rain_straw(time, source.lat), seed,
+            cover,
+            PolygonExposure(footprint, footprint.boundary, 10.0),
+            domain,
+            summer_rain_straw(time, source.lat),
+            seed,
         )
 
     @property
@@ -123,10 +146,17 @@ class RockyGrassland:
     def batches(self, surfaces, eye, *, snow_depth_m=0.0):
         if self.domain.distance(shapely.Point(eye[:2])) >= GEOMETRY_REACH_M:
             return
-        batches = list(tile_sites(
-            self.source, eye[:2], GEOMETRY_REACH_M, self.seed ^ 0xA29D,
-            density=ROOTS_PER_M2, cell_size=3.0, footprint=self.domain,
-        ))
+        batches = list(
+            tile_sites(
+                self.source,
+                eye[:2],
+                GEOMETRY_REACH_M,
+                self.seed ^ 0xA29D,
+                density=ROOTS_PER_M2,
+                cell_size=3.0,
+                footprint=self.domain,
+            )
+        )
         if not batches:
             return
         xy, marks = (np.concatenate(parts) for parts in zip(*batches, strict=True))
@@ -134,8 +164,13 @@ class RockyGrassland:
         share = geometry_share(np.linalg.norm(xy - eye[:2], axis=1))
         selected = marks[:, 2] < density * share
         supported = rooted_open_sites(
-            self.cover, surfaces, eye[:2], GEOMETRY_REACH_M,
-            xy[selected], marks[selected], materials=ROOTABLE_MATERIALS,
+            self.cover,
+            surfaces,
+            eye[:2],
+            GEOMETRY_REACH_M,
+            xy[selected],
+            marks[selected],
+            materials=ROOTABLE_MATERIALS,
             habitat=self.domain,
         )
         if supported is None:
@@ -157,19 +192,32 @@ class RockyGrassland:
                     for variant in np.unique(variants[group]):
                         use = group & (variants == variant)
                         meshes = recipe(int(variant), near, straw)
-                        radius = max(np.linalg.norm(points[:, :2], axis=1).max() for points, _ in meshes.values())
+                        radius = max(
+                            np.linalg.norm(points[:, :2], axis=1).max()
+                            for points, _ in meshes.values()
+                        )
                         scale = np.minimum(size, (clearance - 0.025) / radius)
                         use &= scale > 0.40
                         for name, (points, faces) in meshes.items():
                             visible = use & (points[:, 2].max() * scale > snow_depth_m)
                             if visible.any():
-                                yield name, *scatter_mesh((points, faces), anchors[visible], yaw[visible], scale[visible])
+                                yield (
+                                    name,
+                                    *scatter_mesh(
+                                        (points, faces),
+                                        anchors[visible],
+                                        yaw[visible],
+                                        scale[visible],
+                                    ),
+                                )
 
     def landscape(self, eye):
         origin = np.array((self.source.lon, self.source.lat))
         lower, upper = np.asarray(self.domain.bounds).reshape(2, 2) + [[-6], [6]]
         points, _, transform = geographic_cover_grid(
-            self.source, origin + lower / self.source.metres, origin + upper / self.source.metres,
+            self.source,
+            origin + lower / self.source.metres,
+            origin + upper / self.source.metres,
             54_000,
         )
         xy = points.reshape(-1, 2)
@@ -177,12 +225,18 @@ class RockyGrassland:
         eligible = density > 0
         xy, density, dry = xy[eligible], density[eligible], dry[eligible]
         named = self.named_fraction(xy)[:, None]
-        green = (1 - named) * SURFACES["savanna grass blades"][0] + named * SURFACES[contortus.GREEN][0]
-        straw = (1 - named) * SURFACES["savanna straw blades"][0] + named * SURFACES[contortus.STRAW][0]
+        green = (1 - named) * SURFACES["savanna grass blades"][0] + named * SURFACES[
+            contortus.GREEN
+        ][0]
+        straw = (1 - named) * SURFACES["savanna straw blades"][0] + named * SURFACES[
+            contortus.STRAW
+        ][0]
         colour = green + dry[:, None] * (straw - green)
         unresolved = 1 - geometry_share(np.linalg.norm(xy - eye[:2], axis=1))
         # The geometric fraction fades into the projected area of the same tufts.
         alpha = -np.expm1(-ROOTS_PER_M2 * density * (0.098 * unresolved + 0.013 * dry))
         pixels = np.zeros((*points.shape[:2], 4), dtype="f4")
-        pixels.reshape(-1, 4)[eligible] = np.column_stack((colour * alpha[:, None], alpha))
+        pixels.reshape(-1, 4)[eligible] = np.column_stack(
+            (colour * alpha[:, None], alpha)
+        )
         return LandscapeCover(pixels, transform, MATERIALS)

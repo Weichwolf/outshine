@@ -5,62 +5,91 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-
 from outshine.vegetation.plants.heteropogon import contortus
-from outshine.vegetation.rocky_grassland import PROFILE, RockyGrassland, summer_rain_straw
+from outshine.vegetation.rocky_grassland import (
+    PROFILE,
+    RockyGrassland,
+    summer_rain_straw,
+)
 
 
 class RockyGrasslandTest(unittest.TestCase):
     def setUp(self):
         origin = np.array([25.0, -21.0])
-        metres = np.array([104000., 111000.])
+        metres = np.array([104000.0, 111000.0])
         source = SimpleNamespace(
-            lon=origin[0], lat=origin[1], metres=metres,
+            lon=origin[0],
+            lat=origin[1],
+            metres=metres,
             metric=lambda lon, lat: (np.column_stack((lon, lat)) - origin) * metres,
         )
-        extent = shapely.box(-40., -40., 40., 40.)
+        extent = shapely.box(-40.0, -40.0, 40.0, 40.0)
         outline = shapely.transform(extent, lambda xy: xy / metres + origin)
         self.cover = SimpleNamespace(
-            source=source, exclusion=None, coordinates=lambda xy: (xy / metres + origin).T,
+            source=source,
+            exclusion=None,
+            coordinates=lambda xy: (xy / metres + origin).T,
             atlas=SimpleNamespace(
                 rocky_grasslands=lambda window: ((PROFILE, outline),),
-                native_mask=lambda lat, lon, taxon: np.full(len(lat), taxon == contortus.TAXON_ID),
+                native_mask=lambda lat, lon, taxon: np.full(
+                    len(lat), taxon == contortus.TAXON_ID
+                ),
             ),
         )
-        self.rock = shapely.box(-4., -4., 4., 4.)
-        self.route = shapely.LineString([(-30., 12.), (30., 12.)])
+        self.rock = shapely.box(-4.0, -4.0, 4.0, 4.0)
+        self.route = shapely.LineString([(-30.0, 12.0), (30.0, 12.0)])
         self.sward = RockyGrassland.from_scene(
-            self.cover, datetime(2008, 5, 30), 333,
-            [("transportation", self.route, {"class": "track"})], self.rock,
+            self.cover,
+            datetime(2008, 5, 30),
+            333,
+            [("transportation", self.route, {"class": "track"})],
+            self.rock,
         )
 
     def test_cover_respects_rock_route_and_edge_at_both_scales(self):
-        xy = np.array([[0., 0.], [0., 12.], [45., 0.], [15., 15.], [38., 0.]])
+        xy = np.array([[0.0, 0.0], [0.0, 12.0], [45.0, 0.0], [15.0, 15.0], [38.0, 0.0]])
         density, dry = self.sward.fields(xy)
         np.testing.assert_equal(density[:3], 0)
         self.assertGreater(density[3], 0)
-        self.assertGreater(dry[3], .75)
+        self.assertGreater(dry[3], 0.75)
         self.assertLess(density[4], density[3])
-        close = self.sward.landscape(np.array([0., 0., 1.65]))
-        distant = self.sward.landscape(np.array([-140., 0., 1.65]))
+        close = self.sward.landscape(np.array([0.0, 0.0, 1.65]))
+        distant = self.sward.landscape(np.array([-140.0, 0.0, 1.65]))
         self.assertEqual(close.transform, distant.transform)
         self.assertGreater(distant.pixels[..., 3].sum(), 3 * close.pixels[..., 3].sum())
         for position in xy[:3]:
-            x, y = np.floor(
-                (position - np.asarray(close.transform[:2])) * close.transform[2:]
-                * np.array(close.pixels.shape[1::-1])
-            ).astype(int).clip(0, np.array(close.pixels.shape[1::-1]) - 1)
+            x, y = (
+                np.floor(
+                    (position - np.asarray(close.transform[:2]))
+                    * close.transform[2:]
+                    * np.array(close.pixels.shape[1::-1])
+                )
+                .astype(int)
+                .clip(0, np.array(close.pixels.shape[1::-1]) - 1)
+            )
             self.assertEqual(distant.pixels[y, x, 3], 0)
 
     def test_native_culms_fit_on_solved_ground_and_clear_the_rock(self):
-        xy = np.array([[-15., 0.], [0., 0.], [0., 12.]])
-        marks = np.array([[.007, .10, .0], [.007, .10, .0], [.007, .10, .0]])
-        base = np.array([[-40., -40., 2.], [40., -40., 2.], [40., 40., 2.], [-40., 40., 2.]])
+        xy = np.array([[-15.0, 0.0], [0.0, 0.0], [0.0, 12.0]])
+        marks = np.array([[0.007, 0.10, 0.0], [0.007, 0.10, 0.0], [0.007, 0.10, 0.0]])
+        base = np.array(
+            [
+                [-40.0, -40.0, 2.0],
+                [40.0, -40.0, 2.0],
+                [40.0, 40.0, 2.0],
+                [-40.0, 40.0, 2.0],
+            ]
+        )
         surfaces = {"ground": (base, np.array([[0, 1, 2], [0, 2, 3]]))}
-        with patch("outshine.vegetation.rocky_grassland.tile_sites", return_value=[(xy, marks)]):
-            meshes = dict((name, (points, triangles)) for name, points, triangles in self.sward.batches(
-                surfaces, np.array([-14., 0., 3.65])
-            ))
+        with patch(
+            "outshine.vegetation.rocky_grassland.tile_sites", return_value=[(xy, marks)]
+        ):
+            meshes = {
+                name: (points, triangles)
+                for name, points, triangles in self.sward.batches(
+                    surfaces, np.array([-14.0, 0.0, 3.65])
+                )
+            }
         self.assertEqual(set(meshes), {contortus.STRAW, contortus.AWNS})
         points, _ = meshes[contortus.STRAW]
         self.assertLess(points[:, 2].min(), 2.0)
@@ -71,10 +100,10 @@ class RockyGrasslandTest(unittest.TestCase):
     def test_summer_rain_curing_swaps_with_hemisphere(self):
         warm = datetime(2008, 1, 25)
         cold = datetime(2008, 7, 25)
-        self.assertLess(summer_rain_straw(warm, -21), .35)
-        self.assertGreater(summer_rain_straw(cold, -21), .85)
-        self.assertGreater(summer_rain_straw(warm, 21), .85)
-        self.assertLess(summer_rain_straw(cold, 21), .35)
+        self.assertLess(summer_rain_straw(warm, -21), 0.35)
+        self.assertGreater(summer_rain_straw(cold, -21), 0.85)
+        self.assertGreater(summer_rain_straw(warm, 21), 0.85)
+        self.assertLess(summer_rain_straw(cold, 21), 0.35)
 
 
 if __name__ == "__main__":
