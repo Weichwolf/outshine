@@ -29,6 +29,7 @@ from outshine.materials.cypress_litter import (
     bake_cypress_litter,
 )
 from outshine.materials.dry_clay import DRY_CLAY, bake_dry_clay
+from outshine.materials.salt_crust import SALT_CRUST, bake_salt_crust
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
     EVAPORITE_MAT_BED,
@@ -119,6 +120,7 @@ from outshine.terrain.open_trails import (
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
+from outshine.terrain.mineral_surfaces import MINERAL_BASES, WEATHERED_GRANITE
 from outshine.terrain.sandstone import (
     FRACTURED_SANDSTONE_DETAIL,
     FRONT_RANGE_SANDSTONE_DETAIL,
@@ -214,6 +216,7 @@ PLANAR_DETAILS = (CANOPY_DETAIL, MEADOW_DETAIL, CYPRESS_LITTER)
 SMOOTH_HEIGHT_DETAILS = frozenset((BED_MATERIAL, EVAPORITE_MAT, MICRITE_SURFACE))
 # Retain the broad stains after fine grain and partings lose screen coverage.
 FINE_DETAIL_FADE_M = {
+    SALT_CRUST: 48.0,
     BASALT_BANK: 75.0,
     EVAPORITE_GROUND: 24.0,
     SCREE_DETAIL: 42.0,
@@ -298,6 +301,7 @@ DETAIL_SCALES = {
     BEACH_DETAIL: (0.92, 38.3, 0.008),
     BEACH_TREAD_DETAIL: (0.92, 38.3, 0.008),
     DRY_CLAY: (2.81, 31.3, 0.022),
+    SALT_CRUST: (4.8, 172.0, 0.044),
 }
 DETAIL_TINTS = {
     EVAPORITE_MAT: MAT_TINT,
@@ -427,6 +431,7 @@ SURFACE_DETAIL = {
     SEPTARIAN_JOINT: SEPTARIAN_RIND,
     "glacial granodiorite block": "granodiorite",
     RAVINE_GRANITE: "granodiorite",
+    WEATHERED_GRANITE: "granodiorite",
     VERGE_STONE: VERGE_STONE,
     "bare rock": "granodiorite",
     "scree": SCREE_DETAIL,
@@ -482,6 +487,7 @@ SURFACE_DETAIL = {
     "birch forest floor": "birch forest floor",
     "wetland": "soil",
     DRY_CLAY: DRY_CLAY,
+    SALT_CRUST: SALT_CRUST,
     "regional wood": CANOPY_DETAIL,
     MAQUIS_COVER: CANOPY_DETAIL,
     MAQUIS_FLOOR: "meadow",
@@ -559,7 +565,7 @@ SURFACE_DETAIL.update(
 SURFACE_DETAIL.update(
     {
         mixed: SURFACE_DETAIL[base]
-        for mixed, base in (SAND_PARENT_BASES | SAND_VEGETATION_BASES).items()
+        for mixed, base in (SAND_PARENT_BASES | SAND_VEGETATION_BASES | MINERAL_BASES).items()
         if base in SURFACE_DETAIL
     }
 )
@@ -1241,6 +1247,7 @@ def ground_detail(name):
         EVAPORITE_MAT,
         OCHRE_CLAY_LOAM_SURFACE,
         MICRITE_SURFACE,
+        SALT_CRUST,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1575,6 +1582,10 @@ def ground_detail(name):
             (noise(rng, 8.2), noise(rng, 9.4)),
             noise(rng, 21),
             noise(rng, 17),
+        )
+    elif name == SALT_CRUST:
+        tint, roughness, height, macro = bake_salt_crust(
+            rng, fine, grain, (noise(rng, 8.2), noise(rng, 9.4)), patches, noise(rng, 18),
         )
     elif name == LEAF_LITTER_DETAIL:
         tint, roughness, height, macro = bake_litter(

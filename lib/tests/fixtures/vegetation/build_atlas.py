@@ -3003,6 +3003,10 @@ def build_atlas(cache, output, keys, *, fetch, pinned=None, global_mangrove_watc
         manifest["sources"][MANGROVE_EXTENT_SOURCE] = MANGROVE_SOURCE
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    mineral_surfaces, mineral_surface_sources = observed_surface_shapes(output, keys, "mineral-surface")
+    if mineral_surfaces:
+        manifest["mineral_surfaces"] = mineral_surfaces
+        manifest["sources"].update(mineral_surface_sources)
     stack_rows = json.loads(Path(__file__).with_name("coastal-stacks.json").read_text())
     if stacks := [
         row for row in stack_rows

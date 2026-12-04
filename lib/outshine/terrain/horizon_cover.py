@@ -82,6 +82,7 @@ def distant_cover(
     sand_material=None,
     sand_footprint=None,
     sand_vegetation=None,
+    mineral_footprints=(),
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -113,17 +114,23 @@ def distant_cover(
             (code, geometry.difference(vegetation) if code == COVER_CODES["sand"] else geometry)
             for code, geometry in footprints
         ]
+    mineral_footprints = tuple(
+        (name, shapely.make_valid(shapely.transform(footprint, project)))
+        for name, footprint in mineral_footprints
+    )
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,
         sand_material=sand_material,
         sand_footprint=sand_footprint,
+        mineral_footprints=mineral_footprints,
     )
     return replace(cover, receipts=tuple(receipts))
 
 
 def rasterize_cover(
-    footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None
+    footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
+    mineral_footprints=(),
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -134,8 +141,16 @@ def rasterize_cover(
         points = (np.asarray(ring.coords) - lower) * scale
         return np.floor(points * span).astype(int)
 
+    surfaces = COVER_MATERIALS.copy()
     if sand_footprint is not None:
         footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
+    if sand_material is not None:
+        surfaces[sand_material if sand_footprint is not None else "sand"] = SURFACES[sand_material]
+    if mineral_footprints:
+        footprints = list(footprints)
+        for material, footprint in mineral_footprints:
+            footprints.append((len(surfaces), footprint))
+            surfaces[material] = SURFACES[material]
     for code, geometry in sorted(footprints, key=lambda row: row[0]):
         polygons = shapely.get_parts(shapely.get_parts(geometry))
         for polygon in polygons:
@@ -149,13 +164,6 @@ def rasterize_cover(
             )
 
     palette = np.zeros((256, 4), dtype=np.uint8)
-    surfaces = COVER_MATERIALS
-    if sand_material is not None:
-        surfaces = COVER_MATERIALS | {
-            sand_material if sand_footprint is not None else "sand": SURFACES[
-                sand_material
-            ]
-        }
     for code, (colour, roughness) in enumerate(surfaces.values()):
         palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.

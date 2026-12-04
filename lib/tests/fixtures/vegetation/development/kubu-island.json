@@ -33,6 +33,12 @@
       "heading_deg": 62.9,
       "pitch_deg": 6.4,
       "vertical_fov_deg": 42
+    },
+    {
+      "origin": "KubuIsland-SuaPan",
+      "id": "KubuIsland-SaltCrust",
+      "pitch_deg": -37,
+      "vertical_fov_deg": 45
     }
   ]
 }

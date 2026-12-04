@@ -24,6 +24,7 @@ from outshine.materials.cypress_litter import (
     WEATHERED_TWIG,
 )
 from outshine.materials.dry_clay import DRY_CLAY
+from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.evaporite_mat import (
     EVAPORITE_MAT,
     EVAPORITE_MAT_BED,
@@ -104,6 +105,7 @@ from outshine.terrain.open_trails import (
     TRAIL_BLEND_TARGETS,
 )
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
+from outshine.terrain.mineral_surfaces import MINERAL_BASES, MINERAL_BLENDS, WEATHERED_GRANITE
 from outshine.terrain.sandstone import (
     FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
@@ -246,6 +248,8 @@ SURFACES = {
     "sonoran gravelly soil": ((0.229, 0.171, 0.117), 0.92),
     "sonoran footpath": ((0.270, 0.198, 0.126), 0.91),
     DRY_CLAY: ((0.49, 0.445, 0.36), 0.92),
+    SALT_CRUST: ((0.67, 0.626, 0.526), 0.88),
+    WEATHERED_GRANITE: ((0.38, 0.371, 0.356), 0.90),
     "grass": ((0.097, 0.145, 0.043), 0.9),
     "grass blades": ((0.083, 0.165, 0.037), 0.86),
     "grass pale blades": ((0.147, 0.201, 0.058), 0.87),
@@ -433,6 +437,7 @@ for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     )
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_PARENT_BASES.items()})
 SURFACES.update({mixed: SURFACES[base] for mixed, base in SAND_VEGETATION_BASES.items()})
+SURFACES.update({mixed: SURFACES[base] for mixed, base in MINERAL_BASES.items()})
 SURFACES.update(dict.fromkeys(MINERAL_BED_BLENDS, SURFACES[BED_MATERIAL]))
 for profile in SAND_PROFILES.values():
     if mixed := SAND_BED_MATERIALS.get(profile.sand):
@@ -518,6 +523,7 @@ GROUND_BLENDS = {
     **SAND_VEGETATION_BLENDS,
     **SAND_BED_BLENDS,
     **MINERAL_BED_BLENDS,
+    **MINERAL_BLENDS,
     **SANDSTONE_BLENDS,
     **EVAPORITE_BLENDS,
     **GLADE_BLENDS,
