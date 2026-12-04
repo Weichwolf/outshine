@@ -130,6 +130,7 @@ class VegetationCorpusTest(unittest.TestCase):
                     self.assertTrue(view.get("utc", view_config["utc"]))
                     self.assertTrue(view_config["source_pins"])
                     if row := aerial.get(view["id"]):
+                        self.assertGreater(row["source_resolution_m"], 0)
                         height = view["absolute_eye_m"] - row["ground_plane_m"]
                         fov = math.radians(
                             view.get(

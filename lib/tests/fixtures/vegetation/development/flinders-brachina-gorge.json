@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2018-08-13T03:18:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "Brachina-DryCreek",
+      "latitude": -31.340642,
+      "longitude": 138.553491,
+      "heading_deg": 262,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 42,
+      "utc": "2018-08-13T03:18:00Z",
+      "weather": "clear",
+      "support": "ground"
+    },
+    {
+      "id": "Brachina-FoothillWash",
+      "latitude": -31.332612,
+      "longitude": 138.513987,
+      "heading_deg": 15,
+      "pitch_deg": -2,
+      "vertical_fov_deg": 25,
+      "utc": "2020-11-12T06:02:39Z",
+      "weather": "clear",
+      "support": "ground"
+    }
+  ],
+  "source_pins": "flinders-brachina-gorge-sources.json"
+}

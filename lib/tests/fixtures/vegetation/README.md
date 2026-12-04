@@ -122,6 +122,28 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/woodland-edges
 ```
 
+The river-valley cases cover the Soča, Exit Glacier, Augrabies, Tràng An,
+Rio Preto and Brachina Gorge. Use the two stations or framings to check
+the relation between the channel, rock and plant cover. The dated photos
+include both dry and wetted reaches. Keep the dry wash and the glacier
+foreland distinct from the banks of perennial water.
+
+The Tràng An boat camera uses a bounded water footprint from the
+12 February 2024 Sentinel-2 scene and the mapped channel axes. Its
+capture pins the source windows and records the extraction. The nadir
+view uses a crop of the same true-colour scene registered to the solved
+ground. It checks the footprint and canopy context at 10 m. The
+photographed stage, shaded side channels and bed remain unresolved.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site si-soca-velika-korita --site us-kenai-exit-glacier-foreland \
+  --site za-augrabies-orange-gorge --site vn-trang-an-karst-waterway \
+  --site br-chapada-veadeiros-rio-preto --site au-flinders-brachina-gorge \
+  --check-pins lib/tests/fixtures/vegetation/atlas-river-valleys-pins.json \
+  --output build/vegetation-atlas/river-valleys
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

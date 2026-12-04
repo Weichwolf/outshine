@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2021-10-13T11:53:40Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "SocaGorge-WestSlot",
+      "latitude": 46.340612,
+      "longitude": 13.651173,
+      "heading_deg": 265,
+      "pitch_deg": -15,
+      "vertical_fov_deg": 49,
+      "utc": "2021-10-13T11:53:40Z",
+      "weather": "clear",
+      "support": "sidewalk"
+    },
+    {
+      "id": "SocaGorge-EastSlot",
+      "latitude": 46.340632,
+      "longitude": 13.651186,
+      "heading_deg": 94,
+      "pitch_deg": -31,
+      "vertical_fov_deg": 33,
+      "utc": "2021-10-13T11:53:23Z",
+      "weather": "clear",
+      "support": "sidewalk"
+    }
+  ],
+  "source_pins": "soca-velika-korita-sources.json"
+}

@@ -1,0 +1,247 @@
+{
+  "seed": 2226,
+  "utc": "2024-02-02T07:28:44Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 42,
+  "source_snapshot": "20260927_080001_pt",
+  "places": [
+    {
+      "id": "TrangAn-LimestoneWaterway",
+      "latitude": 20.245552,
+      "longitude": 105.908991,
+      "heading_deg": 276,
+      "pitch_deg": 2,
+      "vertical_fov_deg": 43,
+      "utc": "2024-02-02T07:28:44Z",
+      "weather": "overcast",
+      "water_eye_offset_m": 1.25
+    },
+    {
+      "id": "TrangAn-OpenKarst",
+      "latitude": 20.245877,
+      "longitude": 105.906728,
+      "heading_deg": 275,
+      "pitch_deg": 4,
+      "vertical_fov_deg": 42,
+      "utc": "2024-02-02T07:33:33Z",
+      "weather": "clear",
+      "support": "ground"
+    },
+    {
+      "id": "TrangAn-KarstAerial",
+      "latitude": 20.245506466379336,
+      "longitude": 105.90889549772177,
+      "heading_deg": 0,
+      "pitch_deg": -89.99,
+      "vertical_fov_deg": 42,
+      "utc": "2024-02-12T03:42:31Z",
+      "weather": "clear",
+      "absolute_eye_m": 880
+    }
+  ],
+  "water_inventory_footprints": [
+    {
+      "source_id": "trang-an-open-channel-s2b-20240212",
+      "water_class": "river",
+      "source": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2B_48QWH_20240212_0_L2A",
+      "evidence": {
+        "date": "2024-02-12",
+        "crs": "EPSG:32648",
+        "bounds": [
+          594300.0,
+          2238510.0,
+          595340.0,
+          2239350.0
+        ],
+        "raster_window": [
+          9432,
+          6069,
+          104,
+          84
+        ],
+        "seeding_camera_lonlat": [
+          105.908991,
+          20.245552
+        ],
+        "bands": {
+          "green": {
+            "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/B03.tif",
+            "sha256_uint16_le": "62477d29e454d66418bcf211eb075fa390471ae2aede6eeae5d9268e8d0fe165"
+          },
+          "nir": {
+            "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/B08.tif",
+            "sha256_uint16_le": "16d2cf6cc3ede9e34fc602f97afdf00b0544abcc91804ecab1e4da593b02dffc"
+          },
+          "scl": {
+            "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/SCL.tif",
+            "sha256_uint8": "72c1483c666bc5e990de930dc6d07087a9d63c94d3a2f803a24386928f5b13fc",
+            "sampling": "Nearest 20 m samples on the pinned 10 m window."
+          }
+        },
+        "visual": {
+          "url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/48/Q/WH/2024/2/S2B_48QWH_20240212_0_L2A/TCI.tif",
+          "sha256_rgb8": "d950375894a1351f8d052633631f8481e275c4cf795034e87856278e6f75301b"
+        },
+        "reflectance_basis": "Use the stored green and near-infrared values with their common scale. The Earth Search item marks the BOA offset as applied.",
+        "method": "Select open channel axes from the pinned vector source within 130 m of each perspective station and clip them to the 320 m square around that station. Take the union of the clipped axes in UTM 48N. Within 45 m of the axes, retain Sentinel-2 scene classes 2 and 7 with green–NIR NDWI above 0.03. Close by one 10 m pixel with four-connected neighbours. Keep the component at the first photo position and fill enclosed holes."
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              105.90870560465204,
+              20.24577851715435
+            ],
+            [
+              105.90870350281345,
+              20.245417105372898
+            ],
+            [
+              105.90860776813804,
+              20.24541760126231
+            ],
+            [
+              105.90860514118071,
+              20.24496583650226
+            ],
+            [
+              105.90879660997531,
+              20.244964844695215
+            ],
+            [
+              105.90879608448174,
+              20.24487449174518
+            ],
+            [
+              105.90898755315422,
+              20.244873499734027
+            ],
+            [
+              105.90898702755283,
+              20.24478314678785
+            ],
+            [
+              105.90908276182945,
+              20.24478265070633
+            ],
+            [
+              105.90908223617558,
+              20.24469229776162
+            ],
+            [
+              105.90917797039401,
+              20.244691801630278
+            ],
+            [
+              105.90917744468764,
+              20.24460144868702
+            ],
+            [
+              105.90956038131148,
+              20.244599463648978
+            ],
+            [
+              105.90956090723918,
+              20.244689816582614
+            ],
+            [
+              105.90946517303217,
+              20.244690312922877
+            ],
+            [
+              105.9094656989074,
+              20.24478066585797
+            ],
+            [
+              105.9093699646422,
+              20.244781162148403
+            ],
+            [
+              105.90937049046495,
+              20.244871515084963
+            ],
+            [
+              105.90927475614156,
+              20.24487201132557
+            ],
+            [
+              105.90927685923975,
+              20.245233423071987
+            ],
+            [
+              105.90937259378451,
+              20.245232926821767
+            ],
+            [
+              105.90937311962153,
+              20.245323279753613
+            ],
+            [
+              105.90946885421877,
+              20.245322783448756
+            ],
+            [
+              105.9094683283264,
+              20.245232430519316
+            ],
+            [
+              105.90965979740162,
+              20.245231437757724
+            ],
+            [
+              105.90965927140142,
+              20.24514108483215
+            ],
+            [
+              105.9097550058794,
+              20.24514058837541
+            ],
+            [
+              105.90975658405458,
+              20.2454116471421
+            ],
+            [
+              105.90966084941057,
+              20.245412143606043
+            ],
+            [
+              105.90966242744543,
+              20.24568320237146
+            ],
+            [
+              105.90947095781681,
+              20.245684195157096
+            ],
+            [
+              105.90947148372346,
+              20.24577454808182
+            ],
+            [
+              105.9090885442106,
+              20.24577653303593
+            ],
+            [
+              105.90908801852531,
+              20.245686180101597
+            ],
+            [
+              105.90880081402669,
+              20.245687668261546
+            ],
+            [
+              105.90880133954596,
+              20.245778021203094
+            ],
+            [
+              105.90870560465204,
+              20.24577851715435
+            ]
+          ]
+        ]
+      }
+    }
+  ],
+  "source_pins": "trang-an-karst-waterway-sources.json"
+}
