@@ -466,6 +466,10 @@ extent. Its normalized digest excludes the server timestamp. The
 photograph and calibrates the eye height above solved ground to its 125 m
 GPS altitude. The heading and pitch are inferred. Compare
 vegetation stature and distribution at this station and at beach level.
+The site replay prepares or reuses its atlas under
+`build/vegetation-atlas/au-wilsons-promontory-squeaky-beach/`. It checks the
+pinned source windows for every camera and requires the coastal habitat and
+fractional cover layers. Use `--vegetation-atlas` for a deliberate A/B replay.
 [Victoria EVC mapping](https://discover.data.vic.gov.au/dataset/native-vegetation-modelled-2005-ecological-vegetation-classes-with-bioregional-conservation-sta)
 
 ```sh

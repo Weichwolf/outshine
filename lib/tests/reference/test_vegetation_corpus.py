@@ -26,7 +26,7 @@ from lib.tests.fixtures.vegetation.aerial_registration import (
     read_raster_window,
     resample_projection,
 )
-from lib.tests.fixtures.vegetation.build_atlas import development_keys
+from lib.tests.fixtures.vegetation.build_atlas import development_keys, replay_atlas
 from lib.tests.fixtures.vegetation.catalog import (
     CONTINENTS,
     DEVELOPMENT,
@@ -360,6 +360,26 @@ class VegetationCorpusTest(unittest.TestCase):
             {tile_name(key) for key in development_keys()},
         )
 
+    def test_replay_rebuilds_an_atlas_missing_regional_evidence(self):
+        site = load_sites()["au-wilsons-promontory-squeaky-beach"]
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            output = root / "build/vegetation-atlas" / site["id"]
+            output.mkdir(parents=True)
+            (output / "atlas.json").write_text(json.dumps({"coastal_habitats": [1]}))
+            with (
+                patch("lib.tests.fixtures.vegetation.build_atlas.ROOT", root),
+                patch(
+                    "lib.tests.fixtures.vegetation.build_atlas.build_atlas",
+                    return_value={"coastal_habitats": [1], "fractional_cover": [1]},
+                ) as build,
+            ):
+                self.assertEqual(replay_atlas(site), output)
+            _, _, keys = build.call_args.args
+            pins = build.call_args.kwargs["pinned"]
+            self.assertIn("16315-6449", pins)
+            self.assertEqual({tile_name(key) for key in keys}, pins.keys())
+
     def test_cli_renders_site_views_once_in_manifest_order(self):
         site_id = "at-koerbersee-treeline"
         args = ["render_places", "--vegetation-site", site_id]
@@ -398,12 +418,17 @@ class VegetationCorpusTest(unittest.TestCase):
             ]
             with (
                 patch("sys.argv", args),
+                patch(
+                    "lib.tests.fixtures.vegetation.build_atlas.replay_atlas",
+                    return_value=output / "atlas",
+                ) as atlas,
                 patch("lib.tests.render_places.render_scene") as render,
                 patch("lib.tests.render_places.blender_run") as blender,
             ):
                 main()
 
             frames = []
+            atlas.assert_called_once_with(load_sites()[site_id])
             self.assertEqual(render.call_count, 2 * len(expected))
             for view, (glsl, eevee) in zip(
                 expected,
@@ -414,6 +439,7 @@ class VegetationCorpusTest(unittest.TestCase):
             ):
                 self.assertEqual(glsl.args[:2], eevee.args[:2])
                 self.assertEqual(glsl.args[0]["id"], view)
+                self.assertEqual(glsl.args[1]["vegetation_atlas"], str(output / "atlas"))
                 for call, backend, label in (
                     (glsl, "glsl", "glsl"),
                     (eevee, "blender", "eevee"),

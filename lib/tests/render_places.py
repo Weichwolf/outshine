@@ -14,12 +14,21 @@ from .fixtures.weather.catalog import load_sites as load_weather_sites
 from .fixtures.weather.catalog import site_views as weather_views
 
 
+def vegetation_replay_atlas(site, override):
+    if override is not None or "atlas_replay" not in site:
+        return override
+    from .fixtures.vegetation.build_atlas import replay_atlas
+
+    return str(replay_atlas(site))
+
+
 def vegetation_views(records, site_ids, catalog, atlas, *, walks):
     for site_id in dict.fromkeys(site_ids):
         site = records[site_id]
+        site_atlas = vegetation_replay_atlas(site, atlas)
         for view, config in site_views(site, catalog):
-            if atlas is not None:
-                config = config | {"vegetation_atlas": atlas}
+            if site_atlas is not None:
+                config = config | {"vegetation_atlas": site_atlas}
             yield view, config
             if walks and "walk" in site:
                 profile = config["walks"][site["walk"]]
@@ -31,6 +40,7 @@ def vegetation_views(records, site_ids, catalog, atlas, *, walks):
 
 
 def vegetation_walk_samples(site, catalog, atlas, indices):
+    atlas = vegetation_replay_atlas(site, atlas)
     for view, config in site_views(site, catalog):
         profile = config["walks"][site["walk"]]
         if view["id"] == profile["origin"]:
@@ -134,7 +144,8 @@ def main():
     parser.add_argument("--street-bounce", action="store_true")
     parser.add_argument("--street-sky", action="store_true")
     parser.add_argument(
-        "--vegetation-atlas", type=Path, help="directory containing the compiled atlas"
+        "--vegetation-atlas", type=Path,
+        help="use a compiled atlas directory in place of the site's pinned replay atlas",
     )
     walk = parser.add_mutually_exclusive_group()
     walk.add_argument(

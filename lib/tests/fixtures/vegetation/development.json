@@ -216,6 +216,10 @@
       "longitude": 146.30368296,
       "partition": "development",
       "capture": "development/squeaky.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-development-pins.json",
+        "required_layers": ["coastal_habitats", "fractional_cover"]
+      },
       "views": [
         "SqueakyBeach-Near",
         "SqueakyBeach-Stand",
