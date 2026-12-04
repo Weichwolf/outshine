@@ -10319,7 +10319,7 @@
     {
       "id": "pe-lima-pantanos-villa-genesis",
       "continent": "South America",
-      "name": "Pantanos de Villa, Circuito Génesis",
+      "name": "Pantanos de Villa, lagoon lookout and Génesis access",
       "stratum": "Pacific coastal desert wetland with dense emergent cattails and bulrush beside muddy access and open lagoon",
       "latitude": -12.2091886,
       "longitude": -76.9906204,
@@ -10332,7 +10332,7 @@
         ]
       },
       "views": [
-        "PantanosVilla-GenesisLagoon",
+        "PantanosVilla-LagoonLookout",
         "PantanosVilla-MuddyEntrance"
       ],
       "reference_photos": [
@@ -10348,7 +10348,7 @@
             "longitude": -76.9906204
           },
           "use": "Use the openings in the foreground roof to compare broad reed beds, the bare tread and open lagoon.",
-          "view": "PantanosVilla-GenesisLagoon"
+          "view": "PantanosVilla-LagoonLookout"
         },
         {
           "date": "2023-07-22",
@@ -10374,7 +10374,7 @@
         "Check continuity from wet access tread to shallow water and moist mineral sediment."
       ],
       "evidence_gaps": [
-        "The photographs locate the stations. Yaw, pitch and the flooded tread width are approximated.",
+        "The photographs locate the stations. The lookout aims between the mapped trail and the lagoon to its northwest. The photograph does not name the lagoon. Yaw, pitch and the flooded tread width are approximated.",
         "The photographed lookout roof and platform, stage and wet sediment depth are unresolved at the map scale."
       ]
     },

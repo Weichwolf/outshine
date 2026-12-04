@@ -8,10 +8,10 @@
   "source_pins": "pantanos-villa-genesis-sources.json",
   "places": [
     {
-      "id": "PantanosVilla-GenesisLagoon",
+      "id": "PantanosVilla-LagoonLookout",
       "latitude": -12.2091886,
       "longitude": -76.9906204,
-      "heading_deg": 69,
+      "heading_deg": 293,
       "pitch_deg": -9,
       "vertical_fov_deg": 54,
       "utc": "2023-07-22T16:46:48Z",
