@@ -1841,6 +1841,65 @@ class ViaductTest(unittest.TestCase):
         ground_cycle = support_height(world["sidewalk"], (257, 8))
         self.assertAlmostEqual(ground_cycle.max(), 0.0, delta=0.04)
 
+    def test_dry_view_connects_stacked_cycleway_to_its_direct_ground_portal(self):
+        span = shapely.box(-30, -12, 180, 12)
+        bridge = {"brunnel": "bridge", "layer": 2}
+        road = {"class": "primary"}
+        cycleway = {"class": "path", "subclass": "cycleway", "width": "2.4"}
+        road_mouth, cycle_mouth = (-30, -3), (-30, 8)
+        ground_road = shapely.LineString([road_mouth, (-150, -3)])
+        ground_cycle = shapely.LineString([cycle_mouth, (-150, 8)])
+        lower_road = shapely.LineString([road_mouth, (180, -3)])
+        lower_cycle = shapely.LineString([cycle_mouth, (180, 8)])
+        features = [
+            ("transportation", span, bridge | {"class": "bridge", "id": 1}),
+            ("transportation", lower_road, bridge | road),
+            ("transportation", lower_road, bridge | road | {"layer": 3}),
+            ("transportation", lower_cycle, bridge | cycleway),
+            ("transportation", ground_road, road),
+            ("transportation", ground_cycle, cycleway),
+        ]
+        water = ("water", shapely.box(120, -40, 181, 40), {"class": "river"})
+        height = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(
+            height=height,
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            road_bridge_context=(
+                {
+                    (2, road_mouth): BridgeApproach(
+                        np.asarray(ground_road.coords), True, True
+                    )
+                },
+                [(ground_road, road), (ground_cycle, cycleway)],
+            ),
+            active_bridge_approaches={
+                "bicycle": {
+                    (2, cycle_mouth): BridgeApproach(
+                        np.asarray(ground_cycle.coords), True, True
+                    )
+                }
+            },
+            features=features,
+        )
+        extent = shapely.box(-100, -100, 100, 100)
+        decks = local_viaducts(
+            features, extent, height, bridge_context=lambda: (*features, water)
+        )
+        world = assemble(source, 100, decks)
+        ground = indexed_surface_elevations(world["sidewalk"])
+        deck = indexed_surface_elevations(world["paving"])
+        stations = np.arange(-98.0, 90.25, 0.25)
+        for y in (7.05, 8.0, 8.95):
+            points = np.c_[stations, np.full(len(stations), y)]
+            profile = np.maximum(ground(points), deck(points))
+            self.assertTrue(np.isfinite(profile).all())
+            self.assertLessEqual(abs(np.diff(profile)).max(), 0.08 * 0.25 + 1e-6)
+            self.assertAlmostEqual(profile[0], 0.0)
+            self.assertGreater(deck([[0, y]])[0], 0.1)
+
     def test_transverse_tower_keeps_both_deck_envelopes_open(self):
         span = shapely.box(-45, -15, 45, 15)
         tower = shapely.box(-2.5, -14.5, 2.5, 14.5)

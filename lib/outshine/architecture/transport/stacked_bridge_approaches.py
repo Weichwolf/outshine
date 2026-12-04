@@ -24,9 +24,9 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import (
-    ROAD_WIDTH,
     indexed_surface_elevations,
     partition_triangles,
+    path_width,
     route_area,
 )
 
@@ -79,6 +79,7 @@ class _ShoreLink:
     pavement: shapely.Geometry
     anchor: shapely.LineString
     ground: shapely.LineString
+    width: float
     relay: tuple[int, shapely.LineString] | None = None
 
 
@@ -126,7 +127,7 @@ def _shore_links(
             else:
                 length = min(DESIGN_TIE_IN_M, approach.length - 2)
                 minimum = 4
-                width = ROAD_WIDTH["path"]
+                width = path_width(tags)
             if length < minimum:
                 continue
             tail = substring(approach, 0, length)
@@ -142,9 +143,7 @@ def _shore_links(
             axis = shapely.LineString(np.vstack((xy[:0:-1], inward)))
             reach = tail.length + width + (relay[1].length if relay else 0)
             pavement = route_area(substring(axis, 0, reach), width)
-            if relay is None:
-                pavement = pavement.difference(deck.footprint)
-            yield _ShoreLink(road, axis, pavement, anchor, tail, relay)
+            yield _ShoreLink(road, axis, pavement, anchor, tail, width, relay)
             break
 
 
@@ -194,6 +193,8 @@ def _fit_shore(
     end,
     clearance_floors,
     active=(),
+    *,
+    view,
 ):
     origin = deck.origin + end * deck.length * deck.direction
     direction = (-1 if end else 1) * deck.direction
@@ -206,9 +207,9 @@ def _fit_shore(
         return None
     walk_links = tuple(
         link
-        for (road, tags), mode, mapped in active
+        for (road, tags), mode, direct, mapped in active
         for link in _shore_links(
-            deck, ((road, tags),), {}, mapped, origin, direction, shore, mode=mode
+            deck, ((road, tags),), direct, mapped, origin, direction, shore, mode=mode
         )
     )
     sides = direction[::-1] * [-1, 1]
@@ -244,7 +245,7 @@ def _fit_shore(
     anchors = tuple(link.anchor for link in links)
     tails = tuple(link.ground for link in links)
     footprint = shapely.union_all([dry, pavement, walks], grid_size=1e-6)
-    if footprint.geom_type != "Polygon":
+    if footprint.geom_type != "Polygon" or not view.intersects(footprint):
         return None
     mouths = [shapely.Point(tail.coords[0]) for tail in tails]
     lower = tuple(_lower_routes(footprint, mouths, tails, context))
@@ -276,7 +277,7 @@ def _fit_shore(
             source,
             clearance_floors=clearance_floors,
             bounded_corridors=tuple(
-                (link.axis, ROAD_WIDTH["path"], MAXIMUM_GRADE, SHORE_PATH_CROSSFALL)
+                (link.axis, link.width, MAXIMUM_GRADE, SHORE_PATH_CROSSFALL)
                 for link in walk_links
             ),
         )
@@ -302,7 +303,7 @@ def _fit_shore(
         top,
         solid,
         _retaining_wall(top, earthworks, ground),
-        relayered_axes=(*relayered, *(link.relay for link in walk_links)),
+        relayered_axes=(*relayered, *(link.relay for link in walk_links if link.relay)),
         replaced_surface=replaced,
         walks=walks,
     )
@@ -325,11 +326,13 @@ def fit_stacked_bridge_approaches(
         and tags.get("class") in GRADE_LIMITS
         and geom.geom_type == "LineString"
     ]
-    water = deck.footprint.intersection(
-        shapely.union_all(
-            [shapely.make_valid(g) for n, g, _ in source.features if n == "water"]
+    water = deck.water_crossing
+    if water.is_empty:
+        water = deck.footprint.intersection(
+            shapely.union_all(
+                [shapely.make_valid(g) for n, g, _ in source.features if n == "water"]
+            )
         )
-    )
     if water.area <= 1e-6 or not rows:
         return deck
     ramps = getattr(source, "road_bridge_ramps", {})
@@ -339,11 +342,13 @@ def fit_stacked_bridge_approaches(
         return shore_ground(source, footprint, vertices, quads)
 
     profiles = []
+    xy = vertices[:, :2]
+    view = shapely.box(*xy.min(axis=0), *xy.max(axis=0))
     for end in (0, 1):
         args = source, deck, water, rows, contacts, context, ramps, grid, end
-        profile = _fit_shore(*args, clearance_floors, active)
+        profile = _fit_shore(*args, clearance_floors, active, view=view)
         if profile is None and active:
-            profile = _fit_shore(*args, clearance_floors)
+            profile = _fit_shore(*args, clearance_floors, view=view)
         if profile is not None:
             profiles.append(profile)
     return replace(deck, shore_approaches=tuple(profiles)) if profiles else deck
@@ -352,6 +357,7 @@ def fit_stacked_bridge_approaches(
 def _path_shore_inputs(source, deck):
     if not deck.walks:
         return ()
+    mode_contacts = getattr(source, "active_bridge_approaches", {})
     mode_ramps = getattr(source, "active_bridge_ramps", {})
     walk_ids = {key for key, _ in deck.walks}
     active = []
@@ -372,9 +378,10 @@ def _path_shore_inputs(source, deck):
             else ("walk", "bicycle")
         )
         for mode in modes:
+            direct = mode_contacts.get(mode, {})
             mapped = mode_ramps.get(mode, {})
-            if any(key in mapped for key in keys):
-                active.append(((geom, tags), mode, mapped))
+            if any(key in direct or key in mapped for key in keys):
+                active.append(((geom, tags), mode, direct, mapped))
                 break
     return tuple(active)
 
