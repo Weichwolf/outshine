@@ -841,6 +841,60 @@ class RailTunnelTest(unittest.TestCase):
         self.assertFalse(shapely.intersects_xy(wall, 0, floor + 1.7))
         self.assertTrue(shapely.intersects_xy(wall, 3, floor + 1.7))
 
+    def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
+        scene = self._open_cut_scene()
+        project = scene.metric
+        scene.metric = lambda lon, lat: project(lon, lat) * [6, 1]
+        scene.height = lambda xy: (
+            10
+            * np.minimum(
+                np.clip((xy[:, 0] + 160) / 60, 0, 1),
+                np.clip((250 - xy[:, 0]) / 60, 0, 1),
+            )
+        )
+        rail = {"class": "rail", "subclass": "rail"}
+        scene.transport_graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(9, 64), (31, 64)], rail),
+                    way(2, [(31, 64), (52, 64)], rail | {"layer": -1}),
+                    way(
+                        3,
+                        [(52, 64), (105, 64)],
+                        rail | {"brunnel": "tunnel", "layer": -2},
+                    ),
+                    way(4, [(105, 64), (119, 64)], rail),
+                    extent=128,
+                )
+            }
+        )
+        scene.surface_rail_courses = tuple(
+            surface_rail_courses(scene.transport_graph, scene.metric)
+        )
+        scene.surface_rail_lines = tuple(line for _, line in scene.surface_rail_courses)
+        world = assemble(scene, 350)
+        near, far = world.architecture.rail_tunnels
+        np.testing.assert_allclose(
+            near.bore.points[-1, [0, -1]],
+            far.bore.points[-1, [-1, 0]],
+            atol=1e-7,
+            rtol=0,
+        )
+        self.assertGreater(far.bore.points[0, 0, 0], 300)
+        x = np.linspace(121, 129, 81)
+        for crop in (world, assemble(scene, 150)):
+            rail = indexed_surface_elevations(crop["rail head"])
+            for side in (-1, 1):
+                head = rail(np.c_[x, np.full_like(x, side * RAIL_HEAD_SPACING_M / 2)])
+                self.assertTrue(np.isfinite(head).all())
+                self.assertLessEqual(np.max(abs(np.diff(head) / np.diff(x))), 1e-5)
+            xy = np.c_[x, np.zeros_like(x)]
+            roof = indexed_surface_elevations(crop["bridge deck"])(xy)
+            ballast = indexed_surface_elevations(crop["rail ballast"])(xy)
+            np.testing.assert_allclose(
+                roof - ballast, RAIL_BORE_CLEARANCE_M, atol=1e-7, rtol=0
+            )
+
     def test_covered_bore_remains_traversable_beyond_the_scene_crop(self):
         scene = self._scene((64,), 8)
         scene.height = lambda xy: np.clip(27 - abs(xy[:, 0]), 0, 8)
