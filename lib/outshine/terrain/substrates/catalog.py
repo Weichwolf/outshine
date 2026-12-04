@@ -1,6 +1,7 @@
 """Stable identifiers for the physical substrate recipes."""
 
 from .bedrock.igneous.basalt import BASALT
+from .bedrock.igneous.granite import GLACIATED_GRANITE
 from .bedrock.igneous.granodiorite import GRANODIORITE
 from .bedrock.metamorphic.greenschist import GREENSCHIST
 from .bedrock.metamorphic.slate import SLATE
@@ -18,6 +19,7 @@ from .soil.organic import ORGANIC
 SUBSTRATES = {
     "bedrock.igneous.basalt": BASALT,
     "bedrock.igneous.granodiorite": GRANODIORITE,
+    "bedrock.igneous.granite.glaciated": GLACIATED_GRANITE,
     "bedrock.metamorphic.greenschist": GREENSCHIST,
     "bedrock.metamorphic.slate": SLATE,
     "bedrock.sedimentary.limestone": LIMESTONE,

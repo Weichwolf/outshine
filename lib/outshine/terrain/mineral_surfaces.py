@@ -7,6 +7,9 @@ import shapely
 
 from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.exposure import PolygonExposure
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.terrain.substrates.sediment.gravel import GRANITIC_GRUS_SURFACE
 from outshine.vegetation.plant_sites import patch_density
 
@@ -14,6 +17,7 @@ WEATHERED_GRANITE = "pale weathered granite"
 MINERAL_PROFILES = {
     "salt-crust": (SALT_CRUST, 14.0),
     "weathered-granite": (WEATHERED_GRANITE, 8.0),
+    "glaciated-granite": (GLACIATED_GRANITE_SURFACE, 1.3),
 }
 MINERAL_PARENTS = (
     "ground", "regional soil", "wetland", "sand", "bare rock", "scree", "scrub",

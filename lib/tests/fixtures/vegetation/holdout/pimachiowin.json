@@ -15,6 +15,15 @@
       "support": "ground"
     },
     {
+      "id": "ArteryLake-GraniteContact",
+      "latitude": 51.337187448,
+      "longitude": -95.126017928,
+      "heading_deg": 354,
+      "pitch_deg": -16,
+      "support": "ground",
+      "vertical_fov_deg": 49
+    },
+    {
       "id": "ArteryLake-BurnRecovery",
       "latitude": 51.33680136,
       "longitude": -95.11690514,

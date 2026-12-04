@@ -2383,6 +2383,7 @@
       "capture": "holdout/pimachiowin.json",
       "views": [
         "ArteryLake-GraniteStand",
+        "ArteryLake-GraniteContact",
         "ArteryLake-BurnRecovery",
         "Bloodvein-ArteryOutlet",
         "ArteryLake-WestShore",
@@ -2484,6 +2485,7 @@
       },
       "checks": [
         "Compare rounded exposed rock, live conifers and low cover at the photographed granite stand.",
+        "Inspect the orthophoto-mapped granite slab, its vegetation margin and the fitted lake contact at Granite Contact.",
         "Compare standing dead stems, live cover and early regrowth around the photographed burn. Check locally variable coverage inside the mapped fire perimeter.",
         "Compare the rocky land-water transition and forest silhouette at the outlet and west shore.",
         "Replay the paired water-relative cameras off the west shore and compare lake-bed visibility and surface continuity. Check the inferred shallow slope against the independent survey contours."
@@ -2492,7 +2494,8 @@
         "The album records the photo dates, positions and some compass directions. Local exposure time is approximated as 13:00 CDT, and pitches and view widths are estimates.",
         "The two photographed shore positions fall on the water side of the pinned polygon boundary. Corresponding dry cameras are shifted about 8 m and 7 m inland. The pinned map does not supply a footpath at these stations.",
         "Ontario maps the exterior fire perimeter with a stated positional accuracy of within 100 m. Apparent inclusion cannot establish severity or burned status at individual trees. The dated ground photographs distinguish live cover from visible fire effects.",
-        "The historic transect contours support a shore-to-deep-water comparison. Their survey date is unavailable. The water pair uses the fitted level and the normal inferred bed. Camera-date surface elevation, flow, and optical coefficients are unresolved."
+        "The historic transect contours support a shore-to-deep-water comparison. Their survey date is unavailable. The water pair uses the fitted level and the normal inferred bed. Camera-date surface elevation, flow, and optical coefficients are unresolved.",
+        "Granite Contact is an additional material inspection station on the slab mapped from the 2007–2011 orthophotography. Its camera pose is inferred and the earlier photo replay is retained."
       ],
       "assessment": {
         "status": "open",

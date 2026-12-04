@@ -257,6 +257,29 @@
         }
       ],
       "interpretation": "An envelope digitised around the eastern exposed granite and grus mosaic. A 9 m setback excludes the bright salt flats. The geology and baobab surveys support steep joints and grass on shallow soil. The ground photo shows cured tufts in pockets. Joint strikes, individual slabs, grus and plant patches are inferred."
+    },
+    "artery-lake-granite-outcrops": {
+      "attribution": "Ontario Ministry of Natural Resources, Forest Resources Inventory orthophotography and Ontario Geological Survey",
+      "observations": [
+        {
+          "dataset": "Forest Resources Inventory 2007–2011 orthophotography",
+          "catalog": "https://geohub.lio.gov.on.ca/documents/lio::forest-resource-inventory-fri-2007-2011-orthophotography/about",
+          "href": "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/LIO_Imagery/Ontario_Imagery_Web_Map_Service/MapServer/tile/18/87368/61803",
+          "tile_xyz": [
+            61803,
+            87368,
+            18
+          ],
+          "sha256": "b657d9dbef2f0707c581e77c9641d64f662634723c61ee4119ee3a78b1405b84",
+          "interpretation": "Digitized three continuously pale rock exposures at the campsite shore. The cache resolves their approximate outlines. The layer does not determine the 2024 moisture or plant cover."
+        }
+      ],
+      "field_sources": [
+        "https://www.paddleplanner.com/photos/albumphotos.aspx?username=RedLakeRunner",
+        "https://data.ontario.ca/dataset/1250-000-scale-bedrock-geology-of-ontario",
+        "https://ws.lioservices.lrc.gov.on.ca/arcgis2/rest/services/GeologyOntario/GeologyOntario_Map/MapServer/57/2173"
+      ],
+      "interpretation": "The Ontario Geological Survey point query identifies unit 15, massive granodiorite to granite. The dated July 2024 ground photo shows light rock beside rooted plants and tree cover. Rock reflectance is procedural."
     }
   },
   "features": [
@@ -3738,6 +3761,275 @@
             [25.821729, -20.891788],
             [25.82137, -20.890513],
             [25.821891, -20.889914]
+          ]
+        ]
+      }
+    },
+    {
+      "profile": "glaciated-granite",
+      "source": "artery-lake-granite-outcrops",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -95.126082301,
+              51.337254475
+            ],
+            [
+              -95.126087666,
+              51.337284637
+            ],
+            [
+              -95.126071572,
+              51.337311448
+            ],
+            [
+              -95.126039386,
+              51.337331556
+            ],
+            [
+              -95.126007199,
+              51.337314799
+            ],
+            [
+              -95.125985742,
+              51.337274583
+            ],
+            [
+              -95.12595892,
+              51.337254475
+            ],
+            [
+              -95.125948191,
+              51.337214259
+            ],
+            [
+              -95.125953555,
+              51.337184097
+            ],
+            [
+              -95.125980377,
+              51.337157286
+            ],
+            [
+              -95.126012564,
+              51.337160637
+            ],
+            [
+              -95.126034021,
+              51.337180746
+            ],
+            [
+              -95.126060843,
+              51.337174043
+            ],
+            [
+              -95.126098394,
+              51.337153935
+            ],
+            [
+              -95.126109123,
+              51.337140529
+            ],
+            [
+              -95.126162767,
+              51.337140529
+            ],
+            [
+              -95.12618959,
+              51.337127124
+            ],
+            [
+              -95.126211047,
+              51.337133827
+            ],
+            [
+              -95.126194954,
+              51.337160637
+            ],
+            [
+              -95.126157403,
+              51.337184097
+            ],
+            [
+              -95.126125216,
+              51.337197502
+            ],
+            [
+              -95.126109123,
+              51.337214259
+            ],
+            [
+              -95.12609303,
+              51.337227664
+            ],
+            [
+              -95.126082301,
+              51.337254475
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "profile": "glaciated-granite",
+      "source": "artery-lake-granite-outcrops",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -95.125878453,
+              51.337153935
+            ],
+            [
+              -95.125840902,
+              51.337187448
+            ],
+            [
+              -95.125835538,
+              51.33721761
+            ],
+            [
+              -95.125803351,
+              51.33721761
+            ],
+            [
+              -95.1257658,
+              51.337220962
+            ],
+            [
+              -95.125722885,
+              51.337231016
+            ],
+            [
+              -95.125685334,
+              51.337247772
+            ],
+            [
+              -95.125674605,
+              51.337277934
+            ],
+            [
+              -95.125690699,
+              51.337298042
+            ],
+            [
+              -95.125685334,
+              51.337321502
+            ],
+            [
+              -95.125653148,
+              51.33731815
+            ],
+            [
+              -95.12563169,
+              51.337294691
+            ],
+            [
+              -95.125610232,
+              51.337274583
+            ],
+            [
+              -95.125620961,
+              51.337247772
+            ],
+            [
+              -95.125647783,
+              51.337227664
+            ],
+            [
+              -95.125701427,
+              51.337207556
+            ],
+            [
+              -95.125738978,
+              51.337197502
+            ],
+            [
+              -95.125776529,
+              51.337194151
+            ],
+            [
+              -95.125808716,
+              51.337187448
+            ],
+            [
+              -95.125840902,
+              51.337143881
+            ],
+            [
+              -95.125873089,
+              51.337137178
+            ],
+            [
+              -95.125878453,
+              51.337153935
+            ]
+          ]
+        ]
+      }
+    },
+    {
+      "profile": "glaciated-granite",
+      "source": "artery-lake-granite-outcrops",
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [
+              -95.125427842,
+              51.337274583
+            ],
+            [
+              -95.125433207,
+              51.337301394
+            ],
+            [
+              -95.125406384,
+              51.33731815
+            ],
+            [
+              -95.125374198,
+              51.33734161
+            ],
+            [
+              -95.125342011,
+              51.337348312
+            ],
+            [
+              -95.125309825,
+              51.337371772
+            ],
+            [
+              -95.12526691,
+              51.33736842
+            ],
+            [
+              -95.125245452,
+              51.337348312
+            ],
+            [
+              -95.125283003,
+              51.337331556
+            ],
+            [
+              -95.125320554,
+              51.337311448
+            ],
+            [
+              -95.12535274,
+              51.337298042
+            ],
+            [
+              -95.125395656,
+              51.337274583
+            ],
+            [
+              -95.125427842,
+              51.337274583
+            ]
           ]
         ]
       }

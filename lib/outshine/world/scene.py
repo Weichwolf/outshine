@@ -236,6 +236,7 @@ from outshine.terrain.stone_treads import (
     trail_treads,
     tread_sediment_weight,
 )
+from outshine.terrain.substrates.bedrock.igneous.granite import GLACIATED_GRANITE_SURFACE
 from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST_BLENDS,
     SCHIST_SURFACES,
@@ -688,6 +689,8 @@ class SceneView:
         atlas_path = config.get("vegetation_atlas")
         atlas = VegetationAtlas(atlas_path) if atlas_path is not None else None
         self.mineral_surfaces = mapped_minerals(atlas, self.source, self.canopy_seed, HORIZON_RANGE_M)
+        slab = self.mineral_surfaces.get(GLACIATED_GRANITE_SURFACE)
+        self.glaciated_granite_core = slab.interior if slab is not None else None
         salt = self.mineral_surfaces.get(SALT_CRUST)
         self.salt_footprint = salt.footprint if salt is not None else None
         self.observed_salt_wear = (
@@ -860,6 +863,8 @@ class SceneView:
             edge for mineral in self.mineral_surfaces.values()
             if not (edge := mineral.exposure.boundary.intersection(domain)).is_empty
         )
+        if self.glaciated_granite_core is not None:
+            substrate_breaks.append(self.glaciated_granite_core.boundary.intersection(domain))
         if self.observed_salt_wear is not None:
             substrate_breaks.extend(self.observed_salt_wear.breaks())
         self.woodland_prior = None
@@ -881,6 +886,8 @@ class SceneView:
             for change in region.shoreline_changes
             if change.wet.area > 0
         ])
+        if self.glaciated_granite_core is not None:
+            openings = openings.union(self.glaciated_granite_core)
         self.boreal_woodland = None
         self.boreal_conifers = None
         self.floodplain_forest = FloodplainForest.from_atlas(
@@ -1286,6 +1293,7 @@ class SceneView:
                 self.talus.field.footprints if self.talus is not None else None,
                 self.dry_pan.footprint if self.dry_pan is not None else None,
                 self.serra_outcrop,
+                self.glaciated_granite_core,
             )
             if footprint is not None
         ]

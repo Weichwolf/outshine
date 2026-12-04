@@ -3,7 +3,6 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-
 from outshine.materials.detail_coordinates import VARIED_DETAILS
 from outshine.materials.ground_detail import detail_scale, ground_detail
 from outshine.materials.palette import (
@@ -19,10 +18,34 @@ from outshine.terrain.mineral_surfaces import (
     mapped_minerals,
 )
 from outshine.terrain.salt_tracks import SaltWear, observed_salt_wear, salt_road_wear
+from outshine.terrain.substrates.bedrock.igneous.granite import (
+    GLACIATED_GRANITE_SURFACE,
+)
 from outshine.world.scene import SceneView
 
 
 class MineralSurfaceTest(unittest.TestCase):
+    def test_glaciated_granite_keeps_the_solved_surface_and_an_open_core(self):
+        source = SimpleNamespace(
+            lon=0., lat=0., metres=np.full(2, 1e5),
+            metric=lambda lon, lat: np.column_stack((lon, lat)) * 1e5,
+        )
+        slab = shapely.box(0, 0, 0.00010, 0.00010)
+        atlas = SimpleNamespace(mineral_surfaces=lambda extent: [("glaciated-granite", slab)])
+        rock = mapped_minerals(atlas, source, 2229, 50)[GLACIATED_GRANITE_SURFACE]
+        vertices = np.array([[-0.7, 4.0, 1.8], [0.65, 4.0, 2.1], [3.0, 7.0, 2.5]])
+        faces = np.array([[0, 1, 2]])
+        scene = SimpleNamespace(substrate_blends={})
+        mixed = MINERAL_SURFACES["forest floor", GLACIATED_GRANITE_SURFACE]
+        [(material, points, triangles)] = SceneView.blended_substrate(
+            scene, "forest floor", vertices, faces, {mixed: rock},
+        )
+        np.testing.assert_array_equal(points, vertices)
+        np.testing.assert_array_equal(triangles, faces)
+        self.assertEqual(GROUND_BLENDS[material], GLACIATED_GRANITE_SURFACE)
+        np.testing.assert_allclose(SceneView.ground_blend(scene, material, points), [0, .5, 1])
+        np.testing.assert_array_equal(shapely.contains_xy(rock.interior, *vertices[:, :2].T), [0, 0, 1])
+
     def test_mineral_exposure_feathers_the_pan_edge_and_keeps_a_rocky_island(self):
         pan = shapely.box(0, 0, .002, .002).difference(shapely.box(.0004, .0007, .0008, .0012))
         source = SimpleNamespace(
