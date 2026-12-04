@@ -1462,6 +1462,8 @@ def render(world, place, config, args):
         apply_distant_cover(material, world.terrain_cover)
     if transition := world.ground_transition:
         apply_landscape_cover(transition, ground_transition=True)
+    if vegetation := world.terrain_cover.regional:
+        apply_landscape_cover(vegetation)
     if cover := world.landscape_cover:
         apply_landscape_cover(cover)
     if cover := world.habitat_cover:

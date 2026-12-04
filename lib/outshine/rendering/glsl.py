@@ -220,6 +220,8 @@ HABITAT_COVER = 7
 HABITAT_DETAIL = 8
 HABITAT_ROUGHNESS = 9
 SHORE_DAMPNESS = 10
+DISTANT_VEGETATION = 11
+DISTANT_VEGETATION_ROUGHNESS = 12
 ATLAS_COVER_MAPS = {
     HORIZON_COVER: SurfaceMap.HORIZON,
     LANDSCAPE_COVER: SurfaceMap.LANDSCAPE,
@@ -230,6 +232,8 @@ ATLAS_COVER_MAPS = {
     HABITAT_DETAIL: SurfaceMap.HABITAT_DETAIL,
     HABITAT_ROUGHNESS: SurfaceMap.HABITAT_ROUGHNESS,
     SHORE_DAMPNESS: SurfaceMap.SHORE_DAMPNESS,
+    DISTANT_VEGETATION: SurfaceMap.DISTANT_VEGETATION,
+    DISTANT_VEGETATION_ROUGHNESS: SurfaceMap.DISTANT_VEGETATION_ROUGHNESS,
 }
 
 SCREEN = """#version 410 core
@@ -1001,6 +1005,7 @@ def draw_surfaces(
     transition = terrain.get(GROUND_TRANSITION)
     habitat = terrain.get(HABITAT_COVER)
     dampness = terrain.get(SHORE_DAMPNESS)
+    vegetation = terrain.get(DISTANT_VEGETATION)
     for batch in draws:
         name = batch.name
         water = name in WATER_MATERIALS
@@ -1011,6 +1016,7 @@ def draw_surfaces(
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
         prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
+        prog["hasDistantVegetation"].value = vegetation is not None and base in vegetation[2]
         prog["surface"].value = (*rgb, rough)
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
@@ -1562,6 +1568,15 @@ def render(
     prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
     prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
     terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
+    if vegetation := world.terrain_cover.regional:
+        terrain_maps[DISTANT_VEGETATION] = (
+            *cover_texture(ctx, vegetation), vegetation.materials,
+        )
+        texture = ctx.texture(vegetation.roughness.shape[::-1], 1, vegetation.roughness.tobytes())
+        texture.repeat_x = texture.repeat_y = False
+        texture.build_mipmaps()
+        terrain_maps[DISTANT_VEGETATION_ROUGHNESS] = (texture,)
+        prog["distantVegetationTransform"].value = vegetation.transform
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
     if pair := cover_pair(ctx, prog, world.ground_transition, "groundTransition"):

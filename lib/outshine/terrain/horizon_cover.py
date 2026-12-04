@@ -6,8 +6,13 @@ from dataclasses import dataclass, replace
 import numpy as np
 import shapely
 from PIL import Image
+from pyproj import Proj
 
 from outshine.geometry.geodesy import axes, ecef
+from outshine.materials.far_vegetation import (
+    FAR_LAYER_COVER,
+    filtered_vegetation_surface,
+)
 from outshine.materials.palette import SURFACES
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.terrain.horizon import HORIZON_RANGE_M
@@ -17,6 +22,10 @@ from outshine.terrain.land_cover import (
     cover_material,
     paint_cover,
 )
+from outshine.vegetation.default_cover import ground_geometry_share
+from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
+from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.regional_canopy import unresolved_woodland_share
 from outshine.world.regional import tile_rect, view_sector
 
 COVER_TILE_ZOOM = 10
@@ -27,8 +36,20 @@ COVER_MATERIALS = {
         name: SURFACES["regional wood" if name == "wood" else name]
         for name in COVER_ORDER
     },
+    "water": SURFACES["distant terrain"],
+    "woodland opening": SURFACES["distant terrain"],
+    "sparse vegetation": SURFACES["ground"],
+    "mangrove": SURFACES["wetland"],
+    "moss and lichen": SURFACES["ground"],
 }
 COVER_CODES = {name: i for i, name in enumerate(COVER_MATERIALS)}
+WORLDCOVER_CODES = np.zeros(256, dtype=np.uint8)
+for code, name in {
+    10: "wood", 20: "scrub", 30: "grass", 40: "green crop", 50: "settlement",
+    60: "sparse vegetation", 70: "ice", 80: "water", 90: "wetland",
+    95: "mangrove", 100: "moss and lichen",
+}.items():
+    WORLDCOVER_CODES[code] = COVER_CODES[name]
 
 
 @dataclass(frozen=True)
@@ -36,6 +57,7 @@ class HorizonCover:
     pixels: np.ndarray
     transform: tuple[float, float, float, float]
     receipts: tuple[dict, ...] = ()
+    regional: LandscapeCover | None = None
 
 
 def cover_source_specs(source, place, snapshot, focal):
@@ -51,10 +73,11 @@ def cover_source_specs(source, place, snapshot, focal):
 
 
 def tile_cover(source, receipt, project):
-    data = decode_vector(receipt, layers=COVER_LAYERS)
+    layers = (*COVER_LAYERS, "water")
+    data = decode_vector(receipt, layers=layers)
     nw, se = tile_rect(source, receipt["tile"])
     bounds = shapely.box(nw[0], se[1], se[0], nw[1])
-    for layer in COVER_LAYERS:
+    for layer in layers:
         if layer not in data:
             continue
         codes, geometries = [], []
@@ -62,7 +85,8 @@ def tile_cover(source, receipt, project):
         for (_, geometry, tags), feature in zip(
             decoded, data[layer]["features"], strict=True
         ):
-            if material := cover_material(layer, tags, feature.get("id")):
+            material = "water" if layer == "water" else cover_material(layer, tags, feature.get("id"))
+            if material is not None:
                 codes.append(COVER_CODES[material])
                 geometries.append(geometry)
         if geometries:
@@ -83,6 +107,10 @@ def distant_cover(
     sand_footprint=None,
     sand_vegetation=None,
     mineral_footprints=(),
+    atlas=None,
+    vegetation_prior=None,
+    straw=None,
+    seed=0,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -124,13 +152,76 @@ def distant_cover(
         sand_material=sand_material,
         sand_footprint=sand_footprint,
         mineral_footprints=mineral_footprints,
+        source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
+        focal=focal,
     )
     return replace(cover, receipts=tuple(receipts))
 
 
+def fill_atlas_cover(values, source, atlas, lower, upper):
+    """Fill unmapped subpixels from the atlas without overwriting vector evidence."""
+    height, width = values.shape
+    coarse = values.reshape(height // 2, 2, width // 2, 2)
+    missing = (coarse == 0).any(axis=(1, 3))
+    pitch = (upper - lower) / np.array(missing.shape[::-1])
+    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+    samples = np.zeros(missing.shape, dtype=np.uint8)
+    for first in range(0, len(missing), 96):
+        rows, cols = np.nonzero(missing[first:first + 96])
+        rows += first
+        xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
+        lon, lat = inverse(*xy.T, inverse=True)
+        codes, _ = atlas.land_cells(lat, lon)
+        samples[rows, cols] = WORLDCOVER_CODES[codes]
+    np.copyto(coarse, samples[:, None, :, None], where=coarse == 0)
+
+
+def regional_vegetation(codes, palette, density, trees, contrast, lower, pitch, focal):
+    size = len(density)
+    reach = np.clip(12 * focal, 6000, 15000) + 3500
+    start = np.maximum(0, np.floor((-reach - lower) / pitch).astype(int))
+    stop = np.minimum(size, np.ceil((reach - lower) / pitch).astype(int))
+    if np.any(stop - start < 3):
+        return None
+    box = np.s_[start[1]:stop[1], start[0]:stop[0]]
+    x, y = [
+        origin + (np.arange(a, b) + 0.5) * step
+        for origin, a, b, step in zip(lower, start, stop, pitch, strict=True)
+    ]
+    distance = np.hypot(x[None, :], y[:, None])
+    wood = trees[box]
+    other = density[box] - wood
+    texel = max(pitch)
+    low = (1 - ground_geometry_share(distance)) * smooth_ramp(distance, 3 * texel, 6 * texel)
+    alpha = (
+        wood * unresolved_woodland_share(distance, focal)
+        + other * low
+    )
+    alpha[[0, -1], :] = alpha[:, [0, -1]] = 0
+    if not alpha.any():
+        return None
+    vegetation_palette = np.zeros_like(palette)
+    visible_codes = [COVER_CODES[name] for name in FAR_LAYER_COVER]
+    vegetation_palette[visible_codes] = palette[visible_codes]
+    patch = codes[2 * start[1]:2 * stop[1], 2 * start[0]:2 * stop[0]]
+    h, w = alpha.shape
+    optical = vegetation_palette[patch].reshape(h, 2, w, 2, 4).mean(axis=(1, 3))
+    optical[..., :3] *= contrast[box][..., None]
+    transfer = np.divide(alpha, density[box], out=np.zeros_like(alpha), where=density[box] > 0)
+    rgba = np.rint(optical * transfer[..., None]).astype(np.uint8)
+    roughness = rgba[..., 3].copy()
+    rgba[..., 3] = np.rint(alpha * 255)
+    return LandscapeCover(
+        rgba, (*(lower + start * pitch), *(1 / ((stop - start) * pitch))),
+        frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland")),
+        roughness=roughness,
+    )
+
+
 def rasterize_cover(
     footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
-    mineral_footprints=(),
+    mineral_footprints=(), source=None, atlas=None, vegetation_prior=None, straw=None, seed=0,
+    focal=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -151,6 +242,14 @@ def rasterize_cover(
         for material, footprint in mineral_footprints:
             footprints.append((len(surfaces), footprint))
             surfaces[material] = SURFACES[material]
+    if atlas is not None:
+        for code, geometry in footprints:
+            if code == COVER_CODES["wood"]:
+                for part in shapely.get_parts(shapely.get_parts(geometry)):
+                    if part.geom_type != "Polygon":
+                        continue
+                    for opening in part.interiors:
+                        paint_cover(values, coordinates(opening), [], COVER_CODES["woodland opening"])
     for code, geometry in sorted(footprints, key=lambda row: row[0]):
         polygons = shapely.get_parts(shapely.get_parts(geometry))
         for polygon in polygons:
@@ -163,7 +262,26 @@ def rasterize_cover(
                 code,
             )
 
+    density = trees = None
+    if atlas is not None or vegetation_prior is not None:
+        codes = np.asarray(values).copy()
+        if atlas is not None:
+            fill_atlas_cover(codes, source, atlas, lower, upper)
+        if vegetation_prior is not None:
+            density = np.isin(codes, [COVER_CODES[name] for name in FAR_LAYER_COVER])
+            density = density.reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
+            if focal is not None:
+                trees = np.isin(codes, [COVER_CODES["wood"], COVER_CODES["mangrove"]])
+                trees = trees.reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
+        values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
+    if vegetation_prior is not None:
+        vegetation_straw = vegetation_prior.straw if straw is None else straw
+        for name in FAR_LAYER_COVER:
+            substrate = SURFACES["forest floor"] if name in ("wood", "mangrove") else surfaces[name]
+            surfaces[name] = filtered_vegetation_surface(
+                name, substrate, vegetation_prior, vegetation_straw, source.lat,
+            )
     for code, (colour, roughness) in enumerate(surfaces.values()):
         palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.
@@ -172,6 +290,21 @@ def rasterize_cover(
         for channel in palette.T
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
+    contrast = None
+    if density is not None:
+        contrast = np.ones(density.shape, dtype=np.float32)
+        for first in range(0, size, 128):
+            rows, cols = np.nonzero(density[first:first + 128])
+            rows += first
+            xy = lower + (np.column_stack((cols, rows)) + 0.5) / (size * scale)
+            patch = patch_density(source, xy, seed ^ 0xA8C1, scale=30)
+            change = 1 + 0.24 * (patch - 0.5) * density[rows, cols]
+            contrast[rows, cols] = change
+            pixels[rows, cols, :3] = np.rint(pixels[rows, cols, :3] * change[:, None])
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
-    return HorizonCover(pixels, (*lower, *scale))
+    regional = (
+        regional_vegetation(codes, palette, density, trees, contrast, lower, 1 / (size * scale), focal)
+        if trees is not None else None
+    )
+    return HorizonCover(pixels, (*lower, *scale), regional=regional)

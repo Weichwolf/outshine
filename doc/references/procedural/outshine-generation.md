@@ -1049,6 +1049,17 @@ including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
 
+The default horizon material uses mapped cover first and the atlas in
+unmapped cells. Wetlands, shrubland, grasslands, woodland and thin cover
+use conditional fractions from the top layer down through the ground.
+Combine linear reflectance and filter the fourth power of roughness before
+converting to the renderer's roughness input. Preserve mapped water and
+woodland openings. The same filtered material blends into regional terrain.
+Ordinary tree stands use the geometry visibility curve averaged over the
+crown-size prior, weighted by projected area. Low cover also waits until
+the horizon texel footprint can be resolved without a grid near the camera.
+Regional habitat materials take precedence where there is local evidence.
+
 Keep the ordinary woodland anchors on the solved forest surface through the
 simplified crown range. Use compact crowns where silhouettes still resolve
 and trunk detail has dropped below the pixel scale. Thin those instances by

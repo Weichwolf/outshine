@@ -109,6 +109,25 @@ def woodland_crown_reach(focal):
     return max(crown_reach(focal), min(8000, 7.75 * focal))
 
 
+def woodland_visibility(projected, distance, focal):
+    visible = np.clip(
+        (projected - WOODLAND_MIN_PIXELS) / (WOODLAND_FULL_PIXELS - WOODLAND_MIN_PIXELS),
+        0, 1,
+    )
+    reach = woodland_crown_reach(focal)
+    edge = np.clip((reach - distance) / (0.25 * reach), 0, 1)
+    return visible * edge**2 * (3 - 2 * edge)
+
+
+def unresolved_woodland_share(distance, focal):
+    # Average the same projected-size test across the ordinary stand's size prior.
+    lo, hi = CANOPY_SCALE
+    sizes = lo + (hi - lo) * (np.arange(5) + 0.5) / 5
+    distance = np.maximum(distance[..., None], 1.0)
+    visibility = woodland_visibility(focal * CROWN_HEIGHT_M * sizes / distance, distance, focal)
+    return 1 - np.average(visibility, axis=-1, weights=sizes**2)
+
+
 def hull_mesh(vertices):
     hull = ConvexHull(vertices)
     faces = hull.simplices.copy()
@@ -454,15 +473,11 @@ def rooted_crowns(
         ordinary &= np.isin(surveyed, ("", *WOODLAND_FORMS))
         # Stature recipes can reduce ordinary anchors to the low coastal canopy.
         ordinary &= marks[:, 2] >= CANOPY_SCALE[0]
-        minimum = np.where(ordinary, WOODLAND_MIN_PIXELS, minimum)
-        full = np.where(ordinary, WOODLAND_FULL_PIXELS, full)
     projected = focal * canopy_height * scale / np.maximum(distance, 1.0)
     visibility = np.clip((projected - minimum) / (full - minimum), 0, 1)
     compact = ordinary.copy()
     if ordinary.any():
-        reach = woodland_crown_reach(focal)
-        edge = np.clip((reach - distance[ordinary]) / (0.25 * reach), 0, 1)
-        visibility[ordinary] *= edge**2 * (3 - 2 * edge)
+        visibility[ordinary] = woodland_visibility(projected[ordinary], distance[ordinary], focal)
         rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
         compact[ordinary] = projected[ordinary] < 10 + 4 * rank
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility

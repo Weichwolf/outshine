@@ -52,6 +52,8 @@ uniform vec3 overlayTint;
 uniform float overlayFadeM;
 uniform bool hasShoreSubstrate;
 uniform bool hasShoreDampness;
+uniform bool hasDistantVegetation;
+uniform vec4 distantVegetationTransform;
 uniform bool hasSwashFilm;
 uniform bool hasSwashFoam;
 uniform float swashReflectionTolerance;
@@ -688,6 +690,14 @@ void main(){
     n=planarDetail==kWorldCanopy ? normalize(mix(bumped,n,transition.a)) : bumped;
   }
   material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
+  if (hasDistantVegetation) {
+    vec2 uv=(point.xy-distantVegetationTransform.xy)*distantVegetationTransform.zw;
+    vec4 vegetation=sampleSurfaceMap(
+      SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
+    float roughness=sampleSurfaceMap(
+      SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
+    material=material*(1.-vegetation.a)+vec4(vegetation.rgb,roughness);
+  }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
     float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
