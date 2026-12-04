@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2005-10-01T12:30:56Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cederberg-maltese-cross-sources.json",
+  "places": [
+    {
+      "id": "Cederberg-MalteseCross",
+      "latitude": -32.514395,
+      "longitude": 19.169806,
+      "heading_deg": 296,
+      "pitch_deg": 1
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Cederberg-SandstonePockets",
+      "origin": "Cederberg-MalteseCross",
+      "pitch_deg": -20
+    }
+  ]
+}

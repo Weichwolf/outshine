@@ -104,6 +104,24 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/volcanic-margins
 ```
 
+The woodland and open-ground margins pair six landscapes with a closer
+substrate or plant-contact view. Cederberg provides a sparse sandstone
+control. Hehuanshan, Gavarnie and Mount Fremont bracket exposed ridges and
+wooded slopes. Dove Lake and Laguna Capri add glacial shorelines and
+lower woodland. The Hehuanshan cliff capture has its own station and
+heading. The remaining closer views reuse the primary station with a
+downward pitch. See the individual evidence gaps for camera framing,
+historical snow and the unobserved lake beds.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site za-cederberg-maltese-cross --site tw-hehuanshan-north-peak \
+  --site fr-gavarnie-cirque-woodland --site us-rainier-fremont-treeline \
+  --site au-cradle-mountain-dove-lake --site ar-fitz-roy-laguna-capri \
+  --check-pins lib/tests/fixtures/vegetation/atlas-woodland-edges-pins.json \
+  --output build/vegetation-atlas/woodland-edges
+```
+
 Essaouira, Sagano, Whitley Wood, Cades Cove, Gloucester and Vila Velha
 compare open agroforestry, managed bamboo, mature oak wood pasture, a
 managed meadow edge, tall karri forest and mixed Araucaria woodland.

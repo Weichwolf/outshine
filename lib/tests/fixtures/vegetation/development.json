@@ -9103,6 +9103,265 @@
         "The camera clock has an ambiguous time zone relative to local light, so the replay uses an inferred afternoon under overcast light. Heading follows the visible basin ridge approximately.",
         "The regional terrain study locates lahar units near the lagoon. Local substrate texture and botanical composition at the camera need finer evidence."
       ]
+    },
+    {
+      "id": "za-cederberg-maltese-cross",
+      "continent": "Africa",
+      "name": "Cederberg Maltese Cross",
+      "stratum": "Open sandstone fynbos and sparse woody growth around a weathered rock tower",
+      "latitude": -32.514395,
+      "longitude": 19.169806,
+      "partition": "development",
+      "capture": "development/cederberg-maltese-cross.json",
+      "views": [
+        "Cederberg-MalteseCross",
+        "Cederberg-SandstonePockets"
+      ],
+      "reference_photos": [
+        {
+          "date": "2005-10-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Maltese_Cross_Cedarberg_Oct_2005.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/34/Maltese_Cross_Cedarberg_Oct_2005.JPG",
+          "sha256": "e42fe131dbb9c3ba42db64634c067dd52b0622f140f37008ff20248e6c373233",
+          "author": "Timothy Haig-Smith",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -32.514395,
+            "longitude": 19.169806
+          },
+          "use": "Compare sparse low growth in the sandstone rubble and on the open bench beneath the rock tower."
+        }
+      ],
+      "habitat_references": [
+        "https://www.capenature.co.za/reserves/cederberg-wilderness-area",
+        "https://commons.wikimedia.org/wiki/File:SneeubergAndMalteseCross.jpg"
+      ],
+      "checks": [
+        "Compare the fraction of bare rock and low shrubby cover across exposed sandstone benches.",
+        "Inspect the downward view for sparse growth in broken rock and the apparent size of loose fragments."
+      ],
+      "evidence_gaps": [
+        "The photographs share a trail geotag. The replay aims towards Sneeuberg, which appears behind the tower in the wider photograph. The tower position and silhouette require finer terrain evidence.",
+        "The mist in the source is local. The replay uses an overcast scenario and the available terrain inputs."
+      ]
+    },
+    {
+      "id": "tw-hehuanshan-north-peak",
+      "continent": "Asia",
+      "name": "Hehuanshan North Peak",
+      "stratum": "Subalpine woody stand and dwarf grass or bamboo on exposed ridges in Taiwan",
+      "latitude": 24.170228,
+      "longitude": 121.287797,
+      "partition": "development",
+      "capture": "development/hehuanshan-north-peak.json",
+      "views": [
+        "Hehuanshan-NorthRidge",
+        "Hehuanshan-CliffPlants"
+      ],
+      "reference_photos": [
+        {
+          "date": "2018-05-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Mountain_Panorama.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/2/27/Mountain_Panorama.jpg",
+          "sha256": "a152e94f21f06173fe7a5f1be616687131f5260e5443e3be544c107e87f6d6f4",
+          "author": "CHONG HSI CHE",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 24.170228,
+            "longitude": 121.287797
+          },
+          "use": "Use the central panorama sector for the boundary between short ridge vegetation and dark woody stands in the hollows."
+        },
+        {
+          "date": "2018-05-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Plants_on_the_Cliff_of_Hehuanshan.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/5f/Plants_on_the_Cliff_of_Hehuanshan.jpg",
+          "sha256": "7ca7c012215e815dd456a1dec21f2d9254ff0a7edbd867b2458d4e3d79f99571",
+          "author": "CHONG HSI CHE",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 24.166886,
+            "longitude": 121.2892
+          },
+          "use": "Compare plant attachment and height on exposed tilted rock at the second geotag."
+        }
+      ],
+      "habitat_references": [
+        "https://www.taroko.gov.tw/en/sglarticle/nature-in-taroko",
+        "https://www.taroko.gov.tw/en/trailsAttractions/trail-list/182"
+      ],
+      "checks": [
+        "Keep an open short-vegetation ridge above the darker stand margins and retain rock between patches.",
+        "Use the separate geotag to inspect slope contacts and the stature of the woody plants."
+      ],
+      "evidence_gaps": [
+        "The stand view samples the central sector of a stitched panorama. The EXIF headings are retained to three decimals and the vertical fields are estimated.",
+        "The cliff image has camera roll. Local plant identity and individual rooting pockets remain inferred."
+      ]
+    },
+    {
+      "id": "fr-gavarnie-cirque-woodland",
+      "continent": "Europe",
+      "name": "Cirque de Gavarnie",
+      "stratum": "Montane wooded margins below alpine limestone walls and seasonal snow",
+      "latitude": 42.734279,
+      "longitude": -0.009785,
+      "partition": "development",
+      "capture": "development/gavarnie-cirque-woodland.json",
+      "views": [
+        "Gavarnie-Cirque",
+        "Gavarnie-ForestMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2006-08-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Gavarnie%2C_le_Cirque.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/c/ce/Gavarnie%2C_le_Cirque.jpg",
+          "sha256": "150fca0881ebc96cc66aaa9bcf7178844e2d86737f6ae0176045859b9d08cef3",
+          "author": "PIERRE ANDRE LECLERCQ",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 42.734279,
+            "longitude": -0.009785
+          },
+          "use": "Compare dark woodland ribbons against open limestone and the elevation of wet streaks and snow patches."
+        }
+      ],
+      "habitat_references": [
+        "https://valleesdesgaves.n2000.fr/cirque/caract_09",
+        "https://inpn.mnhn.fr/docs/ZNIEFF/znieffpdf/730012167.pdf"
+      ],
+      "checks": [
+        "Compare wooded margins with the open rock, gullies and upper snow patches in the cirque.",
+        "Inspect the downward view for rock and vegetation contact at the wooded margin."
+      ],
+      "evidence_gaps": [
+        "The compass heading follows the cirque wall and the historical lens field is approximated. The high white patches are visible in the 2006 photograph without a pinned snow-depth survey.",
+        "The downward view uses the same reported geographic station. It is a separate replay for the substrate."
+      ]
+    },
+    {
+      "id": "us-rainier-fremont-treeline",
+      "continent": "North America",
+      "name": "Mount Fremont Lookout",
+      "stratum": "Subalpine conifer margin beneath open alpine scree and a glaciated massif",
+      "latitude": 46.933892,
+      "longitude": -121.675614,
+      "partition": "development",
+      "capture": "development/rainier-fremont-treeline.json",
+      "views": [
+        "Rainier-FremontLookout",
+        "Rainier-FremontScree"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-07-19",
+          "url": "https://commons.wikimedia.org/wiki/File:2025-07-19%2C_Mount_Rainier_at_Dawn_from_Fremont_Lookout%2C_053449AM.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d4/2025-07-19%2C_Mount_Rainier_at_Dawn_from_Fremont_Lookout%2C_053449AM.jpg",
+          "sha256": "8fd9ef008e37c52acc4a8b52d76597a98da8f9d2a56698a679d86c78e5c16028",
+          "author": "Steven Pavlov",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 46.933892,
+            "longitude": -121.675614
+          },
+          "use": "Compare the shaded loose-rock foreground and plant cushions, the lower conifer bands and the snow-covered massif at dawn."
+        }
+      ],
+      "habitat_references": [
+        "https://www.nps.gov/mora/planyourvisit/mount-fremont-lookout.htm",
+        "https://www.nps.gov/thingstodo/a-day-in-sunrise.htm"
+      ],
+      "checks": [
+        "Check that forest occupies the lower bands and leaves the exposed lookout ridge open.",
+        "Compare low cushions and angular scree under the dawn light, and preserve the permanent snow and ice at the massif scale."
+      ],
+      "evidence_gaps": [
+        "The image records the bearing and a UTC offset. The replay frames a narrower sector and places the eye at ground level at the reported lookout station.",
+        "Snowline and individual conifer taxa require separate field evidence."
+      ]
+    },
+    {
+      "id": "au-cradle-mountain-dove-lake",
+      "continent": "Oceania",
+      "name": "Cradle Mountain and Dove Lake",
+      "stratum": "Tasmanian glacial lake margin with low heath, tussocks, woodland pockets and exposed rock",
+      "latitude": -41.655,
+      "longitude": 145.964,
+      "partition": "development",
+      "capture": "development/cradle-mountain-dove-lake.json",
+      "views": [
+        "CradleMountain-DoveLake",
+        "CradleMountain-ShoreHeath"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-01-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Cradle_Mountain_over_Dove_Lake%2C_Tasmania.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b5/Cradle_Mountain_over_Dove_Lake%2C_Tasmania.jpg",
+          "sha256": "85e3e7c360f3970a48b06ffa0d6cc57ebe5b3616178f359d48bc8b9241d1829b",
+          "author": "BennyG3255",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -41.655,
+            "longitude": 145.964
+          },
+          "use": "Compare low heath and tussocks above the shore with the woodland and exposed rock on the distant slopes."
+        }
+      ],
+      "habitat_references": [
+        "https://parks.tas.gov.au/explore-our-parks/cradle-mountain/dove-lake",
+        "https://parks.tas.gov.au/explore-our-parks/cradle-mountain"
+      ],
+      "checks": [
+        "Keep the low shore vegetation legible against the lake and the higher forest edge.",
+        "Use the lower view for loose stone and heath contact, and retain visually exposed upper rock."
+      ],
+      "evidence_gaps": [
+        "The published coordinates are rounded to three decimals. The bearing points towards Cradle Mountain and the exact original foot position remains uncertain.",
+        "This above-water pair constrains shore cover and lake context. The lake bed and aquatic species have no observations in the reference."
+      ]
+    },
+    {
+      "id": "ar-fitz-roy-laguna-capri",
+      "continent": "South America",
+      "name": "Laguna Capri and Fitz Roy",
+      "stratum": "Patagonian rain-shadow woodland and a glacial lake beneath open alpine rock",
+      "latitude": -49.304269,
+      "longitude": -72.927544,
+      "partition": "development",
+      "capture": "development/fitz-roy-laguna-capri.json",
+      "views": [
+        "FitzRoy-LagunaCapri",
+        "FitzRoy-CapriShore"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-02-23",
+          "url": "https://commons.wikimedia.org/wiki/File:Fitz_Roy_group_-_Laguna_Capri_-_01.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d7/Fitz_Roy_group_-_Laguna_Capri_-_01.JPG",
+          "sha256": "401f7a8275bf76db87f4ec698f1f57bd62bf1c0e45cff98575a07c2c2ad75855",
+          "author": "Gagea",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": -49.304269,
+            "longitude": -72.927544
+          },
+          "use": "Compare the dark lower woodland band and open upper slopes beneath the Fitz Roy skyline from the lake shore."
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-los-glaciares/actividades",
+        "https://www.argentina.gob.ar/parquesnacionales/patagonia-austral/parque-nacional-los-glaciares/biodiversidad"
+      ],
+      "checks": [
+        "Compare the lower woodland band with the open rock, snow and higher slopes.",
+        "Use the downward view for the mapped shore transition and cover near the eye."
+      ],
+      "evidence_gaps": [
+        "The date and local time come from EXIF. The bearing follows the Fitz Roy group and the lens field is estimated.",
+        "The 2010 image constrains exposed ground and canopy distribution at stand scale. The bathymetry, fine shoreline and individual species are unresolved."
+      ]
     }
   ]
 }
