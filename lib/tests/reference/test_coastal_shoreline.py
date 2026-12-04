@@ -20,7 +20,10 @@ from outshine.water.coastal_shoreline import (
     refine_natural_shorelines,
 )
 from outshine.water.water_surface import WaterBody
-from outshine.world.sand_deposits import sand_at_observed_shore
+from outshine.world.sand_deposits import (
+    inferred_sandy_foreshore,
+    sand_at_observed_shore,
+)
 
 
 class CoastalShorelineTest(TestCase):
@@ -191,6 +194,23 @@ class CoastalShorelineTest(TestCase):
         self.assertTrue(sand.covers(shapely.box(-1, 4, 1, 6)))
         self.assertFalse(sand.intersects(shapely.Point(-19, 5)))
         self.assertFalse(sand.intersects(shapely.Point(9, 1)))
+
+    def test_sandy_foreshore_connects_only_low_unreserved_gaps(self):
+        water = WaterBody(shapely.box(0, -15, 70, 0), 0, water_class="ocean")
+        sand = shapely.union_all((shapely.box(8, 4, 50, 20), shapely.box(53, 8, 62, 20)))
+        reserve = shapely.box(15, -1, 18, 6)
+        rock = shapely.box(22, -1, 25, 6)
+        source = self.source((("landcover", rock, {"class": "rock"}),))
+        source.lat, source.lon, source.datum = 0, 0, 0
+        source.metres = metres_at(source.lat)
+        source.covered_height = lambda xy: np.where(xy[:, 0] > 40, 0.7, 0.04) * xy[:, 1]
+        domain = shapely.box(0, -8, 70, 10)
+
+        gap = inferred_sandy_foreshore(source, sand, (water,), domain, reservations=(reserve,))
+        self.assertTrue(sand.union(gap).covers(shapely.box(29, 0.01, 36, 6)))
+        self.assertEqual(gap.intersection(water.footprint).area, 0)
+        self.assertEqual(gap.intersection(shapely.union_all((reserve, rock))).area, 0)
+        self.assertTrue(gap.disjoint(shapely.box(45, 0, 61, 7)))
 
     def test_observed_retreat_can_expose_an_unpaved_path(self):
         trace = self.trace | {"expose_unpaved_paths": True, "join_m": 14}
