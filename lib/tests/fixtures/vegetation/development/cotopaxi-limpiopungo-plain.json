@@ -1,0 +1,25 @@
+{
+  "seed": 2226,
+  "utc": "2023-08-25T19:15:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 29,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cotopaxi-limpiopungo-plain-sources.json",
+  "places": [
+    {
+      "id": "CotopaxiPlain-Stand",
+      "latitude": -0.629247,
+      "longitude": -78.476494,
+      "heading_deg": 320,
+      "pitch_deg": -4
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "CotopaxiPlain-Tussocks",
+      "origin": "CotopaxiPlain-Stand",
+      "pitch_deg": -20
+    }
+  ]
+}
