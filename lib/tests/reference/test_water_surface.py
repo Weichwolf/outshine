@@ -18,6 +18,7 @@ from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.water.bed_soundings import with_bed_soundings
+from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
@@ -316,6 +317,38 @@ class WaterSurfaceTests(TestCase):
             result = source.vector_layers(None)
         self.assertEqual([row["id"] for row in result["water"]["features"]], [15, 16, 17])
         self.assertEqual(result["transportation"]["features"], [{"id": 14}])
+
+    def test_observed_dry_channel_section_preserves_wet_levels_and_other_water(self):
+        source = SimpleNamespace(metric=lambda lon, lat: np.column_stack((lon, lat)) * 1000)
+        intermittent = box(0, 0, 30, 100)
+        perennial = box(40, 0, 55, 100)
+        raw = (
+            ("water", intermittent, {"class": "river", "id": 14, "intermittent": 1}),
+            ("water", perennial, {"class": "river", "id": 16}),
+        )
+        first, second = water_bodies(
+            raw, box(-5, -5, 60, 105), np.array([[20, 42], [47, 42]]),
+            lambda xy: np.full(len(xy), 2.5),
+        )
+        profile = SimpleNamespace(name="fitted profile")
+        first = replace(first, profile=profile)
+        observation = {
+            "source_id": 14,
+            "water_class": "river",
+            "source": "dated dry-reach survey",
+            "geometry": mapping(box(-0.005, 0.03, 0.06, 0.07)),
+        }
+        companion = observation | {"source_id": 16}
+        pieces = with_dry_channel_footprints(source, (first, second), (observation, companion))
+        self.assertEqual(len(pieces), 3)
+        self.assertIs(pieces[-1], second)
+        self.assertTrue(shapely.union_all([body.footprint for body in pieces[:2]]).equals(
+            intermittent.difference(box(-5, 30, 60, 70))
+        ))
+        for body in pieces[:2]:
+            self.assertEqual((body.water_class, body.source_id, body.level), ("river", "14", 2.5))
+            self.assertIs(body.profile, profile)
+        self.assertFalse(list(clipped_water(pieces[:2], box(0, 35, 30, 65))))
 
     def test_charted_draft_fits_the_emitted_water_surface_and_retains_the_banks(self):
         axis = LineString([(1.1, -26), (1.1, 26)])

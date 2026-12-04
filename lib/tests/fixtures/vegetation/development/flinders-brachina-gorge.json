@@ -10,12 +10,67 @@
       "id": "Brachina-DryCreek",
       "latitude": -31.340642,
       "longitude": 138.553491,
-      "heading_deg": 262,
-      "pitch_deg": -5,
-      "vertical_fov_deg": 42,
+      "heading_deg": 161,
+      "pitch_deg": 9.5,
+      "vertical_fov_deg": 55.4,
       "utc": "2018-08-13T03:18:00Z",
       "weather": "clear",
-      "support": "ground"
+      "support": "ground",
+      "dry_channel_footprints": [
+        {
+          "water_class": "river",
+          "source_id": 10080024,
+          "source": "https://commons.wikimedia.org/wiki/File:Brachina_Gorge_(43647786685).jpg",
+          "geometry": {
+            "type": "Polygon",
+            "coordinates": [
+              [
+                [
+                  138.5560098514206,
+                  -31.34357369400743
+                ],
+                [
+                  138.55614741517118,
+                  -31.338255132639098
+                ],
+                [
+                  138.55121119504457,
+                  -31.338160992562383
+                ],
+                [
+                  138.55107335411208,
+                  -31.343479534361578
+                ],
+                [
+                  138.5560098514206,
+                  -31.34357369400743
+                ]
+              ]
+            ]
+          },
+          "evidence": {
+            "acquisition_date": "2018-08-13",
+            "photo_asset_sha256": "d65471a7b7be2e3af3bf87a53d01ec1abad1a235517de49ff96d2cb2f244218d",
+            "aerial_source": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2A_54JTL_20180813_1_L2A",
+            "visual_raster": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/54/J/TL/2018/8/S2A_54JTL_20180813_1_L2A/TCI.tif",
+            "sha256_rgb8": "74629cd49e8d1ebf2291bc82549acd426bae4fb401375ad7b200d8bbf090f8a8",
+            "crs": "EPSG:32754",
+            "raster_window": [
+              6671,
+              6943,
+              111,
+              111
+            ],
+            "observation_bounds": [
+              267020.0,
+              6529740.0,
+              267490.0,
+              6530330.0
+            ],
+            "interpretation": "The ground photograph shows exposed gravel in the channel. The same-day Sentinel-2 window supports the bounded reach. Small pools and the stage beyond the observation remain unresolved."
+          }
+        }
+      ]
     },
     {
       "id": "Brachina-FoothillWash",

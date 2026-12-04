@@ -135,6 +135,11 @@ view uses a crop of the same true-colour scene registered to the solved
 ground. It checks the footprint and canopy context at 10 m. The
 photographed stage, shaded side channels and bed remain unresolved.
 
+Brachina's dry creek view uses the dated ground photo and a registered
+Sentinel-2 window from the same morning. The capture applies that bounded
+observation to the mapped intermittent channel. Its banks, track and
+remaining wet segments use the shared terrain and fitted water plan.
+
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
   --site si-soca-velika-korita --site us-kenai-exit-glacier-foreland \

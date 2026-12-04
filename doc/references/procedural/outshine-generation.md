@@ -486,6 +486,13 @@ eases to zero at mapped vertices, civil contacts and the refinement boundary.
 Keep fitted levels and connections between water bodies. Use the same
 contour for land, bed, water, dampness and wave runup.
 
+For a dated dry observation on a mapped intermittent channel, apply
+`dry_channel_footprints` to the fitted water plan. Scope each observation
+to the source ID, water class and geographic area supported by the
+evidence. Retain the fitted level and flow profile on each remaining
+wetted part. Ground, shore optics and aquatic placement consume this
+wet extent for the scenario.
+
 Where mapped beach sand approaches a natural waterline across a low bank,
 join short gaps before fitting materials and placing vegetation. Trace the
 connection across the bank. Limit the inference to 6 m and require a
