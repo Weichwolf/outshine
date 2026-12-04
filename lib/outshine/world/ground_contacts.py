@@ -23,6 +23,7 @@ from outshine.architecture.transport.bridge_banks import (
     bank_protection,
     bank_rim,
     bank_slopes,
+    refine_bank_surface,
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
@@ -2384,19 +2385,26 @@ def fit_ground_contacts(
                 isinstance(earthwork, BankSlope) and earthwork.surface is not None
             ):
                 continue
-            slopes = [slope for slope in bank_grades if slope.approach is earthwork]
-            rim = partial(bank_rim, slopes=slopes) if slopes else None
-            for material, graded_vertices, indices in earthwork_meshes(
-                points,
-                faces,
-                earthwork,
-                ground_material,
-                rim,
-                wall_material="retaining wall"
-                if ground_material == "rail ballast"
-                and (earthwork.deck_hardware or id(earthwork) in landing_formations)
-                else "bridge deck",
-            ):
+            if isinstance(earthwork, BankSlope):
+                if not len(faces):
+                    continue
+                bank = refine_bank_surface(earthwork, points, faces)
+                surfaces = [(ground_material, bank.vertices, bank.triangles)]
+            else:
+                slopes = [slope for slope in bank_grades if slope.approach is earthwork]
+                rim = partial(bank_rim, slopes=slopes) if slopes else None
+                surfaces = earthwork_meshes(
+                    points,
+                    faces,
+                    earthwork,
+                    ground_material,
+                    rim,
+                    wall_material="retaining wall"
+                    if ground_material == "rail ballast"
+                    and (earthwork.deck_hardware or id(earthwork) in landing_formations)
+                    else "bridge deck",
+                )
+            for material, graded_vertices, indices in surfaces:
                 if id(earthwork) in bridge_floors and material == ground_material:
                     continue
                 meshes.add(material, graded_vertices, indices)

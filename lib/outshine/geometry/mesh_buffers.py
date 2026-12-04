@@ -56,3 +56,9 @@ def index_triangles(vertices, triangles):
     points = vertices[triangles].reshape(-1, width)
     visible, indices = np.unique(points, axis=0, return_inverse=True)
     return visible, indices.reshape(triangles.shape)
+
+
+def weld_triangle_corners(corners, tolerance):
+    keys = np.rint(corners / tolerance).astype(np.int64)
+    _, first, indices = np.unique(keys, axis=0, return_index=True, return_inverse=True)
+    return corners[first], indices.reshape(-1, 3)

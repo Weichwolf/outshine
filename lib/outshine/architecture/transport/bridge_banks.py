@@ -13,8 +13,10 @@ from outshine.architecture.transport.heights import HeightBudget, fit_surface_he
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.surface import _sorted_boundary
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import weld_triangle_corners
 from outshine.geometry.polygons import polygons
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.triangulation import split_edges, triangle_edge_index
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     boundary_contact,
@@ -32,6 +34,9 @@ TRANSPORT_MARGIN_M = 0.2
 APPROACH_CUT_MIN_M = 0.40
 APPROACH_BANK_GRADE = 0.75
 RAIL_DAYLIGHT_GRADE = 0.50
+BANK_MESH_ERROR_M = 0.02
+BANK_MESH_MIN_EDGE_M = 0.125
+BANK_MESH_REFINEMENT_PASSES = 6
 
 
 @dataclass(frozen=True)
@@ -89,6 +94,40 @@ class BankSlope:
         return ground[:, 2] + blend * (
             delta if self.allow_fill else np.minimum(delta, 0)
         )
+
+
+def refine_bank_surface(bank, ground, faces):
+    vertices, triangles = weld_triangle_corners(ground[faces].reshape(-1, 3), 1e-6)
+    valid = np.all(np.diff(np.sort(triangles, axis=1), axis=1) != 0, axis=1)
+    triangles = triangles[valid]
+    heights = bank.heights(vertices)
+    for _ in range(BANK_MESH_REFINEMENT_PASSES):
+        pairs, edges, counts = triangle_edge_index(vertices, triangles)
+        lengths = np.linalg.norm(
+            vertices[pairs[:, 0], :2] - vertices[pairs[:, 1], :2], axis=1
+        )
+        shared = (counts == 2) & (lengths > BANK_MESH_MIN_EDGE_M)
+        if not shared.any():
+            break
+        middle = vertices[pairs[shared]].mean(axis=1)
+        marked = np.zeros(len(pairs), dtype=bool)
+        marked[shared] = (
+            abs(bank.heights(middle) - heights[pairs[shared]].mean(axis=1))
+            > BANK_MESH_ERROR_M
+        )
+        centre = bank.heights(vertices[triangles].mean(axis=1))
+        off_profile = abs(centre - heights[triangles].mean(axis=1)) > BANK_MESH_ERROR_M
+        longest = np.argmax(np.where(shared[edges], lengths[edges], 0), axis=1)
+        chosen = edges[np.arange(len(edges)), longest]
+        marked[chosen[off_profile & shared[chosen]]] = True
+        if not marked.any():
+            break
+        first = len(vertices)
+        vertices, triangles = split_edges(
+            vertices, triangles, marked[edges], prefer_compact=True
+        )
+        heights = np.r_[heights, bank.heights(vertices[first:])]
+    return Mesh(np.c_[vertices[:, :2], heights], triangles)
 
 
 def bank_edges(route, water):

@@ -5,10 +5,12 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_banks import (
     APPROACH_BANK_GRADE,
+    BankSlope,
     approach_banks,
     bank_protection,
     bank_rim,
     fit_approach_bank,
+    refine_bank_surface,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
@@ -311,6 +313,29 @@ class BridgePassageTest(unittest.TestCase):
         self.assertAlmostEqual(at_entry.intersection(over_entry).area, 0.0)
         self.assertTrue(at_entry.covers(LineString([(-19, 0), (19, 0)])))
         self.assertFalse(cuts(box(-13, -2, -10, 2), 2.0))
+
+    def test_refined_bank_preserves_its_interfaces_and_samples_the_cut(self):
+        footprint = box(0, 0, 4, 4)
+        contact = LineString([(0, 0), (0, 4)])
+        pavement = SimpleNamespace(partition_heights=lambda xy: np.zeros(len(xy)))
+        bank = BankSlope(
+            footprint,
+            contact,
+            footprint.boundary.difference(contact),
+            contact.boundary,
+            SimpleNamespace(surface=pavement),
+        )
+        ground = np.array([[0, 0, 1], [4, 0, 1], [4, 4, 1], [0, 4, 1]], dtype=float)
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        mesh = refine_bank_surface(bank, ground, faces)
+        probes = np.array([[0, 2, 1], [1, 1, 1], [2, 2, 1], [3, 3, 1]])
+        boundary = shapely.intersects_xy(footprint.boundary, *mesh.vertices[:, :2].T)
+        self.assertEqual(
+            set(map(tuple, mesh.vertices[boundary])), set(map(tuple, ground))
+        )
+        self.assertGreater(len(mesh.triangles), len(faces))
+        sample = SurfaceSampler(mesh).partition_heights(probes[1:, :2])
+        np.testing.assert_allclose(sample, bank.heights(probes[1:]), atol=0.02)
 
     def test_dry_approach_cuts_open_ground_and_reserves_the_road(self):
         domain = box(-20, -20, 20, 20)
