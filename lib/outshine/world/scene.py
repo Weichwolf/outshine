@@ -235,6 +235,7 @@ from outshine.terrain.stone_cover import (
     retaining_wall_wash,
     shore_stone_weights,
     stone_cover_weights,
+    stone_moss_relief,
     stone_moss_weights,
 )
 from outshine.terrain.stone_treads import (
@@ -2884,6 +2885,15 @@ class SceneView:
             if moss.any() or moisture >= MOSS_STONE_MOISTURE:
                 material = DAMP_STONE_SURFACES[name]
                 weights = np.column_stack((weights, moss))
+                if detached and moss.any() and self.stone_soil_height is not None:
+                    path = self.vegetation_detail_path
+                    distance = guinean_forest.distance_to_view_path(
+                        points, self.eye[None] if path is None else path,
+                    )
+                    points = stone_moss_relief(
+                        self.source, points, np.asarray(faces), moss, distance,
+                        self.canopy_seed, self.stone_soil_height,
+                    )
         if deposit is not None:
             weights = np.column_stack((weights, deposit))
         if weights.any():
