@@ -50,7 +50,10 @@ from outshine.vegetation.regional_canopy import (
     unresolved_woodland_share,
     woodland_crown_reach,
 )
-from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD
+from outshine.vegetation.woodland_habitat import (
+    WOODLAND_THRESHOLD,
+    woodland_establishment,
+)
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 from outshine.world.regional import tile_rect, view_sector
 
@@ -297,6 +300,10 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, suppo
         tile[forest_rows, forest_cols] = np.where(
             needle, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
         )
+    scores = Image.fromarray(woodland.score.astype(np.float32))
+    return woodland_establishment(np.asarray(scores.resize(
+        (width // 2, height // 2), Image.Resampling.BILINEAR,
+    )))
 
 
 def fill_atlas_cover(values, source, atlas, lower, upper, *, subpixels=False):
@@ -360,7 +367,7 @@ def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=Fals
 
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
-    source=None, structure=None, open_ground=None, crown_view=None,
+    source=None, structure=None, open_ground=None, crown_view=None, establishment=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -428,6 +435,8 @@ def regional_vegetation(
                 closure = optics.closure
                 if structure is not None:
                     closure = structure.closure(lon, lat, closure)
+                elif establishment is not None:
+                    closure = unresolved_canopy_cover(closure, establishment[box][rows, cols])
                 canopy = unresolved_canopy_cover(closure, transfer * optics.area_ratio)
                 soil = (1 - canopy) * transfer
                 amount = canopy + soil
@@ -492,17 +501,20 @@ def pack_crown_profile(profile):
     return np.rint(255 * np.clip(encoded, 0, 1)).astype(np.uint8)
 
 
-def apply_observed_horizon_closure(pixels, profile, codes, lower, upper, source, structure, woodland):
-    """Apply the same dated cover to the material-only horizon."""
+def apply_horizon_closure(
+    pixels, profile, codes, lower, upper, source, woodland, *, structure, establishment,
+):
+    """Apply local stand closure to the material-only horizon."""
     height, width = pixels.shape[:2]
     subpixels = codes.reshape(height, 2, width, 2)
     stands = np.isin(codes, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
-    west, south, east, north = structure.bounds
     for rows, cols, lat, lon in atlas_cells(stands, source, lower, upper):
-        used = (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
-        if not used.any():
-            continue
-        rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
+        if structure is not None:
+            west, south, east, north = structure.bounds
+            used = (lon >= west) & (lon <= east) & (lat >= south) & (lat <= north)
+            if not used.any():
+                continue
+            rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
         projected = np.zeros((len(rows), 4))
@@ -510,7 +522,11 @@ def apply_observed_horizon_closure(pixels, profile, codes, lower, upper, source,
             fraction = (labels == code).mean(axis=(1, 2))
             if not (selected := fraction > 0).any():
                 continue
-            closure = structure.closure(lon[selected], lat[selected], optics.closure)
+            if structure is not None:
+                closure = structure.closure(lon[selected], lat[selected], optics.closure)
+            else:
+                density = establishment[rows[selected], cols[selected]]
+                closure = unresolved_canopy_cover(optics.closure, density)
             difference = optics.crown - optics.ground
             old = optics.ground + optics.effective_closure(optics.closure) * difference
             occupied = optics.effective_closure(closure)
@@ -523,7 +539,7 @@ def apply_observed_horizon_closure(pixels, profile, codes, lower, upper, source,
         profile[rows, cols] = pack_crown_profile(projected)
 
 
-def rasterize_codes(
+def rasterize_samples(
     footprints, lower, upper, size, *, source, atlas, woodland_stands, woodland_openings,
     subpixels=False, procedural_open=False, woodland_habitat=None, woodland_support=None,
 ):
@@ -564,10 +580,11 @@ def rasterize_codes(
         paint(values, geometry, code)
 
     codes = np.array(values)
+    establishment = None
     if atlas is not None:
         fill_atlas_cover(codes, source, atlas, lower, upper, subpixels=subpixels)
     if woodland_habitat is not None:
-        fill_generated_woodland(
+        establishment = fill_generated_woodland(
             codes, source, woodland_habitat, lower, upper, 80 if subpixels else 320,
             woodland_support,
         )
@@ -586,7 +603,7 @@ def rasterize_codes(
         lookup = np.arange(256, dtype=np.uint8)
         lookup[list(OPEN_GROUND_CODES)] = 0
         codes = lookup[codes]
-    return codes
+    return codes, establishment
 
 
 def vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover):
@@ -647,7 +664,7 @@ def rasterize_cover(
         "woodland_habitat": woodland_habitat,
         "woodland_support": woodland_support,
     }
-    codes = rasterize_codes(footprints, lower, upper, (size, size), **raster_options)
+    codes, establishment = rasterize_samples(footprints, lower, upper, (size, size), **raster_options)
     values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
     woodland = {}
@@ -702,9 +719,10 @@ def rasterize_cover(
                 np.asarray(values.point(channel.tolist()).resize((size, size), Image.Resampling.BOX))
                 for channel in profiles.T
             ], axis=-1)
-            if forest_structure is not None:
-                apply_observed_horizon_closure(
-                    pixels, woodland_profile, codes, lower, upper, source, forest_structure, woodland,
+            if forest_structure is not None or establishment is not None:
+                apply_horizon_closure(
+                    pixels, woodland_profile, codes, lower, upper, source, woodland,
+                    structure=forest_structure, establishment=establishment,
                 )
             woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
     contrast = None
@@ -731,7 +749,7 @@ def rasterize_cover(
         if regional_texel_m is not None and (grid := regional_grid(lower, upper, focal, regional_texel_m)):
             lower_regional, upper_regional, regional_size = grid
             pitch = (upper_regional - lower_regional) / regional_size
-            codes = rasterize_codes(
+            codes, establishment = rasterize_samples(
                 footprints, lower_regional, upper_regional, regional_size,
                 **raster_options, subpixels=True,
             )
@@ -741,6 +759,6 @@ def rasterize_cover(
         regional = regional_vegetation(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
-            crown_view=crown_view,
+            crown_view=crown_view, establishment=establishment,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

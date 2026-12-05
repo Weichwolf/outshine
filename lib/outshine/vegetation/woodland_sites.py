@@ -209,6 +209,7 @@ def stem_spacing(source, xy, domain, seed, polylepis, dense_canopy=None):
 
 def mature_stand(
     source, domain, reach, seed, receipts, *, polylepis=None, cluster_habitat=None, dense_canopy=None,
+    establishment=None,
 ):
     if domain is None or domain.is_empty:
         return np.empty((0, 2)), np.empty((0, 3))
@@ -229,7 +230,12 @@ def mature_stand(
         marks = np.concatenate((marks, clustered_marks[selected]))
     ranks = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
     keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis, dense_canopy))
-    return xy[keep], marks[keep]
+    xy, marks = xy[keep], marks[keep]
+    if establishment is not None:
+        # Use the fine part of each site's seeded yaw mark as a uniform rank.
+        established = np.remainder(256 * marks[:, 1], 1.0) < establishment(xy)
+        xy, marks = xy[established], marks[established]
+    return xy, marks
 
 
 def woodland_sites(

@@ -10,6 +10,7 @@ from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.woodland import habitat
+from outshine.vegetation.woodland_habitat import woodland_establishment
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
@@ -22,6 +23,7 @@ from outshine.vegetation.woodland_sites import (
     DenseCanopy,
     canopy_sites,
     cohort_sites,
+    mature_stand,
     spaced_sites,
     stem_spacing,
     woodland_sites,
@@ -31,6 +33,20 @@ from shapely.affinity import translate
 
 
 class WoodlandSitesTest(unittest.TestCase):
+    def test_mature_stand_keeps_anchors_and_seeds_when_the_margin_thins(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319., 111132.]))
+        xy = np.column_stack((np.arange(5) * 20., np.zeros(5)))
+        marks = np.zeros((5, 3)) + [.2, .25, 1.]
+        marks[:, 1] += np.array([0.1, 0.25, 0.75, 0.25, 0.75]) / 256
+        score = np.array([0.55, 0.62, 0.62, 0.70, 0.70])
+        stand = shapely.box(-7, -7, 90, 7)
+        with patch("outshine.vegetation.woodland_sites.canopy_sites", return_value=(xy, marks)):
+            rooted, properties = mature_stand(
+                source, stand, 100, 123, (), establishment=lambda sites: woodland_establishment(score),
+            )
+        np.testing.assert_array_equal(rooted, xy[[1, 3, 4]])
+        np.testing.assert_array_equal(properties, marks[[1, 3, 4]])
+
     def test_mapped_opening_is_valid_without_an_atlas(self):
         view = SimpleNamespace(
             open_cover=None,

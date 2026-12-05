@@ -24,8 +24,8 @@ from outshine.terrain.horizon_cover import (
     COVER_MATERIALS,
     WoodlandSupport,
     fill_atlas_cover,
-    rasterize_codes,
     rasterize_cover,
+    rasterize_samples,
     regional_vegetation,
 )
 from outshine.terrain.land_cover import cover_material
@@ -64,7 +64,7 @@ class HorizonCoverTest(unittest.TestCase):
         broadleaf = COVER_CODES["wood with broadleaf"]
         for regional in (False, True):
             with self.subTest(regional=regional):
-                codes = rasterize_codes(
+                codes, _ = rasterize_samples(
                     [water], *extent, (160, 160), source=source, atlas=None,
                     woodland_stands=(), woodland_openings=None, subpixels=regional,
                     woodland_habitat=habitat, woodland_support=WoodlandSupport(stand, reach),
@@ -89,8 +89,8 @@ class HorizonCoverTest(unittest.TestCase):
             "woodland_habitat": habitat,
         }
         extent = np.array([[-4000, -4000], [4000, 4000]])
-        first = rasterize_codes([water], *extent, (48, 48), **kwargs)
-        second = rasterize_codes([water, mapped], *extent, (48, 48), **kwargs)
+        first, _ = rasterize_samples([water], *extent, (48, 48), **kwargs)
+        second, _ = rasterize_samples([water, mapped], *extent, (48, 48), **kwargs)
         np.testing.assert_array_equal(first, second)
         self.assertEqual(first[48, 48], COVER_CODES["water"])
         np.testing.assert_array_equal(first[:, :28], 0)
@@ -111,6 +111,37 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_allclose(expected, wet_woodland.sample(lat, lon - 360).score, atol=1e-10)
         self.assertGreater(expected.max(), WOODLAND_THRESHOLD)
         self.assertLess(dry_woodland.sample(lat, lon).score.max(), WOODLAND_THRESHOLD)
+        density = []
+        for anchor in ((179.99, 43.99), (-179.99, 44.01)):
+            metres = np.array([80000., 111132.])
+            source = SimpleNamespace(lon=anchor[0], lat=anchor[1], metres=metres)
+            xy = local_metric(lon, lat, anchor, metres)
+            density.append(wet_woodland.establishment(source, xy))
+        self.assertGreater(np.ptp(density[0]), 0.5)
+        np.testing.assert_allclose(*density, atol=1e-9)
+
+    def test_generated_canopy_thins_toward_open_ground_in_both_cover_maps(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319.49, 111132.]))
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+
+        def sample(lat, lon):
+            # From unsuitable ground through a sparse margin to fully stocked woodland.
+            score = 0.54 + 0.16 * (111319.49 * lon - 6000.) / 3000.
+            return SimpleNamespace(score=score, conifer_share=np.zeros_like(lat))
+
+        lake = shapely.box(7270, -210, 7550, 210)
+        cover = rasterize_cover(
+            [(COVER_CODES["water"], lake)], (6000, -600, 9000, 600),
+            size=100, source=source, vegetation_prior=prior, focal=300,
+            woodland_habitat=SimpleNamespace(sample=sample),
+        )
+        for profile in (cover.woodland_profile, cover.regional.woodland_profile):
+            np.testing.assert_array_equal(profile[28:32, 3:8, 0], 0)
+            margin = profile[28:32, 27:32, 0].mean()
+            interior = profile[28:32, 80:85, 0].mean()
+            self.assertGreater(margin, 0)
+            self.assertGreater(interior, 3 * margin)
+            np.testing.assert_array_equal(profile[48:52, 45:50, 0], 0)
 
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
@@ -210,7 +241,7 @@ class HorizonCoverTest(unittest.TestCase):
         known_pines = shapely.box(-40, 18, -18, 40)
         lower, upper = np.array([-80, -80]), np.array([80, 80])
         for fine in (False, True):
-            result = rasterize_codes(
+            result, _ = rasterize_samples(
                 [(names["wood"], wood), (names["water"], lake)],
                 lower, upper, (8, 8), source=source, atlas=atlas, subpixels=fine,
                 woodland_stands=(("Scots pine", known_pines),), woodland_openings=opening,
