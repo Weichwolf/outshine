@@ -148,7 +148,8 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
-from outshine.vegetation.landscape_cover import LandscapeCover
+from outshine.vegetation.landscape_cover import LandscapeCover, open_ground_landscape
+from outshine.vegetation.open_ground import OPEN_GROUND_REACH_M, OpenGroundHabitat
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
@@ -971,70 +972,78 @@ class NaturalMaterialsTest(unittest.TestCase):
         a, b, c = mats.vertices[mats.faces].transpose(1, 0, 2)
         self.assertTrue((np.cross(b - a, c - a)[:, 2] > 0).all())
 
-    def test_default_grass_uses_unclassified_soil_and_solved_reservations(self):
+    def test_default_grass_uses_terrain_and_solved_reservations(self):
         source = SimpleNamespace(
-            lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]),
-            features=[("landcover", box(8, -10, 12, 10), {"class": "rock"})],
+            lon=15.0, lat=43.0, datum=200.0, metres=np.array([80000.0, 111132.0]),
+            features=[],
         )
         surfaces = MeshBuffers()
         surfaces["ground"] = ground(-26, 26)
         surfaces["unpaved path"] = ground(-1, 1)
         xy = np.column_stack(([-4, 0, 3, 6, 9, 14], np.zeros(6)))
         marks = np.tile([0.17, 0.76, 1e-5], (len(xy), 1))
-        season = datetime(2025, 7, 1)
-        wet = default_cover.GroundVegetationPrior.from_site(43, season, None)
-        desert = default_cover.GroundVegetationPrior.from_site(43, season, 13)
 
         def sites(*args, footprint, **kwargs):
             inside = shapely.contains_xy(footprint, *xy.T)
             return [(xy[inside], marks[inside])]
 
-        with patch.object(default_cover, "tile_sites", side_effect=sites):
-            def draws(prior):
-                return list(default_cover.grass_batches(
-                    source, surfaces, np.zeros(3), 2083, prior, None,
-                    box(2, -3, 4, 3), lambda points: points[:, 0] == 6,
-                ))
+        habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), box(13, -1, 15, 1), 2083, 7)
 
-            self.assertFalse(draws(desert))
-            batches = draws(wet)
-        points = np.concatenate([vertices for _, vertices, _ in batches])
-        self.assertTrue(np.any(points[:, 0] < -3))
-        self.assertTrue(np.any(points[:, 0] > 13))
-        self.assertTrue(np.all((points[:, 0] < -3) | (points[:, 0] > 13)))
-
-    def test_mapped_grass_sward_fills_unlabelled_ground_between_reservations(self):
-        source = SimpleNamespace(
-            lon=15.0, lat=43.0, metres=np.array([80000.0, 111132.0]), features=[],
-        )
-        atlas = SimpleNamespace(land_cells=lambda lat, lon: (np.where(lon < 15.00012, 30, 60), None))
-        cover = SimpleNamespace(
-            atlas=atlas, green_cover=None,
-            coordinates=lambda xy: (np.array([source.lon, source.lat]) + xy / source.metres).T,
-        )
-        surfaces = {"ground": ground(-20, 20), "unpaved path": ground(-1, 1)}
-        points = np.column_stack(([-5, 0, 3, 6, 13], np.zeros(5)))
-        marks = np.tile([0.17, 0.76, 1e-5], (len(points), 1))
-
-        def sites(*args, footprint, **kwargs):
-            inside = shapely.contains_xy(footprint, *points.T)
-            return [(points[inside], marks[inside])]
-
-        time = datetime(2025, 7, 1)
-        wet = default_cover.GroundVegetationPrior.from_site(43, time, 4)
-        dry = default_cover.GroundVegetationPrior.from_site(43, time, 7)
-
-        def draws(prior):
-            return list(default_cover.mapped_sward_batches(
-                source, surfaces, np.array([0, 0, 1.65]), 2083, prior, cover,
-                box(2, -3, 4, 3), lambda xy: xy[:, 0] == 6, straw=0.18,
+        def draw():
+            return list(default_cover.grass_batches(
+                habitat, surfaces, np.zeros(3), box(2, -3, 4, 3), lambda points: points[:, 0] == 6,
             ))
 
-        with patch("outshine.vegetation.grass_cover.tile_sites", side_effect=sites):
-            self.assertFalse(draws(dry))
-            batches = draws(wet)
-        blades = np.concatenate([vertices for _, vertices, _ in batches])
-        self.assertTrue(np.all(np.abs(blades[:, 0] + 5) < 0.2))
+        with patch.object(default_cover, "tile_sites", side_effect=sites):
+            baseline = draw()
+            source.features = [("landcover", box(-5, -15, 16, 15), {"class": "rock"})]
+            changed = draw()
+            self.assertEqual([name for name, _, _ in baseline], [name for name, _, _ in changed])
+            for first, second in zip(baseline, changed, strict=True):
+                np.testing.assert_array_equal(first[1], second[1])
+                np.testing.assert_array_equal(first[2], second[2])
+        points = np.concatenate([vertices for _, vertices, _ in changed])
+        self.assertTrue(np.any(points[:, 0] < -3))
+        self.assertTrue(np.any(points[:, 0] > 8))
+        self.assertTrue(np.all((points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4)))
+
+    def test_default_cover_keeps_the_same_patch_in_the_distance(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, datum=200.0, metres=np.array([80000.0, 111132.0]),
+            features=[],
+        )
+        water = box(20, -10, 30, 10)
+        habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), water, 2083, 7)
+        xy = np.array([[5.0, 0.0], [25.0, 0.0]])
+        near_eye = np.zeros(3)
+        far_eye = np.array([-80., 0., 0.])
+        flight_eye = np.array([0., 0., OPEN_GROUND_REACH_M])
+        reserved = box(-25, -4, -20, 4)
+        exclude = lambda xy: np.zeros(len(xy), dtype=bool)
+
+        def alpha(cover, point):
+            detail = cover.detail
+            x, y, sx, sy = detail.transform
+            row = int((point[1] - y) * sy * detail.pixels.shape[0])
+            column = int((point[0] - x) * sx * detail.pixels.shape[1])
+            return detail.pixels[row, column, 3]
+
+        near = open_ground_landscape(habitat, near_eye, reserved, exclude)
+        far = open_ground_landscape(habitat, far_eye, reserved, exclude)
+        flight = open_ground_landscape(habitat, flight_eye, reserved, exclude)
+        self.assertEqual(alpha(near, xy[0]), 0)
+        self.assertGreater(alpha(far, xy[0]), 0.18)
+        self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))
+        self.assertEqual(alpha(far, xy[1]), 0)
+        self.assertEqual(alpha(far, [-22, 0]), 0)
+        source.features = [("landuse", box(-200, -200, 200, 200), {"class": "farmland"})]
+        again = open_ground_landscape(habitat, far_eye, reserved, exclude)
+        np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
+        source.datum = 6000
+        self.assertEqual(habitat.sample(xy).abundance[0], 0)
+        source.datum = 200
+        source.lat = 30
+        self.assertEqual(habitat.sample(xy).abundance[0], 0)
 
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
         surfaces = MeshBuffers()

@@ -36,8 +36,10 @@ from outshine.vegetation.default_cover import (
     CANDIDATE_ROOTS_M2,
     ground_codes,
     ground_detail_distance,
+    ground_detail_route,
     ground_geometry_share,
     open_grass_probability,
+    open_ground_distance,
 )
 from outshine.vegetation.eurasian_steppe import (
     SELENGE_ORKHON_FOREST_STEPPE,
@@ -56,6 +58,12 @@ from outshine.vegetation.observed_low import (
     CURED_GROUND_FORB,
     DRY_GROUND_FORB,
     FORB_LEAVES,
+)
+from outshine.vegetation.open_ground import (
+    GRASS_OPTICAL_AREA_M2,
+    HERB_OPTICAL_AREA_M2,
+    OPEN_ROOTS_M2,
+    open_ground_geometry_share,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
@@ -297,6 +305,49 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
         colour * (255 * weight.ravel()[picked, None])
     )
     return LandscapeCover(pixels, transform)
+
+
+def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
+    source = habitat.source
+    route = ground_detail_route(detail_path)
+    origin = np.array([source.lon, source.lat])
+
+    def raster(reach, resolution, *, fine):
+        bounds = np.array([-reach, reach])[:, None] / source.metres + origin
+        points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
+        xy = points.reshape(-1, 2)
+        border = 0.5 * np.linalg.norm(pitch)
+        extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+        eligible = ~reserved_routes(source, xy, pitch, extent)
+        if not blocked.is_empty:
+            eligible &= ~shapely.dwithin(shapely.points(xy), blocked, border)
+        if fine:
+            eligible[eligible] = ~exclude(xy[eligible])
+        selected = xy[eligible]
+        sample = habitat.sample(selected)
+        distance = open_ground_distance(selected, sample.elevation, eye, route)
+        rho_grass = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
+        rho_herbs = sample.herbs * HERB_OPTICAL_AREA_M2
+        optical_area = rho_grass + rho_herbs
+        remaining = sample.abundance * (1 - open_ground_geometry_share(distance))
+        alpha = -np.expm1(-OPEN_ROOTS_M2 * optical_area * remaining)
+        green = np.asarray(SURFACES["grass blades"][0])
+        litter = np.asarray(SURFACES[STRAW_BLADES][0])
+        leaf = green + sample.straw[:, None] * (litter - green)
+        herb = np.asarray(SURFACES[FORB_LEAVES][0])
+        rgb = (rho_grass[:, None] * leaf + rho_herbs[:, None] * herb) / optical_area[:, None]
+        pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
+        pixels.reshape(-1, 4)[eligible] = np.column_stack((rgb * alpha[:, None], alpha))
+        pixels[[0, -1], :] = 0
+        pixels[:, [0, -1]] = 0
+        return pixels, transform
+
+    coarse = raster(LANDSCAPE_REACH_M, 6000, fine=False)
+    fine = raster(156, 68_000, fine=True)
+    if not coarse[0][..., 3].any() and not fine[0][..., 3].any():
+        return None
+    materials = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
+    return LandscapeCover(*coarse, materials, CoverDetail(*fine, (98, 142)))
 
 
 def seasonal_grass_landscape(cover, seed, straw, *, abundance=None, dry_herb_view=None):

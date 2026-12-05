@@ -330,8 +330,6 @@ from outshine.vegetation.deciduous_season import deciduous_leaf_fraction
 from outshine.vegetation.default_cover import (
     GroundVegetationPrior,
     grass_batches,
-    ground_detail_route,
-    mapped_sward_batches,
 )
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
@@ -380,8 +378,8 @@ from outshine.vegetation.landscape_cover import (
     coastal_scrub_landscape,
     landscape_cover,
     montane_forest_cover,
+    open_ground_landscape,
     raster_window,
-    seasonal_grass_landscape,
     smooth_ramp,
 )
 from outshine.vegetation.lomas import LomasCover
@@ -393,7 +391,6 @@ from outshine.vegetation.mangroves import (
     mangrove_margin,
     mangrove_mask,
 )
-from outshine.vegetation.meadow import meadow_cover
 from outshine.vegetation.mediterranean_maquis import (
     MEDITERRANEAN_WOODLANDS,
     maquis_batches,
@@ -429,6 +426,7 @@ from outshine.vegetation.open_cover import (
     planting_surface,
     steppe_turf,
 )
+from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.periphyton import ALGAL_FILAMENTS, lake_rock_filaments
@@ -1511,8 +1509,6 @@ class SceneView:
             if atlas is not None
             else None
         )
-        argan_loam = self.soil_surfaces.get("ground") == OCHRE_CLAY_LOAM_SURFACE
-        self.dry_herbs = argan_loam and green_cover is None
         ground_centre = np.asarray(xy)
         self.vereda = vereda_banks(self.open_cover, self.water_plan)
         self.fynbos = fynbos.available(self.open_cover, ground_centre, fynbos.REACH_M)
@@ -3231,18 +3227,10 @@ class SceneView:
             cover = self.herbaceous_wetland.landscape(
                 self.canopy_seed, woodland_view=woodland_view, upland_grass=(straw, prior.grass),
             )
-        if cover is None and self.open_cover is not None:
-            if self.seasonal_straw is not None and not self.open_cover.low_mixture:
-                return seasonal_grass_landscape(
-                    self.open_cover, self.canopy_seed, self.seasonal_straw
-                )
-            prior = self.ground_vegetation_prior
-            cover = seasonal_grass_landscape(
-                self.open_cover, self.canopy_seed,
-                self.seasonal_straw if self.seasonal_straw is not None else prior.straw,
-                abundance=prior.grass,
-                dry_herb_view=(self.eye[:2], ground_detail_route(self.vegetation_detail_path))
-                if self.dry_herbs else None,
+        if cover is None:
+            cover = open_ground_landscape(
+                self.open_ground_habitat, self.eye, self.default_cover_exclusion,
+                self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
             )
         return cover
 
@@ -3705,46 +3693,24 @@ class SceneView:
             yield from rocky.batches(self.local, self.eye, snow_depth_m=snow_depth)
         deposit = self.scree_deposit
         yield from grass_batches(
-            self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
-            self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
+            self.open_ground_habitat, self.local, self.eye,
+            self.default_cover_exclusion, self.procedural_grass_exclusion,
             snow_depth_m=snow_depth,
-            woodland_openings=self.woodland_openings,
-            dry_herbs=self.dry_herbs,
             detail_path=self.vegetation_detail_path,
         )
-        straw = (
-            self.seasonal_straw if self.seasonal_straw is not None else self.ground_vegetation_prior.straw
-        )
-        yield from mapped_sward_batches(
-            self.source, self.local, self.eye, seed, self.ground_vegetation_prior,
-            self.open_cover, self.default_cover_exclusion, self.ground_cover_exclusion,
-            straw=straw, snow_depth_m=snow_depth, woodland_openings=self.woodland_openings,
-        )
-        if "grass" in self.local:
-            grass = self.local["grass"]
-            bank = self.local.support.grass_bank
-            density = (
-                bank.density
-                if bank is not None
-                else deposit.turf_density
-                if deposit is not None
-                else None
-            )
-            if self.sand_vegetation_margin:
-                dune_density = self.sand_vegetation_margin.grass_density
-                density = (
-                    dune_density
-                    if density is None
-                    else (lambda xy, base=density: base(xy) * dune_density(xy))
-                )
+        if "grass" in self.local and (bank := self.local.support.grass_bank) is not None:
+            def bank_density(xy):
+                exposure = bank.sample(xy)
+                return np.where(np.isfinite(exposure), 1 - np.maximum(exposure, 0), 0)
+
             yield from blades(
-                grass,
+                self.local["grass"],
                 self.source,
                 self.eye,
                 seed,
                 exclude=exclude,
                 snow_depth_m=snow_depth,
-                density=density,
+                density=bank_density,
                 seasonal_straw=self.seasonal_straw,
             )
         if (
@@ -3764,17 +3730,6 @@ class SceneView:
                     snow_depth_m=snow_depth,
                     density=deposit.turf_density,
                 )
-        if "meadow" in self.local:
-            yield from meadow_cover(
-                self.local["meadow"],
-                self.source,
-                self.eye,
-                seed,
-                focal_pixels=self.focal,
-                woodland_edges=self.local.support.meadow_woodland_edges,
-                exclude=exclude,
-                snow_depth_m=snow_depth,
-            )
         if self.open_cover is not None:
             yield from self.open_cover.batches(
                 self.local, self.eye, seed, tracks=self.local.support.native_tracks
@@ -4125,6 +4080,29 @@ class SceneView:
         if self.plant_exclusion is not None:
             exclusion |= shapely.intersects_xy(self.plant_exclusion, *xy.T)
         return exclusion
+
+    @cached_property
+    def open_ground_habitat(self):
+        source = self.source
+        water = shapely.union_all([body.footprint for body in self.water_plan])
+
+        def height_at(xy):
+            lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+            values, _ = self.transport.dem.sample_with_zoom(
+                lat, dem_longitude(lon), allow_missing=True,
+            )
+            return values - source.datum
+
+        season_month = self.utc.month + (self.utc.day - 1) / 31
+        return OpenGroundHabitat(source, height_at, water, self.canopy_seed, season_month)
+
+    def procedural_grass_exclusion(self, xy):
+        excluded = self.ground_cover_exclusion(xy)
+        if (bank := self.local.support.grass_bank) is not None:
+            excluded |= np.isfinite(bank.sample(xy))
+        if self.scree_deposit is not None:
+            excluded |= shapely.intersects_xy(self.scree_deposit.turf, *xy.T)
+        return excluded
 
     def ground_blend(self, name, vertices):
         if name == SHEETED_GRANITE:
