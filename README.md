@@ -3,11 +3,16 @@
 Outshine is a worldwide open-world sandbox. It generates a plausible,
 functional and visually engaging world to explore, using physically based
 rendering for materials, lighting and atmosphere.
+The setting is solarpunk with Bauhaus-inspired buildings and infrastructure
+set in thriving, predominantly intact nature. The same world includes dense
+vegetation, naturally open habitats and usable routes and buildings.
+
 The only external inputs to world generation are elevation data,
-OpenStreetMap (OSM) and weather. Shared procedural rules generate the detail
-and distribute individual objects worldwide. Photos, imagery and other
-datasets are development references for recipes, distributions, materials
-and visual comparisons.
+OpenStreetMap (OSM) and weather. OSM supplies buildings, infrastructure,
+water bodies, waterways and coastlines. Shared procedural rules infer natural
+cover from terrain, weather and the fitted water and built contacts.
+Photos, imagery and other datasets are development references for recipes,
+distributions, materials and visual comparisons.
 
 [World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 

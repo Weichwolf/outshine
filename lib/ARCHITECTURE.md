@@ -15,6 +15,13 @@ to the Python and native pipelines and to any generated cache, atlas or
 precomputed asset they consume. Scenario parameters and authored procedural
 recipes are part of the generation contract.
 
+Normalize OSM buildings, infrastructure, water bodies, waterways and
+coastlines. Publish built supports and reservations for placement and use.
+Derive natural substrate, habitat, stand density and openings procedurally
+from elevation, weather and fitted contacts. OSM land cover and general
+land use are outside this generation interface. The same generated fields
+drive instances, simplified crowns and filtered material cover.
+
 Photos, imagery, inventories and other surveys may inform development and
 acceptance. Use them to calibrate reusable distributions, material parameters
 and geometry recipes. Keep the geographic observations in reference fixtures
@@ -65,7 +72,7 @@ through the boundaries below. Renderers read prepared products and a view.
 |---|---|---|
 | `outshine/sources/` | Geographic coverage, elevation, OSM and weather snapshots, cache policy | Tile and raster adapters plus a source coverage manifest. Receipts record source identity, payload revision and missing coverage. Regional source selection uses these adapters. |
 | `outshine/geometry/` and `contracts.py` | Numeric arrays, shapes and declared coordinate frames | Shared mesh and shape operations, spatial queries and boundary types. |
-| `outshine/terrain/` and `outshine/water/` | Elevation, OSM land and water features, weather, substrate recipes and fitted site contacts | Base height, banks, beds and levels. Refine natural terrain and bed within the fitted contacts, then publish stable sample and boundary queries. |
+| `outshine/terrain/` and `outshine/water/` | Elevation, OSM hydrography and coastlines, weather, substrate recipes and fitted site contacts | Base height, banks, beds and levels. Refine natural terrain and bed within the fitted contacts, then publish stable sample and boundary queries. |
 | `outshine/architecture/` | OSM observations, base support queries and construction recipes | Coordinated routes, structures, ports, swept clearances and terrain edits. Transport fits networks. Buildings fit envelopes, foundations and access. Shared site composition owns their joins. |
 | `outshine/vegetation/` | Finished support, habitat derived from permitted inputs, plant recipes, building occupancy and use clearances | Taxon-qualified stands, instances, canopy and litter coverage and growth geometry. |
 | `outshine/materials/` | Surface roles, ground and water attributes, construction finishes and vegetation coverage | Material IDs and physical parameters, procedural texture inputs and blend masks. Both renderers use the same material meaning. |

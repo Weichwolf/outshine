@@ -15,7 +15,9 @@ Entries within each level are ordered by current use.
 ## Starting points
 
 The only external sources for world generation are elevation data,
-OpenStreetMap and weather. Use the research below during development to
+OpenStreetMap and weather. OSM supplies buildings, infrastructure and
+hydrography including coastlines. Generate natural cover procedurally from
+terrain, weather and resolved contacts. Use the research below during development to
 calibrate procedural recipes, distributions and materials and to evaluate
 renders. Extract transferable statistics and parameters. Keep reference
 imagery, survey coordinates and geographic overlays in the development and
