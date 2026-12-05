@@ -81,8 +81,6 @@ uniform bool hasBasalSward;
 uniform vec3 swardScale, swardFineOffset, swardBroadOffset, swardTint;
 uniform vec2 swardReliefFade, swardTintFade;
 uniform bool hasSwardShadows;
-uniform vec4 swardShadowTransform;
-uniform vec2 swardShadowFade;
 uniform bool hasGroundTransition;
 uniform vec4 groundTransitionTransform;
 uniform vec4 groundTransitionDetailTransform;
@@ -530,6 +528,21 @@ vec4 blendLandscapeCover(vec4 coarse, int map, vec4 transform, vec2 fade,
   return mix(fine,coarse,smoothstep(fade.x,fade.y,distanceM));
 }
 
+vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy) {
+  vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
+  vec4 value=vec4(0.);
+  if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.))))
+    value=sampleSurfaceMap(coarse,uv,terrainTransform,dx,dy);
+  float distanceM=length(point.xy);
+  if (hasLandscapeIntermediate && distanceM < landscapeIntermediateFade.y)
+    value=blendLandscapeCover(value,intermediate,landscapeIntermediateTransform,
+                              landscapeIntermediateFade,distanceM,dx,dy);
+  if (hasLandscapeDetail && distanceM < landscapeDetailFade.y)
+    value=blendLandscapeCover(value,detail,landscapeDetailTransform,
+                              landscapeDetailFade,distanceM,dx,dy);
+  return value;
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -568,23 +581,15 @@ void main(){
   vec4 coverage=vec4(0.);
   float swardShadow=0.;
   float mineralGrain=1.;
-  if (terrainCoverMode != 0) {
+  if (terrainCoverMode==kLandscapeCover) {
+    coverage=sampleLandscape(SURFACE_MAP_LANDSCAPE,SURFACE_MAP_LANDSCAPE_INTERMEDIATE,
+                             SURFACE_MAP_LANDSCAPE_DETAIL,dx.xy,dy.xy);
+  } else if (terrainCoverMode==kHorizonCover) {
     vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
-      int map = terrainCoverMode == kHorizonCover ? SURFACE_MAP_HORIZON : SURFACE_MAP_LANDSCAPE;
-      coverage=sampleSurfaceMap(map,uv,terrainTransform,dx.xy,dy.xy);
+      coverage=sampleSurfaceMap(SURFACE_MAP_HORIZON,uv,terrainTransform,dx.xy,dy.xy);
+      if (coverage.a>0.) material=coverage;
     }
-    if (terrainCoverMode==kLandscapeCover) {
-      float distanceM=length(point.xy);
-      if (hasLandscapeIntermediate && distanceM < landscapeIntermediateFade.y)
-        coverage=blendLandscapeCover(coverage,SURFACE_MAP_LANDSCAPE_INTERMEDIATE,
-                                     landscapeIntermediateTransform,landscapeIntermediateFade,
-                                     distanceM,dx.xy,dy.xy);
-      if (hasLandscapeDetail && distanceM < landscapeDetailFade.y)
-        coverage=blendLandscapeCover(coverage,SURFACE_MAP_LANDSCAPE_DETAIL,
-                                     landscapeDetailTransform,landscapeDetailFade,distanceM,dx.xy,dy.xy);
-    }
-    if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }
   vec4 transition=vec4(0.);
   if (hasGroundTransition) {
@@ -736,15 +741,13 @@ void main(){
     float broadTint=surfaceMapSample(
       SURFACE_MAP_SWARD_DETAIL,fract(broadUV),dFdx(broadUV),dFdy(broadUV)).a;
     float rangeM=length(eye-point);
-    if (hasSwardShadows && rangeM < swardShadowFade.y) {
-      vec2 fieldUV=(point.xy-swardShadowTransform.xy)*swardShadowTransform.zw;
-      vec2 density=sampleSurfaceMap(SURFACE_MAP_SWARD_SHADOW_FIELD,fieldUV,
-                                    swardShadowTransform,dx.xy,dy.xy).rg;
+    if (hasSwardShadows) {
+      vec4 field=sampleLandscape(SURFACE_MAP_SWARD_SHADOW_FIELD,SURFACE_MAP_SWARD_SHADOW_INTERMEDIATE,
+                                 SURFACE_MAP_SWARD_SHADOW_DETAIL,dx.xy,dy.xy);
       vec2 silhouette=surfaceMapSample(SURFACE_MAP_SWARD_SHADOW_TILE,fract(fineUV),
                                         fineDx,fineDy).rg;
-      vec2 clear=1.-clamp(density*silhouette,0.,1.);
-      swardShadow=(1.-clear.x*clear.y)*regrowth*
-                  (1.-smoothstep(swardShadowFade.x,swardShadowFade.y,rangeM));
+      vec2 clear=1.-clamp(field.rg*silhouette,0.,1.);
+      swardShadow=(1.-clear.x*clear.y)*field.a*regrowth;
     }
     float tintFade=1.-smoothstep(swardTintFade.x,swardTintFade.y,rangeM);
     float variation=swardTint.x*turf.r+swardTint.y+swardTint.z*broadTint;

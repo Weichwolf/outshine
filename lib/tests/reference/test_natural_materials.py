@@ -1106,16 +1106,28 @@ class NaturalMaterialsTest(unittest.TestCase):
         again = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
         np.testing.assert_array_equal(far.intermediate.pixels, again.intermediate.pixels)
-        np.testing.assert_array_equal(far.sward_shadows.pixels, again.sward_shadows.pixels)
-        shadow_field = far.sward_shadows
+        for grid, shading, repeated in (
+            (far, far.sward_shadows, again.sward_shadows),
+            (far.intermediate, far.sward_shadows.intermediate, again.sward_shadows.intermediate),
+            (far.detail, far.sward_shadows.detail, again.sward_shadows.detail),
+        ):
+            self.assertEqual(grid.transform, shading.transform)
+            self.assertEqual(grid.pixels.shape, shading.pixels.shape)
+            np.testing.assert_array_equal(shading.pixels, repeated.pixels)
+        self.assertEqual(far.intermediate.fade_m, far.sward_shadows.intermediate.fade_m)
+        self.assertEqual(far.detail.fade_m, far.sward_shadows.detail.fade_m)
+        patch_shadows = far.sward_shadows.intermediate.pixels[row, columns]
+        self.assertTrue(np.all(patch_shadows[:, :2].sum(axis=1) > 0))
+        shadow_field = far.sward_shadows.detail
         x, y, sx, sy = shadow_field.transform
         height, width = shadow_field.pixels.shape[:2]
         row = int(-y * sy * height)
         covered = int((5 - x) * sx * width)
         reserved_column = int((-22 - x) * sx * width)
-        np.testing.assert_array_equal(near.sward_shadows.pixels[row, covered, :2], 0)
+        np.testing.assert_array_equal(near.sward_shadows.detail.pixels[row, covered, :2], 0)
         self.assertGreater(shadow_field.pixels[row, covered, 0], 0)
-        np.testing.assert_array_equal(shadow_field.pixels[row, reserved_column, :2], 0)
+        self.assertLess(shadow_field.pixels[row, covered, 3], 1)
+        np.testing.assert_array_equal(shadow_field.pixels[row, reserved_column], 0)
         source.datum = 6000
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
         source.datum = 200
@@ -1130,6 +1142,19 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(gain.mean(dtype=np.float64), 1, places=6)
         self.assertGreater(np.std(gain), 0.06)
         self.assertGreater(gain.min(), 0)
+
+    def test_closed_meadow_hides_soil_across_the_stem_handoff(self):
+        sample = SimpleNamespace(
+            abundance=np.array([0.95, 0.15]),
+            turf=np.array([0.95, 0.03]),
+            herbs=np.array([0.25, 0.10]),
+            straw=np.array([0.03, 0.50]),
+        )
+        for unresolved in (0, 0.5, 1):
+            with self.subTest(unresolved=unresolved):
+                closed, sparse = open_ground_optics(sample, unresolved)[:, 3]
+                self.assertGreater(closed, 0.97)
+                self.assertLess(sparse, 0.30)
 
     def test_sward_shadows_follow_mesh_form_and_sun_direction(self):
         high = sward_shadow_tile((0.2, 0.0, 0.98), size=192)[..., :2]
