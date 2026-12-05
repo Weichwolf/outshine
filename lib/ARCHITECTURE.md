@@ -143,6 +143,13 @@ pigments and roughness. Use conditional gap estimates when geometry and
 replacement share clustered patches. Keep sun and viewing transmittance
 separate.
 
+Estimate the portion carried by resolved grasses and forbs from the
+projected silhouettes of their current mesh forms. Average over their yaw
+and scale distributions and subtract that optical depth at the sampled
+view angle. Carry the remaining grass and forb proportions, colour and
+shadowing in the material response. This keeps short blades viewed from
+above from taking the same share as a larger tuft viewed obliquely.
+
 Filter layer coverage and area-weighted scene-linear response together over
 the projected footprint. Compose correlated layers at the subpixel sample
 before filtering so a small opening and its understory stay associated.

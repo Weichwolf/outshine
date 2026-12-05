@@ -161,9 +161,14 @@ from outshine.vegetation.landscape_cover import (
 from outshine.vegetation.open_ground import (
     LANDFORM_PROBE_M,
     OPEN_GROUND_REACH_M,
+    OPEN_GROUND_SCALE,
+    OPEN_ROOTS_M2,
     WOODLAND_HERB_ROOTS_M2,
     OpenGroundHabitat,
     OpenGroundSample,
+    open_ground_geometry_share,
+    open_ground_stature,
+    unresolved_stem_fractions,
     woodland_herb_projected_depth,
 )
 from outshine.vegetation.plants.nothofagus import nitida
@@ -1219,6 +1224,33 @@ class NaturalMaterialsTest(unittest.TestCase):
         cover = 1 - (1 - material[:, 3]) * np.exp(-resolved * depth)
         np.testing.assert_allclose(cover, -np.expm1(-depth))
         np.testing.assert_allclose(material[:, :3], material[:, 3, None] * SURFACES["woodland low leaves"][0])
+
+    def test_sward_transfer_subtracts_the_projected_footprint_of_resolved_tufts(self):
+        distance = np.array([31.0, 80.0, 31.0])
+        cosine = np.array([1.0, 1.0, 0.37])
+        grass, forbs = unresolved_stem_fractions(distance, cosine)
+        self.assertGreater(grass[0], 0.9)
+        self.assertLess(grass[2], grass[0])
+        self.assertLess(forbs[0], grass[0])
+        self.assertEqual(grass[1], 1)
+        self.assertEqual(forbs[1], 1)
+
+        areas = []
+        for variant in range(3):
+            vertices, faces = default_cover.short_tuft(variant)
+            leaves = shapely.polygons(vertices[faces, :2])
+            areas.append(shapely.union_all(leaves[shapely.area(leaves) > 0]).area)
+        lo, hi = OPEN_GROUND_SCALE
+        mean_scale_squared = (hi**3 - lo**3) / (3 * (hi - lo))
+        abundance = np.full(len(distance), 0.55)
+        empty = np.zeros(len(distance))
+        sample = OpenGroundSample(abundance, empty, empty, empty, empty)
+        depth = np.mean(areas) * mean_scale_squared * open_ground_geometry_share(distance[0])
+        depth *= OPEN_ROOTS_M2 * abundance[0] * open_ground_stature(abundance[0])**2
+        material = open_ground_optics(sample, unresolved=grass)
+        full = open_ground_optics(sample)
+        combined = 1 - (1 - material[0, 3]) * np.exp(-depth)
+        self.assertAlmostEqual(combined, full[0, 3])
 
     def test_low_woodland_herbs_root_on_sheltered_soil_clear_of_reservations(self):
         source = SimpleNamespace(
