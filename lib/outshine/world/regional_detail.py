@@ -9,9 +9,12 @@ from outshine.architecture.buildings.building_colours import (
     wall_material,
 )
 from outshine.architecture.buildings.building_footprints import building_footprints
+from outshine.architecture.buildings.building_foundations import SINK_M
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.structures import suppressed
 from outshine.geometry.geodesy import axes, ecef
+from outshine.terrain.ground_surface import terrain_triangles
+from outshine.terrain.wall_ground import WallGround
 
 SKYLINE_MIN_PIXEL_HEIGHT = 2.0
 
@@ -33,7 +36,7 @@ def metric_polygons(group, nw, se, key):
     return geoms, np.asarray(values)
 
 
-def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False):
+def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False, ground=()):
     group = data.get("building", {})
     tile = box(nw[0], se[1], se[0], nw[1])
     minimum_height = (
@@ -130,10 +133,11 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False):
     edge = np.flatnonzero(owner[:-1] == owner[1:])
     a, b = pts[edge], pts[edge + 1]
     parent = parent[owner[edge]]
+    sole = wall_footings(polys, low, heights[index, 0] == 0, ground)
     walls = np.stack(
         (
-            np.c_[a, low[parent]],
-            np.c_[b, low[parent]],
+            np.c_[a, sole[parent]],
+            np.c_[b, sole[parent]],
             np.c_[b, eaves[parent]],
             np.c_[a, eaves[parent]],
         ),
@@ -164,6 +168,29 @@ def building_shells(data, nw, se, source, dem, radius, focal, *, distant=False):
     if windows is not None:
         products.append(windows)
     return products
+
+
+def wall_footings(polys, low, grounded, ground):
+    """Extend at-grade shells through the lowest fitted perimeter contact."""
+    if not ground or not grounded.any():
+        return low
+    limits = shapely.total_bounds(polys[grounded]).reshape(2, 2)
+    triangles = []
+    for vertices, faces in ground:
+        xyz = vertices[terrain_triangles(faces) if faces.shape[1] == 4 else faces]
+        overlaps = np.all(
+            (xyz[..., :2].max(axis=1) >= limits[0])
+            & (xyz[..., :2].min(axis=1) <= limits[1]),
+            axis=1,
+        )
+        triangles.append(xyz[overlaps])
+    support = WallGround.from_triangles(np.concatenate(triangles))
+    sole = low.copy()
+    for i in np.flatnonzero(grounded):
+        bottom = support.minimum(polys[i].boundary)
+        if bottom < low[i]:
+            sole[i] = bottom - SINK_M
+    return sole
 
 
 def regional_pitched_roofs(

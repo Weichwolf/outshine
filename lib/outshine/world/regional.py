@@ -704,9 +704,7 @@ def tile_surface(
     a = np.arange(len(ground)).reshape(gx.shape)[:-1, :-1]
     faces = np.stack((a, a + side, a + side + 1, a + 1), axis=-1)
     outside = (abs(xc)[None, :] >= radius) | (abs(yc)[:, None] >= radius)
-    products = (
-        building_shells(data, nw, se, source, dem, radius, focal) if detail else []
-    )
+    products = []
     names = (*REGIONAL_LAND, *ROUTE_MATERIALS)
     tile_water = dict(enumerate(clipped_water(water_plan, tile.difference(local)), len(names)))
     if stage_contacts is None:
@@ -962,6 +960,12 @@ def tile_surface(
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
         exclusion = shapely.union_all(shapely.make_valid(buildings))
         products = sandstone_cliffs.regional(products, tile, exclusion, shore)
+    if detail and data.get("building"):
+        ground_materials = REGIONAL_GROUND | set(ROUTE_MATERIALS) | {SALT_ROAD_SURFACE}
+        fitted = [(v, f) for name, v, f in products if name in ground_materials]
+        products.extend(building_shells(
+            data, nw, se, source, dem, radius, focal, ground=fitted,
+        ))
     return products, tile
 
 
