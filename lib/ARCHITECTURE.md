@@ -341,7 +341,7 @@ the prepared view for an automatic sky capture and the image.
 | Fit surfaces | `world.ground_contacts.fit_ground_contacts()` coordinates the bounded fits of terrain, water and transport. Its result owns the fitted architecture and support records. |
 | Assemble local geometry | `world.mesh.assemble()` emits the fitted products into `LocalGeometry`, which carries separate geometry, architecture and support. |
 | Refine terrestrial support | `terrain.natural_relief` samples the world-anchored beach and woodland height fields on the fitted geometry. Both rock and vegetation placement sample the resulting local surfaces. |
-| Place sparse crowns | Sample local procedural patterns with shared habitat and spacing rules. Fit roots to the local or regional support, reserve mapped routes, buildings and water, and select geometry detail by projected crown size. Use canopy-height surveys during development to calibrate stature and spacing statistics. The existing survey-centred fixture path needs migration to this contract. |
+| Place sparse crowns | Plan argan and Jeffrey pine from seeded Earth coordinates, climate, elevation, slope and fitted use reservations. The local and regional draw paths consume the same roots, forms and crown sizes. Fit height against the terrain triangles at each scale. Use the canopy-height fixtures to compare distributions of height, crown size, spacing and gaps. |
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 

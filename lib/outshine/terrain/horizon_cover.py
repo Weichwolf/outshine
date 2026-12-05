@@ -91,6 +91,7 @@ OPEN_GROUND_CODES = frozenset(
     COVER_CODES[name]
     for name in (*GENERIC_OPEN_COVER, "woodland opening", SPARSE_VEGETATION)
 )
+SPARSE_CANOPY_EXCLUSIONS = tuple(COVER_CODES[name] for name in ("water", "settlement", "sand", "ice"))
 VEGETATION_CODES = tuple(COVER_CODES[name] for name in (*FAR_LAYER_COVER, *WOODLAND_STANDS))
 CANOPY_CODES = {
     COVER_CODES["wood"]: None,
@@ -187,6 +188,7 @@ def distant_cover(
     woodland_habitat=None,
     woodland_support=None,
     crown_view=None,
+    sparse_woodland=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -247,6 +249,7 @@ def distant_cover(
         woodland_habitat=woodland_habitat,
         woodland_support=woodland_support,
         crown_view=crown_view,
+        sparse_woodland=sparse_woodland,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -347,19 +350,16 @@ def regional_reach(focal):
     return np.clip(12 * focal, 6000, 15000) + 3500
 
 
-def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False):
-    """Filter the same shade-dependent ground plants across open and wooded texels."""
+def filtered_terrain_field(source, sample, lower, upper, shape, texel_m, channels):
+    """Integrate premultiplied terrain responses over shared geographic cells."""
     height, width = shape
     grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
     # Integrate linear reflectance and visible area using shared cell corners.
     step = (upper - lower) / grid
-    sampled = np.zeros((grid[1] + 1, grid[0] + 1, 4), dtype=np.float32)
+    sampled = np.zeros((grid[1] + 1, grid[0] + 1, channels), dtype=np.float32)
     enabled = np.ones(sampled.shape[:2], dtype=bool)
-    for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower - 0.5 * step, upper + 0.5 * step):
-        xy = habitat.source.metric(lon, lat)
-        radius = np.max(np.abs(xy), axis=1)
-        share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
-        sampled[rows, cols] = open_ground_optics(habitat.sample(xy), share=share)
+    for rows, cols, lat, lon in atlas_cells(enabled, source, lower - 0.5 * step, upper + 0.5 * step):
+        sampled[rows, cols] = sample(source.metric(lon, lat))
     cells = sampled[:-1, :-1] + sampled[1:, :-1]
     cells += sampled[:-1, 1:]
     cells += sampled[1:, 1:]
@@ -372,10 +372,27 @@ def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=Fals
     ], axis=2)
 
 
+def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False):
+    """Filter the same shade-dependent ground plants across open and wooded texels."""
+    def sample(xy):
+        radius = np.max(np.abs(xy), axis=1)
+        share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
+        return open_ground_optics(habitat.sample(xy), share=share)
+
+    return filtered_terrain_field(habitat.source, sample, lower, upper, shape, texel_m, 4)
+
+
+def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, texel_m):
+    shape = subpixels.shape[::2]
+    optics = filtered_terrain_field(source, sparse_woodland, lower, upper, shape, texel_m, 5)
+    eligible = (~np.isin(subpixels, SPARSE_CANOPY_EXCLUSIONS)).mean(axis=(1, 3), dtype=np.float32)
+    return optics * eligible[..., None]
+
+
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, establishment=None,
-    moss_suitability=0.0,
+    moss_suitability=0.0, sparse_woodland=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -484,6 +501,14 @@ def regional_vegetation(
         alpha += amount
         optical[..., :3] += 255 * fraction[..., None] * sward[..., :3]
         optical[..., 3] += 255 * amount * SURFACES["grass blades"][1]
+    if sparse_woodland is not None:
+        crowns = sparse_woodland_pixels(
+            source, sparse_woodland, subpixels, lower + start * pitch, lower + stop * pitch, 110,
+        )
+        remaining = 1 - crowns[..., 4]
+        optical = optical * remaining[..., None] + 255 * crowns[..., :4]
+        alpha = alpha * remaining + crowns[..., 4]
+        woodland_profile *= remaining[..., None]
     alpha[[0, -1], :] = alpha[:, [0, -1]] = 0
     if not alpha.any():
         return None
@@ -666,7 +691,7 @@ def rasterize_cover(
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
-    woodland_habitat=None, woodland_support=None, crown_view=None,
+    woodland_habitat=None, woodland_support=None, crown_view=None, sparse_woodland=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -768,6 +793,13 @@ def rasterize_cover(
         if woodland_profile is not None:
             scaled = woodland_profile[..., 1:3] * contrast[..., None]
             woodland_profile[..., 1:3] = np.rint(np.minimum(scaled, 255))
+    if sparse_woodland is not None:
+        crowns = sparse_woodland_pixels(
+            source, sparse_woodland, codes.reshape(size, 2, size, 2), lower, upper, 200,
+        )
+        pixels[:] = np.rint(pixels * (1 - crowns[..., 4:]) + 255 * crowns[..., :4])
+        if woodland_profile is not None:
+            woodland_profile[:] = np.rint(woodland_profile * (1 - crowns[..., 4:]))
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
     regional = None
@@ -792,5 +824,6 @@ def rasterize_cover(
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
             crown_view=crown_view, establishment=establishment,
             moss_suitability=vegetation_prior.moss,
+            sparse_woodland=sparse_woodland,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

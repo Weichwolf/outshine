@@ -187,6 +187,9 @@ def prepare_region(place, config, fov, focal):
     canopy_survey = None
     canopy = place.get("canopy_surface_raster", config.get("canopy_surface_raster"))
     height_raster = place.get("canopy_height_raster", config.get("canopy_height_raster"))
+    # Historical sparse crown rasters are retained as comparison evidence.
+    if height_raster is not None and "sparse_tree_taxon" in height_raster:
+        height_raster = None
     refinement_recipe = config.get("canopy_height_refinement")
     if canopy is not None and height_raster is not None:
         raise ValueError("select one canopy observation raster")

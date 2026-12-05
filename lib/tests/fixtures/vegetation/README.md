@@ -195,15 +195,15 @@ Gloucester and Vila Velha limits on registration to individual trees.
 
 The Essaouira capture pins a native window of the WRI and Meta canopy height
 dataset under CC BY 4.0, derived from Vantor imagery dated 2019-08-04
-throughout the window. Crown patches guide the placement and scale of inferred
-argan on the local ground and surrounding hills. Use the elevated oblique
-camera to compare crown-group distribution and open fields.
+throughout the window. Compare inferred argan with the aggregate crown sizes,
+spacing and open areas in the survey. Use the elevated oblique camera to
+compare crown-group distribution and open fields.
 The field photo shows the grove in 2015.
 [Corridor footage](https://www.youtube.com/watch?v=xfTP0l4715M) shows the
 asphalt edge and mineral shoulder along the N8. The synthetic roadside
 camera checks the fitted contacts. Shoulder width and local wear are inferred.
 The authored walk follows fitted soil outside the RN8. Replay its adjacent
-stations to check the shoulder and surveyed crowns while the camera moves.
+stations to check the shoulder and generated crowns while the camera moves.
 Compare low herb and grass patches with the exposed soil in the field photo.
 The near geometry and distant reflectance share the same procedural patches.
 [Dataset](https://registry.opendata.aws/dataforgood-fb-forestsv2/) ·
@@ -234,10 +234,10 @@ cove views. The dissolved TRPA sand class and the photo-interpreted beach
 share a substrate recipe. The existing waterline pair faces the boulder
 headland and provides a coarse-bottom comparison.
 The `Pines` view looks from the headland trail into the open canopy.
-The pinned August 2010 lidar height window supplies crown positions,
-diameters and heights. Roots meet the fitted terrain and respect the sand,
-rock and route reservations. Jeffrey pine is the inferred form for this part
-of the park.
+The pinned August 2010 lidar height window supports comparison of crown
+diameters, heights and gaps. Generate sparse Jeffrey pine with the shared
+placement rules and compare its roots against the fitted terrain and
+reservations.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

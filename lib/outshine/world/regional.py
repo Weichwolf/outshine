@@ -87,11 +87,7 @@ from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_PROFILE
 from outshine.vegetation.redwood import redwood_sites
 from outshine.vegetation.regional_canopy import rooted_crowns, woodland_crown_reach
 from outshine.vegetation.river_park_trees import riverside_verges, verge_tree_sites
-from outshine.vegetation.sparse_canopy import (
-    regional_sparse_crowns,
-    sparse_coordinates,
-    survey_replaces_tree,
-)
+from outshine.vegetation.sparse_canopy import regional_sparse_crowns
 from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
@@ -1238,7 +1234,7 @@ def regional_meshes(
     local_terrain=None,
     local_banks=(),
     crown_sites=None,
-    canopy_survey=None,
+    sparse_stands=(),
     stands=None,
     redcedar=None,
     borneo=None,
@@ -1283,12 +1279,12 @@ def regional_meshes(
     tiles = []
     terrain_focal = focal if terrain_projection is None else terrain_projection.focal
     stage_contacts = water_stage_contacts(water_plan)
-    sparse_xy = sparse_coordinates(canopy_survey, source) if crown_sites is not None else ()
-    if len(sparse_xy):
-        regional = np.max(abs(sparse_xy), axis=1) >= radius
-        sparse_marks = canopy_survey.crowns[regional]
-        sparse_xy = sparse_xy[regional]
-        sparse_domain = canopy_survey.planting_domain(source, None)
+    sparse_regional = []
+    sparse_eye = crown_view.eye if crown_view is not None else np.r_[eye_xy, 0]
+    if crown_sites is not None:
+        for taxon, xy, marks in sparse_stands:
+            outside = np.max(abs(xy), axis=1) >= radius
+            sparse_regional.append((taxon, xy[outside], marks[outside]))
     for receipt in transport.receipts:
         if receipt["kind"] == "vector":
             nearby = transport.nearby.get(receipt["url"])
@@ -1329,29 +1325,13 @@ def regional_meshes(
                 domain = tile.difference(local)
                 for stack in coastal_stacks:
                     products = stack.replace(products, domain)
-            observed = ()
-            if len(sparse_xy):
+            if sparse_regional:
                 low, high = np.asarray(tile.bounds).reshape(2, 2)
-                owned = np.all((sparse_xy >= low) & (sparse_xy < high), axis=1)
-                if owned.any():
-                    nw, se = tile_rect(source, receipt["tile"])
-                    nearby = tile.buffer(12.0, quad_segs=2)
-                    roads = route_footprints(
-                        data.get("transportation", {}), nw, se, nearby, focal, sand_area=sand_area,
-                    )
-                    buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
-                    reservations = shapely.union_all((
-                        *roads.values(),
-                        *shapely.make_valid(buildings),
-                        *(body.footprint for body in water_plan if body.footprint.intersects(nearby)),
+                for taxon, xy, marks in sparse_regional:
+                    owned = np.all((xy >= low) & (xy < high), axis=1)
+                    crown_sites.extend(regional_sparse_crowns(
+                        taxon, xy[owned], marks[owned], products, focal, sparse_eye,
                     ))
-                    observed = tuple(
-                        regional_sparse_crowns(
-                            canopy_survey.sparse_tree, sparse_xy[owned], sparse_marks[owned],
-                            products, sparse_domain, reservations, focal,
-                        )
-                    )
-                    crown_sites.extend(observed)
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(
                     regional_camelthorn(stands.camelthorns, tile, products, radius)
@@ -1416,10 +1396,6 @@ def regional_meshes(
                         distant_woodland=sites is stands.woodland,
                         crown_view=crown_view,
                     ):
-                        if observed:
-                            placements = placements[~survey_replaces_tree(
-                                canopy_survey, source, sparse_domain, placements[:, :2],
-                            )]
                         if len(placements):
                             crown_sites.append((key, placements))
             tiles.append((products, tile))
