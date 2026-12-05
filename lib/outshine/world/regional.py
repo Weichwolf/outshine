@@ -104,6 +104,7 @@ from outshine.water.shore_mesh import (
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.regional_detail import building_shells, metric_polygons
+from outshine.world.road_terrain import dem_longitude
 
 
 @dataclass
@@ -121,7 +122,7 @@ class RegionalTransport:
         if not self.crossings:
             return
         area = shapely.union_all([crossing.footprint for crossing in self.crossings])
-        terrain = partial(bridge_ground_height, source, self.dem)
+        terrain = partial(regional_ground_height, source, self.dem)
         self.bridges = MeshBuffers()
         draw_water_crossings(
             self.bridges,
@@ -975,9 +976,11 @@ def tile_surface(
     return products, tile
 
 
-def bridge_ground_height(source, dem, xy):
+def regional_ground_height(source, dem, xy):
     lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-    z, _ = dem.sample_with_zoom(lat, lon, allow_missing=True)
+    z, _ = dem.sample_with_zoom(
+        np.clip(lat, -85.051128779, 85.051128779), dem_longitude(lon), allow_missing=True,
+    )
     return z - source.datum - np.sum(xy * xy, axis=1) / (2 * 6371000.0)
 
 
@@ -1049,7 +1052,7 @@ def regional_transport(
             collect(row)
 
     def terrain(xy):
-        return bridge_ground_height(source, dem, xy)
+        return regional_ground_height(source, dem, xy)
 
     water = shapely.union_all(water_shapes)
     crossings = list(
@@ -1246,6 +1249,7 @@ def regional_meshes(
     boreal=None,
     inventory=None,
     eye_xy=(0, 0),
+    crown_view=None,
     sandstone_cliffs=None,
     coastal_stacks=(),
     coastal_granite=None,
@@ -1408,6 +1412,7 @@ def regional_meshes(
                         inventory=inventory,
                         eye_xy=eye_xy,
                         distant_woodland=sites is stands.woodland,
+                        crown_view=crown_view,
                     ):
                         if observed:
                             placements = placements[~survey_replaces_tree(

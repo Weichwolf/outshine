@@ -1255,6 +1255,10 @@ Carry tree crowns through local meshes and regional representations into
 the filtered canopy material. Preserve openings, woodland boundaries,
 seasonal crown appearance and unresolved crown shading. Use projected crown
 width to retain geometric silhouettes along ridges and exposed slopes.
+Use the same slant range from the actual eye to the representative crown
+centre for the regional geometry and its replacement material. Sample
+the regional elevation field for that estimate. Keep the outer coverage
+fade in the source frame to match the loaded supports during camera motion.
 For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural

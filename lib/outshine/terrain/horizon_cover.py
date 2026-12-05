@@ -46,7 +46,10 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
-from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.regional_canopy import (
+    unresolved_woodland_share,
+    woodland_crown_reach,
+)
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 from outshine.world.regional import tile_rect, view_sector
@@ -177,6 +180,7 @@ def distant_cover(
     ground_material="ground",
     woodland_habitat=None,
     woodland_support=None,
+    crown_view=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -236,6 +240,7 @@ def distant_cover(
         ground_material=ground_material,
         woodland_habitat=woodland_habitat,
         woodland_support=woodland_support,
+        crown_view=crown_view,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -355,7 +360,7 @@ def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=Fals
 
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
-    source=None, structure=None, open_ground=None,
+    source=None, structure=None, open_ground=None, crown_view=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -381,8 +386,19 @@ def regional_vegetation(
     present = np.bincount(patch.ravel(), minlength=256)
     inverse = (
         Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
-        if structure is not None else None
+        if source is not None and (structure is not None or crown_view is not None) else None
     )
+    crown_distance = distance
+    if crown_view is not None and woodland:
+        occupied = np.isin(patch, tuple(woodland)).reshape(subpixels.shape).any(axis=(1, 3))
+        rows, cols = np.nonzero(occupied & (distance < woodland_crown_reach(focal)))
+        if len(rows):
+            xy = np.column_stack((x[cols], y[rows]))
+            if inverse is not None:
+                lon, lat = inverse(*xy.T, inverse=True)
+                xy = source.metric(lon, lat)
+            crown_distance = distance.copy()
+            crown_distance[rows, cols] = crown_view.distance(xy)
     for code in VEGETATION_CODES:
         if not present[code]:
             continue
@@ -391,19 +407,26 @@ def regional_vegetation(
         if code in CANOPY_CODES:
             species = CANOPY_CODES[code]
             rows, cols = np.nonzero(fraction)
-            if inverse is not None:
+            use_crown_view = code in woodland and crown_view is not None
+            source_range = distance[rows, cols]
+            view_range = crown_distance[rows, cols] if use_crown_view else source_range
+            if structure is not None:
                 lon, lat = inverse(x[cols], y[rows], inverse=True)
-            if inverse is not None and species in STRUCTURE_HEIGHTS_M:
+            if structure is not None and species in STRUCTURE_HEIGHTS_M:
                 sizes = structure.scales(
                     lon[:, None], lat[:, None], species, WOODLAND_SCALE_SAMPLES,
                 )
-                transfer = unresolved_woodland_share(distance[rows, cols], focal, species, sizes=sizes)
+                transfer = unresolved_woodland_share(
+                    view_range, focal, species, sizes=sizes, coverage_distance=source_range,
+                )
             else:
-                transfer = unresolved_woodland_share(distance[rows, cols], focal, species)
+                transfer = unresolved_woodland_share(
+                    view_range, focal, species, coverage_distance=source_range,
+                )
             if code in woodland:
                 optics = woodland[code]
                 closure = optics.closure
-                if inverse is not None:
+                if structure is not None:
                     closure = structure.closure(lon, lat, closure)
                 canopy = unresolved_canopy_cover(closure, transfer * optics.area_ratio)
                 soil = (1 - canopy) * transfer
@@ -599,7 +622,7 @@ def rasterize_cover(
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
-    woodland_habitat=None, woodland_support=None,
+    woodland_habitat=None, woodland_support=None, crown_view=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -718,5 +741,6 @@ def rasterize_cover(
         regional = regional_vegetation(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
+            crown_view=crown_view,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

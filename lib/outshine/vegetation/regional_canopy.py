@@ -1,6 +1,7 @@
 """Coarse rooted woodland crowns for the regional views."""
 
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from functools import cache
 
 import numpy as np
@@ -113,6 +114,19 @@ REGIONAL_LEAF_GROUP = 1024
 REGIONAL_CLUSTER_FOLD = 1.3
 
 
+@dataclass(frozen=True)
+class CrownView:
+    eye: np.ndarray
+    ground_height: Callable[[np.ndarray], np.ndarray]
+
+    def distance(self, xy):
+        """Slant range to the representative crown centre in the local frame."""
+        horizontal = np.linalg.norm(xy - self.eye[:2], axis=1)
+        crown_z = self.ground_height(xy) + 0.5 * CROWN_HEIGHT_M
+        vertical = np.where(np.isfinite(crown_z), crown_z - self.eye[2], 0.)
+        return np.hypot(horizontal, vertical)
+
+
 def crown_reach(focal):
     return focal * CROWN_HEIGHT_M * CANOPY_SCALE[1] / MIN_CROWN_PIXELS
 
@@ -121,23 +135,29 @@ def woodland_crown_reach(focal):
     return max(crown_reach(focal), min(8000, 7.75 * focal))
 
 
-def woodland_visibility(width_m, distance, focal):
+def woodland_visibility(width_m, distance, focal, *, coverage_distance=None):
     pixels = focal * width_m / np.maximum(distance, 1.0)
     visible = np.clip(
         (pixels - WOODLAND_MIN_PIXELS) / (WOODLAND_FULL_PIXELS - WOODLAND_MIN_PIXELS),
         0, 1,
     )
     reach = woodland_crown_reach(focal)
-    edge = np.clip((reach - distance) / (0.25 * reach), 0, 1)
+    source_range = distance if coverage_distance is None else coverage_distance
+    edge = np.clip((reach - source_range) / (0.25 * reach), 0, 1)
     return visible**2 * (3 - 2 * visible) * edge**2 * (3 - 2 * edge)
 
 
-def unresolved_woodland_share(distance, focal, species=None, *, sizes=WOODLAND_SCALE_SAMPLES):
+def unresolved_woodland_share(
+    distance, focal, species=None, *, sizes=WOODLAND_SCALE_SAMPLES, coverage_distance=None,
+):
     # Average the same projected-size test across the ordinary stand's size prior.
     width = WOODLAND_SPECIES_WIDTH_M.get(species, WOODLAND_WIDTH_M)
     if species == kawakamii.SPECIES:
         sizes = np.interp(sizes, CANOPY_SCALE, kawakamii.ADULT_SCALE)
-    visibility = woodland_visibility(width * sizes, distance[..., None], focal)
+    source_range = None if coverage_distance is None else coverage_distance[..., None]
+    visibility = woodland_visibility(
+        width * sizes, distance[..., None], focal, coverage_distance=source_range,
+    )
     return 1 - np.average(visibility, axis=-1, weights=sizes**2)
 
 
@@ -364,6 +384,7 @@ def rooted_crowns(
     inventory=None,
     eye_xy=(0, 0),
     distant_woodland=False,
+    crown_view=None,
 ):
     xy, marks = stand
     lo, hi = np.asarray(bounds).reshape(2, 2)
@@ -461,7 +482,16 @@ def rooted_crowns(
         width = np.full(len(known), WOODLAND_WIDTH_M)
         for species, diameter in WOODLAND_SPECIES_WIDTH_M.items():
             width[known == species] = diameter
-        visibility[ordinary] = woodland_visibility(width * scale[ordinary], distance[ordinary], focal)
+        # Only projected size follows the eye. The outer support fade stays
+        # centred on the regional data window.
+        view_range = source_range = distance[ordinary]
+        if crown_view is not None:
+            source_range = np.linalg.norm(xy[ordinary], axis=1)
+            view_range = crown_view.distance(xy[ordinary])
+        visibility[ordinary] = woodland_visibility(
+            width * scale[ordinary], view_range, focal, coverage_distance=source_range,
+        )
+        projected[ordinary] = focal * canopy_height[ordinary] * scale[ordinary] / np.maximum(view_range, 1.)
         rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
         compact[ordinary] = projected[ordinary] < 10 + 4 * rank
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
