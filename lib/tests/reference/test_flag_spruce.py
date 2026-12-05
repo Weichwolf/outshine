@@ -1,16 +1,13 @@
-"""Wind-shaped stems retain their solved placement and lee direction across detail."""
+"""Wind-shaped stems retain their procedural placement and lee direction."""
 
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import numpy as np
-from outshine.vegetation.atlas import RecordedTree, grid_cell
+import shapely
+from outshine.geometry.geodesy import metres_at
 from outshine.vegetation.plants.picea import rubens
-from outshine.vegetation.recorded_trees import recorded_tree_batches
-
-from lib.tests.fixtures.vegetation.build_atlas import bear_rocks_spruce_crowns
-from lib.tests.fixtures.vegetation.catalog import load_sites
+from outshine.vegetation.wind_spruce import WindSpruce
 
 
 class FlagSpruceTests(unittest.TestCase):
@@ -24,30 +21,48 @@ class FlagSpruceTests(unittest.TestCase):
             self.assertLess(scales[upper & (projection < -0.4)].max(), 0.13)
             self.assertGreater(scales[upper & (projection > 0.75)].mean(), 0.70)
 
-    def test_atlas_crowns_reuse_heading_when_detail_changes(self):
-        site = load_sites()["us-bear-rocks-dolly-sods-heath"]
-        key = grid_cell(site["latitude"], site["longitude"])[0]
-        tiles, _, _ = bear_rocks_spruce_crowns((key,))
-        [rows] = tiles.values()
-        tree = RecordedTree(**rows[0])
-        cover = SimpleNamespace(
-            atlas=SimpleNamespace(
-                recorded_trees=lambda bounds: (tree,),
-                species=SimpleNamespace(records={rubens.TAXON_ID}),
-            ),
-            source=SimpleNamespace(metric=lambda x, y: np.zeros((len(x), 2))),
-            coordinates=lambda xy: np.zeros((2, len(xy))),
+    def test_geometry_detail_preserves_the_same_placement_and_orientation(self):
+        trees = WindSpruce(
+            np.array([[0, 0, 6]]), np.array([-0.26]), np.array([0]),
+            np.array([1.15]), np.array([1.5]),
         )
-        roots = (np.zeros((1, 2)), np.array([0]), np.array([6.0]), np.array([10.0]))
-        with patch("outshine.vegetation.recorded_trees.rooted_open_sites", return_value=roots):
-            [near] = recorded_tree_batches(cover, None, np.array([8.0, 0.0]))
-            [far] = recorded_tree_batches(cover, None, np.array([80.0, 0.0]))
-        self.assertEqual(near[:2], far[:2])
-        expected = [[0, 0, 6, np.radians(90 - tree.lee_heading_deg), 1]]
-        np.testing.assert_array_equal(near[3], expected)
-        np.testing.assert_array_equal(far[3], expected)
+        [near] = trees.batches(np.array([8.0, 0.0, 6.0]), 800)
+        [far] = trees.batches(np.array([80.0, 0.0, 6.0]), 800)
+        self.assertEqual(near[0], far[0])
+        np.testing.assert_array_equal(near[3], far[3])
         self.assertGreater(len(near[2][rubens.FOLIAGE][1]), len(far[2][rubens.FOLIAGE][1]))
 
-    def test_route_reservation_uses_one_crown_envelope(self):
-        for distance in (8, 40, 80):
-            self.assertIsNone(rubens.recorded_geometry(0, distance, 4, 2, 0, 0.5))
+    def test_ridge_population_is_stable_and_clears_solved_reservations(self):
+        def ridge(xy):
+            return 32 * np.exp(-(xy[:, 0] / 26) ** 2)
+
+        ground = np.array(((-290, -290, 28), (290, -290, 28), (290, 290, 28), (-290, 290, 28)))
+        surfaces = {"ground": (ground, np.array(((0, 1, 2), (0, 2, 3))))}
+        source = SimpleNamespace(
+            lon=-78.0, lat=39.3, metres=metres_at(39.3), datum=1120.0,
+            covered_height=ridge, features=(),
+        )
+        protected = shapely.box(-290, -12, 290, 12)
+        one = WindSpruce.place(source, surfaces, np.array([0., -15.]), 2228, exclusion=protected)
+        two = WindSpruce.place(source, surfaces, np.array([0., 15.]), 2228, exclusion=protected)
+        self.assertIsNotNone(one)
+        self.assertIsNotNone(two)
+        self.assertTrue(one.crown_reservations.disjoint(protected))
+        self.assertTrue(two.crown_reservations.disjoint(protected))
+
+        def overlap(trees):
+            return {
+                tuple(root): (bearing, form, scale)
+                for root, bearing, form, scale in zip(
+                    trees.roots, trees.angles, trees.forms, trees.scale, strict=True,
+                )
+                if abs(root[1]) < 170
+            }
+
+        self.assertTrue(overlap(one))
+        self.assertEqual(overlap(one), overlap(two))
+        source.datum = 100.0
+        self.assertIsNone(WindSpruce.place(source, surfaces, np.zeros(2), 2228, exclusion=protected))
+        source.datum = 1120.0
+        source.covered_height = lambda xy: np.zeros(len(xy))
+        self.assertIsNone(WindSpruce.place(source, surfaces, np.zeros(2), 2228, exclusion=protected))

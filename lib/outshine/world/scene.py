@@ -466,6 +466,7 @@ from outshine.vegetation.wax_palm_pasture import (
     wax_palm_pasture_batches,
 )
 from outshine.vegetation.white_sands import white_sands_woody
+from outshine.vegetation.wind_spruce import WindSpruce
 from outshine.vegetation.wood_pasture import (
     DEHESA_UNIT,
     pasture_batches,
@@ -3468,6 +3469,21 @@ class SceneView:
         return tuple(recorded_tree_batches(self.open_cover, self.local, self.eye[:2]))
 
     @cached_property
+    def wind_spruce(self):
+        return WindSpruce.place(
+            self.source, self.local, self.eye[:2], self.canopy_seed,
+            exclusion=shapely.union_all((
+                self.plant_exclusion, *(body.footprint for body in self.water_plan),
+            )),
+        )
+
+    @cached_property
+    def wind_spruce_spacing(self):
+        if self.wind_spruce is None:
+            return None
+        return self.wind_spruce.crown_reservations
+
+    @cached_property
     def recorded_tree_spacing(self):
         if not self.recorded_trees:
             return None
@@ -3542,6 +3558,8 @@ class SceneView:
             exclude |= inferred & shapely.intersects_xy(self.plant_exclusion, *xy.T)
         if self.recorded_tree_spacing is not None:
             exclude |= shapely.intersects_xy(self.recorded_tree_spacing, *xy.T)
+        if self.wind_spruce_spacing is not None:
+            exclude |= shapely.intersects_xy(self.wind_spruce_spacing, *xy.T)
         if self.maquis:
             exclude |= maquis_habitat(self.open_cover, xy) > 0
         if self.fynbos:
@@ -4334,6 +4352,8 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        if self.wind_spruce is not None:
+            yield from self.wind_spruce.batches(self.eye, self.focal)
         if self.yushan_cane is not None:
             yield from self.yushan_cane.batches()
         yield from snow_tussock.batches(
