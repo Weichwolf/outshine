@@ -3190,6 +3190,7 @@ class SceneView:
             self.open_ground_habitat, self.eye, self.default_cover_exclusion,
             self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
             surfaces=self.local, substrate=self.soil_surfaces.get("ground", "ground"),
+            snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
         )
 
     @cached_property
@@ -3712,6 +3713,7 @@ class SceneView:
             self.default_cover_exclusion, self.procedural_grass_exclusion,
             snow_depth_m=snow_depth,
             detail_path=self.vegetation_detail_path,
+            basal_turf=self.specialized_landscape is None,
         )
         if "grass" in self.local and (bank := self.local.support.grass_bank) is not None:
             def bank_density(xy):

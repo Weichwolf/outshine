@@ -1282,6 +1282,10 @@ suitability, persistent moisture and the dry fraction. Require closed green
 meadow interiors to hide the soil in ground-level and aerial views. Keep
 variation within the grass and herb canopy and retain exposed ground where
 cover is naturally sparse.
+Within walking distance, draw short blades rooted on the fitted surface
+between taller shoots. Let the local turf depth control their density. Use
+a smooth distance and snow fade, and transfer the expected normal-incidence
+projected area of the resolved blades out of the material's optical depth.
 Use the resolved soil finish under meadow, grass and scrub supports in
 the procedural path. Visible plant colours enter through cover and
 geometry, and gaps retain the same substrate across the horizon blend.
