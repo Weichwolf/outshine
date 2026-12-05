@@ -12137,11 +12137,13 @@
         "tile_pins": "atlas-ground-cover-pins.json",
         "required_layers": [
           "tiles",
-          "rock_outcrops"
+          "rock_outcrops",
+          "upland_heaths"
         ]
       },
       "views": [
         "BearRocks-Heath",
+        "BearRocks-HeathPlateau",
         "BearRocks-FlagSpruce"
       ],
       "reference_photos": [
@@ -12152,7 +12154,7 @@
           "sha256": "b3ca892ea2b2a22cdc0f49be3716ca3e711dcf0c72aed079a5adf929b9e96859",
           "author": "Chris M Morris",
           "license": "CC BY 2.0",
-          "use": "Use the central view of the stitched reference for continuity between dwarf scrub, sandstone and the Allegheny Front.",
+          "use": "Use the central sector for the escarpment and the plateau side for a qualitative comparison of dwarf heath cover, exposed slabs and openings.",
           "view": "BearRocks-Heath",
           "camera": {
             "latitude": 39.066714,
@@ -12178,11 +12180,11 @@
         "https://www.nature.org/en-us/get-involved/how-to-help/places-we-protect/bear-rocks-preserve/"
       ],
       "checks": [
-        "Read exposed sandstone and shallow plants through the nearest gap in woody cover.",
+        "Read exposed sandstone and low plants through the nearest gap in woody cover. Compare plateau-facing patches through the low heath and the transition into distant cover.",
         "Carry patchy heath and small, wind-exposed spruce from near geometry into distant cover without closing the rock openings."
       ],
       "evidence_gaps": [
-        "Both stations use the photographed geotags. Bearings are inferred from the front and terrain. The wide source is stitched, and the perspective render compares its middle sector.",
+        "Both stations use the photographed geotags. Bearings are inferred from the front and terrain. The plateau-facing view characterizes the habitat to the left of the central panorama sector. The stitched image has unresolved projection and bearings.",
         "The photos span May and November and do not establish moisture, lichen taxa or individual plant coordinates. Later trail work affects the current vector comparison."
       ]
     },

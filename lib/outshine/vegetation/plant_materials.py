@@ -36,6 +36,7 @@ from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
 from outshine.vegetation.plants.ficinia import spiralis
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.frankenia import pauciflora
+from outshine.vegetation.plants.gaylussacia import baccata
 from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.grewia import flavescens
 from outshine.vegetation.plants.halodule import wrightii
@@ -90,7 +91,7 @@ from outshine.vegetation.plants.thalassia import testudinum
 from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.plants.typha import domingensis
-from outshine.vegetation.plants.vaccinium import myrtillus, vitis_idaea
+from outshine.vegetation.plants.vaccinium import angustifolium, myrtillus, vitis_idaea
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.plants.westringia import dampieri
 from outshine.vegetation.plants.yucca import _rosettes, brevifolia, elata, schidigera
@@ -121,6 +122,7 @@ def _collect_materials():
         gigantea,
         acinaciformis,
         pauciflora,
+        baccata,
         elegans,
         flavescens,
         maschalocarpum,
@@ -206,6 +208,7 @@ def _collect_materials():
         heterophylla,
         sieboldii,
         myrtillus,
+        angustifolium,
         vitis_idaea,
         erioloba,
         tortilis,

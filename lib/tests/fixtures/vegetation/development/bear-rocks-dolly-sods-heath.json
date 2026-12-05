@@ -48,6 +48,16 @@
   ],
   "comparison_views": [
     {
+      "id": "BearRocks-HeathPlateau",
+      "latitude": 39.066714,
+      "longitude": -79.300303,
+      "heading_deg": 12,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 40,
+      "utc": "2011-05-11T19:05:49Z",
+      "weather": "overcast"
+    },
+    {
       "id": "BearRocks-FlagSpruce",
       "latitude": 39.066167,
       "longitude": -79.300917,

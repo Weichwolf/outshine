@@ -3397,6 +3397,10 @@ def build_atlas(
         manifest["sources"][MANGROVE_EXTENT_SOURCE] = MANGROVE_SOURCE
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
+    upland_heaths, heath_sources = observed_surface_shapes(output, keys, "upland-heath")
+    if upland_heaths:
+        manifest["upland_heaths"] = upland_heaths
+        manifest["sources"].update(heath_sources)
     mineral_surfaces, mineral_surface_sources = observed_surface_shapes(output, keys, "mineral-surface")
     if mineral_surfaces:
         manifest["mineral_surfaces"] = mineral_surfaces
