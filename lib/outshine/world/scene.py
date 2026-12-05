@@ -534,6 +534,7 @@ from outshine.water.waves import (
     whitecap_parameters,
     wind_parameters,
 )
+from outshine.weather.climate_normals import climate_normals
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
@@ -3366,6 +3367,7 @@ class SceneView:
                 *self.source.receipts,
                 *self.region.base_receipts,
                 *self.green_cover_receipts,
+                climate_normals().receipt,
                 *self.transport.receipts,
                 *self.terrain_cover.receipts,
             ),
@@ -4105,7 +4107,9 @@ class SceneView:
             return values - source.datum
 
         season_month = self.utc.month + (self.utc.day - 1) / 31
-        return OpenGroundHabitat(source, height_at, water, self.canopy_seed, season_month)
+        return OpenGroundHabitat(
+            source, height_at, water, self.canopy_seed, season_month, climate_normals(),
+        )
 
     def procedural_grass_exclusion(self, xy):
         excluded = self.ground_cover_exclusion(xy)

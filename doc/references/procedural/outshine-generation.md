@@ -1244,8 +1244,14 @@ from elevation offsets at 7 m, and exposure on the enclosing landform
 from relative height at 76 m. Equator-facing slopes dry more readily.
 Combine this terrain context with seeded soil-retention variation across
 patches and stands. Use it for establishment, grass curing and the relative
-share of forbs. Season changes the live-to-dry balance while the root
-distribution persists. Scale plant projected area by the square of the
+share of forbs. Use the bundled 2001–2020 NASA POWER weather normals for
+precipitation, temperature and approximated FAO-56 reference evaporation.
+Annual precipitation divided by demand sets persistent moisture. The
+monthly ratio includes the two previous months, and delayed temperature
+informs dormancy. Interpolate both across the dateline and the monthly
+cycle. Season changes the live-to-dry balance while the root distribution
+persists. Use elevation, slope and fitted water to refine the broad
+climate field. Scale plant projected area by the square of the
 same stature factor used for geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
