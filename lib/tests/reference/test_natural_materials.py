@@ -45,6 +45,7 @@ from outshine.materials.mangrove_floor import (
 )
 from outshine.materials.palette import (
     GROUND_BLENDS,
+    LANDSCAPE_BLEND,
     SECONDARY_GROUND_BLENDS,
     SHOULDER_TARGET_BLEND,
     SURFACES,
@@ -95,6 +96,8 @@ from outshine.terrain.sandstone import (
     BEDDING_AMPLITUDE_M,
     BEDDING_ANGULAR,
     FRONT_RANGE_OUTCROP,
+    PALE_QUARTZ_DETAIL,
+    PALE_QUARTZ_OUTCROP,
     PARACAS_AMBO_DETAIL,
     PARACAS_AMBO_UNIT,
     PARACAS_YUMAQUE_DETAIL,
@@ -145,6 +148,7 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
+from outshine.vegetation.landscape_cover import LandscapeCover
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
@@ -1260,6 +1264,28 @@ class NaturalMaterialsTest(unittest.TestCase):
         along_beds = np.std(relief - np.roll(relief, 8, axis=1))
         self.assertGreater(cross_beds, 2 * along_beds)
         self.assertGreater(np.ptp(relief) * detail_scale(SANDSTONE_DETAIL)[2], 0.025)
+
+    def test_pale_sandstone_excludes_roots_on_exposed_rock_and_preserves_soil_pockets(self):
+        extent = box(0, 0, 0.00008, 0.00008)
+        opening = box(0.00003, 0.00003, 0.00004, 0.00004)
+        atlas = SimpleNamespace(
+            rock_outcrops=lambda _: ((PALE_QUARTZ_OUTCROP, extent.difference(opening)),),
+        )
+        source = SimpleNamespace(
+            lon=0, lat=0, metres=np.full(2, 100_000.0),
+            metric=lambda x, y: np.column_stack((x, y)) * 100_000,
+        )
+        view = SceneView.__new__(SceneView)
+        view.observed_sandstone_outcrops = sandstone_outcrop_exposures(atlas, source)
+        points = np.array(((-0.5, 2), (0.4, 2), (1.6, 2), (3.5, 3.5)))
+        np.testing.assert_array_equal(view.exposed_sandstone(points), (False, False, True, False))
+        base = LandscapeCover(np.zeros((1, 1, 4)), (0, 0, 1, 1), frozenset(("grass",)))
+        view.landscape_cover_base = lambda: base
+        grass_blend = SANDSTONE_RECIPES[PALE_QUARTZ_OUTCROP][1]["grass"]
+        self.assertEqual(view.landscape_cover.materials, {"grass", grass_blend})
+        self.assertEqual(LANDSCAPE_BLEND[grass_blend], (-1, 1))
+        detail = ground_detail(PALE_QUARTZ_DETAIL)
+        self.assertGreater(np.ptp(detail[..., 2]) * detail_scale(PALE_QUARTZ_DETAIL)[2], 0.01)
 
     def test_surveyed_serra_outcrop_exposes_flat_rock_and_preserves_water(self):
         atlas = SimpleNamespace(

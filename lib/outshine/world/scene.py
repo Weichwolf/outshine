@@ -2597,6 +2597,12 @@ class SceneView:
             return {}
         return sandstone_outcrop_exposures(self.open_cover.atlas, self.source)
 
+    def exposed_sandstone(self, xy):
+        exposed = np.zeros(len(xy), dtype=bool)
+        for outcrop in self.observed_sandstone_outcrops.values():
+            exposed |= outcrop.sample(xy) >= 0.5
+        return exposed
+
     @cached_property
     def sandstone_exposures(self):
         if self.open_cover is None:
@@ -3136,6 +3142,18 @@ class SceneView:
 
     @cached_property
     def landscape_cover(self):
+        cover = self.landscape_cover_base()
+        if cover is None or not self.observed_sandstone_outcrops:
+            return cover
+        rock_margins = {
+            mixed
+            for profile in self.observed_sandstone_outcrops
+            for base, mixed in SANDSTONE_RECIPES[profile][1].items()
+            if base in cover.materials
+        }
+        return replace(cover, materials=cover.materials | rock_margins)
+
+    def landscape_cover_base(self):
         tussock = snow_tussock.landscape(
             self.open_cover, self.eye, self.canopy_seed, self.transport.dem, self.local,
         )
@@ -3466,7 +3484,7 @@ class SceneView:
         return heath.sites(self.eye[:2], self.stand_sources.receipts) if heath else ()
 
     def woodland_exclusion(self, xy, *, regional=False):
-        exclude = np.zeros(len(xy), dtype=bool)
+        exclude = self.exposed_sandstone(xy)
         if self.salt_footprint is not None:
             exclude |= shapely.intersects_xy(self.salt_footprint, *xy.T)
         if self.coastal_schist is not None:
@@ -4011,6 +4029,7 @@ class SceneView:
             np.zeros(len(xy), dtype=bool)
             if self.open_cover is None else self.open_cover.replaces(xy)
         )
+        exclusion |= self.exposed_sandstone(xy)
         exclusion |= snow_tussock.habitat(self.open_cover, xy)
         if (rocky := self.rocky_grassland) is not None:
             exclusion |= rocky.contains(xy)
