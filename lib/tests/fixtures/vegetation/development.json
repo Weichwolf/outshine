@@ -11227,7 +11227,7 @@
         "Follow the small-scale change from exposed sediment to patches of very shallow water."
       ],
       "evidence_gaps": [
-        "The photograph supplies location, heading and 28 mm equivalent focal length. Pitch and eye height are inferred. The downward view is diagnostic.",
+        "The photograph supplies location, heading and 28 mm equivalent focal length. The replay moves 19 m forward from the geotag to clear the modeled building. Pitch and eye height are inferred. The downward view is diagnostic.",
         "The Ramsar habitat inventory does not identify plant or eelgrass patches in the photograph. The photographed intertidal stage and local sediment thickness are unresolved."
       ]
     },
@@ -11466,7 +11466,8 @@
       ],
       "evidence_gaps": [
         "The two views use the separate photo geotags and local camera dates. Bearings and pitches are estimated from the spit and mainland.",
-        "The flat photograph shows the exposed condition. Tide height, small channels, individual plants and subtidal cover are unregistered."
+        "The flat photograph shows the exposed condition. Tide height, small channels, individual plants and subtidal cover are unregistered.",
+        "Two offshore elevation tiles are unavailable. The source pins preserve those absences and the horizon uses the available coarser elevation."
       ]
     },
     {

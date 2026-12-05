@@ -15,7 +15,11 @@
       "pitch_deg": -7,
       "vertical_fov_deg": 41,
       "utc": "2013-07-14T05:54:48Z",
-      "weather": "clear"
+      "weather": "clear",
+      "offset_east_north_m": [
+        -14.7,
+        -12.1
+      ]
     }
   ],
   "comparison_views": [
