@@ -23,6 +23,7 @@ from outshine.materials.palette import (
     surface_properties,
 )
 from outshine.terrain.bank_cover import GRASS_BANK, draw_bank_cover
+from outshine.terrain.coastal_granite import SHEETED_GRANITE
 from outshine.terrain.coastal_stack import CoastalStack
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.forest_roadside import (
@@ -277,6 +278,31 @@ class GroundSurfaceTest(unittest.TestCase):
                 np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
                 np.testing.assert_array_equal(outer.vertices[outer.faces], regional[regional_faces])
                 self.assertIs(bridge.vertices, deck)
+
+    def test_sheeted_granite_draw_shares_normals_between_faces(self):
+        vertices = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]])
+        faces = np.array([[0, 1, 2], [0, 3, 1]])
+        blend = np.array([[0., 0.], [.2, .4], [.5, .1], [.8, .6]])
+        world = SimpleNamespace(
+            soil_surfaces={},
+            clay_badland=None,
+            floodplain_forest=None,
+            herbaceous_wetland=None,
+            weather_state=None,
+            local=None,
+            surfaces=lambda **_: iter([(SHEETED_GRANITE, vertices, faces)]),
+            ground_blend=lambda *_: blend,
+        )
+
+        draw, = SceneView.surface_draws(world, crown_sites=None)
+
+        self.assertIs(draw.vertices, vertices)
+        self.assertIs(draw.faces, faces)
+        self.assertIs(draw.blend, blend)
+        diagonal = np.sqrt(0.5)
+        np.testing.assert_allclose(draw.normals, [
+            [0., diagonal, diagonal], [0., diagonal, diagonal], [0., 0., 1.], [0., 1., 0.],
+        ])
 
     def test_final_ground_window_shares_stations_without_joining_separate_levels(self):
         local = np.array([
