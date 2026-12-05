@@ -66,6 +66,16 @@
       "vertical_fov_deg": 45,
       "utc": "2010-11-14T18:06:31Z",
       "weather": "overcast"
+    },
+    {
+      "id": "BearRocks-FlagSpruceSide",
+      "latitude": 39.066167,
+      "longitude": -79.300917,
+      "heading_deg": 334,
+      "pitch_deg": 9,
+      "vertical_fov_deg": 52,
+      "utc": "2010-11-14T18:06:31Z",
+      "weather": "overcast"
     }
   ]
 }

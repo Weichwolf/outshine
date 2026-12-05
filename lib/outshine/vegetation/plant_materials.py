@@ -57,7 +57,7 @@ from outshine.vegetation.plants.oceana import serrulata
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.paspalum import vaginatum
-from outshine.vegetation.plants.picea import abies, engelmannii, mariana
+from outshine.vegetation.plants.picea import abies, engelmannii, mariana, rubens
 from outshine.vegetation.plants.pilosocereus import arrabidae
 from outshine.vegetation.plants.pinus import (
     banksiana,
@@ -166,6 +166,7 @@ def _collect_materials():
         kawakamii,
         engelmannii,
         mariana,
+        rubens,
         banksiana,
         flexilis,
         jeffreyi,

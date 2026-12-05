@@ -53,7 +53,7 @@ from outshine.vegetation.plants.juniperus.virginiana import (
     redcedar_sprays,
 )
 from outshine.vegetation.plants.nothofagus import nitida
-from outshine.vegetation.plants.picea import abies, mariana
+from outshine.vegetation.plants.picea import abies, mariana, rubens
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.populus import tremuloides
@@ -89,6 +89,7 @@ NEEDLE_SPRAYS = {
     abies.SPECIES: abies.foliage_mesh,
     REDCEDAR: redcedar_sprays,
     mariana.SPECIES: mariana.foliage_mesh,
+    rubens.SPECIES: rubens.foliage_mesh,
     sylvestris.SPECIES: sylvestris.foliage_mesh,
     **{name: recipe.foliage_mesh for name, recipe in CONIFER_RECIPES.items()},
 }

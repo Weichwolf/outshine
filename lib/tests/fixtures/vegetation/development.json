@@ -12139,13 +12139,15 @@
           "tiles",
           "rock_outcrops",
           "upland_heaths",
-          "sandstone_slabs"
+          "sandstone_slabs",
+          "recorded_trees"
         ]
       },
       "views": [
         "BearRocks-Heath",
         "BearRocks-HeathPlateau",
-        "BearRocks-FlagSpruce"
+        "BearRocks-FlagSpruce",
+        "BearRocks-FlagSpruceSide"
       ],
       "reference_photos": [
         {
@@ -12178,15 +12180,19 @@
         }
       ],
       "habitat_references": [
-        "https://www.nature.org/en-us/get-involved/how-to-help/places-we-protect/bear-rocks-preserve/"
+        "https://www.nature.org/en-us/get-involved/how-to-help/places-we-protect/bear-rocks-preserve/",
+        "https://www.wvencyclopedia.org/entries/1885",
+        "https://research.fs.usda.gov/silvics/red-spruce"
       ],
       "checks": [
         "Read exposed sandstone and low plants through the nearest gap in woody cover. Compare plateau-facing patches through the low heath and the transition into distant cover.",
-        "Carry patchy heath and small, wind-exposed spruce from near geometry into distant cover without closing the rock openings."
+        "Carry patchy heath and small, wind-exposed spruce from near geometry into distant cover without closing the rock openings.",
+        "Inspect the wind-shaped whorls side-on from the FlagSpruce station and verify rooted trunks and the fitted route clearance."
       ],
       "evidence_gaps": [
         "Both stations use the photographed geotags. Bearings are inferred from the front and terrain. The plateau-facing view characterizes the habitat to the left of the central panorama sector. The stitched image has unresolved projection and bearings.",
-        "The photos span May and November and do not establish moisture, lichen taxa or individual plant coordinates. Later trail work affects the current vector comparison."
+        "The photos span May and November and do not establish moisture, lichen taxa or individual plant coordinates. Later trail work affects the current vector comparison.",
+        "LiDAR and orthophotos constrain selected crown positions, height and span. Stem positions, tree identity in the 2010 photo and individual wind exposure are inferred."
       ]
     },
     {

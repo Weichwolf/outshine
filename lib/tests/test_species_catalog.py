@@ -186,12 +186,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 138)
+        self.assertEqual(len(catalog.records), 139)
         self.assertIn(catalog.aliases["Yushania niitakayamensis"], catalog.candidate_ids(("TAI",)))
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 161)
+        self.assertEqual(len(catalog.aliases), 162)
         self.assertTrue({
             catalog.aliases["Vaccinium angustifolium"], catalog.aliases["Gaylussacia baccata"],
         } <= set(catalog.candidate_ids(("WVA",))))
@@ -284,6 +284,7 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Blechnum novae-zelandiae", "NZS"),
             ("Picea abies", "SWI"),
             ("Picea mariana", "ONT"),
+            ("Picea rubens", "WVA"),
             ("Polystichum munitum", "CAL"),
             ("Polystichum munitum", "WAS"),
             ("Oxalis oregana", "CAL"),
@@ -375,6 +376,7 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
                 "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
                 "Picea engelmannii": "picea-engelmannii-1",
+                "Picea rubens": "picea-rubens-1",
                 "Abies kawakamii": "abies-kawakamii-1",
                 "Populus tremuloides": "populus-tremuloides-1",
                 "Scaevola crassifolia": "scaevola-crassifolia-1",
