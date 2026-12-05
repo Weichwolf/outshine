@@ -2834,10 +2834,8 @@ class SceneView:
         disturbance = 1.0
         if moisture >= 0.18 and self.stone_woodland_edge is not None:
             wooded = shapely.intersects_xy(self.woodland_canopy_domain, *xy.T)
-            shelter = np.zeros(len(xy))
-            shelter[wooded] = 0.4 + 0.6 * smooth_ramp(
-                self.stone_woodland_edge(xy[wooded], 5.0), 0, 5.0
-            )
+            edge = smooth_ramp(self.stone_woodland_edge(xy, 5.0), 0.0, 5.0)
+            shelter = np.where(wooded, 0.4 + 0.6 * edge, 0.4 * (1 - edge))
         if moisture >= 0.35 and detached and self.stone_soil_height is not None:
             rise = points[:, 2] - self.stone_soil_height(xy)
             soil_contact = smooth_ramp(rise, -0.05, 0.12) * (1 - smooth_ramp(rise, 0.20, 0.95))

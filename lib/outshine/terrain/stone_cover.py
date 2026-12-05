@@ -204,7 +204,10 @@ def stone_moss_weights(
     attachment = smoothstep(np.clip((normal[:, 2] + 0.68) / 0.52, 0, 1))
     large = _stone_patch(source, vertices, seed ^ 0xAC06, 0.49, [0.47, -0.28])
     small = _stone_patch(source, vertices, seed ^ 0x4D29, 0.13, [-0.31, 0.61])
-    patches = smoothstep(np.clip((0.76 * large + 0.24 * small - 0.31) / 0.39, 0, 1))
+    # Persistent shade and fresh-water splash allow adjacent colonies to grow together.
+    spread = 0.19 * damp * np.maximum(shelter, wet_margin)
+    signal = 0.76 * large + 0.24 * small + spread
+    patches = smoothstep(np.clip((signal - 0.31) / 0.39, 0, 1))
     emerged = _emerged_stone(source, vertices, water_bodies)
     return (
         susceptibility * damp * retention * attachment * disturbance * patches * emerged
