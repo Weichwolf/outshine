@@ -1487,6 +1487,8 @@ def render(world, place, config, args):
         apply_landscape_cover(cover)
     if cover := world.habitat_cover:
         apply_landscape_cover(cover)
+    if cover := world.understory_cover:
+        apply_landscape_cover(cover)
     if damp := world.shore_dampness:
         apply_shore_appearance(damp)
     shore = world.shore_appearance

@@ -83,6 +83,8 @@ uniform vec4 habitatCoverTransform;
 uniform vec4 habitatCoverDetailTransform;
 uniform vec2 habitatCoverDetailFade;
 uniform bool hasHabitatRoughness;
+uniform bool hasUnderstoryCover;
+uniform vec4 understoryCoverTransform;
 uniform float eyeKm;
 uniform vec3 directSunRadiance;
 uniform sampler2D cloudSunMap;
@@ -726,6 +728,13 @@ void main(){
     if (hasHabitatRoughness)
       material.a=material.a*(1.-habitat.a)+
         regrowth*sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
+  }
+  if (hasUnderstoryCover) {
+    vec2 uv=(point.xy-understoryCoverTransform.xy)*understoryCoverTransform.zw;
+    vec4 understory=sampleSurfaceMap(SURFACE_MAP_UNDERSTORY,uv,understoryCoverTransform,dx.xy,dy.xy);
+    float roughness=sampleSurfaceMap(
+      SURFACE_MAP_UNDERSTORY_ROUGHNESS,uv,understoryCoverTransform,dx.xy,dy.xy).r;
+    material=material*(1.-regrowth*understory.a)+regrowth*vec4(understory.rgb,roughness);
   }
   float swash = 0.;
   if (hasShoreDampness) {

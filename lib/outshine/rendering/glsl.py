@@ -224,6 +224,8 @@ HABITAT_ROUGHNESS = 9
 SHORE_DAMPNESS = 10
 DISTANT_VEGETATION = 11
 DISTANT_VEGETATION_ROUGHNESS = 12
+UNDERSTORY_COVER = 13
+UNDERSTORY_ROUGHNESS = 14
 ATLAS_COVER_MAPS = {
     HORIZON_COVER: SurfaceMap.HORIZON,
     LANDSCAPE_COVER: SurfaceMap.LANDSCAPE,
@@ -236,6 +238,8 @@ ATLAS_COVER_MAPS = {
     SHORE_DAMPNESS: SurfaceMap.SHORE_DAMPNESS,
     DISTANT_VEGETATION: SurfaceMap.DISTANT_VEGETATION,
     DISTANT_VEGETATION_ROUGHNESS: SurfaceMap.DISTANT_VEGETATION_ROUGHNESS,
+    UNDERSTORY_COVER: SurfaceMap.UNDERSTORY,
+    UNDERSTORY_ROUGHNESS: SurfaceMap.UNDERSTORY_ROUGHNESS,
 }
 
 SCREEN = """#version 410 core
@@ -1006,6 +1010,7 @@ def draw_surfaces(
     warped = None
     transition = terrain.get(GROUND_TRANSITION)
     habitat = terrain.get(HABITAT_COVER)
+    understory = terrain.get(UNDERSTORY_COVER)
     dampness = terrain.get(SHORE_DAMPNESS)
     vegetation = terrain.get(DISTANT_VEGETATION)
     for batch in draws:
@@ -1017,6 +1022,7 @@ def draw_surfaces(
         base, rgb, rough = surface_properties(name)
         prog["hasGroundTransition"].value = transition is not None and base in transition[2]
         prog["hasHabitatCover"].value = habitat is not None and base in habitat[2]
+        prog["hasUnderstoryCover"].value = understory is not None and base in understory[2]
         prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
         prog["hasDistantVegetation"].value = vegetation is not None and base in vegetation[2]
         prog["surface"].value = (*rgb, rough)
@@ -1632,6 +1638,14 @@ def render(
             prog["hasLandscapeDetail"].value = True
             prog["landscapeDetailTransform"].value = transform
             prog["landscapeDetailFade"].value = cover.detail.fade_m
+    if understory := world.understory_cover:
+        terrain_maps[UNDERSTORY_COVER] = (*cover_texture(ctx, understory), understory.materials)
+        roughness = understory.roughness
+        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
+        texture.repeat_x = texture.repeat_y = False
+        texture.build_mipmaps()
+        terrain_maps[UNDERSTORY_ROUGHNESS] = (texture,)
+        prog["understoryCoverTransform"].value = understory.transform
     if damp := world.shore_dampness:
         terrain_maps[SHORE_DAMPNESS] = (*cover_texture(ctx, damp), damp.materials)
         prog["shoreDampnessTransform"].value = damp.transform

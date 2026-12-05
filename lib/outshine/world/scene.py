@@ -344,6 +344,7 @@ from outshine.vegetation.eurasian_steppe import (
     track_turf_blend,
 )
 from outshine.vegetation.fallen_branches import fallen_branches
+from outshine.vegetation.fern_cover import near_fern_batches, riparian_fern_cover
 from outshine.vegetation.floodplain_forest import FloodplainForest
 from outshine.vegetation.floor_litter import broadleaf_litter, rooted_trail_litter
 from outshine.vegetation.florida_wetlands import (
@@ -448,7 +449,7 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import woodland_crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
-from outshine.vegetation.riparian_ferns import riparian_ferns
+from outshine.vegetation.riparian_ferns import riparian_fern_stands
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
@@ -3207,6 +3208,16 @@ class SceneView:
         return yushan_cane.stand(self.open_cover, self.local, self.eye, self.canopy_seed)
 
     @cached_property
+    def tree_fern_stands(self):
+        return tuple(riparian_fern_stands(
+            self.open_cover, self.local, self.water_plan, self.eye[:2], self.canopy_seed,
+        ))
+
+    @cached_property
+    def understory_cover(self):
+        return riparian_fern_cover(self.source, self.eye[:2], self.tree_fern_stands)
+
+    @cached_property
     def habitat_cover(self):
         if self.yushan_cane is not None and (cane_cover := self.yushan_cane.landscape()) is not None:
             return cane_cover
@@ -4327,9 +4338,7 @@ class SceneView:
                 snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
                 yield from self.peatland.shrubs(self.local, self.eye, seed, snow, self.focal)
             yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
-            yield from riparian_ferns(
-                self.open_cover, self.local, self.water_plan, self.eye[:2], seed
-            )
+            yield from near_fern_batches(self.tree_fern_stands, self.eye[:2])
             yield from kiokio_batches(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
             )
