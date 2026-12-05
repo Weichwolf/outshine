@@ -395,6 +395,13 @@ class VegetationAtlas:
     def rock_outcrops(self, extent):
         yield from self._surface_shapes(extent, "rock_outcrops", "rock outcrop")
 
+    def sandstone_slabs(self, bounds):
+        west, south, east, north = bounds
+        return (
+            row for row in self.manifest.get("sandstone_slabs", ())
+            if west <= row["longitude"] <= east and south <= row["latitude"] <= north
+        )
+
     def mineral_surfaces(self, extent):
         yield from self._surface_shapes(extent, "mineral_surfaces", "mineral surface")
 

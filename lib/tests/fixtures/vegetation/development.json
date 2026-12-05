@@ -12138,7 +12138,8 @@
         "required_layers": [
           "tiles",
           "rock_outcrops",
-          "upland_heaths"
+          "upland_heaths",
+          "sandstone_slabs"
         ]
       },
       "views": [

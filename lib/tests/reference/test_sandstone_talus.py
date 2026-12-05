@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.terrain.sandstone import KORBOUS_SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
+from outshine.terrain.sandstone_slabs import fit_sandstone_slab
 from outshine.terrain.sandstone_talus import (
     BLOCK_RIM_VERTICES,
     TalusBlock,
@@ -17,6 +18,46 @@ from outshine.terrain.sandstone_talus import (
 
 
 class SandstoneTalusTests(unittest.TestCase):
+    def test_observed_cap_keeps_its_datum_and_buries_the_full_foot(self):
+        record = {
+            "longitude": -79.301,
+            "latitude": 39.066,
+            "half_span_m": (1.2, 0.8),
+            "angle_deg": 28,
+            "cap_m": 1200.66,
+            "grade": (0.10, 0.02),
+        }
+        def source(offset, datum):
+            return SimpleNamespace(
+                metric=lambda lon, lat: np.asarray(offset)[None, :], datum=datum,
+            )
+
+        def ground(points):
+            return points @ np.array((0.24, -0.08))
+
+        clearance = shapely.box(-3, -3, 3, 3)
+        mesh, footprint, block = fit_sandstone_slab(
+            record, source((0, 0), 1200), ground, clearance, 2357,
+        )
+        vertices, faces = mesh
+        foot = vertices[:BLOCK_RIM_VERTICES]
+        np.testing.assert_array_less(foot[:, 2], ground(foot[:, :2]) - 0.06)
+        rim = vertices[-BLOCK_RIM_VERTICES - 2:-2]
+        np.testing.assert_allclose(rim[:, 2] - rim[:, :2] @ record["grade"], 0.66, atol=0.04)
+        self.assertTrue(clearance.covers(footprint))
+        self.assertIsNone(fit_sandstone_slab(
+            record, source((0, 0), 1200), ground,
+            clearance.difference(shapely.box(0.43, -3, 0.75, 3)), 2357,
+        ))
+        offset = np.array((5, 9))
+        moved, _, other = fit_sandstone_slab(
+            record, source(offset, 1200.15), lambda xy: ground(xy - offset) - 0.15,
+            shapely.box(2, 6, 8, 12), 2357,
+        )
+        self.assertEqual(block.identifier, other.identifier)
+        np.testing.assert_array_equal(moved[1], faces)
+        np.testing.assert_allclose(moved[0] - [*offset, -0.15], vertices, atol=1e-12)
+
     def test_korbous_apron_checks_the_geology_of_the_upslope_source(self):
         def elevation(points):
             east, north = points.T
