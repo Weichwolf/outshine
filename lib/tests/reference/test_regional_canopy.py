@@ -69,6 +69,46 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_broadleaf_handoff_keeps_the_same_projected_leaf_geometry(self):
+        extent = shapely.box(0, -40, 400, 40)
+        features = (("landcover", extent, {"class": "wood"}),)
+        source = SimpleNamespace(
+            lat=48.6, lon=8.2, datum=100, metres=np.array([73_000, 111_000]),
+            features=features, metric_features=lambda *_: features,
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        xy = np.array([[247., -10.], [247., 10.], [253., -10.], [253., 10.]])
+        marks = np.array([[0.20, 0.26, 1.6], [0.65, 0.513, 1.3]] * 2)
+        stand = xy, marks
+        terrain = [(np.array([[250, -40, 0], [400, -40, 0], [400, 40, 0], [250, 40, 0]]),
+                    [[0, 1, 2, 3]])]
+        for altitude in (65., 263., 1000.):
+            with self.subTest(altitude=altitude), patch(
+                "outshine.vegetation.woodland_sites.tile_sites", return_value=(),
+            ):
+                local = {
+                    species: (step, mesh["foliage"], roots)
+                    for species, step, mesh, roots in tree_batches(
+                        source, 250, 12, 760, extent, eye_z=altitude,
+                        mature=stand, deciduous_leaf_area=0.5,
+                    )
+                }
+                regional = list(rooted_crowns(
+                    source, {}, {}, terrain, 760, 12, stand, (250, -40, 400, 40),
+                    distant_woodland=True,
+                    crown_view=CrownView(np.array([0., 0., altitude]), source.height),
+                ))
+                self.assertEqual(set(local), {"oak", "beech"})
+                self.assertEqual(len(regional), 2)
+                for key, anchors in regional:
+                    species, _, group = key
+                    local_group, local_foliage, local_anchors = local[species]
+                    self.assertEqual(group, local_group)
+                    np.testing.assert_allclose(anchors[:, 3:], local_anchors[:, 3:], atol=1e-6)
+                    _, mesh, _ = next(crown_batches([(key, anchors)], deciduous_leaf_area=0.5))
+                    for a, b in zip(local_foliage, mesh["foliage"], strict=True):
+                        np.testing.assert_array_equal(a, b)
+
     def test_crown_anchors_and_templates_stay_fixed_during_an_approach(self):
         source = SimpleNamespace(lat=0.0, lon=0.0, metric_features=lambda *_: ())
         xy = np.array([[2200., 0.], [3500., 0.]])

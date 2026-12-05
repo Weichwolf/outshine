@@ -82,6 +82,9 @@ from outshine.vegetation.woodland_stem import (
 
 COARSE_LEAF_STEP = 16
 DISTANT_LEAF_STEP = 32
+REGIONAL_LEAF_STEP = 1024
+REGIONAL_CLUSTER_FOLD = 1.3
+WOODLAND_BROADLEAF_FORMS = frozenset(("oak", "beech"))
 CLIMBER_FADE_M = 8.0
 WOODLAND_WATER_SETBACK_M = 0.6
 COMPOUND_LEAVES = {"chestnut": chestnut_leaf, reticulata.SPECIES: reticulata.pinnate_leaf}
@@ -106,6 +109,20 @@ def foliage_step(width_px, *, compound):
     if width_px >= 0.30:
         return COARSE_LEAF_STEP
     return DISTANT_LEAF_STEP
+
+
+def broadleaf_foliage_step(plan, scale, distance, eye_above_root, focal, rotation):
+    """Select a leaf grouping from slant range and a stable per-tree rank."""
+    crown_centre = 0.69 * plan.levels[0].length * scale
+    slant_range = np.hypot(distance, crown_centre - eye_above_root)
+    pixels = plan.blades[0].width * scale * focal / np.maximum(slant_range, 1.0)
+    rank = np.remainder(64 * rotation, 1.0)
+    return np.select(
+        (pixels >= 1, pixels >= 0.5, pixels >= 0.30,
+         pixels >= 0.10 + 0.055 * rank, pixels >= 0.055 + 0.035 * rank),
+        (1, 4, COARSE_LEAF_STEP, DISTANT_LEAF_STEP, 128),
+        default=REGIONAL_LEAF_STEP,
+    )
 
 
 def stand_plan(species, form):
@@ -422,16 +439,23 @@ def geometry(plant, step, *, has_stem, species, leaf_area_ratio=1.0, season=0):
         areas = np.array([blade.area() for blade in plan.blades])
     frames = crown_leaf_frames(rows, plan.seed, oak=oak)
     if step >= COARSE_LEAF_STEP:
+        ordinary = species in WOODLAND_BROADLEAF_FORMS
+        regional = ordinary and step == REGIONAL_LEAF_STEP
+        blades = (
+            tuple(replace(blade, fold=REGIONAL_CLUSTER_FOLD) for blade in plan.blades)
+            if regional else plan.blades
+        )
         vertices, faces = grouped_blades(
             rows,
-            plan.blades,
+            blades,
             frames,
             areas * leaf_area_ratio,
             step,
             parent_levels=(
-                int(step >= DISTANT_LEAF_STEP) + int(step >= 128) + int(step >= 512)
+                int(step >= DISTANT_LEAF_STEP) + int(step >= 128) + int(step >= 512 and not regional)
             ),
             centres=centres,
+            split_normals=ordinary and step == 128,
         )
         meshes.add(foliage, lean_tree(plan, vertices, oak=oak), faces)
         return meshes
@@ -711,6 +735,11 @@ def tree_batches(
             recipe = abies if species == abies.SPECIES else sylvestris
             eye_above_root = 1.7 if eye_z is None else eye_z - z
             group = recipe.foliage_step(form, scale, distance, eye_above_root, focal_pixels)
+        elif species in WOODLAND_BROADLEAF_FORMS:
+            eye_above_root = 1.7 if eye_z is None else eye_z - z
+            group = int(broadleaf_foliage_step(
+                plan, scale, distance, eye_above_root, focal_pixels, rotation,
+            ))
         else:
             width = 0.30 * REDCEDAR_SPRAY_WIDTH_M if conifer else plan.blades[0].width
             if species == reticulata.SPECIES:

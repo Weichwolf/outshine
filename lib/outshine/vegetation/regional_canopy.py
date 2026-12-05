@@ -89,6 +89,11 @@ from outshine.vegetation.wood_pasture import (
 )
 from outshine.vegetation.wood_pasture import ROOT_SINK_M as OAK_ROOT_SINK_M
 from outshine.vegetation.woodland import (
+    DISTANT_LEAF_STEP,
+    REGIONAL_CLUSTER_FOLD,
+    REGIONAL_LEAF_STEP,
+    WOODLAND_BROADLEAF_FORMS,
+    broadleaf_foliage_step,
     crown_leaf_frames,
     geometry,
     scaffold_parts,
@@ -110,8 +115,6 @@ WOODLAND_SPECIES_WIDTH_M = {
     abies.SPECIES: 5.2, sylvestris.SPECIES: 5.7, kawakamii.SPECIES: 4.0,
     "jack pine": 4.2, "black spruce": 2.5,
 }
-REGIONAL_LEAF_GROUP = 1024
-REGIONAL_CLUSTER_FOLD = 1.3
 
 
 @dataclass(frozen=True)
@@ -188,11 +191,18 @@ def needle_lobe(offset, profile):
 def broadleaf_crown(species, form, *, leaf_area=1.0):
     oak = species == "oak"
     plan = stand_plan(species, form)
+    if species in WOODLAND_BROADLEAF_FORMS and leaf_area > 0.0:
+        vertices, faces = geometry(
+            plan, REGIONAL_LEAF_STEP, has_stem=False, species=species, leaf_area_ratio=leaf_area,
+        )["foliage"]
+        vertices = np.asarray(vertices)
+        vertices[:, 2] *= min(1, CROWN_HEIGHT_M / vertices[:, 2].max())
+        return vertices, np.asarray(faces)
     rows = plan.tables(sum(plan.axis_counts), sum(plan.leaf_counts))
     frames = crown_leaf_frames(rows, plan.seed, oak=oak)
     areas = np.array([blade.area() for blade in plan.blades])
     centres = None
-    step = REGIONAL_LEAF_GROUP
+    step = REGIONAL_LEAF_STEP
     if species == reticulata.SPECIES:
         properties = [
             leaf_area_centre(**reticulata.pinnate_leaf(blade, variant, 2))
@@ -551,6 +561,20 @@ def rooted_crowns(
     def batches(species, form, selected):
         simple = selected & compact
         detailed = selected & ~compact
+        if species in WOODLAND_BROADLEAF_FORMS and distant_woodland and crown_view is not None:
+            placed = placements[selected]
+            plan = stand_plan(species, form)
+            horizontal = np.linalg.norm(placed[:, :2] - crown_view.eye[:2], axis=1)
+            steps = np.maximum(DISTANT_LEAF_STEP, broadleaf_foliage_step(
+                plan, scale[selected], horizontal, crown_view.eye[2] - height[selected],
+                focal, marks[selected, 1],
+            ))
+            use_compact = (steps == REGIONAL_LEAF_STEP) & compact[selected]
+            if use_compact.any():
+                yield (species, form, "compact"), placed[use_compact]
+            for step in np.unique(steps[~use_compact]):
+                yield (species, form, int(step)), placed[~use_compact & (steps == step)]
+            return
         if simple.any():
             yield (species, form, "compact"), placements[simple]
         if detailed.any():
@@ -623,11 +647,25 @@ def regional_deciduous_crown(species, form, compact, leaf_area):
     return meshes
 
 
+@cache
+def regional_broadleaf_geometry(species, form, step, leaf_area):
+    return geometry(
+        stand_plan(species, form), step, has_stem=True, species=species, leaf_area_ratio=leaf_area,
+    )
+
+
 def crown_batches(sites, *, deciduous_leaf_area=1.0):
     groups = {}
     for key, placements in sites:
         groups.setdefault(key, []).append(placements)
     for (species, form, *detail), placements in groups.items():
+        if detail and isinstance(detail[0], int):
+            yield (
+                f"Regional {species} {form} with leaf groups of {detail[0]}",
+                regional_broadleaf_geometry(species, form, detail[0], deciduous_leaf_area),
+                np.concatenate(placements),
+            )
+            continue
         if deciduous_leaf_area < 1 and species in DECIDUOUS_WOODLAND_FORMS:
             yield (
                 f"Regional {species} {form} with seasonal foliage",
