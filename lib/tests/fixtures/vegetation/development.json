@@ -10438,6 +10438,384 @@
         "The April photographs document two stations under different water conditions. Approximate views use the gallery geotags.",
         "Seasonal flooding, peat depth, native versus introduced cover and boardwalk height are not inferred from colour alone."
       ]
+    },
+    {
+      "id": "ke-mount-kenya-hall-tarns",
+      "continent": "Africa",
+      "name": "Hall Tarns, Mount Kenya",
+      "stratum": "Equatorial afroalpine rocky slope with giant lobelia rosettes",
+      "latitude": -0.1447,
+      "longitude": 37.345953,
+      "partition": "development",
+      "capture": "development/mount-kenya-hall-tarns.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "MountKenyaHallTarns-FlowerSpike",
+        "MountKenyaHallTarns-DryRosette"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-02-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Lobelia_telekii_mtkenya_01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6a/Lobelia_telekii_mtkenya_01.jpg",
+          "sha256": "4e44b85c4a4973996371125596c2fd678f294861f76c0b40060f334fd2e46e9a",
+          "author": "Dwergenpaartje",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -0.1447,
+            "longitude": 37.345953
+          },
+          "use": "Check flower-spike stature and the rocky setting of Lobelia telekii.",
+          "view": "MountKenyaHallTarns-FlowerSpike"
+        },
+        {
+          "date": "2017-02-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Lobelia_telekii_mtkenya_04.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d4/Lobelia_telekii_mtkenya_04.jpg",
+          "sha256": "ad9c6057f81ab13a05422d350dfcc0fba0ed070cccdcdb16c46381d4021e9e69",
+          "author": "Dwergenpaartje",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -0.1447,
+            "longitude": 37.345953
+          },
+          "use": "Check the ground rosette, exposed stones and the low interstitial cover.",
+          "view": "MountKenyaHallTarns-DryRosette"
+        },
+        {
+          "date": "2017-02-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Lobelia_gregoriana_05.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Lobelia_gregoriana_05.jpg",
+          "sha256": "deb0f2eef107cd37aba68b5b91b56de508fa75437c0aa820ef5b0f45bdd3fff7",
+          "author": "Dwergenpaartje",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -0.1447,
+            "longitude": 37.345953
+          },
+          "use": "Use Lobelia gregoriana as a separate form reference in the same tarn area."
+        }
+      ],
+      "habitat_references": [
+        "https://powo.science.kew.org/taxon/urn%3Alsid%3Aipni.org%3Anames%3A143926-1"
+      ],
+      "checks": [
+        "Distinguish basal rosettes and narrow flowering stems at human scale.",
+        "Check that loose rock and low plants share a plausible dry afroalpine support."
+      ],
+      "evidence_gaps": [
+        "The three field photographs share a reported Hall Tarns coordinate. Individual plant positions, camera directions and fields of view are inferred.",
+        "The site comparisons target the land beside the tarns. They do not document underwater plant communities."
+      ]
+    },
+    {
+      "id": "np-langtang-kyanjin-ri-alpine-moraine",
+      "continent": "Asia",
+      "name": "Kyanjin Ri and Lirung Moraine, Langtang",
+      "stratum": "High Himalayan debris-covered glacier, alpine moraine and sparse pasture above a glacial river",
+      "latitude": 28.223,
+      "longitude": 85.576,
+      "partition": "development",
+      "capture": "development/langtang-kyanjin-ri-moraine.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "LangtangKyanjinRi-LirungGlacier",
+        "LangtangKyanjinRi-LirungMoraine"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-10-10",
+          "url": "https://doi.org/10.1016/j.dib.2026.112703",
+          "image_url": "https://ars.els-cdn.com/content/image/1-s2.0-S2352340926002568-gr9_lrg.jpg",
+          "sha256": "27f4b97a18d201069c7fe13446b64698175978da9222575cec4e1af2743db3bd",
+          "author": "Susanne Schmidt",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 28.223,
+            "longitude": 85.576
+          },
+          "use": "Compare the middle photograph of Figure 9 with the bare sides of the moraine, exposed debris, clean ice and autumn snow at higher elevation.",
+          "view": "LangtangKyanjinRi-LirungGlacier"
+        },
+        {
+          "date": "2025-10-06",
+          "url": "https://doi.org/10.1016/j.dib.2026.112703",
+          "image_url": "https://ars.els-cdn.com/content/image/1-s2.0-S2352340926002568-gr19_lrg.jpg",
+          "sha256": "5d3cc9af77e705b643243fa5f33c46735548d8214f94f2de505a39d2cf76a99f",
+          "author": "Marcus Nüsser",
+          "license": "CC BY 4.0",
+          "camera": {
+            "latitude": 28.219,
+            "longitude": 85.563
+          },
+          "use": "Compare the lower photograph of Figure 19 with the mossy or grassy glacial moraine, scattered stones and transitions to pasture and the braided river.",
+          "view": "LangtangKyanjinRi-LirungMoraine"
+        }
+      ],
+      "habitat_references": [
+        "https://doi.org/10.1016/j.dib.2026.112703",
+        "https://data.mendeley.com/datasets/c2cffxzmm2/1",
+        "https://langtangnationalpark.gov.np/media/download_documents/Final_Plan_GALs___Modified_Oct_2_2023_1.pdf"
+      ],
+      "checks": [
+        "Compare patches of short pasture and loose stones on the moraine.",
+        "Keep debris, clean ice and elevation-dependent snow distinct in the long view."
+      ],
+      "evidence_gaps": [
+        "Published survey positions c and j are rounded to 0.001 degrees, with reported altitudes of 4605 m and 4010 m. The summit uses the surveyed altitude plus eye height. The DEM places the rounded coordinate about 57 m below the surveyed station and obscures the sightline from ground support. The moraine uses local DEM support. View directions, lenses and noon illumination are estimated.",
+        "The photographs document the dated landform and surface state. The current elevation source does not reconstruct historical glacier thickness."
+      ]
+    },
+    {
+      "id": "gb-cairngorm-coire-an-t-sneachda",
+      "continent": "Europe",
+      "name": "Coire an t-Sneachda, Cairngorms",
+      "stratum": "Atlantic alpine granite corrie with scree, low heath and persistent snow patches",
+      "latitude": 57.1113,
+      "longitude": -3.6537,
+      "partition": "development",
+      "capture": "development/cairngorm-coire-an-t-sneachda.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "CairngormCoire-SummerScree",
+        "CairngormCoire-LateWinterRim"
+      ],
+      "reference_photos": [
+        {
+          "date": "1996-06-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Coire_an_t-Sneachda_-_geograph.org.uk_-_708012.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/8/86/Coire_an_t-Sneachda_-_geograph.org.uk_-_708012.jpg",
+          "sha256": "5287c76e241daa53eabccaf3d10ec4d1f59836acc272effbb964c1c9d62a0452",
+          "author": "Nigel Brown",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 57.1113,
+            "longitude": -3.6537
+          },
+          "use": "Compare coarse exposed boulders, the shadowed corrie and seasonal snow patches.",
+          "view": "CairngormCoire-SummerScree"
+        },
+        {
+          "date": "1988-03-20",
+          "url": "https://commons.wikimedia.org/wiki/File:Fiacaill_Coire_an_t-Sneachda_-_geograph.org.uk_-_1559004.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/6/6e/Fiacaill_Coire_an_t-Sneachda_-_geograph.org.uk_-_1559004.jpg",
+          "sha256": "4cc49e845261e012e9082131460470d9869472779207002135d0b9f3fefd73ab",
+          "author": "Andy Waddington",
+          "license": "CC BY-SA 2.0",
+          "camera": {
+            "latitude": 57.1148,
+            "longitude": -3.6542
+          },
+          "use": "Compare the exposed ridge silhouette and the distribution of late-winter snow.",
+          "view": "CairngormCoire-LateWinterRim"
+        }
+      ],
+      "habitat_references": [
+        "https://sac.jncc.gov.uk/site/UK0016412"
+      ],
+      "checks": [
+        "Keep dwarf vegetation out of the largest exposed granite and snow areas.",
+        "Compare residual summer snow on gullies and winter snow across the ridge."
+      ],
+      "evidence_gaps": [
+        "Geograph gives headings and station precision of 100 m and 10 m respectively. The summer replay moves 80 m west and 30 m south from the reported coordinate to clear the near ridge within that precision. Image pitch, field of view and daylight hour are approximate.",
+        "Historical snow depths and wind loading are unavailable."
+      ]
+    },
+    {
+      "id": "us-beartooth-pass-alpine-tundra",
+      "continent": "North America",
+      "name": "Beartooth Pass, Montana and Wyoming",
+      "stratum": "Continental alpine turf and exposed mineral soil above a wooded glacial trough",
+      "latitude": 44.968946,
+      "longitude": -109.473805,
+      "partition": "development",
+      "capture": "development/beartooth-pass-alpine.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "BeartoothPass-Tundra",
+        "BeartoothPass-Treeline"
+      ],
+      "reference_photos": [
+        {
+          "date": "2000-07-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Beartooth_Pass_-the_top.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ac/Beartooth_Pass_-the_top.jpg",
+          "sha256": "e200b10747da726fcb67e57a1aa1fddeb1a0ac920f6a0186778c03b3122e6a98",
+          "author": "Chris Light",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 44.968946,
+            "longitude": -109.473805
+          },
+          "use": "Compare short alpine turf, scattered stones and snow patches across the plateau.",
+          "view": "BeartoothPass-Tundra"
+        },
+        {
+          "date": "2000-07-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Beartooth_Pass_-the_Pass.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/b3/Beartooth_Pass_-the_Pass.jpg",
+          "sha256": "d4660b301db74d9d23eb2c2c5f2142e2c03cc59ce1ca4c632cebfc8f360bc4a4",
+          "author": "Chris Light",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": 44.949595,
+            "longitude": -109.483341
+          },
+          "use": "Compare the descending woodland edge and vegetation across the glacial trough.",
+          "view": "BeartoothPass-Treeline"
+        }
+      ],
+      "habitat_references": [
+        "https://pubs.usgs.gov/wri/wri984269/vegetation.html"
+      ],
+      "checks": [
+        "Compare low, open turf and local rock exposure at the high pass.",
+        "Check that woodland returns gradually on the lower glacial slopes."
+      ],
+      "evidence_gaps": [
+        "The registrations use the published manual directions and coordinates. The lens, pitch, station height and local hour are estimated.",
+        "The comparators support vegetation structure and broad snow distribution. Local cover fractions and species identities remain unresolved."
+      ]
+    },
+    {
+      "id": "nz-arthurs-pass-alpine-contacts",
+      "continent": "Oceania",
+      "name": "Avalanche Peak and Mount Bealey, Arthur’s Pass",
+      "stratum": "Southern Alps tussock and scrub above beech valleys with exposed scree",
+      "latitude": -42.942133,
+      "longitude": 171.556061,
+      "partition": "development",
+      "capture": "development/arthurs-pass-alpine-contacts.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ArthursPass-AvalancheTussock",
+        "ArthursPass-BealeyScree"
+      ],
+      "reference_photos": [
+        {
+          "date": "2020-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:Arthur%27s_Pass_from_Avalanche_Peak_track,_Arthur%27s_Pass_National_Park,_New_Zealand.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/9/9e/Arthur%27s_Pass_from_Avalanche_Peak_track%2C_Arthur%27s_Pass_National_Park%2C_New_Zealand.jpg",
+          "sha256": "5ce49344f77b44710a851ddf4ee232c20970670158025c0e6779f5dee2a5120b",
+          "author": "Michal Klajban",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -42.942133,
+            "longitude": 171.556061
+          },
+          "use": "Compare short coarse cover above the wooded valley and the snow line on distant peaks.",
+          "view": "ArthursPass-AvalancheTussock"
+        },
+        {
+          "date": "2021-02-21",
+          "url": "https://commons.wikimedia.org/wiki/File:Scree_slope_of_Pt1760_by_Mt_Bealey,_Arthur%27s_Pass_National_Park,_New_Zealand.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/52/Scree_slope_of_Pt1760_by_Mt_Bealey%2C_Arthur%27s_Pass_National_Park%2C_New_Zealand.jpg",
+          "sha256": "5c76728c650044e623585c4c00eb910239a836f0628d10d667817ca1220adb43",
+          "author": "Michal Klajban",
+          "license": "CC BY-SA 4.0",
+          "camera": {
+            "latitude": -42.96377,
+            "longitude": 171.54954
+          },
+          "use": "Use the open stone tongue and its vegetated sidewall as a continuity control.",
+          "view": "ArthursPass-BealeyScree"
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/tracks/avalanche-peak-route/"
+      ],
+      "checks": [
+        "Keep low alpine vegetation and scattered boulders visible near the track.",
+        "Compare the open scree tongue to the vegetated rock margin and downstream forest."
+      ],
+      "evidence_gaps": [
+        "The author reports the two stations. The Avalanche track view has a reported northerly direction. The Bealey sightline and both pitches are inferred and the vertical scree photograph is compared within the landscape render.",
+        "Local weather, stone grain sizes and historical snow accumulation are unmeasured."
+      ]
+    },
+    {
+      "id": "ec-el-angel-voladero-paramo",
+      "continent": "South America",
+      "name": "El Ángel páramo and Lagunas del Voladero",
+      "stratum": "Northern Andean frailejón rosette grassland with a high-elevation lagoon margin",
+      "latitude": 0.691307,
+      "longitude": -77.881383,
+      "partition": "development",
+      "capture": "development/el-angel-voladero-paramo.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-alpine-transitions-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ElAngel-FrailejonSlope",
+        "ElAngel-VoladeroMargin"
+      ],
+      "reference_photos": [
+        {
+          "date": "2014-08-16",
+          "url": "https://commons.wikimedia.org/wiki/File:Frailejones_Reserva_Ecol%C3%B3gica_El_%C3%81ngel_-_panoramio.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/bc/Frailejones_Reserva_Ecol%C3%B3gica_El_%C3%81ngel_-_panoramio.jpg",
+          "sha256": "adf2c27cf1bf2d511e636d1534de44344b6630d5ec875746537f2cb8638577c3",
+          "author": "Rolando Yalamá",
+          "license": "CC BY-SA 3.0",
+          "camera": {
+            "latitude": 0.691307,
+            "longitude": -77.881383
+          },
+          "use": "Compare the persistent leaf skirts, upright rosette silhouettes, spacing and low interstitial cover.",
+          "view": "ElAngel-FrailejonSlope"
+        },
+        {
+          "date": "2025-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:%22El_Voladero%22_lagoons_in_the_%22Reserva_Ecol%C3%B3gica_El_Angel%22.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/b/be/%22El_Voladero%22_lagoons_in_the_%22Reserva_Ecol%C3%B3gica_El_Angel%22.jpg",
+          "sha256": "98b6a4549e800df382670d45ba5c8276e8b34ecdbbf257158c9921d06595fdc5",
+          "author": "TupakAmaruIshkay",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the overlap of low cover, tall rosettes and open water at the El Voladero shore.",
+          "view": "ElAngel-VoladeroMargin"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/tentativelists/6985/",
+        "https://www.ambiente.gob.ec/wp-content/uploads/downloads/2024/11/Areas-Protegidas-Sierra-3.pdf"
+      ],
+      "checks": [
+        "Check stature, skirt persistence and stand continuity in the distant shrub-grassland.",
+        "Compare above-water reed, graminoid and rosette distribution along the soft lagoon margin."
+      ],
+      "evidence_gaps": [
+        "The slope photo geotag falls inside the mapped lake. The slope replay moves 120 m east and 100 m south onto land and looks inland. The lake photograph names El Voladero and gives a date but no camera coordinate. Its replay uses an estimated station on the east shore.",
+        "The two dated views do not constrain historical lake stage or underwater vegetation."
+      ]
     }
   ]
 }

@@ -1,0 +1,35 @@
+{
+  "seed": 2226,
+  "utc": "2017-02-14T07:30:04Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "mount-kenya-hall-tarns-sources.json",
+  "places": [
+    {
+      "id": "MountKenyaHallTarns-FlowerSpike",
+      "latitude": -0.1447,
+      "longitude": 37.345953,
+      "heading_deg": 228,
+      "pitch_deg": 3,
+      "vertical_fov_deg": 47,
+      "utc": "2017-02-14T07:30:04Z",
+      "weather": "clear",
+      "eye_height_m": 1.55,
+      "support": "ground"
+    },
+    {
+      "id": "MountKenyaHallTarns-DryRosette",
+      "latitude": -0.1447,
+      "longitude": 37.345953,
+      "heading_deg": 280,
+      "pitch_deg": -51,
+      "vertical_fov_deg": 49,
+      "utc": "2017-02-14T11:05:00Z",
+      "weather": "clear",
+      "eye_height_m": 1.2,
+      "support": "ground"
+    }
+  ]
+}
