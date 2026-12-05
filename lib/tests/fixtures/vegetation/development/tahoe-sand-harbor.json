@@ -19,7 +19,8 @@
       "source_id": "1823287",
       "colonization": 0.47,
       "splash_height_m": 0.1,
-      "reference": "TERC's August 2008 Sand Harbor visit observed patchy attached algae on wave-affected boulders near and just above the surface. Coverage strength and splash height are inferred for the September 2010 comparison."
+      "filament_length_m": 0.012,
+      "reference": "TERC's August 2008 Sand Harbor visit observed patchy filamentous algae on wave-affected boulders near and just above the surface. Nearby Sand Point measurements give centimetre-scale context. Coverage strength, splash height and maximum bundle length are inferred for the September 2010 comparison."
     }
   ],
   "places": [
@@ -76,6 +77,17 @@
       "heading_deg": 304.2,
       "pitch_deg": 12,
       "support": "ground"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "TahoeSandHarbor-FilmClose",
+      "origin": "TahoeSandHarbor-Below",
+      "offset_east_north_m": [-1.61, 3.7],
+      "heading_deg": 334,
+      "pitch_deg": -30,
+      "vertical_fov_deg": 46,
+      "water_eye_offset_m": -0.58
     }
   ],
   "canopy_height_raster": {

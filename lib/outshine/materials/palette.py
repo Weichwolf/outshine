@@ -200,6 +200,7 @@ from outshine.vegetation.bryophytes import (
 from outshine.vegetation.floodplain_forest import BARK as FLOODPLAIN_BARK
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.observed_low import CURED_GROUND_FORB, DRY_GROUND_FORB
+from outshine.vegetation.periphyton import ALGAL_FILAMENTS
 from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.rock_ferns import ROCK_FERN
@@ -453,6 +454,7 @@ SURFACES = {
 SURFACES["regional soil"] = SURFACES["ground"]
 SURFACES[WEATHERED_CLAY_ROCK] = SURFACES["ground"]
 SURFACES[CLAY_FOOTPATH] = SURFACES["unpaved path"]
+SURFACES[ALGAL_FILAMENTS] = SURFACES["periphyton"]
 for _, sandstone_surfaces in SANDSTONE_RECIPES.values():
     SURFACES.update(
         {mixed: SURFACES[base] for base, mixed in sandstone_surfaces.items()}

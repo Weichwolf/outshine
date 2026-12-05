@@ -22,6 +22,7 @@ from outshine.rendering.refracted_bed import (
 )
 from outshine.rendering.water_reflection import camera_axes
 from outshine.terrain.ground_surface import project_triangles
+from outshine.vegetation.periphyton import ALGAL_FILAMENTS
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
 from outshine.vegetation.waterline_plants import LILY_UNDERSIDE
@@ -301,6 +302,10 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         if len(clipped):
             blend = None if rocks.blend is None else points[:, 3]
             yield material, points[:, :3], clipped, None, blend
+
+    filaments = getattr(world, "lakeshore_filaments", {}).get(id(body))
+    if filaments is not None:
+        yield ALGAL_FILAMENTS, *filaments, None, None
 
     _, submerged = world.aquatic.waterline_geometry.get(id(body), ((), ()))
     for name, vertices, faces in submerged:

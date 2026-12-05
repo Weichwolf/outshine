@@ -7999,6 +7999,7 @@
         "TahoeSandHarbor-Shore",
         "TahoeSandHarbor-Above",
         "TahoeSandHarbor-Below",
+        "TahoeSandHarbor-FilmClose",
         "TahoeSandHarbor-CoveShore",
         "TahoeSandHarbor-CoveAbove",
         "TahoeSandHarbor-CoveBelow",
@@ -8048,12 +8049,14 @@
       "checks": [
         "Separate pale rock, visible sand and deeper blue water at the bank and against the same bed above and below the surface.",
         "Check shoreline boulder silhouettes and their contacts. Use the USGS underwater image for a qualitative lake-wide rock film comparison.",
+        "In the close underwater view, check that short filament bundles are attached to the film on exposed rock. Check the same growth through the water surface in the paired views.",
         "Compare the sandy cove and the boulder headland under the same scenario. Check the continuity of the cove sand from dry ground across the wet edge and down to the bed.",
         "Compare the size and gaps of the headland canopy with the measured crown returns and the dated ground photos. Check root contact and keep the sand openings, fitted routes and rocks clear."
       ],
       "evidence_gaps": [
         "The published geotag falls offshore in the pinned shoreline map. The comparison cameras use a mapped Sand Harbor shore segment and synthetic headings.",
         "The lake level is fitted from the pinned terrain. The 2021 depth contours guide interpretation of nearshore slopes but are not applied as soundings. Local clarity, plant cover and individual boulder locations remain unresolved.",
+        "The film close-up is synthetic. Nearby Sand Point measurements constrain the general length scale rather than the individual bundles on the rock in this view.",
         "The 2015 substrate mapping and 2018 orthophoto capture different lake stages. The cove station and its model bed depth are inferred.",
         "The August 2010 lidar constrains crown outlines and heights. Individual stem locations and identifications are inferred from those returns, the habitat and the park's flora description."
       ]
