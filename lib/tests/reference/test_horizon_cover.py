@@ -152,9 +152,26 @@ class HorizonCoverTest(unittest.TestCase):
             xy = local_metric(lon, lat, anchor, metres)
             density.append(wet_woodland.establishment(source, xy))
             grid_density.append(wet_woodland.grid_establishment(source, xy))
-        self.assertGreater(np.ptp(density[0]), 0.5)
+        self.assertGreater(np.ptp(density[0]), 0.1)
         np.testing.assert_allclose(*density, atol=1e-9)
         np.testing.assert_allclose(*grid_density, atol=1e-9)
+
+    def test_establishment_retains_stands_where_heat_water_and_rooting_support_them(self):
+        lat, lon = np.meshgrid(np.linspace(43.95, 44.05, 61), np.linspace(10.0, 10.1, 61))
+        heights = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
+        )
+        # From favourably warm woodland into a cold region with the same moisture.
+        climate = SimpleNamespace(sample=lambda lat, *_: SimpleNamespace(
+            woody_water_deficit_mm=160.0, woody_water_deficit_fraction=0.2,
+            warmest_temperature=np.clip(25 - 400 * (lat - 43.98), 6, 25),
+        ))
+        for seed in (71, 833, 2017):
+            with self.subTest(seed=seed):
+                scores = WoodlandHabitat(heights, climate, seed).sample(lat, lon).score
+                self.assertGreater(scores[lat < 43.98].min(), WOODLAND_THRESHOLD)
+                self.assertTrue((scores[lat > 44.03] == 0).all())
+                self.assertTrue((scores[(lat >= 44.01) & (lat <= 44.015)] < WOODLAND_THRESHOLD).any())
 
     def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
         # A sparse line of resolved trees crosses the open side of the stand.

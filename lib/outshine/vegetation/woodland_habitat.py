@@ -14,6 +14,7 @@ from outshine.weather.climate_normals import ClimateNormals
 
 WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
+WOODLAND_SUPPORTED_SCORE = 0.65
 WOODLAND_CELLS_PER_DEGREE = 1152
 CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
 FOOTPRINT_CORNERS = np.array(((0, 0), (1, 0), (0, 1), (1, 1)))
@@ -97,10 +98,14 @@ class WoodlandHabitat:
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
         patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
         variation = 0.20 + 0.82 * landscape + 0.29 * patches + 0.14 * np.clip(relief / 32, 0, 1)
+        capacity = thermal * moisture * rooting
+        # Landscape noise can shape marginal woodland. On favourable sites,
+        # retain enough stems for a stand and let crown spacing create gaps.
+        support = smoothstep(np.clip((capacity - 0.68) / 0.30, 0, 1))
+        score = np.maximum(capacity * variation, WOODLAND_SUPPORTED_SCORE * support)
         land = np.isfinite(height) & ((abs(height) > 0.3) | (relief > 1.0))
-        score = np.where(land, thermal * moisture * rooting * variation, 0)
         needles = np.where(land, conifer_share(warmth), 0)
-        return WoodlandSample(score.reshape(shape), needles.reshape(shape))
+        return WoodlandSample(np.where(land, score, 0).reshape(shape), needles.reshape(shape))
 
     def establishment(self, source, xy):
         density = np.empty(len(xy))
