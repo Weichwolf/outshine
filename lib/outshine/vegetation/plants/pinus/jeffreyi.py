@@ -12,8 +12,9 @@ from outshine.vegetation import (
     NeedlePattern,
     PlantPlan,
 )
-from outshine.vegetation.coastal_conifer import foliage_step as conifer_foliage_step
+from outshine.vegetation.coastal_conifer import crown_distance
 from outshine.vegetation.montane_trees import needle_sprays
+from outshine.vegetation.needle_sprays import twig_sprays
 
 from ._needles import plan_needles
 
@@ -55,15 +56,21 @@ MATERIALS = {
 }
 
 
-def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels):
-    return conifer_foliage_step(
-        plant, scale, horizontal_m, eye_above_root_m, focal_pixels, width=SPRAY_WIDTH_M,
+def foliage_step(plant, scale, horizontal_m, eye_above_root_m, focal_pixels, *, width_scale=1.0):
+    distance = crown_distance(
+        plant, scale, horizontal_m, eye_above_root_m, width_scale=width_scale,
     )
+    pixels = NEEDLE.length * scale * max(1, width_scale) * focal_pixels / np.maximum(1, distance)
+    return (128, 32, 16, 4, 2)[np.searchsorted((0.55, 1.10, 2.80, 6.0), np.max(pixels))]
 
 
 def foliage_mesh(plant, step):
     if step <= 2:
         return plan_needles(plant, stride=2)
+    if step < 16:
+        return twig_sprays(plant, 0.20, 2, 4, 0.13, end_span_m=0.18)
+    if step < 32:
+        return twig_sprays(plant, 0.34, 2, 3, 0.20, end_span_m=0.18)
     if step >= 512:
         return regional_foliage_mesh(plant)
     return needle_sprays(plant, step, spray_width=SPRAY_WIDTH_M, cross_width=0.72)

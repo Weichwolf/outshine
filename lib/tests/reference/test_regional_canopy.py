@@ -1,6 +1,7 @@
 import json
 import unittest
 from datetime import UTC, datetime
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -591,7 +592,22 @@ class RegionalCanopyTest(unittest.TestCase):
                         self.assertGreater(cover, 0.70 * reference)
                         self.assertLess(cover, 1.36 * reference)
 
-    def test_surveyed_jeffrey_pines_keep_projected_cover_at_the_regional_detail_change(self):
+    def test_jeffrey_pines_keep_projected_cover_at_local_detail_changes(self):
+        width_index = np.argmin(abs(WIDTH_STEPS - 1))
+        steps = (2, 4, 16, 32)
+        for form in range(jeffreyi.FORM_COUNT):
+            foliage = [
+                _width_variant(jeffreyi.TAXON_ID, form, step, width_index)[jeffreyi.LEAVES]
+                for step in steps
+            ]
+            for heading, pitch in ((0, 0), (45, 15), (0, 90)):
+                counts = [projected_pixels(mesh, heading, pitch, samples_per_m=45) for mesh in foliage]
+                for near, far in pairwise(counts):
+                    with self.subTest(form=form, heading=heading, pitch=pitch, near=near):
+                        self.assertGreater(far, 0.83 * near)
+                        self.assertLess(far, 1.19 * near)
+
+    def test_jeffrey_pines_keep_projected_cover_at_the_regional_detail_change(self):
         width_index = np.argmin(abs(WIDTH_STEPS - 1))
         for form in range(jeffreyi.FORM_COUNT):
             adjacent, compact = (

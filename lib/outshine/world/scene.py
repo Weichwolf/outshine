@@ -2233,6 +2233,7 @@ class SceneView:
             self.water_plan,
             crown_sites=crown_sites,
             sparse_stands=self.sparse_stands if crown_sites is not None else (),
+            sparse_view_path=self.vegetation_detail_path,
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
@@ -4556,7 +4557,8 @@ class SceneView:
         yield from self.recorded_trees
         for sparse in self.sparse_stands:
             yield from sparse_trees(
-                sparse, self.local, self.eye[:2], LOCAL_RADIUS_M, eye_route, self.plant_exclusion,
+                sparse, self.local, self.eye, LOCAL_RADIUS_M, eye_route, self.plant_exclusion,
+                focal=self.focal, view_path=self.vegetation_detail_path,
             )
         if self.wind_spruce is not None:
             yield from self.wind_spruce.batches(self.eye, self.focal)

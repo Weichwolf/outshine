@@ -1235,6 +1235,7 @@ def regional_meshes(
     local_banks=(),
     crown_sites=None,
     sparse_stands=(),
+    sparse_view_path=None,
     stands=None,
     redcedar=None,
     borneo=None,
@@ -1331,6 +1332,7 @@ def regional_meshes(
                     owned = np.all((xy >= low) & (xy < high), axis=1)
                     crown_sites.extend(regional_sparse_crowns(
                         taxon, xy[owned], marks[owned], products, focal, sparse_eye,
+                        view_path=sparse_view_path,
                     ))
             if crown_sites is not None and stands.camelthorns:
                 crown_sites.extend(
