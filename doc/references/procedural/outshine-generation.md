@@ -1256,11 +1256,18 @@ the filtered canopy material. Preserve openings, woodland boundaries,
 seasonal crown appearance and unresolved crown shading. Use projected crown
 width to retain geometric silhouettes along ridges and exposed slopes.
 For unresolved crowns, filter their projected coverage separately from the
-ground mixture. Use it to weight relief and visibility from a world-anchored
-procedural crown height field. Estimate direct visibility toward the light
-and integrate diffuse visibility over the local sky horizon. GLSL applies
-these estimates to their respective light terms. The Blender material
-combines them using horizontal incident flux as an approximation.
+ground mixture and retain their separate luminance contributions. Use
+coverage to weight relief and visibility from a world-anchored procedural
+crown height field. Use the unresolved gap fraction to derive layer optical
+depth. Estimate crown scattering for the direct beam by conditioning the
+extinction integral on the first visible leaf. Use the height field for
+diffuse visibility on crown surfaces and Beer transmittance for the beam
+below the crown. Evaluate diffuse ground light together with the resolved
+stand response before adding another attenuation term at the handoff.
+Reduce the additional beam loss as light and view paths align. Apply
+the crown and floor losses only to their contributions to the mixture.
+GLSL shades the beam and sky terms separately. The Blender material combines
+them using horizontal incident flux as an approximation.
 Inspect the same world footprints across representation changes,
 including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against

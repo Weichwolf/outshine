@@ -57,6 +57,7 @@ uniform vec4 distantVegetationTransform;
 uniform bool hasCanopyLight;
 uniform vec3 canopyLightOffset;
 uniform vec2 canopyLightSpan;
+uniform vec2 canopyTransferParams;
 uniform bool hasSwashFilm;
 uniform bool hasSwashFoam;
 uniform float swashReflectionTolerance;
@@ -582,7 +583,7 @@ void main(){
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
   vec4 coverage=vec4(0.);
-  float woodlandWeight=0.;
+  vec4 woodland=vec4(0.);
   float swardShadow=0.;
   float mineralGrain=1.;
   if (terrainCoverMode==kLandscapeCover) {
@@ -594,7 +595,7 @@ void main(){
       coverage=sampleSurfaceMap(SURFACE_MAP_HORIZON,uv,terrainTransform,dx.xy,dy.xy);
       if (coverage.a>0.) material=coverage;
       if (hasCanopyLight)
-        woodlandWeight=sampleSurfaceMap(SURFACE_MAP_HORIZON_WOODLAND,uv,terrainTransform,dx.xy,dy.xy).r;
+        woodland=sampleSurfaceMap(SURFACE_MAP_HORIZON_WOODLAND,uv,terrainTransform,dx.xy,dy.xy);
     }
   }
   vec4 transition=vec4(0.);
@@ -763,16 +764,21 @@ void main(){
     if (all(greaterThanEqual(uv,vec2(0.))) && all(lessThanEqual(uv,vec2(1.)))) {
       vec4 landscape=sampleSurfaceMap(SURFACE_MAP_LANDSCAPE,uv,horizonLandscapeTransform,dx.xy,dy.xy);
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
+      woodland *= 1.-landscape.a;
     }
   }
   if (hasDistantVegetation) {
     vec2 uv=(point.xy-distantVegetationTransform.xy)*distantVegetationTransform.zw;
     vec4 vegetation=sampleSurfaceMap(
       SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
-    vec2 optics=sampleSurfaceMap(
-      SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).rg;
-    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,optics.r);
-    woodlandWeight=woodlandWeight*(1.-vegetation.a)+optics.g;
+    float roughness=sampleSurfaceMap(
+      SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
+    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
+    if (hasCanopyLight) {
+      vec4 profile=sampleSurfaceMap(SURFACE_MAP_REGIONAL_WOODLAND,uv,distantVegetationTransform,dx.xy,dy.xy);
+      profile.gb *= canopyReflectance;
+      woodland=woodland*(1.-vegetation.a)+profile;
+    }
     swardShadow *= 1.-vegetation.a;
   }
   if (hasHabitatCover) {
@@ -783,7 +789,7 @@ void main(){
     vec4 fine=sampleSurfaceMap(SURFACE_MAP_HABITAT_DETAIL,fineUV,habitatCoverDetailTransform,dx.xy,dy.xy);
     vec4 habitat=mix(fine,coarse,regional)*regrowth;
     material.rgb=material.rgb*(1.-habitat.a)+habitat.rgb;
-    woodlandWeight *= 1.-habitat.a;
+    woodland *= 1.-habitat.a;
     if (hasHabitatRoughness)
       material.a=material.a*(1.-habitat.a)+
         regrowth*sampleSurfaceMap(SURFACE_MAP_HABITAT_ROUGHNESS,uv,habitatCoverTransform,dx.xy,dy.xy).r;
@@ -794,7 +800,7 @@ void main(){
     float roughness=sampleSurfaceMap(
       SURFACE_MAP_UNDERSTORY_ROUGHNESS,uv,understoryCoverTransform,dx.xy,dy.xy).r;
     material=material*(1.-regrowth*understory.a)+regrowth*vec4(understory.rgb,roughness);
-    woodlandWeight *= 1.-regrowth*understory.a;
+    woodland *= 1.-regrowth*understory.a;
   }
   float swash = 0.;
   if (hasShoreDampness) {
@@ -818,16 +824,24 @@ void main(){
   if (snowCover > 0.) {
     float snow = snowCover * smoothstep(snowSlope.x, snowSlope.y, geometricNormal.z);
     material = mix(material, snowSurface, snow);
-    woodlandWeight *= 1.-snow;
+    woodland *= 1.-snow;
   }
   vec2 canopyLight=vec2(1.);
   if (hasCanopyLight && (terrainCoverMode==kHorizonCover || hasDistantVegetation)) {
     vec3 domain=variedDetailPosition(canopyWaveStretch,canopyWavePhase,canopyLightOffset);
     vec2 uv=vec2(-domain.y,domain.x)/canopyLightSpan.x;
     vec3 optics=surfaceMapSample(SURFACE_MAP_CANOPY_LIGHT,fract(uv),dFdx(uv),dFdy(uv)).rgb;
-    canopyLight=mix(vec2(1.),optics.rg,woodlandWeight);
+    float closure=woodland.r/max(woodland.a,1.e-5);
+    vec2 transfer=surfaceMapLevel(SURFACE_MAP_CANOPY_TRANSFER,vec2(closure,view.z),0).rg;
+    vec3 beamDirection=shadowMoon ? moonDirection : sun;
+    float overlap=smoothstep(canopyTransferParams.y,1.,dot(view,beamDirection));
+    transfer=mix(transfer,vec2(1.),overlap);
+    float luminance=canopyTransferParams.x*dot(material.rgb,vec3(.2126,.7152,.0722));
+    float total=max(luminance,max(woodland.g+woodland.b,1.e-5));
+    float beamLoss=woodland.g*(1.-optics.r*transfer.x)+woodland.b*(1.-transfer.y);
+    canopyLight=vec2(1.-beamLoss/total,mix(1.,optics.g,woodland.r));
     vec3 crownNormal=bumpNormal(n,dx,dy,(optics.b-.5)*canopyLightSpan.y);
-    n=normalize(mix(n,crownNormal,woodlandWeight));
+    n=normalize(mix(n,crownNormal,woodland.r));
   }
   vec3 h=normalize(view+sun);
   float nl=max(0.,dot(n,sun)),nv=max(.001,dot(n,view));

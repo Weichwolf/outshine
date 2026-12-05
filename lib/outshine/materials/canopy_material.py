@@ -10,6 +10,8 @@ CANOPY_HEIGHT_M = 1.4
 CANOPY_WARP_STRETCH = 192.0
 # Convert the packed height channel into the relief of a crown envelope.
 CANOPY_LIGHT_HEIGHT_M = 19.0
+WOODLAND_LUMA_SCALE = 4.0
+CANOPY_SHARED_PATH_COS = 0.96
 
 
 def bake_canopy(rng, size, noise):
@@ -80,3 +82,24 @@ def canopy_lighting_tile(packed_height, beam):
         # Leave some transmission through the foliage represented by the envelope.
         sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
+
+
+def canopy_transfer_texture(beam_cosine, size=128):
+    """Single scattering of the first visible leaf and transmission to the floor.
+
+    The axes are projected closure and the cosine of the viewing angle. The
+    first two channels are crown and ground response to the incident beam.
+    """
+    # Texel centres match normalized texture coordinates in both renderers.
+    axis = (np.arange(size) + 0.5) / size
+    tau = -np.log1p(-axis[None, :])
+    view_path = 1 / np.maximum(axis[:, None], 0.12)
+    visible = -np.expm1(-view_path * tau)
+
+    light_path = 1 / max(beam_cosine, 0.04)
+    combined = view_path + light_path
+    crown = view_path * -np.expm1(-combined * tau) / (combined * visible)
+    ground = np.broadcast_to(np.exp(-light_path * tau), crown.shape)
+    return np.stack((
+        crown, ground, np.zeros_like(crown), np.ones_like(crown),
+    ), axis=-1, dtype=np.float32)

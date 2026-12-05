@@ -5,7 +5,10 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import local_metric
-from outshine.materials.canopy_material import canopy_lighting_tile
+from outshine.materials.canopy_material import (
+    canopy_lighting_tile,
+    canopy_transfer_texture,
+)
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
     WoodlandOptics,
@@ -283,8 +286,18 @@ class HorizonCoverTest(unittest.TestCase):
             cover.pixels[3, 3], np.rint((60 * amount, 100, 0, 127.5 * (1 + amount))),
         )
         self.assertEqual(cover.roughness[3, 3], round(80 * amount + 120))
-        self.assertEqual(cover.woodland_weight[3, 3], round(127.5 * crown))
-        self.assertEqual(cover.woodland_weight[4, 4], 0)
+        np.testing.assert_array_equal(cover.woodland_profile[3, 3], np.rint((
+            127.5 * crown, 240 * .2126 * crown, 240 * .2126 * (1 - crown) * share, 127.5,
+        )))
+        np.testing.assert_array_equal(cover.woodland_profile[4, 4], 0)
+
+    def test_woodland_transfer_reduces_floor_light_in_closed_stands(self):
+        overhead = canopy_transfer_texture(1.0, 128)
+        low_sun = canopy_transfer_texture(0.35, 128)
+        np.testing.assert_allclose(overhead[-1, 0, :2], 1, atol=0.02)
+        self.assertLess(low_sun[-1, 90, 1], overhead[-1, 90, 1])
+        self.assertLess(overhead[-1, 90, 1], overhead[-1, 90, 0])
+        self.assertLess(overhead[-1, 90, 1], overhead[-1, 10, 1])
 
     def test_crown_light_moves_the_direct_shadow_independently_of_the_sky(self):
         height = np.full((64, 64), 0.25, dtype=np.float32)
@@ -327,8 +340,8 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_allclose(dormant.pixels[32, 20, :3], dormant.regional.pixels[32, 20, :3], atol=1)
         np.testing.assert_array_equal(summer.pixels[32, 57], dormant.pixels[32, 57])
         np.testing.assert_array_equal(summer.regional.pixels[32, 57], dormant.regional.pixels[32, 57])
-        self.assertGreater(summer.woodland_weight[32, 20], dormant.woodland_weight[32, 20])
-        self.assertEqual(summer.woodland_weight[32, 57], dormant.woodland_weight[32, 57])
+        self.assertGreater(summer.woodland_profile[32, 20, 0], dormant.woodland_profile[32, 20, 0])
+        np.testing.assert_array_equal(summer.woodland_profile[32, 57], dormant.woodland_profile[32, 57])
 
     def test_observed_cover_changes_both_woodland_maps_and_retains_mapped_water(self):
         source = SimpleNamespace(lat=48.6, lon=8.2, metres=np.array([73000, 111000]))
