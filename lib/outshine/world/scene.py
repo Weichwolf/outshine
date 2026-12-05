@@ -94,6 +94,7 @@ from outshine.terrain.forest_roadside import (
     shoulder_weights,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
+from outshine.terrain.granite_corestones import granite_corestones
 from outshine.terrain.granodiorite import GRANODIORITE_UNITS, ROCK_MATERIAL, rock_field
 from outshine.terrain.ground_surface import (
     MEADOW_MARGIN_M,
@@ -1351,6 +1352,13 @@ class SceneView:
         if self.local_coastal_granite is not None:
             exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
+        self.granite_corestones = granite_corestones(
+            atlas, self.source, self.local, np.asarray(xy), self.canopy_seed,
+            exclusion=shapely.union_all((occupied, *(body.footprint for body in self.water_plan))),
+        )
+        if self.granite_corestones is not None:
+            exclusions.append(self.granite_corestones.footprints)
+            occupied = shapely.union_all(exclusions)
         granite = self.mineral_surfaces.get(WEATHERED_GRANITE)
         self.jointed_granite = jointed_granite(
             atlas, granite, self.source, self.local, np.asarray(xy), self.focal, self.canopy_seed,
@@ -1949,7 +1957,10 @@ class SceneView:
                 name = "forest floor"
             normals = (
                 vertex_normals(verts, faces)
-                if name in (SHEETED_GRANITE, WEATHERED_GRANITE, CRUST_SURFACES[WEATHERED_GRANITE])
+                if name in (
+                    SHEETED_GRANITE, WEATHERED_GRANITE, CRUST_SURFACES[WEATHERED_GRANITE],
+                    DAMP_STONE_SURFACES[WEATHERED_GRANITE],
+                )
                 else None
             )
             draws.append(SurfaceDraw(name, verts, faces, blend, response, normals))
@@ -2061,6 +2072,10 @@ class SceneView:
                 yield from below
         if self.rocks is not None:
             yield from self.colonized_stone(ROCK_MATERIAL, *self.rocks.mesh, detached=True)
+        if self.granite_corestones is not None:
+            yield from self.colonized_stone(
+                WEATHERED_GRANITE, *self.granite_corestones.mesh, detached=True,
+            )
         if self.jointed_granite is not None:
             yield from self.colonized_stone(
                 WEATHERED_GRANITE, *self.jointed_granite.mesh, detached=True, allow_moss=False,
@@ -3406,6 +3421,8 @@ class SceneView:
             exclude |= self.coastal_schist.sample(xy) > 0.74
         if self.serra_outcrop is not None:
             exclude |= shapely.intersects_xy(self.serra_outcrop, *xy.T)
+        if self.granite_corestones is not None:
+            exclude |= shapely.intersects_xy(self.granite_corestones.footprints, *xy.T)
         if self.woodland_prior is not None and self.plant_exclusion is not None:
             inferred = shapely.intersects_xy(self.woodland_prior, *xy.T)
             exclude |= inferred & shapely.intersects_xy(self.plant_exclusion, *xy.T)
@@ -3507,6 +3524,7 @@ class SceneView:
         fields = (
             (RAVINE_GRANITE, self.ravine_rocks),
             (GLACIAL_BLOCK, self.glacial_rocks),
+            (WEATHERED_GRANITE, self.granite_corestones),
         )
         if not any(field is not None for _, field in fields):
             return
