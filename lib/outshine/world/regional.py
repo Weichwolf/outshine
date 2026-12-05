@@ -1286,7 +1286,12 @@ def regional_meshes(
     for receipt in transport.receipts:
         if receipt["kind"] == "vector":
             nearby = transport.nearby.get(receipt["url"])
-            data = nearby if nearby is not None else decode_vector(receipt)
+            data = nearby
+            if data is None:
+                data = (
+                    decode_vector(receipt) if getattr(source, "development_land_cover", True)
+                    else source.vector_layers(receipt)
+                )
             products, tile = tile_surface(
                 source,
                 receipt,

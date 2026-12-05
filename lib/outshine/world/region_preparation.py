@@ -182,6 +182,7 @@ def prepare_region(place, config, fov, focal):
         dry_intermittent_ids=place.get(
             "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
         ),
+        development_land_cover=config.get("vegetation_atlas") is not None,
     )
     canopy_survey = None
     canopy = place.get("canopy_surface_raster", config.get("canopy_surface_raster"))

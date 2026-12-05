@@ -48,6 +48,7 @@ from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
+from outshine.sources.elevation import Elevation
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.basalt_relief import (
@@ -490,6 +491,7 @@ from outshine.vegetation.wood_pasture import (
 )
 from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
 from outshine.vegetation.woodland import WOODLAND_WATER_SETBACK_M, habitat, tree_batches
+from outshine.vegetation.woodland_habitat import WoodlandHabitat
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
@@ -921,6 +923,7 @@ class SceneView:
         if self.observed_salt_wear is not None:
             substrate_breaks.extend(self.observed_salt_wear.breaks())
         self.woodland_prior = None
+        self.woodland_habitat = None
         green_cover = None
         self.green_cover_receipts = ()
         green_recipe = place.get("observed_green_cover", config.get("observed_green_cover"))
@@ -1052,6 +1055,12 @@ class SceneView:
                         if self.floodplain_forest else None
                     ),
                 )
+        else:
+            elevation = Elevation([
+                *self.source.receipts, *self.transport.receipts, *region.base_receipts,
+            ])
+            self.woodland_habitat = WoodlandHabitat(elevation, climate_normals(), self.canopy_seed)
+            self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_reach)
         self.woodland_openings = None if openings.is_empty else openings
         if self.woodland_openings is not None:
             shapely.prepare(self.woodland_openings)
@@ -3158,6 +3167,7 @@ class SceneView:
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),
             deciduous_leaf_area=self.deciduous_leaf_area,
+            woodland_habitat=self.woodland_habitat,
         )
 
     @cached_property

@@ -1,0 +1,118 @@
+"""Potential woodland from weather and terrain on the ordinary render path."""
+
+from dataclasses import dataclass
+from typing import NamedTuple
+
+import numpy as np
+import shapely
+
+from outshine.geometry.geodesy import ecef
+from outshine.geometry.triangle_clip import clip_triangles
+from outshine.sources.elevation import Elevation
+from outshine.water.shore_grade import smoothstep
+from outshine.weather.climate_normals import ClimateNormals
+
+WOODLAND_THRESHOLD = 0.56
+WOODLAND_CELLS_PER_DEGREE = 1152
+CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+
+
+class WoodlandSample(NamedTuple):
+    score: np.ndarray
+    conifer_share: np.ndarray
+
+
+def earth_pattern(points, seed, spacing):
+    """Interpolated spatial variation in metres, continuous across ±180°."""
+    cells = points / spacing
+    lower = np.floor(cells).astype(np.int64)
+    fraction = smoothstep(cells - lower)
+    x, y, z = (lower[:, None, :] + CORNERS).astype(np.uint32).transpose(2, 0, 1)
+    bits = (
+        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
+        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
+    )
+    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
+    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
+    weight = np.where(CORNERS, fraction[:, None, :], 1 - fraction[:, None, :]).prod(axis=-1)
+    return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
+
+
+def thermal_ceiling(latitude, height, warmest_temperature):
+    # The coarse monthly weather grid smooths out local high ground.
+    local_limit = 34.0 - 0.25 * np.abs(latitude) - 0.0063 * np.maximum(0.0, height)
+    return np.minimum(warmest_temperature, local_limit)
+
+
+def conifer_share(warmth):
+    return smoothstep(np.clip((20 - warmth) / 10, 0, 1))
+
+
+@dataclass(frozen=True, slots=True)
+class WoodlandHabitat:
+    elevation: Elevation
+    climate: ClimateNormals
+    seed: int
+
+    def sample(self, latitude, longitude):
+        latitude, longitude = np.broadcast_arrays(latitude, longitude)
+        shape = latitude.shape
+        lat = latitude.ravel()
+        lon = (longitude.ravel() + 180) % 360 - 180
+        distance = 140.0
+        north = distance / 111132.0
+        east = distance / (111319.49 * np.maximum(0.05, np.cos(np.deg2rad(lat))))
+        positions_lat = lat[:, None] + north * np.array([0, 0, 0, -1, 1])
+        positions_lon = lon[:, None] + east[:, None] * np.array([0, -1, 1, 0, 0])
+        heights, _ = self.elevation.sample_with_zoom(
+            np.clip(positions_lat, -85.05, 85.05),
+            np.maximum((positions_lon + 180) % 360 - 180, np.nextafter(-180.0, 0)),
+            allow_missing=True,
+        )
+        height = heights[:, 0]
+        around = np.where(np.isfinite(heights[:, 1:]), heights[:, 1:], height[:, None])
+        relief = np.ptp(around, axis=1)
+        grade = np.hypot(around[:, 1] - around[:, 0], around[:, 3] - around[:, 2]) / (2 * distance)
+        hollow = np.clip((around.mean(axis=1) - height) / 15.0, -1.0, 1.0)
+
+        normals = self.climate.sample(lat, lon, 7)
+        warmth = thermal_ceiling(lat, height, normals.warmest_temperature)
+        thermal = smoothstep(np.clip((warmth - 6.5) / 9.0, 0, 1))
+        moisture = smoothstep(np.clip((normals.annual_balance + 0.055 * hollow - 0.40) / 0.48, 0, 1))
+        rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
+        earth = ecef(lat, lon, 0)
+        landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
+        patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
+        variation = 0.20 + 0.82 * landscape + 0.29 * patches + 0.14 * np.clip(relief / 32, 0, 1)
+        land = np.isfinite(height) & ((abs(height) > 0.3) | (relief > 1.0))
+        score = np.where(land, thermal * moisture * rooting * variation, 0)
+        needles = np.where(land, conifer_share(warmth), 0)
+        return WoodlandSample(score.reshape(shape), needles.reshape(shape))
+
+    def footprint(self, source, reach):
+        origin = np.array([source.lon, source.lat])
+        delta = reach / source.metres
+        lower = np.floor((origin - delta) * WOODLAND_CELLS_PER_DEGREE).astype(int)
+        upper = np.ceil((origin + delta) * WOODLAND_CELLS_PER_DEGREE).astype(int)
+        axes = [
+            np.arange(lo, hi + 1) / WOODLAND_CELLS_PER_DEGREE
+            for lo, hi in zip(lower, upper, strict=True)
+        ]
+        lon, lat = np.meshgrid(*axes)
+        score = self.sample(lat, lon).score.ravel() - WOODLAND_THRESHOLD
+        extent = shapely.box(-reach, -reach, reach, reach)
+        if (score >= 0).all():
+            return extent
+        if not (score >= 0).any():
+            return shapely.Polygon()
+        xy = np.column_stack((lon.ravel(), lat.ravel()))
+        xy = (xy - origin) * source.metres
+        width = lon.shape[1]
+        sw = np.arange(lon.size).reshape(lon.shape)[:-1, :-1].ravel()
+        triangles = np.concatenate((
+            np.column_stack((sw, sw + 1, sw + width + 1)),
+            np.column_stack((sw, sw + width + 1, sw + width)),
+        ))
+        vertices, faces = clip_triangles(xy, triangles, score)
+        footprint = shapely.union_all(shapely.polygons(vertices[faces]), grid_size=0.001)
+        return footprint.intersection(extent)

@@ -64,7 +64,7 @@ def cover_cells(
             continue
         data = transport.nearby.get(row["url"])
         if data is None:
-            data = decode_vector(row, layers=COVER_LAYERS)
+            data = decode_vector(row, layers=COVER_LAYERS) if getattr(source, "development_land_cover", True) else {}
         paint_cells(labels, x, y, bounds, REGIONAL_CODES["regional soil"])
         cover = regional_cover_footprints(
             data, nw, se, bounds, woodland_prior, woodland_openings,

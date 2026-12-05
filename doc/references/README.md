@@ -2430,6 +2430,16 @@ Code, surface assets and training datasets follow separate decisions.
   - **Grenzen:** Z-Felder, Tabellen, Artenmischung samt Bytes/Bandbreite; keine ungeprüfte
     Vollübernahme; Wind/Änderungen/Simulation separat; Dichtekarte kein opaker Occluder.
 
+- **A climate-based model to predict potential treeline position around the globe**,
+  Paulsen and Körner, Alpine Botany 2014.
+  [Publication](https://doi.org/10.1007/s00035-014-0124-0) ·
+  [Authors' PDF](vegetation/forests/2014-paulsen-korner-treeline.pdf).
+
+  - **Relevance.** Growing-season temperature and duration constrain potential treelines worldwide.
+  - **Use.** Check the direction of the generic woodland response to colder uplands against contrasting sites.
+  - **Limits.** The current recipe uses monthly weather and a local elevation proxy. The study estimates
+    potential climatic treeline using daily data. It leaves moisture, disturbance and local species to other evidence.
+
 - **Light regimes beneath closed canopies and tree-fall gaps in temperate and tropical forests**,
   Canham et al., Canadian Journal of Forest Research 1990.
   [Publication and authors](https://andrewsforest.oregonstate.edu/publications/1134) ·
