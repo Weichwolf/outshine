@@ -168,6 +168,14 @@ deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
 
+Recover terrain residuals from a finer elevation raster before placing
+detached rocks and plants. Where raster cells are at most half the fitted
+sample spacing, use up to 30 percent of that spacing for the residual, capped
+at 2.5 m by default. Use the dataset's relief limit when it supplies one.
+The same fitted contact fade protects roads, foundations and wetted edges.
+Use curvature in both principal directions to weight shallow creases and
+recesses on broken, sloping ground. Keep their positions world-anchored.
+
 For thin detached slabs, sample tile-stable candidate positions and weight them
 by local breaks in the elevation gradient and larger surrounding relief.
 Smooth slopes have low suitability. Fit each slab below the solved ground at

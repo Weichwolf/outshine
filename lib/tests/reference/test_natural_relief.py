@@ -26,6 +26,7 @@ from outshine.terrain.natural_relief import (
     relief_contacts,
     relief_reaches,
     resample_fitted_ground,
+    terrain_roughness,
 )
 from outshine.terrain.slab_lava import (
     SLAB_LAVA_RELIEF,
@@ -166,6 +167,54 @@ class NaturalReliefTest(TestCase):
         target = height(stations)
         self.assertLess(np.mean(abs(native(stations) - target)), 0.5 * np.mean(abs(default(stations) - target)))
         np.testing.assert_array_equal(native([[-1, -5], [0, 3]]), 0)
+
+    def test_fine_raster_recovers_a_ledge_without_a_capture_specific_limit(self):
+        def height(xy):
+            return 1.9 * np.maximum(0, 1 - abs(xy[:, 0] - 4) / 3.5)
+
+        points, cells = lattice(np.arange(-24, 25, 8), np.arange(-16, 17, 8), height)
+        protected = shapely.box(-3, -16, 0, 16)
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, terrain_triangles(cells))),
+            support=SupportProducts(
+                terrain_lattice=points,
+                shore=SimpleNamespace(protection=SimpleNamespace(footprint=protected)),
+            ),
+        )
+        detail = SimpleNamespace(spacing=(6, 6), coverage=lambda xy: np.ones(len(xy)))
+        source = SimpleNamespace(
+            **vars(self.source), height=height, covered_height=height, terrain_detail=detail,
+            raster_coverage=detail.coverage,
+        )
+        coarse = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        detail.spacing = (1, 1)
+        fine = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        stations = np.array([[4, -6], [4, 0], [4, 6]])
+        expected = height(stations)
+        self.assertLess(np.mean(abs(fine(stations) - expected)), 0.20)
+        self.assertGreater(np.mean(abs(coarse(stations) - expected)), 1.0)
+        np.testing.assert_array_equal(fine([[-2, -3], [-1, 5], [0, 8]]), 0)
+
+    def test_roughness_prefers_broken_slopes_and_rebases_with_the_world_grid(self):
+        def height(xy):
+            x, y = xy.T
+            broken = 1.6 * np.tanh((x - 2) / 1.3) + 1.35 * np.cos(0.66 * (y - 13))
+            return 0.28 * x + np.where(y < 0, 0, broken)
+
+        source = SimpleNamespace(**vars(self.source), covered_height=height)
+        offset = np.array([7.0, 1.1])
+        shifted = SimpleNamespace(**(vars(source) | {
+            "lon": source.lon + offset[0] / source.metres[0],
+            "lat": source.lat + offset[1] / source.metres[1],
+            "covered_height": lambda xy: height(xy + offset),
+        }))
+        xy = np.column_stack((np.arange(-6, 10, 0.1), np.full(160, 13)))
+        fixed = terrain_roughness(source, 36)
+        self.assertGreater(fixed.sample(xy).max(), 0.45)
+        np.testing.assert_allclose(
+            fixed.sample(xy), terrain_roughness(shifted, 36).sample(xy - offset), atol=2e-8,
+        )
+        np.testing.assert_array_equal(fixed.sample(xy - [0, 24]), 0)
 
     def test_flat_coarse_surface_is_tessellated_to_resolve_microrelief(self):
         height = lambda xy: np.zeros(len(xy))
