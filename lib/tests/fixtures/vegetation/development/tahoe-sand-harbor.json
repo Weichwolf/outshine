@@ -14,6 +14,14 @@
       "reference": "The 2010 annual Lake Tahoe Secchi mean reported by UC Davis. It is a basin-scale prior for the comparison rather than a Sand Harbor measurement at capture time."
     }
   ],
+  "lakeshore_periphyton": [
+    {
+      "source_id": "1823287",
+      "colonization": 0.47,
+      "splash_height_m": 0.1,
+      "reference": "TERC's August 2008 Sand Harbor visit observed patchy attached algae on wave-affected boulders near and just above the surface. Coverage strength and splash height are inferred for the September 2010 comparison."
+    }
+  ],
   "places": [
     {
       "id": "TahoeSandHarbor-Shore",

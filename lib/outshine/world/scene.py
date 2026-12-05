@@ -494,11 +494,16 @@ from outshine.water.caustics import sees_caustic_depth, water_caustics
 from outshine.water.coastal_surf import CoastalWaveState, coastal_surf
 from outshine.water.ocean_horizon import ocean_horizon
 from outshine.water.optics import (
+    body_optics,
     optics_profiles,
 )
 from outshine.water.river_control import control_surfaces
 from outshine.water.rock_bed import (
+    LAKESHORE_FILM_ROCK,
     ROCK_BED_MATERIAL,
+    coat_lakeshore_rocks,
+    lakeshore_periphyton_profiles,
+    lakeshore_rock_material,
     rocky_habitats,
 )
 from outshine.water.scene_detail import AquaticView
@@ -1307,8 +1312,12 @@ class SceneView:
                 surveyed=surveys,
             )) is not None
         }
+        lake_films = lakeshore_periphyton_profiles(config.get("lakeshore_periphyton", ()))
         self.lakeshore_rocks = {
-            id(body): field
+            id(body): coat_lakeshore_rocks(
+                field, self.source, body, lake_films.get(body.source_id),
+                body_optics(body, self.water_optics), self.canopy_seed,
+            )
             for body in self.water_plan if body.water_class == "lake"
             if (field := observed_coastal_rocks(
                 atlas, self.source, self.local, np.asarray(xy), self.water_plan, self.canopy_seed,
@@ -2101,7 +2110,9 @@ class SceneView:
         for material, field in self.coastal_rock_fields.items():
             yield material, *field.mesh
         for field in self.lakeshore_rocks.values():
-            yield ROCK_MATERIAL, *field.mesh
+            if field.blend is not None:
+                self.substrate_blends[id(field.mesh[0])] = field.blend
+            yield lakeshore_rock_material(field), *field.mesh
         if self.local_coastal_granite is not None:
             yield SHEETED_GRANITE, *self.local_coastal_granite.mesh
         if self.verge_stones is not None:
@@ -4065,6 +4076,7 @@ class SceneView:
             or name in SLAB_LAVA_BASES
             or name in BASALT_BANK_BASES
             or name in STONE_BLEND_BASES
+            or name == LAKESHORE_FILM_ROCK
         ):
             return self.substrate_blends[id(vertices)]
         if name in NATIVE_SOIL_ROADS:

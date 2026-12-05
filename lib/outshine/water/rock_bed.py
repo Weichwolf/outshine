@@ -1,11 +1,15 @@
 """Loose submerged clasts and attached periphyton in mapped rocky habitat."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 
-from outshine.terrain.granodiorite import anchored_blocks, block_footprints
+from outshine.terrain.granodiorite import (
+    ROCK_MATERIAL,
+    anchored_blocks,
+    block_footprints,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.vegetation.plant_sites import patch_density, tile_sites
 from outshine.vegetation.woodland_sites import spaced_sites
@@ -13,6 +17,7 @@ from outshine.water.bed_outcrops import BedOutcrop
 from outshine.water.shore_grade import smoothstep
 
 ROCK_BED_MATERIAL = "submerged rock"
+LAKESHORE_FILM_ROCK = "periphyton-covered granodiorite rock"
 ROCK_REACH_M = 33.0
 
 
@@ -47,6 +52,47 @@ class RockBed:
     faces: np.ndarray
     periphyton: np.ndarray
     footprint: shapely.Geometry
+
+
+@dataclass(frozen=True, slots=True)
+class LakeshorePeriphyton:
+    colonization: float
+    splash_height_m: float
+
+    def __post_init__(self):
+        if not (0 <= self.colonization <= 1 and 0 <= self.splash_height_m < np.inf):
+            raise ValueError("invalid lakeshore colonization or splash height")
+
+
+def lakeshore_periphyton_profiles(rows):
+    return {
+        str(row["source_id"]): LakeshorePeriphyton(
+            float(row["colonization"]), float(row.get("splash_height_m", 0.0)),
+        )
+        for row in rows
+    }
+
+
+def coat_lakeshore_rocks(field, source, body, profile, optics, seed):
+    if profile is None or not profile.colonization:
+        return field
+    vertices, _ = field.mesh
+    xy = vertices[:, :2]
+    wet = shapely.intersects_xy(body.footprint, *xy.T)
+    weight = np.zeros(len(vertices), dtype="f4")
+    if wet.any():
+        exposed = vertices[wet]
+        depth = body.heights(source, exposed[:, :2]) - exposed[:, 2]
+        splash = profile.splash_height_m
+        margin = smoothstep(np.clip((depth + splash) / (0.15 + splash), 0, 1))
+        weight[wet] = margin * periphyton_cover(
+            source, body, exposed, seed, profile.colonization, optics.extinction[1],
+        )
+    return replace(field, blend=weight) if weight.any() else field
+
+
+def lakeshore_rock_material(field):
+    return LAKESHORE_FILM_ROCK if field.blend is not None else ROCK_MATERIAL
 
 
 def rocky_habitats(rows):

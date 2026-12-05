@@ -209,6 +209,7 @@ from outshine.vegetation.plants.polylepis import reticulata
 from outshine.vegetation.plants.vachellia import erioloba, tortilis
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_MATERIAL
+from outshine.water.rock_bed import LAKESHORE_FILM_ROCK
 from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
 from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import (
@@ -444,6 +445,7 @@ SURFACE_DETAIL = {
     "sonoran gravelly soil": "sonoran gravelly soil",
     "sonoran footpath": "sonoran footpath",
     "granodiorite rock": "granodiorite",
+    LAKESHORE_FILM_ROCK: "granodiorite",
     COASTAL_GRANITE: "granodiorite",
     SHEETED_GRANITE: "granodiorite",
     GRANITE_LICHEN: "granodiorite",
