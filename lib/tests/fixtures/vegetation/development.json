@@ -12040,6 +12040,7 @@
       },
       "views": [
         "Huelgoat-GraniteBlocks",
+        "Huelgoat-CaveStairs",
         "Huelgoat-RockBridge"
       ],
       "reference_photos": [
@@ -12056,6 +12057,30 @@
             "latitude": 48.365667,
             "longitude": -3.746444
           }
+        },
+        {
+          "date": "2008-09-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Huelgoat_-_dans_l%27entr%C3%A9e_de_la_grotte_du_diable.JPG",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/66/Huelgoat_-_dans_l%27entr%C3%A9e_de_la_grotte_du_diable.JPG/1280px-Huelgoat_-_dans_l%27entr%C3%A9e_de_la_grotte_du_diable.JPG",
+          "sha256": "1378790b72f2670a3dfaa37d0f4f55d49033197dabd9308a2f1ed1c45df70b1d",
+          "author": "GaMip",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the joints and stacked granite around a sky opening near the southwestern field. The geotag records the photographer, with the aperture and sight line unregistered.",
+          "view": "Huelgoat-GraniteBlocks",
+          "camera": {
+            "latitude": 48.365722,
+            "longitude": -3.746333
+          }
+        },
+        {
+          "date": "2015-04-04",
+          "url": "https://commons.wikimedia.org/wiki/File:Huelgoat_15.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Huelgoat_15.jpg/1280px-Huelgoat_15.jpg",
+          "sha256": "edca71f332bb9acdfbe6af86b9c80a85a08a0741e879afb500685edb8ec97480",
+          "author": "Freshokinesta",
+          "license": "CC0 1.0",
+          "use": "Compare the metal stair descent and the block faces that enclose it. Use the mapped northeast stair approach for the render station because the photograph has no geotag.",
+          "view": "Huelgoat-CaveStairs"
         },
         {
           "date": "2015-05-14",
@@ -12077,15 +12102,18 @@
         "https://www.geopark-armorique.fr/point-d-interet/foret-et-chaos-granitique-de-huelgoat/",
         "https://geobretagne.fr/geonetwork/srv/api/records/IGNF_BD-ORTHO",
         "https://geobretagne.fr/geonetwork/srv/api/records/IGNF_RGE-ALTI",
+        "https://infoterre.brgm.fr/rapports/RP-58122-FR.pdf#page=78",
         "https://inpn.mnhn.fr/docs/ZNIEFF/znieffpdf/530002094.pdf"
       ],
       "checks": [
         "Compare block-scale gaps, attachment of low growth and contrast between exposed and sheltered stone faces.",
         "Check eight metres of continuous path support and clearance next to the detached blocks.",
+        "Compare the main stair entry and the southwestern block field independently. Inspect the side walls, overhead contact and open clearance over the steps.",
         "Inspect transitions between gravel, wet rock and bank vegetation without removing gaps between boulders."
       ],
       "evidence_gaps": [
-        "The cave photograph is snapped about 12 m to a nearby footpath. Distinct exposures interpreted from the 2024 IGN orthophoto constrain block placement and footprint. Heights, joints, obscured blocks and the actual cave roof remain unresolved. The second camera uses the published bearing.",
+        "The southwest close camera is snapped about 12 m to a nearby footpath. The BRGM inventory lists both entrances. The main stair camera uses OpenStreetMap way 837057439 for orientation and has an inferred pose. The river crossing camera uses the published bearing.",
+        "Distinct exposures interpreted from the 2024 IGN orthophoto constrain southwestern block placement and footprint. The shape, elevation and support contacts of the overhead blocks at both entries remain unresolved.",
         "The granite and trail fit the bounded RGE ALTI height window at its 5 m source spacing. IGN identifies aerial image correlation with vertical RMSE below 1 m. The grid resolves the surrounding slopes. Individual treads and overhanging rock require separate evidence.",
         "Photos compare growth form and cover. Patch-level lichen and bryophyte identities and the photographed river level are unmeasured."
       ],
