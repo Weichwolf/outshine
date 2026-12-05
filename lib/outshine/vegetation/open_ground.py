@@ -12,6 +12,7 @@ from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.woodland_habitat import thermal_ceiling
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
     woodland_herb_mixture,
@@ -61,11 +62,19 @@ def open_ground_stature(abundance):
     return 0.82 + 0.48 * abundance
 
 
-def basal_turf_depth(sample):
+def basal_turf_root_fraction(sample):
     grass = sample.turf * (1 - 0.35 * sample.herbs)
     rooted = smoothstep(np.clip((grass - 0.14) / 0.38, 0, 1))
     closed = smoothstep(np.clip((grass - 0.50) / 0.35, 0, 1))
-    return BASAL_TURF_MAX_DEPTH * (0.44 * rooted + 0.56 * closed) * (1 - 0.50 * sample.straw)
+    return 0.44 * rooted + 0.56 * closed
+
+
+def basal_turf_area_fraction(straw):
+    return 1 - 0.50 * straw
+
+
+def basal_turf_depth(sample):
+    return BASAL_TURF_MAX_DEPTH * basal_turf_root_fraction(sample) * basal_turf_area_fraction(sample.straw)
 
 
 def basal_turf_geometry_share(distance, snow_depth_m):
@@ -152,8 +161,8 @@ class OpenGroundHabitat:
         occupancy = smoothstep(np.clip((establishment - 0.28) / 0.53, 0, 1))
 
         elevation = np.nan_to_num(height) + self.source.datum
-        warmth = 29 - 0.39 * np.abs(latitude) - 0.006 * elevation
         if self.climate is None:
+            warmth = 29 - 0.39 * np.abs(latitude) - 0.006 * elevation
             dry_belt = np.exp(-((np.abs(latitude) - 29) / 9.1) ** 2)
             moisture = 0.76 - 0.87 * dry_belt
             winter_phase = np.where(latitude < 0, 6, 0)
@@ -162,8 +171,9 @@ class OpenGroundHabitat:
             seasonal_dryness = 0.0
         else:
             normals = self.climate.sample(latitude, longitude, self.season_month)
-            moisture = 0.86 * smoothstep(np.clip((normals.annual_balance - 0.11) / 0.71, 0, 1))
-            warmth = np.minimum(warmth, normals.warmest_temperature)
+            # Local retention and exposure modify the supply before the growth response.
+            moisture = 0.86 * np.clip((normals.annual_balance - 0.11) / 0.71, 0, 1)
+            warmth = thermal_ceiling(latitude, elevation, normals.warmest_temperature)
             dormant = 1 - smoothstep(np.clip((normals.seasonal_temperature - 1.5) / 13.5, 0, 1))
             seasonal_dryness = 1 - smoothstep(np.clip((normals.seasonal_balance - 0.22) / 0.68, 0, 1))
         moisture += 0.09 * hollow + 0.12 * shelter

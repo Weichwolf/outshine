@@ -1067,6 +1067,33 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertTrue(np.any(points[:, 0] > 8))
         self.assertTrue(np.all((points[:, 0] < -3) | (abs(points[:, 0] - 9) < 0.4)))
 
+    def test_cured_basal_turf_keeps_its_roots_and_reduces_blade_area(self):
+        xy = np.array([[-2., 0.], [2., 0.]])
+        marks = np.array([[0.17, 0.40, 0.25], [0.36, 0.61, 0.75]])
+        zero = np.zeros(len(xy))
+        domain = box(-10, -10, 10, 10)
+        support = (lambda points: np.zeros(len(points)), domain)
+        exclude = lambda points: np.zeros(len(points), dtype=bool)
+        areas = []
+        roots = []
+        for dry, expected in ((0.0, "grass blades"), (1.0, "steppe straw blades")):
+            sample = OpenGroundSample(zero, zero + dry, zero, zero + 0.9, zero)
+            habitat = SimpleNamespace(source=None, seed=7, sample=lambda _, field=sample: field)
+            with (
+                patch.object(default_cover, "open_ground_sites", return_value=(xy, marks)),
+                patch.object(default_cover, "scatter_mesh", wraps=default_cover.scatter_mesh) as scatter,
+            ):
+                [(material, vertices, faces)] = default_cover.basal_turf_batches(
+                    habitat, np.array([0., 0., 1.7]), None, zero, 17., support, exclude, 0.,
+                )
+            self.assertEqual(material, expected)
+            roots.append(scatter.call_args.args[1])
+            a, b, c = vertices[faces].transpose(1, 0, 2)
+            areas.append(np.abs(np.cross(b - a, c - a)[:, 2]).sum())
+        np.testing.assert_array_equal(roots[0], np.column_stack((xy, zero)))
+        np.testing.assert_array_equal(roots[1], roots[0])
+        self.assertAlmostEqual(areas[1], 0.5 * areas[0])
+
     def test_default_cover_keeps_the_same_patch_in_the_distance(self):
         source = SimpleNamespace(
             lon=15.0, lat=43.0, datum=200.0, metres=np.array([80000.0, 111132.0]),
