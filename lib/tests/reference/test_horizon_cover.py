@@ -111,6 +111,14 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_allclose(expected, wet_woodland.sample(lat, lon - 360).score, atol=1e-10)
         self.assertGreater(expected.max(), WOODLAND_THRESHOLD)
         self.assertLess(dry_woodland.sample(lat, lon).score.max(), WOODLAND_THRESHOLD)
+        density = []
+        for anchor in ((179.99, 43.99), (-179.99, 44.01)):
+            metres = np.array([80000., 111132.])
+            source = SimpleNamespace(lon=anchor[0], lat=anchor[1], metres=metres)
+            xy = local_metric(lon, lat, anchor, metres)
+            density.append(wet_woodland.establishment(source, xy))
+        self.assertGreater(np.ptp(density[0]), 0.5)
+        np.testing.assert_allclose(*density, atol=1e-9)
 
     def test_generated_canopy_thins_toward_open_ground_in_both_cover_maps(self):
         source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319.49, 111132.]))
