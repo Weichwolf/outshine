@@ -533,6 +533,7 @@ from outshine.world.mesh import assemble
 from outshine.world.region_preparation import LOCAL_RADIUS_M, prepare_region
 from outshine.world.regional import (
     beyond_region,
+    join_horizon_ground,
     regional_marsh_features,
     regional_meshes,
     regional_stands,
@@ -2090,12 +2091,11 @@ class SceneView:
         if self.verge_stones is not None:
             yield VERGE_STONE, *self.verge_stones.mesh
         yield from control_surfaces(self.source, self.water_plan)
-        bounds = []
         window_edge = shapely.box(
             -LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M,
         ).boundary
         roadside_edges = {} if self.mineral_roadside else None
-        for products, tile in regional_meshes(
+        regions = list(regional_meshes(
             self.source,
             self.transport,
             self.focal,
@@ -2131,7 +2131,16 @@ class SceneView:
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None
             ),
-        ):
+        ))
+        covered = shapely.union_all([tile for _, tile in regions])
+        terrain, ocean, extension = ocean_horizon(
+            self.source, self.far, self.faces, self.region.far_elevations,
+            self.water_plan, covered,
+        )
+        regions, distant = join_horizon_ground(
+            regions, covered, beyond_region(self.far, terrain, covered),
+        )
+        for products, tile in regions:
             if scrub is not None and not tile.is_empty:
                 crown_sites.extend(scrub.rooted(products, tile.bounds, self.eye[:2]))
             if heath and not tile.is_empty:
@@ -2188,14 +2197,8 @@ class SceneView:
                         for surface in self.mediterranean_surfaces(*batch):
                             for draw in self.mineral_roadside_surfaces(*surface, road_distance):
                                 yield from self.colonized_stone(*draw)
-            bounds.append(tile)
         yield from join_water_window(window_water, self.water_plan, LOCAL_RADIUS_M)
-        covered = shapely.union_all(bounds)
-        terrain, ocean, extension = ocean_horizon(
-            self.source, self.far, self.faces, self.region.far_elevations,
-            self.water_plan, covered,
-        )
-        yield "distant terrain", *beyond_region(self.far, terrain, covered)
+        yield "distant terrain", *distant
         if ocean is not None:
             yield "regional water", *beyond_region(*ocean, covered)
         if extension is not None:

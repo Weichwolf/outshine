@@ -53,16 +53,49 @@ def snap_stations(points, reference, along):
     return result
 
 
-def split_draw(draw, faces, edges, stations):
+def fit_stations(points, segments, along):
+    """Match the coarse horizon samples to the planes of the fitted rim."""
+    start, end = segments.transpose(1, 0, 2)
+    index = np.searchsorted(start[:, along], points[:, along] + STATION_TOLERANCE_M) - 1
+    rows = (index >= 0) & (points[:, along] <= end[index, along] + STATION_TOLERANCE_M)
+    a, b = start[index[rows]], end[index[rows]]
+    fraction = (points[rows, along] - a[:, along]) / (b[:, along] - a[:, along])
+    result = np.array(points, dtype=float, copy=True)
+    result[rows] = a + fraction.clip(0, 1)[:, None] * (b - a)
+    return result
+
+
+def fit_draw_vertices(vertices, edges, stations, fitted_rims):
+    sides = {side for side, reference, *_ in edges if not reference and side in fitted_rims}
+    if not sides:
+        return vertices
+    result = np.array(vertices, dtype=float, copy=True)
+    for side in sorted(sides):
+        axis, border, low, high = side
+        along = 1 - axis
+        # Clipped horizon triangles can have duplicate corners. Move every
+        # copy, including those in triangles that only touch the rim at a point.
+        mask = (abs(result[:, axis] - border) <= STATION_TOLERANCE_M) & (
+            (result[:, along] >= low - STATION_TOLERANCE_M)
+            & (result[:, along] <= high + STATION_TOLERANCE_M)
+        )
+        points = fit_stations(result[mask], fitted_rims[side], along)
+        result[mask] = snap_stations(points, stations[side][0], along)
+    return result
+
+
+def split_draw(draw, faces, edges, stations, fitted_rims):
     snapped = {}
     splits = {}
-    vertices = np.asarray(draw.vertices)
+    original = np.asarray(draw.vertices)
+    vertices = fit_draw_vertices(original, edges, stations, fitted_rims)
     for side, reference_side, row, slot, first, last in edges:
         axis = side[0]
         along = 1 - axis
         reference, neighbor = stations[side]
         endpoints = vertices[[first, last]]
-        if not reference_side and len(reference):
+        fit = not reference_side and side in fitted_rims
+        if not reference_side and not fit:
             endpoints = snap_stations(endpoints, reference, along)
             for index, point in zip((first, last), endpoints, strict=True):
                 if not np.array_equal(point, vertices[index]):
@@ -77,8 +110,9 @@ def split_draw(draw, faces, edges, stations):
         points = opposite[lo:hi]
         fraction = (points[:, along] - start) / (end - start)
         height = endpoints[0, 2] + fraction * (endpoints[1, 2] - endpoints[0, 2])
-        compatible = abs(points[:, 2] - height) <= HEIGHT_TOLERANCE_M
-        points, fraction = points[compatible], fraction[compatible]
+        if not fit:
+            compatible = abs(points[:, 2] - height) <= HEIGHT_TOLERANCE_M
+            points, fraction = points[compatible], fraction[compatible]
         if not len(points):
             continue
         # Several partitions can carry the same station with small roundoff.
@@ -91,7 +125,7 @@ def split_draw(draw, faces, edges, stations):
                 fields.append(a + fraction[:, None] * (b - a))
         samples = np.column_stack(fields)
         splits.setdefault(row, {})[slot] = samples if start < end else samples[::-1]
-    if not snapped and not splits:
+    if vertices is original and not snapped and not splits:
         return draw
     vertices = np.array(vertices, dtype=float, copy=True)
     for index, point in snapped.items():
@@ -109,7 +143,7 @@ def split_draw(draw, faces, edges, stations):
     return draw._replace(vertices=samples[:, :3], faces=faces, blend=blend, normals=normals)
 
 
-def join_ground_boundaries(draws, boundaries):
+def join_ground_boundaries(draws, boundaries, *, fit_adjacent=False):
     """Retriangulate fitted rims on their union of coincident stations."""
     meshes, groups = {}, {}
     for index, (draw, borders) in enumerate(zip(draws, boundaries, strict=True)):
@@ -124,19 +158,28 @@ def join_ground_boundaries(draws, boundaries):
             meshes[index] = faces, edges
         for side, reference_side, _, _, first, last in edges:
             groups.setdefault(side, ([], []))[int(not reference_side)].append(vertices[[first, last]])
-    stations = {}
+    stations, fitted_rims = {}, {}
     for side, (preferred, adjacent) in groups.items():
         if preferred and adjacent:
             axis = side[0]
             along = 1 - axis
             reference = sorted_stations(np.asarray(preferred), along)
             neighbor = sorted_stations(np.asarray(adjacent), along)
+            if fit_adjacent:
+                segments = np.asarray(preferred)
+                segments = np.take_along_axis(
+                    segments, np.argsort(segments[:, :, along], axis=1)[:, :, None], axis=1,
+                )
+                fitted_rims[side] = segments[np.argsort(segments[:, 0, along], kind="stable")]
+                neighbor = fit_stations(neighbor, fitted_rims[side], along)
             neighbor = snap_stations(neighbor, reference, along)
             stations[side] = reference, sorted_stations(neighbor, along)
     for index, draw in enumerate(draws):
         if index in meshes:
             faces, edges = meshes[index]
-            draw = split_draw(draw, faces, (edge for edge in edges if edge[0] in stations), stations)
+            draw = split_draw(
+                draw, faces, [edge for edge in edges if edge[0] in stations], stations, fitted_rims,
+            )
         yield draw
 
 
