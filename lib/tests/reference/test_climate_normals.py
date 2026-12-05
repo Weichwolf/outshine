@@ -48,6 +48,28 @@ class ClimateNormalsTests(unittest.TestCase):
         np.testing.assert_array_equal(dormant.turf, growing.turf)
         self.assertGreater(dormant.straw[0] - growing.straw[0], 0.3)
 
+    def test_montane_ground_cover_uses_the_growing_season_temperature(self):
+        def sample(elevation, heat):
+            source = SimpleNamespace(
+                lat=40., lon=-107., datum=elevation, metres=np.array([85_000., 111_132.]),
+            )
+            climate = SimpleNamespace(sample=lambda *_: SimpleNamespace(
+                annual_balance=np.array([0.42]),
+                warmest_temperature=np.array([heat]),
+                seasonal_balance=np.array([0.2]),
+                seasonal_temperature=np.array([heat]),
+            ))
+            return OpenGroundHabitat(
+                source, lambda xy: np.zeros(len(xy)), shapely.Polygon(), 7, 7, climate,
+            ).sample(np.zeros((1, 2)))
+
+        foothill, montane, cold = (sample(elevation, heat) for elevation, heat in (
+            (1200, 20), (2400, 20), (2400, -5),
+        ))
+        np.testing.assert_array_equal(montane.turf, foothill.turf)
+        self.assertGreater(montane.turf[0], 0.15)
+        self.assertLess(cold.turf[0], 0.05 * montane.turf[0])
+
     def test_dateline_and_calendar_boundary_are_continuous(self):
         normals = climate_normals()
         latitude = np.array((-35, 37, 65))

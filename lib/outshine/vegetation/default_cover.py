@@ -20,7 +20,6 @@ from outshine.vegetation.meadow import (
 )
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
-    BASAL_TURF_MAX_DEPTH,
     BASAL_TURF_REACH_M,
     BASAL_TURF_ROOTS_M2,
     BASAL_TURF_SCALE_SPAN,
@@ -30,8 +29,9 @@ from outshine.vegetation.open_ground import (
     WOODLAND_HERB_ROOTS_M2,
     WOODLAND_HERB_SCALE,
     basal_tuft,
-    basal_turf_depth,
+    basal_turf_area_fraction,
     basal_turf_geometry_share,
+    basal_turf_root_fraction,
     open_ground_geometry_share,
     open_ground_stature,
     woodland_herb_geometry_share,
@@ -187,7 +187,7 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
         return
     sample = habitat.sample(xy)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
-    density = basal_turf_depth(sample) / BASAL_TURF_MAX_DEPTH
+    density = basal_turf_root_fraction(sample)
     kept = marks[:, 2] < density * basal_turf_geometry_share(distance, snow_depth_m)
     kept[kept] = ~exclude(xy[kept])
     xy, marks, straw_share = xy[kept], marks[kept], sample.straw[kept]
@@ -197,9 +197,10 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
     geometry = basal_tuft()
     vertices, _ = geometry
     radius = np.linalg.norm(vertices[:, :2], axis=1).max()
-    scale = 1 + BASAL_TURF_SCALE_SPAN * (marks[:, 1] - 0.5)
+    established_scale = 1 + BASAL_TURF_SCALE_SPAN * (marks[:, 1] - 0.5)
+    scale = established_scale * np.sqrt(basal_turf_area_fraction(straw_share))
     planted = np.isfinite(height) & (vertices[:, 2].max() * scale > snow_depth_m)
-    planted &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
+    planted &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * established_scale)
     anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
     straw = np.mod(11 * marks[:, 0], 1) < straw_share

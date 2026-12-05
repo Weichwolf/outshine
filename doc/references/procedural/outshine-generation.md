@@ -1348,17 +1348,20 @@ Combine this terrain context with seeded soil-retention variation across
 patches and stands. Use it for establishment, grass curing and the relative
 share of forbs. Use the bundled 2001–2020 NASA POWER weather normals for
 precipitation, temperature and approximated FAO-56 reference evaporation.
-For open ground, annual precipitation divided by demand sets persistent moisture. The
-monthly ratio includes the two previous months, and delayed temperature
-informs dormancy. Interpolate both across the dateline and the monthly
-cycle. Season changes the live-to-dry balance while the root distribution
-persists. Use elevation, slope and fitted water to refine the broad
-climate field. Scale plant projected area by the square of the
-same stature factor used for geometry.
+For open ground, map annual precipitation divided by demand to persistent
+moisture. Apply the nonlinear growth response after local retention,
+exposure and fitted water modify that supply. Bound the warmest-month
+normal with the same terrain heat ceiling used for woodland. The monthly
+water ratio includes the two previous months, and delayed temperature
+informs dormancy. Interpolate across the dateline and the monthly cycle.
+Scale plant projected area by the square of the stature factor used for
+geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
-supports continuous grass. Infer its optical depth from rooting
-suitability, persistent moisture and the dry fraction. Require closed green
+supports continuous grass. Decide which basal tufts establish using the
+persistent habitat. At the same roots, use shorter blades as the foliage
+cures. Apply their reduced area in the residual optical depth and reserve
+the full established footprint at paths and other contacts. Require closed green
 meadow interiors to hide the soil in ground-level and aerial views. Keep
 variation within the grass and herb canopy and retain exposed ground where
 cover is naturally sparse.
