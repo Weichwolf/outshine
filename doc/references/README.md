@@ -146,11 +146,11 @@ content that influences visible shadows or play.
 
 Measure IO latency and batching, decoding, copies, shared bandwidth, physical
 residency and GPU update work. Count shared pages once. Measure copy behavior
-and peak memory directly. The A18 Pro's 8 GB are shared system memory.
-Account for compressed and unpacked data, transitions, render targets and
-scratch storage. Budget demand before load and decode. Prepared LODs then
-bound detail work while preserving coverage, average light response and
-contacts. See [AGENTS.md](../../AGENTS.md) for the current device scope.
+and peak memory directly. Account for compressed and unpacked data,
+transitions, render targets and scratch storage. Budget demand before load
+and decode. Prepared LODs then bound detail work while preserving coverage,
+average light response and contacts. Record the execution configuration with
+benchmark results.
 
 ## Core engine references
 
@@ -166,8 +166,8 @@ contacts. See [AGENTS.md](../../AGENTS.md) for the current device scope.
 | Physical appearance | [Frostbite PBR, Revision 3](lighting/siggraph/2014-frostbite-pbr-course-notes.pdf) | Material, lighting and camera units with reference comparisons. Remeasure pass and buffer costs. |
 | Submerged sediment relief #2229 | [Sigg and Hadwiger, Fast Third-Order Texture Filtering](https://developer.nvidia.com/gpugems/gpugems2/part-iii-high-quality-rendering/chapter-20-fast-third-order-texture-filtering) | Reconstruct magnified texture heights with a cubic B-spline for continuous slopes. Blend back to mipmapped heights as the projected grain loses resolution. The filter addresses sampling artifacts. Grain scale and pigment still depend on field evidence. |
 
-The sources establish methods. Product and device acceptance use current
-scenes and measurements. Simulation, audio, scripting and persistence follow
+The sources establish methods. Reference acceptance uses current Python/GLSL
+scenes and visual comparisons. Simulation, audio, scripting and persistence follow
 their roadmap packages. [Source and figure review #1225](https://github.com/Weichwolf/outshine/issues/1225#issuecomment-6410933180)
 
 ## PDF library

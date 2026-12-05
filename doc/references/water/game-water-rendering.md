@@ -12,7 +12,7 @@ Water contacts and reference rendering are tracked in [#1966](https://github.com
 
 Surface topology, monotone river courses and water/terrain/transport contacts are the generation problem. See [Outshine's own height/profile methods](../procedural/outshine-generation.md).
 
-Python references establish the chosen wave equations/derivatives and adequate cost; Python may dispatch the shared GLSL kernel. Native integration adds resource/lifetime engineering and target-device measurement. Do not develop a new presentation theory to make a plausible river visible.
+The Python/GLSL reference establishes the wave equations, derivatives and visible response. Later native measurements also account for resource lifetimes and the full scene workload.
 
 The reference uses Finch's analytic derivatives for short wind ripples. It samples logarithmic wavelength bands at several fixed bearings. The two render paths share geographic phase, scenario time, amplitude and the projected-size filter. The changed normal drives the Fresnel term, the refracted sky window and a bounded offset into the planar reflection capture. Wind speed controls ripple amplitude. Wind bearing redistributes slope variance within each wavelength band, keeping the geographic phases coherent as the wind shifts. An authored `water_wind` can override `speed_m_s` or `towards_deg`. Prescribed weather without an observed wind supplies the fallback speed and direction.
 

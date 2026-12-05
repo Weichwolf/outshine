@@ -51,7 +51,7 @@ a seed or rule to place an object at a specific site. Improvements must
 transfer wherever the same input conditions occur.
 [World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
-## Phase 1
+## Current development
 
 The Python reference under `lib/outshine/` develops the target look with
 physically based rendering. Cycles is the image reference for GLSL. The
@@ -59,11 +59,11 @@ references render one PNG per geodetic camera and use tests and fixtures
 in `lib/tests/`. Choose the smallest scene that exposes the change.
 [Python module and interface contract](lib/ARCHITECTURE.md)
 
-The C++ application in `src/`, with tests in `test/`, uses accepted views
-as its quality target. Prioritize silhouettes, coverage, colour and stable
-motion within the A18 Pro's time and 8 GB memory budget. Compare native
-profiles under matched conditions. Existing captures use 720p. Use EEVEE
-later as a realtime performance baseline on matched workloads and hardware.
+Prioritize the Python/GLSL library and its accepted views. The C++ application
+in `src/` uses these views as a follow-on visual reference. Keep project and
+backlog acceptance independent of specific hardware models and budgets.
+Record the actual configuration with performance measurements. Use EEVEE as
+a realtime comparison backend where appropriate.
 
 ## Visual acceptance
 
