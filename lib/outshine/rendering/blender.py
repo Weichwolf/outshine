@@ -902,15 +902,15 @@ def woodland_shading(material, colour, profile, lighting):
     ground_beam = math_node(tree, "MULTIPLY_ADD", separate,
                             math_node(tree, "SUBTRACT", scatter.outputs["Green"], 1), 1)
     crown_beam = scalar(tree, "MULTIPLY", crown_beam, channels.outputs["Red"])
-    crown_light = math_node(tree, "MULTIPLY_ADD", crown_beam, beam_share,
-                            scalar(tree, "MULTIPLY", channels.outputs["Green"], 1 - beam_share))
-    ground_light = math_node(tree, "MULTIPLY_ADD", ground_beam, beam_share,
-                             scalar(tree, "MULTIPLY", scatter.outputs["Blue"], 1 - beam_share))
-    loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_light),
-                     scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_light)))
+    loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_beam),
+                     scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_beam)))
     luma = vector(tree, "DOT_PRODUCT", colour, tuple(WOODLAND_LUMA_SCALE * V_LUMA))
     total = math_node(tree, "MAXIMUM", luma, scalar(tree, "ADD", crown, ground))
-    gain = math_node(tree, "SUBTRACT", 1, math_node(tree, "DIVIDE", loss, total))
+    beam_loss = math_node(tree, "DIVIDE", loss, total)
+    sky_loss = scalar(tree, "MULTIPLY", weight, math_node(tree, "SUBTRACT", 1, channels.outputs["Green"]))
+    combined_loss = math_node(tree, "MULTIPLY_ADD", beam_loss, beam_share,
+                              scalar(tree, "MULTIPLY", sky_loss, 1 - beam_share))
+    gain = math_node(tree, "SUBTRACT", 1, combined_loss)
 
     bump = tree.nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = CANOPY_LIGHT_HEIGHT_M
