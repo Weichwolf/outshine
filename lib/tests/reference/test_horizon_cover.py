@@ -24,6 +24,7 @@ from outshine.terrain.horizon_cover import (
     COVER_MATERIALS,
     WoodlandSupport,
     fill_atlas_cover,
+    filtered_open_ground,
     rasterize_cover,
     rasterize_samples,
     regional_vegetation,
@@ -33,7 +34,7 @@ from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.default_cover import GroundVegetationPrior
 from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.landscape_cover import open_ground_optics
-from outshine.vegetation.open_ground import OpenGroundHabitat
+from outshine.vegetation.open_ground import OpenGroundHabitat, OpenGroundSample
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
@@ -49,6 +50,30 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_ground_cover_averages_visible_area_before_resizing(self):
+        source = SimpleNamespace(lat=0., lon=0.)
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))
+        evaluated = []
+
+        def sample(xy, *, openness):
+            # A narrow swath occupies one quarter of the cell and misses its midpoint.
+            evaluated.extend(map(tuple, xy))
+            cover = ((xy[:, 0] < 1.5) & (xy[:, 1] < 1.5)).astype(float)
+            empty = np.zeros(len(xy))
+            return OpenGroundSample(cover, empty, empty, cover, empty)
+
+        habitat = SimpleNamespace(source=source, sample=sample)
+        optics = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4)
+        expected = open_ground_optics(sample(np.ones((1, 2)), openness=None))[0] / 4
+        np.testing.assert_allclose(optics, np.broadcast_to(expected, optics.shape), atol=1e-7)
+        evaluated.clear()
+        fine = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 2)
+        np.testing.assert_allclose(fine[0, 0], expected, atol=1e-7)
+        np.testing.assert_array_equal(fine[1, :], 0)
+        np.testing.assert_array_equal(fine[:, 1], 0)
+        self.assertEqual(len(evaluated), 9)
+        self.assertEqual(len(set(evaluated)), 9)
+
     def test_both_cover_maps_preserve_openings_in_the_rooted_woodland_footprint(self):
         source = SimpleNamespace(lat=45, lon=-85)
         habitat = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
