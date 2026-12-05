@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2008-09-29T12:43:30Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "huelgoat-granite-chaos-sources.json",
+  "places": [
+    {
+      "id": "Huelgoat-GraniteBlocks",
+      "latitude": 48.36562134,
+      "longitude": -3.74629231,
+      "heading_deg": 44,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 44,
+      "utc": "2008-09-29T12:43:30Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Huelgoat-RockBridge",
+      "latitude": 48.365,
+      "longitude": -3.743611,
+      "heading_deg": 175,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 43,
+      "utc": "2015-05-14T15:16:01Z",
+      "weather": "overcast"
+    }
+  ]
+}

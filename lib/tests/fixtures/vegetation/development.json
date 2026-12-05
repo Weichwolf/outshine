@@ -11904,6 +11904,380 @@
         "The photographs establish relative feature sizes and cover. Field measurements of local bed, spray and discharge for these exposures are unavailable.",
         "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
       ]
+    },
+    {
+      "id": "za-tsitsikamma-ratel-forest",
+      "continent": "Africa",
+      "name": "Tsitsikamma, Ratel Trail and Big Tree",
+      "stratum": "Southern Cape temperate forest with shaded boardwalk edges, woody understory and a large yellowwood",
+      "latitude": -33.96614005,
+      "longitude": 23.89667407,
+      "partition": "development",
+      "capture": "development/tsitsikamma-ratel-forest.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Tsitsikamma-Boardwalk",
+        "Tsitsikamma-Yellowwood"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-01-13",
+          "url": "https://commons.wikimedia.org/wiki/File:South_Africa-Garden_Route-Tsitsikamma_Forest01.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/e/eb/South_Africa-Garden_Route-Tsitsikamma_Forest01.jpg",
+          "sha256": "c0ed16481864ae866a19dfe94f5eb389ced4aa32cec9d1a23c582831d258d4dd",
+          "author": "NJR ZA Nick",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the wooden deck against litter, trunks and low foliage on the Ratel Trail.",
+          "view": "Tsitsikamma-Boardwalk"
+        },
+        {
+          "date": "2011-02-14",
+          "url": "https://commons.wikimedia.org/wiki/File:ZA-NP-gardenroute-tsitisk-bigtree.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/52/ZA-NP-gardenroute-tsitisk-bigtree.jpg",
+          "sha256": "c141ef66cb16a95680329e43f34705cec79c31ee323ed337ff3a842b7f88015c",
+          "author": "Bgabel",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the large yellowwood trunk and canopy against the surrounding forest.",
+          "view": "Tsitsikamma-Yellowwood"
+        }
+      ],
+      "habitat_references": [
+        "https://www.sanparks.org/parks/garden-route/what-to-do/activities/hikes-walks-trails",
+        "https://www.sanparks.org/parks/garden-route/what-to-do/activities/forest-excursions",
+        "https://www.gov.za/sites/default/files/gcis_document/201409/34595gon733.pdf#page=4",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:946473-1"
+      ],
+      "checks": [
+        "Inspect attached low growth and litter along the forest boardwalk. Keep the deck and circulation width clear.",
+        "Compare the registered Afrocarpus falcatus landmark against the photographed trunk taper, bark and canopy opening."
+      ],
+      "evidence_gaps": [
+        "Both Wikimedia coordinates are object locations. Place the crown comparison on the mapped footway about 12 m from the Champion Trees register coordinate. The original photograph station is unknown.",
+        "The boardwalk photograph has a conflicting EXIF date. Use its credited January date and an estimated morning time. Surveyed deck dimensions and dated patch-level plant cover are unavailable."
+      ]
+    },
+    {
+      "id": "jp-kurama-dera-forest-steps",
+      "continent": "Asia",
+      "name": "Mount Kurama, forest steps and shaded stone",
+      "stratum": "Montane cedar and mixed woodland beside maintained stairs and surfaces with moss in sheltered joints",
+      "latitude": 35.11795497,
+      "longitude": 135.76970105,
+      "partition": "development",
+      "capture": "development/kurama-dera-forest-steps.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Kurama-ForestStaircase",
+        "Kurama-MossSteps"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-04-08",
+          "url": "https://commons.wikimedia.org/wiki/File:Forest_staircase_at_Kurama-dera_in_Japan_20170408042157_%2834291539031%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Forest_staircase_at_Kurama-dera_in_Japan_20170408042157_%2834291539031%29.jpg/1280px-Forest_staircase_at_Kurama-dera_in_Japan_20170408042157_%2834291539031%29.jpg",
+          "sha256": "9643c10f7259fcef014e26f68be287e1a0d93dcbb04c0fb625bd877ed76f27e7",
+          "author": "Yiannis Theologos Michellis",
+          "license": "CC0",
+          "use": "Compare wet stone treads, dark litter and exposed roots in the shaded cedar grove.",
+          "view": "Kurama-ForestStaircase",
+          "camera": {
+            "latitude": 35.117962,
+            "longitude": 135.769663
+          }
+        },
+        {
+          "date": "2019-09-06",
+          "url": "https://commons.wikimedia.org/wiki/File:Steps_overgrown_with_mosses_%2848885587451%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a8/Steps_overgrown_with_mosses_%2848885587451%29.jpg/1280px-Steps_overgrown_with_mosses_%2848885587451%29.jpg",
+          "sha256": "91ea28e79945fd647bbf0ab0cd8bddf2366c924f78499582a0af1948b074e59d",
+          "author": "Maarten Heerlien",
+          "license": "CC BY 2.0",
+          "use": "Compare moss occupation of stone risers, joints and shaded margins around the used step surfaces.",
+          "view": "Kurama-MossSteps",
+          "camera": {
+            "latitude": 35.124782,
+            "longitude": 135.771602
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://kyoto.travel/en/areas/kurama-kibune/"
+      ],
+      "checks": [
+        "Compare moss on built stone with root and litter contacts on the adjacent forest floor.",
+        "Keep the maintained tread and drainage visible while increasing low cover in sheltered joints."
+      ],
+      "evidence_gaps": [
+        "The 2017 camera is snapped about 4 m to the mapped footway. Its clock is interpreted as UTC from the daylight exposure and uncertain camera timezone.",
+        "One geotag was reused on several 2019 photographs. The moss view uses a mapped stair beside the temple precinct as a material analogue. The exact photographed run and moss taxonomy are unresolved."
+      ]
+    },
+    {
+      "id": "fr-huelgoat-granite-chaos",
+      "continent": "Europe",
+      "name": "Huelgoat, granite chaos and Rivière d’Argent",
+      "stratum": "Atlantic woodland over detached granite blocks with moss mats, crust patches and a humid gravel margin",
+      "latitude": 48.36562134,
+      "longitude": -3.74629231,
+      "partition": "development",
+      "capture": "development/huelgoat-granite-chaos.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Huelgoat-GraniteBlocks",
+        "Huelgoat-RockBridge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2008-09-29",
+          "url": "https://commons.wikimedia.org/wiki/File:Huelgoat_-_pr%C3%A8s_de_la_grotte_du_diable.JPG",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/11/Huelgoat_-_pr%C3%A8s_de_la_grotte_du_diable.JPG/1280px-Huelgoat_-_pr%C3%A8s_de_la_grotte_du_diable.JPG",
+          "sha256": "7c94561f5aa7d4a928f7380d59f1bb44544f790d53303177064e99eb0b609e76",
+          "author": "GaMip",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare boulder silhouettes, open joints, and patches of moss and bare granite under the canopy.",
+          "view": "Huelgoat-GraniteBlocks",
+          "camera": {
+            "latitude": 48.365667,
+            "longitude": -3.746444
+          }
+        },
+        {
+          "date": "2015-05-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Pont_rouge_dans_la_for%C3%AAt_d%27Huelgoat.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/79/Pont_rouge_dans_la_for%C3%AAt_d%27Huelgoat.jpg/1280px-Pont_rouge_dans_la_for%C3%AAt_d%27Huelgoat.jpg",
+          "sha256": "7111fd6f55e8f526a374714473951022a43a4edc48591c4d0f0c41e96ac3cea8",
+          "author": "Flore Allemandou",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare low rock surfaces at the waterline, gravel grading and shaded bank vegetation.",
+          "view": "Huelgoat-RockBridge",
+          "camera": {
+            "latitude": 48.365,
+            "longitude": -3.743611,
+            "heading_deg": 175
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.geopark-armorique.fr/point-d-interet/foret-et-chaos-granitique-de-huelgoat/",
+        "https://inpn.mnhn.fr/docs/ZNIEFF/znieffpdf/530002094.pdf"
+      ],
+      "checks": [
+        "Compare block-scale gaps, attachment of low growth and contrast between exposed and sheltered stone faces.",
+        "Inspect transitions between gravel, wet rock and bank vegetation without removing gaps between boulders."
+      ],
+      "evidence_gaps": [
+        "The cave photograph is snapped about 12 m to a nearby footpath. The boulders and the crossing lack a surveyed mesh. The second camera uses the published bearing.",
+        "Photos compare growth form and cover. Patch-level lichen and bryophyte identities and the photographed river level are unmeasured."
+      ]
+    },
+    {
+      "id": "us-bear-rocks-dolly-sods-heath",
+      "continent": "North America",
+      "name": "Bear Rocks Preserve, Dolly Sods",
+      "stratum": "Windswept Central Appalachian heath and sandstone shelves with scattered flag-formed red spruce",
+      "latitude": 39.066714,
+      "longitude": -79.300303,
+      "partition": "development",
+      "capture": "development/bear-rocks-dolly-sods-heath.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "BearRocks-Heath",
+        "BearRocks-FlagSpruce"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-05-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Bear_Rocks_%285758933020%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e4/Bear_Rocks_%285758933020%29.jpg/1280px-Bear_Rocks_%285758933020%29.jpg",
+          "sha256": "b3ca892ea2b2a22cdc0f49be3716ca3e711dcf0c72aed079a5adf929b9e96859",
+          "author": "Chris M Morris",
+          "license": "CC BY 2.0",
+          "use": "Use the central view of the stitched reference for continuity between dwarf scrub, sandstone and the Allegheny Front.",
+          "view": "BearRocks-Heath",
+          "camera": {
+            "latitude": 39.066714,
+            "longitude": -79.300303
+          }
+        },
+        {
+          "date": "2010-11-14",
+          "url": "https://commons.wikimedia.org/wiki/File:FlagFormedRedSpruceDollySodsWilderness.JPG",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/5/53/FlagFormedRedSpruceDollySodsWilderness.JPG",
+          "sha256": "a166ceae319458507e4ee4c8e2f4bd50f113b4f19be80c7241bfe0b50faf9b28",
+          "author": "KPJDCA",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare exposed rock and low heath with the wind-shaped spruce silhouettes.",
+          "view": "BearRocks-FlagSpruce",
+          "camera": {
+            "latitude": 39.066167,
+            "longitude": -79.300917
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.nature.org/en-us/get-involved/how-to-help/places-we-protect/bear-rocks-preserve/"
+      ],
+      "checks": [
+        "Read exposed sandstone and shallow plants through the nearest gap in woody cover.",
+        "Carry patchy heath and small, wind-exposed spruce from near geometry into distant cover without closing the rock openings."
+      ],
+      "evidence_gaps": [
+        "Both stations use the photographed geotags. Bearings are inferred from the front and terrain. The wide source is stitched, and the perspective render compares its middle sector.",
+        "The photos span May and November and do not establish moisture, lichen taxa or individual plant coordinates. Later trail work affects the current vector comparison."
+      ]
+    },
+    {
+      "id": "au-melba-gully-fern-understorey",
+      "continent": "Oceania",
+      "name": "Melba Gully, fern trail and creek",
+      "stratum": "Cool temperate Otway rainforest with shaded litter, tree ferns and low fronds beside a small stream",
+      "latitude": -38.69641355,
+      "longitude": 143.37165506,
+      "partition": "development",
+      "capture": "development/melba-gully-fern-understorey.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "MelbaGully-FernTrail",
+        "MelbaGully-FernCreek"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-10-02",
+          "url": "https://commons.wikimedia.org/wiki/File:PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd,_Lavers_Hill_VIC_3238,_Australia_18.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/fc/PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd%2C_Lavers_Hill_VIC_3238%2C_Australia_18.jpg/1280px-PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd%2C_Lavers_Hill_VIC_3238%2C_Australia_18.jpg",
+          "sha256": "88d5f706765f6f9e58de66a76b5b39266034a544e4837f365e770c3d0d0d2821",
+          "author": "Sourabh.biswas003",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare fern height and overlap at the walkway margin and inspect litter under filtered light.",
+          "view": "MelbaGully-FernTrail",
+          "camera": {
+            "latitude": -38.696417,
+            "longitude": 143.371658
+          }
+        },
+        {
+          "date": "2024-10-02",
+          "url": "https://commons.wikimedia.org/wiki/File:PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd,_Lavers_Hill_VIC_3238,_Australia_24.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a7/PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd%2C_Lavers_Hill_VIC_3238%2C_Australia_24.jpg/1280px-PXL_20241002_043544287_Melba_Gully_%28Parks_Victoria%29_Forest_Australia%27s_Great_Ocean_Road_5_Melba_Gully_Rd%2C_Lavers_Hill_VIC_3238%2C_Australia_24.jpg",
+          "sha256": "a969195cfb2068f8ff80fd588618664a14004b532f94d76f014a30cbe0b6efc1",
+          "author": "Sourabh.biswas003",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare tree-fern trunks, fern crown layering, wet wood and bank foliage above the creek.",
+          "view": "MelbaGully-FernCreek",
+          "camera": {
+            "latitude": -38.696217,
+            "longitude": 143.371756
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.parks.vic.gov.au/-/media/addbe2254f0241928d915602f0a35d18.pdf"
+      ],
+      "checks": [
+        "Compare low dense ferns and raised crowns without filling the tread or flowing channel.",
+        "Use the mapped path walk to check frond, litter and terrain continuity as the near trail margin changes distance."
+      ],
+      "evidence_gaps": [
+        "Heading estimates use the recorded magnetic directions and mapped trail and stream alignment. The first station is snapped about 0.5 m to the trail.",
+        "The edited photos constrain plant form and shade patterns. Ground species identities, measured densities, bed profile and exact photometry remain open."
+      ],
+      "walk": "MelbaGully-FernTrailWalk"
+    },
+    {
+      "id": "cl-chiloe-el-tepual-boardwalk",
+      "continent": "South America",
+      "name": "Chiloé, El Tepual forest boardwalk",
+      "stratum": "Humid Valdivian evergreen thicket with mossy stems, ferns and enclosed raised paths",
+      "latitude": -42.61839401,
+      "longitude": -74.10141172,
+      "partition": "development",
+      "capture": "development/chiloe-el-tepual-boardwalk.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-ground-cover-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ElTepual-Boardwalk",
+        "ElTepual-WoodedCrossing"
+      ],
+      "reference_photos": [
+        {
+          "date": "2010-10-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%286%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/be/Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%286%29.jpg/1280px-Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%286%29.jpg",
+          "sha256": "a0f74ab105f4dc4626bbdbcdd6e0149ddc2fbf656175c8b53e2a11a4594513de",
+          "author": "littletroll",
+          "license": "CC BY-SA 3.0",
+          "use": "Inspect narrow covered boardwalk, trailing foliage and low plants reaching the deck edge.",
+          "view": "ElTepual-Boardwalk",
+          "camera": {
+            "latitude": -42.618359,
+            "longitude": -74.10141
+          }
+        },
+        {
+          "date": "2010-10-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%289%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f5/Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%289%29.jpg/1280px-Sendero_%E2%80%9CEl_Tepual%E2%80%9D_-_Parque_Nacional_Chilo%C3%A9_-_panoramio_%289%29.jpg",
+          "sha256": "b77bf7d8106a31038d1e3b2602e7b937daee95371e1a2a3de688c57c940121c4",
+          "author": "littletroll",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare wooded enclosure and leaf and moss contrast around the raised wooden crossing.",
+          "view": "ElTepual-WoodedCrossing",
+          "camera": {
+            "latitude": -42.618122,
+            "longitude": -74.101219
+          }
+        },
+        {
+          "date": "2007-01-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Parque_Nacional_Chilo%C3%A9-Sendero_El_Tepual.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/0/0e/Parque_Nacional_Chilo%C3%A9-Sendero_El_Tepual.jpg",
+          "sha256": "8f278635944000e7fff8e82d426d097cca44f6f6d76e559e6a9d3d002fd731a7",
+          "author": "Alejandro Molina B",
+          "license": "CC BY-SA 2.0",
+          "use": "Dated habitat reference for dense, low woody growth closing around the timber boardwalk."
+        }
+      ],
+      "habitat_references": [
+        "https://www.conaf.cl/parque_nacionales/parque-nacional-chiloe/",
+        "https://www.conaf.cl/centro-documental/plan-de-manejo-del-pn-chiloe/"
+      ],
+      "checks": [
+        "Compare low ferns and bryophytes against timber, wet organic ground and the shrub and small-tree layer.",
+        "Keep the walkway continuous and clear through the densely rooted flanking cover."
+      ],
+      "evidence_gaps": [
+        "The two geotagged Panoramio photos have public upload dates. Use those days with an estimated local noon for the geotagged comparisons. The 2007 photograph provides a separately dated cover reference.",
+        "Stations follow the nearest mapped path at approximately 4 m and 14 m from the published geotags. Bearings, deck heights and plant density are inferred."
+      ]
     }
   ]
 }

@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2008-01-13T09:15:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "tsitsikamma-ratel-forest-sources.json",
+  "places": [
+    {
+      "id": "Tsitsikamma-Boardwalk",
+      "latitude": -33.96614005,
+      "longitude": 23.89667407,
+      "heading_deg": 268,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 46,
+      "utc": "2008-01-13T09:15:00Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Tsitsikamma-Yellowwood",
+      "latitude": -33.96492321,
+      "longitude": 23.89946401,
+      "heading_deg": 34.2,
+      "pitch_deg": 54,
+      "vertical_fov_deg": 62,
+      "utc": "2011-02-14T14:42:35Z",
+      "weather": "clear"
+    }
+  ]
+}

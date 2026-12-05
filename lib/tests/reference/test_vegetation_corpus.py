@@ -41,6 +41,14 @@ from lib.tests.render_places import main
 
 
 class VegetationCorpusTest(unittest.TestCase):
+    def test_development_allocates_forty_sites_per_continent(self):
+        sites = load_sites().values()
+        self.assertEqual(
+            Counter(site["continent"] for site in sites),
+            dict.fromkeys(CONTINENTS, 40),
+        )
+        self.assertEqual({site["partition"] for site in sites}, {"development"})
+
     def test_pilot_allocates_two_development_sites_per_continent(self):
         sites = load_sites(pilot_only=True).values()
         self.assertEqual(

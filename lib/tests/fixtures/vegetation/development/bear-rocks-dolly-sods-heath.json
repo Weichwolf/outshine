@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2011-05-11T19:05:49Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "bear-rocks-dolly-sods-heath-sources.json",
+  "places": [
+    {
+      "id": "BearRocks-Heath",
+      "latitude": 39.066714,
+      "longitude": -79.300303,
+      "heading_deg": 104,
+      "pitch_deg": -3,
+      "vertical_fov_deg": 35,
+      "utc": "2011-05-11T19:05:49Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "BearRocks-FlagSpruce",
+      "latitude": 39.066167,
+      "longitude": -79.300917,
+      "heading_deg": 78,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 45,
+      "utc": "2010-11-14T18:06:31Z",
+      "weather": "overcast"
+    }
+  ]
+}

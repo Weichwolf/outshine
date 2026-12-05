@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2010-10-07T16:00:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "chiloe-el-tepual-boardwalk-sources.json",
+  "places": [
+    {
+      "id": "ElTepual-Boardwalk",
+      "latitude": -42.61839401,
+      "longitude": -74.10141172,
+      "heading_deg": 94,
+      "pitch_deg": -8,
+      "vertical_fov_deg": 53,
+      "utc": "2010-10-07T16:00:00Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "ElTepual-WoodedCrossing",
+      "latitude": -42.61821777,
+      "longitude": -74.10110414,
+      "heading_deg": 51,
+      "pitch_deg": -4,
+      "vertical_fov_deg": 52,
+      "utc": "2010-10-07T16:00:00Z",
+      "weather": "overcast"
+    }
+  ]
+}

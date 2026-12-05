@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2017-04-08T04:21:57Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kurama-dera-forest-steps-sources.json",
+  "places": [
+    {
+      "id": "Kurama-ForestStaircase",
+      "latitude": 35.11795497,
+      "longitude": 135.76970105,
+      "heading_deg": 189,
+      "pitch_deg": -12,
+      "vertical_fov_deg": 50,
+      "utc": "2017-04-08T04:21:57Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Kurama-MossSteps",
+      "latitude": 35.118379,
+      "longitude": 135.769915,
+      "heading_deg": 282,
+      "pitch_deg": 11,
+      "vertical_fov_deg": 54,
+      "utc": "2019-09-05T21:44:35Z",
+      "weather": "broken-cloud"
+    }
+  ]
+}

@@ -1,0 +1,43 @@
+{
+  "seed": 2226,
+  "utc": "2024-10-02T04:45:10Z",
+  "weather": "broken-cloud",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "melba-gully-fern-understorey-sources.json",
+  "places": [
+    {
+      "id": "MelbaGully-FernTrail",
+      "latitude": -38.69641355,
+      "longitude": 143.37165506,
+      "heading_deg": 39,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 57,
+      "utc": "2024-10-02T04:45:10Z",
+      "weather": "broken-cloud"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "MelbaGully-FernCreek",
+      "latitude": -38.696217,
+      "longitude": 143.371756,
+      "heading_deg": 232,
+      "pitch_deg": -20,
+      "vertical_fov_deg": 62,
+      "utc": "2024-10-02T04:49:05Z",
+      "weather": "broken-cloud"
+    }
+  ],
+  "walks": {
+    "MelbaGully-FernTrailWalk": {
+      "origin": "MelbaGully-FernTrail",
+      "station_offsets_m": [
+        0,
+        8
+      ],
+      "step_m": 0.5
+    }
+  }
+}
