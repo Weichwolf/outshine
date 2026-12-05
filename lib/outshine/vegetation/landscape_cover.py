@@ -375,7 +375,7 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
 
 def open_ground_landscape(
     habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None, substrate="ground",
-    snow_depth_m=0.0, woodland_materials=(),
+    snow_depth_m=0.0, woodland_materials=(), track_regrowth=None,
 ):
     source = habitat.source
     route = ground_detail_route(detail_path)
@@ -394,6 +394,8 @@ def open_ground_landscape(
             else:
                 fitted = planting_surface(surfaces, np.zeros(2), ROUTE_MATERIALS, reach=reach)
                 occupied = mesh_footprint(fitted) if fitted is not None else shapely.Polygon()
+            if track_regrowth is not None:
+                occupied = occupied.difference(track_regrowth)
             protected = shapely.union_all((occupied, blocked))
             eligible &= ~shapely.intersects_xy(protected, *xy.T)
             eligible[eligible] = ~exclude(xy[eligible])
@@ -414,6 +416,12 @@ def open_ground_landscape(
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
         resolved_turf = basal_turf_geometry_share(distance, snow_depth_m)
+        if track_regrowth is not None:
+            # Track foliage enters through material coverage. The placement
+            # reservations still keep the traversable surface clear.
+            track = shapely.intersects_xy(track_regrowth, *selected.T)
+            unresolved[track] = 1
+            resolved_turf[track] = 0
         optics, stem_transmission = _open_ground_optics(
             sample, unresolved, share, resolved_turf=resolved_turf,
         )
@@ -442,6 +450,8 @@ def open_ground_landscape(
     materials = frozenset((
         "ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS, *woodland_materials,
     ))
+    if track_regrowth is not None:
+        materials |= {NATIVE_ROAD}
     detail = CoverDetail(fine, fine_transform, (98, 142))
     shadows = SwardShadowFields(
         coarse_shadows, coarse_transform,

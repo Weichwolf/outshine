@@ -10,12 +10,15 @@ from outshine.materials.aeolian_sand import mapped_sand
 from outshine.vegetation.plant_sites import patch_density
 
 from .ground_surface import (
+    UNPAVED_SURFACES,
     at_grade_width,
     carriageway_surface,
     clip_route_areas,
     margin_weights,
+    partition_triangles,
     path_material,
     route_area,
+    terrain_triangles,
 )
 
 NATIVE_SURFACES = {"unpaved", "ground", "dirt", "earth", "sand"}
@@ -38,6 +41,8 @@ NATIVE_SOIL_ROADS = frozenset((NATIVE_ROAD, *DRY_TREAD_MATERIALS))
 TYRE_OFFSET_M = 0.79
 TYRE_CORE_M = 0.12
 TYRE_MARGIN_M = 0.38
+TRACK_SHOULDER_M = 0.42
+TRACK_WEAR_REACH_M = 0.54
 SAND_RIM_M = 0.26
 SAND_RUT_WIDTHS = (TYRE_CORE_M, 0.19, SAND_RIM_M, 0.32, TYRE_MARGIN_M)
 SAND_RUT_DRAW_REACH_M = 42.0
@@ -107,23 +112,28 @@ class NativeTracks:
         weight = margin_weights(self.tyres, vertices, margin)
         return np.minimum(weight * (margin / (margin - TYRE_CORE_M)), 1).astype("f4")
 
-    def vegetation_blend(self, vertices, pressure):
+    def vegetation_blend(self, vertices, pressure, *, distances=None):
         """Pack tyre wear as positive weights and grass cover as negative weights."""
         if self.tyres.is_empty:
             return np.zeros(len(vertices), dtype="f4")
         use = np.clip((pressure - 0.18) / 0.52, 0, 1)
         use = use**2 * (3 - 2 * use)
         margin = 0.18 + 0.36 * use
-        points = shapely.points(np.asarray(vertices)[:, :2])
-        offset = shapely.distance(points, self.tyres)
+        xy = np.asarray(vertices)[:, :2]
+        if distances is None:
+            points = shapely.points(xy)
+            offset = shapely.distance(points, self.tyres)
+            edge = shapely.distance(points, self.footprint.boundary)
+        else:
+            tyre_distance, edge_distance = distances
+            offset = tyre_distance(xy, TRACK_WEAR_REACH_M)
+            edge = edge_distance(xy, TRACK_SHOULDER_M)
         tread = np.clip((margin - offset) / (margin - 0.07), 0, 1)
         tread = tread**2 * (3 - 2 * tread)
         bare_ground = np.clip((pressure - 0.64) / 0.26, 0, 1)
         bare_ground = bare_ground**2 * (3 - 2 * bare_ground)
         exposure = (2 * use - 1) * tread - (1 - bare_ground) * (1 - tread)
-        shoulder = np.clip(
-            1 - shapely.distance(points, self.footprint.boundary) / 0.42, 0, 1
-        )
+        shoulder = np.clip(1 - edge / TRACK_SHOULDER_M, 0, 1)
         return (exposure * (1 - shoulder) - shoulder).astype("f4")
 
     def soil_relief(self, vertices, pressure):
@@ -240,7 +250,7 @@ class NativeTracks:
         return fade * shapely.intersects_xy(self.footprint, *xy.T)
 
 
-def native_tracks(features, carriageway, *, allow_generic_roads=True):
+def native_tracks(features, carriageway, *, allow_generic_roads=True, tracks_only=False):
     if carriageway.is_empty:
         return None
     native, imported, axes = [], [], []
@@ -253,6 +263,14 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True):
         ):
             continue
         surface = carriageway_surface(tags)
+        if tracks_only and (
+            tags["class"] != "track"
+            or width < 2 * (TYRE_OFFSET_M + TYRE_CORE_M)
+            or not geometry.geom_type.endswith("LineString")
+        ):
+            if surface in UNPAVED_SURFACES:
+                imported.append(route_area(geometry, width))
+            continue
         if (
             not allow_generic_roads
             and surface == "unpaved"
@@ -267,6 +285,8 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True):
         native.append(route_area(geometry, width))
         if geometry.geom_type.endswith("LineString"):
             axes.append(geometry)
+    if not native:
+        return None
     footprint = clip_route_areas(native, carriageway).difference(
         shapely.union_all(imported)
     )
@@ -280,6 +300,26 @@ def native_tracks(features, carriageway, *, allow_generic_roads=True):
         ]
     ).intersection(footprint)
     return NativeTracks(footprint, tyres, network.intersection(footprint))
+
+
+def native_track_surfaces(vertices, faces, tracks, edges):
+    """Partition a solved road at material contacts, interpolating its existing planes."""
+    faces = np.asarray(faces)
+    vertices = np.asarray(vertices)
+    points = vertices[faces, :2]
+    lower = points.min(axis=(0, 1))
+    upper = points.max(axis=(0, 1))
+    bounds = shapely.box(*lower, *upper)
+    footprint = tracks.footprint.intersection(bounds)
+    if footprint.is_empty or not footprint.area:
+        yield "unpaved road", vertices, faces
+        return
+    if faces.shape[1] == 4:
+        faces = terrain_triangles(faces)
+    yield from partition_triangles(
+        vertices, faces, np.zeros(len(faces), dtype=int), {0: "unpaved road", 1: NATIVE_ROAD},
+        {1: footprint}, breaks=(edges.intersection(bounds),),
+    )
 
 
 def sandy_tracks(features, carriageway, landcover, *, sand_area=None):

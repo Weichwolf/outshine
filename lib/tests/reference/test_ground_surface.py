@@ -61,6 +61,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
     TYRE_OFFSET_M,
+    native_tracks,
 )
 from outshine.terrain.open_trails import (
     OBSERVED_GRAVEL_TRAIL,
@@ -934,6 +935,59 @@ class GroundSurfaceTest(unittest.TestCase):
         )
         self.assertEqual(GROUND_BLENDS[material], PAHOEHOE_GROUND)
         np.testing.assert_allclose(scene.substrate_blends[id(vertices)], 1)
+
+    def test_procedural_track_wear_matches_across_two_fitted_road_meshes(self):
+        source = SimpleNamespace(lon=21., lat=45., metres=np.array([78800., 111132.]))
+        extent = box(-16, -8, 16, 10)
+        features = [
+            (LineString([(-15, 0), (15, 0)]), {"class": "track"}),
+            (LineString([(-15, 5), (15, 5)]), {"class": "track", "surface": "gravel"}),
+            (LineString([(-15, -5), (15, -5)]), {"class": "service", "surface": "ground"}),
+        ]
+        tracks = native_tracks(features, extent, tracks_only=True)
+        self.assertTrue(tracks.footprint.covers(Point(0, 0)))
+        self.assertFalse(tracks.footprint.covers(Point(0, 5)))
+        self.assertFalse(tracks.footprint.covers(Point(0, -5)))
+        profiles = np.column_stack((np.zeros(65), np.linspace(-1.25, 1.25, 65)))
+        pressure = np.linspace(0.15, 0.9, len(profiles))
+        distances = (
+            indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
+        )
+        np.testing.assert_allclose(
+            tracks.vegetation_blend(profiles, pressure, distances=distances),
+            tracks.vegetation_blend(profiles, pressure),
+            atol=1e-7,
+        )
+
+        def road(left, right, y):
+            xy = np.array([[left, y - 1.25], [right, y - 1.25], [right, y + 1.25], [left, y + 1.25]])
+            return "unpaved road", np.c_[xy, 8 + xy @ (0.04, 0.08)], np.array([[0, 1, 2], [0, 2, 3]])
+
+        scene = SimpleNamespace(source=source, eye=np.array([100., 0., 7.]), canopy_seed=2083, substrate_blends={})
+        road_cells = [road(-14, 0, 0), road(0, 14, 0)]
+        gravel = road(-14, 14, 5)
+        seam_weights = []
+        with patch("outshine.world.scene.track_pressure", side_effect=lambda source, xy, seed: np.full(len(xy), 0.65)):
+            for fitted in road_cells:
+                draws = list(SceneView.procedural_road_draws(scene, (fitted,), tracks))
+                self.assertEqual({name for name, *_ in draws}, {NATIVE_ROAD})
+                positions = np.concatenate([v for _, v, _ in draws])
+                weights = np.concatenate([scene.substrate_blends[id(v)] for _, v, _ in draws])
+                np.testing.assert_allclose(positions[:, 2], 8 + positions[:, :2] @ (0.04, 0.08), atol=1e-7)
+                area = sum(shapely.area(shapely.polygons(v[f, :2])).sum() for _, v, f in draws)
+                self.assertAlmostEqual(area, 35.0, places=5)
+                seam = np.isclose(positions[:, 0], 0)
+                tyre = seam & np.isclose(np.abs(positions[:, 1]), TYRE_OFFSET_M, atol=1e-6)
+                centre = seam & np.isclose(positions[:, 1], 0.)
+                self.assertTrue(tyre.any())
+                self.assertTrue(centre.any())
+                self.assertTrue((weights[tyre] > 0).all())
+                self.assertTrue((weights[centre] < 0).all())
+                seam_weights.append((weights[tyre].mean(), weights[centre].mean()))
+        np.testing.assert_allclose(*seam_weights, atol=1e-6)
+        [unchanged] = SceneView.procedural_road_draws(scene, (gravel,), tracks)
+        self.assertEqual(unchanged[0], "unpaved road")
+        self.assertIs(unchanged[1], gravel[1])
 
     def test_dryland_native_tracks_share_the_ground_and_preserve_mapped_surfaces(self):
         def route(offset, **tags):

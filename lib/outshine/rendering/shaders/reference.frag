@@ -773,13 +773,14 @@ void main(){
       SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
     float roughness=sampleSurfaceMap(
       SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
-    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
+    float visibleArea = regrowth * vegetation.a;
+    material=material*(1.-visibleArea)+regrowth*vec4(vegetation.rgb*canopyReflectance,roughness);
     if (hasCanopyLight) {
       vec4 profile=sampleSurfaceMap(SURFACE_MAP_REGIONAL_WOODLAND,uv,distantVegetationTransform,dx.xy,dy.xy);
       profile.gb *= canopyReflectance;
-      woodland=woodland*(1.-vegetation.a)+profile;
+      woodland=woodland*(1.-visibleArea)+regrowth*profile;
     }
-    swardShadow *= 1.-vegetation.a;
+    swardShadow *= 1.-visibleArea;
   }
   if (hasHabitatCover) {
     vec2 uv=(point.xy-habitatCoverTransform.xy)*habitatCoverTransform.zw;
