@@ -1510,14 +1510,19 @@ def configure_world_sky(scene, sunlight, radiance, *, irradiance_scale, haze=Fal
     return image
 
 
-def configure_cycles_reference(scene, samples):
-    device = configure_gpu(scene, "cycles")
+def configure_cycles_reference(scene, samples, *, cpu=False):
+    if cpu:
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        device = {"backend": "CPU", "device": "CPU"}
+    else:
+        device = configure_gpu(scene, "cycles")
     scene.cycles.samples = samples
     scene.cycles.use_adaptive_sampling = True
     scene.cycles.adaptive_threshold = CYCLES_NOISE_THRESHOLD
     scene.cycles.adaptive_min_samples = min(8, samples)
     scene.cycles.use_denoising = True
-    scene.cycles.denoising_use_gpu = True
+    scene.cycles.denoising_use_gpu = not cpu
     return device
 
 
@@ -1939,6 +1944,7 @@ def render(world, place, config, args):
         device = configure_cycles_reference(
             scene,
             getattr(args, "cycles_samples", None) or CYCLES_REFERENCE_SAMPLES,
+            cpu=getattr(args, "cycles_device", "gpu") == "cpu",
         )
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)

@@ -65,6 +65,7 @@ def render_png(
     snapshot="latest",
     blender=None,
     engine="eevee",
+    cycles_device="gpu",
     vegetation_atlas=None,
     sky_brightness_mag_arcsec2=None,
     airglow_scale=1.0,
@@ -163,7 +164,8 @@ def render_png(
             for light in spotlights
         ]
     return render_scene(
-        place, config, output, backend=backend, engine=engine, blender=blender
+        place, config, output, backend=backend, engine=engine, blender=blender,
+        cycles_device=cycles_device,
     )
 
 
@@ -269,6 +271,7 @@ def render_scene(
     street_bounce=False,
     street_sky=False,
     cycles_samples=None,
+    cycles_device="gpu",
     linear=False,
 ):
     output = Path(output).resolve()
@@ -277,6 +280,8 @@ def render_scene(
         raise ValueError(f"output must be a {suffix[1:].upper()} path")
     if backend not in ("blender", "glsl"):
         raise ValueError(f"unknown renderer {backend!r}")
+    if cycles_device not in ("gpu", "cpu"):
+        raise ValueError(f"unknown Cycles device {cycles_device!r}")
     needs_sky = sky_dir is None and _needs_sky_archive(place, config, backend)
     if backend == "glsl" or needs_sky:
         from outshine.world.scene import prepare_view
@@ -324,6 +329,7 @@ def render_scene(
                     "street_bounce": street_bounce,
                     "street_sky": street_sky,
                     "cycles_samples": cycles_samples,
+                    "cycles_device": cycles_device,
                     "linear": linear,
                 },
             ]

@@ -39,7 +39,8 @@ nice -n 10 python -m outshine --latitude 48.13737 --longitude 11.57574 --heading
 ```
 
 Use `--backend glsl` for the alternate reference renderer or `--engine cycles`
-for Blender light transport. Camera height defaults to 1.7 m above the solved
+for Blender light transport. Use `--cycles-device cpu` to select CPU sampling
+and denoising for Cycles. Camera height defaults to 1.7 m above the solved
 surface. `--absolute-height` selects a height above sea level. Coordinates use
 the Web Mercator domain of the elevation and OSM providers. Source cache and
 snapshot can be selected via `--cache` and `--snapshot`.
