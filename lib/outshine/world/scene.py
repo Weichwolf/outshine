@@ -110,7 +110,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
-from outshine.terrain.horizon_cover import distant_cover
+from outshine.terrain.horizon_cover import WoodlandSupport, distant_cover
 from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
@@ -3168,6 +3168,10 @@ class SceneView:
             ),
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
+            woodland_support=(
+                WoodlandSupport(self.woodland_prior, self.stand_reach)
+                if self.woodland_habitat is not None else None
+            ),
         )
 
     @cached_property
