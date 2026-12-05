@@ -1,0 +1,141 @@
+{
+  "format": "outshine-inferred-spruce-crowns-1",
+  "source": {
+    "id": "bear-rocks-ept-spruce-crowns",
+    "survey": "USGS/FEMA 2018–19 B3 EPT and USGS 3DEP NAVD88 1 m terrain",
+    "point_cloud_pins": "sandstone-slabs.json#sources/usgs-bear-rocks-fema-b3",
+    "aerial": {
+      "2011_1m": {
+        "source": "https://services.wvgis.wvu.edu/arcgis/rest/services/Imagery_BaseMaps_EarthCover/wv_imagery_NAIP_2011_1m/MapServer",
+        "url": "https://services.wvgis.wvu.edu/arcgis/rest/services/Imagery_BaseMaps_EarthCover/wv_imagery_NAIP_2011_1m/MapServer/export?bbox=646827,4325337,647211,4325721&bboxSR=26917&imageSR=26917&size=640,640&format=png24&transparent=false&f=image",
+        "sha256": "fa3a826c52a86c6278934211ae1cf8a8e4d25451489025b195e368414689eaf6",
+        "source_pixel_spacing_m": 1.0
+      },
+      "2022_60cm": {
+        "source": "https://services.wvgis.wvu.edu/arcgis/rest/services/Imagery_BaseMaps_EarthCover/wv_imagery_NAIP_2022_60cm/MapServer",
+        "url": "https://services.wvgis.wvu.edu/arcgis/rest/services/Imagery_BaseMaps_EarthCover/wv_imagery_NAIP_2022_60cm/MapServer/export?bbox=646827,4325337,647211,4325721&bboxSR=26917&imageSR=26917&size=640,640&format=png24&transparent=false&f=image",
+        "sha256": "ed52fd0a26d1329f1b0cb71f9d050495bb8caaee3e026e0f35884b3d5818b576",
+        "source_pixel_spacing_m": 0.6
+      }
+    },
+    "ground_photo": "https://commons.wikimedia.org/wiki/File:FlagFormedRedSpruceDollySodsWilderness.JPG",
+    "habitat": "https://www.nature.org/en-us/get-involved/how-to-help/places-we-protect/bear-rocks-preserve/",
+    "prevailing_wind": "https://www.wvencyclopedia.org/entries/1885",
+    "adaptation": "Use first non-ground LiDAR returns above the aligned bare-earth DEM. Select crown candidates confirmed against orthophotos. Record local maxima as height, median positions of nearby top returns as stem proxies, and a robust north–south span of upper returns as crown width. Infer species and lee heading from habitat; exact stems and identity in the 2010 photo remain unresolved."
+  },
+  "lee_heading_deg": 105,
+  "trees": [
+    {
+      "asset_id": "canopy-1293981-8650999",
+      "longitude": -79.30095482,
+      "latitude": 39.06622737,
+      "height_m": 4.75,
+      "canopy_ns_m": 2.5
+    },
+    {
+      "asset_id": "canopy-1293988-8650970",
+      "longitude": -79.30091684,
+      "latitude": 39.0660964,
+      "height_m": 6.62,
+      "canopy_ns_m": 2.66
+    },
+    {
+      "asset_id": "canopy-1293996-8651011",
+      "longitude": -79.30086466,
+      "latitude": 39.06628249,
+      "height_m": 6.34,
+      "canopy_ns_m": 1.78
+    },
+    {
+      "asset_id": "canopy-1294020-8651022",
+      "longitude": -79.30072513,
+      "latitude": 39.06632746,
+      "height_m": 3.35,
+      "canopy_ns_m": 2.57
+    },
+    {
+      "asset_id": "canopy-1294021-8651006",
+      "longitude": -79.3007208,
+      "latitude": 39.06625992,
+      "height_m": 2.55,
+      "canopy_ns_m": 1.49
+    },
+    {
+      "asset_id": "canopy-1294037-8651005",
+      "longitude": -79.30063035,
+      "latitude": 39.06625109,
+      "height_m": 7.57,
+      "canopy_ns_m": 4.42
+    },
+    {
+      "asset_id": "canopy-1294062-8651133",
+      "longitude": -79.30046897,
+      "latitude": 39.0668258,
+      "height_m": 4.3,
+      "canopy_ns_m": 1.91
+    },
+    {
+      "asset_id": "canopy-1294063-8651082",
+      "longitude": -79.30046712,
+      "latitude": 39.06659208,
+      "height_m": 6.9,
+      "canopy_ns_m": 1.89
+    },
+    {
+      "asset_id": "canopy-1294071-8651065",
+      "longitude": -79.30042495,
+      "latitude": 39.06651734,
+      "height_m": 4.08,
+      "canopy_ns_m": 1.91
+    },
+    {
+      "asset_id": "canopy-1294090-8650961",
+      "longitude": -79.30032928,
+      "latitude": 39.06604952,
+      "height_m": 3.88,
+      "canopy_ns_m": 1.88
+    },
+    {
+      "asset_id": "canopy-1294097-8651115",
+      "longitude": -79.30026774,
+      "latitude": 39.0667406,
+      "height_m": 3.71,
+      "canopy_ns_m": 1.74
+    },
+    {
+      "asset_id": "canopy-1294099-8651101",
+      "longitude": -79.30025498,
+      "latitude": 39.0666757,
+      "height_m": 6.38,
+      "canopy_ns_m": 2.72
+    },
+    {
+      "asset_id": "canopy-1294112-8651157",
+      "longitude": -79.30017607,
+      "latitude": 39.06692958,
+      "height_m": 3.43,
+      "canopy_ns_m": 2.02
+    },
+    {
+      "asset_id": "canopy-1294115-8651132",
+      "longitude": -79.30016155,
+      "latitude": 39.06681361,
+      "height_m": 6.85,
+      "canopy_ns_m": 3.0
+    },
+    {
+      "asset_id": "canopy-1294121-8650997",
+      "longitude": -79.30014634,
+      "latitude": 39.06620756,
+      "height_m": 3.32,
+      "canopy_ns_m": 2.32
+    },
+    {
+      "asset_id": "canopy-1294147-8650962",
+      "longitude": -79.29999818,
+      "latitude": 39.06604796,
+      "height_m": 3.54,
+      "canopy_ns_m": 1.94
+    }
+  ]
+}

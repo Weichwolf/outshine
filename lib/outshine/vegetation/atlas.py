@@ -178,6 +178,11 @@ class RecordedTree:
     canopy_ns_m: float | None
     dbh_m: float | None
     girth_m: float | None = None
+    lee_heading_deg: float | None = None
+
+    def __post_init__(self):
+        if self.lee_heading_deg is not None and not 0 <= self.lee_heading_deg < 360:
+            raise ValueError("tree lee heading must be in [0, 360) degrees")
 
 
 @dataclass(frozen=True, slots=True)
