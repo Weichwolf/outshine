@@ -1,11 +1,14 @@
 # Outshine generation methods
 
-Generate a connected world from elevation, OSM and weather. The
-[Python reference](../../../lib/) aims for plausible realism. Match the
-visible evidence and use procedures to fill observation gaps. Compare
-GLSL with Cycles in pinned scenes and independent holdouts. That reference
-look guides native C++ choices within the device's frame-time and memory
-budgets. [Previous native experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
+Generate a plausible, functional and visually engaging world from elevation,
+OSM and weather. Use shared procedural rules to make the terrain, routes,
+buildings and habitats coherent at each location. Check that travel links,
+crossings and entrances work and that supports and clearances fit. Evaluate
+materials, light, atmosphere and composition with physically based rendering.
+Use real-world references to judge whether the generated result is plausible.
+Compare GLSL with Cycles in pinned scenes and independent holdouts. The Python
+reference guides native C++ choices within the device's frame-time and memory
+budgets. [Python reference](../../../lib/) · [Previous native experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
 
 | Area | Reference | Next research |
 |---|---|---|
