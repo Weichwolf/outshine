@@ -63,7 +63,6 @@ COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
 REGIONAL_TEXEL_M = 12.0
 REGIONAL_SWARD_TEXEL_M = 2 * REGIONAL_TEXEL_M
-WOODLAND_LIGHT_BLEND_M = 320.0
 WOODLAND_STANDS = {
     f"wood with {species}": species
     for species in (*DLR_FORMS.values(), kawakamii.SPECIES, *SCANFI_RECIPES)
@@ -348,9 +347,7 @@ def regional_reach(focal):
     return np.clip(12 * focal, 6000, 15000) + 3500
 
 
-def filtered_open_ground(
-    habitat, lower, upper, shape, texel_m, *, regional=False, establishment=None, stand_reach=0.0,
-):
+def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False):
     """Filter the same shade-dependent ground plants across open and wooded texels."""
     height, width = shape
     grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
@@ -358,27 +355,11 @@ def filtered_open_ground(
     step = (upper - lower) / grid
     sampled = np.zeros((grid[1] + 1, grid[0] + 1, 4), dtype=np.float32)
     enabled = np.ones(sampled.shape[:2], dtype=bool)
-    if establishment is not None:
-        col_grid, row_grid = np.meshgrid(
-            np.linspace(-0.5, width - 0.5, grid[0] + 1),
-            np.linspace(-0.5, height - 0.5, grid[1] + 1),
-        )
-        density = map_coordinates(establishment, (row_grid, col_grid), order=1, mode="nearest")
     for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower - 0.5 * step, upper + 0.5 * step):
         xy = habitat.source.metric(lon, lat)
         radius = np.max(np.abs(xy), axis=1)
         share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
-        openness = None
-        if establishment is not None:
-            # Use the growing-season gap fraction even in dormant scenes.
-            openness = (1 - FAR_LAYER_COVER["wood"][0]) ** density[rows, cols]
-            if habitat.canopy_light is not None:
-                inside = radius < stand_reach
-                distance = stand_reach - radius[inside]
-                weight = smooth_ramp(distance, 0, WOODLAND_LIGHT_BLEND_M)
-                actual = habitat.canopy_light(xy[inside])
-                openness[inside] += weight * (actual - openness[inside])
-        sampled[rows, cols] = open_ground_optics(habitat.sample(xy, openness=openness), share=share)
+        sampled[rows, cols] = open_ground_optics(habitat.sample(xy), share=share)
     cells = sampled[:-1, :-1] + sampled[1:, :-1]
     cells += sampled[:-1, 1:]
     cells += sampled[1:, 1:]
@@ -393,7 +374,7 @@ def filtered_open_ground(
 
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
-    source=None, structure=None, open_ground=None, crown_view=None, establishment=None, stand_reach=0.0,
+    source=None, structure=None, open_ground=None, crown_view=None, establishment=None,
     moss_suitability=0.0,
 ):
     size = np.array(contrast.shape[::-1])
@@ -424,7 +405,6 @@ def regional_vegetation(
         sward = filtered_open_ground(
             open_ground, lower + start * pitch, lower + stop * pitch,
             (h, w), REGIONAL_SWARD_TEXEL_M, regional=True,
-            establishment=density, stand_reach=stand_reach,
         )
     inverse = (
         Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
@@ -749,14 +729,10 @@ def rasterize_cover(
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
     sward = None
-    stand_reach = woodland_support.reach_m if woodland_support is not None else 0.0
     soil = palette[0].astype(np.float32) / 255
     is_open = codes == 0
     if open_ground is not None and (is_open.any() or establishment is not None):
-        sward = filtered_open_ground(
-            open_ground, lower, upper, (size, size), 320,
-            establishment=establishment, stand_reach=stand_reach,
-        )
+        sward = filtered_open_ground(open_ground, lower, upper, (size, size), 320)
         fraction = is_open.reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
         opacity = sward[..., 3]
         difference = sward - opacity[..., None] * soil
@@ -814,7 +790,7 @@ def rasterize_cover(
         regional = regional_vegetation(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
-            crown_view=crown_view, establishment=establishment, stand_reach=stand_reach,
+            crown_view=crown_view, establishment=establishment,
             moss_suitability=vegetation_prior.moss,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

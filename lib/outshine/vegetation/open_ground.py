@@ -1,5 +1,6 @@
 """Shared procedural abundance and seasonal composition on open terrain."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from functools import cache
 from typing import NamedTuple
@@ -7,7 +8,7 @@ from typing import NamedTuple
 import numpy as np
 import shapely
 
-from outshine.vegetation.canopy_light import CanopyLight, grass_light_response
+from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
@@ -89,9 +90,9 @@ class OpenGroundHabitat:
     seed: int
     season_month: float
     climate: ClimateNormals | None = None
-    canopy_light: CanopyLight | None = None
+    canopy_light: Callable[[np.ndarray], np.ndarray] | None = None
 
-    def sample(self, xy, *, openness=None):
+    def sample(self, xy):
         longitude, latitude = (
             np.array([self.source.lon, self.source.lat]) + xy / self.source.metres
         ).T
@@ -147,8 +148,7 @@ class OpenGroundHabitat:
         herbs = 0.07 + 0.23 * patch_density(self.source, xy, self.seed ^ 0xECAA, scale=1.15)
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
         rooting = np.where(land, growing_capacity * rootable, 0.0)
-        if openness is None:
-            openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
+        openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
         shoot_light, turf_light = grass_light_response(openness)
         abundance = rooting * growth * shoot_light * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
         # Established low foliage can close over the soil before tall shoots fill in.
