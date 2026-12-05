@@ -45,6 +45,7 @@ from outshine.materials.mangrove_floor import (
     MANGROVE_SEDIMENT,
     MangroveFloor,
 )
+from outshine.materials.meadow_material import sward_shadow_tile
 from outshine.materials.palette import (
     GROUND_BLENDS,
     LANDSCAPE_BLEND,
@@ -1105,6 +1106,16 @@ class NaturalMaterialsTest(unittest.TestCase):
         again = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
         np.testing.assert_array_equal(far.intermediate.pixels, again.intermediate.pixels)
+        np.testing.assert_array_equal(far.sward_shadows.pixels, again.sward_shadows.pixels)
+        shadow_field = far.sward_shadows
+        x, y, sx, sy = shadow_field.transform
+        height, width = shadow_field.pixels.shape[:2]
+        row = int(-y * sy * height)
+        covered = int((5 - x) * sx * width)
+        reserved_column = int((-22 - x) * sx * width)
+        np.testing.assert_array_equal(near.sward_shadows.pixels[row, covered, :2], 0)
+        self.assertGreater(shadow_field.pixels[row, covered, 0], 0)
+        np.testing.assert_array_equal(shadow_field.pixels[row, reserved_column, :2], 0)
         source.datum = 6000
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
         source.datum = 200
@@ -1119,6 +1130,15 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(gain.mean(dtype=np.float64), 1, places=6)
         self.assertGreater(np.std(gain), 0.06)
         self.assertGreater(gain.min(), 0)
+
+    def test_sward_shadows_follow_mesh_form_and_sun_direction(self):
+        high = sward_shadow_tile((0.2, 0.0, 0.98), size=192)[..., :2]
+        low = sward_shadow_tile((0.95, 0.0, 0.31), size=192)[..., :2]
+        self.assertTrue(np.all(low.mean(axis=(0, 1)) > high.mean(axis=(0, 1))))
+        self.assertFalse(np.array_equal(low[..., 0], low[..., 1]))
+        self.assertTrue(np.any((low > 0) & (low < 1)))
+        np.testing.assert_array_equal(sward_shadow_tile((0.95, 0.0, 0.31), size=192)[..., :2], low)
+        np.testing.assert_array_equal(sward_shadow_tile((0.95, 0.0, -0.31), size=192), 0)
 
     def test_default_ground_cover_varies_between_ridges_and_hollows(self):
         source = SimpleNamespace(

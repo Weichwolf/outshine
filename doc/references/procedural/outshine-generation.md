@@ -1292,6 +1292,13 @@ Use two warped scales of blade-derived detail for pigmentation, roughness
 and local normals. Centre pigmentation on the mean of the detail texture
 so footprint filtering preserves mean reflectance. Retain the filtered
 pigment structure beyond the range of the roughness and normal detail.
+Project the coarse grass and short forb geometry along the sun direction
+to supply separate small shadow patterns for unresolved shoots. Weight the
+two patterns by the local residual root density and fitted reservations.
+Filter them over the view footprint and remove the fine shadow band as
+the regional material takes over. GLSL applies the estimated visibility to
+direct sunlight. The Blender reference uses the projected direct-to-total
+irradiance fraction to approximate the same effect on the mixed surface.
 Feather the cover on the natural side of fitted routes and protected supports.
 Sample the same optical field on an intermediate grid at about 2.8 m
 spacing between the fitted verge grid and the regional surface. This

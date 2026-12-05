@@ -44,7 +44,11 @@ from outshine.materials.ground_detail import (
     sward_tint,
 )
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
-from outshine.materials.meadow_material import SWARD_RELIEF_FADE_M, SWARD_TINT_FADE_M
+from outshine.materials.meadow_material import (
+    SWARD_RELIEF_FADE_M,
+    SWARD_TINT_FADE_M,
+    sward_shadow_tile,
+)
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -928,10 +932,37 @@ def sward_surface_detail(material, colour, alpha):
         blend.inputs[2].default_value = roughness.default_value
     tree.links.new(channels.outputs["Green"], blend.inputs[3])
     tree.links.new(blend.outputs[0], roughness)
-    return vector(tree, "SCALE", colour, scale=gain)
+    return vector(tree, "SCALE", colour, scale=gain), fine
 
 
-def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detail=False):
+def sward_shadow_gain(material, coordinates, field, field_image, tile_image, sunlight_share, regrowth):
+    tree = material.node_tree
+    link = tree.links.new
+    tile = tree.nodes.new("ShaderNodeTexImage")
+    tile.image = tile_image
+    tile.extension = "REPEAT"
+    link(coordinates.inputs["Vector"].links[0].from_socket, tile.inputs["Vector"])
+    density = cover_texture(material, field.transform, field_image)
+    occlusion = vector(tree, "MULTIPLY", density["Color"], tile.outputs["Color"])
+    channels = tree.nodes.new("ShaderNodeSeparateXYZ")
+    link(occlusion, channels.inputs["Vector"])
+    gaps = []
+    for axis in ("X", "Y"):
+        branch = math_node(tree, "SUBTRACT", 1, channels.outputs[axis])
+        branch.node.use_clamp = True
+        gaps.append(branch)
+    coverage = math_node(tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", *gaps))
+    if regrowth is not None:
+        coverage = scalar(tree, "MULTIPLY", coverage, regrowth.outputs[0])
+    distance = tree.nodes.new("ShaderNodeCameraData").outputs["View Distance"]
+    fade = fade_out(tree, distance, *field.fade_m)
+    shaded = scalar(tree, "MULTIPLY", fade, coverage)
+    return math_node(tree, "MULTIPLY_ADD", shaded, -sunlight_share, 1)
+
+
+def apply_landscape_cover(
+    cover, *, ground_transition=False, retain_canopy_detail=False, sward_sun=None,
+):
     image = cover_image("Landscape vegetation", cover)
     levels = [
         (level, cover_image(name, level))
@@ -945,6 +976,14 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
         packed_cover_image("Habitat roughness", cover.roughness)
         if cover.roughness is not None else None
     )
+    canopy_shadows = None
+    if sward_sun is not None and cover.sward_shadows is not None:
+        beam, sunlight_share = sward_sun
+        if sunlight_share > 0:
+            field = cover.sward_shadows
+            field_image = cover_image("Unresolved sward density", field)
+            tile_image = cover_image("Unresolved sward shadows", SimpleNamespace(pixels=sward_shadow_tile(beam)))
+            canopy_shadows = field, field_image, tile_image, sunlight_share
     for name in sorted(cover.materials):
         material = bpy.data.materials.get(name)
         if material is None:
@@ -990,7 +1029,7 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             link(regrowth.outputs[0], opacity.inputs[1])
             colour, alpha = tint.outputs["Vector"], opacity.outputs[0]
         if cover.basal_sward:
-            colour = sward_surface_detail(material, colour, alpha)
+            colour, coordinates = sward_surface_detail(material, colour, alpha)
         weight = tree.nodes.new("ShaderNodeMath")
         weight.operation = "SUBTRACT"
         weight.inputs[0].default_value = 1
@@ -1005,7 +1044,11 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             mix.inputs[0].default_value = base.default_value[:3]
         tree.links.new(weight.outputs[0], mix.inputs[1])
         link(colour, mix.inputs[2])
-        tree.links.new(mix.outputs["Vector"], base)
+        composited = mix.outputs["Vector"]
+        if canopy_shadows is not None:
+            gain = sward_shadow_gain(material, coordinates, *canopy_shadows, regrowth)
+            composited = vector(tree, "SCALE", composited, scale=gain)
+        link(composited, base)
         if roughness_image is not None:
             roughness = tree.nodes["Principled BSDF"].inputs["Roughness"]
             data = cover_texture(material, cover.transform, roughness_image)
@@ -1538,7 +1581,18 @@ def render(world, place, config, args):
     if vegetation := world.terrain_cover.regional:
         apply_landscape_cover(vegetation, retain_canopy_detail=True)
     if cover := world.landscape_cover:
-        apply_landscape_cover(cover)
+        sward_sun = None
+        if cover.sward_shadows is not None and beam.z > 0:
+            beam_flux = beam.z * sun.data.energy
+            sky_flux = 0.25 * world.celestial.solar_irradiance_scale * light_scale
+            if radiance is not None:
+                elevation = ((np.arange(len(radiance)) + 0.5) / len(radiance) - 0.5) * np.pi
+                solid_angle = np.maximum(np.sin(elevation), 0) * np.cos(elevation)
+                sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
+                sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
+            beam_share = beam_flux / max(1e-6, beam_flux + sky_flux)
+            sward_sun = beam, beam_share
+        apply_landscape_cover(cover, sward_sun=sward_sun)
     if cover := world.habitat_cover:
         apply_landscape_cover(cover)
     if cover := world.understory_cover:

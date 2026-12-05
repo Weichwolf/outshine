@@ -4,12 +4,51 @@ import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import gaussian_filter
 
-from outshine.vegetation.meadow import MEADOW_CANDIDATES_M2, meadow_tuft
+from outshine.vegetation.meadow import MEADOW_CANDIDATES_M2, coarse_tuft, meadow_tuft
+from outshine.vegetation.observed_low import forb_clump
+from outshine.vegetation.open_ground import OPEN_ROOTS_M2
 from outshine.vegetation.plant_sites import scatter_mesh
 
 MEADOW_TILE_M = 5.12
 SWARD_RELIEF_FADE_M = (110.0, 240.0)
 SWARD_TINT_FADE_M = (260.0, 520.0)
+SWARD_SHADOW_FADE_M = (96.0, 136.0)
+
+
+def sward_shadow_tile(sun, size=512):
+    """Sunward silhouette coverage for the grass and forb meshes at unit density."""
+    if sun[2] <= 0:
+        return np.zeros((size, size, 4), dtype=np.float32)
+    # The rural grass blades can be narrower than a texel. Average area at
+    # a finer resolution before the renderer builds the view-dependent mips.
+    raster_size = size * 4
+    rng = np.random.default_rng(0x2FC1)
+    count = round(MEADOW_TILE_M**2 * OPEN_ROOTS_M2)
+    roots = rng.uniform(0, MEADOW_TILE_M, (count, 2))
+    anchors = np.column_stack((roots, np.zeros(count)))
+    angles = rng.uniform(0, 2 * np.pi, count)
+    scales = rng.uniform(0.62, 1.30, count)
+    slope = np.asarray(sun[:2]) / max(sun[2], 0.12)
+    channels = []
+    for shape in (coarse_tuft(), forb_clump(True, 0)):
+        vertices, faces = scatter_mesh(shape, anchors, angles, scales)
+        points = vertices[:, :2] - vertices[:, 2, None] * slope
+        # Keep the projected triangles in the same planar coordinates as the
+        # sward material and wrap shadows that cross the texture boundary.
+        triangles = (points[:, [1, 0]] * [-1, 1])[faces] * (raster_size / MEADOW_TILE_M)
+        triangles -= raster_size * np.floor(triangles.mean(axis=1, keepdims=True) / raster_size)
+        lower, upper = triangles.min(axis=1), triangles.max(axis=1)
+        canvas = Image.new("L", (raster_size, raster_size))
+        paint = ImageDraw.Draw(canvas)
+        for x in (-raster_size, 0, raster_size):
+            for y in (-raster_size, 0, raster_size):
+                shift = np.array((x, y))
+                active = ((upper + shift >= 0) & (lower + shift < raster_size)).all(axis=1)
+                for triangle in triangles[active] + shift:
+                    paint.polygon(tuple(map(tuple, triangle)), fill=255)
+        filtered = canvas.resize((size, size), Image.Resampling.BOX)
+        channels.append(np.asarray(filtered, dtype=np.float32) / 255)
+    return np.stack((*channels, np.zeros_like(channels[0]), np.ones_like(channels[0])), axis=-1)
 
 
 def canopy_tile(rng, size):
