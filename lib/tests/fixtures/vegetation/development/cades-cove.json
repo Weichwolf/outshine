@@ -22,5 +22,19 @@
       "pitch_deg": -11,
       "eye_height_m": 1.4
     }
+  ],
+  "comparison_views": [
+    {
+      "id": "CadesCove-LowOblique",
+      "origin": "CadesCove-Meadow",
+      "eye_height_m": 48,
+      "pitch_deg": -38
+    },
+    {
+      "id": "CadesCove-HighMeadow",
+      "origin": "CadesCove-Meadow",
+      "eye_height_m": 240,
+      "pitch_deg": -70
+    }
   ]
 }

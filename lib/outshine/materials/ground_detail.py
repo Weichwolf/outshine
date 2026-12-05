@@ -1724,3 +1724,12 @@ def ground_detail(name):
         half = SIZE // 2
         return pixels.reshape(half, 2, half, 2, 4).mean(axis=(1, 3))
     return pixels
+
+
+@cache
+def sward_tint():
+    """Centre the mip-filtered canopy tint around its mean reflectance."""
+    pixels = ground_detail(MEADOW_DETAIL)
+    fine_gain, broad_gain = 2.5, 0.33
+    centre = fine_gain * pixels[..., 0].mean() + broad_gain * pixels[..., 3].mean()
+    return fine_gain, -float(centre), broad_gain

@@ -84,6 +84,14 @@ class HorizonCoverTest(unittest.TestCase):
         )
         rendered_turf = open_ground_optics(uniform, unresolved=0)
         filtered_sward = open_ground_optics(uniform)
+        stems_only = open_ground_optics(uniform._replace(turf=np.zeros(100)))
+        gaps = 1 - stems_only[:, 3]
+        np.testing.assert_allclose(
+            filtered_sward[:, 3], stems_only[:, 3] + gaps * rendered_turf[:, 3],
+        )
+        under_stems = filtered_sward[:, 1] - stems_only[:, 1]
+        self.assertTrue(np.all(under_stems > 0))
+        self.assertTrue(np.all(under_stems < gaps * rendered_turf[:, 1]))
         self.assertTrue(np.all(filtered_sward[:, 3] > rendered_turf[:, 3]))
         self.assertTrue(np.all(
             filtered_sward[:, 1] / filtered_sward[:, 3]

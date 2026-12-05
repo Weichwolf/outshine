@@ -2440,6 +2440,15 @@ Code, surface assets and training datasets follow separate decisions.
   - **Limits:** The study models spectral transmittance. Its shoot clumping assumption does not supply an RGB
     roughness, specular weight, or local stand closure.
 
+- **Evaluation of leaf-level optical properties employed in land surface models**,
+  Majasalmi and Bright, Geoscientific Model Development 2019.
+  [Publication](https://doi.org/10.5194/gmd-12-3923-2019) ·
+  [PDF](vegetation/botany/2019-majasalmi-bright-leaf-optics.pdf).
+
+  - **Relevance:** The grass spectra show variation within photosynthetic groups and distinguish leaf and canopy measurements.
+  - **Use:** Bound pigment and light-scattering priors for shared grass materials and evaluate aggregated sward reflectance.
+  - **Limits:** Solar-weighted broadband values require spectral conversion before RGB use. Grass transmittance and local canopy geometry need separate evidence.
+
 - **Forest Structure Characterization in Germany**, Kacic et al., Remote Sensing 2023.
   [Publication](https://doi.org/10.3390/rs15081969) ·
   [PDF](vegetation/forests/2023-kacic-german-forest-structure.pdf).

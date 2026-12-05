@@ -1258,14 +1258,14 @@ Keep a short sward beneath the raised leaves and stems where the habitat
 supports continuous grass. Infer its optical depth from rooting
 suitability, persistent moisture and the dry fraction. With geometrically
 resolved fraction `g`, use
-`tau_turf + (1 - g) * tau_stems` for the residual optical depth. Blend the
-two reflectances by their depth and use `1 - exp(-tau)` as the coverage.
-Approximate self-shading in the unresolved stems from their optical depth.
-Average exponential transmittance through the stem layer and retain a
-scattered component for light exchanged between leaves. Use two warped
-scales of the meadow's blade-derived detail for pigmentation, roughness
-and local normals through the geometry handoff. Filter the detail by
-view footprint and distance while retaining the underlying coverage.
+`tau_turf + (1 - g) * tau_stems` for the residual optical depth. Use
+`1 - exp(-tau)` as the coverage. Composite visible stems over turf seen
+through the remaining gaps. Approximate light loss from the stem depth,
+with more light reaching visible upper foliage than the underlying turf.
+Use two warped scales of blade-derived detail for pigmentation, roughness
+and local normals. Centre pigmentation on the mean of the detail texture
+so footprint filtering preserves mean reflectance. Retain the filtered
+pigment structure beyond the range of the roughness and normal detail.
 Feather the cover on the natural side of fitted routes and protected supports.
 Sample the same optical field on an intermediate grid at about 2.8 m
 spacing between the fitted verge grid and the regional surface. This
