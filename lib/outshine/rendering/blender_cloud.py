@@ -1,6 +1,7 @@
-"""Attenuate the direct Sun in a fixed view using its linear radiance difference."""
+"""Spatial cloud transmission in the Cycles and EEVEE references."""
 
 from contextlib import contextmanager
+from math import cos
 
 import bpy
 import numpy as np
@@ -13,23 +14,97 @@ from outshine.rendering.blender_air import (
 )
 from outshine.weather.air_profile import EARTH_RADIUS_KM
 from outshine.weather.cloud_profile import SUN_MAP_RADIUS_KM
+from outshine.world.view import CAMERA_CLIP_FAR_M
+
+SUN_MAP_SCALE = 1e-3 / (2 * SUN_MAP_RADIUS_KM)
+CLOUD_SHADOW_SLICES = 4
+
+
+def cloud_transmission_image(transmission):
+    height, width = transmission.shape[:2]
+    image = bpy.data.images.new("Cloud transmission", width, height, float_buffer=True)
+    image.colorspace_settings.name = "Non-Color"
+    pixels = np.ones((height, width, 4), dtype="f4")
+    if transmission.ndim == 2:
+        pixels[..., :3] = transmission[..., None]
+    else:
+        pixels[..., :transmission.shape[-1]] = transmission
+    image.pixels.foreach_set(pixels.ravel())
+    return image
+
+
+def cycles_shadow_material(image, channel, exponent, beam, half_angle):
+    material = bpy.data.materials.new(f"Sun through cloud band {channel + 1}")
+    material.use_nodes = True
+    tree = material.node_tree
+    tree.nodes.clear()
+    texture = tree.nodes.new("ShaderNodeTexImage")
+    texture.image = image
+    texture.extension = "EXTEND"
+    texture.interpolation = "Linear"
+    colour = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(texture.outputs["Color"], colour.inputs["Color"])
+    transmission = colour.outputs[channel]
+    if exponent < 1:
+        transmission = math_node(tree, "POWER", transmission, exponent)
+
+    direction = tree.nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
+    alignment = tree.nodes.new("ShaderNodeVectorMath")
+    alignment.operation = "DOT_PRODUCT"
+    tree.links.new(direction, alignment.inputs[0])
+    alignment.inputs[1].default_value = beam
+    solar_ray = math_node(
+        tree, "GREATER_THAN", math_node(tree, "ABSOLUTE", alignment.outputs["Value"]),
+        cos(1.1 * half_angle),
+    )
+    # Other shadow rays pass through with unit transmission.
+    value = math_node(
+        tree, "MULTIPLY_ADD", solar_ray, math_node(tree, "SUBTRACT", transmission, 1), 1
+    )
+    transparent = tree.nodes.new("ShaderNodeBsdfTransparent")
+    tree.links.new(value, transparent.inputs["Color"])
+    output = tree.nodes.new("ShaderNodeOutputMaterial")
+    tree.links.new(transparent.outputs[0], output.inputs["Surface"])
+    return material
+
+
+def add_cycles_cloud_shadows(scene, collection, world, transmission):
+    """Trace the sun through the same per-band transmission used by GLSL."""
+    origin = world.clouds.sun_map_origin(world.eye, world.frame.datum)
+    beam = np.asarray(world.solar_disk.beam_direction)
+    drift = beam[:2] / beam[2]
+    radius = CAMERA_CLIP_FAR_M * np.sqrt(1 + drift**2)
+    offsets = np.array(((-1, -1), (1, -1), (1, 1), (-1, 1))) * radius
+    uv = offsets * SUN_MAP_SCALE + 0.5
+    bounds = world.clouds.shadow_bounds(world.frame.datum)
+    # A single band retains the full-depth convention below its top. Split the
+    # optical depth of stacked bands to model receivers at intermediate heights.
+    slices = 1 if len(bounds) == 1 else CLOUD_SHADOW_SLICES
+    image = cloud_transmission_image(transmission)
+    for band, (bottom, top) in enumerate(bounds):
+        material = cycles_shadow_material(
+            image, band, 1 / slices, beam, world.celestial.sun.angular_radius_rad,
+        )
+        heights = (top,) if slices == 1 else bottom + (np.arange(slices) + 0.5) * (top - bottom) / slices
+        for height in heights:
+            centre = origin[:2] + (height - origin[2]) * drift
+            points = np.column_stack((offsets + centre, np.full(4, height)))
+            mesh = bpy.data.meshes.new("Cloud shadow sheet")
+            mesh.from_pydata(points, [], [(0, 1, 2, 3)])
+            mesh.uv_layers.new().uv.foreach_set("vector", uv.ravel())
+            mesh.materials.append(material)
+            obj = bpy.data.objects.new("Cloud shadow sheet", mesh)
+            collection.objects.link(obj)
+            for name in ("camera", "diffuse", "glossy", "transmission", "volume_scatter"):
+                setattr(obj, f"visible_{name}", False)
+    scene.cycles.transparent_max_bounces += slices * len(bounds)
 
 
 class CloudLighting:
     def __init__(self, world, sun, transmission):
         self.world = world
         self.sun = sun
-        height, width = transmission.shape[:2]
-        image = bpy.data.images.new(
-            "Cloud transmission", width, height, float_buffer=True
-        )
-        image.colorspace_settings.name = "Non-Color"
-        pixels = np.ones((height, width, 4), dtype="f4")
-        pixels[..., :3] = (
-            transmission[..., None] if transmission.ndim == 2 else transmission
-        )
-        image.pixels.foreach_set(pixels.ravel())
-        self.image = image
+        self.image = cloud_transmission_image(transmission)
 
     def capture_ambient(self, scene):
         return capture_without_sun(scene, self.sun, "cloud-ambient")
@@ -39,7 +114,7 @@ class CloudLighting:
         origin = world.clouds.sun_map_origin(world.eye, world.frame.datum)
         beam = np.asarray(world.solar_disk.beam_direction)
         direction = beam[:2] / max(beam[2], 0.01)
-        scale = 1e-3 / (2 * SUN_MAP_RADIUS_KM)
+        scale = SUN_MAP_SCALE
 
         position = tree.nodes.new("ShaderNodeSeparateXYZ")
         tree.links.new(surface.outputs["Position"], position.inputs[0])
@@ -71,7 +146,7 @@ class CloudLighting:
             tree.links.new(lookup.outputs["Image"], channels.inputs["Image"])
             transmission = 1.0
             for (bottom, top), channel in zip(
-                bounds, ("Red", "Green", "Blue"), strict=True
+                bounds, ("Red", "Green", "Blue")[:len(bounds)], strict=True
             ):
                 height = position.outputs["Z"]
                 uplift = math_node(tree, "SUBTRACT", top, height)
