@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2023-11-22T10:17:54Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "oualidia-tidal-inlet-sources.json",
+  "places": [
+    {
+      "id": "Oualidia-LagoonOverlook",
+      "latitude": 32.734153,
+      "longitude": -9.035983,
+      "heading_deg": 326.09,
+      "pitch_deg": -14,
+      "vertical_fov_deg": 60,
+      "utc": "2023-11-22T10:17:54Z",
+      "weather": "clear",
+      "absolute_eye_m": 36.295
+    },
+    {
+      "id": "Oualidia-LowTerrace",
+      "latitude": 32.734961,
+      "longitude": -9.036797,
+      "heading_deg": 5.85,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 43,
+      "utc": "2023-11-22T10:26:41Z",
+      "weather": "clear",
+      "absolute_eye_m": 13.908
+    }
+  ]
+}

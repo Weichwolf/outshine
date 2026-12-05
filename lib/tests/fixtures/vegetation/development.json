@@ -11122,6 +11122,406 @@
         "The photograph gives GPS station, altitude and focal length. Its camera orientation is fitted to the visible Andean skyline.",
         "Trellis positions, row spacing and irrigation are unregistered. The second station is a downward diagnostic view. The photographed cloud cover remains an illumination limitation."
       ]
+    },
+    {
+      "id": "ma-oualidia-atlantic-tidal-inlet",
+      "continent": "Africa",
+      "name": "Oualidia tidal inlet, Moroccan Atlantic coast",
+      "stratum": "Sheltered tidal lagoon, mobile barrier sand, exposed reefs and mixed low cover at a built margin",
+      "latitude": 32.734153,
+      "longitude": -9.035983,
+      "partition": "development",
+      "capture": "development/oualidia-tidal-inlet.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Oualidia-LagoonOverlook",
+        "Oualidia-LowTerrace"
+      ],
+      "reference_photos": [
+        {
+          "date": "2023-11-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_View_down_to_lagoon.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7c/Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_View_down_to_lagoon.jpg/1280px-Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_View_down_to_lagoon.jpg",
+          "sha256": "0131e4ce755f0d5be95961bc694a4e9eb2e8ddb0b00f65eaa49a2e46536744d3",
+          "author": "Sharon Hahn Darlin",
+          "license": "CC BY 2.0",
+          "use": "Read the continuity of inlet sand and exposed rock beyond the planted terrace and green slope.",
+          "view": "Oualidia-LagoonOverlook",
+          "camera": {
+            "latitude": 32.734153,
+            "longitude": -9.035983
+          }
+        },
+        {
+          "date": "2023-11-22",
+          "url": "https://commons.wikimedia.org/wiki/File:Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_Lagoon_view_from_terrace.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9a/Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_Lagoon_view_from_terrace.jpg/1280px-Oualidia,_Casablanca-Settat_region,_Morocco_November_2023_-_Lagoon_view_from_terrace.jpg",
+          "sha256": "8fb71456a6646a17897ac469f600873f7df9b1068b3e84bc96351407a2dc6bbd",
+          "author": "Sharon Hahn Darlin",
+          "license": "CC BY 2.0",
+          "use": "Compare the sheltered lagoon, elongated sand barrier and ocean breakers in the same tidal phase.",
+          "view": "Oualidia-LowTerrace",
+          "camera": {
+            "latitude": 32.734961,
+            "longitude": -9.036797
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://ma.chm-cbd.net/fr/zones-protegees/complexe-sidi-moussa-oualidia"
+      ],
+      "checks": [
+        "Keep exposed inlet sand, rock shelves and the planted bank distinct at their correct scales.",
+        "Compare the lagoon and ocean surfaces in the paired stations and preserve the continuous tidal channel."
+      ],
+      "evidence_gaps": [
+        "The GPS positions, headings and elevations come from the two phone photos. The absolute camera altitudes are kept as reported. Vertical datum, lens crop and pitch are uncertain.",
+        "Both views show the inlet within nine minutes. No dated stage, submerged cover or bed soundings were available for the pictured water."
+      ]
+    },
+    {
+      "id": "jp-notsuke-todowara-tidal-flat",
+      "continent": "Asia",
+      "name": "Todowara tidal flat, Notsuke Peninsula",
+      "stratum": "Cool sheltered intertidal flat beside uneven low salt-tolerant vegetation and coastal wet ground",
+      "latitude": 43.59042,
+      "longitude": 145.334965,
+      "partition": "development",
+      "capture": "development/notsuke-tidal-flat.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Notsuke-TodowaraFlat",
+        "Notsuke-HalophyteEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2013-07-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Notsuke_Bay.JPG",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Notsuke_Bay.JPG/1280px-Notsuke_Bay.JPG",
+          "sha256": "d2a01c56f89e62221f8e017dfb79b7e0bc3dc0c57e6b69bba04cfcae7cbc8ed5",
+          "author": "Highten31",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the textured dark wet flat, shallow sheen and the height and discontinuity of foreground low vegetation.",
+          "view": "Notsuke-TodowaraFlat",
+          "camera": {
+            "latitude": 43.59042,
+            "longitude": 145.334965
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://rsis.ramsar.org/RISapp/files/RISrep/JP1552RIS_2406_en.pdf"
+      ],
+      "checks": [
+        "Retain a broad mostly bare flat with a low uneven landward band.",
+        "Follow the small-scale change from exposed sediment to patches of very shallow water."
+      ],
+      "evidence_gaps": [
+        "The photograph supplies location, heading and 28 mm equivalent focal length. The replay moves 19 m forward from the geotag to clear the modeled building. Pitch and eye height are inferred. The downward view is diagnostic.",
+        "The Ramsar habitat inventory does not identify plant or eelgrass patches in the photograph. The photographed intertidal stage and local sediment thickness are unresolved."
+      ]
+    },
+    {
+      "id": "fr-mont-saint-michel-grazed-salt-meadow",
+      "continent": "Europe",
+      "name": "Grazed salt meadow south of Mont Saint-Michel",
+      "stratum": "Low grazed Atlantic salt meadow with narrow branching tidal creeks and extensive marsh flats",
+      "latitude": 48.618616,
+      "longitude": -1.49125,
+      "partition": "development",
+      "capture": "development/mont-saint-michel-salt-meadow.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "MontSaintMichel-SaltMeadow",
+        "MontSaintMichel-GrazedCreek",
+        "MontSaintMichel-SentinelNear",
+        "MontSaintMichel-SentinelWide"
+      ],
+      "reference_photos": [
+        {
+          "date": "2026-05-14",
+          "url": "https://commons.wikimedia.org/wiki/File:Mont_Saint_Michel_and_sheep_(55518746612).jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f8/Mont_Saint_Michel_and_sheep_(55518746612).jpg/1280px-Mont_Saint_Michel_and_sheep_(55518746612).jpg",
+          "sha256": "e2ed9c1fac0fca6eb8e2fa5d7702156cee9f68a2afcd915fb52d25c7806c7f8e",
+          "author": "Eric Kilby",
+          "license": "CC BY-SA 4.0",
+          "use": "Use the island silhouette to register the telephoto axis and compare the short dense sward and dark tidal incisions.",
+          "view": "MontSaintMichel-SaltMeadow",
+          "camera": {
+            "latitude": 48.618616,
+            "longitude": -1.49125
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://inpn.mnhn.fr/docs/espacesProteges/ramsar/FR720000919931208.pdf"
+      ],
+      "checks": [
+        "Keep continuous low grazed sward on the exposed marsh platform.",
+        "Keep water and wet sediment in the incised creek network for a comparable exposed-meadow stage.",
+        "Check exposed marsh cover within two overlapping 10 m Sentinel-2 windows registered to the fitted scene."
+      ],
+      "evidence_gaps": [
+        "The camera geotag and 175 mm equivalent lens come from the full photograph. Bearing follows the island. The downward view uses the same station.",
+        "The pinned mapped marine envelope covers the photographed camera and meadow. The solved reference has not yet separated the exposed sward from this tidal coverage. The photographed stage and a metric creek survey are absent.",
+        "The nested Sentinel-2 windows show the exposed marsh one day after the ground photo. The ground-photo day was cloudy over these windows at the satellite overpass. Ten-metre true-colour pixels leave the narrow channels and tide-clock differences unresolved."
+      ],
+      "aerial_references": [
+        {
+          "view": "MontSaintMichel-SentinelNear",
+          "date": "2026-05-15",
+          "author": "Copernicus Sentinel-2, ESA",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_30UXU_20260515_0_L2A",
+          "image_url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/TCI.tif",
+          "license": "Copernicus Sentinel data, free and open access",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32630,
+          "ground_plane_m": 7,
+          "span_m": [
+            160,
+            90
+          ],
+          "raster_window": [
+            1109,
+            1370,
+            16,
+            9
+          ],
+          "bounds": [
+            611090.0,
+            5386210.0,
+            611250.0,
+            5386300.0
+          ],
+          "size_px": [
+            16,
+            9
+          ],
+          "use": "Compare the exposed marsh platform against the reconstructed tidal surface in the registered crop.",
+          "sha256": "04fcb155914252db6754b9cbdcc4005beb4220287f051d01f1725f8a1701e27d"
+        },
+        {
+          "view": "MontSaintMichel-SentinelWide",
+          "date": "2026-05-15",
+          "author": "Copernicus Sentinel-2, ESA",
+          "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_30UXU_20260515_0_L2A",
+          "image_url": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/TCI.tif",
+          "license": "Copernicus Sentinel data, free and open access",
+          "registration": "solved_ground",
+          "source_resolution_m": 10,
+          "crs": 32630,
+          "ground_plane_m": 7,
+          "span_m": [
+            320,
+            180
+          ],
+          "raster_window": [
+            1101,
+            1365,
+            32,
+            18
+          ],
+          "bounds": [
+            611010.0,
+            5386170.0,
+            611330.0,
+            5386350.0
+          ],
+          "size_px": [
+            32,
+            18
+          ],
+          "use": "Compare the exposed marsh platform against the reconstructed tidal surface in the registered crop.",
+          "sha256": "072693d83f4715ce18eec792897fe0428064d65c908a0bb541a5da1f81e2e517"
+        }
+      ]
+    },
+    {
+      "id": "us-blackwater-brackish-tidal-marsh",
+      "continent": "North America",
+      "name": "Blackwater National Wildlife Refuge, tidal marsh",
+      "stratum": "Low Chesapeake brackish marsh with broad emergent vegetation, narrow channels and isolated woody ridges",
+      "latitude": 38.419066,
+      "longitude": -75.982218,
+      "partition": "development",
+      "capture": "development/blackwater-tidal-marsh.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Blackwater-MarshEdge",
+        "Blackwater-TidalCreek"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-05-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Begin_the_marshes_of_Blackwater_National_Wildlife_Refuge_-_panoramio.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f1/Begin_the_marshes_of_Blackwater_National_Wildlife_Refuge_-_panoramio.jpg/1280px-Begin_the_marshes_of_Blackwater_National_Wildlife_Refuge_-_panoramio.jpg",
+          "sha256": "cb34458b996a852fb167ddbd3aa1927bebf7bfa692f85652160bb8643dc96067",
+          "author": "Art Anderson",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the bright upright marsh cover, low open-water gaps and the isolated woody horizon.",
+          "view": "Blackwater-MarshEdge",
+          "camera": {
+            "latitude": 38.419066,
+            "longitude": -75.982218
+          }
+        },
+        {
+          "date": "2012-07-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Blackwater_National_Wildlife_Refuge_(8895074432).jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/84/Blackwater_National_Wildlife_Refuge_(8895074432).jpg/1280px-Blackwater_National_Wildlife_Refuge_(8895074432).jpg",
+          "sha256": "287fefac659b14e74f552d156663c1f92038918d38fe76576ae3e49e6adfc92d",
+          "author": "U.S. Fish and Wildlife Service – Northeast Region",
+          "license": "Public domain (US government work)",
+          "use": "Regional context for an open water edge backed by marsh and a wooded ridge."
+        }
+      ],
+      "habitat_references": [
+        "https://www.fws.gov/locations/blackwater-national-wildlife-refuge/about-us"
+      ],
+      "checks": [
+        "Keep the emergent stand outside the main channel and retain narrow open gaps.",
+        "Match low emergent stature and the open horizon without filling the wetland with woody cover."
+      ],
+      "evidence_gaps": [
+        "The geotag is published, but heading and pitch are inferred. The EXIF clock reads 01:26 in this sunlit photo. A daytime comparison time is used on the same date.",
+        "The creek-facing camera uses the same station and aims towards the mapped river. Neither photograph establishes stage, bed composition or plant locations."
+      ]
+    },
+    {
+      "id": "nz-farewell-spit-puponga-tidal-margin",
+      "continent": "Oceania",
+      "name": "Farewell Spit, Pūponga overlook and Golden Bay flats",
+      "stratum": "Temperate barrier spit joining grazed slopes, discontinuous dune scrub and broad protected intertidal sand flats",
+      "latitude": -40.517111,
+      "longitude": 172.736917,
+      "partition": "development",
+      "capture": "development/farewell-spit-tidal-margin.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "FarewellSpit-PupongaOverlook",
+        "FarewellSpit-IntertidalFlat"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Farewell_Spit_overview_from_hills_near_Puponga.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/72/Farewell_Spit_overview_from_hills_near_Puponga.jpg/1280px-Farewell_Spit_overview_from_hills_near_Puponga.jpg",
+          "sha256": "8c948124ac68d2eb544d4804496bff9da7eeab61a0813236d895ea8e74a45e17",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "use": "Compare the pasture, woody strips and pale spit against blue water and the protected flat.",
+          "view": "FarewellSpit-PupongaOverlook",
+          "camera": {
+            "latitude": -40.517111,
+            "longitude": 172.736917
+          }
+        },
+        {
+          "date": "2015-04-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Inter-tidal_zone_on_the_south_side_of_Farewell_Spit.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Inter-tidal_zone_on_the_south_side_of_Farewell_Spit.jpg/1280px-Inter-tidal_zone_on_the_south_side_of_Farewell_Spit.jpg",
+          "sha256": "6ccdd1596b1dde6feef2bf61a605e269a415f29db58a2dca3b724385e25963e5",
+          "author": "Pseudopanax",
+          "license": "Public domain",
+          "use": "Compare low dune vegetation and successive patches of light dry sand and darker exposed wet sediment.",
+          "view": "FarewellSpit-IntertidalFlat",
+          "camera": {
+            "latitude": -40.515,
+            "longitude": 172.893611
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/nelson-tasman/places/farewell-spit-and-puponga-farm-park/"
+      ],
+      "checks": [
+        "Keep the near pasture and woody margins distinct from the exposed barrier sand.",
+        "Keep the lee-side flat broad and low, with vegetation concentrated on progressively higher sand."
+      ],
+      "evidence_gaps": [
+        "The two views use the separate photo geotags and local camera dates. Bearings and pitches are estimated from the spit and mainland.",
+        "The flat photograph shows the exposed condition. Tide height, small channels, individual plants and subtidal cover are unregistered.",
+        "Two offshore elevation tiles are unavailable. The source pins preserve those absences and the horizon uses the available coarser elevation."
+      ]
+    },
+    {
+      "id": "uy-laguna-de-rocha-sandy-barrier",
+      "continent": "South America",
+      "name": "Laguna de Rocha, southern barrier and trail",
+      "stratum": "Shallow brackish lagoon separated from the Atlantic by mobile sand with low graminoid patches",
+      "latitude": -34.6765938,
+      "longitude": -54.2643929,
+      "partition": "development",
+      "capture": "development/laguna-de-rocha-barrier.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-tidal-margins-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "LagunaDeRocha-LagoonMargin",
+        "LagunaDeRocha-SandyBar"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-05-31",
+          "url": "https://commons.wikimedia.org/wiki/File:A_orillas_de_la_laguna.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f6/A_orillas_de_la_laguna.jpg/1280px-A_orillas_de_la_laguna.jpg",
+          "sha256": "48208d92973ffeba1deddfb733b746c063d2b312b8f1e67d25b285de9db0bc15",
+          "author": "Jovarca",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the scale and discontinuity of shoreline vegetation and exposed deposited material around the working margin.",
+          "view": "LagunaDeRocha-LagoonMargin"
+        },
+        {
+          "date": "2010-05-31",
+          "url": "https://commons.wikimedia.org/wiki/File:Agua,_arena,_vegetaci%C3%B3n.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/13/Agua,_arena,_vegetaci%C3%B3n.jpg/1280px-Agua,_arena,_vegetaci%C3%B3n.jpg",
+          "sha256": "1c050f1d67c4aab9e96c4aa86d41db1dbbff88d081e463e50eb67fbad593a79b",
+          "author": "Diegoseba19912015",
+          "license": "CC BY-SA 4.0",
+          "use": "Oblique regional evidence for patchy wetland plants and exposed sand enclosing shallow water."
+        }
+      ],
+      "habitat_references": [
+        "https://www.ambiente.gub.uy/oan/snap/laguna-de-rocha/",
+        "https://turismorocha.gub.uy/atractivos/aire-libre/sendero-barra-de-la-laguna"
+      ],
+      "checks": [
+        "Compare the sheltered lagoon edge, grass patches and the finer exposed sand.",
+        "Carry the predominantly low vegetation and sandy contacts through the Atlantic-facing barrier view."
+      ],
+      "evidence_gaps": [
+        "The station is inferred from the published Barra de la Laguna trail marker and moved toward the mapped lagoon rim. Neither photograph gives a registered camera location.",
+        "The two water-facing views use the same captured date and different stations along the southern barrier. The dated barrier opening, historical shoreline, plant identity and bed remain unresolved."
+      ]
     }
   ]
 }

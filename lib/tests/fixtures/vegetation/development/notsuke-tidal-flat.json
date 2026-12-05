@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2013-07-14T05:54:48Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "notsuke-tidal-flat-sources.json",
+  "places": [
+    {
+      "id": "Notsuke-TodowaraFlat",
+      "latitude": 43.59042,
+      "longitude": 145.334965,
+      "heading_deg": 230.61,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 41,
+      "utc": "2013-07-14T05:54:48Z",
+      "weather": "clear",
+      "offset_east_north_m": [
+        -14.7,
+        -12.1
+      ]
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Notsuke-HalophyteEdge",
+      "origin": "Notsuke-TodowaraFlat",
+      "pitch_deg": -22,
+      "vertical_fov_deg": 33
+    }
+  ]
+}
