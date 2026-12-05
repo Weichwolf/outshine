@@ -31,6 +31,19 @@ evapotranspiration from monthly temperatures. The sibling JSON records the
 archive attribution, input chunk hashes and packed-grid SHA-256. Credit
 NASA POWER under the [bucket's CC BY 4.0 licence](https://nasa-power.s3.us-west-2.amazonaws.com/LICENSE.txt).
 
+The bundled MERRA-2 surface reference uses `PHIS` from the constant model
+parameters. Install the reference library with the raster dependencies to
+rebuild this grid.
+
+```sh
+nice -n 10 python -m lib.tests.fixtures.weather.build_climate_normals \
+  --surface-height --output build/weather/merra2-surface-height-v1.npz
+```
+
+The importer verifies the NASA source digest and grid registration and
+converts geopotential to metres. Compare the output with the packed-grid
+SHA-256 in its sibling JSON. [MERRA-2 constant model parameters](https://doi.org/10.5067/ME5QX6Q5IGGU)
+
 Run the existing comparison driver from the repository root with the reference
 library installed. This example reuses the retained Cajas atlas and gives both
 renderers the same sky archive.

@@ -9,10 +9,17 @@ from tempfile import TemporaryDirectory
 from urllib.request import urlopen
 
 import numpy as np
-from outshine.weather.climate_normals import CLIMATE_NORMALS_PATH, CLIMATE_NORMALS_URL
+from outshine.weather.climate_normals import (
+    CLIMATE_NORMALS_PATH,
+    CLIMATE_NORMALS_URL,
+    GRID_SHAPE,
+    SURFACE_HEIGHT_PATH,
+    SURFACE_HEIGHT_URL,
+)
 
 POWER_FIELDS = ("PRECTOTCORR", "T2M", "T2M_MIN_AVG", "T2M_MAX_AVG")
 MONTH_MIDDLE_DAY = np.array((15, 45, 74, 105, 135, 166, 196, 227, 258, 288, 319, 349))
+SURFACE_SOURCE_SHA256 = "64e8820c2ebb97b38b1d4fc6263c159b49a53fae840326e55459734f8661e953"
 
 
 def retrieve(path):
@@ -102,7 +109,51 @@ def build(output):
         recipe.replace(output.with_suffix(".json"))
 
 
+def build_surface_height(output):
+    import rasterio
+
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(prefix=".merra2-surface-", dir=output.parent) as directory:
+        source = Path(directory) / "surface.nc4"
+        with urlopen(SURFACE_HEIGHT_URL, timeout=30) as response:
+            payload = response.read()
+        if sha256(payload).hexdigest() != SURFACE_SOURCE_SHA256:
+            raise ValueError("MERRA-2 surface geopotential source changed")
+        source.write_bytes(payload)
+        with rasterio.open(f'NETCDF:"{source}":PHIS') as raster:
+            transform = raster.transform
+            np.testing.assert_allclose(
+                (transform.c + transform.a / 2, transform.f + transform.e / 2, transform.a, transform.e),
+                (-180., 90., 0.625, -0.5), rtol=0, atol=1e-8,
+            )
+            geopotential = raster.read(1)
+        # GeoTIFF-style row order runs north to south. The weather grid starts at -90°.
+        height = geopotential[::-1] / 9.80665
+        if height.shape != GRID_SHAPE[1:] or not ((-500 <= height) & (height < 9000)).all():
+            raise ValueError("Unexpected MERRA-2 surface geopotential")
+        packed = Path(directory) / "height.npz"
+        np.savez_compressed(packed, height_m=np.rint(height).astype("<i2"))
+        provenance = {
+            "source": SURFACE_HEIGHT_URL,
+            "doi": "10.5067/ME5QX6Q5IGGU",
+            "source_sha256": SURFACE_SOURCE_SHA256,
+            "variable": "PHIS",
+            "gravity_m_s2": 9.80665,
+            "stored_units": "m",
+            "sha256": sha256(packed.read_bytes()).hexdigest(),
+        }
+        recipe = packed.with_suffix(".json")
+        recipe.write_text(json.dumps(provenance, indent=2) + "\n")
+        packed.replace(output)
+        recipe.replace(output.with_suffix(".json"))
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=CLIMATE_NORMALS_PATH)
-    build(parser.parse_args().output)
+    parser.add_argument("--output", type=Path)
+    parser.add_argument("--surface-height", action="store_true")
+    args = parser.parse_args()
+    if args.surface_height:
+        build_surface_height(args.output or SURFACE_HEIGHT_PATH)
+    else:
+        build(args.output or CLIMATE_NORMALS_PATH)

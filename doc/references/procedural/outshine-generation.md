@@ -139,10 +139,13 @@ cover distinct.
 On the ordinary path, infer woodland from recurring growing-season water
 deficit, warmth, local elevation, relief and slope. From the monthly weather
 normals, carry snowfall into thaw and liquid supply through the same
-bounded root-zone model used for low vegetation. Weight unmet woodland demand
-by monthly growth activity. Both its depth and its fraction of active demand
-limit woodland. Slope affects the representative storage capacity, local
-hollows modify supply, and solar exposure modifies demand.
+bounded root-zone model used for low vegetation. Estimate effective mild days
+and their mean temperature from the elevation-corrected monthly normals.
+Weight unmet woodland demand and uptake by monthly growth activity.
+Support seasonal woodland when winter recharge and deep rooting provide
+sufficient growing-season uptake, while a high unmet share limits stocking.
+Slope affects the assumed plant-available reserve, local hollows modify
+supply, and solar exposure modifies demand.
 A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Strong heat, water and rooting support set a
 smooth lower bound on stand density. Random variation can shape marginal
@@ -157,10 +160,12 @@ estimated gap fraction `T**p` after thinning. Use that same estimate in the
 regional and horizon materials. Understory light in the rooted stand responds
 to the retained crowns. Filter covered subpixels into each material texel and
 blend to the coarser suitability field near the edge of the resolved footprint. Use one
-climate response for the broadleaf and needleleaf mixture at both distances. Fitted water,
+climate response for the broadleaf and needleleaf mixture at all distances.
+Favor needles in cool summers and in cool-to-mild dry temperate forests. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.
 [Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
+[Hubbert et al. on deep water access](../vegetation/forests/2001-hubbert-bedrock-water.pdf) ·
 [Stephenson on climatic water deficit](https://doi.org/10.1046/j.1365-2699.1998.00233.x)
 
 OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
@@ -1355,8 +1360,9 @@ Local retention and slope affect storage. Aspect changes demand, and fitted
 inland banks can add seepage across a short shoulder. Ocean contacts exclude
 terrestrial plants and contribute no inland bank supply. The monthly
 fraction of demand met and seasonal temperature inform curing and dormancy.
-Bound the warmest-month normal with the same terrain heat ceiling used for
-woodland. Interpolate across the dateline and the monthly cycle.
+Use the difference from the interpolated MERRA-2 weather reference height to
+adjust each month's temperature and the temperature term of evaporative
+demand. Interpolate across the dateline and the monthly cycle.
 Scale plant projected area by the square of the stature factor used for
 geometry.
 

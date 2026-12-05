@@ -11,7 +11,7 @@ from outshine.geometry.geodesy import ecef
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
 from outshine.water.shore_grade import smoothstep
-from outshine.weather.climate_normals import ClimateNormals, thermal_ceiling
+from outshine.weather.climate_normals import ClimateNormals, ClimateSample
 
 WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
@@ -42,8 +42,10 @@ def earth_pattern(points, seed, spacing):
     return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
 
 
-def conifer_share(warmth):
-    return smoothstep(np.clip((20 - warmth) / 10, 0, 1))
+def conifer_share(climate: ClimateSample):
+    # Cool summer climates favour needles, including dry temperate forests.
+    dry = smoothstep(np.clip((0.72 - climate.annual_balance) / 0.32, 0, 1))
+    return smoothstep(np.clip((20 + 8 * dry - climate.warmest_temperature) / 10, 0, 1))
 
 
 def woodland_establishment(score):
@@ -84,18 +86,25 @@ class WoodlandHabitat:
         solar_exposure = np.nan_to_num(np.clip(north_grade / 0.3, -1, 1) * np.sin(np.deg2rad(lat)))
         rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
 
+        rooted = np.nan_to_num(rooting)
         normals = self.climate.root_zone(
             lat, lon, 7,
-            capacity_mm=125 * (0.45 + 0.55 * np.nan_to_num(rooting)),
+            elevation_m=height,
+            capacity_mm=56 + 69 * rooted + 200 * rooted**2,
             infiltration=1 + 0.18 * hollow,
             exposure=1 + 0.23 * solar_exposure,
         )
-        warmth = thermal_ceiling(lat, height, normals.warmest_temperature)
-        thermal = smoothstep(np.clip((warmth - 6.5) / 9.0, 0, 1))
+        thermal = smoothstep(np.clip((normals.growing_temperature - 6.0) / 2.4, 0, 1))
+        thermal *= smoothstep(np.clip((normals.thermal_days - 65.0) / 45.0, 0, 1))
         moisture = 1 - smoothstep(np.clip((normals.water.deficit_mm - 380.0) / 330.0, 0, 1))
         moisture *= 1 - smoothstep(np.clip(
             (normals.water.deficit_fraction - 0.50) / 0.28, 0, 1,
         ))
+        # Summer stress can limit closure without forbidding woodland.
+        # Require both growing-season uptake and a viable share of demand.
+        uptake = smoothstep(np.clip((normals.water.growing_use_mm - 180.0) / 190.0, 0, 1))
+        supply = smoothstep(np.clip((0.78 - normals.water.deficit_fraction) / 0.22, 0, 1))
+        moisture = np.maximum(moisture, np.minimum(uptake, supply))
         earth = ecef(lat, lon, 0)
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
         patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
@@ -108,7 +117,8 @@ class WoodlandHabitat:
         land = np.isfinite(height)
         if self.water_at is not None:
             land &= ~self.water_at(lat, lon)
-        needles = np.where(land, conifer_share(warmth), 0)
+        climate = self.climate.sample(lat, lon, elevation_m=height)
+        needles = np.where(land, conifer_share(climate), 0)
         return WoodlandSample(np.where(land, score, 0).reshape(shape), needles.reshape(shape))
 
     def establishment(self, source, xy):

@@ -1,0 +1,9 @@
+{
+  "source": "https://oceandata.sci.gsfc.nasa.gov/manifest/tags/V2024.3/common/MERRA2_101.const_2d_asm_Nx.00000000.nc4",
+  "doi": "10.5067/ME5QX6Q5IGGU",
+  "source_sha256": "64e8820c2ebb97b38b1d4fc6263c159b49a53fae840326e55459734f8661e953",
+  "variable": "PHIS",
+  "gravity_m_s2": 9.80665,
+  "stored_units": "m",
+  "sha256": "0358d9567e555a93d3c23750dc0df938bf269263ce9df74133215910a5eaa7df"
+}
