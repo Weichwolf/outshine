@@ -54,6 +54,16 @@
   },
   "comparison_views": [
     {
+      "id": "Huelgoat-CaveStairs",
+      "latitude": 48.3661078,
+      "longitude": -3.7458808,
+      "heading_deg": 210,
+      "pitch_deg": -38,
+      "vertical_fov_deg": 54,
+      "utc": "2015-04-04T15:28:34Z",
+      "weather": "overcast"
+    },
+    {
       "id": "Huelgoat-RockBridge",
       "latitude": 48.365,
       "longitude": -3.743611,
