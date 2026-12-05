@@ -16,6 +16,21 @@ coarse weather receipt provides regional context. Cloud contact and local
 visibility are checked against the photographed scene. The overcast cases
 with a surface sample use its temperature, dew point and elevation.
 
+The Python reference bundles the NASA POWER 2001–2020 monthly normals for
+persistent habitat. These normals are independent of the hourly ERA5
+replays. To rebuild them, install `numcodecs` in the build environment and
+run from the repository root with the reference library installed.
+
+```sh
+nice -n 10 python -m lib.tests.fixtures.weather.build_climate_normals \
+  --output build/weather/nasa-power-merra2-2001-2020-v1.npz
+```
+
+The importer keeps the original MERRA-2 grid and approximates reference
+evapotranspiration from monthly temperatures. The sibling JSON records the
+archive attribution, input chunk hashes and packed-grid SHA-256. Credit
+NASA POWER under the [bucket's CC BY 4.0 licence](https://nasa-power.s3.us-west-2.amazonaws.com/LICENSE.txt).
+
 Run the existing comparison driver from the repository root with the reference
 library installed. This example reuses the retained Cajas atlas and gives both
 renderers the same sky archive.
