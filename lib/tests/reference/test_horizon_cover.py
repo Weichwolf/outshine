@@ -234,10 +234,10 @@ class HorizonCoverTest(unittest.TestCase):
         stand = WoodlandSupport(shapely.box(-7000, -7000, 7000, 7000), 7000)
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
 
-        def render(openness):
+        def render(openness, estimated=0.5):
             habitat = OpenGroundHabitat(
                 source, lambda xy: np.zeros(len(xy)), lake, 41, 6., wet,
-                canopy_light=lambda xy: np.where(xy[:, 0] < 6700, openness, 0.5),
+                canopy_light=lambda xy: np.where(xy[:, 0] < 6700, openness, estimated),
             )
             return rasterize_cover(
                 [(COVER_CODES["water"], lake)], (5000, -600, 9000, 600),
@@ -245,12 +245,17 @@ class HorizonCoverTest(unittest.TestCase):
                 open_ground=habitat, woodland_habitat=woodland, woodland_support=stand,
             )
 
-        shadow, lit = render(0.08), render(0.92)
-        for shaded, brighter in ((shadow, lit), (shadow.regional, lit.regional)):
+        shadow, lit, distant_shade = render(0.08), render(0.92), render(0.08, 0.08)
+        for shaded, brighter, distant in (
+            (shadow, lit, distant_shade), (shadow.regional, lit.regional, distant_shade.regional),
+        ):
             a, b = shaded.woodland_profile, brighter.woodland_profile
             np.testing.assert_array_equal(a[..., :2], b[..., :2])
             self.assertGreater(b[28:33, 20:25, 2].mean(), a[28:33, 20:25, 2].mean() + 2)
             np.testing.assert_array_equal(shaded.pixels[30:70, 85:90], brighter.pixels[30:70, 85:90])
+            np.testing.assert_array_equal(a[..., :2], distant.woodland_profile[..., :2])
+            far_floor = distant.woodland_profile[30:70, 85:90, 2]
+            self.assertLess(far_floor.mean(), a[30:70, 85:90, 2].mean() - 2)
             np.testing.assert_array_equal(b[47:53, 57:62], 0)
 
     def test_open_ground_material_passes_share_optical_depth(self):
