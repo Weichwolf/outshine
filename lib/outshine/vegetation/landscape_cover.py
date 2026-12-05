@@ -229,7 +229,7 @@ def steppe_albedo(source, xy, land, seed):
     return colour * texture[:, None]
 
 
-def reserved_routes(source, xy, pitch, bounds):
+def reserved_routes(source, xy, pitch, bounds, *, padding_m=None):
     transportation = [
         (geometry, tags)
         for name, geometry, tags in source.features
@@ -239,8 +239,10 @@ def reserved_routes(source, xy, pitch, bounds):
     occupied = shapely.union_all(list(routes.values()))
     if occupied.is_empty:
         return np.zeros(len(xy), dtype=bool)
-    padding = np.linalg.norm(pitch) / 2 + 1
-    return shapely.intersects_xy(occupied.buffer(padding), xy[:, 0], xy[:, 1])
+    padding = np.linalg.norm(pitch) / 2 + 1 if padding_m is None else padding_m
+    if padding:
+        occupied = occupied.buffer(padding)
+    return shapely.intersects_xy(occupied, xy[:, 0], xy[:, 1])
 
 
 def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=None):
@@ -316,13 +318,14 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
         bounds = np.array([-reach, reach])[:, None] / source.metres + origin
         points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
         xy = points.reshape(-1, 2)
-        border = 0.5 * np.linalg.norm(pitch)
-        extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
-        eligible = ~reserved_routes(source, xy, pitch, extent)
-        if not blocked.is_empty:
-            eligible &= ~shapely.dwithin(shapely.points(xy), blocked, border)
+        eligible = np.ones(len(xy), dtype=bool)
         if fine:
+            extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
+            eligible &= ~reserved_routes(source, xy, pitch, extent, padding_m=0)
+            eligible &= ~shapely.intersects_xy(blocked, *xy.T)
             eligible[eligible] = ~exclude(xy[eligible])
+        # Coarse pixels cover natural receiver materials. Retaining the field
+        # across subpixel reservations avoids painting broad bare margins.
         selected = xy[eligible]
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)

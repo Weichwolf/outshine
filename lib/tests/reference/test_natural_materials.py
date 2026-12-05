@@ -1036,6 +1036,10 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))
         self.assertEqual(alpha(far, xy[1]), 0)
         self.assertEqual(alpha(far, [-22, 0]), 0)
+        coarse_x, coarse_y, sx, sy = far.transform
+        row = int(-coarse_y * sy * far.pixels.shape[0])
+        column = int((-22 - coarse_x) * sx * far.pixels.shape[1])
+        self.assertGreater(far.pixels[row, column, 3], 0)
         source.features = [("landuse", box(-200, -200, 200, 200), {"class": "farmland"})]
         again = open_ground_landscape(habitat, far_eye, reserved, exclude)
         np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
