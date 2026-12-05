@@ -23,18 +23,31 @@ bool castsSkylightShadow(vec3 position) {
   return sampleValue >= skylightShadowTransmission;
 }
 
-vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {
+struct SkylightVisibility {
+  vec3 diffuse;
+  vec3 specular;
+};
+
+SkylightVisibility skylightVisibility(vec3 normal, vec3 reflection, float roughness) {
   float localWeight = 1. - smoothstep(skylightFade.x, skylightFade.y, length(point - skylightCentre));
   if (localWeight == 0.)
-    return unoccluded;
+    return SkylightVisibility(vec3(1.), vec3(1.));
   vec3 removed = vec3(0.);
   vec3 available = vec3(0.);
+  vec3 specularRemoved = vec3(0.);
+  vec3 specularAvailable = vec3(0.);
+  // Widen the sampled lobe with GGX roughness. Cap its concentration at
+  // the angular resolution of this local visibility estimate.
+  float concentration = 2. / max(pow(roughness, 4.), .0625) - 2.;
   for (int i = 0; i < skylightDirection.length(); ++i) {
     float cosine = dot(normal, skylightDirection[i]);
     if (cosine <= 0.)
       continue;
     vec3 irradiance = cosine * skylightRadiance[i];
     available += irradiance;
+    float alignment = dot(reflection, skylightDirection[i]);
+    vec3 specularWeight = irradiance * exp2(concentration * (alignment - 1.));
+    specularAvailable += specularWeight;
     vec3 uv = (skylightProjection[i] * vec4(point, 1.)).xyz * .5 + .5;
     float edge = max(abs(uv.x - .5), abs(uv.y - .5));
     if (edge >= .5 || uv.z <= 0. || uv.z >= 1.)
@@ -51,8 +64,15 @@ vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {
       compareShadowDepth(tile, vec3(uv.xy + tap.yx, receiver)) +
       compareShadowDepth(tile, vec3(uv.xy + tap.yy, receiver))
     );
-    removed += (1. - visibility) * (1. - smoothstep(.4, .5, edge)) * irradiance;
+    float blocked = (1. - visibility) * (1. - smoothstep(.4, .5, edge));
+    removed += blocked * irradiance;
+    specularRemoved += blocked * specularWeight;
   }
   vec3 blocked = clamp(removed / max(available, vec3(1e-8)), 0., .97);
-  return unoccluded * (1. - localWeight * blocked);
+  vec3 specularBlocked = clamp(specularRemoved / max(specularAvailable, vec3(1e-8)), 0., .97);
+  return SkylightVisibility(1. - localWeight * blocked, 1. - localWeight * specularBlocked);
+}
+
+vec3 occludedSkylight(vec3 unoccluded, vec3 normal) {
+  return unoccluded * skylightVisibility(normal, normal, 1.).diffuse;
 }
