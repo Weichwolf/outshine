@@ -15,6 +15,7 @@ from outshine.rendering.water_transmission import (
     CAUSTIC_SAMPLE,
     CAUSTIC_UNIFORMS,
     ApertureBatch,
+    _clip_rock_footprint,
     _clip_submerged,
     aperture_faces,
     aperture_geometry,
@@ -560,6 +561,21 @@ void main() {
         area = np.cross(b - a, c - a)[:, 2] / 2
         self.assertTrue((area > 0).all())
         self.assertAlmostEqual(area.sum(), 0.5)
+
+    def test_rock_footprint_keeps_submerged_corners_past_a_dry_centroid(self):
+        vertices = np.array([
+            [-2, 0, -1, 0], [1, 0, -0.25, 0.6], [-2, 1, -1, 0],
+            [-2, 2, -1, 0], [1, 2, -0.25, 0.6], [-2, 2, -2, 0],
+        ])
+        faces = np.array([[0, 2, 1], [3, 4, 5]])
+        footprint = box(0, -1, 2, 3)
+        self.assertFalse(intersects_xy(footprint, *vertices[faces, :2].mean(axis=1).T).any())
+        points, faces = _clip_rock_footprint(vertices, faces, footprint)
+        self.assertTrue(intersects_xy(footprint, *points[:, :2].T).all())
+        a, b, c = points[faces, :3].transpose(1, 0, 2)
+        areas = np.cross(b - a, c - a) / 2
+        np.testing.assert_allclose(areas.sum(axis=0), [1 / 24, 1 / 6, -1 / 6])
+        np.testing.assert_allclose(points[:, 3], 0.2 * (points[:, 0] + 2))
 
     def test_aperture_keeps_a_crossing_face_and_uses_neighbouring_normals(self):
         triangles = np.array([[0, 1, 2], [1, 3, 4], [3, 4, 5]])

@@ -209,6 +209,54 @@ def aperture_faces(faces, screen_x, screen_y, forward, visible):
     return faces
 
 
+def _clip_vertical_receivers(triangles, footprint):
+    for triangle in triangles:
+        xy = triangle[:, :2]
+        axis = np.ptp(xy, axis=0).argmax()
+        along = xy[:, axis]
+        if np.ptp(along) == 0:
+            continue
+        span = shapely.LineString(xy[[along.argmin(), along.argmax()]])
+        for segment in shapely.get_parts(span.intersection(footprint)):
+            if segment.length == 0:
+                continue
+            start, stop = np.asarray(segment.bounds).reshape(2, 2)[:, axis]
+            points, faces = clip_triangles(triangle, np.array([[0, 1, 2]]), along - start)
+            points, faces = clip_triangles(points, faces, stop - points[:, axis])
+            yield points[faces]
+
+
+def _clip_rock_footprint(points, faces, footprint):
+    """Keep the part of each submerged face under the actual water footprint."""
+    if not len(faces):
+        return points, faces
+    triangles = points[faces]
+    xy = triangles[..., :2]
+    east, north = (xy[:, 1:] - xy[:, :1]).transpose(2, 0, 1)
+    orientation = east[:, 0] * north[:, 1] - east[:, 1] * north[:, 0]
+    shapely.prepare(footprint)
+    intact = []
+    cut = []
+    for side in (1, -1):
+        rows = np.flatnonzero(orientation * side > 0)
+        outlines = shapely.polygons(xy[rows])
+        covered = shapely.covers(footprint, outlines)
+        intact.append(faces[rows[covered]])
+        crossing = ~covered & shapely.intersects(footprint, outlines)
+        pieces, owners = shapely.get_parts(
+            shapely.intersection(footprint, outlines[crossing]), return_index=True,
+        )
+        area = shapely.area(pieces) > 0
+        corners, panels = project_triangles(
+            pieces[area], triangles[rows[crossing][owners[area]]], corner_tolerance=1e-10,
+        )
+        cut.append(corners[panels[:, ::side]])
+    cut.extend(_clip_vertical_receivers(triangles[orientation == 0], footprint))
+    corners = np.concatenate(cut).reshape(-1, points.shape[1])
+    panels = np.arange(len(corners)).reshape(-1, 3) + len(points)
+    return index_triangles(np.vstack((points, corners)), np.vstack((*intact, panels)))
+
+
 def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CAPTURE_RANGE_M):
     vertices, faces = bed
     near = np.linalg.norm(vertices[faces, :2].mean(axis=1) - world.eye[:2], axis=1)
@@ -246,11 +294,10 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         )
     for material, rocks in shore_rocks:
         vertices, faces = rocks.mesh
-        centre = vertices[faces, :2].mean(axis=1)
-        wet = shapely.intersects_xy(body.footprint, *centre.T)
         levels = np.minimum(body.heights(world.frame, vertices[:, :2]), level)
         payload = vertices if rocks.blend is None else np.column_stack((vertices, rocks.blend))
-        points, clipped = _clip_submerged(payload, faces[wet], levels)
+        points, clipped = _clip_submerged(payload, faces, levels)
+        points, clipped = _clip_rock_footprint(points, clipped, body.footprint)
         if len(clipped):
             blend = None if rocks.blend is None else points[:, 3]
             yield material, points[:, :3], clipped, None, blend
