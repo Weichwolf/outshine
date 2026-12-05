@@ -1,10 +1,14 @@
 # Outshine
 
-Outshine is a worldwide, data-driven open-world sandbox. It builds a plausible
-Earth from elevation, OpenStreetMap and weather data, with original procedural
-recipes filling in local detail. Visual quality is judged against real scenes
-and by what physically based rendering can deliver on an A18 Pro with 8 GB
-of shared memory.
+Outshine builds a plausible Earth as a worldwide open-world sandbox.
+The only external inputs to world generation are elevation data,
+OpenStreetMap (OSM) and weather. Shared procedural rules generate the detail
+and distribute individual objects worldwide. Photos, imagery and other
+datasets are development references for recipes, distributions, materials
+and visual comparisons. The quality target accounts for the A18 Pro's
+rendering budget and 8 GB of shared memory.
+
+[World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
 Phase 1 develops the image with the Python single-image renderer in Blender and
 GLSL. Plausible OSM infrastructure and varied vegetation are the main work. The

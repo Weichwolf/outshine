@@ -6,6 +6,24 @@ reproduce. Develop through `outshine.render_png()` and keep the CLI on the
 same path. This document specifies the target module and data boundaries for
 `lib/`. The migration identifies the changes needed from the current tree.
 
+## World inputs and development evidence
+
+`RegionalInputs` contains external world data from exactly three source
+classes: elevation data, OpenStreetMap and weather. The boundary applies
+to the Python and native pipelines and to any generated cache, atlas or
+precomputed asset they consume. Scenario parameters and authored procedural
+recipes are part of the generation contract.
+
+Photos, imagery, inventories and other surveys may inform development and
+acceptance. Use them to calibrate reusable distributions, material parameters
+and geometry recipes. Keep the geographic observations in reference fixtures
+and experiments. Production generation must run without those assets or
+location-specific data derived from them. Generate individual positions with
+world-space seeds and shared probabilities evaluated on solved supports.
+Keep new rules applicable anywhere the same conditions occur.
+
+[Generation and calibration rules](../doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
+
 ## Dependencies and ownership
 
 ```mermaid
@@ -44,11 +62,11 @@ through the boundaries below. Renderers read prepared products and a view.
 
 | Owner under `lib/` | Consumes | Publishes |
 |---|---|---|
-| `outshine/sources/` | Geographic coverage, source snapshot and cache policy | Tile and raster adapters plus a source coverage manifest. Receipts record source identity, payload revision and missing coverage. Regional source selection uses these adapters. |
+| `outshine/sources/` | Geographic coverage, elevation, OSM and weather snapshots, cache policy | Tile and raster adapters plus a source coverage manifest. Receipts record source identity, payload revision and missing coverage. Regional source selection uses these adapters. |
 | `outshine/geometry/` and `contracts.py` | Numeric arrays, shapes and declared coordinate frames | Shared mesh and shape operations, spatial queries and boundary types. |
-| `outshine/terrain/` and `outshine/water/` | Elevation, land and water observations, parent substrate and fitted site contacts | Base height, banks, beds and levels. Refine natural terrain and bed within the fitted contacts, then publish stable sample and boundary queries. |
+| `outshine/terrain/` and `outshine/water/` | Elevation, OSM land and water features, weather, substrate recipes and fitted site contacts | Base height, banks, beds and levels. Refine natural terrain and bed within the fitted contacts, then publish stable sample and boundary queries. |
 | `outshine/architecture/` | OSM observations, base support queries and construction recipes | Coordinated routes, structures, ports, swept clearances and terrain edits. Transport fits networks. Buildings fit envelopes, foundations and access. Shared site composition owns their joins. |
-| `outshine/vegetation/` | Finished support, climate and habitat evidence, building occupancy and use clearances | Taxon-qualified stands, instances, canopy and litter coverage and growth geometry. |
+| `outshine/vegetation/` | Finished support, habitat derived from permitted inputs, plant recipes, building occupancy and use clearances | Taxon-qualified stands, instances, canopy and litter coverage and growth geometry. |
 | `outshine/materials/` | Surface roles, ground and water attributes, construction finishes and vegetation coverage | Material IDs and physical parameters, procedural texture inputs and blend masks. Both renderers use the same material meaning. |
 | `outshine/weather/` | Dated weather observations, geodetic location and scenario time | Weather and illumination inputs in physical units. Derive celestial positions from location and time. |
 | `outshine/world/` | Camera coverage, normalized inputs and stage products | A prepared region and a view of it. Owns sequencing, cross-domain surface contacts, shared render batches and result coverage. |
@@ -69,7 +87,7 @@ rock cover. Vegetation reads the finished support, materials and reserved
 volumes. Coarse stand shade and litter guide low growth before larger plants
 are instantiated. Both renderers read the prepared scene.
 
-The water composer accepts `still_water_levels` for fixed lake, pond,
+Existing comparison fixtures use `still_water_levels` for fixed lake, pond,
 reservoir and ocean comparisons. Match by water class and source ID. Supply `level_m`
 in the elevation input's vertical frame and retain the observation, datum
 conversion and uncertainty in the fixture. This stage feeds open-inlet
@@ -136,6 +154,9 @@ sequence of substrate IDs and may override reflectance where the site
 evidence supports it. It shares the mixture weights between the colour and
 roughness fields. The terrain stage uses the metric recession profile while
 preserving fitted route, foundation and water contacts.
+
+The following fixture paths describe existing comparison behavior. Source-specific
+geographic overlays belong to reference experiments under the world input contract.
 
 The vegetation atlas stores evidence for rounded gravel beaches as geographic
 interior points with source records. Each point selects its enclosing mapped
@@ -228,7 +249,7 @@ the prepared view for an automatic sky capture and the image.
 | Fit surfaces | `world.ground_contacts.fit_ground_contacts()` coordinates the bounded fits of terrain, water and transport. Its result owns the fitted architecture and support records. |
 | Assemble local geometry | `world.mesh.assemble()` emits the fitted products into `LocalGeometry`, which carries separate geometry, architecture and support. |
 | Refine terrestrial support | `terrain.natural_relief` samples the world-anchored beach and woodland height fields on the fitted geometry. Both rock and vegetation placement sample the resulting local surfaces. |
-| Place observed sparse crowns | A direct canopy-height window can constrain tree size and spacing on fitted soil. Separate joined patches where they have distinct centres. An upper height quantile and the patch area guide each inferred tree. Beyond local support, regional terrain tiles own the roots and projected crown size selects geometry detail. Keep mapped routes, buildings and water clear. |
+| Place sparse crowns | Sample local procedural patterns with shared habitat and spacing rules. Fit roots to the local or regional support, reserve mapped routes, buildings and water, and select geometry detail by projected crown size. Use canopy-height surveys during development to calibrate stature and spacing statistics. The existing survey-centred fixture path needs migration to this contract. |
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 

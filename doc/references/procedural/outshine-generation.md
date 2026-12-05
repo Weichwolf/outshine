@@ -19,6 +19,25 @@ Primary methods include [procedural roads and interactive street modelling](../t
 [plant ecosystems](../vegetation/siggraph/1998-plant-ecosystems.pdf), and
 [parameterised trees](../vegetation/siggraph/1995-creation-and-rendering-of-realistic-trees.pdf).
 
+## World inputs and development references
+
+Outshine's only external sources for generating its world are elevation
+data, OpenStreetMap and weather. Elevation supplies ground and bed height.
+OSM supplies mapped geography and tags. Weather supplies atmospheric and
+seasonal conditions. Apply the same source boundary in Python, native code,
+offline preparation and runtime. Cached or precomputed assets inherit the
+source boundary.
+
+Use other sources during development to calibrate and evaluate procedural
+recipes, distributions and materials. Measure ranges and statistics such as
+cover fraction, spacing, height, patch size and reflectance. Retain source
+locations in reference and validation records. Generate each procedural
+instance position from global probabilities and deterministic local patterns.
+Copied coordinates, fixed inventory anchors and site-tuned seeds are outside
+the placement contract. Improvements must apply wherever comparable input
+conditions occur. Existing source-driven replay experiments document prior
+behavior and require migration before use in world generation.
+
 ## Construction classification
 
 [`outshine.architecture`](../../../lib/outshine/architecture/) owns the built
@@ -78,18 +97,16 @@ visible detail to the supports produced by the previous stages.
 
 Use one set of world defaults for support geometry, materials and plant
 placement. Climate, elevation, slope, drainage and persistent moisture select
-from those defaults. Regional profiles and local evidence refine individual
-properties and retain the other inherited values. A change to a shared
-generator or inherited property applies to every site using it, including
-sites with regional recipes. Record the source, resolution and uncertainty
-of explicit overrides. Keep unknown and explicitly excluded cover distinct.
+from those defaults. Use development evidence to improve the shared rules
+and their response to local conditions. Keep unknown and explicitly excluded
+cover distinct.
 
 OSM supplies route and cover classes and their mapped shapes. An OSM
 `surface` tag can distinguish materials such as gravel, compacted soil or
 paving stones. Vector tiles may only preserve paved versus unpaved. Use the
-most specific supported tag and fit the mapped contacts. SoilGrids and
-regional geology can refine substrate. Climate and available botanical
-records constrain plant cover. Use textured neutral grey for exposed bedrock
+most specific supported tag and fit the mapped contacts. Use soil and geology
+surveys to test the substrate recipes and botanical records to calibrate
+plant recipes. Use textured neutral grey for exposed bedrock
 and scree of unknown lithology. Give mineral soil and organic litter their
 own response to composition, moisture and shade. With only an unpaved route
 class, use local ground as the starting point for compacted tread and
@@ -180,13 +197,12 @@ edge of the rectangular window into the coarse terrain separately. Feed this
 height estimate into the common terrain source so paths, rocks and vegetation
 fit the same surface. Continue to use the original level and bed inputs.
 
-Register camera metadata and shoreline landmarks before using aerial
-photographs to infer individual coastal blocks. Keep their footprint axes and
-exposed height with the atlas evidence. Fit weathered closed meshes to the
-solved land or bed contact after protecting the mapped route. Use the fitted
-water surface for the wave-washed material band and allow documented blocks
-to cross that surface. Retain the photograph registration uncertainty and
-the reconstruction status of hidden faces, the bed and the water level.
+Register aerial photographs with shoreline landmarks to measure typical
+block sizes, spacing, orientation and exposed height. Use those statistics
+to calibrate the shared coastal block distribution. Fit procedurally sampled
+blocks to the solved land or bed and protect mapped routes. Use the fitted
+water surface for the wave-washed material band. Record registration
+uncertainty and separate visible dimensions from inferred burial and shape.
 
 Select a beach sediment recipe where the mapping and photographs establish
 the exposed material. Use placed grain and microrelief for loose and
@@ -210,29 +226,20 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
-Use mapped coastal scrub, heath and open shore communities to refine the
-woodland prior. Give recorded forest inventories precedence where they
-overlap. Place low crowns on the solved near and regional ground with
-the same deterministic sites. Reserve the fitted beach, water and route
-contacts and filter the same patch field into distant terrain reflectance.
-Use the vector survey's own footprint to bound this field. It can extend
-beyond the sampled atlas rasters and still supplies distant colour where
-individual plants no longer resolve. Blend fine near-ground sampling into
-the regional field and retain bare shore and rock contacts. Apply the
-mapped habitat reflectance over the regional landscape field within its
-surveyed footprint so adjoining habitats retain their own response.
-Coarse community polygons establish the habitat extent. Dated ground and
-elevated photographs constrain stature and cover. Local taxa and individual
-plant positions depend on species evidence and procedural placement.
+Use shared habitat rules and OSM cover to refine the woodland prior on coastal
+scrub, heath and open shores. Place low crowns on the solved near and regional
+ground with the same deterministic sites. Reserve the fitted beach, water and
+route contacts and filter the same patch field into distant terrain reflectance.
+Blend fine near-ground sampling into the regional field and retain bare shore
+and rock contacts. Use inventories and dated ground and aerial photographs to
+calibrate the shared recipes for habitat suitability, stature and cover.
 
-Use quality-screened fractional cover, where available, to refine patch
-density inside mapped habitats. Weight green and bare fractions by the
-valid observations, interpolate the weighted fractions with their
-confidence, and taper to the procedural field where evidence is sparse.
-Evaluate the same world-space field for rooted plants and filtered
-reflectance. Preserve solved water, beaches and route reservations.
-Interpret the bare fraction as exposure of the local substrate. Its
-lithology and individual rock shapes require separate evidence.
+Use quality-screened fractional cover to calibrate patch density in development.
+Weight green and bare estimates by observation confidence and compare the
+fractions across habitat types. Evaluate the same procedural world-space field
+for rooted plants and filtered reflectance. Preserve solved water, beaches and
+route reservations. Interpret the bare fraction as the exposure of the local
+substrate.
 
 Use lithology and mapped rocky shore to bound inferred granite blocks.
 Keep their sites in world coordinates and assign each site to one solved
@@ -851,6 +858,10 @@ image digest, capture date or date range, CRS, bounds, native ground
 sample distance, camera, datum and observable class limits. Keep the
 original imagery in the reference cache and the recipe and receipt in the
 fixture. Use an independent holdout for evaluation of fitted parameters.
+
+Keep the registered image and its spatial measurements in the comparison
+workflow. Use aggregate statistics to calibrate shared recipes. Keep the
+render's world generation independent of the comparison imagery.
 
 **Registration.** Pick a common metric east/north grid. Sample the
 orthophoto by its geotransform. Project the same world point
