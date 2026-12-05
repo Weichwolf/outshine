@@ -467,6 +467,14 @@ wet sand apron where a coastal sediment profile defines it. Dated views of the
 Wadi Rum tracks and the Saikhan approach constrain the shape and scale of
 the shoulders qualitatively. [Wadi Rum field photograph](https://commons.wikimedia.org/wiki/File:Wadi_Rum_BW_10.JPG) · [Saikhan field photograph](https://commons.wikimedia.org/wiki/File:Dirt_Road_in_Mongolia.JPG)
 
+Use paired wear on source-derived earth tracks where the mapped width
+supports two wheel lanes. Keep explicit gravel and constructed finishes.
+Sample the same world-space pressure, shoulder and regrowth fields on local
+and regional fitted planes. Material boundaries subdivide those planes
+without displacing them. Grass returns through the material on the margins
+and unworn centre while placement keeps the traversable surface clear.
+The near and regional cover maps both respect the wheel-wear mask.
+
 Estimate the slope from one-sided height differences at 0.8 m along both
 horizontal axes. Taper each sample's weight over 0.35 m from the support
 boundary and normalize by the available weight. A sample entering a gap

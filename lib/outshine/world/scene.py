@@ -161,6 +161,9 @@ from outshine.terrain.native_tracks import (
     DRY_TREAD_MATERIALS,
     NATIVE_ROAD,
     NATIVE_SOIL_ROADS,
+    TRACK_SHOULDER_M,
+    native_track_surfaces,
+    native_tracks,
     refine_steppe_draw,
 )
 from outshine.terrain.natural_relief import (
@@ -2012,9 +2015,10 @@ class SceneView:
                 FOREST_ROADSIDE, BOREAL_MOSS_FLOOR, NEEDLE_FLOOR, *SCHIST_BLENDS,
             ))
         projected_draws = set()
-        for name, verts, faces, response in rain_surfaces(
-            self.surfaces(crown_sites=crown_sites), self.local, self.weather_state
-        ):
+        surfaces = self.surfaces(crown_sites=crown_sites)
+        if (tracks := getattr(self, "procedural_native_tracks", None)) is not None:
+            surfaces = self.procedural_road_draws(surfaces, tracks)
+        for name, verts, faces, response in rain_surfaces(surfaces, self.local, self.weather_state):
             if name in BEACH_SAND_SURFACES and len(faces):
                 verts, faces = index_triangles(np.asarray(verts, dtype="f4"), faces)
                 if faces.shape[1] == 3:
@@ -3224,11 +3228,13 @@ class SceneView:
     def landscape_cover_base(self):
         if self.specialized_landscape is not None:
             return self.specialized_landscape
+        tracks = self.procedural_native_tracks
         return open_ground_landscape(
             self.open_ground_habitat, self.eye, self.default_cover_exclusion,
             self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
             surfaces=self.local, substrate=self.soil_surfaces.get("ground", "ground"),
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
+            track_regrowth=tracks.footprint if tracks is not None else None,
             woodland_materials=(
                 "forest floor", "regional wood", self.soil_surfaces.get("forest floor", "forest floor"),
                 FOREST_ROADSIDE, NEEDLE_FLOOR, BOREAL_MOSS_FLOOR,
@@ -3458,6 +3464,36 @@ class SceneView:
         return stand_sources(
             self.source, self.transport, self.stand_reach, self.dry_pan
         )
+
+    @cached_property
+    def procedural_native_tracks(self):
+        if self.woodland_habitat is None:
+            return None
+        sources = self.stand_sources
+        features = ((shape, tags) for layer, shape, tags in sources.features if layer == "transportation")
+        return native_tracks(features, sources.extent, tracks_only=True)
+
+    def procedural_road_draws(self, surfaces, tracks):
+        inner = tracks.footprint.buffer(-TRACK_SHOULDER_M, quad_segs=2).boundary
+        edges = shapely.union_all((*tracks.breaks(), inner))
+        distances = (
+            indexed_boundary_distance(tracks.tyres), indexed_boundary_distance(tracks.footprint.boundary),
+        )
+        for name, vertices, faces in surfaces:
+            if name != "unpaved road" or not len(faces):
+                yield name, vertices, faces
+                continue
+            for material, points, indices in native_track_surfaces(vertices, faces, tracks, edges):
+                if material == NATIVE_ROAD:
+                    points, indices = index_triangles(points, indices)
+                    points, indices = refine_steppe_draw(points, indices, self.eye)
+                    xy = points[:, :2]
+                    pressure = track_pressure(self.source, xy, self.canopy_seed)
+                    wear = tracks.vegetation_blend(xy, pressure, distances=distances)
+                    self.substrate_blends[id(points)] = track_turf_blend(
+                        self.source, xy, self.canopy_seed, wear,
+                    )
+                yield material, points, indices
 
     @cached_property
     def stands(self):

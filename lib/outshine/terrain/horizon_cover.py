@@ -33,6 +33,7 @@ from outshine.terrain.land_cover import (
     cover_material,
     paint_cover,
 )
+from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
     DLR_FORMS,
@@ -513,9 +514,12 @@ def regional_vegetation(
     rgba = np.rint(optical).astype(np.uint8)
     roughness = rgba[..., 3].copy()
     rgba[..., 3] = np.rint(alpha * 255)
+    materials = frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland"))
+    if establishment is not None and sward is not None:
+        materials |= {NATIVE_ROAD}
     return LandscapeCover(
         rgba, (*(lower + start * pitch), *(1 / ((stop - start) * pitch))),
-        frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland")),
+        materials,
         roughness=roughness,
         woodland_profile=pack_crown_profile(woodland_profile) if woodland_profile[..., 0].any() else None,
     )
