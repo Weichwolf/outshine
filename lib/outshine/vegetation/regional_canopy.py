@@ -80,6 +80,7 @@ from outshine.vegetation.plants.vachellia.erioloba import (
 )
 from outshine.vegetation.redwood import redwood_forms
 from outshine.vegetation.sparse_canopy import SPARSE_TREE_RECIPES, sparse_tree_variant
+from outshine.vegetation.upland_heath import UPLAND_HEATH_RECIPES
 from outshine.vegetation.wood_pasture import (
     OAK_HEIGHTS,
     WOOD_PASTURE_PROFILE,
@@ -632,6 +633,12 @@ def crown_batches(sites, *, deciduous_leaf_area=1.0):
             continue
         if species in HEATH_FORMS:
             yield f"Clifftop {species} {form}", heath_geometry(species, form), np.concatenate(placements)
+            continue
+        if isinstance(species, tuple) and species[0] in UPLAND_HEATH_RECIPES:
+            taxon, leaf_on = species
+            lod, variant = divmod(form, 4)
+            meshes = UPLAND_HEATH_RECIPES[taxon].geometry(variant, lod, leaf_on)
+            yield f"Upland heath {taxon} {form} {leaf_on}", meshes, np.concatenate(placements)
             continue
         if species == SCRUB_BATCH:
             yield (

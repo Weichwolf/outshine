@@ -456,6 +456,7 @@ from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
 from outshine.vegetation.sparse_canopy import survey_replaces_tree
 from outshine.vegetation.understory import woodland_cover
+from outshine.vegetation.upland_heath import UplandHeath, mapped_upland_heath
 from outshine.vegetation.vereda import vereda_banks, vereda_graminoids, vereda_woody
 from outshine.vegetation.wadi_shrubs import wadi_shrubs
 from outshine.vegetation.wax_palm_pasture import (
@@ -639,6 +640,7 @@ class SceneView:
     vegetation_detail_path = None
     observed_sand_surfaces = ()
     sandy_foreshore = None
+    upland_heath_area = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -928,6 +930,9 @@ class SceneView:
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
         self.stand_reach = max(250, woodland_crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
+        self.upland_heath_area = mapped_upland_heath(atlas, self.source, self.stand_reach)
+        if self.upland_heath_area is not None:
+            openings = openings.union(self.upland_heath_area)
         coast = coastal_habitat_footprints(
             atlas, self.source, max(self.stand_reach, SCRUB_LANDSCAPE_REACH_M),
         )
@@ -2048,7 +2053,7 @@ class SceneView:
 
     def surfaces(self, *, crown_sites=None):
         scrub = self.coastal_scrub if crown_sites is not None else None
-        heath = self.heath_sites if crown_sites is not None else ()
+        heath = self.heath_sites + self.upland_heath_sites if crown_sites is not None else ()
         if heath:
             ground = [(name, *mesh) for name, mesh in self.local.items()]
             bounds = (-LOCAL_RADIUS_M, -LOCAL_RADIUS_M, LOCAL_RADIUS_M, LOCAL_RADIUS_M)
@@ -3142,7 +3147,9 @@ class SceneView:
 
     @cached_property
     def landscape_cover(self):
-        cover = self.landscape_cover_base()
+        return self.landscape_rock_margins(self.landscape_cover_base())
+
+    def landscape_rock_margins(self, cover):
         if cover is None or not self.observed_sandstone_outcrops:
             return cover
         rock_margins = {
@@ -3243,6 +3250,8 @@ class SceneView:
             return bank_cover
         if self.sedimentary_cover is not None:
             return self.sedimentary_cover
+        if self.upland_heath is not None:
+            return self.landscape_rock_margins(self.upland_heath.landscape(self.eye[:2]))
         if (rocky := self.rocky_grassland) is not None:
             return rocky.landscape(self.eye)
         if (heath := self.cliff_heath) is not None:
@@ -3483,8 +3492,24 @@ class SceneView:
         heath = self.cliff_heath
         return heath.sites(self.eye[:2], self.stand_sources.receipts) if heath else ()
 
+    @cached_property
+    def upland_heath(self):
+        if self.upland_heath_area is None:
+            return None
+        return UplandHeath.fit(
+            self.source, self.upland_heath_area, self.canopy_seed, self.deciduous_leaf_area,
+            features=self.stand_sources.features, exclusion=self.default_cover_exclusion,
+        )
+
+    @cached_property
+    def upland_heath_sites(self):
+        heath = self.upland_heath
+        return tuple(heath.sites(self.eye[:2], self.stand_sources.receipts, self.exposed_sandstone)) if heath else ()
+
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = self.exposed_sandstone(xy)
+        if self.upland_heath_area is not None:
+            exclude |= shapely.intersects_xy(self.upland_heath_area, *xy.T)
         if self.salt_footprint is not None:
             exclude |= shapely.intersects_xy(self.salt_footprint, *xy.T)
         if self.coastal_schist is not None:
@@ -4030,6 +4055,8 @@ class SceneView:
             if self.open_cover is None else self.open_cover.replaces(xy)
         )
         exclusion |= self.exposed_sandstone(xy)
+        if self.upland_heath is not None:
+            exclusion |= self.upland_heath.grass_exclusion(xy)
         exclusion |= snow_tussock.habitat(self.open_cover, xy)
         if (rocky := self.rocky_grassland) is not None:
             exclusion |= rocky.contains(xy)
