@@ -9,7 +9,7 @@ from outshine.weather.climate_normals import (
     CLIMATE_NORMALS_PATH,
     MONTH_DAYS,
     climate_normals,
-    woody_water_deficit,
+    soil_water_balance,
 )
 
 
@@ -53,11 +53,10 @@ class ClimateNormalsTests(unittest.TestCase):
             source = SimpleNamespace(
                 lat=40., lon=-107., datum=elevation, metres=np.array([85_000., 111_132.]),
             )
-            climate = SimpleNamespace(sample=lambda *_: SimpleNamespace(
-                annual_balance=np.array([0.42]),
+            climate = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
                 warmest_temperature=np.array([heat]),
-                seasonal_balance=np.array([0.2]),
                 seasonal_temperature=np.array([heat]),
+                water=SimpleNamespace(annual_supply=0.42, seasonal_supply=0.2),
             ))
             return OpenGroundHabitat(
                 source, lambda xy: np.zeros(len(xy)), shapely.Polygon(), 7, 7, climate,
@@ -73,23 +72,56 @@ class ClimateNormalsTests(unittest.TestCase):
     def test_dateline_and_calendar_boundary_are_continuous(self):
         normals = climate_normals()
         latitude = np.array((-35, 37, 65))
-        west = normals.sample(latitude, -180 + 1e-5, 1.0)
-        east = normals.sample(latitude, 180 - 1e-5, 13.0)
-        np.testing.assert_allclose(west, east, atol=1e-3)
+        west = normals.root_zone(latitude, -180 + 1e-5, 1.0, capacity_mm=45)
+        east = normals.root_zone(latitude, 180 - 1e-5, 13.0, capacity_mm=45)
+        np.testing.assert_allclose(west[:2], east[:2], atol=1e-3)
+        np.testing.assert_allclose(west.water, east.water, atol=1e-2)
 
     def test_seasonal_root_zone_distinguishes_equal_annual_precipitation(self):
-        temperature = np.array([-4., -3., 0., 7., 12., 17., 19., 18., 14., 8., 2., -2.])[:, None, None]
-        demand = np.array([0., 0., 10., 36., 68., 96., 102., 92., 66., 41., 10., 0.])[:, None, None]
-        rain = np.array([30., 30., 30., 30., 60., 100., 100., 70., 40., 30., 30., 30.])[:, None, None]
+        temperature = np.array([-4., -3., 0., 7., 12., 17., 19., 18., 14., 8., 2., -2.])
+        demand = np.array([0., 0., 10., 36., 68., 96., 102., 92., 66., 41., 10., 0.])
+        rain = np.array([30., 30., 30., 30., 60., 100., 100., 70., 40., 30., 30., 30.])
         winter_rain = np.roll(rain, 6, axis=0)
         wet, dry = (
-            woody_water_deficit(precipitation / MONTH_DAYS, demand / MONTH_DAYS, temperature)
+            soil_water_balance(precipitation / MONTH_DAYS, demand / MONTH_DAYS, temperature, 125, 7.5)
             for precipitation in (rain, winter_rain)
         )
-        self.assertGreater(dry[0].item() - wet[0].item(), 80.0)
-        self.assertGreater(dry[1].item(), wet[1].item())
-        rolled = woody_water_deficit(
+        self.assertGreater(dry.deficit_mm - wet.deficit_mm, 80.0)
+        self.assertGreater(dry.deficit_fraction, wet.deficit_fraction)
+        rolled = soil_water_balance(
             np.roll(rain, 6, axis=0) / MONTH_DAYS, np.roll(demand, 6, axis=0) / MONTH_DAYS,
-            np.roll(temperature, 6, axis=0),
+            np.roll(temperature, 6, axis=0), 125, 1.5,
         )
         np.testing.assert_allclose(rolled, wet)
+
+    def test_deep_soil_stores_water_for_a_later_dry_month(self):
+        rain = np.repeat(0.5, 12)
+        rain[3:5] = 7
+        demand = np.full(12, 3.0)
+        temperature = np.full(12, 17.0)
+        shallow, deep = (
+            soil_water_balance(rain, demand, temperature, capacity, 6.5)
+            for capacity in (40, 130)
+        )
+        self.assertGreater(deep.seasonal_supply, shallow.seasonal_supply + 0.3)
+        self.assertGreater(deep.annual_supply, shallow.annual_supply)
+        self.assertLess(deep.deficit_mm, shallow.deficit_mm)
+
+    def test_coastal_water_excludes_land_plants_without_adding_fresh_water(self):
+        metres = np.array([90_000., 111_132.])
+        source = SimpleNamespace(lat=31.47, lon=-9.62, datum=0, metres=metres)
+        shore = shapely.box(-100, -100, 0, 100)
+        land_and_water = np.array([[3., 0.], [-3., 0.]])
+        empty = shapely.Polygon()
+        samples = [
+            OpenGroundHabitat(
+                source, lambda xy: np.zeros(len(xy)), sea, 112, 9.5, climate_normals(),
+                inland_water=fresh,
+            ).sample(land_and_water)
+            for sea, fresh in ((empty, empty), (shore, empty), (shore, shore))
+        ]
+        inland, coast, lake = samples
+        self.assertAlmostEqual(inland.turf[0], coast.turf[0])
+        self.assertGreater(lake.turf[0], coast.turf[0] + 0.15)
+        self.assertEqual(lake.turf[1], 0)
+        self.assertEqual(coast.turf[1], 0)

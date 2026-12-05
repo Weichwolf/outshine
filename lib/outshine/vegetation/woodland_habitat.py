@@ -1,5 +1,6 @@
 """Potential woodland from weather and terrain on the ordinary render path."""
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import NamedTuple
 
@@ -10,7 +11,7 @@ from outshine.geometry.geodesy import ecef
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
 from outshine.water.shore_grade import smoothstep
-from outshine.weather.climate_normals import ClimateNormals
+from outshine.weather.climate_normals import ClimateNormals, thermal_ceiling
 
 WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
@@ -41,12 +42,6 @@ def earth_pattern(points, seed, spacing):
     return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
 
 
-def thermal_ceiling(latitude, height, warmest_temperature):
-    # The coarse monthly weather grid smooths out local high ground.
-    local_limit = 34.0 - 0.25 * np.abs(latitude) - 0.0063 * np.maximum(0.0, height)
-    return np.minimum(warmest_temperature, local_limit)
-
-
 def conifer_share(warmth):
     return smoothstep(np.clip((20 - warmth) / 10, 0, 1))
 
@@ -63,6 +58,7 @@ class WoodlandHabitat:
     elevation: Elevation
     climate: ClimateNormals
     seed: int
+    water_at: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None
 
     def sample(self, latitude, longitude):
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
@@ -82,18 +78,24 @@ class WoodlandHabitat:
         height = heights[:, 0]
         around = np.where(np.isfinite(heights[:, 1:]), heights[:, 1:], height[:, None])
         relief = np.ptp(around, axis=1)
-        grade = np.hypot(around[:, 1] - around[:, 0], around[:, 3] - around[:, 2]) / (2 * distance)
-        hollow = np.clip((around.mean(axis=1) - height) / 15.0, -1.0, 1.0)
+        east_grade, north_grade = (around[:, 1::2] - around[:, ::2]).T / (2 * distance)
+        grade = np.hypot(east_grade, north_grade)
+        hollow = np.nan_to_num(np.clip((around.mean(axis=1) - height) / 15.0, -1.0, 1.0))
+        solar_exposure = np.nan_to_num(np.clip(north_grade / 0.3, -1, 1) * np.sin(np.deg2rad(lat)))
+        rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
 
-        normals = self.climate.sample(lat, lon, 7)
+        normals = self.climate.root_zone(
+            lat, lon, 7,
+            capacity_mm=125 * (0.45 + 0.55 * np.nan_to_num(rooting)),
+            infiltration=1 + 0.18 * hollow,
+            exposure=1 + 0.23 * solar_exposure,
+        )
         warmth = thermal_ceiling(lat, height, normals.warmest_temperature)
         thermal = smoothstep(np.clip((warmth - 6.5) / 9.0, 0, 1))
-        deficit = normals.woody_water_deficit_mm - 35.0 * hollow
-        moisture = 1 - smoothstep(np.clip((deficit - 380.0) / 330.0, 0, 1))
+        moisture = 1 - smoothstep(np.clip((normals.water.deficit_mm - 380.0) / 330.0, 0, 1))
         moisture *= 1 - smoothstep(np.clip(
-            (normals.woody_water_deficit_fraction - 0.50) / 0.28, 0, 1,
+            (normals.water.deficit_fraction - 0.50) / 0.28, 0, 1,
         ))
-        rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
         earth = ecef(lat, lon, 0)
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
         patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
@@ -103,7 +105,9 @@ class WoodlandHabitat:
         # retain enough stems for a stand and let crown spacing create gaps.
         support = smoothstep(np.clip((capacity - 0.68) / 0.30, 0, 1))
         score = np.maximum(capacity * variation, WOODLAND_SUPPORTED_SCORE * support)
-        land = np.isfinite(height) & ((abs(height) > 0.3) | (relief > 1.0))
+        land = np.isfinite(height)
+        if self.water_at is not None:
+            land &= ~self.water_at(lat, lon)
         needles = np.where(land, conifer_share(warmth), 0)
         return WoodlandSample(np.where(land, score, 0).reshape(shape), needles.reshape(shape))
 

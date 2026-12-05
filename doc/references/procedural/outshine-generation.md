@@ -138,11 +138,11 @@ cover distinct.
 
 On the ordinary path, infer woodland from recurring growing-season water
 deficit, warmth, local elevation, relief and slope. From the monthly weather
-normals, carry snowfall into thaw and liquid supply through a bounded root-zone
-store. Weight unmet demand by monthly growth activity. Both its depth and its
-fraction of active demand limit woodland. Local hollows and ridges modify the
-deficit estimate. The store is a shared climate proxy with a representative
-capacity, while fitted contacts and rooting constraints resolve local habitat.
+normals, carry snowfall into thaw and liquid supply through the same
+bounded root-zone model used for low vegetation. Weight unmet woodland demand
+by monthly growth activity. Both its depth and its fraction of active demand
+limit woodland. Slope affects the representative storage capacity, local
+hollows modify supply, and solar exposure modifies demand.
 A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Strong heat, water and rooting support set a
 smooth lower bound on stand density. Random variation can shape marginal
@@ -1348,12 +1348,15 @@ Combine this terrain context with seeded soil-retention variation across
 patches and stands. Use it for establishment, grass curing and the relative
 share of forbs. Use the bundled 2001–2020 NASA POWER weather normals for
 precipitation, temperature and approximated FAO-56 reference evaporation.
-For open ground, map annual precipitation divided by demand to persistent
-moisture. Apply the nonlinear growth response after local retention,
-exposure and fitted water modify that supply. Bound the warmest-month
-normal with the same terrain heat ceiling used for woodland. The monthly
-water ratio includes the two previous months, and delayed temperature
-informs dormancy. Interpolate across the dateline and the monthly cycle.
+For open ground, use a shallower store and map the recurring fraction of
+water demand met to the potential for persistent cover. Monthly input is
+interpolated before solving snowmelt, infiltration, storage and deficit.
+Local retention and slope affect storage. Aspect changes demand, and fitted
+inland banks can add seepage across a short shoulder. Ocean contacts exclude
+terrestrial plants and contribute no inland bank supply. The monthly
+fraction of demand met and seasonal temperature inform curing and dormancy.
+Bound the warmest-month normal with the same terrain heat ceiling used for
+woodland. Interpolate across the dateline and the monthly cycle.
 Scale plant projected area by the square of the stature factor used for
 geometry.
 

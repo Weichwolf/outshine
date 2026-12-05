@@ -1089,7 +1089,15 @@ class SceneView:
             elevation = Elevation([
                 *self.source.receipts, *self.transport.receipts, *region.base_receipts,
             ])
-            self.woodland_habitat = WoodlandHabitat(elevation, climate_normals(), self.canopy_seed)
+            water = self.vegetation_water
+            shapely.prepare(water)
+
+            def water_at(latitude, longitude):
+                return shapely.intersects_xy(water, *self.source.metric(longitude, latitude).T)
+
+            self.woodland_habitat = WoodlandHabitat(
+                elevation, climate_normals(), self.canopy_seed, water_at=water_at,
+            )
             self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_reach)
         self.woodland_openings = None if openings.is_empty else openings
         if self.woodland_openings is not None:
@@ -4248,9 +4256,15 @@ class SceneView:
         return fallback
 
     @cached_property
+    def vegetation_water(self):
+        return shapely.union_all([body.footprint for body in self.water_plan])
+
+    @cached_property
     def open_ground_habitat(self):
         source = self.source
-        water = shapely.union_all([body.footprint for body in self.water_plan])
+        inland_water = shapely.union_all([
+            body.footprint for body in self.water_plan if body.water_class != "ocean"
+        ])
         dem = source.elevation([
             *source.receipts, *self.transport.receipts, *self.region.base_receipts,
         ])
@@ -4264,10 +4278,11 @@ class SceneView:
 
         season_month = self.utc.month + (self.utc.day - 1) / 31
         return OpenGroundHabitat(
-            source, height_at, water, self.canopy_seed, season_month, climate_normals(),
+            source, height_at, self.vegetation_water, self.canopy_seed, season_month, climate_normals(),
             canopy_light=self.canopy_ground_light if self.specialized_landscape is None else None,
             woodland_herb_exclusion=self.woodland_understory_exclusion,
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
+            inland_water=inland_water,
         )
 
     @cached_property

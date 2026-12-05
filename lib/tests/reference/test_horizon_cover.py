@@ -132,11 +132,11 @@ class HorizonCoverTest(unittest.TestCase):
         heights = SimpleNamespace(
             sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
         )
-        wet = SimpleNamespace(sample=lambda *_: SimpleNamespace(
-            woody_water_deficit_mm=160.0, woody_water_deficit_fraction=0.2, warmest_temperature=25.0,
+        wet = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2), warmest_temperature=25.0,
         ))
-        dry = SimpleNamespace(sample=lambda *_: SimpleNamespace(
-            woody_water_deficit_mm=900.0, woody_water_deficit_fraction=0.8, warmest_temperature=25.0,
+        dry = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=900.0, deficit_fraction=0.8), warmest_temperature=25.0,
         ))
         wet_woodland, dry_woodland = (WoodlandHabitat(heights, normals, 71) for normals in (wet, dry))
         lat = np.linspace(43.98, 44.02, 160)
@@ -162,8 +162,8 @@ class HorizonCoverTest(unittest.TestCase):
             sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
         )
         # From favourably warm woodland into a cold region with the same moisture.
-        climate = SimpleNamespace(sample=lambda lat, *_: SimpleNamespace(
-            woody_water_deficit_mm=160.0, woody_water_deficit_fraction=0.2,
+        climate = SimpleNamespace(root_zone=lambda lat, *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2),
             warmest_temperature=np.clip(25 - 400 * (lat - 43.98), 6, 25),
         ))
         for seed in (71, 833, 2017):
@@ -172,6 +172,20 @@ class HorizonCoverTest(unittest.TestCase):
                 self.assertGreater(scores[lat < 43.98].min(), WOODLAND_THRESHOLD)
                 self.assertTrue((scores[lat > 44.03] == 0).all())
                 self.assertTrue((scores[(lat >= 44.01) & (lat <= 44.015)] < WOODLAND_THRESHOLD).any())
+
+    def test_woodland_distinguishes_flat_land_from_water_and_missing_ground(self):
+        heights = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (np.where(lon > 10.02, np.nan, 0.0), None),
+        )
+        climate = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=100.0, deficit_fraction=0.1),
+            warmest_temperature=24.0,
+        ))
+        wet = lambda lat, lon: lon < 9.99
+        habitat = WoodlandHabitat(heights, climate, 71, water_at=wet)
+        actual = habitat.sample(44.0, np.array([10.0, 9.98, 10.04]))
+        self.assertGreater(actual.score[0], WOODLAND_THRESHOLD)
+        np.testing.assert_array_equal(actual.score[1:], 0)
 
     def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
         # A sparse line of resolved trees crosses the open side of the stand.
@@ -245,8 +259,9 @@ class HorizonCoverTest(unittest.TestCase):
     def test_generated_woodland_material_preserves_low_cover_in_lit_gaps(self):
         source = SimpleNamespace(lat=46., lon=20., datum=100., metres=np.array([77200., 111132.]))
         source.metric = lambda lon, lat: local_metric(lon, lat, (source.lon, source.lat), source.metres)
-        wet = SimpleNamespace(sample=lambda *_: SimpleNamespace(
-            annual_balance=1.0, seasonal_balance=0.9, warmest_temperature=25., seasonal_temperature=22.,
+        wet = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(annual_supply=1.0, seasonal_supply=0.9),
+            warmest_temperature=25., seasonal_temperature=22.,
         ))
         woodland = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
             score=np.full_like(lat, 0.7), conifer_share=np.zeros_like(lat),

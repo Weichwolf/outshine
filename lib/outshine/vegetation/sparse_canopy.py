@@ -116,7 +116,7 @@ def _establishment(profile, dem, climate, seed, lon, lat):
     heights, _ = dem.sample_with_zoom(probe_lat, probe_lon, allow_missing=True)
     elevation = heights[:, 0]
     grade = np.hypot(heights[:, 2] - heights[:, 1], heights[:, 4] - heights[:, 3]) / 36
-    normals = climate.sample(lat, lon, 7)
+    normals = climate.sample(lat, lon)
     habitat = (
         native * _band(elevation, profile.elevation) * _band(normals.annual_balance, profile.annual_balance)
         * _band(normals.warmest_temperature, profile.warmth)

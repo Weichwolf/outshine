@@ -15,87 +15,122 @@ CLIMATE_NORMALS_URL = (
 )
 CLIMATE_NORMALS_PATH = Path(__file__).with_name("data") / "nasa-power-merra2-2001-2020-v1.npz"
 GRID_SHAPE = (12, 361, 576)
-MONTH_DAYS = np.array((31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31))[:, None, None]
+MONTH_DAYS = np.array((31, 28.25, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31))
 
 
 class ClimateSample(NamedTuple):
     annual_balance: np.ndarray
     warmest_temperature: np.ndarray
-    seasonal_balance: np.ndarray
+
+
+class SoilWater(NamedTuple):
+    deficit_mm: np.ndarray
+    deficit_fraction: np.ndarray
+    annual_supply: np.ndarray
+    seasonal_supply: np.ndarray
+
+
+class RootZoneClimate(NamedTuple):
+    warmest_temperature: np.ndarray
     seasonal_temperature: np.ndarray
-    woody_water_deficit_mm: np.ndarray
-    woody_water_deficit_fraction: np.ndarray
+    water: SoilWater
 
 
-def woody_water_deficit(precipitation, demand, temperature):
-    """Estimate recurring root-zone water deficits from monthly climate normals."""
-    precipitation = precipitation * MONTH_DAYS
+def _month_phase(month):
+    phase = (month - 1.5) % 12
+    current = int(phase)
+    return current, (current + 1) % 12, phase - current
+
+
+def soil_water_balance(precipitation, demand, temperature, capacity_mm, month, *, runon_mm_day=0):
+    """Solve recurring snow and finite soil water stores on a month-first array."""
+    days = MONTH_DAYS.reshape((12,) + (1,) * (temperature.ndim - 1))
+    precipitation = precipitation * days
     activity = np.clip((temperature - 3.0) / 9.0, 0.0, 1.0)
-    demand = demand * MONTH_DAYS * (0.45 + 0.55 * activity)
+    demand = demand * days * (0.45 + 0.55 * activity)
     snowfall = precipitation * np.clip((2.0 - temperature) / 4.0, 0.0, 1.0)
-    melt_capacity = 2.0 * np.maximum(temperature, 0.0) * MONTH_DAYS
-    snow = np.zeros_like(precipitation[0])
-    liquid = np.empty_like(precipitation)
+    melt_capacity = 2.0 * np.maximum(temperature, 0.0) * days
+    # If snowfall exceeds possible annual melt, snow persists into every
+    # melting season. Start with enough carryover to sustain that melt.
+    total_melt = melt_capacity.sum(axis=0)
+    snow = np.where(snowfall.sum(axis=0) >= total_melt, total_melt, 0.0)
+    liquid = precipitation - snowfall + runon_mm_day * days
+    melt = np.empty_like(liquid)
     for _ in range(2):
-        for month in range(12):
-            snow += snowfall[month]
-            melt = np.minimum(snow, melt_capacity[month])
-            snow -= melt
-            liquid[month] = precipitation[month] - snowfall[month] + melt
+        for i in range(12):
+            snow += snowfall[i]
+            melt[i] = np.minimum(snow, melt_capacity[i])
+            snow -= melt[i]
+    liquid += melt
 
-    capacity_mm = 125.0
     net = (liquid - demand).sum(axis=0)
-    # The annual update is a clamped translation. One pass from the
-    # boundary in the direction of net flow finds a periodic store.
+    # The annual update is a clamped translation. One year of spin-up
+    # from the bound in the direction of net flow gives a periodic store.
     store = np.where(net >= 0, capacity_mm, 0.0)
-    deficit = np.zeros_like(store)
+    unmet = np.empty_like(liquid)
     for _ in range(2):
-        deficit.fill(0.0)
-        for supply, potential, growth in zip(liquid, demand, activity, strict=True):
+        for i, (supply, potential) in enumerate(zip(liquid, demand, strict=True)):
             balance = store + supply - potential
-            deficit += growth * np.maximum(-balance, 0.0)
+            unmet[i] = np.maximum(-balance, 0.0)
             store = np.clip(balance, 0.0, capacity_mm)
+    deficit = (unmet * activity).sum(axis=0)
     fraction = deficit / np.maximum((demand * activity).sum(axis=0), 1.0)
-    return deficit, fraction
+    i, j, fraction_of_month = _month_phase(month)
+    seasonal_demand = (1 - fraction_of_month) * demand[i] + fraction_of_month * demand[j]
+    seasonal_unmet = (1 - fraction_of_month) * unmet[i] + fraction_of_month * unmet[j]
+    seasonal_supply = 1 - seasonal_unmet / np.maximum(seasonal_demand, 1.0)
+    annual_supply = 1 - unmet.sum(axis=0) / np.maximum(demand.sum(axis=0), 1)
+    return SoilWater(deficit, fraction, annual_supply, seasonal_supply)
+
+
+def _weather_grid_sample(grid, latitude, longitude):
+    lon = (np.asarray(longitude) + 180) % 360 / 0.625
+    lat = (np.clip(latitude, -90, 90) + 90) / 0.5
+    x, y = np.floor(lon).astype(int), np.floor(lat).astype(int)
+    expand = (Ellipsis,) + (None,) * (grid.ndim - 2)
+    u, v = (lon - x)[expand], (lat - y)[expand]
+    east = (x + 1) % GRID_SHAPE[2]
+    north = np.minimum(y + 1, GRID_SHAPE[1] - 1)
+    x %= GRID_SHAPE[2]
+    lower = grid[y, x] * (1 - u) + grid[y, east] * u
+    upper = grid[north, x] * (1 - u) + grid[north, east] * u
+    return lower * (1 - v) + upper * v
+
+
+def thermal_ceiling(latitude, height, warmest_temperature):
+    """Bound unresolved high ground where weather-grid elevation is unavailable."""
+    ceiling = 34.0 - 0.25 * np.abs(latitude) - 0.0063 * np.maximum(0.0, height)
+    return np.minimum(warmest_temperature, ceiling)
 
 
 @dataclass(frozen=True, slots=True)
 class ClimateNormals:
     annual: np.ndarray
-    monthly: np.ndarray
+    rates: np.ndarray
     digest: str
 
     @property
     def receipt(self):
         return {"kind": "weather normals", "url": CLIMATE_NORMALS_URL, "sha256": self.digest}
 
-    def sample(self, latitude, longitude, month):
-        lon = (np.asarray(longitude) + 180) % 360 / 0.625
-        lat = (np.clip(latitude, -90, 90) + 90) / 0.5
-        x, y = np.floor(lon).astype(int), np.floor(lat).astype(int)
-        u, v = (lon - x)[..., None], (lat - y)[..., None]
-        x %= GRID_SHAPE[2]
-        east = (x + 1) % GRID_SHAPE[2]
-        north = np.minimum(y + 1, GRID_SHAPE[1] - 1)
+    def sample(self, latitude, longitude):
+        annual = _weather_grid_sample(self.annual, latitude, longitude)
+        return ClimateSample(annual[..., 0], annual[..., 1])
 
-        def sample_grid(grid):
-            lower = grid[y, x] * (1 - u) + grid[y, east] * u
-            upper = grid[north, x] * (1 - u) + grid[north, east] * u
-            return lower * (1 - v) + upper * v
-
-        # Grid values represent monthly midpoints, including across New Year.
-        phase = (month - 1.5) % 12
-        current = int(phase)
-        fraction = phase - current
-        season = (
-            (1 - fraction) * sample_grid(self.monthly[current])
-            + fraction * sample_grid(self.monthly[(current + 1) % 12])
+    def root_zone(
+        self, latitude, longitude, month, *, capacity_mm,
+        infiltration=1, exposure=1, runon_mm_day=0,
+    ):
+        """Apply the same monthly weather model to shallow and deep rooting zones."""
+        rates = _weather_grid_sample(self.rates, latitude, longitude)
+        rain, demand, temperature = np.moveaxis(rates, (-1, -2), (0, 1))
+        water = soil_water_balance(
+            rain * infiltration, demand * exposure, temperature, capacity_mm, month,
+            runon_mm_day=runon_mm_day,
         )
-        annual = sample_grid(self.annual)
-        return ClimateSample(
-            annual[..., 0], annual[..., 1], season[..., 0], season[..., 1],
-            annual[..., 2], annual[..., 3],
-        )
+        i, j, fraction = _month_phase(month)
+        seasonal = (1 - fraction) * temperature[i] + fraction * temperature[j]
+        return RootZoneClimate(temperature.max(axis=0), seasonal, water)
 
 
 @cache
@@ -109,18 +144,12 @@ def climate_normals():
     if not (rain.shape == demand.shape == temperature.shape == GRID_SHAPE):
         raise ValueError("Unexpected NASA POWER climate grid shape")
 
-    annual_balance = (rain * MONTH_DAYS).sum(axis=0) / np.maximum(
-        (demand * MONTH_DAYS).sum(axis=0), 1,
+    days = MONTH_DAYS[:, None, None]
+    annual_balance = (rain * days).sum(axis=0) / np.maximum(
+        (demand * days).sum(axis=0), 1,
     )
-    deficit, deficit_fraction = woody_water_deficit(rain, demand, temperature)
-    annual = np.stack((annual_balance, temperature.max(axis=0), deficit, deficit_fraction), axis=-1).astype("f4")
-    # Carry some supply and demand from the preceding two months into curing.
-    weights = (0.55, 0.30, 0.15)
-    seasonal_rain = sum(weight * np.roll(rain, lag, axis=0) for lag, weight in enumerate(weights))
-    seasonal_demand = sum(weight * np.roll(demand, lag, axis=0) for lag, weight in enumerate(weights))
-    seasonal_balance = seasonal_rain / np.maximum(seasonal_demand, 0.25)
-    seasonal_temperature = 0.75 * temperature + 0.25 * np.roll(temperature, 1, axis=0)
-    monthly = np.stack((seasonal_balance, seasonal_temperature), axis=-1)
+    annual = np.stack((annual_balance, temperature.max(axis=0)), axis=-1).astype("f4")
+    rates = np.stack((rain, demand, temperature), axis=-1).transpose(1, 2, 0, 3).copy()
     annual.setflags(write=False)
-    monthly.setflags(write=False)
-    return ClimateNormals(annual, monthly, sha256(payload).hexdigest())
+    rates.setflags(write=False)
+    return ClimateNormals(annual, rates, sha256(payload).hexdigest())
