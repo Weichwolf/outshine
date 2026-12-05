@@ -827,7 +827,9 @@ void main(){
     front = (1. - reflectance) * front +
             reflectance * filteredSky(reflect(-view, n), roughness);
   }
-  vec3 environment = mix(front, diffuseColour * diffuseSky(-n), diffuseTransmission);
+  vec3 environment = front;
+  if (diffuseTransmission > 0.)
+    environment = mix(front, diffuseColour * diffuseSky(-n), diffuseTransmission);
   vec3 directSun = directSunRadiance;
   if (cloudSunMapScale > 0. && cloudSunMapBands > 0) {
     vec3 offset = point - cloudSunMapOrigin;

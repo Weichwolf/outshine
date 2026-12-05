@@ -261,6 +261,16 @@ the prepared view for an automatic sky capture and the image.
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 
+Separate seasonal light for plant establishment from the sky visibility of
+the current render. GLSL samples the sky in eight directions and estimates
+diffuse visibility from the prepared shadow casters. Each sample is weighted
+by sky radiance and the cosine of its incidence on the receiver. Near
+forest cover, size this pass for the ground in view below a low flight as
+well as a walking camera. Blend to the unoccluded sky at the volume edge.
+Compare with the same sky, camera and materials in Cycles. The local estimate
+covers diffuse sky; indirect bounce, specular visibility and distant
+canopy shading require their own estimates.
+
 The SDR display uses AgX Medium High Contrast with a shared +1 EV offset
 after camera compensation. Python GLSL applies the versioned lookup to the
 finished scene-linear Rec. 709 frame after supersampling. Native Metal and

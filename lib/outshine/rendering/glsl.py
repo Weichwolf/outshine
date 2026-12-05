@@ -12,6 +12,7 @@ import moderngl
 import numpy as np
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
+from shapely.geometry import Point
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
@@ -641,6 +642,30 @@ class DrawBatch:
             buffer.release()
 
 
+@dataclass(frozen=True)
+class SkylightVolume:
+    centre: np.ndarray
+    span: tuple[float, float]
+    fade: tuple[float, float]
+    forward_offset: float = 0.0
+
+
+def skylight_volume(world, street_sky):
+    if street_sky:
+        return SkylightVolume(world.eye, SKYLIGHT_SHADOW_SPAN, (36.0, 48.0), 10.0)
+    floor = world.woodland_floor
+    if world.submerged is not None or floor is None or floor.is_empty:
+        return None
+    height = max(0., world.eye_height_m)
+    forward = np.clip(height / max(0.24, -world.look[2]), 10., 220.)
+    centre = world.eye + forward * world.look
+    centre[2] = world.eye[2] - height + 5.
+    width = float(np.clip(96. + 3.4 * height, 128., 416.))
+    if not floor.dwithin(Point(*centre[:2]), 0.75 * width):
+        return None
+    return SkylightVolume(centre, (width, 2.5 * width), (0.33 * width, 0.49 * width))
+
+
 def world_caster_bounds(vertices, placements):
     coordinates = vertices.T
     lower = np.array([axis.min() for axis in coordinates])
@@ -740,14 +765,14 @@ def upload(
     )
 
 
-def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None):
+def shadow_projection(world, span, forward_offset, *, resolution=None, direction=None, centre=None):
     direction = np.asarray(world.sun if direction is None else direction)
     right = np.cross([0.0, 0.0, 1.0], direction)
     if np.linalg.norm(right) < 1e-6:
         right = np.array([1.0, 0.0, 0.0])
     right /= np.linalg.norm(right)
     up = np.cross(direction, right)
-    center = world.eye + forward_offset * world.look
+    center = (world.eye if centre is None else centre) + forward_offset * world.look
     width, depth = span
     light = np.eye(4)
     light[:3, :3] = np.array(
@@ -924,7 +949,7 @@ def render_spotlight_shadows(ctx, prog, draws, world):
     return data, atlas
 
 
-def render_skylight(ctx, prog, draws, world, radiance, origin_y):
+def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
     columns, rows = SKYLIGHT_ATLAS_TILES
     count = columns * rows
     strata = np.arange(count) + 0.5
@@ -937,10 +962,11 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y):
     projections = [
         shadow_projection(
             world,
-            SKYLIGHT_SHADOW_SPAN,
-            10,
+            volume.span,
+            volume.forward_offset,
             resolution=SKYLIGHT_TILE,
             direction=direction,
+            centre=volume.centre,
         )
         for direction in directions
     ]
@@ -968,7 +994,9 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y):
     prog["skylightRadiance"].write(
         sample_radiance(radiance, directions).astype("f4").tobytes()
     )
-    prog["skylightEye"].value = tuple(world.eye)
+    prog["skylightCentre"].value = tuple(volume.centre)
+    prog["skylightFade"].value = volume.fade
+    prog["skylightInverseDepth"].value = 1. / volume.span[1]
     return query
 
 
@@ -1477,7 +1505,8 @@ def render(
         lighting_target.release()
         source = sky_radiance_texture(ctx, radiance)
     fragment = shader(HERE / "reference.frag")
-    if street_sky:
+    sky_volume = skylight_volume(world, street_sky)
+    if sky_volume is not None:
         fragment = fragment.replace(
             "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1
         )
@@ -1776,8 +1805,8 @@ def render(
         )
     ]
     skylight_foliage = {}
-    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=street_sky):
-        grouped = getattr(meshes, "skylight_foliage", None) if street_sky else None
+    for _, _, meshes, plants in world.woody_plants(config["seed"], skylight=sky_volume is not None):
+        grouped = getattr(meshes, "skylight_foliage", None) if sky_volume is not None else None
         blends = getattr(meshes, "surface_blends", {})
         for name, (vertices, faces) in meshes.items():
             batch = upload(ctx, prog, name, vertices, faces, plants, ground_blend=blends.get(name))
@@ -1798,7 +1827,7 @@ def render(
     draws = [batch for batch in draws if batch is not None]
     sky_origin_y = REGIONAL_SHADOW_RESOLUTION + LOCAL_SHADOW_RESOLUTION
     shadow_height = sky_origin_y + (
-        SKYLIGHT_ATLAS_TILES[1] * SKYLIGHT_TILE if street_sky else 0
+        SKYLIGHT_ATLAS_TILES[1] * SKYLIGHT_TILE if sky_volume is not None else 0
     )
     shadow_atlas = ctx.depth_texture((REGIONAL_SHADOW_RESOLUTION, shadow_height))
     shadow_atlas.compare_func = ""
@@ -1814,10 +1843,10 @@ def render(
         ctx, prog, draws, world, moon.direction if shadow_moon else beam
     )
     skylight_time = None
-    if street_sky:
+    if sky_volume is not None:
         sky_draws = [skylight_foliage.get(id(batch), batch) for batch in draws]
         skylight_time = render_skylight(
-            ctx, prog, sky_draws, world, radiance, sky_origin_y
+            ctx, prog, sky_draws, world, radiance, sky_origin_y, sky_volume
         )
         for batch in skylight_foliage.values():
             batch.release()
@@ -1900,6 +1929,7 @@ def render(
             "graphics_api": "OpenGL",
             "device": ctx.info["GL_RENDERER"],
             "street_sky": street_sky,
+            "skylight_visibility": sky_volume is not None,
         },
         sky_path=sky_path,
     )

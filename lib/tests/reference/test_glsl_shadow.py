@@ -234,7 +234,9 @@ void main() {
             atlas.use(0)
             program["shadowDepth"].value = 0
             program["skylightShadowTile"].value = (3, 1, 4)
-            program["skylightEye"].value = (0, 0, 0)
+            program["skylightCentre"].value = (0, 0, 0)
+            program["skylightFade"].value = (36, 48)
+            program["skylightInverseDepth"].value = 1. / 256
             program["skylightProjection"].write(np.eye(4, dtype="f4").tobytes() * 8)
             program["skylightDirection"].write(
                 np.array([0, 0, 1], dtype="f4").tobytes() * 8
@@ -242,17 +244,19 @@ void main() {
             program["skylightRadiance"].write(
                 np.array([0.25, 0.125, 0.0625], dtype="f4").tobytes() * 8
             )
-            for height, near in ((1.0, (1, 0.9, 0.75)), (0.25, (0.5, 0.65, 0.625))):
-                with self.subTest(depth=height):
+            for blocked_rows, visible in ((0, 1.), (4, .5), (8, .03)):
+                with self.subTest(blocked_rows=blocked_rows):
                     depth.use()
                     depth.clear(depth=1)
-                    depth.clear(depth=height, viewport=(3, 1, 16, 8))
+                    if blocked_rows:
+                        depth.clear(depth=0.25, viewport=(3, 1, 16, blocked_rows))
                     target.use()
                     quad.render(vertices=3)
                     colour = np.frombuffer(
                         target.read(components=3, dtype="f4"), dtype="f4"
                     ).reshape(2, 3)
-                    np.testing.assert_allclose(colour, (near, (1, 0.9, 0.75)))
+                    unoccluded = np.array((1, .9, .75))
+                    np.testing.assert_allclose(colour, (visible * unoccluded, unoccluded), atol=1e-7)
 
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
