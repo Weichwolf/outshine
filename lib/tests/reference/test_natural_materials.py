@@ -151,6 +151,7 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
+from outshine.vegetation.canopy_light import CanopyLight
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
     open_ground_landscape,
@@ -1027,10 +1028,10 @@ class NaturalMaterialsTest(unittest.TestCase):
 
         habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), box(13, -1, 15, 1), 2083, 7)
 
-        def draw(*, eye_height=0.0, basal_turf=True):
+        def draw(*, eye_height=0.0, basal_turf=True, woodland=False, terrain=surfaces):
             return list(default_cover.grass_batches(
-                habitat, surfaces, np.array([0, 0, eye_height]), box(2, -3, 4, 3),
-                lambda points: points[:, 0] == 6, basal_turf=basal_turf,
+                habitat, terrain, np.array([0, 0, eye_height]), box(2, -3, 4, 3),
+                lambda points: points[:, 0] == 6, basal_turf=basal_turf, woodland=woodland,
             ))
 
         with patch.object(default_cover, "tile_sites", side_effect=sites):
@@ -1049,6 +1050,12 @@ class NaturalMaterialsTest(unittest.TestCase):
             changed = draw()
             self.assertEqual([name for name, _, _ in baseline], [name for name, _, _ in changed])
             for first, second in zip(baseline, changed, strict=True):
+                np.testing.assert_array_equal(first[1], second[1])
+                np.testing.assert_array_equal(first[2], second[2])
+            forest = MeshBuffers()
+            forest["forest floor"] = surfaces["ground"]
+            forest["unpaved path"] = surfaces["unpaved path"]
+            for first, second in zip(baseline, draw(woodland=True, terrain=forest), strict=True):
                 np.testing.assert_array_equal(first[1], second[1])
                 np.testing.assert_array_equal(first[2], second[2])
         points = np.concatenate([vertices for _, vertices, _ in changed])
@@ -1200,6 +1207,26 @@ class NaturalMaterialsTest(unittest.TestCase):
         dormant = winter.sample(np.concatenate((hollows, crests)))
         np.testing.assert_array_equal(dormant.abundance[:len(along)], low.abundance)
         self.assertGreater(dormant.straw[:len(along)].mean(), low.straw.mean())
+
+    def test_common_grass_cover_thins_through_a_woodland_edge(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=50.0, datum=80.0, metres=np.array([81000.0, 111132.0]),
+        )
+        x, y = np.meshgrid(np.arange(-88, 0, 4), np.arange(-40, 41, 4))
+        stems = np.column_stack((x.ravel(), y.ravel()))
+        light = CanopyLight(((stems, 3.5, 9.0, 1.8),))
+        points = np.array([[-40., 0], [-2., 0], [40., 0]])
+        sunlit = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), shapely.Polygon(), 7, 7)
+        wooded = OpenGroundHabitat(
+            source, sunlit.height_at, sunlit.water, sunlit.seed, 7, canopy_light=light,
+        )
+        full = sunlit.sample(points)
+        cover = wooded.sample(points)
+        self.assertTrue(np.all(np.diff(light(points)) > 0))
+        self.assertLess(cover.abundance[0] / full.abundance[0], cover.abundance[1] / full.abundance[1])
+        self.assertLess(open_ground_optics(cover)[0, 3], open_ground_optics(cover)[1, 3])
+        self.assertGreater(cover.turf[1], 0)
+        self.assertEqual(cover.turf[-1], full.turf[-1])
 
     def test_default_ground_cover_follows_equator_facing_exposure(self):
         source = SimpleNamespace(

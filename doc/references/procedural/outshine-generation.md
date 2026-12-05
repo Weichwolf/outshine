@@ -1282,6 +1282,18 @@ suitability, persistent moisture and the dry fraction. Require closed green
 meadow interiors to hide the soil in ground-level and aerial views. Keep
 variation within the grass and herb canopy and retain exposed ground where
 cover is naturally sparse.
+Across meadows, forest margins and woodland openings, apply the same
+rooting, moisture and seasonal rules. Estimate potential growing-season
+sky light from the scene's crown positions and dimensions. Each crown adds
+an optical depth weighted by its projected solid angle and the incidence
+on the ground. Sum overlapping depths before converting to transmission.
+Use separate light responses for taller shoots and short turf so that usable
+gaps can keep low leaves under partially shaded crowns. Apply the stand-level
+gap fraction to the same response where crowns are represented statistically.
+Place the filtered crown layer above ground vegetation so only visible gaps
+show grass and litter. Use these estimates for establishment over a season.
+The renderer handles moving sun, cloud and tree shadows independently.
+[Canham et al. on understory light](../vegetation/forests/1990-canham-understory-light.pdf)
 Within walking distance, draw short blades rooted on the fitted surface
 between taller shoots. Let the local turf depth control their density. Use
 a smooth distance and snow fade, and transfer the expected normal-incidence

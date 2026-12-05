@@ -88,6 +88,8 @@ a realtime comparison backend where appropriate.
   across plant patches. Favor fuller cover on suitable ground and retain
   naturally open areas. In the interior of a closed green meadow, require
   grass and herbs to hide exposed soil at eye level and in aerial views.
+  At woodland edges and openings, verify that grass responds to light and
+  rooting conditions and that shaded gaps can retain litter, moss or exposed soil.
   Preserve differences in height, colour and texture within the plant cover.
   Apply the same moss and lichen rules to suitable
   natural and built surfaces while respecting access and drainage.

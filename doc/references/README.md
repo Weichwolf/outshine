@@ -2430,6 +2430,16 @@ Code, surface assets and training datasets follow separate decisions.
   - **Grenzen:** Z-Felder, Tabellen, Artenmischung samt Bytes/Bandbreite; keine ungeprüfte
     Vollübernahme; Wind/Änderungen/Simulation separat; Dichtekarte kein opaker Occluder.
 
+- **Light regimes beneath closed canopies and tree-fall gaps in temperate and tropical forests**,
+  Canham et al., Canadian Journal of Forest Research 1990.
+  [Publication and authors](https://andrewsforest.oregonstate.edu/publications/1134) ·
+  [PDF](vegetation/forests/1990-canham-understory-light.pdf).
+
+  - **Relevance.** Crown geometry and gap size affect light within and beside woodland openings.
+  - **Use.** Assess the continuous light response for grasses and short foliage beneath generated crowns.
+  - **Limits.** Seasonal direct light depends on solar angles and sunflecks. The diffuse crown proxy and
+    generic growth curves still need calibration against dated stands.
+
 - **Physically based modelling of spectral transmittance through forest canopies**,
   Hovi et al., Methods in Ecology and Evolution 2024.
   [Publication](https://doi.org/10.1111/2041-210X.14402) ·
