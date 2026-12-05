@@ -60,12 +60,12 @@ def append_filaments(meshes, roots, normals, marks, length):
         meshes.add(ALGAL_FILAMENTS, points.reshape(-1, 3), indices.reshape(-1, 3))
 
 
-def lake_rock_filaments(source, body, field, bed, eye_xy, maximum_length, seed):
+def lake_rock_filaments(source, body, field, beds, eye_xy, maximum_length, seed):
     """Keep the represented growth on exposed, submerged parts of each block."""
-    if field.blend is None or not len(bed[1]):
+    if field.blend is None or not beds:
         return None
     vertices, faces = field.mesh
-    bed_at = indexed_surface_elevations(bed)
+    bed_surfaces = tuple(map(indexed_surface_elevations, beds))
     water = body.footprint.buffer(-maximum_length)
     meshes = MeshBuffers()
     for block, first, last in zip(
@@ -84,7 +84,7 @@ def lake_rock_filaments(source, body, field, bed, eye_xy, maximum_length, seed):
         depth = body.heights(source, xy) - roots[:, 2]
         fade = smoothstep(np.clip((FILAMENT_REACH_M - np.linalg.norm(xy - eye_xy, axis=1)) / 3, 0, 1))
         length = maximum_length * (0.38 + 0.62 * marks[:, 4]) * fade
-        bed_clearance = roots[:, 2] - bed_at(xy)
+        bed_clearance = roots[:, 2] - np.maximum.reduce([sample(xy) for sample in bed_surfaces])
         keep = shapely.intersects_xy(water, *xy.T) & (length >= 0.001)
         keep &= np.isfinite(bed_clearance) & (bed_clearance > 1.1 * length + 0.003)
         keep &= depth > 1.1 * length + 0.003

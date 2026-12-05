@@ -1680,18 +1680,19 @@ class SceneView:
     def lakeshore_filaments(self):
         if not self.lakeshore_rocks or not any(p.filament_length_m for p in self.lake_films.values()):
             return {}
-        result = {}
+        lakes = {}
         for body, bed in self.aquatic.water_beds:
-            field = self.lakeshore_rocks.get(id(body))
             profile = self.lake_films.get(body.source_id)
-            if field is None or profile is None or not profile.filament_length_m:
-                continue
+            if id(body) in self.lakeshore_rocks and profile is not None and profile.filament_length_m:
+                lakes.setdefault(id(body), (body, profile.filament_length_m, []))[2].append(bed)
+        result = {}
+        for identity, (body, length, beds) in lakes.items():
             mesh = lake_rock_filaments(
-                self.source, body, field, bed, self.eye[:2],
-                profile.filament_length_m, self.canopy_seed,
+                self.source, body, self.lakeshore_rocks[identity], beds, self.eye[:2],
+                length, self.canopy_seed,
             )
             if mesh is not None:
-                result[id(body)] = mesh
+                result[identity] = mesh
         return result
 
     def refine_sand_scarp(self, domain):

@@ -205,18 +205,27 @@ class RockyBedTest(TestCase):
             (points, faces), shapely.box(0, 0, 0.5, 0.5), (SimpleNamespace(identifier=41),),
             np.ones(len(points)), (0, 2),
         )
-        mesh = lake_rock_filaments(self.source, self.body, field, self.bed, np.zeros(2), 0.012, 9)
+        beds = tuple(
+            (
+                np.array([[left, 0, -1], [right, 0, -1], [right, 0.5, -1], [left, 0.5, -1]]),
+                faces,
+            )
+            for left, right in ((0, 0.25), (0.25, 0.5))
+        )
+        mesh = lake_rock_filaments(self.source, self.body, field, beds, np.zeros(2), 0.012, 9)
         vertices, panels = mesh
         self.assertGreater(len(panels), 100)
         rings = vertices.reshape(-1, len(filament_shape(0)[0]), 3)
+        self.assertLess(rings[:, -2, 0].min(), 0.25)
+        self.assertGreater(rings[:, -2, 0].max(), 0.25)
         self.assertTrue((rings[:, -2, 2] < -0.4).all())
         self.assertTrue((rings[:, -1, 2] > -0.4).all())
         self.assertLess(vertices[:, 2].max(), -0.388)
-        moved = lake_rock_filaments(self.source, self.body, field, self.bed, np.ones(2), 0.012, 9)
+        moved = lake_rock_filaments(self.source, self.body, field, beds, np.ones(2), 0.012, 9)
         np.testing.assert_array_equal(vertices, moved[0])
         np.testing.assert_array_equal(panels, moved[1])
         bare = RockField((points, faces), field.footprints)
-        self.assertIsNone(lake_rock_filaments(self.source, self.body, bare, self.bed, np.zeros(2), 0.012, 9))
+        self.assertIsNone(lake_rock_filaments(self.source, self.body, bare, beds, np.zeros(2), 0.012, 9))
 
         world = SimpleNamespace(
             eye=np.array([3., -2., 0.62]),
