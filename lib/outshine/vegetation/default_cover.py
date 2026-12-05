@@ -167,8 +167,9 @@ def grass_batches(habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0,
     xy, marks = xy[possible], marks[possible]
     if not len(xy):
         return
-    abundance, straw_share, herb_share, elevation = habitat.sample(xy)
-    distance = open_ground_distance(xy, elevation, eye, route)
+    sample = habitat.sample(xy)
+    abundance, straw_share, herb_share = sample.abundance, sample.straw, sample.herbs
+    distance = open_ground_distance(xy, sample.elevation, eye, route)
     kept = marks[:, 2] < abundance * open_ground_geometry_share(distance)
     kept[kept] = ~exclude(xy[kept])
     if not kept.any():

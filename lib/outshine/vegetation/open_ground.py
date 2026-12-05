@@ -27,6 +27,7 @@ class OpenGroundSample(NamedTuple):
     abundance: np.ndarray
     straw: np.ndarray
     herbs: np.ndarray
+    turf: np.ndarray
     elevation: np.ndarray
 
 
@@ -90,6 +91,8 @@ class OpenGroundHabitat:
         sward, straw = sward_fields(self.source, xy, self.seed, cure)
         herbs = 0.07 + 0.23 * patch_density(self.source, xy, self.seed ^ 0xECAA, scale=1.15)
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
-        abundance = growth * growing_capacity * rootable * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
-        abundance = np.where(land, abundance, 0.0)
-        return OpenGroundSample(abundance, straw, herbs, height)
+        rooting = np.where(land, growing_capacity * rootable, 0.0)
+        abundance = rooting * growth * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
+        # Established low foliage can close over the soil before tall shoots fill in.
+        turf = rooting * np.sqrt(growth) * (0.22 + 0.78 * occupancy)
+        return OpenGroundSample(abundance, straw, herbs, turf, height)

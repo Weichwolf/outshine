@@ -1249,13 +1249,15 @@ distribution persists. Scale plant projected area by the square of the
 same stature factor used for geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
-supports continuous grass. Infer its optical depth from the local grass
-abundance and dry fraction. With geometrically resolved fraction `g`, use
+supports continuous grass. Infer its optical depth from rooting
+suitability, persistent moisture and the dry fraction. With geometrically
+resolved fraction `g`, use
 `tau_turf + (1 - g) * tau_stems` for the residual optical depth. Blend the
 two reflectances by their depth and use `1 - exp(-tau)` as the coverage.
 Close to the viewer, use two warped scales of the meadow's blade-derived
 detail for turf pigmentation, roughness and local normals. Filter this
-detail with distance while retaining the underlying coverage.
+detail with distance while retaining the underlying coverage. Feather the
+cover on the natural side of fitted routes and protected supports.
 
 The regional blend takes over the remaining optical depth between 1.8 and
 2.25 km from the anchor, measured

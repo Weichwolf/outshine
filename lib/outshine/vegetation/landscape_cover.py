@@ -15,7 +15,7 @@ from outshine.terrain.granodiorite import (
     RESIDUUM,
     ROCK_MATERIAL,
 )
-from outshine.terrain.ground_surface import at_grade_routes
+from outshine.terrain.ground_surface import ROUTE_MATERIALS, at_grade_routes
 from outshine.terrain.mapped_scree import SCREE_BLENDS
 from outshine.terrain.mineral_roads import PALE_GRAVEL
 from outshine.terrain.native_tracks import NATIVE_ROAD
@@ -59,6 +59,7 @@ from outshine.vegetation.observed_low import (
     DRY_GROUND_FORB,
     FORB_LEAVES,
 )
+from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.open_ground import (
     GRASS_OPTICAL_AREA_M2,
     HERB_OPTICAL_AREA_M2,
@@ -232,14 +233,18 @@ def steppe_albedo(source, xy, land, seed):
     return colour * texture[:, None]
 
 
-def reserved_routes(source, xy, pitch, bounds, *, padding_m=None):
+def route_footprint(source, bounds):
     transportation = [
         (geometry, tags)
         for name, geometry, tags in source.features
         if name == "transportation"
     ]
     routes = at_grade_routes(transportation, shapely.box(*bounds))
-    occupied = shapely.union_all(list(routes.values()))
+    return shapely.union_all(list(routes.values()))
+
+
+def reserved_routes(source, xy, pitch, bounds, *, padding_m=None):
+    occupied = route_footprint(source, bounds)
     if occupied.is_empty:
         return np.zeros(len(xy), dtype=bool)
     padding = np.linalg.norm(pitch) / 2 + 1 if padding_m is None else padding_m
@@ -319,8 +324,8 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     optical_area = grass_area + herb_area
     stems = OPEN_ROOTS_M2 * optical_area * sample.abundance
     stems *= open_ground_stature(sample.abundance)**2 * unresolved
-    grass = sample.abundance * (1 - 0.65 * sample.herbs)
-    rooted_mat = smooth_ramp(grass, 0.12, 0.57)
+    grass = sample.turf * (1 - 0.35 * sample.herbs)
+    rooted_mat = smooth_ramp(grass, 0.14, 0.52)
     turf = 1.65 * rooted_mat * (1 - 0.50 * sample.straw)
     extinction = stems + turf
     alpha = -np.expm1(-extinction * share)
@@ -336,7 +341,7 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     return np.column_stack((rgb * alpha[:, None], alpha))
 
 
-def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
+def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None):
     source = habitat.source
     route = ground_detail_route(detail_path)
     origin = np.array([source.lon, source.lat])
@@ -346,18 +351,30 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
         points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
         xy = points.reshape(-1, 2)
         eligible = np.ones(len(xy), dtype=bool)
+        share = 1.0
         if fine:
             extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
-            eligible &= ~reserved_routes(source, xy, pitch, extent, padding_m=0)
-            eligible &= ~shapely.intersects_xy(blocked, *xy.T)
+            if surfaces is None:
+                occupied = route_footprint(source, extent)
+            else:
+                fitted = planting_surface(surfaces, np.zeros(2), ROUTE_MATERIALS, reach=reach)
+                occupied = mesh_footprint(fitted) if fitted is not None else shapely.Polygon()
+            protected = shapely.union_all((occupied, blocked))
+            eligible &= ~shapely.intersects_xy(protected, *xy.T)
             eligible[eligible] = ~exclude(xy[eligible])
+            share = np.ones(eligible.sum(), dtype=np.float32)
+            selected = xy[eligible]
+            near_edge = shapely.intersects_xy(protected.buffer(1.6, quad_segs=2), *selected.T)
+            points_at_edge = selected[near_edge]
+            distance = shapely.distance(protected, shapely.points(points_at_edge))
+            width = 0.8 + 0.7 * patch_density(source, points_at_edge, habitat.seed ^ 0x5A2D, scale=0.8)
+            share[near_edge] = smooth_ramp(distance, 0.08, width)
         # Coarse pixels cover natural receiver materials. Retaining the field
         # across subpixel reservations avoids painting broad bare margins.
         selected = xy[eligible]
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
         unresolved = 1 - open_ground_geometry_share(distance)
-        share = 1.0
         if not fine:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
@@ -368,7 +385,8 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
         return pixels, transform
 
     coarse = raster(LANDSCAPE_REACH_M, 6000, fine=False)
-    fine = raster(156, 68_000, fine=True)
+    fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
+    fine = raster(156, fine_resolution, fine=True)
     if not coarse[0][..., 3].any() and not fine[0][..., 3].any():
         return None
     materials = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
