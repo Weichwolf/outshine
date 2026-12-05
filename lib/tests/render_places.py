@@ -134,6 +134,7 @@ def main():
     parser.add_argument("--blender", type=Path)
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
     parser.add_argument("--cycles-samples", type=int)
+    parser.add_argument("--cycles-device", choices=("gpu", "cpu"), default="gpu")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--sky-dir", type=Path)
     parser.add_argument("--export-sky", action="store_true")
@@ -252,6 +253,7 @@ def main():
             street_bounce=args.street_bounce,
             street_sky=args.street_sky,
             cycles_samples=args.cycles_samples,
+            cycles_device=args.cycles_device,
         )
         return
     if args.display_linear:
@@ -283,6 +285,7 @@ def main():
             street_bounce=args.street_bounce,
             street_sky=args.street_sky,
             cycles_samples=args.cycles_samples,
+            cycles_device=args.cycles_device,
             linear=args.linear,
         )
 

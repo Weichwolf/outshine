@@ -59,6 +59,7 @@ def main():
         help="V-band sky brightness floor in magnitudes per square arcsecond",
     )
     parser.add_argument("--engine", choices=("eevee", "cycles"), default="eevee")
+    parser.add_argument("--cycles-device", choices=("gpu", "cpu"), default="gpu")
     parser.add_argument(
         "--airglow-scale", type=float, default=1.0, help="scale natural nightglow"
     )
@@ -138,6 +139,7 @@ def main():
             cache=args.cache,
             snapshot=args.snapshot,
             engine=args.engine,
+            cycles_device=args.cycles_device,
             blender=args.blender,
         )
     except (ValueError, FileNotFoundError) as error:

@@ -60,6 +60,26 @@ class RenderCameraTest(unittest.TestCase):
                     str(Path("atlas").resolve()),
                 )
 
+    def test_render_png_sends_explicit_cycles_device_to_blender(self):
+        def receive(_expression, request, _binary):
+            options = request[2]
+            self.assertEqual(options["engine"], "cycles")
+            self.assertEqual(options["cycles_device"], "cpu")
+            Path(options["output"]).touch()
+
+        camera = Camera(48.2, 16.4, 45)
+        clock = datetime(2026, 6, 10, 12, tzinfo=UTC)
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("outshine.rendering.image.blender_run", side_effect=receive),
+        ):
+            output = Path(directory) / "view.png"
+            self.assertEqual(
+                render_png(camera, output, time=clock, engine="cycles", cycles_device="cpu"),
+                output,
+            )
+            self.assertTrue(output.is_file())
+
     def test_blender_launch_selects_the_platform_gpu_backend(self):
         for platform, backend, prefix in (
             ("darwin", "metal", ["nice", "-n", "5"]),
