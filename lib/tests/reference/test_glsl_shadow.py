@@ -1,6 +1,8 @@
 import re
 import unittest
 from math import pi, tan
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 from outshine.rendering.image import gl_context
@@ -353,6 +355,74 @@ void main() {
             self.assertLess(pixels[0, 1], .05)
             self.assertGreater(pixels[1, 1], .95)
             for resource in (target, depth, atlas, quad, program):
+                resource.release()
+
+    def test_local_skylight_stays_on_world_receivers_during_a_walk(self):
+        try:
+            import moderngl
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        side = 96
+        with context as ctx, patch.object(glsl, "SKYLIGHT_TILE", side):
+            fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
+                "#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1,
+            )
+            fragment = fragment[:fragment.index("  if (reflectionCapture &&")] + """
+  SkylightVisibility light = skylightVisibility(vec3(0., 0., 1.), vec3(.6, 0., .8), .6);
+  colour = vec4(light.diffuse.x, light.specular.x, 0., 1.);
+}
+"""
+            program = ctx.program(
+                vertex_shader=glsl.shader(glsl.HERE / "reference.vert"), fragment_shader=fragment,
+            )
+            placement = [(0, 0, 0, 0, 1)]
+            faces = [(0, 1, 2), (0, 2, 3)]
+            leaves = [
+                glsl.upload(ctx, program, "foliage", [
+                    (-2.61, -1.73, height), (2.19, -1.73, height + .41),
+                    (2.19, 2.46, height + .54), (-2.61, 2.46, height + .13),
+                ], faces, placement)
+                for height in (1.69, 2.83)
+            ]
+            receiver = glsl.upload(
+                ctx, program, "ground", [(-1, -1, 0), (1, -1, 0), (1, 1, 0), (-1, 1, 0)],
+                faces, placement,
+            )
+            atlas = ctx.depth_texture((4 * side, 2 * side))
+            atlas.compare_func = ""
+            placeholder = ctx.depth_texture((1, 1))
+            placeholder.compare_func = ""
+            shadows = ctx.framebuffer(depth_attachment=atlas)
+            target = ctx.simple_framebuffer((24, 24), components=4, dtype="f4")
+            sky = np.ones((16, 32, 3), dtype="f4")
+            world = SimpleNamespace(look=np.array((1., 0., 0.)))
+            program["shadowDepth"].value = 0
+            ctx.enable(moderngl.DEPTH_TEST)
+            frames = []
+            for east in np.linspace(-1.8, 1.8, 25):
+                centre = np.array((east, 0., .13 * east))
+                volume = glsl.SkylightVolume(centre, (24., 64.), (8., 10.))
+                placeholder.use(0)
+                shadows.use()
+                shadows.clear(depth=1)
+                glsl.render_skylight(ctx, program, leaves, world, sky, 0, volume)
+                target.use()
+                target.clear(depth=1)
+                atlas.use(0)
+                program["viewProjection"].write(np.eye(4, dtype="f4").tobytes())
+                receiver.vao.render()
+                data = target.read(components=3, dtype="f4")
+                frames.append(np.frombuffer(data, dtype="f4").reshape(-1, 3)[:, :2])
+            self.assertGreater(np.ptp(frames[0][:, 0]), .05)
+            self.assertGreater(np.ptp(frames[0][:, 1]), .05)
+            np.testing.assert_allclose(frames, np.broadcast_to(frames[0], np.shape(frames)), atol=2e-5)
+            for batch in (*leaves, receiver):
+                batch.release()
+            for resource in (target, shadows, placeholder, atlas, program):
                 resource.release()
 
     def test_shadow_caster_culling_preserves_clipped_depth(self):
