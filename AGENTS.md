@@ -76,18 +76,26 @@ a realtime comparison backend where appropriate.
   grounded rocks and plants, usable routes and entrances, and coherent bank,
   bed and foundation contacts before fine detail.
 - **Materials and transitions.** Show physical detail at the scales the view
-  resolves. Check rock, soil, sand, roads, asphalt, concrete and masonry for
-  realistic roughness, surface scale, wet response and varied patterns. Inspect
-  soft shoulders and wet-to-dry transitions and preserve real joints.
+  resolves. Check rock, soil, sand, roads, asphalt and building finishes for
+  realistic roughness, surface scale, wet response and varied patterns.
+  Keep Bauhaus forms legible through material detail, joints and reveals.
+  Check how glazing reflects the surroundings and reveals the space behind it
+  as the view angle and the light on either side change. Inspect soft shoulders
+  and wet-to-dry transitions and preserve real joints.
 - **Cover and depth.** Check layered, habitat-appropriate vegetation and
-  readable near, middle and far distances. Favor fuller cover on suitable
-  ground. Retain naturally open areas. Apply the same moss and lichen rules
-  to suitable natural and built surfaces while respecting access and drainage.
+  readable near, middle and far distances. Check species mix separately from
+  density. Look for local changes in growth form, height and seasonal colour
+  across plant patches. Favor fuller cover on suitable ground and retain
+  naturally open areas. Apply the same moss and lichen rules to suitable
+  natural and built surfaces while respecting access and drainage.
   Transfer unresolved grasses, shrubs and crowns to filtered ground materials
   from the same world-space distribution.
-- **Light and colour.** Review physically based light, shadow, reflections and
-  atmospheric depth. Check exposure and colour under matched conditions. Use
-  a dry/wet pair and seasonal comparisons where they expose a relevant change.
+- **Light and colour.** Check that direct light, diffuse sky, indirect light,
+  shadow and reflections agree across buildings, vegetation, terrain and water.
+  Review atmosphere, exposure and colour under matched conditions in Cycles
+  and GLSL. For changes to glazing or scene lighting, repeat a mixed built
+  and planted view under sun and overcast. Use a dry/wet pair and seasonal
+  comparisons where they expose a relevant change.
 - I inspect affected Places against earlier renders and dated references.
   Include pedestrian and vehicle views where relevant. For landscape, cover
   and major material changes, include an eye-level view, a low oblique flight
