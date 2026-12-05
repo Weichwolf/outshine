@@ -683,6 +683,17 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+Use one procedural field for the default open grass and herb layer. A
+latitude-based climate prior and lapse rate give a first estimate of growing
+conditions. Refine it with elevation, slope, hollows and the fitted water
+margin. Season shifts the amount of standing straw at the same roots. The near
+layer places grasses, seed heads and broadleaf herbs within the fitted road,
+water and building constraints. Use the same field for the unresolved
+fraction of vegetation. For expected root density λ, projected
+plant area A and geometric share g, blend the weighted foliage colour
+with opacity `1 - exp(-λ · A · (1 - g))`. Compute the geometry share from
+the height and distance of the view.
+
 On nearby detached blocks, use dense moss cover to raise shallow lobes
 along the shared vertex normals. Fade toward the soil contact, sparse
 colonies and the material-only distance range. Use closest approach along
