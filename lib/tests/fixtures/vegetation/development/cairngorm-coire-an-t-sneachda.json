@@ -1,0 +1,39 @@
+{
+  "seed": 2226,
+  "utc": "1996-06-06T11:00:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "cairngorm-coire-an-t-sneachda-sources.json",
+  "places": [
+    {
+      "id": "CairngormCoire-SummerScree",
+      "latitude": 57.1113,
+      "longitude": -3.6537,
+      "heading_deg": 243,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 44,
+      "utc": "1996-06-06T11:00:00Z",
+      "weather": "overcast",
+      "eye_height_m": 1.65,
+      "support": "ground",
+      "offset_east_north_m": [
+        -80,
+        -30
+      ]
+    },
+    {
+      "id": "CairngormCoire-LateWinterRim",
+      "latitude": 57.1148,
+      "longitude": -3.6542,
+      "heading_deg": 247,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 47,
+      "utc": "1988-03-20T12:00:00Z",
+      "weather": "overcast",
+      "eye_height_m": 1.65,
+      "support": "ground"
+    }
+  ]
+}

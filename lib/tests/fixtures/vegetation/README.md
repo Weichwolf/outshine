@@ -300,6 +300,24 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/hydrothermal-and-lake-margins
 ```
 
+Hall Tarns, Kyanjin Ri, Coire an t-Sneachda, Beartooth Pass, Arthur's Pass
+and El Ángel cover exposed alpine ground, low cover, tall rosettes, scree
+and the limits of snow and ice. Each site has two cameras.
+The Langtang stations use the survey coordinates from Table 2 of the
+[repeat photography study](https://doi.org/10.1016/j.dib.2026.112703).
+The summit view also uses its surveyed altitude.
+The El Ángel shoreline camera is an inferred station. Its field photo
+does not specify a camera position.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ke-mount-kenya-hall-tarns --site np-langtang-kyanjin-ri-alpine-moraine \
+  --site gb-cairngorm-coire-an-t-sneachda --site us-beartooth-pass-alpine-tundra \
+  --site nz-arthurs-pass-alpine-contacts --site ec-el-angel-voladero-paramo \
+  --check-pins lib/tests/fixtures/vegetation/atlas-alpine-transitions-pins.json \
+  --output build/vegetation-atlas/alpine-transitions
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a

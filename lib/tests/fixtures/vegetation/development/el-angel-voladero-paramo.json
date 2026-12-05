@@ -1,0 +1,43 @@
+{
+  "seed": 2226,
+  "utc": "2014-08-16T13:28:16Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "el-angel-voladero-paramo-sources.json",
+  "places": [
+    {
+      "id": "ElAngel-FrailejonSlope",
+      "latitude": 0.691307,
+      "longitude": -77.881383,
+      "heading_deg": 135,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 41,
+      "utc": "2014-08-16T13:28:16Z",
+      "weather": "overcast",
+      "eye_height_m": 1.65,
+      "support": "ground",
+      "offset_east_north_m": [
+        120,
+        -100
+      ]
+    },
+    {
+      "id": "ElAngel-VoladeroMargin",
+      "latitude": 0.691307,
+      "longitude": -77.881383,
+      "heading_deg": 286,
+      "pitch_deg": -6,
+      "vertical_fov_deg": 46,
+      "utc": "2025-07-27T15:26:47Z",
+      "weather": "overcast",
+      "eye_height_m": 1.65,
+      "support": "ground",
+      "offset_east_north_m": [
+        65,
+        0
+      ]
+    }
+  ]
+}
