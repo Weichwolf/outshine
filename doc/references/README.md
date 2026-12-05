@@ -2430,6 +2430,15 @@ Code, surface assets and training datasets follow separate decisions.
   - **Grenzen:** Z-Felder, Tabellen, Artenmischung samt Bytes/Bandbreite; keine ungeprüfte
     Vollübernahme; Wind/Änderungen/Simulation separat; Dichtekarte kein opaker Occluder.
 
+- **Stochastic transparency**, Enderton et al., IEEE TVCG 2011.
+  [Publication](https://doi.org/10.1109/TVCG.2010.123) ·
+  [Authors' paper](https://www.nvidia.com/docs/IO/88888/StochasticTransparency_I3D2010.pdf).
+
+  - **Relevance.** Depth sampling estimates the cumulative visibility of overlapping translucent surfaces.
+  - **Use.** Sample diffuse foliage transmission in the local skylight atlas.
+  - **Limits.** The atlas uses luminance and a finite filter footprint. Colour shifts and indirect scattering
+    require their own transport estimates.
+
 - **A climate-based model to predict potential treeline position around the globe**,
   Paulsen and Körner, Alpine Botany 2014.
   [Publication](https://doi.org/10.1007/s00035-014-0124-0) ·

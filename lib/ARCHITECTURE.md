@@ -332,12 +332,17 @@ the prepared view for an automatic sky capture and the image.
 Separate seasonal light for plant establishment from the sky visibility of
 the current render. GLSL samples the sky in eight directions and estimates
 diffuse visibility from the prepared shadow casters. Each sample is weighted
-by sky radiance and the cosine of its incidence on the receiver. Near
+by sky radiance and the cosine of its incidence on the receiver. In this pass,
+sample foliage visibility with the luminance of its diffuse transmittance.
+Independent depth samples estimate the product through overlapping foliage.
+Filter neighbouring depth comparisons on the snapped light grid. Weight the
+same visibility samples around the reflected direction for rough sky
+reflections. The lobe widens with material roughness. Near
 forest cover, size this pass for the ground in view below a low flight as
 well as a walking camera. Blend to the unoccluded sky at the volume edge.
 Compare with the same sky, camera and materials in Cycles. The local estimate
-covers diffuse sky. Indirect bounce, specular visibility and distant canopy
-shading require their own estimates.
+covers diffuse and reflected sky. Indirect bounce, resolved mirror visibility
+and distant canopy shading require their own estimates.
 
 The SDR display uses AgX Medium High Contrast with a shared +1 EV offset
 after camera compensation. Python GLSL applies the versioned lookup to the

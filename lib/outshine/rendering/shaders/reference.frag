@@ -267,13 +267,17 @@ vec3 bumpNormal(vec3 normal, vec3 dx, vec3 dy, float height) {
   return abs(det)>1.e-15 ? normalize(abs(det)*normal-gradient) : normal;
 }
 
-vec3 diffuseSky(vec3 n) {
+vec3 unoccludedDiffuseSky(vec3 n) {
   float x = n.x, y = n.y, z = n.z;
-  vec3 unoccluded = max(vec3(0.), .2820947918 * skyIrradiance[0] +
+  return max(vec3(0.), .2820947918 * skyIrradiance[0] +
     .4886025119 * (y * skyIrradiance[1] + z * skyIrradiance[2] + x * skyIrradiance[3]) +
     1.092548431 * (x * y * skyIrradiance[4] + y * z * skyIrradiance[5] + x * z * skyIrradiance[7]) +
     .3153915653 * (3. * z * z - 1.) * skyIrradiance[6] +
     .5462742153 * (x * x - y * y) * skyIrradiance[8]);
+}
+
+vec3 diffuseSky(vec3 n) {
+  vec3 unoccluded = unoccludedDiffuseSky(n);
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
   return occludedSkylight(unoccluded, n);
 #else
@@ -548,7 +552,13 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
 }
 
 void main(){
-  if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
+  if (shadowPass) {
+#ifdef OUTSHINE_LOCAL_SKYLIGHT
+    if (!castsSkylightShadow(point)) discard;
+#endif
+    gl_FragDepth=gl_FragCoord.z;
+    return;
+  }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
   vec3 view=normalize(eye-point);
   vec3 dx=dFdx(point),dy=dFdy(point);
@@ -855,13 +865,19 @@ void main(){
   vec3 reflected=(b.diffuse+b.specular)*nl;
   vec3 transmitted=material.rgb*(max(0.,dot(n,-sun))/kPi);
   vec3 diffuseColour = material.rgb * (1. - metalness);
-  vec3 front = diffuseColour * diffuseSky(n);
+  vec3 front = diffuseColour * (waterSurface ? diffuseSky(n) : unoccludedDiffuseSky(n));
   if (!waterSurface) {
     float roughness = clamp(material.a, 0., 1.);
     vec2 brdf = textureLod(skyBrdf, vec2(roughness, nv), 0.).rg;
     vec3 reflectance = clamp(f0 * brdf.x + vec3(specularWeight * brdf.y), 0., 1.);
-    front = (1. - reflectance) * front +
-            reflectance * filteredSky(reflect(-view, n), roughness);
+    vec3 reflection = reflect(-view, n);
+    vec3 specular = filteredSky(reflection, roughness);
+#ifdef OUTSHINE_LOCAL_SKYLIGHT
+    SkylightVisibility sky = skylightVisibility(n, reflection, roughness);
+    front *= sky.diffuse;
+    specular *= sky.specular;
+#endif
+    front = (1. - reflectance) * front + reflectance * specular;
   }
   vec3 environment = front;
   if (diffuseTransmission > 0.)

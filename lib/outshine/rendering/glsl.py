@@ -106,6 +106,7 @@ from outshine.rendering.sky_environment import (
     CLOUD_ENVIRONMENT_SIZE,
     REFERENCE_SOLAR_IRRADIANCE,
     SKY_ENVIRONMENT_SIZE,
+    V_LUMA,
     cloud_veil_radiance,
     diffuse_coefficients,
     environment_path,
@@ -979,23 +980,34 @@ def render_skylight(ctx, prog, draws, world, radiance, origin_y, volume):
         )
         for direction in directions
     ]
-    casters = [shadow_casters(ctx, prog, draws, matrix) for matrix in projections]
+    by_transmission = {}
+    for batch in draws:
+        diffuse_transmission = DIFFUSE_TRANSMISSION.get(batch.name, 0.0)
+        transmission = 0.0
+        if diffuse_transmission:
+            _, colour, _ = surface_properties(batch.name)
+            transmission = float(np.clip(diffuse_transmission * np.dot(colour, V_LUMA), 0, 1))
+        by_transmission.setdefault(transmission, []).append(batch)
     prog["shadowPass"].value = True
     query = ctx.query(time=True)
     with query:
-        for i, (matrix, (batch, _)) in enumerate(
-            zip(projections, casters, strict=True)
-        ):
+        for i, (matrix, direction) in enumerate(zip(projections, directions, strict=True)):
             tile = (
                 i % columns * SKYLIGHT_TILE,
                 origin_y + i // columns * SKYLIGHT_TILE,
                 SKYLIGHT_TILE,
             )
-            draw_shadow_depth(ctx, prog, batch, matrix, tile)
+            translation = np.rint(matrix[:2, 3] * (0.5 * SKYLIGHT_TILE)).astype(int)
+            prog["skylightSampleOffset"].value = tuple(translation + tile[:2])
+            prog["skylightSampleDirection"].value = tuple(direction)
+            for transmission, batches in by_transmission.items():
+                casters, resources = shadow_casters(ctx, prog, batches, matrix)
+                prog["skylightShadowTransmission"].value = transmission
+                draw_shadow_depth(ctx, prog, casters, matrix, tile)
+                for resource in resources:
+                    resource.release()
+    prog["skylightShadowTransmission"].value = 0.0
     prog["shadowPass"].value = False
-    for _, resources in casters:
-        for resource in resources:
-            resource.release()
     prog["skylightShadowTile"].value = (0, origin_y, SKYLIGHT_TILE)
     matrices = np.asarray(projections).transpose(0, 2, 1).astype("f4")
     prog["skylightProjection"].write(matrices.tobytes())

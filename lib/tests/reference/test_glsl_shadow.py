@@ -258,6 +258,103 @@ void main() {
                     unoccluded = np.array((1, .9, .75))
                     np.testing.assert_allclose(colour, (visible * unoccluded, unoccluded), atol=1e-7)
 
+    def test_skylight_depth_preserves_transmission_through_stacked_leaves(self):
+        try:
+            import moderngl
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = glsl.shader(glsl.HERE / "reference.frag")
+            fragment = fragment.replace("#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1)
+            fragment = fragment[:fragment.rindex("void main(){")] + """
+uniform float leafDepth;
+void main() {
+  if (!castsSkylightShadow(vec3(0., 0., leafDepth))) discard;
+  gl_FragDepth = leafDepth;
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            depth = ctx.depth_texture((512, 256))
+            target = ctx.framebuffer(depth_attachment=depth)
+            ctx.enable(moderngl.DEPTH_TEST)
+            target.use()
+            program["skylightSampleDirection"].value = (0., 0., 1.)
+
+            def render(x, layers):
+                target.clear(depth=1)
+                ctx.viewport = (x, 0, 256, 256)
+                program["skylightSampleOffset"].value = (x, 0)
+                for z, transmission in layers:
+                    program["leafDepth"].value = z
+                    program["skylightShadowTransmission"].value = transmission
+                    quad.render(vertices=3)
+                return np.frombuffer(depth.read(), dtype="f4").reshape(256, 512)[:, x:x + 256].copy()
+
+            single = render(0, ((0.25, .4),))
+            layered = render(0, ((0.25, .4), (0.5, .3)))
+            translated = render(256, ((0.25, .4), (0.5, .3)))
+            solid = render(0, ((0.25, .4), (0.5, 0.)))
+            self.assertAlmostEqual(float((single > .75).mean()), .4, delta=.007)
+            self.assertAlmostEqual(float((layered > .75).mean()), .4 * .3, delta=.007)
+            np.testing.assert_array_equal(layered, translated)
+            self.assertTrue((solid < .75).all())
+            for resource in (target, depth, quad, program):
+                resource.release()
+
+    def test_skylight_reflection_uses_visibility_in_its_direction(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = (
+                "#version 410 core\nvec3 point = vec3(0.);\nout vec4 colour;\n"
+                + glsl.shader(glsl.HERE / "shadow_atlas.glsl")
+                + glsl.shader(glsl.HERE / "local_skylight.glsl")
+                + """
+void main() {
+  float x = gl_FragCoord.x < 1. ? .8 : -.8;
+  SkylightVisibility visibility = skylightVisibility(vec3(0., 0., 1.), vec3(x, 0., .6), .3);
+  colour = vec4(visibility.diffuse.x, visibility.specular.x, 0., 1.);
+}
+"""
+            )
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            atlas = ctx.depth_texture((20, 10))
+            atlas.compare_func = ""
+            depth = ctx.framebuffer(depth_attachment=atlas)
+            target = ctx.simple_framebuffer((2, 1), components=4, dtype="f4")
+            program["shadowDepth"].value = 0
+            program["skylightShadowTile"].value = (3, 1, 4)
+            program["skylightCentre"].value = (0, 0, 0)
+            program["skylightFade"].value = (36, 48)
+            program["skylightInverseDepth"].value = 1. / 256
+            program["skylightProjection"].write(np.eye(4, dtype="f4").tobytes() * 8)
+            directions = np.repeat(np.array(((.8, 0, .6), (-.8, 0, .6)), dtype="f4"), 4, axis=0)
+            program["skylightDirection"].write(directions.tobytes())
+            program["skylightRadiance"].write(np.ones((8, 3), dtype="f4").tobytes())
+            depth.use()
+            depth.clear(depth=1)
+            depth.clear(depth=.25, viewport=(3, 1, 16, 4))
+            target.use()
+            atlas.use(0)
+            quad.render(vertices=3)
+            pixels = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4").reshape(2, 3)
+            np.testing.assert_allclose(pixels[:, 0], .5, atol=1e-6)
+            self.assertLess(pixels[0, 1], .05)
+            self.assertGreater(pixels[1, 1], .95)
+            for resource in (target, depth, atlas, quad, program):
+                resource.release()
+
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
             import moderngl
