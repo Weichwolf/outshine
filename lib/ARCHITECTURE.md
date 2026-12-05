@@ -38,8 +38,12 @@ Resolve a geographic sample on its finished support. Elevation, landform,
 drainage, water regime, rooting material, exposure and disturbance describe
 the local site. Weather normals supply the growing-season heat and moisture
 budget. Fitted water and protected use volumes constrain eligible supports.
-Carry missing elevation and contact coverage explicitly so a valid lowland
-at sea level and a missing sample remain distinguishable.
+Carry elevation validity and contact coverage independently of habitat
+suitability. Use fitted hydrography for the land-to-water decision. A valid
+flat site at sea level can support plants, and an unknown site needs an
+explicit fallback. Resolve support properties by surface as well as position
+so a rock crevice, sheltered wall and protected tread can differ at the same
+horizontal coordinates.
 
 Use the same suitability functions for each growth form worldwide. Seed
 spatial variation and plant candidates in Earth coordinates at metric
@@ -51,31 +55,46 @@ the input and recipe revisions and world seed. Sample overlapping windows
 with the context needed by the widest filter or spacing rule.
 
 Estimate the potential woody canopy on the fitted support before solving
-the forest floor. Use its closure, height and openings to derive growing-season
-light and litter. Apply the ground-layer rules on both sides of each woodland
-edge. Grass and herbs can fill light, moist and rootable margins or gaps.
+the forest floor. The camera-independent stand plan stores stable anchors and
+traits for resolved stands and compatible density, size and gap statistics
+for coarser samples. Derive growing-season light and litter from this plan.
+Evaluate them before choosing render detail so canopy simplification and
+camera extent cannot cause grass to grow or disappear. Apply the ground-layer
+rules on both sides of each woodland edge. Grass and herbs can fill light,
+moist and rootable margins or gaps.
 Ferns, moss, litter and exposed substrate contribute according to the same
 site conditions. Water depth, exposure and available light limit submerged
 growth. Snow, leaf state and wetness vary with the scenario while eligible
 plant anchors keep their identity.
 
-Publish a stand plan with stable anchors and enough information to evaluate
-material cover from the same footprint. Store the substrate response
-independently of plant colour. For opaque cover layers, evaluate each visible
-fraction as its conditional projected cover times the gap fraction of all
-layers above it. The remaining gap exposes the substrate. Light transmission
-uses canopy optical depth and direction separately. Filter the weighted
-scene-linear responses and gap fractions over the projected footprint.
-Geometry and replacement material share that coverage budget at each scale.
-Use Cycles to calibrate the response of each relevant plant and substrate
-mixture under matched view and lighting conditions.
+Store substrate response independently of plant colour. For each sample
+and view direction, evaluate a layer's visible fraction as its conditional
+projected cover times the fraction of rays that reached the layer. The final
+gap exposes the substrate. Estimate growing-season light and rendered
+illumination separately from view coverage. Transfer only the unresolved
+part of each layer to the replacement material. Use the same visibility
+estimate to avoid counting resolved geometry again. The optical-depth split
+assumes random overlap. Check it against rendered coverage for clustered
+mixtures and use sampled gap fractions where it fails.
+
+Filter layer coverage and area-weighted scene-linear response together over
+the projected footprint. Compose correlated layers at the subpixel sample
+before filtering so a small opening and its understory stay associated.
+Keep the directional response of the relevant plant and substrate mixture
+through the transfer. Compare simplified crowns and material against
+resolved geometry in Cycles with the same camera and light. Compare GLSL
+against that result. [Bruneton and Neyret on forest rendering](https://doi.org/10.1111/j.1467-8659.2012.03016.x)
 
 Migrate the meadow, woodland edge and closed stand together through the
 normal camera entry point. Existing survey-fed fixtures can supply calibration
 and comparison targets. Verify that attaching reference assets never changes
 the generated supports, cover values or anchors. Check dense and sparse
-controls, fixed footprints across representation changes and tile overlaps
-with different camera origins. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
+controls and tile overlaps with different camera origins and render extents.
+Record exposed substrate, plant cover by layer, and the size and continuity
+of gaps in fixed footprints. Repeat near, simplified and material-only views
+at matched projection before reviewing ground views and aerial motion.
+Confirm that a recipe tuned in one geography also improves held-out sites
+where the same conditions occur. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
 [Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228)
 
 ## Dependencies and ownership
