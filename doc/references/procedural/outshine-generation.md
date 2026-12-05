@@ -1259,9 +1259,10 @@ For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural
 crown height field. Use the unresolved gap fraction to derive layer optical
-depth. Estimate crown scattering by conditioning the extinction integral
-on the first visible leaf and estimate light below the crown from Beer
-transmittance. Integrate the sky response with cosine-weighted quadrature.
+depth. Estimate crown scattering for the direct beam by conditioning the
+extinction integral on the first visible leaf. Use the height field for
+diffuse visibility on crown surfaces. Estimate light below the crown from
+Beer transmittance and integrate it over the sky with cosine-weighted quadrature.
 Reduce the additional beam loss as light and view paths align. Apply
 the crown and floor losses only to their contributions to the mixture.
 GLSL shades the beam and sky terms separately. The Blender material combines

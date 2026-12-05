@@ -295,10 +295,10 @@ class HorizonCoverTest(unittest.TestCase):
         overhead = canopy_transfer_texture(1.0, 128)
         low_sun = canopy_transfer_texture(0.35, 128)
         np.testing.assert_allclose(overhead[-1, 0], 1, atol=0.02)
-        np.testing.assert_array_equal(overhead[..., 1::2], low_sun[..., 1::2])
-        self.assertLess(low_sun[-1, 90, 2], overhead[-1, 90, 2])
-        self.assertLess(overhead[-1, 90, 3], overhead[-1, 90, 1])
-        self.assertLess(overhead[-1, 90, 1], overhead[-1, 10, 1])
+        np.testing.assert_array_equal(overhead[..., 2], low_sun[..., 2])
+        self.assertLess(low_sun[-1, 90, 1], overhead[-1, 90, 1])
+        self.assertLess(overhead[-1, 90, 2], overhead[-1, 90, 0])
+        self.assertLess(overhead[-1, 90, 2], overhead[-1, 10, 2])
 
     def test_crown_light_moves_the_direct_shadow_independently_of_the_sky(self):
         height = np.full((64, 64), 0.25, dtype=np.float32)

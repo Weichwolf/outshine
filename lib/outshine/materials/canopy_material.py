@@ -88,7 +88,7 @@ def canopy_transfer_texture(beam_cosine, size=128):
     """Single scattering of the first visible leaf and transmission to the floor.
 
     The axes are projected closure and the cosine of the viewing angle. The
-    channels are beam and sky for crown surfaces, then beam and sky for ground.
+    first three channels are crown beam, ground beam and ground skylight.
     """
     # Texel centres match normalized texture coordinates in both renderers.
     axis = (np.arange(size) + 0.5) / size
@@ -104,11 +104,10 @@ def canopy_transfer_texture(beam_cosine, size=128):
         return crown, np.broadcast_to(ground, crown.shape)
 
     beam_crown, beam_ground = transport(beam_cosine)
-    sky_crown = np.zeros_like(visible)
-    sky_ground = np.zeros_like(visible)
+    sky_ground = np.zeros_like(tau)
     nodes, weights = np.polynomial.legendre.leggauss(8)
     for cosine, weight in zip((nodes + 1) / 2, weights, strict=True):
-        crown, ground = transport(cosine)
-        sky_crown += weight * cosine * crown
-        sky_ground += weight * cosine * ground
-    return np.stack((beam_crown, sky_crown, beam_ground, sky_ground), axis=-1, dtype=np.float32)
+        sky_ground += weight * cosine * np.exp(-tau / cosine)
+    return np.stack((
+        beam_crown, beam_ground, np.broadcast_to(sky_ground, visible.shape), np.ones_like(visible),
+    ), axis=-1, dtype=np.float32)

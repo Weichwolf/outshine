@@ -900,13 +900,12 @@ def woodland_shading(material, colour, profile, lighting):
     crown_beam = math_node(tree, "MULTIPLY_ADD", separate,
                            math_node(tree, "SUBTRACT", scatter.outputs["Red"], 1), 1)
     ground_beam = math_node(tree, "MULTIPLY_ADD", separate,
-                            math_node(tree, "SUBTRACT", scatter.outputs["Blue"], 1), 1)
+                            math_node(tree, "SUBTRACT", scatter.outputs["Green"], 1), 1)
     crown_beam = scalar(tree, "MULTIPLY", crown_beam, channels.outputs["Red"])
-    crown_sky = scalar(tree, "MULTIPLY", scatter.outputs["Green"], channels.outputs["Green"])
     crown_light = math_node(tree, "MULTIPLY_ADD", crown_beam, beam_share,
-                            scalar(tree, "MULTIPLY", crown_sky, 1 - beam_share))
+                            scalar(tree, "MULTIPLY", channels.outputs["Green"], 1 - beam_share))
     ground_light = math_node(tree, "MULTIPLY_ADD", ground_beam, beam_share,
-                             scalar(tree, "MULTIPLY", transfer.outputs["Alpha"], 1 - beam_share))
+                             scalar(tree, "MULTIPLY", scatter.outputs["Blue"], 1 - beam_share))
     loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_light),
                      scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_light)))
     luma = vector(tree, "DOT_PRODUCT", colour, tuple(WOODLAND_LUMA_SCALE * V_LUMA))
