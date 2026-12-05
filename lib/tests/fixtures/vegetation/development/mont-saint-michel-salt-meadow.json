@@ -217,5 +217,37 @@
       ],
       "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
     }
-  ]
+  ],
+  "observed_green_cover": {
+    "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_30UXU_20260515_0_L2A#grassland-green-cover",
+    "sha256": "ca3d01a103a4da3edb7bc7c4e19cd221b0046e7bff25e9b4b241842492fead6a",
+    "window": [
+      0,
+      0,
+      410,
+      420
+    ],
+    "crs": 32630,
+    "transform": [
+      10,
+      0,
+      608900,
+      0,
+      -10,
+      5389200
+    ],
+    "window_snapshot": "mont-saint-michel-sentinel-sward.f32.gz",
+    "source": "Copernicus Sentinel-2 Level-2A, 2026-05-15 11:17:45Z",
+    "source_assets": {
+      "red": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/B04.tif",
+      "nir": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/B08.tif",
+      "scl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/SCL.tif"
+    },
+    "stac_sha256": "436390e4df79d2f42a5454aa8db868ed68b14328ceb8bd80c5af4fff7cea7321",
+    "green_cover_endmembers": {
+      "bare_ndvi": 0.111092209815979,
+      "dense_ndvi": 0.8457205295562744
+    },
+    "interpretation": "Linear NDVI cover proxy on WorldCover grassland. Use scene classification 4 or 5. Use the median bare-ground NDVI in the window and the 90th percentile of vegetation NDVI in the registered wide crop. The source COGs already apply the BOA offset."
+  }
 }

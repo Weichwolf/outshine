@@ -341,7 +341,9 @@ photographs constrain the visible exposure and cover. The site records
 describe tidal stage, bed and camera limits.
 The Mont Saint-Michel case includes two nested 10 m Sentinel-2 windows
 over the exposed meadow. Use the solved-ground registration to compare
-water coverage at both scales.
+water coverage at both scales. The DYNALIT heights and Saint-Malo stage
+proxy use IGN69. A Sentinel-2 green-cover proxy supplies the May sward
+fraction on mapped grassland. Use the solved water contact to mask growth.
 
 ```sh
 PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \

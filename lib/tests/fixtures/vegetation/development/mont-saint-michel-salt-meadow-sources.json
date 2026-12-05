@@ -1,4 +1,5 @@
 {
+  "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_30UXU_20260515_0_L2A#grassland-green-cover": "ca3d01a103a4da3edb7bc7c4e19cd221b0046e7bff25e9b4b241842492fead6a",
   "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#bay-20m": "7ea1423259080b7dca7b229a6ec5e585d18c375d0df1f73e437a69b008f14251",
   "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#meadow-1m": "ced0fe186a6edb759f4fba73fcb7762fcd2a4381e7341a420f4451470c1b51ce",
   "https://tiles.mapterhorn.com/10/507/352.webp": "a9013c8f786c7324bdd933deb096858cc7fc5ed6ea71edc9b5bcd0881dd3320b",

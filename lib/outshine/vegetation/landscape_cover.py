@@ -310,6 +310,8 @@ def seasonal_grass_landscape(cover, seed, straw, *, abundance=None, dry_herb_vie
         cover, seed, straw, 142, 120_000, abundance=abundance, dry_herb_view=dry_herb_view,
     )
     materials = frozenset(("grass", "ground", "distant terrain"))
+    if cover.green_cover is not None:
+        materials |= frozenset(("regional soil", "meadow"))
     if cover.low_mixture:
         materials |= frozenset(("scrub", "regional soil", "meadow"))
     if dry_herb_view is not None:
@@ -353,7 +355,7 @@ def seasonal_grass_pixels(
     if observation is not None:
         observed, confidence = observation
         eligible |= (observed > 0) & (confidence > 0)
-    if cover.low_mixture or dry_herb_view is not None:
+    if observation is not None or cover.low_mixture or dry_herb_view is not None:
         eligible &= ~reserved_routes(cover.source, xy, pitch, bounds)
         for name, geometry in cover.overrides:
             if name in (None, "settlement", "water"):

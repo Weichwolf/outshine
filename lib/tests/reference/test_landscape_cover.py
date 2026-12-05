@@ -285,6 +285,10 @@ class LandscapeCoverTest(unittest.TestCase):
         self.assertEqual(grass[3], forbs[3])
         self.assertFalse(np.array_equal(forbs[:3], grass[:3]))
         np.testing.assert_array_equal(sample_pixel(mixed.detail, (73.2, 43.4)), 0)
+        cover.low_mixture = False
+        cover.overrides += (("water", box(-40., 30., -30., 45.)),)
+        flooded = seasonal_grass_landscape(cover, 2226, 0.18, abundance=0.64)
+        np.testing.assert_array_equal(sample_pixel(flooded.detail, (-35, 38)), 0)
 
     def test_dry_herbs_fill_only_the_unresolved_part_of_open_ground(self):
         cover = fixture_cover()
