@@ -92,7 +92,11 @@ from outshine.rendering.blender_air import (
 )
 from outshine.rendering.blender_camera import configure_camera
 from outshine.rendering.blender_caustics import add_caustic_pass, mix_caustics
-from outshine.rendering.blender_cloud import CloudLighting, cloud_reflection
+from outshine.rendering.blender_cloud import (
+    CloudLighting,
+    add_cycles_cloud_shadows,
+    cloud_reflection,
+)
 from outshine.rendering.blender_light import (
     add_camera_sky_image,
     add_solar_disk,
@@ -1601,14 +1605,15 @@ def render(world, place, config, args):
         radiance = radiance * light_scale
     sun_energy = sun.data.energy
     cloud_lighting = None
+    cycles_cloud_map = None
     cloud_airlight = cloud_veil_radiance(radiance) if world.visibility_layers else None
     if environment is not None:
-        if (
-            args.engine == "eevee"
-            and environment.cloud_sun_map is not None
-            and beam.z > 0
-        ):
-            cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
+        if environment.cloud_sun_map is not None and beam.z > 0:
+            # At grazing angles the map uses a clamped projection, not the ray slope.
+            if args.engine == "cycles" and beam.z >= 0.01:
+                cycles_cloud_map = environment.cloud_sun_map
+            else:
+                cloud_lighting = CloudLighting(world, sun.data, environment.cloud_sun_map)
         sun.data.energy *= environment.cloud_sun
     sky_image = configure_world_sky(
         scene,
@@ -1853,7 +1858,7 @@ def render(world, place, config, args):
         material_detail_image,
     )
     refraction_s = perf_counter() - refraction_start
-    if cloud_lighting is not None:
+    if cloud_lighting is not None or cycles_cloud_map is not None:
         sun.data.energy = sun_energy
     if planes:
         reflection_compositor = None
@@ -1909,6 +1914,14 @@ def render(world, place, config, args):
                 sky_image if args.engine == "eevee" else None, moonlight, refraction,
             )
     snowflakes = add_falling_snow(world, radiance, config["seed"], geometry)
+    if args.engine == "cycles":
+        device = configure_cycles_reference(
+            scene,
+            getattr(args, "cycles_samples", None) or CYCLES_REFERENCE_SAMPLES,
+            cpu=getattr(args, "cycles_device", "gpu") == "cpu",
+        )
+        if cycles_cloud_map is not None:
+            add_cycles_cloud_shadows(scene, geometry, world, cycles_cloud_map)
     surface_filter = None
     ambient = None
     cloud_ambient_s = 0.0
@@ -1956,12 +1969,6 @@ def render(world, place, config, args):
         cloud_airlight=cloud_airlight,
         light_scale=light_scale,
     )
-    if args.engine == "cycles":
-        device = configure_cycles_reference(
-            scene,
-            getattr(args, "cycles_samples", None) or CYCLES_REFERENCE_SAMPLES,
-            cpu=getattr(args, "cycles_device", "gpu") == "cpu",
-        )
     image = Path(args.output)
     image.parent.mkdir(parents=True, exist_ok=True)
     linear = getattr(args, "linear", False)
@@ -2003,7 +2010,7 @@ def render(world, place, config, args):
                 "exposure_before_shading_ev": exposure_before_shading,
                 **({"snowflake_quads": snowflakes} if snowflakes else {}),
                 "cloud_sun": environment.cloud_sun if environment else 1.0,
-                "spatial_cloud_sun": cloud_lighting is not None,
+                "spatial_cloud_sun": cloud_lighting is not None or cycles_cloud_map is not None,
                 "cloud_ambient_capture_s": round(cloud_ambient_s, 3),
                 "submerged_caustic_s": round(caustic_s, 3),
                 "sun_angle_rad": sun.data.angle,

@@ -409,6 +409,14 @@ the prepared view for an automatic sky capture and the image.
 | Prepare the view | `world.view` resolves the camera against finished support. `weather.view` publishes weather optics. `water.scene_detail` resolves the aquatic geometry and materials used by the view. |
 | Present | Both renderers receive the geographic frame and the same material-resolved surface draws. They select GPU resources, lighting passes and PNG output. |
 
+Use the shared sky archive for cloud transmission of direct sunlight.
+Sample the map along the solar beam at each receiver. GLSL evaluates the
+field at the shaded point. Cycles uses transparent shadow surfaces, with a
+single band applied below its top and stacked bands split into slices of
+equal optical depth. At grazing solar angles, use the image compositor
+for the same clamped projection as GLSL. The diffuse sky remains a separate
+light input.
+
 Separate seasonal light for plant establishment from the sky visibility of
 the current render. GLSL samples the sky in eight directions and estimates
 diffuse visibility from the prepared shadow casters. Each sample is weighted
