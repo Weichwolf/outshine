@@ -141,8 +141,10 @@ to atmospheric water demand, broad seasonal warmth, local elevation, relief
 and slope. A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Trace the resulting suitability threshold on a
 geographic grid for rooted trees and fitted woodland supports. Sample the same
-field at a wider footprint for distant crown material. Use one climate response
-for the broadleaf and needleleaf mixture at both distances. Fitted water,
+footprint for the regional and horizon material while it is available, preserving
+its openings. Filter covered subpixels into each material texel and blend to the
+coarser suitability field near the edge of the resolved footprint. Use one
+climate response for the broadleaf and needleleaf mixture at both distances. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.
 [Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf)

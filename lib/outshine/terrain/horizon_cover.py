@@ -8,6 +8,7 @@ import shapely
 from PIL import Image
 from pyproj import Proj
 from scipy.ndimage import map_coordinates
+from shapely.geometry.base import BaseGeometry
 
 from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.far_vegetation import (
@@ -106,6 +107,12 @@ class HorizonCover:
     regional: LandscapeCover | None = None
 
 
+@dataclass(frozen=True)
+class WoodlandSupport:
+    footprint: BaseGeometry
+    reach_m: float
+
+
 def cover_source_specs(source, place, snapshot, focal):
     sector = view_sector(place, focal, HORIZON_RANGE_M)
     for tile in covering_tiles(
@@ -166,6 +173,7 @@ def distant_cover(
     open_ground=None,
     ground_material="ground",
     woodland_habitat=None,
+    woodland_support=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -207,6 +215,9 @@ def distant_cover(
     )
     if woodland_openings is not None:
         woodland_openings = shapely.make_valid(shapely.transform(woodland_openings, project))
+    if woodland_support is not None:
+        footprint = shapely.make_valid(shapely.transform(woodland_support.footprint, project))
+        woodland_support = replace(woodland_support, footprint=footprint)
     cover = rasterize_cover(
         footprints,
         view_sector(place, focal, HORIZON_RANGE_M).bounds,
@@ -221,6 +232,7 @@ def distant_cover(
         deciduous_leaf_area=deciduous_leaf_area, open_ground=open_ground,
         ground_material=ground_material,
         woodland_habitat=woodland_habitat,
+        woodland_support=woodland_support,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -237,8 +249,8 @@ def atlas_cells(mask, source, lower, upper):
             yield rows, cols, lat, lon
 
 
-def fill_generated_woodland(codes, source, habitat, lower, upper, spacing):
-    """Resolve the same woodland field on a grid matched to the optical footprint."""
+def fill_generated_woodland(codes, source, habitat, lower, upper, spacing, support=None):
+    """Sample the rooted woodland footprint where available, then the coarser habitat."""
     grid = np.maximum(2, np.ceil((upper - lower) / spacing).astype(int))
     step = (upper - lower) / grid
     x, y = (start + (np.arange(n) + 0.5) * d for start, n, d in zip(lower, grid, step, strict=True))
@@ -247,6 +259,9 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing):
     woodland = habitat.sample(lat, lon)
     height, width = codes.shape
     subpixel_rank = np.array(((0.125, 0.625), (0.875, 0.375)))
+    pixel_step = (upper - lower) / (width, height)
+    if support is not None:
+        shapely.prepare(support.footprint)
     for first in range(0, height, 128):
         tile = codes[first:first + 128]
         rows, cols = np.nonzero(tile == 0)
@@ -257,6 +272,17 @@ def fill_generated_woodland(codes, source, habitat, lower, upper, spacing):
             (cols + 0.5) * grid[0] / width - 0.5,
         ))
         selected = map_coordinates(woodland.score, coords, order=1, mode="nearest") >= WOODLAND_THRESHOLD
+        if support is not None:
+            east = lower[0] + (cols + 0.5) * pixel_step[0]
+            north = lower[1] + (rows + first + 0.5) * pixel_step[1]
+            boundary = support.reach_m - np.maximum(np.abs(east), np.abs(north))
+            # Within one coarse sample of the edge, transfer to the wide-area
+            # field at subpixel scale. A gap inside the resolved area is known.
+            rank = subpixel_rank[cols % 2, (rows + first) % 2]
+            resolved = boundary > rank * spacing
+            selected[resolved] = shapely.intersects_xy(
+                support.footprint, east[resolved], north[resolved],
+            )
         forest_rows, forest_cols = rows[selected], cols[selected]
         needles = map_coordinates(woodland.conifer_share, coords[:, selected], order=1, mode="nearest")
         needle = needles > subpixel_rank[(forest_rows + first) % 2, forest_cols % 2]
@@ -447,7 +473,7 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
 
 def rasterize_codes(
     footprints, lower, upper, size, *, source, atlas, woodland_stands, woodland_openings,
-    subpixels=False, procedural_open=False, woodland_habitat=None,
+    subpixels=False, procedural_open=False, woodland_habitat=None, woodland_support=None,
 ):
     scale = 1.0 / (upper - lower)
     span = 2 * np.asarray(size)
@@ -489,7 +515,10 @@ def rasterize_codes(
     if atlas is not None:
         fill_atlas_cover(codes, source, atlas, lower, upper, subpixels=subpixels)
     if woodland_habitat is not None:
-        fill_generated_woodland(codes, source, woodland_habitat, lower, upper, 80 if subpixels else 320)
+        fill_generated_woodland(
+            codes, source, woodland_habitat, lower, upper, 80 if subpixels else 320,
+            woodland_support,
+        )
     if woodland_stands or woodland_openings is not None:
         stand_map = Image.new("L", tuple(span))
         # On overlap use the same first-record priority as ForestInventory.classify.
@@ -541,7 +570,7 @@ def rasterize_cover(
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
-    woodland_habitat=None,
+    woodland_habitat=None, woodland_support=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -564,6 +593,7 @@ def rasterize_cover(
         "woodland_stands": woodland_stands if vegetation_prior is not None else (),
         "woodland_openings": woodland_openings if vegetation_prior is not None else None,
         "woodland_habitat": woodland_habitat,
+        "woodland_support": woodland_support,
     }
     codes = rasterize_codes(footprints, lower, upper, (size, size), **raster_options)
     values = Image.fromarray(codes)

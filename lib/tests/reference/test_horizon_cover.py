@@ -18,6 +18,7 @@ from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
+    WoodlandSupport,
     fill_atlas_cover,
     rasterize_codes,
     rasterize_cover,
@@ -40,6 +41,31 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_both_cover_maps_preserve_openings_in_the_rooted_woodland_footprint(self):
+        source = SimpleNamespace(lat=45, lon=-85)
+        habitat = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
+            score=np.full_like(lat, 0.9), conifer_share=np.full_like(lat, 0.5),
+        ))
+        reach = 1000
+        stand = shapely.box(-reach, -reach, reach, reach).difference(
+            shapely.box(-68, -650, 68, 650)
+        )
+        water = (COVER_CODES["water"], shapely.box(270, 270, 430, 430))
+        extent = np.array([[-1600, -1600], [1600, 1600]])
+        conifer = COVER_CODES["wood with evergreen conifer"]
+        broadleaf = COVER_CODES["wood with broadleaf"]
+        for regional in (False, True):
+            with self.subTest(regional=regional):
+                codes = rasterize_codes(
+                    [water], *extent, (160, 160), source=source, atlas=None,
+                    woodland_stands=(), woodland_openings=None, subpixels=regional,
+                    woodland_habitat=habitat, woodland_support=WoodlandSupport(stand, reach),
+                )
+                np.testing.assert_array_equal(codes[120:200, 156:164], 0)
+                np.testing.assert_array_equal(codes[188:202, 188:202], COVER_CODES["water"])
+                self.assertEqual(set(np.unique(codes[140:148, 125:133])), {conifer, broadleaf})
+                self.assertEqual(set(np.unique(codes[280:288, 280:288])), {conifer, broadleaf})
+
     def test_generated_woodland_respects_water_and_ignores_mapped_cover(self):
         source = SimpleNamespace(lat=45, lon=-85)
         water = (COVER_CODES["water"], shapely.box(-200, -200, 200, 200))
