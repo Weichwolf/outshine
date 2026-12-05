@@ -1202,7 +1202,7 @@ state that drive placement. Filter the projected visible fractions of
 canopy, shrubs, herbs, grasses, thin cover, litter, soil and rock over
 each footprint. Estimate overlap and gaps within that footprint so the
 visible fractions sum to one. Preserve protected routes, exposed substrate,
-water, and observed clearings. An atlas cell supplies a prior when no
+water, and inferred clearings. An atlas cell supplies a prior when no
 finer coverage is available.
 
 Reuse the plant recipes' physical reflectance and roughness response in
@@ -1215,6 +1215,28 @@ Filter the weighted scene-linear responses before exposure and retain the
 class weights for each scale.
 Use the same physical inputs in Cycles and GLSL. Keep spatially anchored
 patterns and simulate illumination in the renderer.
+
+Calibrate each vegetation and substrate mixture from the corresponding
+plant geometry and ground finish. Parameterize projected leaf area and
+height, gaps, seasonal pigment, substrate roughness, and the separate
+responses to direct sun and diffuse sky. Use view and light directions for
+canopy visibility and shadows. Sample generated patches in Cycles across
+representative angles and fit their filtered response for GLSL. Use the
+screen-space size of the visible structures to choose the handoff range.
+When using optical depth, filter transmittance over the footprint as
+`T_F = mean_F(exp(-tau))` and obtain effective depth as `-log(T_F)`.
+For independent retained and replaced foliage, partition that depth so
+the product of the two transmittances equals `T_F`.
+
+Compare geometry and replacement material over the same projected
+footprint at fixed camera, sun, sky and exposure. Compare coverage and
+openings, windowed colour and luminance, and texture power at resolved
+wavelengths. Repeat under direct and diffuse light. Inspect a continuous
+walk or flight for a band, brightness shift or popping at the handoff.
+Include a wet, dense sward and a drier, open mix on a different substrate.
+[Forest shader maps](../vegetation/eg/2012-real-time-forests.pdf) ·
+[Illuminated grass slices](https://doi.org/10.1109/MCG.2009.14) ·
+[SAIL canopy reflectance](https://research.utwente.nl/en/publications/light-scattering-by-leaf-layers-with-application-to-canopy-reflec/).
 
 Carry tree crowns through local meshes and regional representations into
 the filtered canopy material. Preserve openings, woodland boundaries,

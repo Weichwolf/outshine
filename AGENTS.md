@@ -89,7 +89,10 @@ a realtime comparison backend where appropriate.
   naturally open areas. Apply the same moss and lichen rules to suitable
   natural and built surfaces while respecting access and drainage.
   Transfer unresolved grasses, shrubs and crowns to filtered ground materials
-  from the same world-space distribution.
+  from the same world-space distribution. Calibrate the replacement response
+  for each vegetation and substrate mixture. Compare geometry and material
+  at matched camera, scale and lighting. Require continuous apparent cover,
+  colour, texture and shading through the handoff in motion.
 - **Light and colour.** Check that direct light, diffuse sky, indirect light,
   shadow and reflections agree across buildings, vegetation, terrain and water.
   Review atmosphere, exposure and colour under matched conditions in Cycles
