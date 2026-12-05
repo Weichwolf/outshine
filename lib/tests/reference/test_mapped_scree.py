@@ -76,13 +76,16 @@ class MappedScreeTests(unittest.TestCase):
         self.assertIsNone(inferred_scree_field(soil, self.source, surfaces, np.array([0., 0., 2.]), 800, 7))
 
     def test_unresolved_clast_handoff_changes_relief_without_moving_the_block(self):
-        surfaces = {"ground": plane(-10, -10, 10, 10)}
+        vertices, faces = plane(-10, -10, 10, 10)
+        grade = np.array([0.54, -0.15])
+        vertices[:, 2] = vertices[:, :2] @ grade
+        surfaces = {"ground": (vertices, faces)}
         point = np.array([[4.0, 3.0]])
         mark = np.array([[0.23, 0.8, 0.0]])
-        eye = np.array([0., 0., 2.])
+        eye = np.array([0., 0., 3.7])
         low, high = CLAST_BANDS[-1].radius_m
         radius = low * (high / low) ** (mark[0, 1] ** 1.4)
-        distance = np.linalg.norm(np.array([4., 3., 0.2]) - eye)
+        distance = np.linalg.norm(np.r_[point[0], point[0] @ grade] - eye)
 
         def candidates(source, substrate, centre, seed, band, clearance):
             if band == CLAST_BANDS[-1]:
@@ -97,8 +100,10 @@ class MappedScreeTests(unittest.TestCase):
         self.assertEqual(partly_resolved.blocks, full.blocks)
         a, b = partly_resolved.field.mesh[0], full.field.mesh[0]
         np.testing.assert_array_equal(a[:, :2], b[:, :2])
-        self.assertGreater(a[:, 2].max(), 0.2)
-        self.assertLess(a[:, 2].max(), b[:, 2].max())
+        ground = b[:, :2] @ grade
+        self.assertTrue((b[:8, 2] < ground[:8]).all())
+        self.assertGreater((a[:, 2] - ground).max(), 0)
+        self.assertLess((a[:, 2] - ground).max(), (b[:, 2] - ground).max())
 
     def test_shingle_only_marks_the_evidenced_beach_and_roots_cobbles(self):
         beach = shapely.box(-8, -5, 8, 5)
