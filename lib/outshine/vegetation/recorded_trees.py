@@ -10,7 +10,6 @@ from outshine.vegetation.plants.adansonia import digitata
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.howea import forsteriana
 from outshine.vegetation.plants.hymenophyllum import umbratile
-from outshine.vegetation.plants.picea import rubens
 
 TREE_RECIPES = {
     forsteriana.TAXON_ID: (
@@ -20,7 +19,7 @@ TREE_RECIPES = {
     ),
 }
 GRADED_TREES = {cupressoides.TAXON_ID, digitata.TAXON_ID}
-RECORDED_TAXA = frozenset(TREE_RECIPES) | GRADED_TREES | {rubens.TAXON_ID}
+RECORDED_TAXA = frozenset(TREE_RECIPES) | GRADED_TREES
 REACH_M = 180.0
 
 
@@ -110,15 +109,6 @@ def recorded_tree_batches(cover, surfaces, eye_xy):
                 distance[index],
                 key,
                 epiphyte_grade=epiphyte_grade,
-            )
-        elif tree.taxon == rubens.TAXON_ID:
-            if tree.lee_heading_deg is None or tree.canopy_ns_m is None:
-                continue
-            angle = np.radians(90 - tree.lee_heading_deg)
-            profile = rubens.SPECIES
-            geometry = rubens.recorded_geometry(
-                key % rubens.VARIANTS, distance[index], tree.height_m,
-                tree.canopy_ns_m, angle, clearance,
             )
         else:
             profile, count, recipe = TREE_RECIPES[tree.taxon]

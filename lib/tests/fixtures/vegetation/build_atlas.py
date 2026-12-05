@@ -74,7 +74,6 @@ from outshine.vegetation.fynbos import COMMUNITY_PREFIX as SANBI_VEGMAP
 from outshine.vegetation.hawaiian_cliffs import NATIVE_WET_CLIFF
 from outshine.vegetation.plants.adansonia.digitata import TAXON_ID as BAOBAB_TAXON
 from outshine.vegetation.plants.howea.forsteriana import TAXON_ID as KENTIA_TAXON
-from outshine.vegetation.plants.picea.rubens import TAXON_ID as RED_SPRUCE_TAXON
 from outshine.vegetation.plants.quercus import rotundifolia, suber
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
@@ -172,7 +171,6 @@ SOILGRID = {
 }
 SOIL_VRT_ROOT = "https://files.isric.org/soilgrids/latest/data/"
 SYDNEY_TREE_SOURCE = "city-of-sydney-tree-register"
-BEAR_ROCKS_SPRUCE_SHA256 = "1865f5175ca785fcdcea91d1d7b02153110b6ae6b42761db3394e21c2e1fabba"
 KUBU_TREE_SOURCE = "slotta-2017-kubu-table-1"
 KUBU_BAOBABS = {
     "url": "https://doi.org/10.3112/erdkunde.2017.01.02",
@@ -2017,24 +2015,6 @@ def kubu_recorded_trees(keys):
     return dict(records)
 
 
-def bear_rocks_spruce_crowns(keys):
-    path = Path(__file__).parent / "development/bear-rocks-spruce-crowns.json"
-    payload = path.read_bytes()
-    if hashlib.sha256(payload).hexdigest() != BEAR_ROCKS_SPRUCE_SHA256:
-        raise ValueError("changed Bear Rocks spruce crown interpretation")
-    document = json.loads(payload)
-    source = document["source"] | {"sha256": BEAR_ROCKS_SPRUCE_SHA256}
-    records = defaultdict(list)
-    for tree in document["trees"]:
-        tile, _ = grid_cell(tree["latitude"], tree["longitude"])
-        if tile in keys:
-            records[tile_name(tile)].append(tree | {
-                "source": source["id"], "taxon": RED_SPRUCE_TAXON, "dbh_m": None,
-                "lee_heading_deg": document["lee_heading_deg"],
-            })
-    return dict(records), source["id"], source
-
-
 def jotr_geology(cache, keys, fetch):
     region = shapely.union_all(
         [box(*tile_bounds(key)).intersection(JOTR_EXTENT) for key in keys]
@@ -3503,7 +3483,6 @@ def build_atlas(
         (sydney_recorded_trees(keys), SYDNEY_TREE_SOURCE, SYDNEY_KENTIA),
         (alerce_recorded_tree(keys), ALERCE_ABUELO_SOURCE, ALERCE_ABUELO),
         (kubu_recorded_trees(keys), KUBU_TREE_SOURCE, KUBU_BAOBABS),
-        bear_rocks_spruce_crowns(keys),
     ):
         if records:
             for tile, trees in records.items():

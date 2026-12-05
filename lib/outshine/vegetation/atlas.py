@@ -14,6 +14,7 @@ import shapely
 from shapely.geometry import Point
 
 from ..terrain.land_cover import COVER_PRIORITY, cover_material
+from .plants.picea.rubens import TAXON_ID as RED_SPRUCE_TAXON
 from .species_catalog import load_species_catalog
 
 TILE_CELLS = 240
@@ -178,11 +179,6 @@ class RecordedTree:
     canopy_ns_m: float | None
     dbh_m: float | None
     girth_m: float | None = None
-    lee_heading_deg: float | None = None
-
-    def __post_init__(self):
-        if self.lee_heading_deg is not None and not 0 <= self.lee_heading_deg < 360:
-            raise ValueError("tree lee heading must be in [0, 360) degrees")
 
 
 @dataclass(frozen=True, slots=True)
@@ -359,7 +355,9 @@ class VegetationAtlas:
                     dict.fromkeys(row["road_ids"], row["profile"])
                 )
         self._recorded_trees = {
-            name: tuple(RecordedTree(**record) for record in rows)
+            name: tuple(
+                RecordedTree(**record) for record in rows if record["taxon"] != RED_SPRUCE_TAXON
+            )
             for name, rows in self.manifest.get("recorded_trees", {}).items()
         }
         self._shingle_beaches = {}

@@ -32,6 +32,7 @@ from outshine.vegetation.atlas import (
     tile_bounds,
     tile_name,
 )
+from outshine.vegetation.plants.picea import rubens
 from outshine.vegetation.species_catalog import (
     load_species_catalog,
     species_catalog_digest,
@@ -61,6 +62,27 @@ from lib.tests.fixtures.vegetation.mangrove_extent import (
 
 
 class VegetationAtlasTest(unittest.TestCase):
+    def test_legacy_spruce_crowns_are_absent_from_the_runtime_tree_index(self):
+        lat, lon = 39.07, -79.30
+        key, _ = grid_cell(lat, lon)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            self.build_fixture(root, key)
+            path = root / "atlas.json"
+            manifest = json.loads(path.read_text())
+            spruce = {
+                "source": "legacy survey", "asset_id": "legacy stem",
+                "taxon": rubens.TAXON_ID, "latitude": lat, "longitude": lon,
+                "height_m": 4.0, "canopy_ns_m": 2.4, "dbh_m": None,
+                "lee_heading_deg": 105.0,
+            }
+            other = {key: value for key, value in spruce.items() if key != "lee_heading_deg"}
+            other["taxon"] = "other taxon"
+            manifest["recorded_trees"] = {tile_name(key): [spruce, other]}
+            path.write_text(json.dumps(manifest))
+            trees = tuple(VegetationAtlas(root).recorded_trees(tile_bounds(key)))
+            self.assertEqual([tree.taxon for tree in trees], ["other taxon"])
+
     def test_pinned_background_cover_uses_geographic_cells(self):
         latitude, longitude = 48., 8.
         crs = CRS.from_epsg(4326)

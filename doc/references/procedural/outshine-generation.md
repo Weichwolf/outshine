@@ -757,6 +757,15 @@ lower bole, drooping lower limbs, and ascending upper limbs.
 [Norway spruce morphology](https://forest.jrc.ec.europa.eu/media/atlas/Picea_abies.pdf)
 · [Norway spruce shoot](https://commons.wikimedia.org/wiki/File:Picea_abies_shoot_with_buds,_Sogndal,_Norway.jpg)
 
+For wind-shaped red spruce, combine the broad eastern North American range
+with a latitude-dependent elevation range. Favor ridges with local relief
+and low upwind shelter. Use a long-term westerly default with world-space
+variation in lee direction. Fit roots to the solved ground and reserve the
+full crown around routes, water and buildings. Reuse the same placement,
+stature and heading as foliage detail changes.
+[US Forest Service red spruce silvics](https://research.fs.usda.gov/silvics/red-spruce) ·
+[NOAA prevailing winds](https://oceanservice.noaa.gov/education/tutorial_currents/04currents2.html)
+
 Within supported boreal forest, estimate shelter from nearby canopy anchors.
 Combine it with stable metre-scale patches to retain drier openings among
 larger moss colonies and dwarf shrubs. Atlas native ranges constrain bilberry

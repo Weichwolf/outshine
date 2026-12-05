@@ -12138,8 +12138,7 @@
         "required_layers": [
           "tiles",
           "rock_outcrops",
-          "upland_heaths",
-          "recorded_trees"
+          "upland_heaths"
         ]
       },
       "views": [
@@ -12191,7 +12190,7 @@
       "evidence_gaps": [
         "Both stations use the photographed geotags. Bearings are inferred from the front and terrain. The plateau-facing view characterizes the habitat to the left of the central panorama sector. The stitched image has unresolved projection and bearings.",
         "The photos span May and November and do not establish moisture, lichen taxa or individual plant coordinates. Later trail work affects the current vector comparison.",
-        "LiDAR and orthophotos constrain selected crown positions, height and span. Stem positions, tree identity in the 2010 photo and individual wind exposure are inferred."
+        "Use LiDAR and orthophotos as development evidence for typical crown size, spacing and openings. Tree identity in the 2010 photo and individual wind exposure are uncertain."
       ]
     },
     {
