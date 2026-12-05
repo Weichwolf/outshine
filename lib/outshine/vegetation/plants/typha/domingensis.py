@@ -26,25 +26,26 @@ MATERIALS = {
     MALE: PlantMaterial((0.339, 0.273, 0.119), 0.85, smooth=True),
 }
 VARIANTS = 12
+CLUMP_SCALE = 0.84
 
 
 @lru_cache(maxsize=VARIANTS * 4)
 def tuft(variant, detailed):
     rng = np.random.default_rng(0x6A93 + variant * 371)
     meshes = MeshBuffers()
-    height = 1.33 + 0.81 * variant / (VARIANTS - 1)
-    blades = 7 if detailed else 5
+    height = 1.49 + 1.12 * variant / (VARIANTS - 1)
+    blades = 7
     for index in range(blades):
         dead = index == 0 or (index == 1 and variant % 3 == 0)
         spread = 0.23 + 0.38 * (index / (blades - 1))
         blade = replace(
             GRAMINOID_BLADE, widest=0.18, base_fill=0.85, fold=0.16,
             length=height * rng.uniform(0.67, 1.05),
-            width=rng.uniform(0.009, 0.014),
+            width=rng.uniform(0.010, 0.017),
             bend=rng.uniform(0.49, 0.87) + 0.23 * dead,
             twist=rng.uniform(-0.25, 0.25),
         )
-        mesh = blade.mesh(7 if detailed else 4, across=1)
+        mesh = blade.mesh(8 if detailed else 4, across=1)
         azimuth = (index % 2) * np.pi + rng.uniform(-0.38, 0.38)
         frame = Rotation.from_euler("ZX", (azimuth, np.pi / 2 - spread)).as_matrix()
         lateral = np.array([np.cos(azimuth), np.sin(azimuth), 0])
