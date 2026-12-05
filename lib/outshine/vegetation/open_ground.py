@@ -8,10 +8,12 @@ from typing import NamedTuple
 import numpy as np
 import shapely
 
+from outshine.geometry.geodesy import ecef, local_metric
+from outshine.terrain.site import sample_site
 from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
-from outshine.vegetation.grass_season import sward_fields
-from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.grass_season import sward_response
+from outshine.vegetation.plant_sites import earth_pattern
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
     woodland_herb_mixture,
@@ -35,10 +37,6 @@ WOODLAND_HERB_SCALE = (0.64, 1.16)
 OPEN_GROUND_SOIL_SUPPORTS = frozenset(("grass", "meadow", "scrub"))
 SLOPE_PROBE_M = 7.0
 LANDFORM_PROBE_M = 76.0
-GROUND_DIRECTIONS = np.array(((-1, 0), (1, 0), (0, -1), (0, 1)))
-GROUND_PROBES = np.concatenate((
-    SLOPE_PROBE_M * GROUND_DIRECTIONS, LANDFORM_PROBE_M * GROUND_DIRECTIONS,
-))
 
 
 class OpenGroundSample(NamedTuple):
@@ -137,30 +135,30 @@ class OpenGroundHabitat:
     inland_water: shapely.Geometry | None = None
 
     def sample(self, xy):
-        longitude, latitude = (
-            np.array([self.source.lon, self.source.lat]) + xy / self.source.metres
-        ).T
-        height = self.height_at(xy)
-        probes = xy[:, None] + GROUND_PROBES
-        around = self.height_at(probes.reshape(-1, 2)).reshape(-1, len(GROUND_PROBES))
-        around = np.where(np.isfinite(around), around, height[:, None])
-        local = around[:, :4]
-        east, north = (local[:, 1::2] - local[:, ::2]).T / (2 * SLOPE_PROBE_M)
-        grade = np.hypot(east, north)
-        hollow = np.nan_to_num(np.clip((local.mean(axis=1) - height) / 2.4, -1, 1))
-        shelter = np.nan_to_num(np.clip((around[:, 4:].mean(axis=1) - height) / 4.0, -1, 1))
-        solar_exposure = np.clip(north / 0.3, -1, 1) * np.sin(np.deg2rad(latitude))
-        solar_exposure = np.nan_to_num(solar_exposure)
+        origin = self.source.lon, self.source.lat
+        longitude, latitude = (np.array(origin) + xy / self.source.metres).T
+        longitude = (longitude + 180) % 360 - 180
+
+        def height_at(lat, lon):
+            points = local_metric(lon.ravel(), lat.ravel(), origin, self.source.metres)
+            return self.height_at(points).reshape(lat.shape)
+
+        site = sample_site(height_at, latitude, longitude, SLOPE_PROBE_M, landform_m=LANDFORM_PROBE_M)
+        height = site.height
+        hollow = np.clip(site.hollow_m / 2.4, -1, 1)
+        shelter = np.clip(site.shelter_m / 4.0, -1, 1)
+        solar_exposure = site.solar_exposure
+        earth = ecef(latitude, longitude, 0)
 
         # Vary unresolved soil retention at patch and stand scales.
-        patch = patch_density(self.source, xy, self.seed ^ 0x83D7, scale=6.1)
-        stand = patch_density(self.source, xy, self.seed ^ 0x24B7, scale=22)
+        patch = earth_pattern(earth, self.seed ^ 0x83D7, 38.0)
+        stand = earth_pattern(earth, self.seed ^ 0x24B7, 130.0)
         retention = 0.32 * patch + 0.68 * stand - 0.5
         establishment = 0.58 + 0.92 * retention + 0.30 * shelter + 0.07 * hollow
         establishment -= 0.17 * solar_exposure
         occupancy = smoothstep(np.clip((establishment - 0.28) / 0.53, 0, 1))
 
-        rootable = 1 - smoothstep(np.clip((grade - 0.29) / 0.72, 0, 1))
+        rootable = 1 - smoothstep(np.clip((site.grade - 0.29) / 0.72, 0, 1))
         land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
         inland_water = self.water if self.inland_water is None else self.inland_water
         bank = np.zeros(len(xy))
@@ -196,8 +194,12 @@ class OpenGroundHabitat:
         growing_capacity = smoothstep(np.clip((warmth + 6) / 12, 0, 1))
         cure = 0.12 + 0.58 * (1 - growth) + 0.67 * dormant + 0.26 * seasonal_dryness
         cure = np.clip(cure + 0.25 * (0.60 - occupancy) + 0.10 * solar_exposure, 0, 1)
-        sward, straw = sward_fields(self.source, xy, self.seed, cure)
-        herbs_patch = patch_density(self.source, xy, self.seed ^ 0xECAA, scale=1.15)
+        sward, straw = sward_response(
+            earth_pattern(earth, self.seed ^ 0x3E79, 6.0),
+            earth_pattern(earth, self.seed ^ 0x94AF, 27.0),
+            cure,
+        )
+        herbs_patch = earth_pattern(earth, self.seed ^ 0xECAA, 7.0)
         herbs = 0.07 + 0.23 * herbs_patch
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
         rooting = np.where(land, growing_capacity * rootable, 0.0)
@@ -206,6 +208,9 @@ class OpenGroundHabitat:
         abundance = rooting * growth * shoot_light * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
         # Established low foliage can close over the soil before tall shoots fill in.
         turf = rooting * np.sqrt(growth) * turf_light * (0.22 + 0.78 * occupancy)
+        retained = 1 + 0.32 * np.minimum(shelter, 0)
+        closed_sward = smoothstep(np.clip((rooting * growth * turf_light * retained - 0.72) / 0.26, 0, 1))
+        turf = np.maximum(turf, 0.92 * closed_sward)
         light = smoothstep(np.clip((openness - 0.04) / 0.20, 0, 1))
         shelter = 1 - smoothstep(np.clip((openness - 0.64) / 0.34, 0, 1))
         emerged = smoothstep(np.clip((0.14 - self.snow_depth_m) / 0.12, 0, 1))
@@ -218,7 +223,7 @@ class OpenGroundHabitat:
             if candidates.size:
                 woodland_herbs[candidates[self.woodland_herb_exclusion(xy[candidates])]] = 0
         woodland_mix = (
-            woodland_herb_mixture(self.source, xy, latitude, longitude, openness, self.seed)
+            woodland_herb_mixture(earth, latitude, longitude, openness, self.seed)
             if woodland_herbs.any() else None
         )
         return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix)

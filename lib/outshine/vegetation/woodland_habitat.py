@@ -10,6 +10,8 @@ import shapely
 from outshine.geometry.geodesy import ecef
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
+from outshine.terrain.site import sample_site
+from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import ClimateNormals, ClimateSample
 
@@ -17,29 +19,12 @@ WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
 WOODLAND_SUPPORTED_SCORE = 0.65
 WOODLAND_CELLS_PER_DEGREE = 1152
-CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
 FOOTPRINT_CORNERS = np.array(((0, 0), (1, 0), (0, 1), (1, 1)))
 
 
 class WoodlandSample(NamedTuple):
     score: np.ndarray
     conifer_share: np.ndarray
-
-
-def earth_pattern(points, seed, spacing):
-    """Interpolated spatial variation in metres, continuous across ±180°."""
-    cells = points / spacing
-    lower = np.floor(cells).astype(np.int64)
-    fraction = smoothstep(cells - lower)
-    x, y, z = (lower[:, None, :] + CORNERS).astype(np.uint32).transpose(2, 0, 1)
-    bits = (
-        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
-        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
-    )
-    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
-    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
-    weight = np.where(CORNERS, fraction[:, None, :], 1 - fraction[:, None, :]).prod(axis=-1)
-    return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
 
 
 def conifer_share(climate: ClimateSample):
@@ -77,24 +62,13 @@ class WoodlandHabitat:
         shape = latitude.shape
         lat = latitude.ravel()
         lon = (longitude.ravel() + 180) % 360 - 180
-        distance = 140.0
-        north = distance / 111132.0
-        east = distance / (111319.49 * np.maximum(0.05, np.cos(np.deg2rad(lat))))
-        positions_lat = lat[:, None] + north * np.array([0, 0, 0, -1, 1])
-        positions_lon = lon[:, None] + east[:, None] * np.array([0, -1, 1, 0, 0])
-        heights, _ = self.elevation.sample_with_zoom(
-            np.clip(positions_lat, -85.05, 85.05),
-            np.maximum((positions_lon + 180) % 360 - 180, np.nextafter(-180.0, 0)),
-            allow_missing=True,
-        )
-        height = heights[:, 0]
-        around = np.where(np.isfinite(heights[:, 1:]), heights[:, 1:], height[:, None])
-        relief = np.ptp(around, axis=1)
-        east_grade, north_grade = (around[:, 1::2] - around[:, ::2]).T / (2 * distance)
-        grade = np.hypot(east_grade, north_grade)
-        hollow = np.nan_to_num(np.clip((around.mean(axis=1) - height) / 15.0, -1.0, 1.0))
-        solar_exposure = np.nan_to_num(np.clip(north_grade / 0.3, -1, 1) * np.sin(np.deg2rad(lat)))
-        rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
+        def height_at(lat, lon):
+            return self.elevation.sample_with_zoom(lat, lon, allow_missing=True)[0]
+
+        site = sample_site(height_at, lat, lon, 140.0)
+        height = site.height
+        hollow = np.clip(site.hollow_m / 15.0, -1, 1)
+        rooting = 1 - smoothstep(np.clip((site.grade - 0.42) / 0.52, 0, 1))
 
         rooted = np.nan_to_num(rooting)
         normals = self.climate.root_zone(
@@ -102,7 +76,7 @@ class WoodlandHabitat:
             elevation_m=height,
             capacity_mm=56 + 69 * rooted + 200 * rooted**2,
             infiltration=1 + 0.18 * hollow,
-            exposure=1 + 0.23 * solar_exposure,
+            exposure=1 + 0.23 * site.solar_exposure,
         )
         thermal = smoothstep(np.clip((normals.growing_temperature - 6.0) / 2.4, 0, 1))
         thermal *= smoothstep(np.clip((normals.thermal_days - 65.0) / 45.0, 0, 1))
@@ -118,7 +92,7 @@ class WoodlandHabitat:
         earth = ecef(lat, lon, 0)
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
         patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
-        variation = 0.20 + 0.82 * landscape + 0.29 * patches + 0.14 * np.clip(relief / 32, 0, 1)
+        variation = 0.20 + 0.82 * landscape + 0.29 * patches + 0.14 * np.clip(site.relief_m / 32, 0, 1)
         capacity = thermal * moisture * rooting
         # Landscape noise can shape marginal woodland. On favourable sites,
         # retain enough stems for a stand and let crown spacing create gaps.

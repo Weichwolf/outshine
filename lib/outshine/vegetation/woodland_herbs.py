@@ -6,7 +6,7 @@ from typing import NamedTuple
 
 import numpy as np
 
-from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plant_sites import earth_pattern
 from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.oxalis import acetosella
 from outshine.vegetation.understory import low_cover_tuft
@@ -38,7 +38,7 @@ def woodland_herb_template(index):
     return parts, radius
 
 
-def woodland_herb_mixture(source, xy, latitude, longitude, openness, seed):
+def woodland_herb_mixture(earth, latitude, longitude, openness, seed):
     """Return each form's share of projected foliage depth in the layer."""
     # Use conservative authored limits inside the native ranges. The terrain
     # habitat field still decides whether low herbs can establish at a site.
@@ -49,6 +49,6 @@ def woodland_herb_mixture(source, xy, latitude, longitude, openness, seed):
     if not support.any():
         return None
     named = 0.78 * support
-    patch = patch_density(source, xy, seed ^ 0xA436, scale=1.4)
+    patch = earth_pattern(earth, seed ^ 0xA436, 9.0)
     sorrel = np.clip(0.49 + 0.6 * (0.51 - openness) + 0.86 * (patch - 0.5), 0.10, 0.90)
     return np.column_stack((1 - named, named * (1 - sorrel), named * sorrel))

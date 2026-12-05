@@ -5,6 +5,25 @@ import shapely
 
 from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
+from outshine.water.shore_grade import smoothstep
+
+EARTH_CELL_CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+
+
+def earth_pattern(points, seed, spacing):
+    """Interpolate a metric field in Earth-centred coordinates."""
+    cells = points / spacing
+    lower = np.floor(cells).astype(np.int64)
+    fraction = smoothstep(cells - lower)
+    x, y, z = (lower[:, None, :] + EARTH_CELL_CORNERS).astype(np.uint32).transpose(2, 0, 1)
+    bits = (
+        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
+        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
+    )
+    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
+    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
+    weight = np.where(EARTH_CELL_CORNERS, fraction[:, None, :], 1 - fraction[:, None, :]).prod(axis=-1)
+    return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
 
 
 def patch_density(source, xy, seed, *, scale=1.0):

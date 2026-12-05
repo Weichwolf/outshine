@@ -48,7 +48,6 @@ from outshine.materials.salt_crust import SALT_CRUST
 from outshine.materials.soil_palette import soil_palette
 from outshine.rendering.spotlights import Spotlight
 from outshine.sources.coverage import SourceCoverage
-from outshine.sources.elevation import Elevation
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.bank_cover import GRASS_BANK
 from outshine.terrain.basalt_relief import (
@@ -1086,9 +1085,6 @@ class SceneView:
                     ),
                 )
         else:
-            elevation = Elevation([
-                *self.source.receipts, *self.transport.receipts, *region.base_receipts,
-            ])
             water = self.vegetation_water
             shapely.prepare(water)
 
@@ -1096,7 +1092,7 @@ class SceneView:
                 return shapely.intersects_xy(water, *self.source.metric(longitude, latitude).T)
 
             self.woodland_habitat = WoodlandHabitat(
-                elevation, climate_normals(), self.canopy_seed, water_at=water_at,
+                self.habitat_elevation, climate_normals(), self.canopy_seed, water_at=water_at,
             )
             self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_reach)
         self.woodland_openings = None if openings.is_empty else openings
@@ -3196,11 +3192,8 @@ class SceneView:
     def terrain_cover(self):
         sparse_woodland = None
         if self.sparse_tree_profiles:
-            dem = Elevation([
-                *self.source.receipts, *self.transport.receipts, *self.region.base_receipts,
-            ])
             sparse_woodland = partial(
-                sparse_woodland_optics, self.source, dem, climate_normals(), self.canopy_seed,
+                sparse_woodland_optics, self.source, self.habitat_elevation, climate_normals(), self.canopy_seed,
                 self.sparse_tree_profiles, self.eye, self.focal, LOCAL_RADIUS_M,
             )
         return distant_cover(
@@ -4261,18 +4254,20 @@ class SceneView:
         return shapely.union_all([body.footprint for body in self.water_plan])
 
     @cached_property
+    def habitat_elevation(self):
+        return self.source.elevation([
+            *self.source.receipts, *self.transport.receipts, *self.region.base_receipts,
+        ])
+
+    @cached_property
     def open_ground_habitat(self):
         source = self.source
         inland_water = shapely.union_all([
             body.footprint for body in self.water_plan if body.water_class != "ocean"
         ])
-        dem = source.elevation([
-            *source.receipts, *self.transport.receipts, *self.region.base_receipts,
-        ])
-
         def height_at(xy):
             lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-            values, _ = dem.sample_with_zoom(
+            values, _ = self.habitat_elevation.sample_with_zoom(
                 lat, dem_longitude(lon), allow_missing=True,
             )
             return values - source.datum

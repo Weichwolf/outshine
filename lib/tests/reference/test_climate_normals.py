@@ -4,6 +4,8 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import LocalMetricFrame, metres_at
+from outshine.terrain.site import sample_site
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.woodland_habitat import WoodlandHabitat, woodland_establishment
 from outshine.weather.climate_normals import (
@@ -17,6 +19,48 @@ from outshine.weather.climate_normals import (
 
 
 class ClimateNormalsTests(unittest.TestCase):
+    def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
+        latitude = np.array([0.0, 69.0, -58.0])
+        longitude = np.full(3, 180.0)
+        east, north = metres_at(latitude)
+
+        def heights(lat, lon):
+            x = ((lon - longitude[:, None] + 180) % 360 - 180) * east[:, None]
+            y = (lat - latitude[:, None]) * north[:, None]
+            return np.where(x < -0.5, np.nan, 400 + 0.31 * x - 0.24 * y)
+
+        site = sample_site(heights, latitude, longitude, 7.0)
+        np.testing.assert_allclose(site.height, 400, atol=1e-8)
+        np.testing.assert_allclose(site.grade, np.hypot(0.31, 0.24), atol=1e-8)
+        np.testing.assert_allclose(site.solar_exposure, -0.8 * np.sin(np.deg2rad(latitude)), atol=1e-8)
+
+    def test_ground_cover_is_consistent_across_overlapping_frames_and_the_dateline(self):
+        latitude = np.full(17, 64.0)
+        longitude = 180 + np.linspace(-0.0007, 0.0007, len(latitude))
+        longitude = (longitude + 180) % 360 - 180
+        samples = []
+        for lat, lon, datum in ((63.9, 179.98, 12), (64.1, -179.99, 34)):
+            frame = LocalMetricFrame(lat, lon, datum, tuple(metres_at(lat)))
+
+            def height(xy, frame=frame):
+                x, y = (xy / frame.metres + [frame.lon, frame.lat]).T
+                east = (x % 360 - 180) * metres_at(64)[0]
+                return 120 - frame.datum + 0.51 * east + 0.12 * (y - 64) * metres_at(64)[1]
+
+            habitat = OpenGroundHabitat(frame, height, shapely.Polygon(), 2083, 7)
+            samples.append(habitat.sample(frame.metric(longitude, latitude)))
+        a, b = samples
+        for key in ('abundance', 'turf', 'straw', 'herbs'):
+            np.testing.assert_allclose(getattr(a, key), getattr(b, key), atol=1e-8)
+        np.testing.assert_allclose(a.elevation + 12, b.elevation + 34, atol=1e-8)
+        self.assertGreater(np.ptp(a.turf), 0.01)
+        # The middle sample is exactly on the date line. Query the two sides
+        # at a centimetre scale to catch wrapping discontinuities.
+        lon = np.array([180 - 1e-7, -180 + 1e-7])
+        boundary = habitat.sample(frame.metric(lon, np.full(2, 64.0)))
+        self.assertAlmostEqual(*boundary.turf, delta=0.001)
+        self.assertAlmostEqual(*boundary.straw, delta=0.001)
+
     def test_bundled_weather_grid_matches_its_receipt(self):
         receipt = json.loads(CLIMATE_NORMALS_PATH.with_suffix(".json").read_bytes())
         normals = climate_normals()
