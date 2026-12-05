@@ -148,8 +148,16 @@ from outshine.terrain.volcanic import (
 from outshine.vegetation import bryophytes, default_cover
 from outshine.vegetation.atlas import CoastalBoulder, SoilPrior
 from outshine.vegetation.bank_moss import fit_bank_mats
-from outshine.vegetation.landscape_cover import LandscapeCover, open_ground_landscape
-from outshine.vegetation.open_ground import OPEN_GROUND_REACH_M, OpenGroundHabitat
+from outshine.vegetation.landscape_cover import (
+    LandscapeCover,
+    open_ground_landscape,
+    open_ground_optics,
+)
+from outshine.vegetation.open_ground import (
+    LANDFORM_PROBE_M,
+    OPEN_GROUND_REACH_M,
+    OpenGroundHabitat,
+)
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
 from outshine.vegetation.plants.vachellia.erioloba import BARK as CAMELTHORN_BARK
@@ -1048,6 +1056,47 @@ class NaturalMaterialsTest(unittest.TestCase):
         source.datum = 200
         source.lat = 30
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
+
+    def test_default_ground_cover_varies_between_ridges_and_hollows(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, datum=200.0, metres=np.array([81000, 111132]),
+        )
+        along = np.linspace(-500, 500, 301)
+        crests = np.column_stack((along, np.zeros_like(along)))
+        hollows = crests + (0, LANDFORM_PROBE_M)
+
+        def terrain(xy):
+            return 4 * np.cos(np.pi * xy[:, 1] / LANDFORM_PROBE_M)
+
+        summer = OpenGroundHabitat(source, terrain, shapely.Polygon(), 7, 7)
+        high, low = summer.sample(crests), summer.sample(hollows)
+        self.assertGreater(low.abundance.mean() - high.abundance.mean(), 0.4)
+        self.assertLess(low.straw.mean(), high.straw.mean())
+        self.assertGreater(np.median(open_ground_optics(low)[:, 3]), 0.7)
+        self.assertLess(np.median(open_ground_optics(high)[:, 3]), 0.35)
+        winter = OpenGroundHabitat(source, terrain, shapely.Polygon(), 7, 1)
+        dormant = winter.sample(np.concatenate((hollows, crests)))
+        np.testing.assert_array_equal(dormant.abundance[:len(along)], low.abundance)
+        self.assertGreater(dormant.straw[:len(along)].mean(), low.straw.mean())
+
+    def test_default_ground_cover_follows_equator_facing_exposure(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, datum=200.0, metres=np.array([81000, 111132]),
+        )
+        along = np.linspace(-500, 500, 301)
+        xy = np.column_stack((along, np.zeros_like(along)))
+        for latitude, month in ((43, 7), (-43, 1)):
+            with self.subTest(latitude=latitude):
+                source.lat = latitude
+                uphill = np.sign(latitude) * 0.27
+                sunlit = OpenGroundHabitat(
+                    source, lambda xy, grade=uphill: grade * xy[:, 1], shapely.Polygon(), 7, month,
+                ).sample(xy)
+                shaded = OpenGroundHabitat(
+                    source, lambda xy, grade=-uphill: grade * xy[:, 1], shapely.Polygon(), 7, month,
+                ).sample(xy)
+                self.assertLess(sunlit.abundance.mean(), shaded.abundance.mean())
+                self.assertGreater(sunlit.straw.mean(), shaded.straw.mean())
 
     def test_evidenced_verge_fragments_embed_and_respect_solved_reservations(self):
         surfaces = MeshBuffers()

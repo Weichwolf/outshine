@@ -1239,8 +1239,17 @@ pigment and other regions' deciduous species require separate evidence.
 [Spring and autumn phenology sources](../README.md)
 
 On the default open-ground path, the local, regional and horizon materials
-sample the same procedural plant field. The regional blend takes over the
-remaining optical depth between 1.8 and 2.25 km from the anchor, measured
+sample the same procedural plant field. Estimate slope and local hollows
+from elevation offsets at 7 m, and exposure on the enclosing landform
+from relative height at 76 m. Equator-facing slopes dry more readily.
+Combine this terrain context with seeded soil-retention variation across
+patches and stands. Use it for establishment, grass curing and the relative
+share of forbs. Season changes the live-to-dry balance while the root
+distribution persists. Scale plant projected area by the square of the
+same stature factor used for geometry.
+
+The regional blend takes over the remaining optical depth between 1.8 and
+2.25 km from the anchor, measured
 along the greater local horizontal axis. The material-only horizon receives
 the full optical depth. Sample the field using the already loaded elevation
 tiles and keep mapped water and distinct substrate and stand recipes.
