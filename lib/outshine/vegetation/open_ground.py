@@ -48,6 +48,7 @@ class OpenGroundSample(NamedTuple):
     turf: np.ndarray
     elevation: np.ndarray
     woodland_herbs: np.ndarray | float = 0.0
+    # Shares of projected foliage depth, with the generic form as the fallback.
     woodland_herb_mix: np.ndarray | None = None
 
 
@@ -105,6 +106,13 @@ def woodland_herb_projected_depth(form=0):
     area = shapely.union_all(leaves[shapely.area(leaves) > 1e-10]).area
     lo, hi = WOODLAND_HERB_SCALE
     return WOODLAND_HERB_ROOTS_M2 * area * (lo**2 + lo * hi + hi**2) / 3
+
+
+@cache
+def woodland_herb_root_multipliers():
+    """Root rates that produce the reference depth with each form's leaf area."""
+    depths = np.array([woodland_herb_projected_depth(i) for i in range(len(WOODLAND_HERB_FORMS))])
+    return depths[0] / depths
 
 
 @dataclass(frozen=True, slots=True)

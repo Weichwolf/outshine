@@ -161,6 +161,7 @@ from outshine.vegetation.landscape_cover import (
 from outshine.vegetation.open_ground import (
     LANDFORM_PROBE_M,
     OPEN_GROUND_REACH_M,
+    WOODLAND_HERB_ROOTS_M2,
     OpenGroundHabitat,
     OpenGroundSample,
     woodland_herb_projected_depth,
@@ -1229,11 +1230,47 @@ class NaturalMaterialsTest(unittest.TestCase):
         species = np.eye(3)
         sample = OpenGroundSample(zero, zero, zero, zero, zero, np.ones(3), species)
         optics, _ = _open_ground_optics(sample, 1.0, 1.0, resolved_herbs=0.4)
-        depths = np.array([woodland_herb_projected_depth(index) for index in range(3)])
         colours = np.array([SURFACES[form.leaf][0] for form in WOODLAND_HERB_FORMS])
-        expected = -np.expm1(-0.6 * depths)
+        expected = -np.expm1(-0.6 * woodland_herb_projected_depth())
         np.testing.assert_allclose(optics[:, 3], expected)
-        np.testing.assert_allclose(optics[:, :3], expected[:, None] * colours)
+        np.testing.assert_allclose(optics[:, :3], expected * colours)
+
+    def test_mixed_woodland_herbs_root_at_rates_that_match_their_cover_shares(self):
+        from outshine.vegetation.woodland_herbs import (
+            WOODLAND_HERB_FORMS,
+            woodland_herb_template,
+        )
+
+        shares = np.array([0.2, 0.3, 0.5])
+        source = SimpleNamespace(lon=15.0, lat=50.0, metres=np.array([81_000.0, 111_132.0]))
+
+        def flat(xy):
+            return np.zeros(len(xy))
+
+        def habitat_sample(xy):
+            zero = flat(xy)
+            return OpenGroundSample(zero, zero, zero, zero, zero, zero + 1, shares + zero[:, None])
+
+        def sites(source, centre, reach, footprint, seed, density):
+            count = round(32 * density)
+            rank = (np.arange(count) + 0.5) / count
+            return np.column_stack((rank - 0.5, rank * 0)), np.column_stack(
+                (rank / 64, rank * 0 + 0.5, rank * 0 + 0.1),
+            )
+
+        habitat = SimpleNamespace(source=source, seed=7, sample=habitat_sample)
+        support = flat, box(-3, -3, 3, 3)
+        with patch("outshine.vegetation.default_cover.open_ground_sites", side_effect=sites):
+            batches = default_cover.woodland_herb_batches(
+                habitat, np.array([0, 0, 1.7]), None, np.zeros(2), 3, support,
+                lambda xy: np.zeros(len(xy), bool),
+            )
+            vertex_counts = {name: len(vertices) for name, vertices, _ in batches}
+        for index, form in enumerate(WOODLAND_HERB_FORMS):
+            parts, _ = woodland_herb_template(index)
+            roots = vertex_counts[form.leaf] / len(parts[form.leaf][0])
+            depth = roots / (32 * WOODLAND_HERB_ROOTS_M2) * woodland_herb_projected_depth(index)
+            self.assertAlmostEqual(depth, shares[index] * woodland_herb_projected_depth(), delta=0.002)
 
     def test_sward_shadows_follow_mesh_form_and_sun_direction(self):
         high = sward_shadow_tile((0.2, 0.0, 0.98), size=192)[..., :2]
