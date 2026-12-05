@@ -292,7 +292,6 @@ from outshine.vegetation import (
     snow_tussock,
     yushan_cane,
 )
-from outshine.vegetation.afromontane_ferns import afromontane_ferns
 from outshine.vegetation.aquatic_plants import (
     aquatic_profiles,
 )
@@ -449,6 +448,7 @@ from outshine.vegetation.redwood import (
 )
 from outshine.vegetation.regional_canopy import woodland_crown_reach
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
+from outshine.vegetation.riparian_ferns import riparian_ferns
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
@@ -4327,7 +4327,7 @@ class SceneView:
                 snow = self.weather_state.snow_depth_m if self.weather_state is not None else 0.0
                 yield from self.peatland.shrubs(self.local, self.eye, seed, snow, self.focal)
             yield from cerrado_woody(self.open_cover, self.local, self.eye[:2], seed)
-            yield from afromontane_ferns(
+            yield from riparian_ferns(
                 self.open_cover, self.local, self.water_plan, self.eye[:2], seed
             )
             yield from kiokio_batches(
