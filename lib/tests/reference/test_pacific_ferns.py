@@ -5,14 +5,41 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.vegetation import hawaiian_cliffs
+from outshine.vegetation.fern_cover import (
+    add_fern_crown,
+    fern_geometry_share,
+    near_fern_batches,
+)
 from outshine.vegetation.pacific_ferns import fern_mask
 from outshine.vegetation.plants.dicksonia import antarctica
 from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.polystichum import munitum
+from outshine.vegetation.riparian_ferns import SOFT_TREE_FERN
 from outshine.vegetation.species_catalog import load_species_catalog
 
 
 class PacificFernTest(unittest.TestCase):
+    def test_tree_fern_material_retains_the_unresolved_crown_area(self):
+        live = np.array([0.04, 0.11, 0.03])
+        grid = np.arange(-3, 3.01, 0.25)
+        centre = np.zeros(2)
+        full = np.zeros((len(grid), len(grid), 5))
+        add_fern_crown(full, grid, grid, centre, 2.4, 0.42, 1, live, 0.6)
+        for distance in (45, 52, 63, 71, 78, 95):
+            geometry = fern_geometry_share(distance, SOFT_TREE_FERN.reach)
+            material = np.zeros_like(full)
+            add_fern_crown(material, grid, grid, centre, 2.4, 0.42, 1-geometry, live, 0.6)
+            visible = 1 - (1 - material[..., 3]) * np.power(1 - full[..., 3], geometry)
+            np.testing.assert_allclose(visible, full[..., 3], atol=1e-8)
+            np.testing.assert_allclose(material[..., :3], material[..., 3:4] * live)
+
+        positions = np.array([[45, 0, 1, 0.2, 1.1], [63, 0, 2, 0.4, 1.2], [78, 0, 3, 0.6, 1.3]])
+        stands = ((SOFT_TREE_FERN, antarctica.PINNULES, (("test", 0, {}, positions),)),)
+        (_, _, _, visible), = near_fern_batches(stands, centre)
+        np.testing.assert_array_equal(visible[:, :4], positions[:2, :4])
+        self.assertEqual(visible[0, 4], positions[0, 4])
+        self.assertLess(visible[1, 4], positions[1, 4])
+
     def test_soft_tree_fern_detail_preserves_the_stipe_attachments(self):
         species = load_species_catalog()
         self.assertIn(antarctica.TAXON_ID, species.candidate_ids(("VIC",)))

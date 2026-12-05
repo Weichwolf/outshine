@@ -1,5 +1,7 @@
 """Establish native tree ferns in wet forest along fitted watercourses."""
 
+from dataclasses import replace
+
 import numpy as np
 import shapely
 
@@ -37,6 +39,7 @@ SOFT_TREE_FERN = ObservedPlant(
     salt=0xD1C6,
     scale=(0.67, 1.16),
 )
+FERN_COVER_REACH_M = 216.0
 
 
 def waterway_habitat(source, water, eye_xy, reach):
@@ -65,15 +68,19 @@ def waterway_habitat(source, water, eye_xy, reach):
     )
 
 
-def riparian_ferns(cover, surfaces, water, eye_xy, seed):
-    yield from fern_batches(
-        cover, surfaces, water, eye_xy, seed, SPINY_TREE_FERN,
-        (ALBERTINE_RIFT_MONTANE_FORESTS,), (1500, 2500), 27.0,
-    )
-    yield from fern_batches(
-        cover, surfaces, water, eye_xy, seed, SOFT_TREE_FERN,
-        AUSTRALIAN_WET_FORESTS, (0, 1000), 45.0,
-    )
+def riparian_fern_stands(cover, surfaces, water, eye_xy, seed):
+    if cover is None:
+        return
+    for plant, material, regions, elevations, width in (
+        (SPINY_TREE_FERN, manniana.PINNULES, (ALBERTINE_RIFT_MONTANE_FORESTS,), (1500, 2500), 27.0),
+        (SOFT_TREE_FERN, antarctica.PINNULES, AUSTRALIAN_WET_FORESTS, (0, 1000), 45.0),
+    ):
+        batches = tuple(fern_batches(
+            cover, surfaces, water, eye_xy, seed,
+            replace(plant, reach=FERN_COVER_REACH_M), regions, elevations, width,
+        ))
+        if batches:
+            yield plant, material, batches
 
 
 def fern_batches(cover, surfaces, water, eye_xy, seed, plant, regions, elevations, width):
@@ -88,6 +95,7 @@ def fern_batches(cover, surfaces, water, eye_xy, seed, plant, regions, elevation
     waterways = waterway_habitat(source, water, eye_xy, aoi)
     if waterways.is_empty:
         return
+    corridor = waterways.buffer(width)
     candidates = list(
         tile_sites(
             source,
@@ -96,6 +104,7 @@ def fern_batches(cover, surfaces, water, eye_xy, seed, plant, regions, elevation
             seed ^ plant.salt,
             density=plant.candidates_m2,
             cell_size=8,
+            footprint=corridor,
         )
     )
     if not candidates:
@@ -116,5 +125,6 @@ def fern_batches(cover, surfaces, water, eye_xy, seed, plant, regions, elevation
     native = cover.atlas.native_mask(lat, lon, plant.taxon)
     planted = forest & belt & native & (marks[:, 2] < moisture * (0.18 + 0.74 * patch))
     yield from rooted_woody_batches(
-        cover, plant, surfaces, eye_xy, halo, xy[planted], marks[planted], overhang=True
+        cover, plant, surfaces, eye_xy, halo, xy[planted], marks[planted],
+        habitat=corridor, overhang=True,
     )
