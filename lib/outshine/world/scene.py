@@ -1467,7 +1467,7 @@ class SceneView:
             RegionalOpenCover(
                 atlas, self.source, utc, exclusion=self.plant_exclusion,
                 woodland_openings=self.woodland_openings, green_cover=green_cover,
-                low_mixture=low_mixture,
+                low_mixture=low_mixture, water_plan=self.water_plan,
             )
             if atlas is not None
             else None

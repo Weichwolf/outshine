@@ -67,6 +67,11 @@ class RasterElevationDetail:
     def __init__(self, recipe, cache, *, pins=None, fallback=None):
         elevation = recipe["elevation"]
         geoid = recipe.get("geoid")
+        base = recipe.get("base")
+        if base is not None:
+            if base["zoom"] > recipe["zoom"]:
+                raise ValueError("the base survey must precede finer terrain detail")
+            fallback = RasterElevationDetail(base, cache, pins=pins, fallback=fallback)
         windows = elevation.get("windows", (elevation,))
         self.receipts = [
             {"kind": "terrain raster", "url": row["url"], "sha256": row["sha256"]}
@@ -79,6 +84,8 @@ class RasterElevationDetail:
             raise ValueError(
                 "terrain raster and geoid must match the capture source pins"
             )
+        if base is not None:
+            self.receipts[:0] = fallback.receipts
         self.zoom = recipe["zoom"]
         self.feather_m = float(recipe["feather_m"])
         self.coverage_feather_m = float(recipe.get("coverage_feather_m", self.feather_m))

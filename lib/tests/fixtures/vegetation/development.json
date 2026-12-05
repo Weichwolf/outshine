@@ -11269,7 +11269,9 @@
         }
       ],
       "habitat_references": [
-        "https://inpn.mnhn.fr/docs/espacesProteges/ramsar/FR720000919931208.pdf"
+        "https://inpn.mnhn.fr/docs/espacesProteges/ramsar/FR720000919931208.pdf",
+        "https://doi.org/10.12770/8d6d9239-ad6b-498a-bf19-9909aa3a6a4a",
+        "https://services.data.shom.fr/maregraphie/service/completetidegauge/410"
       ],
       "checks": [
         "Keep continuous low grazed sward on the exposed marsh platform.",
@@ -11278,7 +11280,7 @@
       ],
       "evidence_gaps": [
         "The camera geotag and 175 mm equivalent lens come from the full photograph. Bearing follows the island. The downward view uses the same station.",
-        "The pinned mapped marine envelope covers the photographed camera and meadow. The solved reference has not yet separated the exposed sward from this tidal coverage. The photographed stage and a metric creek survey are absent.",
+        "The March 2026 DYNALIT lidar provides the meadow and surveyed bay ground. The water surface uses the photo-time Saint-Malo gauge in IGN69 as a proxy. Stage and phase in the local creeks and exposure outside the survey are unresolved.",
         "The nested Sentinel-2 windows show the exposed marsh one day after the ground photo. The ground-photo day was cloudy over these windows at the satellite overpass. Ten-metre true-colour pixels leave the narrow channels and tide-clock differences unresolved."
       ],
       "aerial_references": [

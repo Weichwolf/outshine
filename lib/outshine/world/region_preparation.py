@@ -17,6 +17,7 @@ from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.sources.coverage import check_source_pins
+from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
@@ -34,6 +35,7 @@ from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.mapped_lagoon import lagoon_profiles
 from outshine.water.river_control import RiverControl
+from outshine.water.tidal_exposure import refine_tidal_exposure
 from outshine.water.water_surface import WaterBody, water_bodies, with_still_water_beds
 
 from .regional import (
@@ -325,7 +327,7 @@ def prepare_region(place, config, fov, focal):
         rocky_trails = observed_trail_finishes(
             source, route_features, rocky_observations, native_only=True
         )
-    still_water_levels = config.get("still_water_levels", ())
+    still_water_levels = place.get("still_water_levels", config.get("still_water_levels", ()))
     water_plan = reference_water(
         source, transport, domain, LOCAL_RADIUS_M, config.get("water_controls", ()),
         inventory=config.get("water_inventory_footprints", ()),
@@ -343,6 +345,18 @@ def prepare_region(place, config, fov, focal):
     observed_shores = {
         (row.get("water_class", "ocean"), str(row["source_id"])) for row in shorelines
     }
+    if tidal := place.get("tidal_exposure", config.get("tidal_exposure")):
+        elevation = tidal["elevation"]
+        receipt = {"kind": "terrain raster", "url": elevation["url"], "sha256": elevation["sha256"]}
+        check_source_pins((receipt,), pins)
+        if receipt not in base_receipts:
+            base_receipts += (receipt,)
+        water_plan, exposed = refine_tidal_exposure(
+            source, water_plan, RasterSamples(elevation, cache), tidal["source_id"],
+            still_water_levels, elevation["vertical_datum"],
+        )
+        shoreline_changes += exposed
+        observed_shores.add(("ocean", str(tidal["source_id"])))
     coastal_survey = None
     if survey_id := place.get("coastal_survey"):
         coastal_survey = CoastalSurvey(

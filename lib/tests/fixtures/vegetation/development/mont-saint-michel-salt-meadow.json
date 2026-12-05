@@ -34,7 +34,29 @@
       "vertical_fov_deg": 50,
       "absolute_eye_m": 113,
       "utc": "2026-05-15T11:17:45Z",
-      "weather": "clear"
+      "weather": "clear",
+      "still_water_levels": [
+        {
+          "water_class": "ocean",
+          "source_id": "3772059060790046980",
+          "level_m": -4.1421,
+          "vertical_datum": "IGN69",
+          "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+          "reference_time": "2026-05-15T11:17:45Z",
+          "gauge_chart_zero_m": -6.289,
+          "gauge_chart_observations": [
+            [
+              "2026-05-15T11:10:00Z",
+              2.181
+            ],
+            [
+              "2026-05-15T11:20:00Z",
+              2.137
+            ]
+          ],
+          "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
+        }
+      ]
     },
     {
       "id": "MontSaintMichel-SentinelWide",
@@ -45,7 +67,155 @@
       "vertical_fov_deg": 50,
       "absolute_eye_m": 219,
       "utc": "2026-05-15T11:17:45Z",
-      "weather": "clear"
+      "weather": "clear",
+      "still_water_levels": [
+        {
+          "water_class": "ocean",
+          "source_id": "3772059060790046980",
+          "level_m": -4.1421,
+          "vertical_datum": "IGN69",
+          "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+          "reference_time": "2026-05-15T11:17:45Z",
+          "gauge_chart_zero_m": -6.289,
+          "gauge_chart_observations": [
+            [
+              "2026-05-15T11:10:00Z",
+              2.181
+            ],
+            [
+              "2026-05-15T11:20:00Z",
+              2.137
+            ]
+          ],
+          "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
+        }
+      ]
+    }
+  ],
+  "terrain_detail_raster": {
+    "elevation": {
+      "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#meadow-1m",
+      "sha256": "ced0fe186a6edb759f4fba73fcb7762fcd2a4381e7341a420f4451470c1b51ce",
+      "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+      "survey_date": "2026-03-18",
+      "crs": 2154,
+      "vertical_datum": "IGN69",
+      "transform": [
+        1,
+        0,
+        368864.5,
+        0,
+        -1,
+        6845099.5
+      ],
+      "window": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "window_snapshot": "mont-saint-michel-meadow-1m.f32.gz",
+      "source_window": [
+        3980,
+        8030,
+        512,
+        512
+      ]
+    },
+    "zoom": 18,
+    "feather_m": 22,
+    "coverage_feather_m": 12,
+    "max_native_relief_m": 1.55,
+    "preserve_surveyed_banks": true,
+    "base": {
+      "elevation": {
+        "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#bay-20m",
+        "sha256": "7ea1423259080b7dca7b229a6ec5e585d18c375d0df1f73e437a69b008f14251",
+        "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+        "survey_date": "2026-03-18",
+        "crs": 2154,
+        "vertical_datum": "IGN69",
+        "transform": [
+          20,
+          0,
+          364884.5,
+          0,
+          -20,
+          6853129.5
+        ],
+        "window": [
+          0,
+          0,
+          461,
+          472
+        ],
+        "window_snapshot": "mont-saint-michel-bay-20m.f32.gz",
+        "source_window": [
+          0,
+          0,
+          9220,
+          9440
+        ],
+        "aggregation": "Mean of each 20 × 20 survey block with at least 90% finite samples."
+      },
+      "zoom": 14,
+      "feather_m": 150,
+      "coverage_feather_m": 65
+    }
+  },
+  "tidal_exposure": {
+    "source_id": "3772059060790046980",
+    "elevation": {
+      "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#bay-20m",
+      "sha256": "7ea1423259080b7dca7b229a6ec5e585d18c375d0df1f73e437a69b008f14251",
+      "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+      "survey_date": "2026-03-18",
+      "crs": 2154,
+      "vertical_datum": "IGN69",
+      "transform": [
+        20,
+        0,
+        364884.5,
+        0,
+        -20,
+        6853129.5
+      ],
+      "window": [
+        0,
+        0,
+        461,
+        472
+      ],
+      "window_snapshot": "mont-saint-michel-bay-20m.f32.gz",
+      "source_window": [
+        0,
+        0,
+        9220,
+        9440
+      ],
+      "aggregation": "Mean of each 20 × 20 survey block with at least 90% finite samples."
+    }
+  },
+  "still_water_levels": [
+    {
+      "water_class": "ocean",
+      "source_id": "3772059060790046980",
+      "level_m": -1.26044,
+      "vertical_datum": "IGN69",
+      "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+      "reference_time": "2026-05-14T08:11:37Z",
+      "gauge_chart_zero_m": -6.289,
+      "gauge_chart_observations": [
+        [
+          "2026-05-14T08:10:00Z",
+          5.079
+        ],
+        [
+          "2026-05-14T08:20:00Z",
+          4.767
+        ]
+      ],
+      "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
     }
   ]
 }

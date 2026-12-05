@@ -159,6 +159,14 @@ classification across areas that meet the previous sand edge and derive
 wetness from the resulting contact. Preserve source registration and tide
 uncertainty with the trace.
 
+Where a bare-earth survey covers a mapped tidal envelope, contour the
+survey at the fitted stage in the shared vertical datum. Expose surveyed
+ground above the stage within that envelope. Interpolate across valid
+survey cells and retain mapped coverage at survey gaps and beyond the
+window. Apply coarse bay elevations and any finer window to the shared
+terrain sampler. Ground cover and vegetation consult the solved water
+plan before using their habitat priors on exposed support.
+
 Where an ordinary footway crosses mapped sand without a specified surface,
 the sand remains the walking support. Fit explicit paving, sidewalks and
 crossings using their route evidence.

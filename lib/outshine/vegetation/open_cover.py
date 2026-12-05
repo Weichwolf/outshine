@@ -103,7 +103,7 @@ def dry_savanna_season(time):
 
 class RegionalOpenCover:
     def __init__(self, atlas, source, time, *, exclusion=None, woodland_openings=None,
-                 green_cover=None, low_mixture=False):
+                 green_cover=None, low_mixture=False, water_plan=None):
         self.atlas = atlas
         self.source = source
         self.exclusion = exclusion
@@ -114,10 +114,14 @@ class RegionalOpenCover:
         self.dry_top_end = 4 <= time.month <= 10
         self.month = time.month
         covers = {}
+        if water_plan is not None:
+            covers["water"] = [body.footprint for body in water_plan]
         for layer, geometry, properties in source.features:
             name = None
-            if layer in ("water", "building"):
-                name = "water" if layer == "water" else "settlement"
+            if layer == "water" and water_plan is None:
+                name = "water"
+            elif layer == "building":
+                name = "settlement"
             elif layer in ("landcover", "landuse"):
                 name = cover_material(layer, properties)
             if name is not None:
