@@ -803,6 +803,15 @@ and carry it through rooted, instanced and regional meshes for both renderers.
 · [Scots pine needle dimensions](https://doi.org/10.3390/f12040396)
 · [Oulanka forest types](https://julkaisut.metsa.fi/wp-content/uploads/sites/2/2021/06/land-of-nps-by-photos.pdf)
 
+Jeffrey pine uses the same shoot representation with longer needles in
+fascicles of three. At intermediate scales, group the needles into short,
+tapered silhouettes around each twig. Choose detail by the maximum apparent
+needle length along the camera path, using the height, width and nearest
+extent of the crown. Apply the same rule in local and regional geometry.
+Compare visible leaf area across consecutive representations in side,
+oblique and overhead projections.
+[Jeffrey pine needles and fascicles](https://worldfloraonline.org/taxon/wfo-0000481099)
+
 Norway spruce uses short, four-sided needles inserted singly around the shoot.
 Share the tapered shoot representation with Scots pine and keep spruce's own
 needle dimensions, branch habit, and coverage across view distances.

@@ -12,10 +12,14 @@ from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.sparse_canopy import (
+    STEPS,
+    WIDTH_STEPS,
+    SparseSites,
     procedural_sparse_sites,
     regional_sparse_crowns,
     sparse_profiles,
     sparse_tree_variant,
+    sparse_trees,
     sparse_woodland_optics,
     survey_replaces_tree,
 )
@@ -272,6 +276,40 @@ class CanopySurveyTest(unittest.TestCase):
                     bark = meshes[jeffreyi.BARK][0]
                     lower_bole = bark[bark[:, 2] < 0.2 * height, :2]
                     self.assertLess(np.linalg.norm(lower_bole, axis=1).max(), 0.1 * height)
+
+    def test_sparse_pine_uses_the_same_crown_detail_along_a_local_and_regional_view_path(self):
+        xy = np.array([[230., 60.]])
+        marks = np.array([[112., 77., 18., 10.]])
+        ground = np.array([[200, 30, 0], [250, 30, 0], [250, 100, 0], [200, 100, 0]])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        eye = np.array([130., 60., 3.])
+        path = np.array([eye, [199., 60., 10.]])
+        sites = SparseSites(jeffreyi.TAXON_ID, xy, marks)
+
+        def batches(view, focal, stations=None):
+            [(_, local_group, _, near)] = sparse_trees(
+                sites, {"ground": (ground, faces)}, view, 250, None, None,
+                focal=focal, view_path=stations,
+            )
+            [((_, regional_group), far)] = regional_sparse_crowns(
+                sites.taxon, xy, marks, [("regional soil", ground, faces)], focal, view,
+                view_path=stations,
+            )
+            self.assertEqual(local_group, regional_group)
+            np.testing.assert_allclose(near, far)
+            return STEPS[(local_group // len(WIDTH_STEPS)) % len(STEPS)], near
+
+        ordinary, anchors = batches(eye, 707)
+        telephoto, zoomed = batches(eye, 1800)
+        aerial, lifted = batches(np.array([130., 60., 400.]), 707)
+        start, start_anchors = batches(eye, 707, stations=path)
+        end, end_anchors = batches(path[-1], 707, stations=path)
+        self.assertLess(telephoto, ordinary)
+        self.assertGreater(aerial, ordinary)
+        self.assertLess(start, ordinary)
+        self.assertEqual(start, end)
+        for same in (zoomed, lifted, start_anchors, end_anchors):
+            np.testing.assert_allclose(anchors, same)
         self.assertEqual(jeffreyi.plan(0).patterns[2].group_size, 3)
 
     def test_lidar_refinement_adds_coverage_only_within_its_feathered_footprint(self):

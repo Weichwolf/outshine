@@ -33,7 +33,7 @@ CROWN_SEPARATION_M = 5.6
 WIDTH_STEPS = np.arange(0.55, 2.51, 0.15)
 LOD_STEPS = (2, 8, 32, 128)
 REGIONAL_STEPS = (4096, 2048, 1024, 512, 128)
-STEPS = (*LOD_STEPS, *REGIONAL_STEPS[:-1])
+STEPS = (2, 4, 8, 16, 32, 128, *REGIONAL_STEPS[:-1])
 REGIONAL_SOIL = ("regional soil", "regional wood", "grass", "meadow", "scrub")
 OBSERVED_CROWN_CONFIDENCE = 0.43
 SITE_REACH_M = 2400.0
@@ -323,9 +323,10 @@ def sparse_tree_variant(taxon, group):
     return _width_variant(taxon, form, STEPS[step_index], width_index)
 
 
-def _placements(taxon, xy, marks, ground, steps):
+def _placements(taxon, xy, marks, ground, steps, *, focal, eyes):
     batches = defaultdict(list)
     recipe = SPARSE_TREE_RECIPES[taxon]
+    foliage_step = getattr(recipe, "foliage_step", None)
     for point, (a, b, height, diameter), z, step in zip(xy, marks, ground, steps, strict=True):
         mark = int(a) * 73856093 ^ int(b) * 19349663
         form = mark % recipe.FORM_COUNT
@@ -334,6 +335,12 @@ def _placements(taxon, xy, marks, ground, steps):
         width = 0.5 * diameter / (crown_radius * scale)
         width_index = np.searchsorted(WIDTH_STEPS, width, side="right") - 1
         width_index = max(0, int(width_index))
+        if foliage_step is not None and step < 512:
+            horizontal = np.linalg.norm(eyes[:, :2] - point, axis=1)
+            step = foliage_step(
+                recipe.plan(form), scale, horizontal, eyes[:, 2] - z, focal,
+                width_scale=WIDTH_STEPS[width_index],
+            )
         group = (form * len(STEPS) + STEPS.index(step)) * len(WIDTH_STEPS) + width_index
         angle = 2 * np.pi * ((mark >> 4) % 1021) / 1021
         batches[group].append((*point, z - 0.026, angle, scale))
@@ -341,7 +348,7 @@ def _placements(taxon, xy, marks, ground, steps):
         yield group, np.asarray(plants)
 
 
-def sparse_trees(sites, surfaces, eye, reach, eye_route, exclusion):
+def sparse_trees(sites, surfaces, eye, reach, eye_route, exclusion, *, focal, view_path=None):
     taxon, xy, marks = sites
     inside = np.max(abs(xy), axis=1) < reach
     if exclusion is not None:
@@ -354,16 +361,19 @@ def sparse_trees(sites, surfaces, eye, reach, eye_route, exclusion):
         return
     xy, marks, ground, _ = rooted
     distance = (
-        np.linalg.norm(xy - eye, axis=1)
+        np.linalg.norm(xy - eye[:2], axis=1)
         if eye_route is None
         else shapely.distance(shapely.points(xy), eye_route)
     )
     lods = np.searchsorted((16.0, 28.0, 86.0), distance, side="right")
-    for group, plants in _placements(taxon, xy, marks, ground, np.take(LOD_STEPS, lods)):
+    eyes = np.asarray(eye)[None, :] if view_path is None else view_path
+    for group, plants in _placements(
+        taxon, xy, marks, ground, np.take(LOD_STEPS, lods), focal=focal, eyes=eyes,
+    ):
         yield SPARSE_TREE_RECIPES[taxon].SPECIES, group, sparse_tree_variant(taxon, group), plants
 
 
-def regional_sparse_crowns(taxon, xy, marks, products, focal, eye):
+def regional_sparse_crowns(taxon, xy, marks, products, focal, eye, *, view_path=None):
     """Root the same sparse stand plan on the regional surface triangles."""
     if not len(xy):
         return
@@ -377,5 +387,6 @@ def regional_sparse_crowns(taxon, xy, marks, products, focal, eye):
         return
     xy, marks, pixels, ground = xy[keep], marks[keep], pixels[keep], ground[keep]
     steps = np.take(REGIONAL_STEPS, np.searchsorted((3.5, 6.0, 11.0, 22.0), pixels))
-    for group, plants in _placements(taxon, xy, marks, ground, steps):
+    eyes = np.asarray(eye)[None, :] if view_path is None else view_path
+    for group, plants in _placements(taxon, xy, marks, ground, steps, focal=focal, eyes=eyes):
         yield (taxon, group), plants
