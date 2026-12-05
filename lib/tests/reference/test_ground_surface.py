@@ -1,4 +1,5 @@
 import unittest
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest.mock import patch
 from weakref import ref
@@ -109,6 +110,7 @@ from outshine.world.regional import (
     REGIONAL_CODES,
     REGIONAL_LAND,
     class_fields,
+    join_horizon_ground,
     join_regional_tiles,
     partition_bank_cover,
     tile_surface,
@@ -164,6 +166,33 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(rim(left[0][0])), 2)
         self.assertIs(right[0][1][1], deck)
 
+    def test_horizon_matches_fitted_ground_profile_and_stations(self):
+        fitted = np.array([[10., 0., 12.], [10., 4., 6.], [10., 10., 8.], [5., 5., 4.]])
+        horizon = np.array([
+            [10., 0., 10.], [10., 7., 9.], [10., 10., 9.], [15., 5., 9.],
+            [10., 7., 9.], [15., 10., 9.],
+        ])
+        inner_faces = np.array([[0, 1, 3], [1, 2, 3]])
+        outer_faces = np.array([[0, 3, 1], [1, 5, 2], [4, 3, 5]])
+        deck = fitted + [0., 0., 5.]
+        tile = box(0., 0., 10., 10.)
+        regions, distant = join_horizon_ground(
+            [([("regional soil", fitted, inner_faces), ("bridge deck", deck, inner_faces)], tile)],
+            tile, (horizon, outer_faces),
+        )
+
+        def rim(points, faces):
+            edges = points[faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+            return {tuple(sorted(map(tuple, edge))) for edge in edges[(edges[:, :, 0] == 10.).all(1)]}
+
+        ground, bridge = regions[0][0]
+        expected = [(10., 0., 12.), (10., 4., 6.), (10., 7., 7.), (10., 10., 8.)]
+        self.assertEqual(rim(*ground[1:]), set(pairwise(expected)))
+        self.assertEqual(rim(*ground[1:]), rim(*distant))
+        np.testing.assert_array_equal(distant[0][3], horizon[3])
+        np.testing.assert_array_equal(distant[0][4], distant[0][1])
+        self.assertIs(bridge[1], deck)
+
     def test_regional_bank_cover_shares_cut_stations_with_at_grade_road(self):
         vertices = np.array([
             [0., 0., 3.], [10., 0., 5.], [0., 4., 4.], [0., -4., 2.],
@@ -188,7 +217,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(by_material["road"], by_material["meadow"] | by_material["regional soil"])
         self.assertEqual(by_material["meadow"], {(4., 8.)})
 
-    def test_at_grade_sidewalk_shares_the_final_ground_window_stations(self):
+    def test_at_grade_routes_and_parcels_share_the_final_ground_window_stations(self):
         local = np.array([[0., -250., 2.], [10., -250., 7.], [2., -240., 3.]])
         regional = np.array([
             [0., -250., 2.], [6., -250., 5.], [10., -250., 7.], [4., -260., 4.],
@@ -196,27 +225,30 @@ class GroundSurfaceTest(unittest.TestCase):
         local_faces = np.array([[0, 1, 2]])
         regional_faces = np.array([[1, 0, 3], [2, 1, 3]])
         deck = local + [0., 0., 2.]
-        world = SimpleNamespace(
-            soil_surfaces={},
-            clay_badland=None,
-            floodplain_forest=None,
-            herbaceous_wetland=None,
-            weather_state=None,
-            local=None,
-            surfaces=lambda **_: iter((
-                ("sidewalk", local, local_faces),
-                ("regional wood", regional, regional_faces),
-                ("bridge deck", deck, local_faces),
-            )),
-            ground_blend=lambda *_: None,
-        )
-        sidewalk, wood, bridge = SceneView.surface_draws(world, crown_sites=None)
-        edges = sidewalk.vertices[sidewalk.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
-        rim = edges[(edges[:, :, 1] == -250.).all(axis=1)]
-        np.testing.assert_array_equal(np.sort(rim[:, :, 0], axis=1), [[0., 6.], [6., 10.]])
-        np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
-        np.testing.assert_array_equal(wood.vertices[wood.faces], regional[regional_faces])
-        self.assertIs(bridge.vertices, deck)
+        for inner_material, outer_material in (("sidewalk", "regional wood"), ("ground", "dry crop")):
+            with self.subTest(inner=inner_material, outer=outer_material):
+                parts = (
+                    (inner_material, local, local_faces),
+                    (outer_material, regional, regional_faces),
+                    ("bridge deck", deck, local_faces),
+                )
+                world = SimpleNamespace(
+                    soil_surfaces={},
+                    clay_badland=None,
+                    floodplain_forest=None,
+                    herbaceous_wetland=None,
+                    weather_state=None,
+                    local=None,
+                    surfaces=lambda parts=parts, **_: iter(parts),
+                    ground_blend=lambda *_: None,
+                )
+                inner, outer, bridge = SceneView.surface_draws(world, crown_sites=None)
+                edges = inner.vertices[inner.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+                rim = edges[(edges[:, :, 1] == -250.).all(axis=1)]
+                np.testing.assert_array_equal(np.sort(rim[:, :, 0], axis=1), [[0., 6.], [6., 10.]])
+                np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
+                np.testing.assert_array_equal(outer.vertices[outer.faces], regional[regional_faces])
+                self.assertIs(bridge.vertices, deck)
 
     def test_final_ground_window_shares_stations_without_joining_separate_levels(self):
         local = np.array([

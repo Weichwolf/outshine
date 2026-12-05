@@ -4,7 +4,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
-from itertools import chain, islice
+from itertools import chain, islice, pairwise
 
 import numpy as np
 import shapely
@@ -210,6 +210,44 @@ def join_regional_tiles(tiles):
             (draw.material, draw.vertices, draw.faces)
             for draw in islice(joined, len(products))
         ], tile
+
+
+def join_horizon_ground(regions, covered, horizon):
+    """Use the fitted regional rim as the height and station source for the horizon."""
+    borders = []
+    domain = shapely.orient_polygons(covered.simplify(0))
+    for ring in shapely.get_rings(shapely.get_parts(domain)):
+        xy = shapely.get_coordinates(ring)
+        for a, b in pairwise(xy):
+            axis = int(a[1] == b[1])
+            along = 1 - axis
+            low, high = sorted((a[along], b[along]))
+            inward = b[0] - a[0] if axis else a[1] - b[1]
+            borders.append((axis, a[axis], low, high, 1 if inward > 0 else -1))
+    materials = REGIONAL_GROUND | set(ROUTE_MATERIALS) | {SALT_ROAD_SURFACE}
+    draws, rims = [], []
+    for products, tile in regions:
+        tile_rims = borders
+        if not tile.is_empty:
+            bounds = np.asarray(tile.bounds).reshape(2, 2)
+            tile_rims = [
+                edge for edge in borders
+                if bounds[0, edge[0]] <= edge[1] <= bounds[1, edge[0]]
+                and bounds[0, 1 - edge[0]] < edge[3]
+                and edge[2] < bounds[1, 1 - edge[0]]
+            ]
+        for name, points, faces in products:
+            draws.append(SurfaceDraw(name, points, faces))
+            rims.append(tile_rims if name in materials else ())
+    draws.append(SurfaceDraw("distant terrain", *horizon))
+    rims.append(borders)
+    joined = join_ground_boundaries(draws, rims, fit_adjacent=True)
+    regions = [
+        ([(d.material, d.vertices, d.faces) for d in islice(joined, len(products))], tile)
+        for products, tile in regions
+    ]
+    distant = next(joined)
+    return regions, (distant.vertices, distant.faces)
 
 
 def regional_grid_size(bounds, focal):

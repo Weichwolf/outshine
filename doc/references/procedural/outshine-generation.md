@@ -990,14 +990,16 @@ Keep the regular regional grid beyond the join to the detailed local support.
 Insert the local height samples along the shared edge into its incident
 triangles. After the final local and regional material cuts, use the union of
 their coincident terrain edge stations on both sides of the join. Interpolate
-the material and normal fields within each draw. Include fitted roads, paths
-and paving in this join. Preserve separate fitted levels and confine new
-subdivisions to the triangles incident to the join.
+the material and normal fields within each draw. Include land-cover parcels,
+fitted roads, paths and paving in this join. Preserve separate fitted levels
+and confine new subdivisions to the triangles incident to the join.
 Node regional land-cover cuts on fitted banks and adjoining routes together.
 Keep each route's material and interpolate heights on its fitted planes.
 Preserve the original triangle corners at cut-to-uncut contacts. After
 independent cuts on neighboring regional tiles, share compatible stations
 along their common rim while retaining each fitted level.
+At the outer rim of the regional tiles, fit the coarse horizon ground to
+the regional height profile and share the combined edge stations.
 
 Use nested grids of 64, 128 or 256 cells per side for regional terrain
 worldwide. Adjacent grids differ by at most one level. Determine the shared
