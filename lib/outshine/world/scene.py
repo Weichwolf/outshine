@@ -4,7 +4,6 @@ import math
 from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
-from typing import NamedTuple
 from weakref import ref
 
 import numpy as np
@@ -12,7 +11,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.geometry.mesh_buffers import MeshBuffers, index_triangles
+from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
     BEACH_SAND_SURFACES,
@@ -559,15 +558,6 @@ from outshine.world.view import (
     submerged_view,
     support_height,
 )
-
-
-class SurfaceDraw(NamedTuple):
-    material: str
-    vertices: np.ndarray
-    faces: np.ndarray
-    blend: np.ndarray | None
-    pavement: tuple[float, float]
-    normals: np.ndarray | None = None
 
 
 def subdivide_ground_draw(draw, projection):

@@ -995,6 +995,9 @@ and paving in this join. Preserve separate fitted levels and confine new
 subdivisions to the triangles incident to the join.
 Node regional land-cover cuts on fitted banks and adjoining routes together.
 Keep each route's material and interpolate heights on its fitted planes.
+Preserve the original triangle corners at cut-to-uncut contacts. After
+independent cuts on neighboring regional tiles, share compatible stations
+along their common rim while retaining each fitted level.
 
 Use nested grids of 64, 128 or 256 cells per side for regional terrain
 worldwide. Adjacent grids differ by at most one level. Determine the shared

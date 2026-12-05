@@ -49,6 +49,7 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     margin_weights,
     partition_ground,
+    partition_triangles,
     surface_labels,
 )
 from outshine.terrain.land_cover import cover_material
@@ -108,6 +109,7 @@ from outshine.world.regional import (
     REGIONAL_CODES,
     REGIONAL_LAND,
     class_fields,
+    join_regional_tiles,
     partition_bank_cover,
     tile_surface,
 )
@@ -118,6 +120,50 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_partition_preserves_the_exact_corners_along_uncut_faces(self):
+        x, y = -101.890727626, -250.76052935
+        vertices = np.array([
+            [x, y, -77.236825013], [x + 6, y, -74.],
+            [x, y + 5, -76.], [x, y - 5, -78.],
+        ])
+        faces = np.array([[0, 1, 2], [1, 0, 3]])
+        draws = list(partition_triangles(
+            vertices, faces, np.zeros(2, dtype=int), ("wood", "meadow"),
+            {1: box(x + 1, y + 1, x + 4, y + 2)},
+        ))
+        uncut, cut = [points[panels] for name, points, panels in draws if name == "wood"]
+        np.testing.assert_array_equal(uncut, vertices[faces[1:]])
+        for corner in vertices[:2]:
+            near = cut[np.max(abs(cut - corner), axis=2) < 1e-5]
+            self.assertGreater(len(near), 0)
+            np.testing.assert_array_equal(near, np.broadcast_to(corner, near.shape))
+
+    def test_regional_tiles_share_the_new_cut_stations_on_a_fitted_plane(self):
+        x = 1284.46838927
+        west = np.array([[x, 0., 8.], [x, 4., 4.], [x - 3, 0., 7.]])
+        east = np.array([
+            [round(x, 6), 0., 8.], [round(x, 6), 1., 7.],
+            [round(x, 6), 4., 4.], [x + 3, 0., 9.],
+        ])
+        west_faces = np.array([[0, 1, 2]])
+        east_faces = np.array([[0, 3, 1], [1, 3, 2]])
+        deck = east + [0., 0., 3.]
+        left, right = list(join_regional_tiles([
+            ([("regional wood", west, west_faces)], box(x - 4, 0, x, 4)),
+            ([("meadow", east, east_faces), ("bridge deck", deck, east_faces)],
+             box(x, 0, x + 4, 4)),
+        ]))
+
+        def rim(product):
+            _, points, faces = product
+            xyz = points[faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+            on_rim = (abs(xyz[:, :, 0] - x) < 1e-6).all(axis=1)
+            return {tuple(sorted(map(tuple, edge))) for edge in xyz[on_rim]}
+
+        self.assertEqual(rim(left[0][0]), rim(right[0][0]))
+        self.assertEqual(len(rim(left[0][0])), 2)
+        self.assertIs(right[0][1][1], deck)
+
     def test_regional_bank_cover_shares_cut_stations_with_at_grade_road(self):
         vertices = np.array([
             [0., 0., 3.], [10., 0., 5.], [0., 4., 4.], [0., -4., 2.],

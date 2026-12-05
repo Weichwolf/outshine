@@ -1,7 +1,18 @@
 """Accumulate indexed surface geometry by material."""
 
+from typing import NamedTuple
+
 import numpy as np
 import shapely
+
+
+class SurfaceDraw(NamedTuple):
+    material: str
+    vertices: np.ndarray
+    faces: np.ndarray
+    blend: np.ndarray | None = None
+    pavement: tuple[float, float] | None = None
+    normals: np.ndarray | None = None
 
 
 class MeshBuffers(dict):

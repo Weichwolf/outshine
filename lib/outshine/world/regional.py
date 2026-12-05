@@ -1,8 +1,10 @@
 """Georeferenced medium-distance relief built from pinned vector tiles and DEM."""
 
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from functools import partial
+from itertools import chain, islice
 
 import numpy as np
 import shapely
@@ -24,7 +26,7 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.viaducts import elevated_outline
-from outshine.geometry.mesh_buffers import MeshBuffers, index_triangles
+from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.sources.elevation import Elevation
 from outshine.sources.tiles import (
     acquire,
@@ -69,6 +71,7 @@ from outshine.terrain.regional_tessellation import (
     stitch_tile_edges,
 )
 from outshine.terrain.salt_tracks import salt_road_wear
+from outshine.terrain.window_join import join_ground_boundaries
 from outshine.vegetation.camelthorn import (
     CamelthornStand,
     camelthorn_stands,
@@ -182,6 +185,31 @@ def partition_bank_cover(parts, names, cover):
             used, packed = np.unique(triangles, return_inverse=True)
             points, triangles = points[used], packed.reshape(-1, 3)
         yield name, points, triangles
+
+
+def join_regional_tiles(tiles):
+    """Share the rim stations introduced by independent fitted tile cuts."""
+    boundaries = []
+    for _, tile in tiles:
+        west, south, east, north = tile.bounds
+        boundaries.append((
+            (0, west, south, north, -1), (0, east, south, north, -1),
+            (1, south, west, east, -1), (1, north, west, east, -1),
+        ))
+    occurrences = Counter(chain.from_iterable(boundaries))
+    materials = REGIONAL_GROUND | set(ROUTE_MATERIALS) | {SALT_ROAD_SURFACE}
+    draws, rims = [], []
+    for (products, _), borders in zip(tiles, boundaries, strict=True):
+        shared = tuple(edge for edge in borders if occurrences[edge] > 1)
+        for name, vertices, faces in products:
+            draws.append(SurfaceDraw(name, vertices, faces))
+            rims.append(shared if name in materials else ())
+    joined = join_ground_boundaries(draws, rims)
+    for products, tile in tiles:
+        yield [
+            (draw.material, draw.vertices, draw.faces)
+            for draw in islice(joined, len(products))
+        ], tile
 
 
 def regional_grid_size(bounds, focal):
@@ -1189,6 +1217,7 @@ def regional_meshes(
         reach = max(reach, floodplain_forest.reach_m)
     origin = shapely.Point(0, 0)
     parcels = {}
+    tiles = []
     terrain_focal = focal if terrain_projection is None else terrain_projection.focal
     sparse_xy = sparse_coordinates(canopy_survey, source) if crown_sites is not None else ()
     if len(sparse_xy):
@@ -1321,18 +1350,20 @@ def regional_meshes(
                             )]
                         if len(placements):
                             crown_sites.append((key, placements))
-            tile_products = []
-            for name, vertices, faces in products:
-                if name not in PARCEL_SURFACES:
-                    tile_products.append((name, vertices, faces))
-                    continue
-                if faces.shape[1] == 4:
-                    faces = terrain_triangles(faces)
-                used, indices = np.unique(faces, return_inverse=True)
-                parcels.setdefault(name, []).append(
-                    (vertices[used], indices.reshape(-1, 3))
-                )
-            yield tile_products, tile
+            tiles.append((products, tile))
+    for products, tile in join_regional_tiles(tiles):
+        tile_products = []
+        for name, vertices, faces in products:
+            if name not in PARCEL_SURFACES:
+                tile_products.append((name, vertices, faces))
+                continue
+            if faces.shape[1] == 4:
+                faces = terrain_triangles(faces)
+            used, indices = np.unique(faces, return_inverse=True)
+            parcels.setdefault(name, []).append(
+                (vertices[used], indices.reshape(-1, 3))
+            )
+        yield tile_products, tile
     parcel_meshes = []
     for name, parts in parcels.items():
         vertices, triangles = zip(*parts, strict=True)
