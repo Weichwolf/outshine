@@ -5,9 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.vegetation.open_ground import OpenGroundHabitat
+from outshine.vegetation.woodland_habitat import WoodlandHabitat, woodland_establishment
 from outshine.weather.climate_normals import (
     CLIMATE_NORMALS_PATH,
     MONTH_DAYS,
+    SURFACE_HEIGHT_PATH,
+    TEMPERATURE_LAPSE_C_M,
     climate_normals,
     soil_water_balance,
 )
@@ -19,6 +22,41 @@ class ClimateNormalsTests(unittest.TestCase):
         normals = climate_normals()
         self.assertEqual(normals.receipt["sha256"], receipt["sha256"])
         self.assertEqual(normals.receipt["url"], receipt["source"])
+        surface = json.loads(SURFACE_HEIGHT_PATH.with_suffix(".json").read_bytes())
+        self.assertEqual(normals.surface_receipt["sha256"], surface["sha256"])
+        self.assertEqual(normals.surface_receipt["url"], surface["source"])
+
+    def test_weather_lapse_uses_native_reference_elevation(self):
+        normals = climate_normals()
+        # The native weather node is near the modeled height NASA POWER reports.
+        latitude, longitude = 39.0, -120.0
+        reference_height = normals.temperature_offset(latitude, longitude, 0) / TEMPERATURE_LAPSE_C_M
+        self.assertGreater(reference_height, 1850)
+        self.assertLess(reference_height, 1980)
+        plain = normals.root_zone(latitude, longitude, 7.5, capacity_mm=125)
+        high = normals.root_zone(latitude, longitude, 7.5, capacity_mm=125, elevation_m=reference_height + 1000)
+        self.assertAlmostEqual(plain.seasonal_temperature - high.seasonal_temperature, 5.5)
+        self.assertAlmostEqual(plain.warmest_temperature - high.warmest_temperature, 5.5)
+        self.assertLess(high.thermal_days, plain.thermal_days)
+
+    def test_recharged_montane_ground_can_support_woodland_while_dry_lowland_stays_open(self):
+        def stand(latitude, longitude, metres):
+            dem = SimpleNamespace(
+                sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, metres), None),
+            )
+            habitat = WoodlandHabitat(dem, climate_normals(), 2083)
+            window = np.linspace(-0.015, 0.015, 31)
+            lon, lat = np.meshgrid(longitude + window, latitude + window)
+            sampled = habitat.sample(lat, lon)
+            return woodland_establishment(sampled.score), sampled.conifer_share
+
+        montane, needles = stand(39.1968, -119.9337, 2350)
+        arid, _ = stand(31.54896, -9.37686, 362)
+        alpine, _ = stand(39.1968, -119.9337, 4050)
+        self.assertGreater((montane > 0.05).mean(), 0.35)
+        self.assertGreater(needles.mean(), 0.75)
+        np.testing.assert_array_equal(arid, 0)
+        np.testing.assert_array_equal(alpine, 0)
 
     def test_weather_distinguishes_dry_and_humid_terrain_at_the_same_latitude(self):
         def ground(longitude):

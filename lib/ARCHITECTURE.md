@@ -46,9 +46,9 @@ so a rock crevice, sheltered wall and protected tread can differ at the same
 horizontal coordinates.
 
 Derive heat and water inputs once per support before applying growth-form
-tolerances. Estimate monthly support temperature from weather normals,
-adjusting for the height difference from the weather grid's reference
-elevation where it is known. Use growing-season length and warmth to
+tolerances. Adjust monthly support temperature and evaporative demand using
+the elevation difference between the support and the MERRA-2 reference grid.
+Use estimated growing-season length and warmth to
 distinguish a short warm spell from a long growing season. Feed available
 rain and thaw into the same monthly water balance for each rooting depth
 class. Substrate and rooting depth set the store capacity. Drainage and
@@ -58,8 +58,10 @@ recent conditions for leaf state, snow exposure and material wetness.
 The default ground and woodland paths share the water balance. Use slope and
 exposure as local proxies for storage and demand until fitted substrate data
 are available. Treat bank seepage as an inferred input beside inland water.
-Keep the warmth ceiling as a fallback while the reference heights for the
-weather grid are unavailable.
+Permit deep-rooted woodland where growing-season water uptake can sustain
+trees through recurring drought. Limit closure according to the available
+share of demand. Use the same climate-based broadleaf and needleleaf mix
+for near stems, regional crowns and the horizon.
 [Global treeline model](../doc/references/vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Climatic water deficit](https://pubs.usgs.gov/publication/1007897)
 

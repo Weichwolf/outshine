@@ -18,7 +18,7 @@ from outshine.vegetation.woodland_herbs import (
     woodland_herb_template,
 )
 from outshine.water.shore_grade import smoothstep
-from outshine.weather.climate_normals import ClimateNormals, thermal_ceiling
+from outshine.weather.climate_normals import ClimateNormals
 
 OPEN_ROOTS_M2 = 30.0
 OPEN_GROUND_REACH_M = 80.0
@@ -183,12 +183,13 @@ class OpenGroundHabitat:
         else:
             normals = self.climate.root_zone(
                 latitude, longitude, self.season_month,
+                elevation_m=height + self.source.datum,
                 capacity_mm=45 * (0.45 + 0.55 * np.nan_to_num(rootable)) * (1 + 0.35 * retention),
                 infiltration=1 + 0.18 * hollow + 0.24 * shelter,
                 exposure=1 + 0.23 * solar_exposure,
                 runon_mm_day=1.1 * bank,
             )
-            warmth = thermal_ceiling(latitude, elevation, normals.warmest_temperature)
+            warmth = normals.warmest_temperature
             dormant = 1 - smoothstep(np.clip((normals.seasonal_temperature - 1.5) / 13.5, 0, 1))
             seasonal_dryness = 1 - smoothstep(np.clip((normals.water.seasonal_supply - 0.22) / 0.68, 0, 1))
             growth = smoothstep(np.clip((normals.water.annual_supply - 0.15) / 0.47, 0, 1))

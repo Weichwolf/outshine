@@ -47,11 +47,19 @@ from outshine.vegetation.regional_canopy import (
     woodland_visibility,
 )
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandHabitat
+from outshine.weather.climate_normals import ClimateSample
 
 
 def material_pixel(name):
     colour, roughness = COVER_MATERIALS[name]
     return np.rint(np.array((*colour, roughness)) * 255).astype(int)
+
+
+def woodland_weather(root_zone):
+    return SimpleNamespace(
+        root_zone=root_zone,
+        sample=lambda *_, **__: ClimateSample(0.55, 20.0),
+    )
 
 
 class HorizonCoverTest(unittest.TestCase):
@@ -132,11 +140,13 @@ class HorizonCoverTest(unittest.TestCase):
         heights = SimpleNamespace(
             sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
         )
-        wet = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
-            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2), warmest_temperature=25.0,
+        wet = woodland_weather(lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2, growing_use_mm=500.0),
+            growing_temperature=16.0, thermal_days=160.0,
         ))
-        dry = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
-            water=SimpleNamespace(deficit_mm=900.0, deficit_fraction=0.8), warmest_temperature=25.0,
+        dry = woodland_weather(lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=900.0, deficit_fraction=0.8, growing_use_mm=220.0),
+            growing_temperature=16.0, thermal_days=160.0,
         ))
         wet_woodland, dry_woodland = (WoodlandHabitat(heights, normals, 71) for normals in (wet, dry))
         lat = np.linspace(43.98, 44.02, 160)
@@ -162,9 +172,10 @@ class HorizonCoverTest(unittest.TestCase):
             sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
         )
         # From favourably warm woodland into a cold region with the same moisture.
-        climate = SimpleNamespace(root_zone=lambda lat, *_, **__: SimpleNamespace(
-            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2),
-            warmest_temperature=np.clip(25 - 400 * (lat - 43.98), 6, 25),
+        climate = woodland_weather(lambda lat, *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=160.0, deficit_fraction=0.2, growing_use_mm=500.0),
+            growing_temperature=np.clip(14 - 200 * (lat - 43.98), 6, 14),
+            thermal_days=160.0,
         ))
         for seed in (71, 833, 2017):
             with self.subTest(seed=seed):
@@ -177,9 +188,9 @@ class HorizonCoverTest(unittest.TestCase):
         heights = SimpleNamespace(
             sample_with_zoom=lambda lat, lon, **_: (np.where(lon > 10.02, np.nan, 0.0), None),
         )
-        climate = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
-            water=SimpleNamespace(deficit_mm=100.0, deficit_fraction=0.1),
-            warmest_temperature=24.0,
+        climate = woodland_weather(lambda *_, **__: SimpleNamespace(
+            water=SimpleNamespace(deficit_mm=100.0, deficit_fraction=0.1, growing_use_mm=500.0),
+            growing_temperature=16.0, thermal_days=160.0,
         ))
         wet = lambda lat, lon: lon < 9.99
         habitat = WoodlandHabitat(heights, climate, 71, water_at=wet)

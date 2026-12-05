@@ -3466,6 +3466,7 @@ class SceneView:
                 *self.region.base_receipts,
                 *self.green_cover_receipts,
                 climate_normals().receipt,
+                climate_normals().surface_receipt,
                 *self.transport.receipts,
                 *self.terrain_cover.receipts,
             ),
