@@ -21,10 +21,10 @@
   "comparison_views": [
     {
       "id": "Tsitsikamma-Yellowwood",
-      "latitude": -33.9657285,
-      "longitude": 23.894792,
-      "heading_deg": 90,
-      "pitch_deg": 51,
+      "latitude": -33.96492321,
+      "longitude": 23.89946401,
+      "heading_deg": 34.2,
+      "pitch_deg": 54,
       "vertical_fov_deg": 62,
       "utc": "2011-02-14T14:42:35Z",
       "weather": "clear"

@@ -11948,14 +11948,16 @@
       ],
       "habitat_references": [
         "https://www.sanparks.org/parks/garden-route/what-to-do/activities/hikes-walks-trails",
-        "https://www.sanparks.org/parks/garden-route/what-to-do/activities/forest-excursions"
+        "https://www.sanparks.org/parks/garden-route/what-to-do/activities/forest-excursions",
+        "https://www.gov.za/sites/default/files/gcis_document/201409/34595gon733.pdf#page=4",
+        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:946473-1"
       ],
       "checks": [
         "Inspect attached low growth and litter along the forest boardwalk. Keep the deck and circulation width clear.",
-        "Compare the landmark trunk taper and bark, the canopy opening and the density of the adjoining understorey."
+        "Compare the registered Afrocarpus falcatus landmark against the photographed trunk taper, bark and canopy opening."
       ],
       "evidence_gaps": [
-        "Both Wikimedia coordinates are object locations. Use a nearby mapped footway and the mapped Big Tree position to place the comparison cameras.",
+        "Both Wikimedia coordinates are object locations. Place the crown comparison on the mapped footway about 12 m from the Champion Trees register coordinate. The original photograph station is unknown.",
         "The boardwalk photograph has a conflicting EXIF date. Use its credited January date and an estimated morning time. Surveyed deck dimensions and dated patch-level plant cover are unavailable."
       ]
     },
