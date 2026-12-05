@@ -2,13 +2,13 @@
 
 ## Goal
 
-I build a world that can be explored anywhere on Earth using elevation,
-OSM and weather. I aim for plausible realism at eye level, in motion and
-across long views. Scenario time and procedural recipes fill gaps in the
-observations. Terrain, transport, buildings, flora and weather reflect the
-region, elevation and season. I check architectural use and clearances and
-verify connections and grades. I compare plant form, size and stand
-structure with dated habitat photos for the species and age.
+I generate a plausible, functional and visually engaging world that can
+be explored anywhere on Earth. Elevation, OSM and weather provide geographic
+context. Procedural recipes make terrain, transport, buildings and flora
+coherent for the setting and season. I check architectural use, clearances,
+connections and grades. Physically based rendering sets the look at eye
+level, in motion and across long views. I use dated habitat photos to assess
+plant form, size and stand structure.
 
 I solve terrain and natural watercourses first. Architecture fits routes
 and buildings, then returns cut, fill and contacts. Rock, sediment and

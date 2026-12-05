@@ -1,6 +1,8 @@
 # Outshine
 
-Outshine builds a plausible Earth as a worldwide open-world sandbox.
+Outshine is a worldwide open-world sandbox. It generates a plausible,
+functional and visually engaging world to explore, using physically based
+rendering for materials, lighting and atmosphere.
 The only external inputs to world generation are elevation data,
 OpenStreetMap (OSM) and weather. Shared procedural rules generate the detail
 and distribute individual objects worldwide. Photos, imagery and other
