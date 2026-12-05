@@ -13,6 +13,7 @@ from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import ClimateNormals
 
 WOODLAND_THRESHOLD = 0.56
+WOODLAND_CLOSED_SCORE = 0.68
 WOODLAND_CELLS_PER_DEGREE = 1152
 CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
 
@@ -46,6 +47,13 @@ def thermal_ceiling(latitude, height, warmest_temperature):
 
 def conifer_share(warmth):
     return smoothstep(np.clip((20 - warmth) / 10, 0, 1))
+
+
+def woodland_establishment(score):
+    """Relative mature stem density from the treeline to a stocked stand."""
+    return smoothstep(np.clip(
+        (score - WOODLAND_THRESHOLD) / (WOODLAND_CLOSED_SCORE - WOODLAND_THRESHOLD), 0, 1,
+    ))
 
 
 @dataclass(frozen=True, slots=True)
@@ -88,6 +96,14 @@ class WoodlandHabitat:
         score = np.where(land, thermal * moisture * rooting * variation, 0)
         needles = np.where(land, conifer_share(warmth), 0)
         return WoodlandSample(score.reshape(shape), needles.reshape(shape))
+
+    def establishment(self, source, xy):
+        density = np.empty(len(xy))
+        for start in range(0, len(xy), 16384):
+            batch = slice(start, start + 16384)
+            lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
+            density[batch] = woodland_establishment(self.sample(lat, lon).score)
+        return density
 
     def footprint(self, source, reach):
         origin = np.array([source.lon, source.lat])

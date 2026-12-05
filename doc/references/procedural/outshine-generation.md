@@ -142,8 +142,13 @@ and slope. A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Trace the resulting suitability threshold on a
 geographic grid for rooted trees and fitted woodland supports. Sample the same
 footprint for the regional and horizon material while it is available, preserving
-its openings. Filter covered subpixels into each material texel and blend to the
-coarser suitability field near the edge of the resolved footprint. Use one
+its openings. Increase mature stem density smoothly above the suitability
+threshold. Thin the spaced stand by the local establishment probability `p`
+using stable ranks. A stand with full-density crown gap fraction `T` has an
+estimated gap fraction `T**p` after thinning. Use that same estimate in the
+regional and horizon materials. Understory light in the rooted stand responds
+to the retained crowns. Filter covered subpixels into each material texel and
+blend to the coarser suitability field near the edge of the resolved footprint. Use one
 climate response for the broadleaf and needleleaf mixture at both distances. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.

@@ -1143,6 +1143,7 @@ def regional_stands(
     cluster_habitat=None,
     dense_canopy=None,
     coastal_woodland=None,
+    woodland_establishment=None,
 ):
     reach, extent = inputs.reach, inputs.extent
     receipts, features = inputs.receipts, inputs.features
@@ -1152,6 +1153,7 @@ def regional_stands(
     woodland = mature_stand(
         source, domain, reach, seed, receipts,
         polylepis=polylepis, cluster_habitat=cluster_habitat, dense_canopy=dense_canopy,
+        establishment=woodland_establishment,
     )
     woodland = coastal_woodland_stand(woodland, coastal_woodland)
     redwoods = None
