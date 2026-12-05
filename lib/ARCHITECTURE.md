@@ -268,8 +268,8 @@ by sky radiance and the cosine of its incidence on the receiver. Near
 forest cover, size this pass for the ground in view below a low flight as
 well as a walking camera. Blend to the unoccluded sky at the volume edge.
 Compare with the same sky, camera and materials in Cycles. The local estimate
-covers diffuse sky; indirect bounce, specular visibility and distant
-canopy shading require their own estimates.
+covers diffuse sky. Indirect bounce, specular visibility and distant canopy
+shading require their own estimates.
 
 The SDR display uses AgX Medium High Contrast with a shared +1 EV offset
 after camera compensation. Python GLSL applies the versioned lookup to the
