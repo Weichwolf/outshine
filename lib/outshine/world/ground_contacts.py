@@ -214,7 +214,12 @@ from outshine.terrain.salt_tracks import salt_road_wear
 from outshine.terrain.support_products import SupportProducts
 from outshine.terrain.wall_ground import WallGround
 from outshine.water.shore_grade import SHORE_REACH_M, bridge_revetments, shore_grade
-from outshine.water.shore_mesh import dry_shore_edges, shore_walls
+from outshine.water.shore_mesh import (
+    dry_shore_edges,
+    shore_walls,
+    water_stage_contacts,
+    water_stage_walls,
+)
 from outshine.water.water_surface import (
     maximum_water_height,
 )
@@ -2539,8 +2544,16 @@ def fit_ground_contacts(
         shapely.MultiPoint(np.unique(banks[..., :2].reshape(-1, 2), axis=0))
         if len(banks) else None
     )
+    stages = water_stage_contacts(water_plan)
     for body, footprint in water:
-        meshes.add("water", *body.mesh(source, footprint, bank_stations=stations))
+        contacts = stages.get(id(body), ())
+        rim_stations = stations
+        if contacts:
+            nodes = shapely.MultiPoint(shapely.get_coordinates([rim for _, rim in contacts]))
+            rim_stations = nodes if stations is None else stations.union(nodes)
+        cap = body.mesh(source, footprint, bank_stations=rim_stations)
+        meshes.add("water", *cap)
+        water_stage_walls(meshes, source, cap, contacts)
     if len(banks):
         shore_walls(meshes, "ground", source, shore, dry_banks=banks)
     draw_tram_rails(meshes, routes, junctions)

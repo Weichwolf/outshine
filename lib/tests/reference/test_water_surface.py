@@ -23,6 +23,7 @@ from outshine.water.dry_channels import with_dry_channel_footprints
 from outshine.water.inventory_footprints import inventory_water_features
 from outshine.water.navigation import NavigationProfile
 from outshine.water.optics import (
+    BED_MATERIAL,
     DEFAULT_OPTICS,
     WaterOptics,
     body_optics,
@@ -32,7 +33,11 @@ from outshine.water.optics import (
 from outshine.water.river_control import RiverControl, control_surfaces
 from outshine.water.sediment_relief import SedimentRelief
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
-from outshine.water.shore_mesh import shore_walls
+from outshine.water.shore_mesh import (
+    shore_walls,
+    water_stage_contacts,
+    water_stage_walls,
+)
 from outshine.water.swash import ShoreSwash, SwashProfile
 from outshine.water.water_bed import (
     BED_TEXEL_M,
@@ -74,6 +79,30 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_independent_water_stages_close_the_shared_cap_edge(self):
+        source = SimpleNamespace(lon=16., lat=48., datum=150., metres=metres_at(48.))
+        upper = WaterBody(box(0, 0, 40, 72), 0.3, water_class="ocean")
+        lower = WaterBody(box(40, 0, 80, 72), 0.0, water_class="lake")
+        same_level = WaterBody(box(-40, 0, 0, 72), 0.3, water_class="lake")
+        point_contact = WaterBody(box(80, 72, 100, 90), -0.6, water_class="pond")
+        contacts = water_stage_contacts((upper, lower, same_level, point_contact))
+        self.assertEqual(set(contacts), {id(upper)})
+        self.assertIs(contacts[id(upper)][0][0], lower)
+        cap = upper.mesh(source, upper.footprint)
+        walls = MeshBuffers()
+        water_stage_walls(walls, source, cap, contacts[id(upper)])
+        points, faces = map(np.asarray, walls[BED_MATERIAL])
+        self.assertEqual(len(faces), 6)
+        top = points.reshape(-1, 4, 3)[:, :2]
+        bottom = points.reshape(-1, 4, 3)[:, 2:]
+        cap_rim = cap[0][cap[0][:, 0] == 40.]
+        np.testing.assert_array_equal(
+            np.unique(top.reshape(-1, 3), axis=0), np.unique(cap_rim, axis=0),
+        )
+        np.testing.assert_array_equal(top[:, :, :2], bottom[:, :, :2])
+        lower_z = lower.heights(source, top[:, :, :2].reshape(-1, 2))
+        np.testing.assert_allclose(bottom[:, :, 2].ravel(), lower_z - 0.005)
+
     def test_upwind_fetch_stops_at_an_island_and_ignores_other_bodies(self):
         metres = metres_at(0)
         source = SimpleNamespace(
