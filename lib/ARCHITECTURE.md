@@ -45,6 +45,21 @@ explicit fallback. Resolve support properties by surface as well as position
 so a rock crevice, sheltered wall and protected tread can differ at the same
 horizontal coordinates.
 
+Derive heat and water inputs once per support before applying growth-form
+tolerances. Estimate monthly support temperature from weather normals,
+adjusting for the height difference from the weather grid's reference
+elevation where it is known. Use growing-season length and warmth to
+distinguish a short warm spell from a long growing season. Feed available
+rain and thaw into the same monthly water balance for each rooting depth
+class. Substrate and rooting depth set the store capacity. Drainage and
+contacts affect supply, and exposure affects demand. Keep unmet demand and
+stored water separately. Use the recurring balance for establishment and
+recent conditions for leaf state, snow exposure and material wetness.
+Track uncertain inputs and use reproducible fallbacks. The current warmth
+ceiling, annual herbaceous water ratio and woody deficit are interim proxies.
+[Global treeline model](../doc/references/vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
+[Climatic water deficit](https://pubs.usgs.gov/publication/1007897)
+
 Use the same suitability functions for each growth form worldwide. Seed
 spatial variation and plant candidates in Earth coordinates at metric
 scales. Resolve potential habitat from the site conditions, then apply
@@ -93,6 +108,17 @@ estimate to avoid counting resolved geometry again. The optical-depth split
 assumes random overlap. Check it against rendered coverage for clustered
 mixtures and use sampled gap fractions where it fails.
 
+For ordered layers, let `p_i` be the projected hit rate among rays that
+reach layer `i`. Starting with `T_0 = 1`, the visible weights are
+`w_i = T_(i-1) * p_i` and `T_i = T_(i-1) * (1 - p_i)`. The remaining
+`T_n` is the exposed substrate weight. Check conservation at matched
+projection. For the subset rendered as geometry, measure its transmittance
+`T_g`. The residual material behind it must transmit `T_n / T_g` where
+`T_g > 0`. Apply the same accounting per layer to carry the corresponding
+pigments and roughness. Use conditional gap estimates when geometry and
+replacement share clustered patches. Keep sun and viewing transmittance
+separate.
+
 Filter layer coverage and area-weighted scene-linear response together over
 the projected footprint. Compose correlated layers at the subpixel sample
 before filtering so a small opening and its understory stay associated.
@@ -110,7 +136,12 @@ Record exposed substrate, plant cover by layer, and the size and continuity
 of gaps in fixed footprints. Repeat near, simplified and material-only views
 at matched projection before reviewing ground views and aerial motion.
 Confirm that a recipe tuned in one geography also improves held-out sites
-where the same conditions occur. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
+where the same conditions occur. Keep calibration and held-out transects
+separate. In each set include wet and dry supports, shaded and open
+rootable ground, and an elevation or shore gradient. Vary a single input
+at fixed seed in synthetic fixtures to verify which layer responds. Use
+fixed-camera Cycles passes to isolate cover and replacement errors before
+changing pigment or lighting. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
 [Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228)
 
 ## Dependencies and ownership
