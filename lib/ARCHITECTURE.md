@@ -47,7 +47,10 @@ horizontal coordinates.
 
 Use the same suitability functions for each growth form worldwide. Seed
 spatial variation and plant candidates in Earth coordinates at metric
-scales. Regional recipes supply transferable species mixtures, stature and
+scales. Resolve potential habitat from the site conditions, then apply
+patchiness from competition, stand structure and disturbance at their own
+scales. On favourable ground, bound the effect of landscape noise on
+establishment. Regional recipes supply transferable species mixtures, stature and
 parameter ranges. Blend applicable recipes by their suitability so a recipe
 boundary leaves no seam. When a recipe is absent, resolve the same fields
 with the growth-form defaults. A generated atlas caches these results with

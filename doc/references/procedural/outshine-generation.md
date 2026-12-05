@@ -144,7 +144,10 @@ fraction of active demand limit woodland. Local hollows and ridges modify the
 deficit estimate. The store is a shared climate proxy with a representative
 capacity, while fitted contacts and rooting constraints resolve local habitat.
 A world-space Earth-centred seed field varies canopy establishment
-at landscape and patch scales. Trace the resulting suitability threshold on a
+at landscape and patch scales. Strong heat, water and rooting support set a
+smooth lower bound on stand density. Random variation can shape marginal
+woodland and thin supported stands. Individual crown spacing and overlap
+shape gaps within those stands. Trace the resulting threshold on a
 geographic grid for rooted trees and fitted woodland supports. Sample the same
 footprint for the regional and horizon material while it is available, preserving
 its openings. Increase mature stem density smoothly above the suitability
