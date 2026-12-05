@@ -5,7 +5,12 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.vegetation.open_ground import OpenGroundHabitat
-from outshine.weather.climate_normals import CLIMATE_NORMALS_PATH, climate_normals
+from outshine.weather.climate_normals import (
+    CLIMATE_NORMALS_PATH,
+    MONTH_DAYS,
+    climate_normals,
+    woody_water_deficit,
+)
 
 
 class ClimateNormalsTests(unittest.TestCase):
@@ -49,3 +54,20 @@ class ClimateNormalsTests(unittest.TestCase):
         west = normals.sample(latitude, -180 + 1e-5, 1.0)
         east = normals.sample(latitude, 180 - 1e-5, 13.0)
         np.testing.assert_allclose(west, east, atol=1e-3)
+
+    def test_seasonal_root_zone_distinguishes_equal_annual_precipitation(self):
+        temperature = np.array([-4., -3., 0., 7., 12., 17., 19., 18., 14., 8., 2., -2.])[:, None, None]
+        demand = np.array([0., 0., 10., 36., 68., 96., 102., 92., 66., 41., 10., 0.])[:, None, None]
+        rain = np.array([30., 30., 30., 30., 60., 100., 100., 70., 40., 30., 30., 30.])[:, None, None]
+        winter_rain = np.roll(rain, 6, axis=0)
+        wet, dry = (
+            woody_water_deficit(precipitation / MONTH_DAYS, demand / MONTH_DAYS, temperature)
+            for precipitation in (rain, winter_rain)
+        )
+        self.assertGreater(dry[0].item() - wet[0].item(), 80.0)
+        self.assertGreater(dry[1].item(), wet[1].item())
+        rolled = woody_water_deficit(
+            np.roll(rain, 6, axis=0) / MONTH_DAYS, np.roll(demand, 6, axis=0) / MONTH_DAYS,
+            np.roll(temperature, 6, axis=0),
+        )
+        np.testing.assert_allclose(rolled, wet)

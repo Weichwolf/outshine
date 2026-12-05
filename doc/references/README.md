@@ -2440,6 +2440,15 @@ Code, surface assets and training datasets follow separate decisions.
   - **Limits.** The current recipe uses monthly weather and a local elevation proxy. The study estimates
     potential climatic treeline using daily data. It leaves moisture, disturbance and local species to other evidence.
 
+- **Actual evapotranspiration and deficit**, Nathan L. Stephenson, Journal of Biogeography 1998.
+  [Publication](https://doi.org/10.1046/j.1365-2699.1998.00233.x) ·
+  [USGS record](https://pubs.usgs.gov/publication/1007897).
+
+  - **Relevance.** The timing of water supply and unmet evaporative demand constrain potential vegetation.
+  - **Use.** Estimate recurring woodland moisture stress from monthly weather and root-zone storage.
+  - **Limits.** Outshine uses representative storage, coarse weather and procedural terrain adjustments.
+    Local rooting depth, groundwater and plant tolerances require separate evidence.
+
 - **Light regimes beneath closed canopies and tree-fall gaps in temperate and tropical forests**,
   Canham et al., Canadian Journal of Forest Research 1990.
   [Publication and authors](https://andrewsforest.oregonstate.edu/publications/1134) ·

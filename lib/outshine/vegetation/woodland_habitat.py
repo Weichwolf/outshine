@@ -87,7 +87,11 @@ class WoodlandHabitat:
         normals = self.climate.sample(lat, lon, 7)
         warmth = thermal_ceiling(lat, height, normals.warmest_temperature)
         thermal = smoothstep(np.clip((warmth - 6.5) / 9.0, 0, 1))
-        moisture = smoothstep(np.clip((normals.annual_balance + 0.055 * hollow - 0.40) / 0.48, 0, 1))
+        deficit = normals.woody_water_deficit_mm - 35.0 * hollow
+        moisture = 1 - smoothstep(np.clip((deficit - 380.0) / 330.0, 0, 1))
+        moisture *= 1 - smoothstep(np.clip(
+            (normals.woody_water_deficit_fraction - 0.50) / 0.28, 0, 1,
+        ))
         rooting = 1 - smoothstep(np.clip((grade - 0.42) / 0.52, 0, 1))
         earth = ecef(lat, lon, 0)
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)

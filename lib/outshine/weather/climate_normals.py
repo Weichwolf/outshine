@@ -23,6 +23,40 @@ class ClimateSample(NamedTuple):
     warmest_temperature: np.ndarray
     seasonal_balance: np.ndarray
     seasonal_temperature: np.ndarray
+    woody_water_deficit_mm: np.ndarray
+    woody_water_deficit_fraction: np.ndarray
+
+
+def woody_water_deficit(precipitation, demand, temperature):
+    """Estimate recurring root-zone water deficits from monthly climate normals."""
+    precipitation = precipitation * MONTH_DAYS
+    activity = np.clip((temperature - 3.0) / 9.0, 0.0, 1.0)
+    demand = demand * MONTH_DAYS * (0.45 + 0.55 * activity)
+    snowfall = precipitation * np.clip((2.0 - temperature) / 4.0, 0.0, 1.0)
+    melt_capacity = 2.0 * np.maximum(temperature, 0.0) * MONTH_DAYS
+    snow = np.zeros_like(precipitation[0])
+    liquid = np.empty_like(precipitation)
+    for _ in range(2):
+        for month in range(12):
+            snow += snowfall[month]
+            melt = np.minimum(snow, melt_capacity[month])
+            snow -= melt
+            liquid[month] = precipitation[month] - snowfall[month] + melt
+
+    capacity_mm = 125.0
+    net = (liquid - demand).sum(axis=0)
+    # The annual update is a clamped translation. One pass from the
+    # boundary in the direction of net flow finds a periodic store.
+    store = np.where(net >= 0, capacity_mm, 0.0)
+    deficit = np.zeros_like(store)
+    for _ in range(2):
+        deficit.fill(0.0)
+        for supply, potential, growth in zip(liquid, demand, activity, strict=True):
+            balance = store + supply - potential
+            deficit += growth * np.maximum(-balance, 0.0)
+            store = np.clip(balance, 0.0, capacity_mm)
+    fraction = deficit / np.maximum((demand * activity).sum(axis=0), 1.0)
+    return deficit, fraction
 
 
 @dataclass(frozen=True, slots=True)
@@ -58,7 +92,10 @@ class ClimateNormals:
             + fraction * sample_grid(self.monthly[(current + 1) % 12])
         )
         annual = sample_grid(self.annual)
-        return ClimateSample(annual[..., 0], annual[..., 1], season[..., 0], season[..., 1])
+        return ClimateSample(
+            annual[..., 0], annual[..., 1], season[..., 0], season[..., 1],
+            annual[..., 2], annual[..., 3],
+        )
 
 
 @cache
@@ -75,7 +112,8 @@ def climate_normals():
     annual_balance = (rain * MONTH_DAYS).sum(axis=0) / np.maximum(
         (demand * MONTH_DAYS).sum(axis=0), 1,
     )
-    annual = np.stack((annual_balance, temperature.max(axis=0)), axis=-1).astype("f4")
+    deficit, deficit_fraction = woody_water_deficit(rain, demand, temperature)
+    annual = np.stack((annual_balance, temperature.max(axis=0), deficit, deficit_fraction), axis=-1).astype("f4")
     # Carry some supply and demand from the preceding two months into curing.
     weights = (0.55, 0.30, 0.15)
     seasonal_rain = sum(weight * np.roll(rain, lag, axis=0) for lag, weight in enumerate(weights))
