@@ -16,7 +16,13 @@ from shapely.geometry import Point
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
-from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
+from outshine.materials.canopy_material import (
+    CANOPY_DETAIL,
+    CANOPY_LIGHT_HEIGHT_M,
+    CANOPY_TILE_M,
+    CANOPY_WARP_STRETCH,
+    canopy_lighting_tile,
+)
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -1621,6 +1627,8 @@ def render(
     prog["broadWavePhase"].value = tuple(frame.phase(WAVE_STRETCH[1]))
     prog["canopyWaveStretch"].value = CANOPY_WARP_STRETCH
     prog["canopyWavePhase"].value = tuple(frame.phase(CANOPY_WARP_STRETCH))
+    prog["canopyLightOffset"].value = tuple(frame.offset(CANOPY_TILE_M))
+    prog["canopyLightSpan"].value = (CANOPY_TILE_M, CANOPY_LIGHT_HEIGHT_M)
     prog["barkBoxBlend"].value = BARK_BOX_BLEND
     prog["beddingAngular"].value = tuple(BEDDING_ANGULAR)
     prog["beddingAmplitude"].value = tuple(BEDDING_AMPLITUDE_M)
@@ -1640,12 +1648,18 @@ def render(
         surf_map.build_mipmaps()
     prog["coastalSurfTransform"].value = surf.transform if surf is not None else (0, 0, 1, 1)
     prog["coastalFoamUnderside"].value = tuple(daylight(world.sun[2]) * np.asarray(FOAM_UNDERSIDE))
-    terrain_maps = {HORIZON_COVER: cover_texture(ctx, world.terrain_cover)}
-    if vegetation := world.terrain_cover.regional:
+    horizon_cover = world.terrain_cover
+    terrain_maps = {HORIZON_COVER: cover_texture(ctx, horizon_cover)}
+    vegetation = horizon_cover.regional
+    if vegetation is not None:
         terrain_maps[DISTANT_VEGETATION] = (
             *cover_texture(ctx, vegetation), vegetation.materials,
         )
-        texture = ctx.texture(vegetation.roughness.shape[::-1], 1, vegetation.roughness.tobytes())
+        woodland = vegetation.woodland_weight
+        if woodland is None:
+            woodland = np.zeros_like(vegetation.roughness)
+        packed = np.stack((vegetation.roughness, woodland), axis=-1)
+        texture = ctx.texture(packed.shape[1::-1], 2, packed.tobytes())
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
         terrain_maps[DISTANT_VEGETATION_ROUGHNESS] = (texture,)
@@ -1720,6 +1734,21 @@ def render(
         prog["dampSurfaceFactor"].value = (*damp.wet[0], damp.wet[1])
     cover_maps = {ATLAS_COVER_MAPS[mode]: row[0] for mode, row in terrain_maps.items()}
     detail_maps = {}
+    if horizon_cover.woodland_weight is not None:
+        weight = horizon_cover.woodland_weight
+        texture = ctx.texture(weight.shape[::-1], 1, weight.tobytes())
+        texture.build_mipmaps()
+        cover_maps[SurfaceMap.HORIZON_WOODLAND] = texture
+    has_canopy_light = horizon_cover.woodland_weight is not None or (
+        vegetation is not None and vegetation.woodland_weight is not None
+    )
+    prog["hasCanopyLight"].value = has_canopy_light
+    if has_canopy_light:
+        packed_height = ground_detail(CANOPY_DETAIL)[..., 2]
+        light = canopy_lighting_tile(packed_height, moon.direction if shadow_moon else beam)
+        texture = ctx.texture(light.shape[1::-1], 4, light.tobytes(), dtype="f4")
+        texture.build_mipmaps()
+        detail_maps[SurfaceMap.CANOPY_LIGHT] = texture
     if prog["hasBasalSward"].value:
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))
@@ -1738,6 +1767,8 @@ def render(
     )
     for texture in dict.fromkeys((*cover_maps.values(), *sward_shadow_maps.values())):
         texture.release()
+    if has_canopy_light:
+        detail_maps[SurfaceMap.CANOPY_LIGHT].release()
     surf_map.release()
     if shore := world.shore_appearance:
         terrain_maps[SHORE_SUBSTRATE] = (*cover_texture(ctx, shore), shore.materials)

@@ -8,6 +8,8 @@ CANOPY_TILE_M = 768.0
 CANOPY_MACRO_M = 1937.0
 CANOPY_HEIGHT_M = 1.4
 CANOPY_WARP_STRETCH = 192.0
+# Convert the packed height channel into the relief of a crown envelope.
+CANOPY_LIGHT_HEIGHT_M = 19.0
 
 
 def bake_canopy(rng, size, noise):
@@ -45,3 +47,36 @@ def bake_canopy(rng, size, noise):
     relief = 0.46 * (filtered - filtered.mean())
     macro = 0.5 + 0.18 * np.tanh(0.78 * noise(8) + 0.22 * noise(22))
     return tint, roughness, relief, macro
+
+
+def crown_horizon(height, direction):
+    """Maximum horizon slope along a ray in the periodic canopy tile."""
+    pitch = CANOPY_TILE_M / len(height)
+    horizon = np.zeros_like(height)
+    for step in (1, 2, 3, 4, 6, 8, 12, 16, 24, 32):
+        # The tile axes are north in reverse and east, respectively.
+        col, row = np.rint(step * np.asarray(direction)).astype(int)
+        distance = pitch * np.hypot(col, row)
+        if distance:
+            raised = np.roll(height, (-row, -col), axis=(0, 1))
+            np.maximum(horizon, (raised - height) / distance, out=horizon)
+    return horizon
+
+
+def canopy_lighting_tile(packed_height, beam):
+    """Encode beam visibility, diffuse sky visibility and crown relief."""
+    height = CANOPY_LIGHT_HEIGHT_M * (packed_height - 0.5)
+    sky = np.zeros_like(height)
+    for angle in np.arange(8) * (np.pi / 4):
+        slope = crown_horizon(height, (np.cos(angle), np.sin(angle)))
+        # Integral of cosine-weighted sky above the local horizon angle.
+        sky += 1 / (1 + slope**2)
+    sky /= 8
+    sun = np.ones_like(height)
+    horizontal = np.linalg.norm(beam[:2])
+    if horizontal > 1e-6 and beam[2] > 0:
+        slope = crown_horizon(height, np.array([-beam[1], beam[0]]) / horizontal)
+        edge = np.clip(0.5 + 5 * (beam[2] / horizontal - slope), 0, 1)
+        # Leave some transmission through the foliage represented by the envelope.
+        sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
+    return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)

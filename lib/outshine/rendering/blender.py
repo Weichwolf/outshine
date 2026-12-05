@@ -16,7 +16,12 @@ from shapely import Point
 
 from outshine.geometry.normals import vertex_normals
 from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
-from outshine.materials.canopy_material import CANOPY_DETAIL, CANOPY_WARP_STRETCH
+from outshine.materials.canopy_material import (
+    CANOPY_DETAIL,
+    CANOPY_LIGHT_HEIGHT_M,
+    CANOPY_WARP_STRETCH,
+    canopy_lighting_tile,
+)
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
     SOIL_WET_ALBEDO_FACTOR,
@@ -860,13 +865,42 @@ def cover_texture(material, transform, image, *, extension="EXTEND"):
     return texture.outputs
 
 
-def apply_distant_cover(material, cover):
+def woodland_shading(material, colour, weight, lighting):
+    """Use the shared crown proxy with Blender's combined light response."""
+    image, beam_share = lighting
+    tree = material.node_tree
+    texel, = detail_texels(material, CANOPY_DETAIL, bands=("Fine",))
+    texel.image = image
+    channels = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(texel.outputs["Color"], channels.inputs["Color"])
+    sky = scalar(tree, "MULTIPLY", channels.outputs["Green"], 1 - beam_share)
+    visibility = math_node(tree, "MULTIPLY_ADD", channels.outputs["Red"], beam_share, sky)
+    obscured = math_node(tree, "SUBTRACT", visibility, 1)
+    gain = math_node(tree, "MULTIPLY_ADD", weight, obscured, 1)
+
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = CANOPY_LIGHT_HEIGHT_M
+    tree.links.new(channels.outputs["Blue"], bump.inputs["Height"])
+    tree.links.new(weight, bump.inputs["Strength"])
+    normal = tree.nodes["Principled BSDF"].inputs["Normal"]
+    if normal.is_linked:
+        tree.links.new(normal.links[0].from_socket, bump.inputs["Normal"])
+    tree.links.new(bump.outputs["Normal"], normal)
+    return vector(tree, "SCALE", colour, scale=gain)
+
+
+def apply_distant_cover(material, cover, crown_lighting):
     texture = cover_texture(
         material, cover.transform, cover_image("Horizon material", cover)
     )
     tree = material.node_tree
     bsdf = tree.nodes["Principled BSDF"]
-    tree.links.new(texture["Color"], bsdf.inputs["Base Color"])
+    colour = texture["Color"]
+    if crown_lighting is not None and cover.woodland_weight is not None:
+        weight = packed_cover_image("Horizon crown coverage", cover.woodland_weight)
+        coverage = cover_texture(material, cover.transform, weight)
+        colour = woodland_shading(material, colour, coverage["Color"], crown_lighting)
+    tree.links.new(colour, bsdf.inputs["Base Color"])
     tree.links.new(texture["Alpha"], bsdf.inputs["Roughness"])
 
 
@@ -965,6 +999,7 @@ def sward_shadow_gain(material, coordinates, fields, tile_image, sunlight_share,
 
 def apply_landscape_cover(
     cover, *, ground_transition=False, retain_canopy_detail=False, sward_sun=None,
+    crown_lighting=None,
 ):
     image = cover_image("Landscape vegetation", cover)
     levels = [
@@ -978,6 +1013,10 @@ def apply_landscape_cover(
     roughness_image = (
         packed_cover_image("Habitat roughness", cover.roughness)
         if cover.roughness is not None else None
+    )
+    woodland_image = (
+        packed_cover_image("Regional crown coverage", cover.woodland_weight)
+        if crown_lighting is not None and cover.woodland_weight is not None else None
     )
     canopy_shadows = None
     if sward_sun is not None and cover.sward_shadows is not None:
@@ -1053,6 +1092,9 @@ def apply_landscape_cover(
         tree.links.new(weight.outputs[0], mix.inputs[1])
         link(colour, mix.inputs[2])
         composited = mix.outputs["Vector"]
+        if woodland_image is not None:
+            coverage = cover_texture(material, cover.transform, woodland_image)
+            composited = woodland_shading(material, composited, coverage["Color"], crown_lighting)
         if canopy_shadows is not None:
             gain = sward_shadow_gain(material, coordinates, *canopy_shadows, regrowth)
             composited = vector(tree, "SCALE", composited, scale=gain)
@@ -1445,6 +1487,17 @@ def configure_cycles_reference(scene, samples):
     return device
 
 
+def horizontal_beam_share(beam, energy, radiance, irradiance_scale):
+    beam_flux = max(0., beam.z) * energy
+    sky_flux = 0.25 * irradiance_scale
+    if radiance is not None:
+        elevation = ((np.arange(len(radiance)) + 0.5) / len(radiance) - 0.5) * np.pi
+        solid_angle = np.maximum(np.sin(elevation), 0) * np.cos(elevation)
+        sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
+        sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
+    return beam_flux / max(1e-6, beam_flux + sky_flux)
+
+
 def render(world, place, config, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -1582,25 +1635,29 @@ def render(world, place, config, args):
             material=wet_pavement_material(name, rain),
             shading_normals=normals,
         )
+    horizon = world.terrain_cover
+    vegetation = horizon.regional
+    crown_lighting = None
+    sun_share = horizontal_beam_share(
+        beam, sun.data.energy, radiance, world.celestial.solar_irradiance_scale * light_scale,
+    )
+    if horizon.woodland_weight is not None or (
+        vegetation is not None and vegetation.woodland_weight is not None
+    ):
+        height = ground_detail(CANOPY_DETAIL)[..., 2]
+        tile = canopy_lighting_tile(height, beam)
+        crown_lighting = (cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)), sun_share)
     if material := bpy.data.materials.get("distant terrain"):
-        apply_distant_cover(material, world.terrain_cover)
+        apply_distant_cover(material, horizon, crown_lighting)
     if transition := world.ground_transition:
         apply_landscape_cover(transition, ground_transition=True)
     if cover := world.landscape_cover:
         sward_sun = None
         if cover.sward_shadows is not None and beam.z > 0:
-            beam_flux = beam.z * sun.data.energy
-            sky_flux = 0.25 * world.celestial.solar_irradiance_scale * light_scale
-            if radiance is not None:
-                elevation = ((np.arange(len(radiance)) + 0.5) / len(radiance) - 0.5) * np.pi
-                solid_angle = np.maximum(np.sin(elevation), 0) * np.cos(elevation)
-                sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
-                sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
-            beam_share = beam_flux / max(1e-6, beam_flux + sky_flux)
-            sward_sun = beam, beam_share
+            sward_sun = beam, sun_share
         apply_landscape_cover(cover, sward_sun=sward_sun)
-    if vegetation := world.terrain_cover.regional:
-        apply_landscape_cover(vegetation, retain_canopy_detail=True)
+    if vegetation is not None:
+        apply_landscape_cover(vegetation, retain_canopy_detail=True, crown_lighting=crown_lighting)
     if cover := world.habitat_cover:
         apply_landscape_cover(cover)
     if cover := world.understory_cover:

@@ -105,6 +105,7 @@ class HorizonCover:
     transform: tuple[float, float, float, float]
     receipts: tuple[dict, ...] = ()
     regional: LandscapeCover | None = None
+    woodland_weight: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -373,6 +374,7 @@ def regional_vegetation(
     h, w = distance.shape
     subpixels = patch.reshape(h, 2, w, 2)
     alpha = np.zeros(distance.shape, dtype=np.float32)
+    woodland_weight = np.zeros_like(alpha)
     optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     present = np.bincount(patch.ravel(), minlength=256)
     inverse = (
@@ -411,6 +413,7 @@ def regional_vegetation(
                 mixture[:, 3] = amount * roughness**0.25
                 area = fraction[rows, cols]
                 alpha[rows, cols] += area * amount
+                woodland_weight[rows, cols] += area * canopy
                 optical[rows, cols] += 255 * area[:, None] * mixture
                 continue
             fraction[rows, cols] *= transfer
@@ -433,6 +436,7 @@ def regional_vegetation(
     if not alpha.any():
         return None
     optical[[0, -1], :] = optical[:, [0, -1]] = 0
+    woodland_weight[[0, -1], :] = woodland_weight[:, [0, -1]] = 0
     optical[..., :3] *= contrast[box][..., None]
     rgba = np.rint(optical).astype(np.uint8)
     roughness = rgba[..., 3].copy()
@@ -441,10 +445,11 @@ def regional_vegetation(
         rgba, (*(lower + start * pitch), *(1 / ((stop - start) * pitch))),
         frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland")),
         roughness=roughness,
+        woodland_weight=np.rint(woodland_weight * 255).astype(np.uint8) if woodland_weight.any() else None,
     )
 
 
-def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structure, woodland):
+def apply_observed_horizon_closure(pixels, weight, codes, lower, upper, source, structure, woodland):
     """Apply the same dated cover to the material-only horizon."""
     height, width = pixels.shape[:2]
     subpixels = codes.reshape(height, 2, width, 2)
@@ -457,6 +462,7 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
         rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
+        projected = np.zeros(len(rows))
         for code, optics in woodland.items():
             fraction = (labels == code).mean(axis=(1, 2))
             if not (selected := fraction > 0).any():
@@ -464,11 +470,14 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
             closure = structure.closure(lon[selected], lat[selected], optics.closure)
             difference = optics.crown - optics.ground
             old = optics.ground + optics.effective_closure(optics.closure) * difference
-            new = optics.ground + optics.effective_closure(closure)[:, None] * difference
+            occupied = optics.effective_closure(closure)
+            new = optics.ground + occupied[:, None] * difference
+            projected[selected] += fraction[selected] * occupied
             old[3] = old[3]**0.25
             new[:, 3] = new[:, 3]**0.25
             delta[selected] += fraction[selected, None] * (new - old)
         pixels[rows, cols] = np.rint(np.clip(pixels[rows, cols] + 255 * delta, 0, 255))
+        weight[rows, cols] = np.rint(255 * projected)
 
 
 def rasterize_codes(
@@ -639,8 +648,20 @@ def rasterize_cover(
         difference = optical - opacity[..., None] * (palette[0].astype(np.float32) / 255)
         difference[..., 3] = opacity * (SURFACES["grass blades"][1] - palette[0, 3] / 255)
         pixels[:] = np.rint(np.clip(pixels + 255 * fraction[..., None] * difference, 0, 255))
-    if woodland and forest_structure is not None:
-        apply_observed_horizon_closure(pixels, codes, lower, upper, source, forest_structure, woodland)
+    woodland_weight = None
+    if woodland:
+        weights = np.zeros(256, dtype=np.uint8)
+        for code, optics in woodland.items():
+            weights[code] = round(255 * optics.effective_closure(optics.closure))
+        if np.isin(codes, tuple(woodland)).any():
+            woodland_weight = np.asarray(
+                values.point(weights.tolist()).resize((size, size), Image.Resampling.BOX)
+            ).copy()
+            if forest_structure is not None:
+                apply_observed_horizon_closure(
+                    pixels, woodland_weight, codes, lower, upper, source, forest_structure, woodland,
+                )
+            woodland_weight[[0, -1], :] = woodland_weight[:, [0, -1]] = 0
     contrast = None
     sparse_cover = 0.0
     pitch = (upper - lower) / size
@@ -673,4 +694,4 @@ def rasterize_cover(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
         )
-    return HorizonCover(pixels, (*lower, *scale), regional=regional)
+    return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_weight=woodland_weight)

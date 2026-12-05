@@ -1255,6 +1255,12 @@ Carry tree crowns through local meshes and regional representations into
 the filtered canopy material. Preserve openings, woodland boundaries,
 seasonal crown appearance and unresolved crown shading. Use projected crown
 width to retain geometric silhouettes along ridges and exposed slopes.
+For unresolved crowns, filter their projected coverage separately from the
+ground mixture. Use it to weight relief and visibility from a world-anchored
+procedural crown height field. Estimate direct visibility toward the light
+and integrate diffuse visibility over the local sky horizon. GLSL applies
+these estimates to their respective light terms. The Blender material
+combines them using horizontal incident flux as an approximation.
 Inspect the same world footprints across representation changes,
 including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
