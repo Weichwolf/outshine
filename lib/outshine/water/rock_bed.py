@@ -58,16 +58,22 @@ class RockBed:
 class LakeshorePeriphyton:
     colonization: float
     splash_height_m: float
+    filament_length_m: float = 0.0
 
     def __post_init__(self):
-        if not (0 <= self.colonization <= 1 and 0 <= self.splash_height_m < np.inf):
-            raise ValueError("invalid lakeshore colonization or splash height")
+        if not (
+            0 <= self.colonization <= 1
+            and 0 <= self.splash_height_m < np.inf
+            and 0 <= self.filament_length_m < np.inf
+        ):
+            raise ValueError("invalid lakeshore colonization, splash height or filament length")
 
 
 def lakeshore_periphyton_profiles(rows):
     return {
         str(row["source_id"]): LakeshorePeriphyton(
             float(row["colonization"]), float(row.get("splash_height_m", 0.0)),
+            float(row.get("filament_length_m", 0.0)),
         )
         for row in rows
     }

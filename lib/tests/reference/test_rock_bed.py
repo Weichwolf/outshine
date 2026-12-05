@@ -9,6 +9,11 @@ from outshine.sources.tiles import covering_tiles
 from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.rock_support import RockField
+from outshine.vegetation.periphyton import (
+    ALGAL_FILAMENTS,
+    filament_shape,
+    lake_rock_filaments,
+)
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
 from outshine.water.rock_bed import (
     LAKESHORE_FILM_ROCK,
@@ -192,3 +197,51 @@ class RockyBedTest(TestCase):
         self.assertGreater(refraction.scatter_and_cover[:, 3].max(), 0)
         used = np.unique(refraction.faces)
         np.testing.assert_array_equal(used, np.arange(len(refraction.receiver)))
+
+    def test_filaments_stay_rooted_and_enter_the_refracted_scene(self):
+        points = np.array([[0, 0, -0.4], [0.5, 0, -0.4], [0.5, 0.5, -0.4], [0, 0.5, -0.4]])
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        field = RockField(
+            (points, faces), shapely.box(0, 0, 0.5, 0.5), (SimpleNamespace(identifier=41),),
+            np.ones(len(points)), (0, 2),
+        )
+        beds = tuple(
+            (
+                np.array([[left, 0, -1], [right, 0, -1], [right, 0.5, -1], [left, 0.5, -1]]),
+                faces,
+            )
+            for left, right in ((0, 0.25), (0.25, 0.5))
+        )
+        mesh = lake_rock_filaments(self.source, self.body, field, beds, np.zeros(2), 0.012, 9)
+        vertices, panels = mesh
+        self.assertGreater(len(panels), 100)
+        rings = vertices.reshape(-1, len(filament_shape(0)[0]), 3)
+        self.assertLess(rings[:, -2, 0].min(), 0.25)
+        self.assertGreater(rings[:, -2, 0].max(), 0.25)
+        self.assertTrue((rings[:, -2, 2] < -0.4).all())
+        self.assertTrue((rings[:, -1, 2] > -0.4).all())
+        self.assertLess(vertices[:, 2].max(), -0.388)
+        moved = lake_rock_filaments(self.source, self.body, field, beds, np.ones(2), 0.012, 9)
+        np.testing.assert_array_equal(vertices, moved[0])
+        np.testing.assert_array_equal(panels, moved[1])
+        bare = RockField((points, faces), field.footprints)
+        self.assertIsNone(lake_rock_filaments(self.source, self.body, bare, beds, np.zeros(2), 0.012, 9))
+
+        world = SimpleNamespace(
+            eye=np.array([3., -2., 0.62]),
+            lakeshore_filaments={id(self.body): mesh},
+            aquatic=SimpleNamespace(
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                bed_rock_geometry={},
+                waterline_geometry={},
+                bed_plants=lambda body, bed: (),
+                floating_roots=lambda *_: (),
+            ),
+        )
+        [batch] = [
+            batch for batch in capture_meshes(
+                world, self.body, self.bed, 0, np.eye(3), np.array([0., 0., 1.]),
+            ) if batch[0] == ALGAL_FILAMENTS
+        ]
+        self.assertIs(batch[1], vertices)
+        self.assertIs(batch[2], panels)

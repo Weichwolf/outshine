@@ -430,6 +430,7 @@ from outshine.vegetation.open_cover import (
 )
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
+from outshine.vegetation.periphyton import ALGAL_FILAMENTS, lake_rock_filaments
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.asplenium import africanum
 from outshine.vegetation.plants.nothofagus import nitida
@@ -1312,10 +1313,10 @@ class SceneView:
                 surveyed=surveys,
             )) is not None
         }
-        lake_films = lakeshore_periphyton_profiles(config.get("lakeshore_periphyton", ()))
+        self.lake_films = lakeshore_periphyton_profiles(config.get("lakeshore_periphyton", ()))
         self.lakeshore_rocks = {
             id(body): coat_lakeshore_rocks(
-                field, self.source, body, lake_films.get(body.source_id),
+                field, self.source, body, self.lake_films.get(body.source_id),
                 body_optics(body, self.water_optics), self.canopy_seed,
             )
             for body in self.water_plan if body.water_class == "lake"
@@ -1674,6 +1675,25 @@ class SceneView:
             swashes=self.swashes,
             land=self.local,
         )
+
+    @cached_property
+    def lakeshore_filaments(self):
+        if not self.lakeshore_rocks or not any(p.filament_length_m for p in self.lake_films.values()):
+            return {}
+        lakes = {}
+        for body, bed in self.aquatic.water_beds:
+            profile = self.lake_films.get(body.source_id)
+            if id(body) in self.lakeshore_rocks and profile is not None and profile.filament_length_m:
+                lakes.setdefault(id(body), (body, profile.filament_length_m, []))[2].append(bed)
+        result = {}
+        for identity, (body, length, beds) in lakes.items():
+            mesh = lake_rock_filaments(
+                self.source, body, self.lakeshore_rocks[identity], beds, self.eye[:2],
+                length, self.canopy_seed,
+            )
+            if mesh is not None:
+                result[identity] = mesh
+        return result
 
     def refine_sand_scarp(self, domain):
         if "ground" not in self.local:
@@ -2076,6 +2096,8 @@ class SceneView:
             for group in self.aquatic.bed_rock_geometry.values():
                 for field in group:
                     yield ROCK_BED_MATERIAL, field.vertices, field.faces
+            for mesh in self.lakeshore_filaments.values():
+                yield ALGAL_FILAMENTS, *mesh
         for above, below in self.aquatic.waterline_geometry.values():
             yield from above
             if self.submerged is not None:
