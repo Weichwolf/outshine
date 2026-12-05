@@ -634,6 +634,31 @@ class NaturalMaterialsTest(unittest.TestCase):
         np.testing.assert_allclose(masonry, relocated, atol=1e-7)
         self.assertNotIn("bridge deck", DAMP_STONE_SURFACES)
 
+    def test_stone_moss_crosses_the_canopy_edge_continuously(self):
+        scene = object.__new__(SceneView)
+        scene.source = SimpleNamespace(
+            lon=-3.746, lat=48.365, datum=170.0, metres=np.array([74_000.0, 111_200.0]),
+        )
+        scene.canopy_seed = 2226
+        scene.ground_vegetation_prior = SimpleNamespace(stone_moisture=0.84)
+        scene.woodland_canopy_domain = box(0, -10, 15, 10)
+        scene.stone_trail_edge = None
+        scene.water_plan = ()
+        scene.local = SimpleNamespace(support=SimpleNamespace(shore=None))
+        x = [-6.0, -0.01, 0.01, 6.0]
+        xy = np.array([(east, north) for north in [-0.01, 0.01] for east in x])
+        points = np.column_stack((xy, np.ones(len(xy))))
+        faces = np.array([[0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6]])
+
+        with patch('outshine.terrain.stone_cover._stone_patch', return_value=0.52):
+            open_rock, outside, inside, interior = scene.stone_moss_on(
+                "bare rock", points, faces, detached=False, wet_margin=0,
+            )[:4]
+
+        self.assertGreater(outside, open_rock + 0.10)
+        self.assertAlmostEqual(outside, inside, places=4)
+        self.assertGreater(interior, inside + 0.15)
+
     def test_lava_moss_prefers_sheltered_upper_faces_and_respects_the_path_edge(self):
         scene = object.__new__(SceneView)
         scene.source = SimpleNamespace(
