@@ -8056,7 +8056,7 @@
       "evidence_gaps": [
         "The published geotag falls offshore in the pinned shoreline map. The comparison cameras use a mapped Sand Harbor shore segment and synthetic headings.",
         "The lake level is fitted from the pinned terrain. The 2021 depth contours guide interpretation of nearshore slopes but are not applied as soundings. Local clarity, plant cover and individual boulder locations remain unresolved.",
-        "The film close-up is synthetic. Nearby Sand Point measurements constrain the general length scale rather than the individual bundles on the rock in this view.",
+        "The film close-up is synthetic. Nearby Sand Point measurements constrain the length scale. The height and density of bundles on this rock are inferred.",
         "The 2015 substrate mapping and 2018 orthophoto capture different lake stages. The cove station and its model bed depth are inferred.",
         "The August 2010 lidar constrains crown outlines and heights. Individual stem locations and identifications are inferred from those returns, the habitat and the park's flora description."
       ]
