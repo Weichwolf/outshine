@@ -78,6 +78,7 @@ from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.populus import tremuloides
+from outshine.vegetation.woodland_herbs import WOODLAND_HERB_FORMS
 
 LANDSCAPE_REACH_M = 2400
 OPEN_GROUND_REGIONAL_BLEND_M = (1800, 2250)
@@ -354,7 +355,16 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolve
     stems *= open_ground_stature(sample.abundance)**2 * unresolved
     turf = basal_turf_depth(sample)
     turf *= 1 - resolved_turf * basal_turf_projected_depth() / BASAL_TURF_MAX_DEPTH
-    leaves = sample.woodland_herbs * woodland_herb_projected_depth() * (1 - resolved_herbs)
+    leaf_depth = woodland_herb_projected_depth()
+    leaf_colour = np.asarray(SURFACES[FORB_LEAVES][0])
+    if sample.woodland_herb_mix is not None:
+        proportions = sample.woodland_herb_mix * np.array([
+            woodland_herb_projected_depth(index) for index in range(len(WOODLAND_HERB_FORMS))
+        ])
+        colours = np.array([SURFACES[form.leaf][0] for form in WOODLAND_HERB_FORMS])
+        leaf_depth = proportions.sum(axis=1)
+        leaf_colour = (proportions @ colours) / leaf_depth[:, None]
+    leaves = sample.woodland_herbs * leaf_depth * (1 - resolved_herbs)
     alpha = -np.expm1(-(stems + leaves + turf) * share)
     stem_cover = -np.expm1(-stems)
     stem_transmission = np.exp(-stems)
@@ -369,7 +379,7 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolve
     # depths, so they receive more light on average than the turf below.
     shade = (1 - SWARD_SCATTER_FRACTION) * stem_cover
     mixture = stem_colour * (stem_cover * (1 - 0.5 * shade))[:, None]
-    mixture += herb * (leaf_cover * (1 - shade))[:, None]
+    mixture += leaf_colour * (leaf_cover * (1 - shade))[:, None]
     mixture += leaf * (0.94 * turf_cover * (1 - shade))[:, None]
     coverage = stem_cover + leaf_cover + turf_cover
     rgb = np.divide(

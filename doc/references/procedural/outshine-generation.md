@@ -1352,6 +1352,10 @@ broadleaf herbs. Low herbs use moist, rootable soil under partial shelter and
 thin in deep shade, open terrain, cold seasons and snow. Preserve variation
 between patches. Apply the stand-level gap fraction to the same responses
 where crowns are represented statistically.
+Within supported regional communities, select low herb forms from a
+patch-scale mixture. Blend named forms into the generic layer at the
+recipe limits. Carry each form's projected leaf footprint and material
+reflectance from geometry into the filtered mixture.
 Place the filtered crown layer above ground vegetation so only visible gaps
 show grass and litter. Use these estimates for establishment over a season.
 The renderer handles moving sun, cloud and tree shadows independently.

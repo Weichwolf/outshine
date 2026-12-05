@@ -1194,7 +1194,7 @@ class NaturalMaterialsTest(unittest.TestCase):
 
     def test_low_woodland_herbs_root_on_sheltered_soil_clear_of_reservations(self):
         source = SimpleNamespace(
-            lon=15.0, lat=43.0, datum=200.0, metres=np.array([80_000.0, 111_132.0]),
+            lon=-124.0, lat=43.0, datum=200.0, metres=np.array([80_000.0, 111_132.0]),
         )
         support = {"forest floor": ground(-20, 20), "unpaved path": ground(-1, 1)}
         water = box(2, -2, 4, 2)
@@ -1221,6 +1221,19 @@ class NaturalMaterialsTest(unittest.TestCase):
         root = -5 * 0.11 - 0.009
         self.assertAlmostEqual(vertices[:, 2].min(), root, places=6)
         self.assertGreater(vertices[:, 2].max(), root + 0.07)
+
+    def test_named_woodland_herbs_transfer_their_projected_area_and_reflectance(self):
+        from outshine.vegetation.woodland_herbs import WOODLAND_HERB_FORMS
+
+        zero = np.zeros(3)
+        species = np.eye(3)
+        sample = OpenGroundSample(zero, zero, zero, zero, zero, np.ones(3), species)
+        optics, _ = _open_ground_optics(sample, 1.0, 1.0, resolved_herbs=0.4)
+        depths = np.array([woodland_herb_projected_depth(index) for index in range(3)])
+        colours = np.array([SURFACES[form.leaf][0] for form in WOODLAND_HERB_FORMS])
+        expected = -np.expm1(-0.6 * depths)
+        np.testing.assert_allclose(optics[:, 3], expected)
+        np.testing.assert_allclose(optics[:, :3], expected[:, None] * colours)
 
     def test_sward_shadows_follow_mesh_form_and_sun_direction(self):
         high = sward_shadow_tile((0.2, 0.0, 0.98), size=192)[..., :2]

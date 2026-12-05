@@ -186,12 +186,12 @@ class SpeciesCatalogTests(unittest.TestCase):
 
     def test_packaged_real_pilot_and_synonym_keep_names_and_coverage_distinct(self):
         catalog = load_species_catalog()
-        self.assertEqual(len(catalog.records), 139)
+        self.assertEqual(len(catalog.records), 141)
         self.assertIn(catalog.aliases["Yushania niitakayamensis"], catalog.candidate_ids(("TAI",)))
         argan = catalog.aliases["Sideroxylon spinosum"]
         self.assertEqual(catalog.aliases["Argania spinosa"], argan)
         self.assertIn(argan, catalog.candidate_ids(("MOR",)))
-        self.assertEqual(len(catalog.aliases), 162)
+        self.assertEqual(len(catalog.aliases), 164)
         self.assertTrue({
             catalog.aliases["Vaccinium angustifolium"], catalog.aliases["Gaylussacia baccata"],
         } <= set(catalog.candidate_ids(("WVA",))))
@@ -289,6 +289,8 @@ class SpeciesCatalogTests(unittest.TestCase):
             ("Polystichum munitum", "WAS"),
             ("Oxalis oregana", "CAL"),
             ("Oxalis oregana", "BRC"),
+            ("Oxalis acetosella", "POL"),
+            ("Galium odoratum", "POL"),
             ("Chamaedaphne calyculata", "ONT"),
             ("Ceroxylon quindiuense", "CLM"),
             ("Ceroxylon quindiuense", "PER"),
@@ -369,11 +371,13 @@ class SpeciesCatalogTests(unittest.TestCase):
                 "Davilla elliptica": "davilla-elliptica-1",
                 "Ficinia spiralis": "ficinia-spiralis-1",
                 "Frankenia pauciflora": "frankenia-pauciflora-1",
+                "Galium odoratum": "galium-odoratum-1",
                 "Grewia flavescens": "grewia-flavescens-1",
                 "Heteropogon contortus": "heteropogon-contortus-1",
                 "Ipomoea imperati": "ipomoea-imperati-1",
                 "Ipomoea pes-caprae": "ipomoea-pes-caprae-1",
                 "Neoregelia cruenta": "neoregelia-cruenta-1",
+                "Oxalis acetosella": "oxalis-acetosella-1",
                 "Pilosocereus arrabidae": "pilosocereus-arrabidae-1",
                 "Picea engelmannii": "picea-engelmannii-1",
                 "Picea rubens": "picea-rubens-1",
