@@ -166,6 +166,34 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(len(rim(left[0][0])), 2)
         self.assertIs(right[0][1][1], deck)
 
+    def test_regional_seam_aligns_a_partition_that_only_touches_at_a_corner(self):
+        # The two positions straddle a float32 rounding boundary.
+        x = 1000.0 + 2**-15 + 2e-7
+        edge = x - 4e-7
+        west = np.array([[x, 0., 3.], [x, 1., 3.], [x, 2., 3.], [x - 2., 1., 3.]])
+        east = np.array([
+            [edge, 0., 3.], [edge, 1., 3.], [edge, 2., 3.],
+            [x + 2., 0., 3.], [x + 2., 2., 3.],
+        ])
+        corner = east[[1, 3, 4]]
+        other_level = corner + [0., 0., 2.]
+        triangle = np.array([[0, 1, 2]])
+        _, (products, _) = list(join_regional_tiles([
+            ([("regional soil", west, np.array([[0, 1, 3], [1, 2, 3]]))],
+             box(x - 2., 0., x, 2.)),
+            ([
+                ("regional soil", east, np.array([[0, 3, 1], [1, 4, 2]])),
+                ("meadow", corner, triangle),
+                ("grass", other_level, triangle),
+            ], box(x, 0., x + 2., 2.)),
+        ]))
+        soil, meadow, grass = (points for _, points, _ in products)
+        self.assertNotEqual(np.float32(edge), np.float32(x))
+        np.testing.assert_array_equal(soil[:3], west[:3])
+        np.testing.assert_array_equal(meadow[0], soil[1])
+        np.testing.assert_array_equal(meadow[1:], corner[1:])
+        self.assertIs(grass, other_level)
+
     def test_horizon_matches_fitted_ground_profile_and_stations(self):
         fitted = np.array([[10., 0., 12.], [10., 4., 6.], [10., 10., 8.], [5., 5., 4.]])
         horizon = np.array([

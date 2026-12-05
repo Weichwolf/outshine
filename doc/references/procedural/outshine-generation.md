@@ -997,9 +997,14 @@ Node regional land-cover cuts on fitted banks and adjoining routes together.
 Keep each route's material and interpolate heights on its fitted planes.
 Preserve the original triangle corners at cut-to-uncut contacts. After
 independent cuts on neighboring regional tiles, share compatible stations
-along their common rim while retaining each fitted level.
+along their common rim while retaining each fitted level. Align copies of a
+shared corner even when their material partition meets the rim at one vertex.
 At the outer rim of the regional tiles, fit the coarse horizon ground to
 the regional height profile and share the combined edge stations.
+Where different fitted water levels meet directly, close the exposed
+bank face from the upper cap edge down to the lower surface. Keep the
+stage and footprint of each water body and use the existing control
+geometry at surveyed structures.
 
 Use nested grids of 64, 128 or 256 cells per side for regional terrain
 worldwide. Adjacent grids differ by at most one level. Determine the shared

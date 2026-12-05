@@ -95,7 +95,11 @@ from outshine.vegetation.wood_pasture import WOOD_PASTURE_PROFILE, pasture_sites
 from outshine.vegetation.woodland import habitat
 from outshine.vegetation.woodland_sites import mature_stand
 from outshine.water.shore_grade import SHORE_REACH_M, shore_grade
-from outshine.water.shore_mesh import shore_walls
+from outshine.water.shore_mesh import (
+    shore_walls,
+    water_stage_contacts,
+    water_stage_walls,
+)
 from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import clipped_water
 from outshine.world.regional_detail import building_shells, metric_polygons
@@ -618,6 +622,7 @@ def tile_surface(
     crossings=(),
     *,
     water_plan,
+    stage_contacts=None,
     local_shore=None,
     woodland_prior=None,
     woodland_openings=None,
@@ -704,6 +709,8 @@ def tile_surface(
     )
     names = (*REGIONAL_LAND, *ROUTE_MATERIALS)
     tile_water = dict(enumerate(clipped_water(water_plan, tile.difference(local)), len(names)))
+    if stage_contacts is None:
+        stage_contacts = water_stage_contacts(water_plan)
     footprints = {i: footprint for i, (_, footprint) in tile_water.items()}
     water = shapely.union_all(list(footprints.values()))
     graded = {}
@@ -895,6 +902,7 @@ def tile_surface(
                     xy = vertices[used, :2]
                     surface = np.column_stack((xy, body.heights(source, xy))), inverse.reshape(-1, 3)
                 products.append(("regional water", *surface))
+                water_stage_walls(shore_parts, source, surface, stage_contacts.get(id(body), ()))
             elif shore.contacts and name in REGIONAL_GROUND:
                 used, inverse = np.unique(triangles, return_inverse=True)
                 fitted = shore.deform(source, vertices[used])
@@ -1257,6 +1265,7 @@ def regional_meshes(
     parcels = {}
     tiles = []
     terrain_focal = focal if terrain_projection is None else terrain_projection.focal
+    stage_contacts = water_stage_contacts(water_plan)
     sparse_xy = sparse_coordinates(canopy_survey, source) if crown_sites is not None else ()
     if len(sparse_xy):
         regional = np.max(abs(sparse_xy), axis=1) >= radius
@@ -1279,6 +1288,7 @@ def regional_meshes(
                 seam,
                 transport.crossings,
                 water_plan=water_plan,
+                stage_contacts=stage_contacts,
                 local_shore=local_shore,
                 woodland_prior=woodland_prior,
                 woodland_openings=woodland_openings,

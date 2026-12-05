@@ -5,9 +5,52 @@ import shapely
 
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
 from outshine.geometry.triangulation import TRIANGLE_EDGES, split_boundary_edges
+from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import CONTACT_TOLERANCE_M
 
 WALL_WATERLINE_STATIONS_M = (0.0, 0.045, 0.10, 0.18, 0.27, 0.39, 0.54, 0.72, 0.95, 1.3, 2.0)
+
+
+def water_stage_contacts(bodies):
+    """Find shared rims between caps with independently fitted stages."""
+    if len(bodies) < 2:
+        return {}
+    footprints = [body.footprint for body in bodies]
+    contacts = {}
+    pairs = shapely.STRtree(footprints).query(footprints, predicate="intersects")
+    for i, j in pairs.T:
+        if i >= j:
+            continue
+        first, second = bodies[i], bodies[j]
+        if first.control is not None and first.control is second.control:
+            continue
+        still = first.profile is None and second.profile is None
+        if still and abs(first.level - second.level) <= CONTACT_TOLERANCE_M:
+            continue
+        rim = footprints[i].boundary.intersection(footprints[j].boundary, grid_size=1e-6)
+        if rim.length > CONTACT_TOLERANCE_M:
+            if not still or first.level > second.level:
+                contacts.setdefault(id(first), []).append((second, rim))
+            if not still or second.level > first.level:
+                contacts.setdefault(id(second), []).append((first, rim))
+    return contacts
+
+
+def water_stage_walls(meshes, source, cap, contacts):
+    """Close the exposed cap edges down to the neighbouring water surface."""
+    if not contacts:
+        return
+    vertices, faces = cap
+    edges = vertices[faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+    for lower, rim in contacts:
+        top = boundary_edges(edges, rim)
+        if not len(top):
+            continue
+        level = lower.heights(source, top[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+        exposed = (top[:, :, 2] - level > CONTACT_TOLERANCE_M).any(axis=1)
+        top, level = clip_wall_to_water(top[exposed], level[exposed])
+        # Put the foot just under the lower cap to cover its chord error.
+        vertical_faces(meshes, BED_MATERIAL, top, level - 0.005)
 
 
 def join_water_window(draws, water_plan, radius):

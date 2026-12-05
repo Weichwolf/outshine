@@ -65,41 +65,43 @@ def fit_stations(points, segments, along):
     return result
 
 
-def fit_draw_vertices(vertices, edges, stations, fitted_rims):
-    sides = {side for side, reference, *_ in edges if not reference and side in fitted_rims}
-    if not sides:
-        return vertices
-    result = np.array(vertices, dtype=float, copy=True)
-    for side in sorted(sides):
+def align_draw_vertices(vertices, borders, stations, fitted_rims):
+    result = vertices
+    for side in borders:
         axis, border, low, high = side
         along = 1 - axis
-        # Clipped horizon triangles can have duplicate corners. Move every
-        # copy, including those in triangles that only touch the rim at a point.
+        # The same corner can appear in a partition that touches the rim only
+        # at a point. Use one position for every compatible copy.
         mask = (abs(result[:, axis] - border) <= STATION_TOLERANCE_M) & (
             (result[:, along] >= low - STATION_TOLERANCE_M)
             & (result[:, along] <= high + STATION_TOLERANCE_M)
         )
-        points = fit_stations(result[mask], fitted_rims[side], along)
-        result[mask] = snap_stations(points, stations[side][0], along)
+        points = result[mask]
+        if not len(points):
+            continue
+        fitted = fit_stations(points, fitted_rims[side], along) if side in fitted_rims else points
+        aligned = snap_stations(fitted, stations[side][0], along)
+        if not np.array_equal(points, aligned):
+            if result is vertices:
+                result = np.array(vertices, dtype=float, copy=True)
+            result[mask] = aligned
     return result
 
 
-def split_draw(draw, faces, edges, stations, fitted_rims):
-    snapped = {}
+def split_draw(draw, faces, edges, borders, stations, fitted_rims):
     splits = {}
     original = np.asarray(draw.vertices)
-    vertices = fit_draw_vertices(original, edges, stations, fitted_rims)
+    fitted_sides = {
+        side: fitted_rims[side]
+        for side, reference, *_ in edges if not reference and side in fitted_rims
+    }
+    vertices = align_draw_vertices(original, borders, stations, fitted_sides)
     for side, reference_side, row, slot, first, last in edges:
         axis = side[0]
         along = 1 - axis
         reference, neighbor = stations[side]
         endpoints = vertices[[first, last]]
-        fit = not reference_side and side in fitted_rims
-        if not reference_side and not fit:
-            endpoints = snap_stations(endpoints, reference, along)
-            for index, point in zip((first, last), endpoints, strict=True):
-                if not np.array_equal(point, vertices[index]):
-                    snapped[index] = point
+        fit = not reference_side and side in fitted_sides
         opposite = neighbor if reference_side else reference
         start, end = endpoints[:, along]
         low, high = sorted((start, end))
@@ -125,13 +127,8 @@ def split_draw(draw, faces, edges, stations, fitted_rims):
                 fields.append(a + fraction[:, None] * (b - a))
         samples = np.column_stack(fields)
         splits.setdefault(row, {})[slot] = samples if start < end else samples[::-1]
-    if vertices is original and not snapped and not splits:
-        return draw
-    vertices = np.array(vertices, dtype=float, copy=True)
-    for index, point in snapped.items():
-        vertices[index] = point
     if not splits:
-        return draw._replace(vertices=vertices)
+        return draw if vertices is original else draw._replace(vertices=vertices)
 
     fields = (field for field in (vertices, draw.blend, draw.normals) if field is not None)
     samples, faces = split_boundary_edges(np.column_stack(tuple(fields)), faces, splits)
@@ -154,8 +151,7 @@ def join_ground_boundaries(draws, boundaries, *, fit_adjacent=False):
         if faces.shape[1] == 4:
             faces = terrain_triangles(faces)
         edges = list(boundary_edges(vertices, faces, borders))
-        if edges:
-            meshes[index] = faces, edges
+        meshes[index] = faces, edges, tuple(sorted({border[:4] for border in borders}))
         for side, reference_side, _, _, first, last in edges:
             groups.setdefault(side, ([], []))[int(not reference_side)].append(vertices[[first, last]])
     stations, fitted_rims = {}, {}
@@ -176,10 +172,13 @@ def join_ground_boundaries(draws, boundaries, *, fit_adjacent=False):
             stations[side] = reference, sorted_stations(neighbor, along)
     for index, draw in enumerate(draws):
         if index in meshes:
-            faces, edges = meshes[index]
-            draw = split_draw(
-                draw, faces, [edge for edge in edges if edge[0] in stations], stations, fitted_rims,
-            )
+            faces, edges, borders = meshes[index]
+            shared = [side for side in borders if side in stations]
+            if shared:
+                draw = split_draw(
+                    draw, faces, [edge for edge in edges if edge[0] in stations],
+                    shared, stations, fitted_rims,
+                )
         yield draw
 
 
