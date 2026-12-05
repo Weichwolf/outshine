@@ -19,7 +19,7 @@ TEMPLATE_HEIGHT_M = 4.0
 NEEDLE_LENGTH_M = 0.013
 MATERIALS = {
     BARK: PlantMaterial((0.091, 0.069, 0.054), 0.91, detail=abies.BARK),
-    FOLIAGE: PlantMaterial((0.062, 0.107, 0.035), 0.68, transmission=0.17),
+    FOLIAGE: PlantMaterial((0.071, 0.114, 0.039), 0.68, transmission=0.17),
 }
 
 
@@ -29,11 +29,14 @@ def wind_exposed_plan(variant):
     trunk, branches, twigs, shoots = base.wood.levels
     trunk = replace(trunk, length=TEMPLATE_HEIGHT_M, base_radius=0.065, bend=0.041)
     branches = replace(
-        branches, branches=34 + 2 * variant, length=1.49, first=0.085, last=0.99,
-        angle=1.55, angle_tip=0.93, tip_scale=0.16, bend=0.18, tip_bend=0.46,
-        attachment_jitter=0.38, azimuth_variation=0.53,
+        branches, branches=37 + 2 * variant, whorl_size=3, length=1.73,
+        first=0.057, last=0.98, angle=1.61, angle_tip=1.05, tip_scale=0.11,
+        bend=0.14, tip_bend=0.43, attachment_jitter=0.35, azimuth_variation=0.46,
     )
-    twigs = replace(twigs, branches=8, length=0.23, angle=1.01, bend=0.24)
+    twigs = replace(
+        twigs, branches=10, length=0.32, angle=1.12, angle_tip=0.67,
+        branch_arrangement="distichous", bend=0.18,
+    )
     shoots = replace(shoots, branches=3, length=0.102, angle=0.90)
     wood = replace(base.wood, seed=380751 + 73 * variant, levels=(trunk, branches, twigs, shoots))
     scales = []
