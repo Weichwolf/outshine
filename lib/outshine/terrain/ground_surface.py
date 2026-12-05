@@ -484,7 +484,7 @@ def height_on_triangles(xy, xyz):
     return a[:, 2, None] + dz
 
 
-def project_triangles(cells, ground):
+def project_triangles(cells, ground, *, corner_tolerance=0.0):
     triangles, owner = shapely.get_parts(
         shapely.constrained_delaunay_triangles(cells), return_index=True
     )
@@ -495,7 +495,14 @@ def project_triangles(cells, ground):
     heights = [height_on_triangles(xy, xyz[..., :3])]
     if xyz.shape[2] == 4:
         heights.append(height_on_triangles(xy, xyz[..., [0, 1, 3]]))
-    vertices = np.dstack((xy, *heights)).reshape(-1, xyz.shape[2])
+    vertices = np.dstack((xy, *heights))
+    if corner_tolerance:
+        # GEOS rounds cut cells. Keep parent corners identical to the uncut
+        # triangles that still use the original coordinates and heights.
+        close = (abs(xy[:, :, None, :] - xyz[:, None, :, :2]) <= corner_tolerance).all(axis=-1)
+        triangle, corner = np.nonzero(close.sum(axis=2) == 1)
+        vertices[triangle, corner] = xyz[triangle, close[triangle, corner].argmax(axis=1)]
+    vertices = vertices.reshape(-1, xyz.shape[2])
     return vertices, np.arange(len(vertices)).reshape(-1, 3)
 
 
@@ -604,7 +611,8 @@ def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=
 
     source = areas[crossing]
     # A micron grid makes coincident edges stable during GEOS noding.
-    border = shapely.union_all(np.r_[shapely.boundary(source), edges], grid_size=1e-6)
+    grid = 1e-6
+    border = shapely.union_all(np.r_[shapely.boundary(source), edges], grid_size=grid)
     cells = shapely.get_parts(shapely.polygonize(shapely.get_parts(border)))
     samples = shapely.point_on_surface(cells)
     cell, parent = shapely.STRtree(source).query(samples, predicate="within")
@@ -614,4 +622,6 @@ def partition_triangles(vertices, triangles, base, names, footprints, *, breaks=
     ground = xyz[crossing][parent]
     for label in np.unique(labels):
         mask = labels == label
-        yield names[label], *project_triangles(cells[cell[mask]], ground[mask])
+        yield names[label], *project_triangles(
+            cells[cell[mask]], ground[mask], corner_tolerance=0.500001 * grid,
+        )
