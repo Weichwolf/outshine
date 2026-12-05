@@ -12034,8 +12034,8 @@
       "atlas_replay": {
         "tile_pins": "atlas-ground-cover-pins.json",
         "required_layers": [
-        "tiles",
-        "rock_outcrops"
+          "tiles",
+          "rock_outcrops"
         ]
       },
       "views": [
@@ -12075,7 +12075,8 @@
       ],
       "habitat_references": [
         "https://www.geopark-armorique.fr/point-d-interet/foret-et-chaos-granitique-de-huelgoat/",
-      "https://geobretagne.fr/geonetwork/srv/api/records/IGNF_BD-ORTHO",
+        "https://geobretagne.fr/geonetwork/srv/api/records/IGNF_BD-ORTHO",
+        "https://geobretagne.fr/geonetwork/srv/api/records/IGNF_RGE-ALTI",
         "https://inpn.mnhn.fr/docs/ZNIEFF/znieffpdf/530002094.pdf"
       ],
       "checks": [
@@ -12084,7 +12085,8 @@
         "Inspect transitions between gravel, wet rock and bank vegetation without removing gaps between boulders."
       ],
       "evidence_gaps": [
-      "The cave photograph is snapped about 12 m to a nearby footpath. Distinct exposures interpreted from the 2024 IGN orthophoto constrain block placement and footprint. Heights, joints, obscured blocks and the actual cave roof remain unresolved. The second camera uses the published bearing.",
+        "The cave photograph is snapped about 12 m to a nearby footpath. Distinct exposures interpreted from the 2024 IGN orthophoto constrain block placement and footprint. Heights, joints, obscured blocks and the actual cave roof remain unresolved. The second camera uses the published bearing.",
+        "The granite and trail fit the bounded RGE ALTI height window at its 5 m source spacing. IGN identifies aerial image correlation with vertical RMSE below 1 m. The grid resolves the surrounding slopes. Individual treads and overhanging rock require separate evidence.",
         "Photos compare growth form and cover. Patch-level lichen and bryophyte identities and the photographed river level are unmeasured."
       ],
       "walk": "Huelgoat-CaveTrailWalk"
