@@ -12136,7 +12136,8 @@
       "atlas_replay": {
         "tile_pins": "atlas-ground-cover-pins.json",
         "required_layers": [
-          "tiles"
+          "tiles",
+          "rock_outcrops"
         ]
       },
       "views": [

@@ -116,12 +116,14 @@ from outshine.terrain.ravine_blocks import RAVINE_GRANITE
 from outshine.terrain.sandstone import (
     FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
+    PALE_QUARTZ_DETAIL,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
     PENINSULA_SANDSTONE_DETAIL,
     SANDSTONE_BLENDS,
     SANDSTONE_BLOCK,
     SANDSTONE_DETAIL,
+    SANDSTONE_OUTCROP_SURFACES,
     SANDSTONE_RECIPES,
     SERRA_SANDSTONE_DETAIL,
     TAMALA_DETAIL,
@@ -163,7 +165,10 @@ from outshine.terrain.substrates.bedrock.metamorphic.greenschist import (
     SCHIST_SURFACES,
 )
 from outshine.terrain.substrates.bedrock.sedimentary.limestone import LIMESTONE
-from outshine.terrain.substrates.bedrock.sedimentary.sandstone import SANDSTONE
+from outshine.terrain.substrates.bedrock.sedimentary.sandstone import (
+    PALE_QUARTZ_SANDSTONE,
+    SANDSTONE,
+)
 from outshine.terrain.substrates.sediment.carbonate import MICRITE, MICRITE_SURFACE
 from outshine.terrain.substrates.sediment.gravel import (
     GRANITIC_GRUS,
@@ -382,6 +387,7 @@ SURFACES = {
     TUMBLAGOODA_DETAIL: ((0.474, 0.273, 0.179), 0.90),
     TAMALA_DETAIL: ((0.51, 0.449, 0.355), 0.92),
     FRONT_RANGE_SANDSTONE_DETAIL: ((0.40, 0.166, 0.094), 0.88),
+    PALE_QUARTZ_DETAIL: PALE_QUARTZ_SANDSTONE.optical,
     KORBOUS_SANDSTONE_BLOCK: ((0.278, 0.244, 0.195), 0.89),
     WADI_SANDSTONE_BLOCK: ((0.240, 0.142, 0.097), 0.90),
     "dry savanna soil": ((0.177, 0.108, 0.060), 0.94),
@@ -660,6 +666,7 @@ LANDSCAPE_BLEND = {
     **dict.fromkeys(TRAIL_BLEND_TARGETS, (1, 0)),
     **{ROCKY_TRAIL_SURFACES[name]: (1, 0) for name in TRAIL_BLEND_TARGETS},
     **dict.fromkeys(SCREE_BLENDS, (-1, 1)),
+    **dict.fromkeys(SANDSTONE_OUTCROP_SURFACES, (-1, 1)),
 }
 LANDSCAPE_SUBSTRATES = frozenset((PALE_GRAVEL,))
 DIFFUSE_TRANSMISSION = {

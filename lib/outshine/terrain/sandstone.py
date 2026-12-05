@@ -20,6 +20,8 @@ TUMBLAGOODA_UNIT = "GA-1M:OSst"
 TAMALA_UNIT = "GA-1M:Qit"
 FRONT_RANGE_SANDSTONE_DETAIL = "Front Range red sandstone"
 FRONT_RANGE_OUTCROP = "front-range-red-sandstone"
+PALE_QUARTZ_OUTCROP = "pale-quartz-sandstone"
+PALE_QUARTZ_DETAIL = "pale quartz sandstone"
 SANDSTONE_DETAIL = "bedded quartz sandstone"
 PENINSULA_SANDSTONE_DETAIL = "Peninsula quartz sandstone"
 WADI_SANDSTONE_DETAIL = "wadi ferruginous sandstone"
@@ -77,6 +79,10 @@ SANDSTONE_RECIPES = {
         FRONT_RANGE_SANDSTONE_DETAIL,
         {name: f"{name} with Front Range sandstone" for name in SANDSTONE_SURFACES},
     ),
+    PALE_QUARTZ_OUTCROP: (
+        PALE_QUARTZ_DETAIL,
+        {name: f"{name} with pale quartz sandstone" for name in (*SANDSTONE_SURFACES, "meadow")},
+    ),
     WADI_SANDSTONE_UNIT: (WADI_SANDSTONE_DETAIL, WADI_SANDSTONE_SURFACES),
     **{
         unit: (
@@ -114,7 +120,7 @@ SANDSTONE_SOURCES = {
     TUMBLAGOODA_UNIT: "kalbarri_geology",
     TAMALA_UNIT: "kalbarri_geology",
 }
-SANDSTONE_OUTCROP_FEATHER_M = {FRONT_RANGE_OUTCROP: 2.2}
+SANDSTONE_OUTCROP_FEATHER_M = {FRONT_RANGE_OUTCROP: 2.2, PALE_QUARTZ_OUTCROP: 1.6}
 SANDSTONE_OUTCROP_SURFACES = frozenset(
     surface for profile in SANDSTONE_OUTCROP_FEATHER_M
     for surface in SANDSTONE_RECIPES[profile][1].values()

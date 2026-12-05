@@ -139,6 +139,7 @@ from outshine.terrain.sandstone import (
     FRONT_RANGE_SANDSTONE_DETAIL,
     KORBOUS_FRACTURE_DETAIL,
     KORBOUS_SANDSTONE_BLOCK,
+    PALE_QUARTZ_DETAIL,
     PARACAS_AMBO_DETAIL,
     PARACAS_YUMAQUE_DETAIL,
     PENINSULA_SANDSTONE_DETAIL,
@@ -294,6 +295,7 @@ DETAIL_SCALES = {
     SANDSTONE_DETAIL: (9.83, 39.7, 0.096),
     PENINSULA_SANDSTONE_DETAIL: (7.43, 42.9, 0.102),
     FRONT_RANGE_SANDSTONE_DETAIL: (5.16, 34.7, 0.055),
+    PALE_QUARTZ_DETAIL: (4.48, 23.9, 0.050),
     QUARTZ_TREAD: (0.71, 4.85, 0.026),
     SERRA_SANDSTONE_DETAIL: (4.73, 47.2, 0.058),
     WADI_SANDSTONE_DETAIL: (31.3, 367.1, 0.210),
@@ -494,6 +496,7 @@ SURFACE_DETAIL = {
     TAMALA_DETAIL: TAMALA_DETAIL,
     TUMBLAGOODA_DETAIL: TUMBLAGOODA_DETAIL,
     FRONT_RANGE_SANDSTONE_DETAIL: FRONT_RANGE_SANDSTONE_DETAIL,
+    PALE_QUARTZ_DETAIL: PALE_QUARTZ_DETAIL,
     KORBOUS_SANDSTONE_BLOCK: KORBOUS_FRACTURE_DETAIL,
     WADI_SANDSTONE_BLOCK: WADI_FRACTURE_DETAIL,
     "submerged rock": "granodiorite",
@@ -1254,6 +1257,7 @@ def ground_detail(name):
         SALT_TREAD,
         GRANITIC_GRUS_SURFACE,
         GLACIATED_GRANITE_SURFACE,
+        PALE_QUARTZ_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1563,6 +1567,16 @@ def ground_detail(name):
         tint, roughness, height, macro = wadi_fracture(rng, fine, grain)
     elif name in (KORBOUS_FRACTURE_DETAIL, FRONT_RANGE_SANDSTONE_DETAIL):
         tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
+    elif name == PALE_QUARTZ_DETAIL:
+        tint, roughness, height, macro = weathered_sandstone(rng, fine, grain)
+        joints = weathered_joints(rng, fine, (((13, 2.8), 1.0), ((4.7, 11), 0.62)))
+        quartz = np.clip(0.72 * grain + 0.28 * fine - 0.79, 0, 1.8)
+        _, lichen, areoles, _, _ = stone_colonies(rng, fine, grain, joints)
+        crust = lichen * areoles
+        tint += 0.15 * quartz - 0.34 * joints - 0.43 * crust
+        roughness += 0.039 * joints + 0.061 * crust - 0.025 * quartz
+        height += 0.0012 * quartz - 0.014 * joints + 0.0009 * crust
+        macro += 0.16 * (quartz - crust)
     elif name == GUINEAN_BARK:
         fissures = np.clip(-0.57 * noise(rng, (42, 4)) - 0.44 * patches - 0.38, 0, 1)
         plates = np.tanh(0.75 * noise(rng, (24, 9)) + 0.22 * grain)
