@@ -6,12 +6,33 @@ import numpy as np
 import shapely
 from outshine.vegetation import hawaiian_cliffs
 from outshine.vegetation.pacific_ferns import fern_mask
+from outshine.vegetation.plants.dicksonia import antarctica
 from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.polystichum import munitum
 from outshine.vegetation.species_catalog import load_species_catalog
 
 
 class PacificFernTest(unittest.TestCase):
+    def test_soft_tree_fern_detail_preserves_the_stipe_attachments(self):
+        species = load_species_catalog()
+        self.assertIn(antarctica.TAXON_ID, species.candidate_ids(("VIC",)))
+        self.assertNotIn(antarctica.TAXON_ID, species.candidate_ids(("GRB",)))
+        for variant in range(4):
+            with self.subTest(variant=variant):
+                coarse, low_radius = antarctica.soft_tree_fern(variant, False)
+                fine, high_radius = antarctica.soft_tree_fern(variant, True)
+                self.assertEqual(set(fine), set(antarctica.MATERIALS))
+                low_rachis = coarse[antarctica.RACHIS][0]
+                high_rachis = fine[antarctica.RACHIS][0]
+                # The first complete ring fixes each frond's position and orientation.
+                np.testing.assert_array_equal(
+                    low_rachis.reshape(-1, 9 * 5 + 2, 3)[:, :5],
+                    high_rachis.reshape(-1, 14 * 5 + 2, 3)[:, :5],
+                )
+                self.assertAlmostEqual(low_radius, high_radius, delta=0.06)
+                self.assertGreater(len(fine[antarctica.PINNULES][1]),
+                                   5 * len(coarse[antarctica.PINNULES][1]))
+
     def test_uluhe_placement_requires_a_mapped_cliff_and_native_range(self):
         plant = hawaiian_cliffs.ULUHE
         atlas = SimpleNamespace(

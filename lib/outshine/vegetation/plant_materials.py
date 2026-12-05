@@ -27,6 +27,7 @@ from outshine.vegetation.plants.coleogyne import ramosissima
 from outshine.vegetation.plants.curatella import americana
 from outshine.vegetation.plants.cyperus import pedunculatus
 from outshine.vegetation.plants.davilla import elliptica
+from outshine.vegetation.plants.dicksonia import antarctica
 from outshine.vegetation.plants.dicranopteris import linearis
 from outshine.vegetation.plants.dimorphotheca import pluvialis
 from outshine.vegetation.plants.distichlis import spicata
@@ -105,6 +106,7 @@ def _collect_materials():
         arrabidae,
         deltoidea,
         africanum,
+        antarctica,
         canescens,
         lindleyi,
         vesicaria,
