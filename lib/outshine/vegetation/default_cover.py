@@ -202,6 +202,7 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
 
 def grass_batches(
     habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
+    woodland=False,
 ):
     source = habitat.source
     centre, path_radius = eye[:2], 0.0
@@ -211,7 +212,8 @@ def grass_batches(
         centre = path.mean(axis=0)
         path_radius = np.linalg.norm(path - centre, axis=1).max()
     reach = OPEN_GROUND_REACH_M + path_radius
-    support = rock_support(surfaces, centre, reach, blocked, materials=GROUND_MATERIALS)
+    materials = (*GROUND_MATERIALS, "forest floor") if woodland else GROUND_MATERIALS
+    support = rock_support(surfaces, centre, reach, blocked, materials=materials)
     if support is None:
         return
     heights_at, domain = support

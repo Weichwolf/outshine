@@ -310,6 +310,7 @@ from outshine.vegetation.bryophytes import (
     woodland_mats,
 )
 from outshine.vegetation.camelthorn import camelthorn_batches
+from outshine.vegetation.canopy_light import CanopyLight
 from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
@@ -333,6 +334,7 @@ from outshine.vegetation.default_cover import (
 )
 from outshine.vegetation.eastern_redcedar import redcedar_sites
 from outshine.vegetation.eucalypt import (
+    EUCALYPT_FORMS,
     EUCALYPT_TAXA,
     eucalypt_batches,
     eucalypt_habitat,
@@ -384,6 +386,7 @@ from outshine.vegetation.landscape_cover import (
 )
 from outshine.vegetation.lomas import LomasCover
 from outshine.vegetation.mangroves import (
+    MANGROVE_FORMS,
     MANGROVE_MARGIN,
     MANGROVE_REACH_M,
     mangrove_batches,
@@ -432,9 +435,17 @@ from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.periphyton import ALGAL_FILAMENTS, lake_rock_filaments
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.asplenium import africanum
+from outshine.vegetation.plants.betula.pubescens import BIRCH_HEIGHT
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oxalis import oregana
 from outshine.vegetation.plants.polylepis import reticulata
+from outshine.vegetation.plants.sequoia.sempervirens import (
+    CROWN_BASE as REDWOOD_CROWN_BASE,
+)
+from outshine.vegetation.plants.sequoia.sempervirens import (
+    CROWN_REACH as REDWOOD_CROWN_REACH,
+)
+from outshine.vegetation.plants.sequoia.sempervirens import HEIGHT as REDWOOD_HEIGHT
 from outshine.vegetation.plants.sequoia.sempervirens import RADIUS as REDWOOD_RADIUS
 from outshine.vegetation.plants.sequoia.sempervirens import REDWOOD_TAXON
 from outshine.vegetation.plants.taxodium.distichum import POND_CYPRESS_TAXON_ID
@@ -446,7 +457,11 @@ from outshine.vegetation.redwood import (
     redwood_forms,
     redwood_mask,
 )
-from outshine.vegetation.regional_canopy import woodland_crown_reach
+from outshine.vegetation.regional_canopy import (
+    CROWN_HEIGHT_M,
+    WOODLAND_WIDTH_M,
+    woodland_crown_reach,
+)
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.riparian_ferns import riparian_fern_stands
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
@@ -467,6 +482,7 @@ from outshine.vegetation.white_sands import white_sands_woody
 from outshine.vegetation.wind_spruce import WindSpruce
 from outshine.vegetation.wood_pasture import (
     DEHESA_UNIT,
+    OAK_HEIGHTS,
     pasture_batches,
     pasture_grass_patches,
     pasture_mask,
@@ -3191,6 +3207,10 @@ class SceneView:
             self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
             surfaces=self.local, substrate=self.soil_surfaces.get("ground", "ground"),
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
+            woodland_materials=(
+                "forest floor", "regional wood", self.soil_surfaces.get("forest floor", "forest floor"),
+                FOREST_ROADSIDE, NEEDLE_FLOOR, BOREAL_MOSS_FLOOR,
+            ),
         )
 
     @cached_property
@@ -3708,12 +3728,13 @@ class SceneView:
         if (rocky := self.rocky_grassland) is not None:
             yield from rocky.batches(self.local, self.eye, snow_depth_m=snow_depth)
         deposit = self.scree_deposit
+        shared_grass = self.specialized_landscape is None
         yield from grass_batches(
             self.open_ground_habitat, self.local, self.eye,
             self.default_cover_exclusion, self.procedural_grass_exclusion,
             snow_depth_m=snow_depth,
             detail_path=self.vegetation_detail_path,
-            basal_turf=self.specialized_landscape is None,
+            basal_turf=shared_grass, woodland=shared_grass,
         )
         if "grass" in self.local and (bank := self.local.support.grass_bank) is not None:
             def bank_density(xy):
@@ -3857,6 +3878,7 @@ class SceneView:
                 seed,
                 exclude=exclude,
                 fern_exclude=paramo_ferns or self.sword_fern_evidence,
+                grasses=not shared_grass,
             )
             if boreal_floor is not None:
                 yield from boreal_floor.shrub_batches(
@@ -4116,7 +4138,34 @@ class SceneView:
         season_month = self.utc.month + (self.utc.day - 1) / 31
         return OpenGroundHabitat(
             source, height_at, water, self.canopy_seed, season_month, climate_normals(),
+            canopy_light=self.canopy_ground_light if self.specialized_landscape is None else None,
         )
+
+    @cached_property
+    def canopy_ground_light(self):
+        # The same mature stem sites and representative crown dimensions as the regional trees.
+        crowns = []
+        for xy, marks in (self.stands.woodland, self.stands.riverside):
+            scale = marks[:, 2]
+            crowns.append((xy, 0.5 * WOODLAND_WIDTH_M * scale, 0.54 * CROWN_HEIGHT_M * scale, 1.8))
+        for stand, radii, heights, leaf_depth in (
+            (self.stands.birches, 0.34 * np.asarray(BIRCH_HEIGHT), 0.58 * np.asarray(BIRCH_HEIGHT), 1.4),
+            (self.stands.eucalypts, [form.branch_length for form in EUCALYPT_FORMS],
+             [form.height * (1 + form.crown_start) / 2 for form in EUCALYPT_FORMS], 0.85),
+            (self.stands.mangroves, [form.branch_length for form in MANGROVE_FORMS],
+             [0.67 * form.height for form in MANGROVE_FORMS], 1.8),
+            (self.stands.wood_pasture, 0.40 * np.asarray(OAK_HEIGHTS), 0.62 * np.asarray(OAK_HEIGHTS), 1.3),
+        ):
+            if stand is not None:
+                xy, marks = stand
+                variant, scale = marks[:, 0].astype(int), marks[:, 2]
+                crowns.append((xy, np.asarray(radii)[variant] * scale, np.asarray(heights)[variant] * scale, leaf_depth))
+        if self.stands.redwoods is not None:
+            xy, marks = self.stands.redwoods
+            variant, scale = redwood_forms(marks), marks[:, 2]
+            height = REDWOOD_HEIGHT * (1 + np.asarray(REDWOOD_CROWN_BASE)) / 2
+            crowns.append((xy, np.asarray(REDWOOD_CROWN_REACH)[variant] * scale, height[variant] * scale, 2.4))
+        return CanopyLight(crowns)
 
     def procedural_grass_exclusion(self, xy):
         excluded = self.ground_cover_exclusion(xy)

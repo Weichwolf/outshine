@@ -1586,8 +1586,6 @@ def render(world, place, config, args):
         apply_distant_cover(material, world.terrain_cover)
     if transition := world.ground_transition:
         apply_landscape_cover(transition, ground_transition=True)
-    if vegetation := world.terrain_cover.regional:
-        apply_landscape_cover(vegetation, retain_canopy_detail=True)
     if cover := world.landscape_cover:
         sward_sun = None
         if cover.sward_shadows is not None and beam.z > 0:
@@ -1601,6 +1599,8 @@ def render(world, place, config, args):
             beam_share = beam_flux / max(1e-6, beam_flux + sky_flux)
             sward_sun = beam, beam_share
         apply_landscape_cover(cover, sward_sun=sward_sun)
+    if vegetation := world.terrain_cover.regional:
+        apply_landscape_cover(vegetation, retain_canopy_detail=True)
     if cover := world.habitat_cover:
         apply_landscape_cover(cover)
     if cover := world.understory_cover:

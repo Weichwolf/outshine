@@ -721,14 +721,6 @@ void main(){
     n=planarDetail==kWorldCanopy ? normalize(mix(bumped,n,transition.a)) : bumped;
   }
   material.rgb=material.rgb*(1.-transition.a)+transition.rgb;
-  if (hasDistantVegetation) {
-    vec2 uv=(point.xy-distantVegetationTransform.xy)*distantVegetationTransform.zw;
-    vec4 vegetation=sampleSurfaceMap(
-      SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
-    float roughness=sampleSurfaceMap(
-      SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
-    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
-  }
   float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
   float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
   if (hasBasalSward && terrainCoverMode == kLandscapeCover) {
@@ -766,6 +758,15 @@ void main(){
       vec4 landscape=sampleSurfaceMap(SURFACE_MAP_LANDSCAPE,uv,horizonLandscapeTransform,dx.xy,dy.xy);
       material.rgb=material.rgb*(1.-landscape.a)+landscape.rgb;
     }
+  }
+  if (hasDistantVegetation) {
+    vec2 uv=(point.xy-distantVegetationTransform.xy)*distantVegetationTransform.zw;
+    vec4 vegetation=sampleSurfaceMap(
+      SURFACE_MAP_DISTANT_VEGETATION,uv,distantVegetationTransform,dx.xy,dy.xy);
+    float roughness=sampleSurfaceMap(
+      SURFACE_MAP_DISTANT_VEGETATION_ROUGHNESS,uv,distantVegetationTransform,dx.xy,dy.xy).r;
+    material=material*(1.-vegetation.a)+vec4(vegetation.rgb*canopyReflectance,roughness);
+    swardShadow *= 1.-vegetation.a;
   }
   if (hasHabitatCover) {
     vec2 uv=(point.xy-habitatCoverTransform.xy)*habitatCoverTransform.zw;

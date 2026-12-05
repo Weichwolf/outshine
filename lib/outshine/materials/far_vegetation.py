@@ -6,6 +6,7 @@ import numpy as np
 
 from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
+from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.grass_season import STRAW_BLADES
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.picea import abies, mariana
@@ -24,7 +25,7 @@ SPARSE_COVER_LIMIT = 0.10  # ESA WorldCover 2021 class 60.
 # Conditional cover, from the topmost visible layer to the substrate.
 # Rows describe canopy, shrubs, herbs and grasses, and thin cover.
 FAR_LAYER_COVER = {
-    "wood": (0.71, 0.35, 0.46, 0.42),
+    "wood": (0.71, 0.35, 0.86, 0.42),
     "scrub": (0.0, 0.58, 0.55, 0.23),
     "grass": (0.0, 0.0, 0.86, 0.20),
     "meadow": (0.0, 0.04, 0.94, 0.22),
@@ -58,6 +59,11 @@ def vegetation_fractions(name, prior, *, wood_species=None):
         # Closed spruce stand prior inside the mapped footprint.
         overlap[0] = 0.82
     overlap[2] *= prior.grass if name not in ("wetland", "mangrove") else 0.92
+    if name == "wood":
+        # Only stand closure survives at this scale. Use its gap fraction as
+        # the first estimate of sky openness beneath the unresolved crowns.
+        _, turf_light = grass_light_response(1 - overlap[0])
+        overlap[2] *= turf_light
     overlap[3] *= 0.50 + prior.moss
     weight = visible_fractions(overlap)
     if name == SPARSE_VEGETATION:

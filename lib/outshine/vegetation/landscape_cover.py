@@ -374,7 +374,7 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
 
 def open_ground_landscape(
     habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None, substrate="ground",
-    snow_depth_m=0.0,
+    snow_depth_m=0.0, woodland_materials=(),
 ):
     source = habitat.source
     route = ground_detail_route(detail_path)
@@ -438,7 +438,9 @@ def open_ground_landscape(
     intermediate, patch_transform, patch_shadows = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
     if not any(grid[..., 3].any() for grid in (coarse, fine, intermediate)):
         return None
-    materials = frozenset(("ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS))
+    materials = frozenset((
+        "ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS, *woodland_materials,
+    ))
     detail = CoverDetail(fine, fine_transform, (98, 142))
     shadows = SwardShadowFields(
         coarse_shadows, coarse_transform,
