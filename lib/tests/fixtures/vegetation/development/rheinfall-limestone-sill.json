@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2015-05-09T13:15:32Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "rheinfall-limestone-sill-sources.json",
+  "places": [
+    {
+      "id": "Rheinfall-Basin",
+      "latitude": 47.67829,
+      "longitude": 8.611543,
+      "heading_deg": 104,
+      "pitch_deg": 1,
+      "vertical_fov_deg": 42,
+      "utc": "2015-05-09T13:15:32Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Rheinfall-Cascade",
+      "latitude": 47.679772,
+      "longitude": 8.613131,
+      "heading_deg": 135,
+      "pitch_deg": 0,
+      "vertical_fov_deg": 42,
+      "utc": "2007-06-03T12:00:00Z",
+      "weather": "clear"
+    }
+  ]
+}

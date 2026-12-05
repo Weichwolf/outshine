@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2017-09-17T03:25:05Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "ban-gioc-detian-quay-son-sources.json",
+  "places": [
+    {
+      "id": "BanGioc-Front",
+      "latitude": 22.8532,
+      "longitude": 106.7276,
+      "heading_deg": 313,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 44,
+      "utc": "2017-09-17T03:25:05Z",
+      "weather": "clear"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "BanGioc-Approach",
+      "latitude": 22.856824,
+      "longitude": 106.722765,
+      "heading_deg": 232,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 46,
+      "utc": "2011-01-18T04:00:00Z",
+      "weather": "overcast"
+    }
+  ]
+}

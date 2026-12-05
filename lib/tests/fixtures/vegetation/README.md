@@ -354,6 +354,23 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/tidal-margins
 ```
 
+The rocky river-drop cases cover Murchison Falls, Bản Giốc–Detian,
+Rheinfall, Chute Montmorency, Huka Falls and Kaieteur. Compare the
+approach, fall and basin across the near and overview photographs.
+Check the wet rock and bank vegetation independently of the visible
+aeration and spray. The two Kaieteur plots describe woodland on the
+plateau. The photo pairs constrain cliff and water shape where stage,
+bed geometry and local plant composition are unmeasured.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ug-murchison-falls-nile-gorge --site vn-cn-ban-gioc-detian-quay-son \
+  --site ch-rheinfall-limestone-sill --site ca-chute-montmorency-rock-wall \
+  --site nz-huka-falls-waikato-chasm --site gy-kaieteur-potaro-escarpment \
+  --check-pins lib/tests/fixtures/vegetation/atlas-river-drops-pins.json \
+  --output build/vegetation-atlas/river-drops
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a
