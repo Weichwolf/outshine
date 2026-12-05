@@ -2196,6 +2196,7 @@ class SceneView:
             roadside_edges=roadside_edges,
             salt_area=self.salt_footprint,
             sand_area=self.sand_footprint if self.sand_footprint is not None else self.sand_area,
+            procedural_open=self.specialized_landscape is None,
             regional_incision=(
                 self.sedimentary_cover.regional_incision
                 if self.natural_terrain_relief and self.sedimentary_cover is not None else None
@@ -3130,6 +3131,7 @@ class SceneView:
             woodland_stands=(self.forest_inventory.dominant_woodland if self.forest_inventory else ()),
             woodland_openings=self.woodland_openings,
             forest_structure=self.forest_inventory.structure if self.forest_inventory else None,
+            open_ground=self.open_ground_habitat if self.specialized_landscape is None else None,
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),
@@ -3157,6 +3159,7 @@ class SceneView:
             self.source, self.transport, self.water_plan, LOCAL_RADIUS_M, self.canopy_seed,
             self.soil_surfaces, woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings, floodplain=self.floodplain_forest is not None,
+            procedural_open=self.specialized_landscape is None,
         )
 
     @cached_property
@@ -3175,6 +3178,15 @@ class SceneView:
         return replace(cover, materials=cover.materials | rock_margins)
 
     def landscape_cover_base(self):
+        if self.specialized_landscape is not None:
+            return self.specialized_landscape
+        return open_ground_landscape(
+            self.open_ground_habitat, self.eye, self.default_cover_exclusion,
+            self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
+        )
+
+    @cached_property
+    def specialized_landscape(self):
         tussock = snow_tussock.landscape(
             self.open_cover, self.eye, self.canopy_seed, self.transport.dem, self.local,
         )
@@ -3226,11 +3238,6 @@ class SceneView:
             straw = self.seasonal_straw if self.seasonal_straw is not None else prior.straw
             cover = self.herbaceous_wetland.landscape(
                 self.canopy_seed, woodland_view=woodland_view, upland_grass=(straw, prior.grass),
-            )
-        if cover is None:
-            cover = open_ground_landscape(
-                self.open_ground_habitat, self.eye, self.default_cover_exclusion,
-                self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
             )
         return cover
 
@@ -4085,10 +4092,13 @@ class SceneView:
     def open_ground_habitat(self):
         source = self.source
         water = shapely.union_all([body.footprint for body in self.water_plan])
+        dem = source.elevation([
+            *source.receipts, *self.transport.receipts, *self.region.base_receipts,
+        ])
 
         def height_at(xy):
             lon, lat = (xy / source.metres + [source.lon, source.lat]).T
-            values, _ = self.transport.dem.sample_with_zoom(
+            values, _ = dem.sample_with_zoom(
                 lat, dem_longitude(lon), allow_missing=True,
             )
             return values - source.datum

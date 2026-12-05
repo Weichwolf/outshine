@@ -1,4 +1,4 @@
-"""Bake the mapped land cover of the geodetic horizon into a shared material map."""
+"""Bake filtered vegetation and terrain into shared geodetic cover maps."""
 
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
@@ -24,6 +24,7 @@ from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_ORDER,
+    GENERIC_OPEN_COVER,
     cover_material,
     paint_cover,
 )
@@ -33,7 +34,12 @@ from outshine.vegetation.forest_inventory import (
     SCANFI_RECIPES,
     STRUCTURE_HEIGHTS_M,
 )
-from outshine.vegetation.landscape_cover import LandscapeCover, smooth_ramp
+from outshine.vegetation.landscape_cover import (
+    OPEN_GROUND_REGIONAL_BLEND_M,
+    LandscapeCover,
+    open_ground_optics,
+    smooth_ramp,
+)
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import unresolved_woodland_share
@@ -66,6 +72,10 @@ COVER_MATERIALS = {
 }
 COVER_CODES = {name: i for i, name in enumerate(COVER_MATERIALS)}
 SPARSE_CODE = COVER_CODES[SPARSE_VEGETATION]
+OPEN_GROUND_CODES = frozenset(
+    COVER_CODES[name]
+    for name in (*GENERIC_OPEN_COVER, "woodland opening", SPARSE_VEGETATION)
+)
 VEGETATION_CODES = tuple(COVER_CODES[name] for name in (*FAR_LAYER_COVER, *WOODLAND_STANDS))
 CANOPY_CODES = {
     COVER_CODES["wood"]: None,
@@ -148,6 +158,7 @@ def distant_cover(
     straw=None,
     seed=0,
     deciduous_leaf_area=1.0,
+    open_ground=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -200,7 +211,7 @@ def distant_cover(
         forest_structure=forest_structure,
         source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
         focal=focal, regional_texel_m=REGIONAL_TEXEL_M,
-        deciduous_leaf_area=deciduous_leaf_area,
+        deciduous_leaf_area=deciduous_leaf_area, open_ground=open_ground,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -255,9 +266,30 @@ def regional_reach(focal):
     return np.clip(12 * focal, 6000, 15000) + 3500
 
 
+def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False):
+    """Sample a band-limited open-ground map before weighting covered texels."""
+    height, width = shape
+    grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
+    sampled = np.zeros((grid[1], grid[0], 4), dtype=np.float32)
+    enabled = np.ones(sampled.shape[:2], dtype=bool)
+    for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower, upper):
+        xy = habitat.source.metric(lon, lat)
+        unresolved = (
+            smooth_ramp(np.max(np.abs(xy), axis=1), *OPEN_GROUND_REGIONAL_BLEND_M)
+            if regional else 1.0
+        )
+        sampled[rows, cols] = open_ground_optics(habitat.sample(xy), unresolved)
+    if sampled.shape[:2] == shape:
+        return sampled
+    return np.stack([
+        np.asarray(Image.fromarray(channel).resize((width, height), Image.Resampling.BILINEAR))
+        for channel in np.moveaxis(sampled, 2, 0)
+    ], axis=2)
+
+
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
-    source=None, structure=None,
+    source=None, structure=None, open_ground=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -324,6 +356,16 @@ def regional_vegetation(
             weight = fraction * transfer
         alpha += weight
         optical += weight[..., None] * palette[code]
+    if open_ground is not None and present[0]:
+        filtered = filtered_open_ground(
+            open_ground, lower + start * pitch, lower + stop * pitch,
+            (h, w), 44, regional=True,
+        )
+        fraction = (subpixels == 0).mean(axis=(1, 3), dtype=np.float32)
+        amount = fraction * filtered[..., 3]
+        alpha += amount
+        optical[..., :3] += 255 * fraction[..., None] * filtered[..., :3]
+        optical[..., 3] += 255 * amount * SURFACES["grass blades"][1]
     alpha[[0, -1], :] = alpha[:, [0, -1]] = 0
     if not alpha.any():
         return None
@@ -368,7 +410,7 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
 
 def rasterize_codes(
     footprints, lower, upper, size, *, source, atlas, woodland_stands, woodland_openings,
-    subpixels=False,
+    subpixels=False, procedural_open=False,
 ):
     scale = 1.0 / (upper - lower)
     span = 2 * np.asarray(size)
@@ -400,6 +442,8 @@ def rasterize_codes(
                     for opening in part.interiors:
                         paint_cover(values, coordinates(opening), [], COVER_CODES["woodland opening"])
     for code, geometry in sorted(footprints, key=lambda row: row[0]):
+        if procedural_open and code in OPEN_GROUND_CODES:
+            continue
         paint(values, geometry, code)
 
     codes = np.array(values)
@@ -416,6 +460,10 @@ def rasterize_codes(
         np.copyto(codes, stands, where=(codes == COVER_CODES["wood"]) & (stands > 0))
     if atlas is not None and getattr(atlas, "background_cover", ()):
         classify_background_woodland(codes, source, atlas, lower, upper, subpixels=subpixels)
+    if procedural_open:
+        lookup = np.arange(256, dtype=np.uint8)
+        lookup[list(OPEN_GROUND_CODES)] = 0
+        codes = lookup[codes]
     return codes
 
 
@@ -451,11 +499,13 @@ def rasterize_cover(
     footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
-    regional_texel_m=None, deciduous_leaf_area=1.0,
+    regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
     surfaces = COVER_MATERIALS.copy()
+    if open_ground is not None:
+        surfaces["distant terrain"] = SURFACES["ground"]
     if sand_footprint is not None:
         footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
     if sand_material is not None:
@@ -468,6 +518,7 @@ def rasterize_cover(
     raster_options = {
         "source": source,
         "atlas": atlas,
+        "procedural_open": open_ground is not None,
         "woodland_stands": woodland_stands if vegetation_prior is not None else (),
         "woodland_openings": woodland_openings if vegetation_prior is not None else None,
     }
@@ -508,6 +559,13 @@ def rasterize_cover(
         for channel in palette.T
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
+    if open_ground is not None and (codes == 0).any():
+        optical = filtered_open_ground(open_ground, lower, upper, (size, size), 320)
+        fraction = (codes == 0).reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
+        opacity = optical[..., 3]
+        difference = optical - opacity[..., None] * (palette[0].astype(np.float32) / 255)
+        difference[..., 3] = opacity * (SURFACES["grass blades"][1] - palette[0, 3] / 255)
+        pixels[:] = np.rint(np.clip(pixels + 255 * fraction[..., None] * difference, 0, 255))
     if woodland and forest_structure is not None:
         apply_observed_horizon_closure(pixels, codes, lower, upper, source, forest_structure, woodland)
     contrast = None
@@ -540,6 +598,6 @@ def rasterize_cover(
             lower_regional = lower
         regional = regional_vegetation(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
-            source=source, structure=forest_structure, woodland=woodland,
+            source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional)

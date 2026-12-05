@@ -56,6 +56,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.land_cover import (
     COVER_LAYERS,
     COVER_PRIORITY,
+    GENERIC_OPEN_COVER,
     PARCEL_SURFACES,
     cover_material,
     paint_cover,
@@ -451,22 +452,23 @@ def paint(image, feature, extent, value, *, preserve_holes=False):
                 draw.polygon([tuple(p) for p in ring], fill=value if i == 0 else 0)
 
 
-def mapped_cover_features(data):
+def mapped_cover_features(data, *, procedural_open=False):
     for layer in COVER_LAYERS:
         if layer not in data:
             continue
         group = data[layer]
         for feature in group["features"]:
             name = cover_material(layer, feature["properties"], feature.get("id"))
-            if name is not None:
+            if name is not None and not (procedural_open and name in GENERIC_OPEN_COVER):
                 yield name, group["extent"], feature
 
 
-def class_fields(data, size, elevated, detail, *, raster_cover=True):
+def class_fields(data, size, elevated, detail, *, raster_cover=True, procedural_open=False):
     land, structures = Image.new("L", (size, size)), Image.new("F", (size, size))
     if raster_cover:
         for name, extent, feature in sorted(
-            mapped_cover_features(data), key=lambda item: COVER_PRIORITY[item[0]]
+            mapped_cover_features(data, procedural_open=procedural_open),
+            key=lambda item: COVER_PRIORITY[item[0]],
         ):
             value = REGIONAL_CODES["regional wood" if name == "wood" else name]
             paint(land, feature, extent, value, preserve_holes=True)
@@ -492,11 +494,11 @@ def class_fields(data, size, elevated, detail, *, raster_cover=True):
 
 def regional_cover_footprints(
     data, nw, se, domain, woodland_prior, woodland_openings,
-    *, infer_floodplain_wood,
+    *, infer_floodplain_wood, procedural_open=False,
 ):
     """Resolve mapped cover priority on the regional terrain's vector plane."""
     by_cover = {}
-    for name, extent, feature in mapped_cover_features(data):
+    for name, extent, feature in mapped_cover_features(data, procedural_open=procedural_open):
         by_cover.setdefault(name, {}).setdefault(extent, []).append(feature)
     footprints = {}
 
@@ -635,6 +637,7 @@ def tile_surface(
     roadside_edges=None,
     salt_area=None,
     sand_area=None,
+    procedural_open=False,
 ):
     tile_id = receipt["tile"]
     nw, se = tile_rect(source, tile_id)
@@ -645,7 +648,9 @@ def tile_surface(
     granite_relief = (
         detail and coastal_granite is not None and coastal_granite.habitat.intersects(tile)
     )
-    land, height = class_fields(data, size, elevated, detail, raster_cover=not detail)
+    land, height = class_fields(
+        data, size, elevated, detail, raster_cover=not detail, procedural_open=procedural_open,
+    )
     x = np.linspace(nw[0], se[0], size + 1)
     y = np.linspace(nw[1], se[1], size + 1)
     # Clip at the four local bounds. Insert intermediate stations along the
@@ -812,6 +817,7 @@ def tile_surface(
         cover = regional_cover_footprints(
             data, nw, se, domain, woodland_prior, woodland_openings,
             infer_floodplain_wood=floodplain_forest is not None,
+            procedural_open=procedural_open,
         )
         # A land-cover edge can subdivide the bank but must interpolate the
         # fitted heights, including the nonlinear pullback to the shoreline.
@@ -1249,6 +1255,7 @@ def regional_meshes(
     roadside_edges=None,
     salt_area=None,
     sand_area=None,
+    procedural_open=False,
 ):
     local = box(-radius, -radius, radius, radius)
     boundary = local.boundary
@@ -1305,6 +1312,7 @@ def regional_meshes(
                 roadside_edges=roadside_edges,
                 salt_area=salt_area,
                 sand_area=sand_area,
+                procedural_open=procedural_open,
             )
             if coastal_stacks:
                 domain = tile.difference(local)

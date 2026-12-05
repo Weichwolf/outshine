@@ -71,6 +71,7 @@ from outshine.vegetation.plants.cinnagrostis import intermedia
 from outshine.vegetation.plants.populus import tremuloides
 
 LANDSCAPE_REACH_M = 2400
+OPEN_GROUND_REGIONAL_BLEND_M = (1800, 2250)
 LANDSCAPE_MATERIALS = frozenset(
     (
         "patagonian gravel soil",
@@ -309,6 +310,20 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
     return LandscapeCover(pixels, transform)
 
 
+def open_ground_optics(sample, unresolved=1.0):
+    """Return premultiplied reflectance and cover for the unresolved plants."""
+    grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
+    herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
+    optical_area = grass_area + herb_area
+    alpha = -np.expm1(-OPEN_ROOTS_M2 * optical_area * sample.abundance * unresolved)
+    green = np.asarray(SURFACES["grass blades"][0])
+    litter = np.asarray(SURFACES[STRAW_BLADES][0])
+    leaf = green + sample.straw[:, None] * (litter - green)
+    herb = np.asarray(SURFACES[FORB_LEAVES][0])
+    rgb = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
+    return np.column_stack((rgb * alpha[:, None], alpha))
+
+
 def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
     source = habitat.source
     route = ground_detail_route(detail_path)
@@ -329,18 +344,12 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
         selected = xy[eligible]
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
-        rho_grass = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
-        rho_herbs = sample.herbs * HERB_OPTICAL_AREA_M2
-        optical_area = rho_grass + rho_herbs
-        remaining = sample.abundance * (1 - open_ground_geometry_share(distance))
-        alpha = -np.expm1(-OPEN_ROOTS_M2 * optical_area * remaining)
-        green = np.asarray(SURFACES["grass blades"][0])
-        litter = np.asarray(SURFACES[STRAW_BLADES][0])
-        leaf = green + sample.straw[:, None] * (litter - green)
-        herb = np.asarray(SURFACES[FORB_LEAVES][0])
-        rgb = (rho_grass[:, None] * leaf + rho_herbs[:, None] * herb) / optical_area[:, None]
+        unresolved = 1 - open_ground_geometry_share(distance)
+        if not fine:
+            radius = np.max(np.abs(selected), axis=1)
+            unresolved *= 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
-        pixels.reshape(-1, 4)[eligible] = np.column_stack((rgb * alpha[:, None], alpha))
+        pixels.reshape(-1, 4)[eligible] = open_ground_optics(sample, unresolved)
         pixels[[0, -1], :] = 0
         pixels[:, [0, -1]] = 0
         return pixels, transform

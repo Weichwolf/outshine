@@ -48,6 +48,10 @@ COVER_ORDER = (
     "ice",
 )
 COVER_PRIORITY = {name: i for i, name in enumerate(COVER_ORDER)}
+GENERIC_OPEN_COVER = frozenset((
+    "settlement", "quarry", "grass", "meadow", "scrub",
+    "green crop", "dry crop", "field soil", "vineyard", "orchard",
+))
 WEATHERED_CLAY_ROCK = "weathered clay rock"
 CLAY_FOOTPATH = "compacted clay footpath"
 MAQUIS_COVER = "maquis crown cover"
