@@ -73,8 +73,8 @@ class HorizonCoverTest(unittest.TestCase):
         )
         sample = habitat.sample(np.column_stack((np.arange(100), np.zeros(100))))
         share = np.linspace(0, 1, 100)
-        regional = open_ground_optics(sample, share)
-        local = open_ground_optics(sample, 1 - share)
+        regional = open_ground_optics(sample, share=share)
+        local = open_ground_optics(sample, share=1 - share)
         np.testing.assert_allclose(
             local + (1 - local[:, 3, None]) * regional, open_ground_optics(sample),
         )

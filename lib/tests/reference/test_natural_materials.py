@@ -1037,25 +1037,31 @@ class NaturalMaterialsTest(unittest.TestCase):
             return detail.pixels[row, column, 3]
 
         near = open_ground_landscape(habitat, near_eye, reserved, exclude)
-        far = open_ground_landscape(habitat, far_eye, reserved, exclude)
+        routes = MeshBuffers()
+        routes["unpaved road"] = ground(-14, -10)
+        far = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         flight = open_ground_landscape(habitat, flight_eye, reserved, exclude)
-        self.assertEqual(alpha(near, xy[0]), 0)
+        self.assertGreater(alpha(near, xy[0]), 0)
+        self.assertLess(alpha(near, xy[0]), alpha(far, xy[0]))
         self.assertGreater(alpha(far, xy[0]), 0.18)
         self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))
         self.assertEqual(alpha(far, xy[1]), 0)
         self.assertEqual(alpha(far, [-22, 0]), 0)
+        self.assertEqual(alpha(far, [-12, 0]), 0)
+        self.assertLess(alpha(far, [-9.8, 0]), alpha(far, [-8, 0]))
         coarse_x, coarse_y, sx, sy = far.transform
         row = int(-coarse_y * sy * far.pixels.shape[0])
         column = int((-22 - coarse_x) * sx * far.pixels.shape[1])
         self.assertGreater(far.pixels[row, column, 3], 0)
         source.features = [("landuse", box(-200, -200, 200, 200), {"class": "farmland"})]
-        again = open_ground_landscape(habitat, far_eye, reserved, exclude)
+        again = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
         source.datum = 6000
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
         source.datum = 200
         source.lat = 30
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
+        self.assertEqual(open_ground_optics(habitat.sample(xy), 0)[0, 3], 0)
 
     def test_default_ground_cover_varies_between_ridges_and_hollows(self):
         source = SimpleNamespace(

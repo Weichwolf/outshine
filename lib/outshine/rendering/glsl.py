@@ -32,6 +32,7 @@ from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     FINE_DETAIL_FADE_M,
+    MEADOW_DETAIL,
     PLANAR_DETAILS,
     SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
@@ -45,6 +46,7 @@ from outshine.materials.leaf_litter import (
     WOODLAND_RELIEF,
     WOODLAND_RELIEF_SPAN_M,
 )
+from outshine.materials.meadow_material import SWARD_DETAIL_FADE_M, SWARD_TINT
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -1614,6 +1616,8 @@ def render(
         prog["distantVegetationTransform"].value = vegetation.transform
     prog["hasHorizonLandscape"].value = False
     prog["hasLandscapeDetail"].value = False
+    prog["hasBasalSward"].value = False
+    textures = {}
     if pair := cover_pair(ctx, prog, world.ground_transition, "groundTransition"):
         terrain_maps[GROUND_TRANSITION], terrain_maps[GROUND_TRANSITION_DETAIL] = pair
     habitat = world.habitat_cover
@@ -1628,6 +1632,14 @@ def render(
         terrain_maps[HABITAT_ROUGHNESS] = (texture,)
     if cover := world.landscape_cover:
         terrain_maps[LANDSCAPE_COVER] = (*cover_texture(ctx, cover), cover.materials)
+        if cover.basal_sward:
+            fine_span, broad_span, height_span = detail_scale(MEADOW_DETAIL)
+            prog["hasBasalSward"].value = True
+            prog["swardScale"].value = (fine_span, broad_span, height_span)
+            prog["swardFineOffset"].value = tuple(frame.offset(fine_span))
+            prog["swardBroadOffset"].value = tuple(frame.offset(broad_span))
+            prog["swardDetailFade"].value = SWARD_DETAIL_FADE_M
+            prog["swardTint"].value = SWARD_TINT
         if "distant terrain" in cover.materials:
             _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True
@@ -1651,6 +1663,9 @@ def render(
         prog["shoreDampnessTransform"].value = damp.transform
         prog["dampSurfaceFactor"].value = (*damp.wet[0], damp.wet[1])
     cover_maps = {ATLAS_COVER_MAPS[mode]: row[0] for mode, row in terrain_maps.items()}
+    repeat = ()
+    if prog["hasBasalSward"].value:
+        repeat = (SurfaceMap.SWARD_DETAIL,)
     surface_atlas, atlas_layout = upload_surface_atlas(
         ctx, prog,
         {
@@ -1658,8 +1673,10 @@ def render(
             SurfaceMap.SOLAR_SKY: sky,
             SurfaceMap.LUNAR_SKY: lunar_sky or sky,
             SurfaceMap.COASTAL_SURF: surf_map,
+            **{role: detail_texture(ctx, textures, MEADOW_DETAIL) for role in repeat},
         },
         SURFACE_ATLAS_TEXTURE_UNIT,
+        repeat=repeat,
     )
     for texture in dict.fromkeys(cover_maps.values()):
         texture.release()
@@ -1781,7 +1798,6 @@ def render(
     shadow_maps = (shadow_atlas,)
     if world.spotlights:
         shadow_maps += render_spotlight_shadows(ctx, prog, draws, world)
-    textures = {}
     planes = reflection_planes(world)
     reflection, reflection_ms = capture_reflections(
         ctx, prog, draws, textures, terrain_maps, world, m, planes

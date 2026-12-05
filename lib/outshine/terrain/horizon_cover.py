@@ -274,11 +274,11 @@ def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=Fals
     enabled = np.ones(sampled.shape[:2], dtype=bool)
     for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower, upper):
         xy = habitat.source.metric(lon, lat)
-        unresolved = (
+        share = (
             smooth_ramp(np.max(np.abs(xy), axis=1), *OPEN_GROUND_REGIONAL_BLEND_M)
             if regional else 1.0
         )
-        sampled[rows, cols] = open_ground_optics(habitat.sample(xy), unresolved)
+        sampled[rows, cols] = open_ground_optics(habitat.sample(xy), share=share)
     if sampled.shape[:2] == shape:
         return sampled
     return np.stack([

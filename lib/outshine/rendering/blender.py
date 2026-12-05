@@ -33,6 +33,7 @@ from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
     FINE_DETAIL_FADE_M,
+    MEADOW_DETAIL,
     PLANAR_DETAILS,
     SMOOTH_HEIGHT_DETAILS,
     SURFACE_DETAIL,
@@ -42,6 +43,7 @@ from outshine.materials.ground_detail import (
     surface_detail_tint,
 )
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
+from outshine.materials.meadow_material import SWARD_DETAIL_FADE_M, SWARD_TINT
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -70,6 +72,7 @@ from outshine.rendering.aurora import visible_aurora
 from outshine.rendering.blender_air import (
     capture_without_sun,
     configure_aerial,
+    math_node,
     save_linear,
     submerged_reflection,
 )
@@ -88,7 +91,9 @@ from outshine.rendering.blender_reflection import (
     apply_submerged_interface,
     apply_swash_reflection,
     capture_images,
+    fade_out,
     scalar,
+    vector,
 )
 from outshine.rendering.blender_render import configure_gpu, render_png
 from outshine.rendering.blender_transmission import capture_transmission
@@ -285,13 +290,13 @@ def material_detail_image(name):
     return image
 
 
-def detail_texels(material, name, *, bands=("Fine", "Broad")):
+def detail_texels(material, name, *, bands=("Fine", "Broad"), world_variation=False):
     image = material_detail_image(name)
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     position = nodes.new("ShaderNodeNewGeometry").outputs["Position"]
     coordinate_group = bpy.data.node_groups.get(DETAIL_DOMAIN)
-    varied = name in VARIED_DETAILS and coordinate_group is not None
+    varied = (name in VARIED_DETAILS or world_variation) and coordinate_group is not None
     if varied:
         domain = nodes.new("ShaderNodeGroup")
         domain.node_tree = coordinate_group
@@ -339,7 +344,7 @@ def detail_texels(material, name, *, bands=("Fine", "Broad")):
             link(along.outputs["Value"], section.inputs["X"])
             link(height.outputs[0], section.inputs["Y"])
             sample_position = section.outputs["Vector"]
-        if name in (CANOPY_DETAIL, WOODLAND_RELIEF):
+        if name in (CANOPY_DETAIL, WOODLAND_RELIEF) or (planar and varied and world_variation):
             axes = nodes.new("ShaderNodeVectorRotate")
             axes.rotation_type = "Z_AXIS"
             axes.inputs["Angle"].default_value = np.pi / 2
@@ -886,6 +891,44 @@ def blend_landscape_detail(material, coarse, detail, fade):
     return colour.outputs[0], alpha.outputs[0]
 
 
+def sward_surface_detail(material, colour, alpha):
+    tree = material.node_tree
+    bsdf = tree.nodes["Principled BSDF"]
+    fine, broad = detail_texels(material, MEADOW_DETAIL, world_variation=True)
+    channels = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(fine.outputs["Color"], channels.inputs["Color"])
+    distance = tree.nodes.new("ShaderNodeCameraData").outputs["View Distance"]
+    fade = fade_out(tree, distance, *SWARD_DETAIL_FADE_M)
+    red_gain, offset, broad_gain = SWARD_TINT
+    broad_tint = math_node(
+        tree, "MULTIPLY_ADD", broad.outputs["Alpha"], broad_gain, offset - 0.5 * broad_gain,
+    )
+    variation = math_node(tree, "MULTIPLY_ADD", channels.outputs["Red"], red_gain, broad_tint)
+    gain = math_node(tree, "MULTIPLY_ADD", variation, fade, 1)
+    weight = scalar(tree, "MULTIPLY", alpha, fade)
+    _, _, height_span = detail_scale(MEADOW_DETAIL)
+    height = math_node(tree, "MULTIPLY_ADD", channels.outputs["Blue"], height_span, -0.5 * height_span)
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = 1
+    tree.links.new(scalar(tree, "MULTIPLY", height, weight), bump.inputs["Height"])
+    normal = bsdf.inputs["Normal"]
+    if normal.is_linked:
+        tree.links.new(normal.links[0].from_socket, bump.inputs["Normal"])
+    tree.links.new(bump.outputs["Normal"], normal)
+
+    roughness = bsdf.inputs["Roughness"]
+    blend = tree.nodes.new("ShaderNodeMix")
+    blend.data_type = "FLOAT"
+    tree.links.new(weight, blend.inputs[0])
+    if roughness.is_linked:
+        tree.links.new(roughness.links[0].from_socket, blend.inputs[2])
+    else:
+        blend.inputs[2].default_value = roughness.default_value
+    tree.links.new(channels.outputs["Green"], blend.inputs[3])
+    tree.links.new(blend.outputs[0], roughness)
+    return vector(tree, "SCALE", colour, scale=gain)
+
+
 def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detail=False):
     image = cover_image("Landscape vegetation", cover)
     fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
@@ -937,6 +980,8 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             link(alpha, opacity.inputs[0])
             link(regrowth.outputs[0], opacity.inputs[1])
             colour, alpha = tint.outputs["Vector"], opacity.outputs[0]
+        if cover.basal_sward:
+            colour = sward_surface_detail(material, colour, alpha)
         weight = tree.nodes.new("ShaderNodeMath")
         weight.operation = "SUBTRACT"
         weight.inputs[0].default_value = 1

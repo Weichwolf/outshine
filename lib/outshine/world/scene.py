@@ -3183,6 +3183,7 @@ class SceneView:
         return open_ground_landscape(
             self.open_ground_habitat, self.eye, self.default_cover_exclusion,
             self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
+            surfaces=self.local,
         )
 
     @cached_property

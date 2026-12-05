@@ -1,4 +1,4 @@
-"""Pack clamped reference textures and their own mip chains into one sampler."""
+"""Pack reference textures and their own mip chains into one sampler."""
 
 from enum import IntEnum
 from math import ceil, isqrt
@@ -24,6 +24,7 @@ class SurfaceMap(IntEnum):
     DISTANT_VEGETATION_ROUGHNESS = 13
     UNDERSTORY = 14
     UNDERSTORY_ROUGHNESS = 15
+    SWARD_DETAIL = 16
 
 
 MAX_LEVELS = 15
@@ -83,8 +84,9 @@ def pack_regions(sizes, limit):
         width = min(limit, width * 2)
 
 
-def upload_surface_atlas(ctx, prog, maps, unit):
+def upload_surface_atlas(ctx, prog, maps, unit, *, repeat=()):
     """Keep the driver-generated mip texels and filter them within padded regions."""
+    wrapped = {maps[role] for role in repeat}
     chains = {}
     levels = [(None, 0, (1, 1))]
     for texture in maps.values():
@@ -114,10 +116,11 @@ def upload_surface_atlas(ctx, prog, maps, unit):
             destination[..., : texture.components] /= 255.0
         if texture.components < 4:
             destination[..., 3] = 1.0
-        region[1:-1, 0] = region[1:-1, 1]
-        region[1:-1, -1] = region[1:-1, -2]
-        region[0] = region[1]
-        region[-1] = region[-2]
+        first, last = (-2, 1) if texture in wrapped else (1, -2)
+        region[1:-1, 0] = region[1:-1, first]
+        region[1:-1, -1] = region[1:-1, last]
+        region[0] = region[first]
+        region[-1] = region[last]
         atlas.write(region, viewport=(x - 1, y - 1, w + 2, h + 2))
 
     directory = np.zeros((len(SurfaceMap) * (MAX_LEVELS + 1), 4), dtype="i4")
