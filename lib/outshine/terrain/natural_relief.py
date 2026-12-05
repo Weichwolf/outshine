@@ -10,8 +10,13 @@ from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.lattice import axes, terrain_grid, terrain_height
-from outshine.terrain.microrelief import MAX_MICRORELIEF_M, terrain_microrelief
-from outshine.terrain.surface_relief import refine_surface_reliefs
+from outshine.terrain.microrelief import (
+    FRACTURED_SURFACE_RISE_M,
+    MAX_MICRORELIEF_M,
+    fractured_terrain_relief,
+    terrain_microrelief,
+)
+from outshine.terrain.surface_relief import lattice_coordinates, refine_surface_reliefs
 from outshine.vegetation.atlas import DESERT_BIOME
 from outshine.vegetation.eurasian_steppe import STEPPE_ECOREGIONS
 from outshine.vegetation.open_cover import planting_surface
@@ -32,6 +37,11 @@ SOURCE_RELIEF_ERROR_M = 0.03
 SOURCE_RELIEF_CONTACT_M = 2.0
 SOURCE_RELIEF_LEVELS = 2
 MAX_NATIVE_RELIEF_LEVELS = 6
+ROUGHNESS_GRID_M = 4.0
+ROUGHNESS_PROBE_M = 3.0
+ROUGHNESS_PROBES = ROUGHNESS_PROBE_M * np.array((
+    (-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1),
+))
 GRANITE_ROLL_M = 0.20
 GRANITE_RIB_M = 0.045
 
@@ -69,6 +79,32 @@ SEDIMENTARY_RELIEF = TerrainRelief(
 )
 
 
+def terrain_roughness(source, radius):
+    """Infer the presence of broken ground on a world-anchored grid."""
+    pitch, phase = lattice_coordinates(ROUGHNESS_GRID_M, DetailFrame.from_source(source))
+    lower = phase + np.floor((-radius - phase) / pitch) * pitch - pitch
+    x, y = (np.arange(start, radius + 2 * step, step) for start, step in zip(lower, pitch))
+    points = np.stack(np.meshgrid(x, y), axis=-1)
+    xy = points.reshape(-1, 2)
+    centre = source.covered_height(xy)
+    heights = source.covered_height(
+        (xy[:, None] + ROUGHNESS_PROBES).reshape(-1, 2)
+    ).reshape(-1, len(ROUGHNESS_PROBES))
+    neighbours = heights[:, :4].reshape(-1, 2, 2)
+    east, north = (neighbours.mean(axis=2) - centre[:, None]).T
+    mixed = (heights[:, 4] - heights[:, 5] - heights[:, 6] + heights[:, 7]) / 8
+    mean = (east + north) * 0.5
+    spread = np.hypot((east - north) * 0.5, mixed)
+    # The smaller absolute curvature stays low on smooth slopes and straight crests.
+    bend = np.minimum(abs(mean - spread), abs(mean + spread))
+    slopes = (neighbours[:, :, 1] - neighbours[:, :, 0]) / (2 * ROUGHNESS_PROBE_M)
+    grade = np.linalg.norm(slopes, axis=1)
+    weight = smoothstep(np.clip((bend - 0.10) / 0.48, 0, 1))
+    weight *= smoothstep(np.clip((grade - 0.12) / 0.38, 0, 1))
+    weights = np.nan_to_num(weight).reshape(points.shape[:2])
+    return TerrainExposure(weights, lower, pitch) if weights.any() else None
+
+
 def resample_fitted_ground(local, source, radius, *, granite=None):
     """Recover DEM relief between fitted vertices while retaining the contact fit."""
     meshes = {name: local[name] for name in FITTED_GROUND_SURFACES if name in local}
@@ -78,26 +114,36 @@ def resample_fitted_ground(local, source, radius, *, granite=None):
     detail = getattr(source, "terrain_detail", None)
     native_limit = getattr(detail, "max_native_relief_m", None)
     has_native_coverage = native_limit is not None or callable(getattr(detail, "coverage", None))
+    lattice = local.support.terrain_lattice
+    if lattice is None:
+        lattice = terrain_grid(source, radius)[0]
+    else:
+        lattice = np.column_stack((lattice[:, :2], source.covered_height(lattice[:, :2])))
+    stride = max(np.diff(axis).max() for axis in axes(lattice))
+    spacing = getattr(detail, "spacing", None)
+    if has_native_coverage and spacing is not None:
+        spacing = max(spacing)
+        if 2 * spacing <= stride and native_limit is None:
+            native_limit = min(2.5, max(SOURCE_RELIEF_LIMIT_M, 0.3 * stride))
+    roughness = terrain_roughness(source, radius)
     maximum_rise = max(SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M, native_limit or 0)
+    if roughness is not None:
+        maximum_rise += FRACTURED_SURFACE_RISE_M
     if granite is not None:
         maximum_rise += GRANITE_ROLL_M + GRANITE_RIB_M
     reserve, exclusion = relief_contacts(
         local, centre, radius, meshes, maximum_rise,
         exclusion=local.support.shore.protection.footprint,
     )
-    lattice = local.support.terrain_lattice
-    if lattice is None:
-        lattice = terrain_grid(source, radius)[0]
-    else:
-        lattice = np.column_stack((lattice[:, :2], source.covered_height(lattice[:, :2])))
     levels = SOURCE_RELIEF_LEVELS
-    if native_limit is not None and (spacing := getattr(detail, "spacing", None)) is not None:
-        stride = max(np.diff(axis).max() for axis in axes(lattice))
+    if native_limit is not None and spacing is not None:
         # Two bisections halve the longest span of a regular terrain cell.
         levels = int(np.clip(
-            2 * np.ceil(np.log2(stride / max(spacing))),
+            2 * np.ceil(np.log2(stride / spacing)),
             SOURCE_RELIEF_LEVELS, MAX_NATIVE_RELIEF_LEVELS,
         ))
+    if roughness is not None:
+        levels = max(levels, 3)
 
     def displacement(points, contact_distance, _sample):
         xy = points[:, :2]
@@ -117,6 +163,10 @@ def resample_fitted_ground(local, source, radius, *, granite=None):
                 coarse_relief if native_limit is None else np.clip(height, -native_limit, native_limit)
             )
             relief += source.raster_coverage(xy) * (native_relief - relief)
+        if roughness is not None:
+            weights = roughness.sample(xy)
+            active = weights > 0
+            relief[active] += weights[active] * fractured_terrain_relief(source, xy[active])
         clearance = contact_distance(xy, SOURCE_RELIEF_CONTACT_M)
         contact = smoothstep(np.clip(clearance / SOURCE_RELIEF_CONTACT_M, 0, 1))
         return contact * relief
