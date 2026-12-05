@@ -332,7 +332,10 @@ the prepared view for an automatic sky capture and the image.
 Separate seasonal light for plant establishment from the sky visibility of
 the current render. GLSL samples the sky in eight directions and estimates
 diffuse visibility from the prepared shadow casters. Each sample is weighted
-by sky radiance and the cosine of its incidence on the receiver. Near
+by sky radiance and the cosine of its incidence on the receiver. In this pass,
+sample foliage visibility with the luminance of its diffuse transmittance.
+Independent depth samples estimate the product through overlapping foliage.
+Filter neighbouring depth comparisons on the snapped light grid. Near
 forest cover, size this pass for the ground in view below a low flight as
 well as a walking camera. Blend to the unoccluded sky at the volume edge.
 Compare with the same sky, camera and materials in Cycles. The local estimate

@@ -548,7 +548,13 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
 }
 
 void main(){
-  if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
+  if (shadowPass) {
+#ifdef OUTSHINE_LOCAL_SKYLIGHT
+    if (!castsSkylightShadow(point)) discard;
+#endif
+    gl_FragDepth=gl_FragCoord.z;
+    return;
+  }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
   vec3 view=normalize(eye-point);
   vec3 dx=dFdx(point),dy=dFdy(point);

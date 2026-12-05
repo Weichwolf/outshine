@@ -258,6 +258,54 @@ void main() {
                     unoccluded = np.array((1, .9, .75))
                     np.testing.assert_allclose(colour, (visible * unoccluded, unoccluded), atol=1e-7)
 
+    def test_skylight_depth_preserves_transmission_through_stacked_leaves(self):
+        try:
+            import moderngl
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = glsl.shader(glsl.HERE / "reference.frag")
+            fragment = fragment.replace("#version 410 core", "#version 410 core\n#define OUTSHINE_LOCAL_SKYLIGHT", 1)
+            fragment = fragment[:fragment.rindex("void main(){")] + """
+uniform float leafDepth;
+void main() {
+  if (!castsSkylightShadow(vec3(0., 0., leafDepth))) discard;
+  gl_FragDepth = leafDepth;
+}
+"""
+            program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
+            quad = ctx.vertex_array(program, [])
+            depth = ctx.depth_texture((512, 256))
+            target = ctx.framebuffer(depth_attachment=depth)
+            ctx.enable(moderngl.DEPTH_TEST)
+            target.use()
+            program["skylightSampleDirection"].value = (0., 0., 1.)
+
+            def render(x, layers):
+                target.clear(depth=1)
+                ctx.viewport = (x, 0, 256, 256)
+                program["skylightSampleOffset"].value = (x, 0)
+                for z, transmission in layers:
+                    program["leafDepth"].value = z
+                    program["skylightShadowTransmission"].value = transmission
+                    quad.render(vertices=3)
+                return np.frombuffer(depth.read(), dtype="f4").reshape(256, 512)[:, x:x + 256].copy()
+
+            single = render(0, ((0.25, .4),))
+            layered = render(0, ((0.25, .4), (0.5, .3)))
+            translated = render(256, ((0.25, .4), (0.5, .3)))
+            solid = render(0, ((0.25, .4), (0.5, 0.)))
+            self.assertAlmostEqual(float((single > .75).mean()), .4, delta=.007)
+            self.assertAlmostEqual(float((layered > .75).mean()), .4 * .3, delta=.007)
+            np.testing.assert_array_equal(layered, translated)
+            self.assertTrue((solid < .75).all())
+            for resource in (target, depth, quad, program):
+                resource.release()
+
     def test_shadow_caster_culling_preserves_clipped_depth(self):
         try:
             import moderngl
