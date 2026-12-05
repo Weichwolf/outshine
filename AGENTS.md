@@ -4,9 +4,10 @@
 
 I generate a plausible, functional and visually engaging world that can
 be explored anywhere on Earth. Elevation, OSM and weather provide geographic
-context. Procedural recipes make terrain, transport, buildings and flora
-coherent for the setting and season. I check architectural use, clearances,
-connections and grades. Physically based rendering sets the look at eye
+context. I build a solarpunk setting with thriving nature and functional,
+Bauhaus-inspired architecture. Procedural recipes make terrain, transport,
+buildings and flora coherent for the setting and season. I check architectural
+use, clearances, connections and grades. Physically based rendering sets the look at eye
 level, in motion and across long views. I use dated habitat photos to assess
 plant form, size and stand structure.
 
@@ -39,9 +40,13 @@ and ground recipes own generic litter, moss cover and substrate blends.
 ## World inputs and procedural placement
 
 Use only elevation data, OpenStreetMap and weather as external sources for
-world generation. Use photos, imagery, surveys and other datasets during
-development to calibrate reusable recipes, distributions and materials and
-to assess renders. Apply the same source boundary to offline preparation,
+world generation. Use OSM for buildings, infrastructure, water bodies,
+waterways and coastlines. Exclude OSM land-cover and general land-use
+classifications from natural ground and vegetation generation. Infer nature
+from climate, terrain, water and fitted supports. Use dense cover where
+suitable and preserve naturally open habitats. Use photos, imagery, surveys
+and other datasets during development to calibrate recipes, distributions
+and materials and to assess renders. Apply the same source boundary to offline preparation,
 precomputed data, the Python reference and the native application.
 
 Generate every procedural object's position from globally applicable
@@ -67,8 +72,29 @@ a realtime comparison backend where appropriate.
 
 ## Visual acceptance
 
+- **Shape and function.** Accept readable terrain and building silhouettes,
+  grounded rocks and plants, usable routes and entrances, and coherent bank,
+  bed and foundation contacts before fine detail.
+- **Materials and transitions.** Show physical detail at the scales the view
+  resolves. Check rock, soil, sand, roads, asphalt, concrete and masonry for
+  realistic roughness, surface scale, wet response and varied patterns. Inspect
+  soft shoulders and wet-to-dry transitions and preserve real joints.
+- **Cover and depth.** Check layered, habitat-appropriate vegetation and
+  readable near, middle and far distances. Favor fuller cover on suitable
+  ground. Retain naturally open areas. Apply the same moss and lichen rules
+  to suitable natural and built surfaces while respecting access and drainage.
+  Transfer unresolved grasses, shrubs and crowns to filtered ground materials
+  from the same world-space distribution.
+- **Light and colour.** Review physically based light, shadow, reflections and
+  atmospheric depth. Check exposure and colour under matched conditions. Use
+  a dry/wet pair and seasonal comparisons where they expose a relevant change.
 - I inspect affected Places against earlier renders and dated references.
-  Include pedestrian and vehicle views, movement and long views where relevant.
+  Include pedestrian and vehicle views where relevant. For landscape, cover
+  and major material changes, include an eye-level view, a low oblique flight
+  and a higher aerial view of the same area. Inspect movement for abrupt loss
+  of cover, visible seams and unstable anchors. Include buildings and
+  infrastructure where they meet natural surfaces. Verify shared improvements
+  at a second site under comparable conditions.
 - I keep reviewed PNGs in `build/shots/places/` and publish images on request.
   Retain validated recipes, pinned inputs and useful counterexamples. Record
   visible defects and findings in the issues.

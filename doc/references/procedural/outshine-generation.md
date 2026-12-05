@@ -26,10 +26,13 @@ Primary methods include [procedural roads and interactive street modelling](../t
 
 Outshine's only external sources for generating its world are elevation
 data, OpenStreetMap and weather. Elevation supplies ground and bed height.
-OSM supplies mapped geography and tags. Weather supplies atmospheric and
-seasonal conditions. Apply the same source boundary in Python, native code,
-offline preparation and runtime. Cached or precomputed assets inherit the
-source boundary.
+OSM supplies buildings, infrastructure, water bodies, waterways and
+coastlines. Weather supplies atmospheric and seasonal conditions. General
+Exclude OSM land-cover and general land-use classes from natural substrate,
+vegetation and habitat generation. Use the geometry, finish and use of fitted
+built and water features where they alter support or clearances. Apply the
+same source boundary in Python, native code, offline preparation and runtime.
+Cached or precomputed assets inherit the source boundary.
 
 Use other sources during development to calibrate and evaluate procedural
 recipes, distributions and materials. Measure ranges and statistics such as
@@ -39,7 +42,26 @@ instance position from global probabilities and deterministic local patterns.
 Copied coordinates, fixed inventory anchors and site-tuned seeds are outside
 the placement contract. Improvements must apply wherever comparable input
 conditions occur. Existing source-driven replay experiments document prior
-behavior and require migration before use in world generation.
+behavior and require migration before use in world generation. Place-specific
+recipes below that use land-class rasters, survey polygons, inventories or
+object coordinates describe development replays under this rule.
+
+## Solarpunk world design
+
+Generate thriving, predominantly intact nature through shared ecological
+rules. Climate and elevation set potential growth and seasonal ranges.
+Infer drainage, exposure, shade and rooting suitability from terrain,
+weather, water and the fitted supports. Use the fuller plausible cover on
+suitable surfaces. Keep naturally open dunes, exposed rock, grasslands and
+wetlands legible. Use the same procedural distribution from a single plant
+to the landscape.
+
+Interpret OSM buildings and infrastructure with Bauhaus-inspired forms,
+clear proportions, legible entrances and functional construction. Derive
+solar shading, water collection and roof or wall planting from locally
+suitable supports and use. Preserve access, visibility and drainage. Let
+the same growth rules occupy sheltered masonry and exposed rock wherever
+moisture and weathering permit.
 
 ## Construction classification
 
@@ -104,7 +126,7 @@ from those defaults. Use development evidence to improve the shared rules
 and their response to local conditions. Keep unknown and explicitly excluded
 cover distinct.
 
-OSM supplies route and cover classes and their mapped shapes. An OSM
+OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
 `surface` tag can distinguish materials such as gravel, compacted soil or
 paving stones. Vector tiles may only preserve paved versus unpaved. Use the
 most specific supported tag and fit the mapped contacts. Use soil and geology
@@ -136,22 +158,21 @@ deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
 
-For free-floating freshwater plants, use documented local species occurrence
-to select the growth form. Combine mapped open wetland and the fitted still-water
-footprint as a placement prior. Leave unoccupied water between patches and
+For free-floating freshwater plants, select growth forms from climate and
+the inferred sheltered-water habitat inside the fitted still-water footprint.
+Leave open water between patches and
 subtract the shared infrastructure reservations. Place leaves and hanging roots
-at the same tile-stable waterline anchors in both views. A mapped wetland
-class describes potential habitat. Dated imagery or surveys constrain the
-actual extent of floating mats.
+at the same tile-stable waterline anchors in both views. Use dated imagery
+or surveys to calibrate typical floating-mat coverage in development.
 
-For surveyed emergent stands, use the mapped community envelope across the
-shore. An evidenced understory shares that envelope and uses its own root
+For emergent stands, infer the community envelope from the solved shore,
+depth, drainage and weather. The understory shares that envelope and uses its own root
 constraints. Sample the fitted exposed bank and the shallow bed for species
 that tolerate standing water. Reserve routes and other civil uses. Instance
 exposed plant templates on the bank and split each submerged shoot at the
 fitted water level for above- and below-water views.
 As shoot geometry fades in the distance, carry the mixtures of live and
-standing dry material into the projected bank cover using the same mapped
+standing dry material into the projected bank cover using the same procedural
 envelope and patch field. Dense mats contribute reflected colour at the
 support while their leaves are still visible as geometry.
 Continue this reflectance field through the fitted natural footpath
@@ -229,7 +250,7 @@ crowns must clear the path. An elevated palm crown can extend beyond its
 rooting patch where its stipe and low fronds clear travel. Retain the
 regional woodland outside the observed fringe.
 
-Use shared habitat rules and OSM cover to refine the woodland prior on coastal
+Use shared habitat rules to resolve the woodland prior on coastal
 scrub, heath and open shores. Place low crowns on the solved near and regional
 ground with the same deterministic sites. Reserve the fitted beach, water and
 route contacts and filter the same patch field into distant terrain reflectance.
@@ -272,13 +293,10 @@ filtered appearance between the retained tree crowns. Compare the exposed
 silhouette from a matched shore-level camera. Use separate field evidence
 for named species and individual trees.
 
-Use positive Global Mangrove Watch extent and WorldCover mangrove cells
-to admit tidal woodland. Sample the pinned 2020 extent with nearest
-neighbours on the atlas grid. Keep the original WorldCover class and
-report the source of each positive extent. Where its raster gives no
-positive evidence, retain the WorldCover fallback. The extent informs
-canopy placement. Use shared fitted water and terrain for creek geometry,
-water levels and root contacts.
+Infer tidal woodland from climate, exposure, inundation and the fitted
+coastal water and creek geometry. Use mangrove inventories during development
+to check the resulting distribution and patch sizes. Keep the mapped channels
+open and use solved ground and bed query positions for the root contacts.
 [Global Mangrove Watch 2020 v4.0.19](https://doi.org/10.5281/zenodo.12756047)
 
 At each planting anchor, select a native species form where the atlas supports an
@@ -313,14 +331,12 @@ banks, beds and infrastructure in their own surface recipes. The
 mangrove footprint supplies a damp-floor prior. The shared water fit
 supplies inundation and shoreline contacts.
 
-Use WorldCover class 90 as evidence of herbaceous wetland where a local
-vegetation survey supplies no finer recipe. A mapped meadow can retain
-this evidence. Fitted water, roads, buildings and wooded cover reserve
-their own surfaces. Filter the mapped footprint before sampling seeded
-patches of short sward and taller graminoids. Use the same geographic
-field for plant density and unresolved reflectance. Fit roots and crown
-clearance to the solved ground and vary stature and dead foliage by
-season and region. Obtain water level and inundation history separately.
+Infer herbaceous wetlands from drainage, water level, inundation and climate.
+Fitted water, roads, buildings and wooded cover reserve their own surfaces.
+Sample seeded patches of short sward and taller graminoids. Use the same
+geographic field for plant density and unresolved reflectance. Fit roots and
+crown clearance to the solved ground and vary stature and dead foliage by
+season and local conditions.
 
 Use coherent tree-cover patches as independent woodland evidence in the
 Pantanal and Humid Chaco floodplain profiles. Broad wetland and swamp
@@ -339,15 +355,11 @@ reflectance into the mapped tree cover as projected crowns become too
 small to resolve groups of leaves. Sample the field on both meshes and
 preserve the fitted road and water contacts.
 
-Refine untyped mapped woodland with coherent grass and shrub openings.
-Require an open WorldCover cell and at least six grass or shrub cells in
-its centred 3 × 3 neighbourhood. Sample neighbours across atlas tile
-edges. Round the opening corners inside the supported footprint. Preserve
-mapped leaf types and independently inventoried woodland. Share the
-resolved openings across local and regional canopy, recruitment, exposed
-ground and low vegetation so the same place keeps its habitat as camera
-distance changes. Place fallback grasses and low shrubs on solved soil
-and keep their full footprints clear of routes, structures and water.
+Infer coherent grass and shrub openings from drainage, exposure, available
+rooting material and seeded stand dynamics. Share the same openings across
+local and regional canopy, recruitment, exposed ground and low vegetation.
+Place grasses and low shrubs on solved soil and keep their full footprints
+clear of routes, structures and water.
 
 Apply mapped dominant tree groups to the shared anchors where compatible
 forms exist. Keep the procedural stature distribution when the source has
@@ -391,19 +403,13 @@ Use the route width resolver shared with the terrain. Keep the woodland
 floor up to the tread and apply the same stem rule to local trees and
 regional crowns.
 
-For mapped native wet cliffs on Hawaiʻi, use the Carbon Assessment
-land cover unit classified as native wet shrubland. Apply the same
-canopy opening after retaining independent woodland inventory. Use the
-documented ʻuluhe understory to infer overlapping mats on exposed soil.
-Each plant uses arching fronds with repeated forks and divided narrow
-pinnae. Add low, spreading ʻŌhiʻa with opposite leaves for exposed shrub
-cover supported by the rim survey. Share the branch scaffold across detail
-levels. Vary both species in world-space patches and clear fitted paths
-with the full foliage footprint. The survey class describes habitat
-at 30 m. Where WorldCover also supports grass or shrub cover, fade
-inferred recruitment over at most half of a survey cell. Plant ʻŌhiʻa
-only in vegetated classes. Retain the mapped habitat, regional species
-evidence and inferred positions of individual plants.
+Use the Hawaiʻi wet-cliff surveys to calibrate exposed shrub stature and
+fern-mat cover for the shared wet-cliff recipes. Infer eligible soil pockets
+and canopy openings from the local terrain, moisture and exposure. Use
+arching, repeatedly forked fronds for ʻuluhe and low, spreading forms for
+ʻōhiʻa where their recipe conditions apply. Share branch scaffolds across
+detail levels. Vary the mixture in world-space patches and clear fitted
+paths with the full foliage footprint.
 
 For open dry ground, interpolate relief strength over geographic atlas
 cells. Desert and xeric shrubland retain the full strength. Dry open
@@ -462,10 +468,9 @@ its soffit. Retain the lower route and bearings as ground contacts. This
 allows independent ground relief under the span and preserves the fitted
 approaches and deck geometry.
 
-Use a shared ground and forest-floor surface for conifer relief. Weight
-the recipe at 0.75 in temperate conifer forests and 0.65 in boreal forests.
-Require at least six tree cells in the centred 3 × 3 WorldCover window
-and interpolate the atlas weights across canopy boundaries. Share the
+Use a shared ground and forest-floor surface for conifer relief. Use
+the inferred canopy field to supply the forest-floor weight and interpolate
+across canopy boundaries. Share the
 same adaptive subdivision across the ground materials. Keep the fitted
 shore and route contacts and the separately resolved substrates in the
 ground reservation.
@@ -625,16 +630,17 @@ and root collar. Set its height range from the local soil contact. Embed
 each patch rim and leave irregular spaces of exposed bark. Use the same
 moss detail on nearby forest floor supports and preserve the walked tread.
 
-Derive conservative default coverage, size and seasonal ranges from climate,
-elevation and water regime. Refine them with regional ecoregions, geology and
-floras, then with local surveys, mapped land use and terrain or structure
-conditions. Record the provenance and scale of each refinement. Use growth
-forms where the evidence supports only a habitat and named taxa when supported.
-Blend environmental gradients at their physical scale. Preserve real
-construction, erosion and water boundaries where the source supports them.
+Derive default coverage, size and seasonal ranges from climate, elevation
+and the fitted water regime. Adjust them for drainage, slope, exposure, shade
+and rooting suitability. Use growth forms where the shared recipes support
+only a habitat, and select named taxa where their recipe conditions apply.
+Blend environmental gradients at their physical scale. Preserve fitted
+construction and water boundaries and procedural erosion contacts.
 
-Use low grass tufts on suitable soil where no detailed grass profile applies.
-Limit unclassified soil to a sparse inferred layer. Use a woodland moss
+Use the common meadow generator on suitable open ground. Vary the share of
+grasses, herbs, seed heads and litter with climate, exposure and season.
+Favor fuller cover where growth is plausible. Use sparse tufts on dry,
+mobile or shallow support as conditions warrant. Use a woodland moss
 default where a regional mat profile is absent. Use the same lichen and
 bryophyte suitability rules on exposed bedrock, fixed blocks, masonry and
 structural concrete. Keep crustose lichen and attached moss as separate
@@ -701,24 +707,15 @@ the shape of the colony and the width of its living fringe. Use the same
 fringe to taper thickness and expose the litter or bark below. Bound the
 whole template by its reserved radius and preserve the seed across views.
 
-Admit inventory woodland on satellite tree cells or where satellite cover is
-unknown. Retain the original classification, source and mapping scale.
-Apply local land-use evidence, engineered clearances and fitted water
-reservations before placing plants. Satellite tree cover extends nearby
-mapped stands conservatively. Where vectors omit woodland, admit a generic
-stand only on WorldCover tree cells with at least 6 tree cells in their 3×3
-neighborhood and 34 in their 7×7 neighborhood, counting the center in both.
-Sample the neighborhoods across atlas tiles and preserve mapped and
-surveyed openings, including low coastal scrub. Treat stem locations and
-stature as inferred. WorldCover's tree class includes managed cover and
-provides no species identification.
-[ESA WorldCover class definitions](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)
+Infer woodland from the shared habitat field with engineered clearances and
+water reservations. Sample coherent stand patches and vary their stature,
+density and openings. Keep low coastal scrub where exposure and rooting
+conditions favor it. Use tree-cover and botanical records to calibrate
+stand statistics and plant mixtures during development.
 
-In boreal forest ecoregions, the smaller 3×3 test can supply a stand where
-the botanical catalogue supports a native Scots pine or Norway spruce
-recipe. Use the same candidate positions and native range checks for nearby
-trunks and regional crowns. Retain explicit broadleaved and mixed
-composition where mapped.
+In suitable cool conifer habitats, select Scots pine, Norway spruce or
+another available form using the authored recipe limits. Use the same
+candidate positions and species selection for trunks and regional crowns.
 The Scots pine recipe uses paired needles and a more open mature crown
 above a longer clear stem. Use narrow, tapered needle silhouettes around
 successive growth windows on the twigs and retain physical needle pairs
@@ -850,6 +847,17 @@ rock control. Pin reference date, sources, recipes, seed, camera, weather
 and exposure. Record what the photos constrain. Check silhouette, slopes,
 contacts and access before visible material and plant details. Keep cases
 open when a dominant form or contact misses the evidence.
+
+For landscape, vegetation and major material changes, review the same area
+at eye level, during a low oblique flight (typically 30–80 m above ground),
+and from a higher aerial view (typically 150–400 m). Adapt the camera to
+the scale and relief of the scene. Include built features and their natural
+contacts where present. Compare geographic cover fractions, patch sizes and
+openings from the air. Use a continuous camera move to check for bare bands,
+popping, sliding, repeated motifs and lost canopy silhouettes. Check that
+material grain, wet boundaries and growth on built surfaces hold up at
+walking height. Repeat major improvements at independent sites with similar
+conditions.
 
 ### Multiscale aerial comparison
 
@@ -1110,10 +1118,10 @@ normals. Near-vertical faces keep their geometric shading. Use identical
 normals for the Cycles and GLSL comparison views. Give infrastructure and
 water their own support normals.
 
-On detailed regional tiles, partition the fitted terrain along its mapped
-land-cover polygons. Keep their holes and class priority, and apply the
-solved water and route footprints first. The new vertices interpolate the
-fitted terrain planes. More distant tiles use coarser land-cover rasters.
+On detailed regional tiles, keep solved water and route footprints distinct
+from the procedurally resolved natural surfaces. Where material cuts require
+vertices, interpolate the fitted terrain planes. Filter the same generated
+cover field at coarser scales on more distant tiles.
 
 Fit the foot of regional at-grade building walls to the lowest point
 where their clipped footprint perimeter crosses the fitted ground or
@@ -1121,8 +1129,8 @@ at-grade routes. Use the terrain triangles to capture dips between
 footprint corners. Keep the shell's roof, facade layout and elevated
 building parts on their existing height profiles.
 
-Natural materials share geographic transition fields derived from mapped
-cover polygons. Filter the neighbouring classes at Gaussian scales of
+Natural materials share geographic transition fields derived from the
+procedural habitat and substrate fields. Filter the neighbouring classes at Gaussian scales of
 1.5 m locally and 13 m regionally. Mix their linear reflectance according to
 the class proportions near each boundary. Use a bounded, world-anchored
 offset for variation along the edge and crossfade the two fields around
@@ -1181,17 +1189,14 @@ Treat the dates as a climatic prior. Local weather histories, autumn
 pigment and other regions' deciduous species require separate evidence.
 [Spring and autumn phenology sources](../README.md)
 
-The default horizon material uses mapped cover first and the atlas in
-unmapped cells. Wetlands, shrubland, grasslands, woodland and thin cover
+The default horizon material uses the shared procedural cover field.
+Wetlands, shrubland, grasslands, woodland and thin cover
 use conditional fractions from the top layer down through the ground.
 Combine linear reflectance and filter the fourth power of roughness before
 converting to the renderer's roughness input. Preserve mapped water and
 woodland openings. The same filtered material blends into regional terrain.
-WorldCover's bare or sparse class allows up to ten percent visible growth.
-Transfer only the inferred foliage fraction over regional surfaces and use
-the mineral soil prior for the remainder of the fully filtered horizon
-where mapped substrate is unavailable.
-[WorldCover class definitions](https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/docs/WorldCover_PUM_V2.0.pdf#page=15)
+Transfer the inferred foliage fraction over regional surfaces and retain
+the exposed mineral substrate in naturally sparse areas.
 Ordinary stands blend over projected crown diameters of 1.05 to 2.65 pixels.
 For focal length `f` in pixels, crown diameter `w` in metres and distance
 `d` in metres, the diameter in pixels is `f * w / d`. Average the complement
@@ -1199,15 +1204,16 @@ of the shared geometry visibility curve over crown sizes weighted by area
 to obtain the unresolved share `q` of crown optical depth. For stand closure
 `C`, the terrain contributes crown coverage `1 - (1 - C)^q` in the gaps
 between the resolved crowns. Under the random-overlap model the combined
-closure remains `C` throughout the transition. Use the atlas's dated closure
-where available and feather to the habitat prior at the survey edge.
+closure remains `C` throughout the transition. Obtain closure from the same
+procedural stand field at every scale.
 Use the dominant group's crown width and foliage reflectance where known.
 Mix understory and substrate in the uncovered share. Apply the same closure
 with `q = 1` at the material-only horizon. Compute each cover class's
 residual before filtering mixed texels. Retain the world-anchored crown texture
 as the filtered reflectance takes over. Low cover also waits until the horizon
 texel footprint can be resolved without a grid near the camera.
-Regional habitat materials take precedence where there is local evidence.
+Regional habitat materials use the same inferred substrate and habitat as
+the near field.
 
 Keep the ordinary woodland anchors on the solved forest surface through the
 simplified crown range. Use compact crowns where silhouettes still resolve
@@ -1332,11 +1338,12 @@ substrate. Keep compacted grain on the tread and blend to loose ground with
 the fitted shoulder weights. Retain mapped paving and observed imported
 finishes as their own surfaces.
 
-Where evidence supports a larger clay exposure, extend the colour field
-through the regional mapped rock, including its colonized surface variants.
-Blend clay and inferred plant fractions from WorldCover cells. Keep the
-fine local colour samples on the same geographic grid and taper the regional
-field at the evidence boundary. Limit incision to the detailed terrain bounds.
+Where the terrain recipe supports a larger clay exposure, extend the colour
+field through the procedural parent material and its colonized surfaces.
+Blend clay with plant fractions from the same inferred habitat field.
+Keep near and regional colour samples on the same geographic grid and taper
+the regional field at the inferred habitat edge. Limit incision to the
+detailed terrain bounds.
 
 For a documented sedimentary exposure, sample the fitted elevation along
 the bedding direction. Use an ordered section of lithologies with finite
