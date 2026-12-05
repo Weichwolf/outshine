@@ -1949,7 +1949,7 @@ class SceneView:
                 name = "forest floor"
             normals = (
                 vertex_normals(verts, faces)
-                if name in (WEATHERED_GRANITE, CRUST_SURFACES[WEATHERED_GRANITE])
+                if name in (SHEETED_GRANITE, WEATHERED_GRANITE, CRUST_SURFACES[WEATHERED_GRANITE])
                 else None
             )
             draws.append(SurfaceDraw(name, verts, faces, blend, response, normals))
