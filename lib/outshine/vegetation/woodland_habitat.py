@@ -20,6 +20,8 @@ WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
 WOODLAND_SUPPORTED_SCORE = 0.65
 WOODLAND_CELLS_PER_DEGREE = 1152
+ROOTING_PROBE_M = 140.0
+LANDFORM_PROBE_M = 380.0
 FOOTPRINT_CORNERS = np.array(((0, 0), (1, 0), (0, 1), (1, 1)))
 
 
@@ -67,20 +69,28 @@ class WoodlandHabitat:
         def height_at(lat, lon):
             return self.elevation.sample_with_zoom(lat, lon, allow_missing=True)[0]
 
-        site = sample_site(height_at, lat, lon, 140.0)
+        site = sample_site(height_at, lat, lon, ROOTING_PROBE_M, landform_m=LANDFORM_PROBE_M)
         height = site.height
         hollow = np.clip(site.hollow_m / 15.0, -1, 1)
+        broad_hollow = np.clip(site.shelter_m / 45.0, -1, 1)
+        convexity = -np.maximum(site.hollow_m / ROOTING_PROBE_M, site.shelter_m / LANDFORM_PROBE_M)
+        crest = smoothstep(np.clip((convexity - 0.04) / 0.13, 0, 1))
         rooting = 1 - smoothstep(np.clip((site.grade - 0.42) / 0.52, 0, 1))
-        rooted = np.nan_to_num(rooting)
+        anchorage_loss = 0.14
+        retention = 1.0
         if self.substrate is not None:
-            # Coherent rock and loose fragments reduce the deep water store.
-            # Fractures can still support crowns when uptake meets demand.
-            rooted *= 1 - self.substrate.sample(lat, lon) @ np.array((0.32, 0.13))
+            rock, fragments = self.substrate.sample(lat, lon).T
+            # On exposed crests, shallow ground also limits crown anchorage.
+            # Fractured rock elsewhere can still support roots with adequate water.
+            anchorage_loss = 0.14 + 0.65 * (rock + 0.45 * fragments)
+            retention = 1 - 0.32 * rock - 0.13 * fragments
+        rooting *= 1 - crest * anchorage_loss
+        rooted = np.nan_to_num(rooting * retention)
         normals = self.climate.root_zone(
             lat, lon, 7,
             elevation_m=height,
             capacity_mm=56 + 69 * rooted + 200 * rooted**2,
-            infiltration=1 + 0.18 * hollow,
+            infiltration=1 + 0.18 * hollow + 0.10 * broad_hollow,
             exposure=1 + 0.23 * site.solar_exposure,
         )
         thermal = smoothstep(np.clip((normals.growing_temperature - 6.0) / 2.4, 0, 1))
@@ -97,7 +107,8 @@ class WoodlandHabitat:
         earth = ecef(lat, lon, 0)
         landscape = earth_pattern(earth, self.seed ^ 0xF269, 1350.0)
         patches = earth_pattern(earth, self.seed ^ 0x7305, 260.0)
-        variation = 0.20 + 0.82 * landscape + 0.29 * patches + 0.14 * np.clip(site.relief_m / 32, 0, 1)
+        relief = 0.14 * np.clip(site.relief_m / 32, 0, 1) * (1 - crest)
+        variation = 0.20 + 0.82 * landscape + 0.29 * patches + relief
         capacity = thermal * moisture * rooting
         # Landscape noise can shape marginal woodland. On favourable sites,
         # retain enough stems for a stand and let crown spacing create gaps.

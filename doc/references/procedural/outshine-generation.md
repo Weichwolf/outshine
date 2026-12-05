@@ -145,7 +145,13 @@ Weight unmet woodland demand and uptake by monthly growth activity.
 Support seasonal woodland when winter recharge and deep rooting provide
 sufficient growing-season uptake, while a high unmet share limits stocking.
 Slope affects the assumed plant-available reserve, local hollows modify
-supply, and solar exposure modifies demand.
+supply, and solar exposure modifies demand. Compare relative terrain
+heights on 140 m and 380 m probes. Consistent convexity marks exposed crests
+where anchorage and soil storage can be shallow, especially on stony
+supports. Concave ground can concentrate recharge and retain stands above
+or beside open slopes. The rule estimates rooting from landform and
+substrate. It carries no local geology, vegetation masks or disturbance
+history into generation.
 A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Strong heat, water and rooting support set a
 smooth lower bound on stand density. Random variation can shape marginal
@@ -171,6 +177,7 @@ building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.
 [Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Hubbert et al. on deep water access](../vegetation/forests/2001-hubbert-bedrock-water.pdf) ·
+[Mapaure on forest–savanna topography and soils](https://doi.org/10.5897/IJBC12.071) ·
 [Lydersen et al. on groups and openings](../vegetation/forests/2013-lydersen-tree-groups-and-gaps.pdf) ·
 [Stephenson on climatic water deficit](https://doi.org/10.1046/j.1365-2699.1998.00233.x)
 

@@ -79,8 +79,12 @@ substrate and slope to estimate storage, and exposure to moderate demand.
 Treat bank seepage as an inferred input beside inland water.
 Permit deep-rooted woodland where growing-season water uptake can sustain
 trees through recurring drought. Limit closure according to the available
-share of demand. Use the same climate-based broadleaf and needleleaf mix
-for near stems, regional crowns and the horizon.
+share of demand. Use metric landform probes to infer the water supply of
+concave ground and the anchorage of exposed crests. Apply stronger limits
+where a convex form persists across both probe scales and the inferred
+surface is stony. Keep fracture-accessible water available where this
+combination is weak. Use the resulting suitability and climate-based
+broadleaf and needleleaf mix for near stems, regional crowns and the horizon.
 [Global treeline model](../doc/references/vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Climatic water deficit](https://pubs.usgs.gov/publication/1007897)
 
