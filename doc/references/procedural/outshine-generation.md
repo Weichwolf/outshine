@@ -168,6 +168,13 @@ deck and the ground or stream below it. An embankment changes its adjacent
 ground and a culvert preserves the connected watercourse. Later layers attach
 to the resulting supports and respect their protected geometry and usage.
 
+For thin detached slabs, sample tile-stable candidate positions and weight them
+by local breaks in the elevation gradient and larger surrounding relief.
+Smooth slopes have low suitability. Fit each slab below the solved ground at
+its base and reserve the full footprint from routes, buildings and water.
+Use the shared neutral rock finish where lithology is unknown. The Bear Rocks
+survey serves as development evidence for slab proportions.
+
 For free-floating freshwater plants, select growth forms from climate and
 the inferred sheltered-water habitat inside the fitted still-water footprint.
 Leave open water between patches and

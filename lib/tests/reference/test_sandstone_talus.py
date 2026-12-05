@@ -3,8 +3,14 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import metres_at
+from outshine.sources.tiles import covering_tiles
+from outshine.terrain.ledge_slabs import (
+    fit_ledge_slab,
+    ledge_sites,
+    ledge_slabs,
+)
 from outshine.terrain.sandstone import KORBOUS_SANDSTONE_UNIT, WADI_SANDSTONE_UNIT
-from outshine.terrain.sandstone_slabs import fit_sandstone_slab
 from outshine.terrain.sandstone_talus import (
     BLOCK_RIM_VERTICES,
     TalusBlock,
@@ -15,48 +21,86 @@ from outshine.terrain.sandstone_talus import (
     unobstructed_blocks,
     wadi_footslope,
 )
+from outshine.vegetation.plant_sites import tile_sites
 
 
 class SandstoneTalusTests(unittest.TestCase):
-    def test_observed_cap_keeps_its_datum_and_buries_the_full_foot(self):
-        record = {
-            "longitude": -79.301,
-            "latitude": 39.066,
-            "half_span_m": (1.2, 0.8),
-            "angle_deg": 28,
-            "cap_m": 1200.66,
-            "grade": (0.10, 0.02),
-        }
-        def source(offset, datum):
-            return SimpleNamespace(
-                metric=lambda lon, lat: np.asarray(offset)[None, :], datum=datum,
-            )
-
+    def test_procedural_cap_buries_its_full_foot_and_preserves_its_shape_when_rebased(self):
         def ground(points):
             return points @ np.array((0.24, -0.08))
 
+        centre = np.zeros(2)
+        mark = np.array((0.7, 0.6, 0.1))
+        grade = np.array((0.24, -0.08))
         clearance = shapely.box(-3, -3, 3, 3)
-        mesh, footprint, block = fit_sandstone_slab(
-            record, source((0, 0), 1200), ground, clearance, 2357,
+        mesh, footprint, block = fit_ledge_slab(
+            centre, mark, grade, ground, clearance, 2357,
         )
         vertices, faces = mesh
         foot = vertices[:BLOCK_RIM_VERTICES]
         np.testing.assert_array_less(foot[:, 2], ground(foot[:, :2]) - 0.06)
         rim = vertices[-BLOCK_RIM_VERTICES - 2:-2]
-        np.testing.assert_allclose(rim[:, 2] - rim[:, :2] @ record["grade"], 0.66, atol=0.04)
+        self.assertGreater(np.median(rim[:, 2] - ground(rim[:, :2])), 0.15)
         self.assertTrue(clearance.covers(footprint))
-        self.assertIsNone(fit_sandstone_slab(
-            record, source((0, 0), 1200), ground,
-            clearance.difference(shapely.box(0.43, -3, 0.75, 3)), 2357,
+        self.assertIsNone(fit_ledge_slab(
+            centre, mark, grade, ground,
+            clearance.difference(shapely.box(-0.1, -3, 0.1, 3)), 2357,
         ))
         offset = np.array((5, 9))
-        moved, _, other = fit_sandstone_slab(
-            record, source(offset, 1200.15), lambda xy: ground(xy - offset) - 0.15,
+        moved, _, other = fit_ledge_slab(
+            offset, mark, grade, lambda xy: ground(xy - offset) - 0.15,
             shapely.box(2, 6, 8, 12), 2357,
         )
         self.assertEqual(block.identifier, other.identifier)
         np.testing.assert_array_equal(moved[1], faces)
         np.testing.assert_allclose(moved[0] - [*offset, -0.15], vertices, atol=1e-12)
+
+    def test_ledge_field_has_shared_positions_and_respects_solved_reservations(self):
+        def step(points):
+            return 1.6 * np.tanh(points[:, 0] / 2.0) + 0.20 * points[:, 0]
+
+        source = SimpleNamespace(lat=39.0, lon=-79.0, metres=metres_at(39.0), covered_height=step)
+        ground = np.array(((-230, -230, 0), (230, -230, 0), (230, 230, 0), (-230, 230, 0)))
+        surfaces = {"ground": (ground, np.array(((0, 1, 2), (0, 2, 3))))}
+        protected = shapely.box(-20, -3, 20, 3)
+        first = ledge_slabs(source, surfaces, np.array((0.0, -15.0)), 2357, exclusion=protected)
+        second = ledge_slabs(source, surfaces, np.array((0.0, 15.0)), 2357, exclusion=protected)
+        def inner(field):
+            return {
+                block.identifier: block for block in field.blocks if abs(block.centre[1]) < 130
+            }
+
+        self.assertTrue(inner(first))
+        self.assertEqual(inner(first), inner(second))
+        self.assertTrue(first.footprints.disjoint(protected))
+        self.assertTrue(second.footprints.disjoint(protected))
+        source.covered_height = lambda points: 0.24 * points[:, 0]
+        self.assertEqual(list(ledge_sites(source, np.zeros(2), 185.0, 2357)), [])
+        source.covered_height = lambda points: 1.6 * np.tanh(points[:, 0] / 2.0)
+        self.assertEqual(list(ledge_sites(source, np.zeros(2), 185.0, 2357)), [])
+
+    def test_canonical_sites_cover_both_sides_of_the_date_line(self):
+        latitude = 39.0
+        metres = metres_at(latitude)
+
+        def sites(longitude):
+            source = SimpleNamespace(lat=latitude, lon=longitude, metres=metres)
+            east = ((180 - longitude + 180) % 360 - 180) * metres[0]
+            tiles = covering_tiles(latitude, np.nextafter(-180.0, 0), 80, 14)
+            return {
+                tuple(mark): (xy[0] - east, xy[1])
+                for points, marks in tile_sites(
+                    source, np.array((east, 0.0)), 80, 2357, density=0.034,
+                    cell_size=9, tiles=tiles,
+                )
+                for xy, mark in zip(points, marks, strict=True)
+            }
+
+        west, east = sites(179.9996), sites(-179.9996)
+        self.assertEqual(west.keys(), east.keys())
+        self.assertLess(min(point[0] for point in west.values()), 0)
+        self.assertGreater(max(point[0] for point in west.values()), 0)
+        np.testing.assert_allclose(list(west.values()), list(east.values()), atol=1e-8)
 
     def test_korbous_apron_checks_the_geology_of_the_upslope_source(self):
         def elevation(points):

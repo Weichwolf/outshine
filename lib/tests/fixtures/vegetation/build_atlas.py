@@ -3417,15 +3417,6 @@ def build_atlas(
         manifest["sources"][MANGROVE_EXTENT_SOURCE] = MANGROVE_SOURCE
     if rock_outcrops:
         manifest["rock_outcrops"] = rock_outcrops
-    slabs = json.loads(Path(__file__).with_name("sandstone-slabs.json").read_text())
-    if slabs["format"] != "outshine-sandstone-slabs-1":
-        raise ValueError("unsupported sandstone slab observations")
-    if slab_rows := [
-        row for row in slabs["records"]
-        if grid_cell(row["latitude"], row["longitude"])[0] in keys
-    ]:
-        manifest["sandstone_slabs"] = slab_rows
-        manifest["sources"].update(slabs["sources"])
     upland_heaths, heath_sources = observed_surface_shapes(output, keys, "upland-heath")
     if upland_heaths:
         manifest["upland_heaths"] = upland_heaths
