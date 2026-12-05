@@ -204,6 +204,7 @@ from outshine.vegetation.plant_materials import PLANT_MATERIALS
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.rock_ferns import ROCK_FERN
 from outshine.water.optics import BED_ALBEDO, BED_MATERIAL
+from outshine.water.rock_bed import LAKESHORE_FILM_ROCK
 from outshine.water.shingle_bed import SHINGLE_BED, WET_SHINGLE
 from outshine.water.shore_substrate import MINERAL_BED_BLENDS
 from outshine.water.surveyed_reef import (
@@ -387,6 +388,7 @@ SURFACES = {
     "patagonian footpath": PATAGONIAN_GRAVEL,
     "mojave gravelly sand": ((0.248, 0.193, 0.133), 0.94),
     "granodiorite rock": GRANODIORITE.optical,
+    LAKESHORE_FILM_ROCK: GRANODIORITE.optical,
     GLACIATED_GRANITE_SURFACE: GLACIATED_GRANITE.optical,
     COASTAL_GRANITE: ((0.245, 0.211, 0.192), 0.87),
     SHEETED_GRANITE: ((0.245, 0.211, 0.192), 0.87),
@@ -585,6 +587,7 @@ GROUND_BLENDS = {
     CARBONATE_REEF_BED: CARBONATE_REEF_STONE,
     LAGOON_BED: LAGOON_HARDGROUND,
     "submerged rock": "periphyton",
+    LAKESHORE_FILM_ROCK: "periphyton",
     "birch forest footpath": "birch forest floor",
     "sonoran footpath": "sonoran gravelly soil",
     "mangrove margin": MANGROVE_SEDIMENT,

@@ -4,11 +4,21 @@ from unittest import TestCase
 import numpy as np
 import shapely
 from outshine.rendering.refracted_bed import bed_appearance
-from outshine.rendering.water_transmission import capture_meshes
+from outshine.rendering.water_transmission import aperture_geometry, capture_meshes
 from outshine.sources.tiles import covering_tiles
+from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.rock_support import RockField
 from outshine.water.optics import BED_MATERIAL, DEFAULT_OPTICS
-from outshine.water.rock_bed import ROCK_BED_MATERIAL, RockyHabitat, rock_beds
+from outshine.water.rock_bed import (
+    LAKESHORE_FILM_ROCK,
+    ROCK_BED_MATERIAL,
+    LakeshorePeriphyton,
+    RockyHabitat,
+    coat_lakeshore_rocks,
+    lakeshore_rock_material,
+    rock_beds,
+)
 from outshine.water.water_surface import WaterBody
 
 
@@ -108,3 +118,76 @@ class RockyBedTest(TestCase):
         appearance = bed_appearance(name, 0, True)
         self.assertEqual(appearance.base.recipe, "granodiorite")
         self.assertEqual(appearance.cover.recipe, "periphyton")
+
+    def test_lakeshore_film_reaches_the_aperture_with_the_same_granite_base(self):
+        points = np.array([
+            [0, 0, -1], [1, 0, -0.4], [0, 1, -0.4],
+            [0, 0, 0.05], [1, 0, 0.11], [0, 1, 0.3],
+        ])
+        faces = np.array([
+            [0, 2, 1], [3, 4, 5], [0, 1, 4], [0, 4, 3],
+            [1, 2, 5], [1, 5, 4], [2, 0, 3], [2, 3, 5],
+        ])
+        original = RockField((points, faces), shapely.box(0, 0, 1, 1))
+        profile = LakeshorePeriphyton(1.0, 0.1)
+        coated = coat_lakeshore_rocks(original, self.source, self.body, profile, DEFAULT_OPTICS, 12)
+        self.assertIs(coated.mesh, original.mesh)
+        self.assertEqual(lakeshore_rock_material(original), ROCK_MATERIAL)
+        self.assertGreater(coated.blend[3], 0)
+        np.testing.assert_array_equal(coated.blend[4:], 0)
+        self.assertTrue((coated.blend[:3] > coated.blend[3]).all())
+        self.assertIs(
+            coat_lakeshore_rocks(original, self.source, self.body, None, DEFAULT_OPTICS, 12),
+            original,
+        )
+        dry = WaterBody(shapely.box(4, 4, 7, 7), 0, water_class="lake")
+        self.assertIs(
+            coat_lakeshore_rocks(original, self.source, dry, profile, DEFAULT_OPTICS, 12),
+            original,
+        )
+
+        world = SimpleNamespace(
+            eye=np.array([3., -2., 0.62]),
+            frame=self.source,
+            look=np.array([-3., 2., -1.]) / np.sqrt(14),
+            sun=np.array([0., 0., 1.]),
+            focal=650,
+            submerged=None,
+            water_optics={(self.body.water_class, self.body.source_id): DEFAULT_OPTICS},
+            lakeshore_rocks={id(self.body): coated},
+            aquatic=SimpleNamespace(
+                water_beds=((self.body, self.bed),),
+                mapped_lagoons={},
+                bed_material=lambda vertices: (BED_MATERIAL, None),
+                bed_rock_geometry={},
+                waterline_geometry={},
+                bed_plants=lambda body, bed: (),
+                floating_roots=lambda *_: (),
+            ),
+        )
+        [(name, vertices, panels, _, cover)] = [
+            batch for batch in capture_meshes(
+                world, self.body, self.bed, 0, np.eye(3), np.array([0., 0., 1.]),
+            ) if batch[0] != BED_MATERIAL
+        ]
+        self.assertEqual(name, lakeshore_rock_material(coated))
+        self.assertEqual(name, LAKESHORE_FILM_ROCK)
+        self.assertLessEqual(vertices[panels, 2].max(), 1e-12)
+        for index in range(3):
+            hit = np.linalg.norm(vertices - points[index], axis=1) < 1e-9
+            self.assertTrue(hit.any())
+            np.testing.assert_array_equal(cover[hit], coated.blend[index])
+        intersection = np.linalg.norm(vertices, axis=1) < 1e-9
+        self.assertTrue(intersection.any())
+        edge_weight = (0.05 * coated.blend[0] + coated.blend[3]) / 1.05
+        np.testing.assert_allclose(cover[intersection], edge_weight, rtol=0, atol=1e-7)
+        self.assertEqual(bed_appearance(name, 0, True).base, bed_appearance(ROCK_MATERIAL, 0, False).base)
+        self.assertEqual(bed_appearance(name, 0, True).cover.recipe, "periphyton")
+
+        [refraction] = [
+            batch for batch in aperture_geometry(world, (1., 1., 1.))
+            if batch.bed is not None and batch.bed.cover is not None
+        ]
+        self.assertEqual(refraction.bed.cover.recipe, "periphyton")
+        self.assertGreater(refraction.scatter_and_cover[:, 3].max(), 0)
+        self.assertLess(len(refraction.receiver), len(vertices))

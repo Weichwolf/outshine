@@ -21,7 +21,6 @@ from outshine.rendering.refracted_bed import (
     refracted_sun,
 )
 from outshine.rendering.water_reflection import camera_axes
-from outshine.terrain.granodiorite import ROCK_MATERIAL
 from outshine.terrain.ground_surface import project_triangles
 from outshine.vegetation.plant_sites import scatter_mesh
 from outshine.vegetation.plants.macrocystis.pyrifera import CANOPY_UNDERSIDE
@@ -38,7 +37,7 @@ from outshine.water.caustics import (
 )
 from outshine.water.mapped_lagoon import LAGOON_CAPTURE_M
 from outshine.water.optics import body_optics, caustic_decay, daylight, water_path_terms
-from outshine.water.rock_bed import ROCK_BED_MATERIAL
+from outshine.water.rock_bed import ROCK_BED_MATERIAL, lakeshore_rock_material
 from outshine.water.shingle_bed import SHINGLE_BED
 from outshine.water.shore_grade import smoothstep
 from outshine.water.shore_substrate import MINERAL_BED_BLENDS
@@ -242,7 +241,9 @@ def capture_meshes(world, body, bed, level, clip_matrix, sun_inside, *, reach=CA
         shore_rocks = getattr(world, "coastal_rock_fields", {}).items()
     else:
         lake_rocks = getattr(world, "lakeshore_rocks", {}).get(id(body))
-        shore_rocks = ((ROCK_MATERIAL, lake_rocks),) if lake_rocks is not None else ()
+        shore_rocks = (
+            ((lakeshore_rock_material(lake_rocks), lake_rocks),) if lake_rocks is not None else ()
+        )
     for material, rocks in shore_rocks:
         vertices, faces = rocks.mesh
         centre = vertices[faces, :2].mean(axis=1)
@@ -493,6 +494,8 @@ def aperture_geometry(world, direct_sun):
                     distance[used],
                     opacity[used],
                 )
+                if blend is not None:
+                    blend = blend[used]
                 screen_x, screen_y, forward = (
                     screen_x[used],
                     screen_y[used],
