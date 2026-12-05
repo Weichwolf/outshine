@@ -45,6 +45,15 @@ explicit fallback. Resolve support properties by surface as well as position
 so a rock crevice, sheltered wall and protected tread can differ at the same
 horizontal coordinates.
 
+Sample natural terrain in geographic coordinates with east and north probes
+specified in metres at the sample latitude. Use the same elevation source
+for woody and low cover and choose the probe scale for the process. A grass
+root responds to a local face and a stand responds to a broader landform.
+Keep grade, relative height, exposure and elevation validity available to
+both layers. Fit contacts separately and honour their support and clearance
+when placing plants. Seed unexplained patch variation in Earth-centred metres
+so it crosses the date line and retains its scale towards the poles.
+
 Derive heat and water inputs once per support before applying growth-form
 tolerances. Adjust monthly support temperature and evaporative demand using
 the elevation difference between the support and the MERRA-2 reference grid.
@@ -148,6 +157,15 @@ at fixed seed in synthetic fixtures to verify which layer responds. Use
 fixed-camera Cycles passes to isolate cover and replacement errors before
 changing pigment or lighting. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
 [Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228)
+
+Verify each boundary of the model separately. First compare terrain,
+substrate and habitat at identical geographic points in overlapping windows.
+Repeat at high latitude and across the date line. Then compare geometry and
+material against a fixed fully resolved footprint, measuring cover by layer
+and the distribution of gaps. Use that comparison to isolate a cover or
+material transfer error from a habitat error. Finish with ground, low oblique
+and high aerial views of a calibration site and an independent site. Review
+transitions in motion under matched lighting.
 
 ## Dependencies and ownership
 

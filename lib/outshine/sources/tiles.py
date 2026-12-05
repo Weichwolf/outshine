@@ -10,6 +10,7 @@ from urllib.request import Request, urlopen
 import numpy as np
 
 SOURCE_WINDOW_TILE_LIMIT = 4096
+MERCATOR_LATITUDE_LIMIT = 85.05112878
 
 
 def tile_source(kind, tile, snapshot=None):
@@ -58,7 +59,7 @@ def covering_tiles(
 ):
     if (
         not np.isfinite((latitude, longitude, radius_m)).all()
-        or abs(latitude) >= 85.05112878
+        or abs(latitude) >= MERCATOR_LATITUDE_LIMIT
         or abs(longitude) >= 180
         or not 0 <= radius_m <= 500000
         or type(zoom) is not int
@@ -80,8 +81,8 @@ def covering_tiles(
     )
     south, north = np.clip(
         (latitude - latitude_margin, latitude + latitude_margin),
-        -85.05112878,
-        85.05112878,
+        -MERCATOR_LATITUDE_LIMIT,
+        MERCATOR_LATITUDE_LIMIT,
     )
     bounds = np.array(
         (

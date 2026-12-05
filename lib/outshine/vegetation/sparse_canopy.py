@@ -16,11 +16,10 @@ from outshine.terrain.ground_surface import SOIL_MATERIALS, ground_heights
 from outshine.vegetation import NeedledPlant
 from outshine.vegetation.axis_surface import axis_mesh
 from outshine.vegetation.open_cover import rooted_open_sites
-from outshine.vegetation.plant_sites import tile_sites
+from outshine.vegetation.plant_sites import earth_pattern, tile_sites
 from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.woodland import geometry
-from outshine.vegetation.woodland_habitat import earth_pattern
 from outshine.vegetation.woodland_sites import spaced_sites
 from outshine.vegetation.woodland_stem import lean_tree
 from outshine.water.shore_grade import smoothstep

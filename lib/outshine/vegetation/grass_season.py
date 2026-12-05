@@ -48,6 +48,10 @@ def sward_fields(source, xy, seed, straw):
     """Sample the same inferred grass cover and dry fraction at every scale."""
     fine = patch_density(source, xy, seed ^ 0x3E79, scale=0.92)
     stand = patch_density(source, xy, seed ^ 0x94AF, scale=4.5)
+    return sward_response(fine, stand, straw)
+
+
+def sward_response(fine, stand, straw):
     patch = 0.35 * fine + 0.65 * stand
     # Low-density openings cure earlier than sheltered, denser patches.
     cover = 0.24 + 0.70 * smoothstep(patch)

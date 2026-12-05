@@ -1353,11 +1353,14 @@ pigment and other regions' deciduous species require separate evidence.
 
 On the default open-ground path, the local, regional and horizon materials
 sample the same procedural plant field. Estimate slope and local hollows
-from elevation offsets at 7 m, and exposure on the enclosing landform
-from relative height at 76 m. Equator-facing slopes dry more readily.
+from east and north probes at 7 m and the enclosing landform from relative
+height at 76 m. Stand suitability uses the same terrain sampling at 140 m.
+Measure the offsets in metres at the geographic sample. Estimate solar
+exposure from aspect and latitude. Equator-facing slopes dry more readily.
 Combine this terrain context with seeded soil-retention variation across
-patches and stands. Use it for establishment, grass curing and the relative
-share of forbs. Use the bundled 2001–2020 NASA POWER weather normals for
+38 m patches and 130 m stands in Earth-centred coordinates. Grass curing
+and the share of forbs also use fields with metre-scale spacing. Use the
+bundled 2001–2020 NASA POWER weather normals for
 precipitation, temperature and approximated FAO-56 reference evaporation.
 For open ground, use a shallower store and map the recurring fraction of
 water demand met to the potential for persistent cover. Monthly input is
@@ -1373,8 +1376,10 @@ Scale plant projected area by the square of the stature factor used for
 geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
-supports continuous grass. Decide which basal tufts establish using the
-persistent habitat. At the same roots, use shorter blades as the foliage
+supports continuous grass. Bound its density from below where recurring
+water supply, rooting, landform and canopy light support a closed sward.
+Apply the same bound to rooted tufts and filtered coverage. At the same
+roots, use shorter blades as the foliage
 cures. Apply their reduced area in the residual optical depth and reserve
 the full established footprint at paths and other contacts. Require closed green
 meadow interiors to hide the soil in ground-level and aerial views. Keep
