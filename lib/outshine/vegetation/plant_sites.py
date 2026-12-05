@@ -9,6 +9,9 @@ from outshine.vegetation.ground_cover import GroundCoverPlan
 
 def patch_density(source, xy, seed, *, scale=1.0):
     longitude_latitude = np.array([source.lon, source.lat]) + xy / source.metres
+    longitude = longitude_latitude[:, 0]
+    longitude[longitude >= 180] -= 360
+    longitude[longitude < -180] += 360
     uv = longitude_latitude * (np.array([11600.0, 20000.0]) / scale)
     cells = np.floor(uv).astype(np.int64)
     weight = uv - cells
@@ -91,7 +94,11 @@ def tile_sites(
         tiles = (receipt["tile"] for receipt in receipts if receipt["kind"] == "vector")
     for tile in tiles:
         lat, lon = tile_geography([[0, 1], [1, 0]], 1, tile)
-        sw, ne = np.column_stack((lon, lat))
+        # Unwrap the whole tile in the query's longitude frame.
+        span = 360 / (1 << tile[0])
+        offset = 360 * np.floor((anchor[0] - lon[0] - span / 2 + 180) / 360)
+        sw = np.array([lon[0] + offset, lat[0]])
+        ne = np.array([sw[0] + span, lat[1]])
         metres = np.array([111319.49 * np.cos(np.deg2rad(lat.mean())), 111132.0])
         lo, hi = np.maximum(sw, lower), np.minimum(ne, upper)
         if np.any(hi <= lo):
