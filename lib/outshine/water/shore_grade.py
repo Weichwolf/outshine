@@ -18,11 +18,46 @@ MINIMUM_RETAINED_RISE_M = 0.45
 STEEP_BANK_CONTACT_M = 2.5
 
 
-def surveyed_influence(distance, broad, rise, confidence):
+def surveyed_influence(distance, broad, rise, confidence, rim_rise=None, bank_grade=None):
     grade = rise / np.maximum(distance, STEEP_BANK_CONTACT_M)
     steep = smoothstep(np.clip(2 * grade / NATURAL_BANK_GRADE - 1, 0, 1))
     narrow = 1 - smoothstep(np.clip(distance / STEEP_BANK_CONTACT_M, 0, 1))
-    return broad + confidence * steep * (narrow - broad)
+    measured = broad
+    if rim_rise is not None and bank_grade is not None:
+        # Size the shoreward correction at the natural grade for the
+        # measured rim mismatch. Keep the broad lift of a submerged bank.
+        reach = np.clip(
+            1.5 * abs(rim_rise) / NATURAL_BANK_GRADE,
+            STEEP_BANK_CONTACT_M, SHORE_REACH_M,
+        )
+        cliff = smoothstep(np.clip(2 * bank_grade / NATURAL_BANK_GRADE - 1, 0, 1))
+        reach += cliff * (SHORE_REACH_M - reach)
+        measured = np.where(
+            np.isfinite(rim_rise) & (rise >= 0),
+            1 - smoothstep(np.clip(distance / reach, 0, 1)), broad,
+        )
+    surveyed = measured + steep * (narrow - measured)
+    return broad + confidence * (surveyed - broad)
+
+
+def surveyed_bank_profile(sample, points, rim, confidence):
+    """Measure the landward grade of the native bank before choosing a taper."""
+    rim_height = np.full(len(points), np.nan)
+    grade = np.full(len(points), np.inf)
+    direction = points - rim
+    distance = np.linalg.norm(direction, axis=1)
+    measured = (confidence > 0) & (distance > CONTACT_TOLERANCE_M)
+    if not measured.any():
+        return rim_height, grade
+    foot = rim[measured]
+    direction = direction[measured] / distance[measured, None]
+    rim_height[measured] = sample(foot)
+    ranges = np.array([STEEP_BANK_CONTACT_M, 6.0])
+    probes = foot[:, None] + ranges[:, None] * direction[:, None]
+    height = sample(probes.reshape(-1, 2)).reshape(-1, len(ranges))
+    grades = abs(height - rim_height[measured, None]) / ranges
+    grade[measured] = np.max(np.where(np.isfinite(grades), grades, np.inf), axis=1)
+    return rim_height, grade
 
 
 @dataclass(frozen=True)
@@ -118,11 +153,14 @@ class ShoreGrade:
             feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
             blend = shapely.distance(feet, self.revetments) / REVETMENT_TRANSITION_M
             pullback = weights * smoothstep(np.clip(blend, 0, 1))
-        confidence = None
+        confidence = rim_height = rim_xy = bank_grade = None
         if coverage := getattr(source, "surveyed_bank_weight", None):
             if feet is None:
                 feet = coast_feet(index.geometries[indices[1, chosen]], bank_points)
-            confidence = np.minimum(coverage(xy), coverage(shapely.get_coordinates(feet)))
+            rim_xy = shapely.get_coordinates(feet)
+            confidence = np.minimum(coverage(xy), coverage(rim_xy))
+            if sample := getattr(source, "covered_height", None):
+                rim_height, bank_grade = surveyed_bank_profile(sample, xy, rim_xy, confidence)
         heights = ground[:, 2].astype(float)
         for i in np.unique(bodies):
             uses = bodies == i
@@ -132,8 +170,13 @@ class ShoreGrade:
             influence_i = influence[uses]
             rise = heights[rows] - level
             if confidence is not None:
+                rim_rise = None
+                grade_i = None
+                if rim_height is not None and body.control is None:
+                    rim_rise = rim_height[uses] - body.heights(source, rim_xy[uses])
+                    grade_i = bank_grade[uses]
                 influence_i = surveyed_influence(
-                    distance[uses], influence_i, rise, confidence[uses]
+                    distance[uses], influence_i, rise, confidence[uses], rim_rise, grade_i,
                 )
             heights[rows] -= pullback[uses] * influence_i * rise
             if body.control is None or body.control.retaining_limits_m is None:

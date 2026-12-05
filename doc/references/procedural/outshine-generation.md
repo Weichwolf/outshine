@@ -525,6 +525,14 @@ eases to zero at mapped vertices, civil contacts and the refinement boundary.
 Keep fitted levels and connections between water bodies. Use the same
 contour for land, bed, water, dampness and wave runup.
 
+On surveyed shallow banks, sample the terrain elevation at the mapped
+rim and compare it with the fitted water level. Scale the landward
+correction reach with that offset and the natural bank grade. This keeps
+the measured shelves and incisions outside the contact strip. Fade in the
+survey response with coverage at both the bank and rim and hand steep
+survey profiles back to the cliff treatment. Retain the existing
+submerged-bank lift and the fitted controls.
+
 For a mapped intermittent channel with only an estimated flat stage,
 check the bank against the terrain elevations. If the mapped envelope
 would pull the terrain down farther than the natural bank grade over the
