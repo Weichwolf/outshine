@@ -14,13 +14,13 @@ I solve terrain and natural watercourses first. Architecture fits routes
 and buildings, then returns cut, fill and contacts. Rock, sediment and
 growth use the finished supports. Lichens, mosses and low plants query the
 same natural and built surfaces. Shade and litter inform the understory.
-Climate defaults apply worldwide with evidenced regional refinements.
+Shared rules apply worldwide and adapt to local conditions.
 [Layers and interfaces](doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
 
 I keep Python generators for buildings and transport under
 `lib/outshine/architecture/`. They share construction types, materials and
-physical contacts. Source evidence takes precedence over regional or period
-recipes and global defaults. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
+physical contacts. Use applicable OSM attributes before shared contextual
+rules and defaults. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
 
 Species recipes use `lib/outshine/vegetation/plants/<genus>/<specific_epithet>.py`
 or an equivalent package. Use lowercase accepted names from the versioned
@@ -35,6 +35,21 @@ Keep species materials in `MATERIALS` in the species module or its
 Register stable surface IDs in `vegetation/plant_materials.py`. The common
 `materials/` package supplies shared detail and rendering inputs. Habitat
 and ground recipes own generic litter, moss cover and substrate blends.
+
+## World inputs and procedural placement
+
+Use only elevation data, OpenStreetMap and weather as external sources for
+world generation. Use photos, imagery, surveys and other datasets during
+development to calibrate reusable recipes, distributions and materials and
+to assess renders. Apply the same source boundary to offline preparation,
+precomputed data, the Python reference and the native application.
+
+Generate every procedural object's position from globally applicable
+probabilities and deterministic local patterns. Never hand-place an object,
+use an observation or inventory coordinate as an instance position, or tune
+a seed or rule to place an object at a specific site. Improvements must
+transfer wherever the same input conditions occur.
+[World input and placement rules](doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
 ## Phase 1
 

@@ -5,6 +5,11 @@ sources, procedural generators, materials and the Blender and GLSL renderers.
 The C++ realtime application lives in `src/` and its tests live in `test/`.
 [Architecture and interface contract](ARCHITECTURE.md)
 
+The Python reference shares the application's external world input contract.
+World generation uses only elevation data, OpenStreetMap and weather. Tests
+and experiments may use additional evidence for procedural recipe calibration
+and comparison. [World input boundary](ARCHITECTURE.md#world-inputs-and-development-evidence)
+
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.
 Install `elevation` for the pinned Vicmap DEM in the Gariwerd reference.
