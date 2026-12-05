@@ -370,7 +370,8 @@ def submerged_reflection_colour(
         tree, "MULTIPLY", match, fade_out(tree, distance, 0.8 * reach, reach)
     )
     masked = scalar(tree, "MULTIPLY", texture.outputs["Alpha"], coverage)
-    scale = scalar(tree, "DIVIDE", coverage, light_scale)
+    # Blender returns straight colour from a premultiplied image when Alpha is linked.
+    scale = scalar(tree, "DIVIDE", masked, light_scale)
     reflected = vector(tree, "SCALE", texture.outputs["Color"], scale=scale)
     background = vector(
         tree, "SCALE", fallback, scale=scalar(tree, "SUBTRACT", 1, masked)
@@ -528,13 +529,7 @@ def planar_reflections(
         opacity = scalar(tree, "MULTIPLY", alpha, match)
         mix = nodes.new("ShaderNodeMixShader")
         emission = nodes.new("ShaderNodeEmission")
-        straight = nodes.new("ShaderNodeVectorMath")
-        straight.operation = "SCALE"
-        link(texture.outputs["Color"], straight.inputs[0])
-        # Transfer coverage to the shader mix once, including filtered silhouette texels.
-        divisor = scalar(tree, "MAXIMUM", alpha, 1.0e-6)
-        link(scalar(tree, "DIVIDE", 1, divisor), straight.inputs["Scale"])
-        link(straight.outputs[0], emission.inputs["Color"])
+        link(texture.outputs["Color"], emission.inputs["Color"])
         link(scalar(tree, "MULTIPLY", opacity, strength), mix.inputs[0])
         link(shaded, mix.inputs[1])
         link(emission.outputs[0], mix.inputs[2])
