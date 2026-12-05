@@ -371,6 +371,24 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/river-drops
 ```
 
+The ground-cover cases complete the 40 development sites on each of the six
+continents. Tsitsikamma, Mount Kurama, Huelgoat, Bear Rocks, Melba Gully
+and El Tepual cover low growth on timber, built stone, granite, sandstone
+and shaded organic ground. Use the dated views to compare moss and fern
+cover, clear walking surfaces, boulder gaps and exposed rock. Bear Rocks
+supplies an open heath comparison. The Melba Gully walk checks the fitted
+trail and its vegetation margin in motion. The 60 independent holdouts
+remain reserved for evaluation.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site za-tsitsikamma-ratel-forest --site jp-kurama-dera-forest-steps \
+  --site fr-huelgoat-granite-chaos --site us-bear-rocks-dolly-sods-heath \
+  --site au-melba-gully-fern-understorey --site cl-chiloe-el-tepual-boardwalk \
+  --check-pins lib/tests/fixtures/vegetation/atlas-ground-cover-pins.json \
+  --output build/vegetation-atlas/ground-cover
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a
