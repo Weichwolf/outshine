@@ -429,7 +429,7 @@ class WaterlinePlantsTest(TestCase):
         faces = np.array([[0, 1, 2], [0, 2, 3]])
         bank = (np.array([[-12., -8., .4], [0., -8., .4], [0., 8., .4], [-12., 8., .4]]), faces)
         bed = (np.array([[0., -8., -.35], [12., -8., -.35], [12., 8., -.35], [0., 8., -.35]]), faces)
-        eye = np.array([44., 0.])
+        eye = np.array([111., 0.])
         excluded = shapely.box(-8., -2., -6., 2.)
         sites = np.array([[-7., 0.], [-3., 0.], [4., 0.]])
         marks = np.broadcast_to([0., .26, 0.], (3, 3))
@@ -448,6 +448,10 @@ class WaterlinePlantsTest(TestCase):
             instanced, instanced_bed = waterline_meshes(
                 source, body, bed, excluded, eye, 17, (stand,), bank=bank, instance_dry=True,
             )
+            moved, moved_bed = waterline_meshes(
+                source, body, bed, excluded, eye + [2., 0.], 17, (stand,), bank=bank,
+                instance_dry=True,
+            )
         aerial = np.asarray(above[domingensis.LEAF][0])
         submerged = np.asarray(below[domingensis.LEAF][0])
         self.assertTrue((aerial[:, 0] > -5).all())
@@ -461,6 +465,10 @@ class WaterlinePlantsTest(TestCase):
             np.unique(waterline_above, axis=0), np.unique(waterline_below, axis=0),
         )
         [(_, dry, poses)] = instanced.batches()
+        [(_, moved_dry, moved_poses)] = moved.batches()
+        self.assertIs(dry, moved_dry)
+        np.testing.assert_array_equal(poses, moved_poses)
+        np.testing.assert_array_equal(moved_bed[domingensis.LEAF][0], submerged)
         fitted = np.asarray(instanced[domingensis.LEAF][0])
         self.assertTrue((fitted[:, 0] > 0).all())
         np.testing.assert_array_equal(fitted, aerial[aerial[:, 0] > 0])
@@ -474,6 +482,16 @@ class WaterlinePlantsTest(TestCase):
         female, male = (meshes[name][0] for name in (domingensis.FEMALE, domingensis.MALE))
         self.assertAlmostEqual(male[:, 2].min() - female[:, 2].max(), .025)
         np.testing.assert_allclose(female[:, :2].mean(axis=0), male[:, :2].mean(axis=0))
+
+    def test_cattail_detail_levels_preserve_the_same_blades(self):
+        for variant in range(domingensis.VARIANTS):
+            fine, _ = domingensis.tuft(variant, True)
+            coarse, _ = domingensis.tuft(variant, False)
+            for name in (domingensis.LEAF, domingensis.LITTER):
+                fine_points, fine_faces = fine[name]
+                coarse_points, coarse_faces = coarse[name]
+                self.assertLess(len(coarse_faces), len(fine_faces))
+                self.assertLessEqual(set(map(tuple, coarse_points)), set(map(tuple, fine_points)))
 
     def test_bank_saltgrass_stays_exposed_and_leaves_cover_when_geometry_fades(self):
         outline = np.array([[-10., -7.], [10., -7.], [10., 7.], [-10., 7.]])

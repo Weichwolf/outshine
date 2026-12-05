@@ -135,7 +135,7 @@
             0.0,
             0.62
           ],
-          "shoots_per_m2": 5.4,
+          "shoots_per_m2": 30.0,
           "depth_fade_m": 0.24
         },
         {
@@ -157,7 +157,7 @@
             0.0,
             0.62
           ],
-          "shoots_per_m2": 5.4,
+          "shoots_per_m2": 30.0,
           "depth_fade_m": 0.24
         },
         {
@@ -531,8 +531,10 @@
         }
       ],
       "source": "https://www.scielo.cl/pdf/gbot/v78n2/0717-6643-gbot-78-02-184.pdf#page=3",
-      "reference": "Figure 2 in Flores et al. refines Totoral and Gramadal around the Laguna Mayor lookout from the 2018 field-checked map. The surrounding envelopes use the earlier generalized survey. The local Totoral also carries the documented seashore paspalum understory. Depth, density, species mixture within each mapped class and the 2023 margin remain inferred.",
-      "local_source": "https://www.scielo.org.pe/pdf/arnal/v27n1/2413-3299-arnal-27-01-303.pdf#page=12"
+      "reference": "Figure 2 in Flores et al. refines Totoral and Gramadal around the Laguna Mayor lookout from the 2018 field-checked map. The surrounding envelopes use the earlier generalized survey. The local Totoral also carries the documented seashore paspalum understory. Quispe-López et al. constrain the height of mature cattail stands. Medio Mundo counts inform the candidate density in dense patches. Depth, local density, species mixture and the 2023 margin remain inferred.",
+      "local_source": "https://www.scielo.org.pe/pdf/arnal/v27n1/2413-3299-arnal-27-01-303.pdf#page=12",
+      "stature_source": "https://doi.org/10.12933/therya-21-1096",
+      "density_source": "https://hdl.handle.net/20.500.12996/7007"
     }
   ]
 }

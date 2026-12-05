@@ -672,6 +672,15 @@ Code, surface assets and training datasets follow separate decisions.
   [Flores et al., Fig. 2](vegetation/wetlands/2020-flores-pantanos-de-villa-vegetation.pdf#page=12)
   ([Publisher](https://www.scielo.org.pe/scielo.php?pid=S2413-32992020000100303&script=sci_arttext))
 
+- **Southern cattail stand structure on the central Peruvian coast**.
+  Quispe-López et al. describe mature Totoral height and cover at the
+  Pantanos de Villa. Use the Medio Mundo field plots to bound shoot density
+  within dense patches. Clump spacing and density at the lookout are inferred.
+  [Quispe-López et al.](vegetation/wetlands/2021-quispe-lopez-pantanos-de-villa-habitat.pdf#page=3)
+  ([Publisher](https://doi.org/10.12933/therya-21-1096), CC BY-NC 4.0) ·
+  [Alcántara Morales](vegetation/wetlands/2025-alcantara-medio-mundo-cattail.pdf)
+  ([Primary source](https://hdl.handle.net/20.500.12996/7007), CC BY-NC-ND 4.0)
+
 - **Fjällbirkenwald, Geröll und Lagunen in Laponia**. Die
   Schutzgebietsverwaltung beschreibt den Fjällbirkenwald zwischen
   Nadelwald und offenem Fjäll. Karlsson kartiert Gefäßpflanzen an

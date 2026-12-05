@@ -34,12 +34,14 @@ class BankGrowth:
     flooded: bool = True
     ground_cover: float = 0.27
     ground_live: float = 0.0
+    clump_scale: float | None = None
 
 
 BANK_FORMS = {
     domingensis.TAXON_ID: BankGrowth(
         102, 135, 0.048, 3.6,
         tuple(domingensis.MATERIALS[name].colour for name in (domingensis.LEAF, domingensis.LITTER)),
+        clump_scale=domingensis.CLUMP_SCALE,
     ),
     americanus.TAXON_ID: BankGrowth(
         72, 100, 0.020, 2.8,
@@ -123,8 +125,14 @@ def waterline_stands(recipes):
 
 def bank_density(source, xy, patch, seed, growth):
     edge = shapely.distance(shapely.points(xy), patch.boundary)
-    cluster = patch_density(source, xy, seed ^ 29881, scale=0.48)
-    return (0.34 + 0.61 * cluster) * smoothstep(np.clip(edge / growth.edge_m, 0, 1))
+    scale = growth.clump_scale or 0.48
+    cluster = patch_density(source, xy, seed ^ 29881, scale=scale)
+    occupancy = 0.34 + 0.61 * cluster
+    if growth.clump_scale is not None:
+        fine = patch_density(source, xy, seed ^ 0x5CF31, scale=scale * 0.44)
+        cluster = 0.72 * cluster + 0.28 * fine
+        occupancy = 0.09 + 0.91 * smoothstep(np.clip((cluster - 0.23) / 0.49, 0, 1))
+    return occupancy * smoothstep(np.clip(edge / growth.edge_m, 0, 1))
 
 
 def bank_mesh_share(xy, eye, growth):
@@ -188,6 +196,9 @@ def waterline_meshes(
         clearance = shapely.distance(points, planting.boundary if growth else habitat.boundary)
         if growth:
             density = bank_density(source, xy, patch, seed, growth)
+            if growth.clump_scale is not None:
+                # Clump interiors carry taller shoots throughout the distance fade.
+                marks[:, 1] = 0.53 * marks[:, 1] + 0.47 * density
             density *= bank_mesh_share(xy, eye, growth)
             depth_margin = high - depth
             if low:
