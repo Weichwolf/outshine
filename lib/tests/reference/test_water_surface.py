@@ -751,6 +751,33 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(surveyed[2], (3 + broad[2]) / 2)
         np.testing.assert_allclose(surveyed[3:], broad[3:])
 
+    def test_surveyed_shallow_bank_keeps_its_profile_beyond_the_rim_correction(self):
+        source = SimpleNamespace(
+            lon=16.4, lat=48.2, metres=np.array([74300, 111180]), datum=160,
+        )
+        body = WaterBody(box(-40, -20, 0, 20), 0.)
+        grade = shore_grade((body,), box(-35, -15, 20, 15), box(0, 4, 5, 8))
+        ground = np.array([
+            [0., 0., 0.15], [1., 0., 0.195], [4., 0., 0.33],
+            [4., 2., 0.33], [4., -2., 0.33], [1., 6., 0.195], [4., 3., -0.3], [4., 8.5, 0.33],
+        ])
+        broad = grade.heights(source, ground)
+        source.surveyed_bank_weight = lambda xy: np.where(xy[:, 1] == 2., 0.5, 1.)
+        source.covered_height = lambda xy: np.where(
+            xy[:, 1] < 0., np.nan, 0.15 + np.where(xy[:, 1] > 8., xy[:, 0], 0.),
+        )
+        level = body.heights(source, ground[:, :2])
+        fitted = grade.heights(source, ground)
+        self.assertAlmostEqual(fitted[0], level[0])
+        self.assertGreater(fitted[1], broad[1])
+        self.assertLess(fitted[1], ground[1, 2])
+        self.assertEqual(fitted[2], ground[2, 2])
+        self.assertAlmostEqual(fitted[3], (ground[3, 2] + broad[3]) / 2)
+        self.assertEqual(fitted[4], broad[4])
+        self.assertEqual(fitted[5], ground[5, 2])
+        self.assertEqual(fitted[6], broad[6])
+        self.assertEqual(fitted[7], broad[7])
+
     def test_grade_excludes_water_to_water_reach_boundary(self):
         extent = box(-30, -30, 30, 30)
         west = WaterBody(box(-100, -100, 0, 100), 0.0)
