@@ -7,7 +7,6 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
-from outshine.materials.meadow_material import SWARD_SHADOW_FADE_M
 from outshine.materials.palette import SURFACES
 from outshine.terrain.granodiorite import (
     BEDROCK,
@@ -103,6 +102,16 @@ class CoverDetail:
 
 
 @dataclass(frozen=True)
+class SwardShadowFields:
+    """Grass and forb density plus visibility of the lower surface."""
+
+    pixels: np.ndarray
+    transform: tuple[float, float, float, float]
+    intermediate: CoverDetail
+    detail: CoverDetail
+
+
+@dataclass(frozen=True)
 class LandscapeCover:
     """Premultiplied linear reflectance and blend weight on a geographic grid."""
 
@@ -113,7 +122,7 @@ class LandscapeCover:
     roughness: np.ndarray | None = None
     basal_sward: bool = False
     intermediate: CoverDetail | None = None
-    sward_shadows: CoverDetail | None = None
+    sward_shadows: SwardShadowFields | None = None
 
 
 def raster_window(
@@ -326,6 +335,11 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
 
 def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     """Mix short turf with the part of the taller canopy left to the material."""
+    optics, _ = _open_ground_optics(sample, unresolved, share)
+    return optics
+
+
+def _open_ground_optics(sample, unresolved, share):
     grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
     optical_area = grass_area + herb_area
@@ -337,7 +351,8 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     turf = (1.65 * rooted_mat + 2.10 * closed_sward) * (1 - 0.50 * sample.straw)
     alpha = -np.expm1(-(stems + turf) * share)
     stem_cover = -np.expm1(-stems)
-    turf_cover = np.exp(-stems) * -np.expm1(-turf)
+    stem_transmission = np.exp(-stems)
+    turf_cover = stem_transmission * -np.expm1(-turf)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
@@ -352,7 +367,7 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     rgb = np.divide(
         mixture, coverage[:, None], out=np.zeros_like(mixture), where=coverage[:, None] > 0,
     )
-    return np.column_stack((rgb * alpha[:, None], alpha))
+    return np.column_stack((rgb * alpha[:, None], alpha)), stem_transmission
 
 
 def open_ground_landscape(
@@ -394,33 +409,38 @@ def open_ground_landscape(
         if horizon_blend:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
+        optics, stem_transmission = _open_ground_optics(sample, unresolved, share)
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
-        pixels.reshape(-1, 4)[eligible] = open_ground_optics(sample, unresolved, share=share)
+        pixels.reshape(-1, 4)[eligible] = optics
         pixels[[0, -1], :] = 0
         pixels[:, [0, -1]] = 0
-        shadows = None
-        if fitted:
-            strength = sample.abundance * unresolved * share * open_ground_stature(sample.abundance)**2
-            mixture = np.column_stack((1 - sample.herbs, sample.herbs))
-            field = np.zeros_like(pixels)
-            field.reshape(-1, 4)[eligible, :2] = strength[:, None] * mixture
-            field[[0, -1], :] = 0
-            field[:, [0, -1]] = 0
-            shadows = CoverDetail(field, transform, SWARD_SHADOW_FADE_M)
+        strength = sample.abundance * unresolved * share * open_ground_stature(sample.abundance)**2
+        shadows = np.zeros_like(pixels)
+        shadows.reshape(-1, 4)[eligible] = np.column_stack((
+            strength * (1 - sample.herbs), strength * sample.herbs,
+            np.zeros_like(strength), stem_transmission,
+        ))
+        shadows[[0, -1], :] = 0
+        shadows[:, [0, -1]] = 0
         return pixels, transform, shadows
 
-    coarse, coarse_transform, _ = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
+    coarse, coarse_transform, coarse_shadows = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
     fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
-    fine, fine_transform, shadows = raster(156, fine_resolution, fitted=True)
+    fine, fine_transform, fine_shadows = raster(156, fine_resolution, fitted=True)
     # Resolve grass and forb patches across the meadow past the fitted verge grid.
     patch_resolution = np.maximum(1, np.rint(source.metres / 2.8)).astype(int)
-    intermediate, patch_transform, _ = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
+    intermediate, patch_transform, patch_shadows = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
     if not any(grid[..., 3].any() for grid in (coarse, fine, intermediate)):
         return None
     materials = frozenset(("ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS))
+    detail = CoverDetail(fine, fine_transform, (98, 142))
+    shadows = SwardShadowFields(
+        coarse_shadows, coarse_transform,
+        CoverDetail(patch_shadows, patch_transform, OPEN_GROUND_PATCH_FADE_M),
+        CoverDetail(fine_shadows, detail.transform, detail.fade_m),
+    )
     return LandscapeCover(
-        coarse, coarse_transform, materials, CoverDetail(fine, fine_transform, (98, 142)),
-        basal_sward=True, sward_shadows=shadows,
+        coarse, coarse_transform, materials, detail, basal_sward=True, sward_shadows=shadows,
         intermediate=CoverDetail(intermediate, patch_transform, OPEN_GROUND_PATCH_FADE_M),
     )
 

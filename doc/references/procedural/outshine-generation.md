@@ -1278,8 +1278,10 @@ same stature factor used for geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
 supports continuous grass. Infer its optical depth from rooting
-suitability, persistent moisture and the dry fraction. Let dense living
-turf close over the substrate and retain exposed ground in sparse stands.
+suitability, persistent moisture and the dry fraction. Require closed green
+meadow interiors to hide the soil in ground-level and aerial views. Keep
+variation within the grass and herb canopy and retain exposed ground where
+cover is naturally sparse.
 Use the resolved soil finish under meadow, grass and scrub supports in
 the procedural path. Visible plant colours enter through cover and
 geometry, and gaps retain the same substrate across the horizon blend.
@@ -1295,10 +1297,13 @@ pigment structure beyond the range of the roughness and normal detail.
 Project the coarse grass and short forb geometry along the sun direction
 to supply separate small shadow patterns for unresolved shoots. Weight the
 two patterns by the local residual root density and fitted reservations.
-Filter them over the view footprint and remove the fine shadow band as
-the regional material takes over. GLSL applies the estimated visibility to
-direct sunlight. The Blender reference uses the projected direct-to-total
-irradiance fraction to approximate the same effect on the mixed surface.
+Apply the additional shading to the estimated visible fraction of turf
+and substrate below the shoots. The optical response already includes
+self-shading of the upper foliage. Filter the patterns over the view
+footprint and retain their mean through the local, patch, and regional
+cover grids. GLSL applies the estimated visibility to direct sunlight.
+The Blender reference uses the projected direct-to-total irradiance
+fraction to approximate the same effect on the mixed surface.
 Feather the cover on the natural side of fitted routes and protected supports.
 Sample the same optical field on an intermediate grid at about 2.8 m
 spacing between the fitted verge grid and the regional surface. This

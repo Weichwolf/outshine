@@ -935,15 +935,20 @@ def sward_surface_detail(material, colour, alpha):
     return vector(tree, "SCALE", colour, scale=gain), fine
 
 
-def sward_shadow_gain(material, coordinates, field, field_image, tile_image, sunlight_share, regrowth):
+def sward_shadow_gain(material, coordinates, fields, tile_image, sunlight_share, regrowth):
     tree = material.node_tree
     link = tree.links.new
     tile = tree.nodes.new("ShaderNodeTexImage")
     tile.image = tile_image
     tile.extension = "REPEAT"
     link(coordinates.inputs["Vector"].links[0].from_socket, tile.inputs["Vector"])
-    density = cover_texture(material, field.transform, field_image)
-    occlusion = vector(tree, "MULTIPLY", density["Color"], tile.outputs["Color"])
+    (coarse, coarse_image), *details = fields
+    base = cover_texture(material, coarse.transform, coarse_image)
+    density = base["Color"], base["Alpha"]
+    for detail, image in details:
+        texture = cover_texture(material, detail.transform, image)
+        density = blend_landscape_detail(material, density, texture, detail.fade_m)
+    occlusion = vector(tree, "MULTIPLY", density[0], tile.outputs["Color"])
     channels = tree.nodes.new("ShaderNodeSeparateXYZ")
     link(occlusion, channels.inputs["Vector"])
     gaps = []
@@ -954,9 +959,7 @@ def sward_shadow_gain(material, coordinates, field, field_image, tile_image, sun
     coverage = math_node(tree, "SUBTRACT", 1, scalar(tree, "MULTIPLY", *gaps))
     if regrowth is not None:
         coverage = scalar(tree, "MULTIPLY", coverage, regrowth.outputs[0])
-    distance = tree.nodes.new("ShaderNodeCameraData").outputs["View Distance"]
-    fade = fade_out(tree, distance, *field.fade_m)
-    shaded = scalar(tree, "MULTIPLY", fade, coverage)
+    shaded = scalar(tree, "MULTIPLY", density[1], coverage)
     return math_node(tree, "MULTIPLY_ADD", shaded, -sunlight_share, 1)
 
 
@@ -980,10 +983,15 @@ def apply_landscape_cover(
     if sward_sun is not None and cover.sward_shadows is not None:
         beam, sunlight_share = sward_sun
         if sunlight_share > 0:
-            field = cover.sward_shadows
-            field_image = cover_image("Unresolved sward density", field)
+            shadows = cover.sward_shadows
+            fields = [
+                (field, cover_image(f"Unresolved sward density {scale}", field))
+                for field, scale in (
+                    (shadows, "regional"), (shadows.intermediate, "patch"), (shadows.detail, "local"),
+                )
+            ]
             tile_image = cover_image("Unresolved sward shadows", SimpleNamespace(pixels=sward_shadow_tile(beam)))
-            canopy_shadows = field, field_image, tile_image, sunlight_share
+            canopy_shadows = fields, tile_image, sunlight_share
     for name in sorted(cover.materials):
         material = bpy.data.materials.get(name)
         if material is None:

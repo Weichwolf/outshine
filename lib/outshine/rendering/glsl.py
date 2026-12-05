@@ -1652,14 +1652,18 @@ def render(
             prog["swardTintFade"].value = SWARD_TINT_FADE_M
             prog["swardTint"].value = sward_tint()
             if cover.sward_shadows is not None and beam[2] > 0:
-                field, transform = cover_texture(ctx, cover.sward_shadows)
+                shadows = cover.sward_shadows
+                for role, field in (
+                    (SurfaceMap.SWARD_SHADOW_FIELD, shadows),
+                    (SurfaceMap.SWARD_SHADOW_INTERMEDIATE, shadows.intermediate),
+                    (SurfaceMap.SWARD_SHADOW_DETAIL, shadows.detail),
+                ):
+                    sward_shadow_maps[role], _ = cover_texture(ctx, field)
                 pixels = sward_shadow_tile(beam)
                 tile = ctx.texture(pixels.shape[1::-1], 4, pixels.tobytes(), dtype="f4")
                 tile.build_mipmaps()
-                sward_shadow_maps = {SurfaceMap.SWARD_SHADOW_FIELD: field, SurfaceMap.SWARD_SHADOW_TILE: tile}
+                sward_shadow_maps[SurfaceMap.SWARD_SHADOW_TILE] = tile
                 prog["hasSwardShadows"].value = True
-                prog["swardShadowTransform"].value = transform
-                prog["swardShadowFade"].value = cover.sward_shadows.fade_m
         if "distant terrain" in cover.materials:
             _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True

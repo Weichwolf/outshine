@@ -86,7 +86,10 @@ a realtime comparison backend where appropriate.
   readable near, middle and far distances. Check species mix separately from
   density. Look for local changes in growth form, height and seasonal colour
   across plant patches. Favor fuller cover on suitable ground and retain
-  naturally open areas. Apply the same moss and lichen rules to suitable
+  naturally open areas. In the interior of a closed green meadow, require
+  grass and herbs to hide exposed soil at eye level and in aerial views.
+  Preserve differences in height, colour and texture within the plant cover.
+  Apply the same moss and lichen rules to suitable
   natural and built surfaces while respecting access and drainage.
   Transfer unresolved grasses, shrubs and crowns to filtered ground materials
   from the same world-space distribution. Calibrate the replacement response

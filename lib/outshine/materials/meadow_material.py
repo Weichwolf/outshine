@@ -12,7 +12,6 @@ from outshine.vegetation.plant_sites import scatter_mesh
 MEADOW_TILE_M = 5.12
 SWARD_RELIEF_FADE_M = (110.0, 240.0)
 SWARD_TINT_FADE_M = (260.0, 520.0)
-SWARD_SHADOW_FADE_M = (96.0, 136.0)
 
 
 def sward_shadow_tile(sun, size=512):
