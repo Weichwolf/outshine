@@ -18,6 +18,13 @@
       "weather": "overcast"
     }
   ],
+  "walks": {
+    "Huelgoat-CaveTrailWalk": {
+      "origin": "Huelgoat-GraniteBlocks",
+      "station_offsets_m": [0, 8],
+      "step_m": 0.5
+    }
+  },
   "comparison_views": [
     {
       "id": "Huelgoat-RockBridge",
