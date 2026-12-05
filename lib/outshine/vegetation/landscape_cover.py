@@ -69,8 +69,8 @@ from outshine.vegetation.open_ground import (
     basal_turf_depth,
     basal_turf_geometry_share,
     basal_turf_projected_depth,
-    open_ground_geometry_share,
     open_ground_stature,
+    unresolved_stem_fractions,
     woodland_herb_geometry_share,
     woodland_herb_projected_depth,
 )
@@ -347,12 +347,15 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     return optics
 
 
-def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolved_herbs=0.0):
-    grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
+def _open_ground_optics(
+    sample, unresolved, share, *, unresolved_forbs=None, resolved_turf=0.0, resolved_herbs=0.0,
+):
+    grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2 * unresolved
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
+    herb_area *= unresolved if unresolved_forbs is None else unresolved_forbs
     optical_area = grass_area + herb_area
     stems = OPEN_ROOTS_M2 * optical_area * sample.abundance
-    stems *= open_ground_stature(sample.abundance)**2 * unresolved
+    stems *= open_ground_stature(sample.abundance)**2
     turf = basal_turf_depth(sample)
     turf *= 1 - resolved_turf * basal_turf_projected_depth() / BASAL_TURF_MAX_DEPTH
     leaf_depth = woodland_herb_projected_depth()
@@ -370,7 +373,8 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolve
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
     herb = np.asarray(SURFACES[FORB_LEAVES][0])
-    stem_colour = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
+    stem_colour = grass_area[:, None] * leaf + herb_area[:, None] * herb
+    np.divide(stem_colour, optical_area[:, None], out=stem_colour, where=optical_area[:, None] > 0)
     # A gap exposes the lower sward. The visible stems sample a range of
     # depths, so they receive more light on average than the turf below.
     shade = (1 - SWARD_SCATTER_FRACTION) * stem_cover
@@ -422,7 +426,10 @@ def open_ground_landscape(
         selected = xy[eligible]
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
-        unresolved = 1 - open_ground_geometry_share(distance)
+        rise = np.where(np.isfinite(sample.elevation), np.abs(sample.elevation - eye[2]), 0)
+        sightline = np.hypot(np.linalg.norm(selected - eye[:2], axis=1), rise)
+        view_cosine = np.divide(rise, sightline, out=np.ones_like(rise), where=sightline > 0)
+        unresolved, unresolved_forbs = unresolved_stem_fractions(distance, view_cosine)
         if horizon_blend:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
@@ -433,19 +440,22 @@ def open_ground_landscape(
             # reservations still keep the traversable surface clear.
             track = shapely.intersects_xy(track_regrowth, *selected.T)
             unresolved[track] = 1
+            unresolved_forbs[track] = 1
             resolved_turf[track] = 0
             resolved_herbs[track] = 0
         optics, stem_transmission = _open_ground_optics(
-            sample, unresolved, share, resolved_turf=resolved_turf, resolved_herbs=resolved_herbs,
+            sample, unresolved, share, unresolved_forbs=unresolved_forbs,
+            resolved_turf=resolved_turf, resolved_herbs=resolved_herbs,
         )
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
         pixels.reshape(-1, 4)[eligible] = optics
         pixels[[0, -1], :] = 0
         pixels[:, [0, -1]] = 0
-        strength = sample.abundance * unresolved * share * open_ground_stature(sample.abundance)**2
+        strength = sample.abundance * share * open_ground_stature(sample.abundance)**2
         shadows = np.zeros_like(pixels)
         shadows.reshape(-1, 4)[eligible] = np.column_stack((
-            strength * (1 - sample.herbs), strength * sample.herbs,
+            strength * (1 - sample.herbs) * unresolved,
+            strength * sample.herbs * unresolved_forbs,
             np.zeros_like(strength), stem_transmission,
         ))
         shadows[[0, -1], :] = 0

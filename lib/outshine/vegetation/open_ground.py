@@ -14,6 +14,8 @@ from outshine.terrain.site import sample_site
 from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_response
+from outshine.vegetation.meadow import coarse_tuft, meadow_tuft, short_tuft
+from outshine.vegetation.observed_low import forb_clump
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
@@ -26,8 +28,12 @@ from outshine.weather.climate_normals import ClimateNormals
 OPEN_ROOTS_M2 = 30.0
 OPEN_GROUND_REACH_M = 80.0
 FULL_GEOMETRY_REACH_M = 24.0
+OPEN_GROUND_SCALE = (0.62, 1.30)
+GRASS_COARSE_REACH_M = (40.0, 49.0)
+SHORT_TUFT_FRACTION = 0.38
 GRASS_OPTICAL_AREA_M2 = 0.045
 HERB_OPTICAL_AREA_M2 = 0.048
+PROJECTION_COSINES = np.array((0.15, 0.24, 0.37, 0.54, 0.75, 0.90, 1.0))
 BASAL_TURF_ROOTS_M2 = 104.0
 BASAL_TURF_REACH_M = 17.0
 BASAL_TURF_MAX_DEPTH = 3.75
@@ -59,6 +65,60 @@ def open_ground_geometry_share(distance):
 
 def open_ground_stature(abundance):
     return 0.82 + 0.48 * abundance
+
+
+def projected_tuft_area(geometry):
+    """Average the union of leaf silhouettes per projected unit of ground."""
+    vertices, faces = geometry
+    azimuth = np.arange(8) * (2 * np.pi / 8)
+    axes = np.column_stack((np.cos(azimuth), np.sin(azimuth)))
+    across = vertices[:, :2] @ axes.T
+    along = vertices[:, :2] @ np.column_stack((-axes[:, 1], axes[:, 0])).T
+    areas = []
+    for cosine in PROJECTION_COSINES:
+        height = along * cosine - vertices[:, 2, None] * np.sqrt(1 - cosine**2)
+        projections = np.stack((across.T, height.T), axis=-1)
+        leaves = shapely.polygons(projections[:, faces])
+        area = [shapely.union_all(yaw[shapely.area(yaw) > 1e-10]).area for yaw in leaves]
+        areas.append(np.mean(area) / cosine)
+    return areas
+
+
+@cache
+def ground_tuft_areas():
+    forms = (
+        tuple(short_tuft(i) for i in range(3)),
+        (meadow_tuft(True)[0],),
+        (coarse_tuft(),),
+        tuple(forb_clump(True, i) for i in range(3)),
+        tuple(forb_clump(False, i) for i in range(3)),
+    )
+    return tuple(np.mean([projected_tuft_area(form) for form in group], axis=0) for group in forms)
+
+
+def unresolved_stem_fractions(distance, view_cosine):
+    """Keep the optical area the actual meshes do not cover at this angle."""
+    remaining = np.ones(distance.shape + (2,))
+    active = distance < OPEN_GROUND_REACH_M
+    if not active.any():
+        return remaining.T
+    view = view_cosine[active]
+    short, tall, coarse, short_forb, tall_forb = (
+        np.interp(view, PROJECTION_COSINES, area) for area in ground_tuft_areas()
+    )
+    distance = distance[active]
+    short_share = np.where(distance > FULL_GEOMETRY_REACH_M, 1, SHORT_TUFT_FRACTION)
+    start, end = GRASS_COARSE_REACH_M
+    coarse_share = np.clip((distance - start) / (end - start), 0, 1)
+    grass_area = short_share * short + (1 - short_share) * tall
+    grass_area += coarse_share * (coarse - grass_area)
+    forb_area = short_share * short_forb + (1 - short_share) * tall_forb
+    lo, hi = OPEN_GROUND_SCALE
+    mean_scale_squared = (lo**2 + lo * hi + hi**2) / 3
+    retained = open_ground_geometry_share(distance) * mean_scale_squared
+    remaining[active, 0] -= np.minimum(1, retained * grass_area / GRASS_OPTICAL_AREA_M2)
+    remaining[active, 1] -= np.minimum(1, retained * forb_area / HERB_OPTICAL_AREA_M2)
+    return remaining.T
 
 
 def basal_turf_root_fraction(sample):

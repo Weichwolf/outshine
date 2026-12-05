@@ -40,6 +40,15 @@ def meadow_tuft(tall):
 
 
 @cache
+def short_tuft(variant):
+    mesh = graminoid_tuft_mesh(
+        0x627D + variant, 7, 2, length_m=(0.09, 0.24),
+        width_m=(0.0035, 0.009), lean_rad=(0.2, 0.65),
+    )
+    return mesh["vertices"] * (1.35, 1.35, 1), mesh["faces"]
+
+
+@cache
 def coarse_tuft():
     _, (vertices, faces), _ = meadow_tuft(False)
     leaves = vertices.reshape(-1, 5, 3)[::2].copy()

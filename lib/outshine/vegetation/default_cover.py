@@ -1,7 +1,6 @@
 """Procedural ground vegetation rooted on the solved surface."""
 
 from dataclasses import dataclass
-from functools import cache
 from math import cos, pi
 
 import numpy as np
@@ -11,20 +10,24 @@ from outshine.sources.tiles import covering_tiles
 from outshine.terrain.land_cover import COVER_PRIORITY, cover_material
 from outshine.terrain.rock_support import rock_support
 from outshine.vegetation.atlas import DESERT_BIOME
-from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.meadow import (
     coarse_tuft,
     flowering_stalk,
     meadow_forb,
     meadow_tuft,
+    short_tuft,
 )
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
     BASAL_TURF_REACH_M,
     BASAL_TURF_ROOTS_M2,
     BASAL_TURF_SCALE_SPAN,
+    FULL_GEOMETRY_REACH_M,
+    GRASS_COARSE_REACH_M,
     OPEN_GROUND_REACH_M,
+    OPEN_GROUND_SCALE,
     OPEN_ROOTS_M2,
+    SHORT_TUFT_FRACTION,
     WOODLAND_HERB_REACH_M,
     WOODLAND_HERB_ROOTS_M2,
     WOODLAND_HERB_SCALE,
@@ -146,15 +149,6 @@ def ground_codes(source, regional, xy, footprint, *, woodland_openings=None):
             selected &= ~openings
         codes[selected] = OPEN_CODES.get(name, 255)
     return codes
-
-
-@cache
-def short_tuft(variant):
-    mesh = graminoid_tuft_mesh(
-        0x627D + variant, 7, 2, length_m=(0.09, 0.24),
-        width_m=(0.0035, 0.009), lean_rad=(0.2, 0.65),
-    )
-    return mesh["vertices"] * (1.35, 1.35, 1), mesh["faces"]
 
 
 def open_ground_sites(source, centre, reach, domain, seed, density):
@@ -327,9 +321,10 @@ def grass_batches(
     xy, marks, distance, height, room, straw_share, herb_share, abundance = (
         values[kept] for values in (xy, marks, distance, height, room, straw_share, herb_share, abundance)
     )
-    short = (marks[:, 0] < 0.38) | (distance > 24)
+    short = (marks[:, 0] < SHORT_TUFT_FRACTION) | (distance > FULL_GEOMETRY_REACH_M)
     variants = np.floor(marks[:, 1] * 3).astype(int)
-    scale = 0.62 + 0.68 * np.mod(marks[:, 0] * 11, 1)
+    lo, hi = OPEN_GROUND_SCALE
+    scale = lo + (hi - lo) * np.mod(marks[:, 0] * 11, 1)
     scale *= open_ground_stature(abundance)
     anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
@@ -337,7 +332,8 @@ def grass_batches(
     herbs = np.mod(marks[:, 0] * 31, 1) < herb_share
     blooms = herbs & (distance < 17) & (np.mod(marks[:, 0] * 23, 1) < 0.22 * (1 - straw_share))
     stalks = straw & ~herbs & ~short & (marks[:, 1] < 0.17)
-    coarse = distance > (40 + 9 * marks[:, 1])
+    start, end = GRASS_COARSE_REACH_M
+    coarse = distance > start + (end - start) * marks[:, 1]
     shape = coarse_tuft()
     vertices, _ = shape
     radius = np.linalg.norm(vertices[:, :2], axis=1).max()
