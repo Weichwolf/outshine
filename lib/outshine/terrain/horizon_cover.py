@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from PIL import Image
 from pyproj import Proj
+from scipy.ndimage import map_coordinates
 
 from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.far_vegetation import (
@@ -43,6 +44,7 @@ from outshine.vegetation.landscape_cover import (
 from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD
 from outshine.vegetation.woodland_sites import WOODLAND_SCALE_SAMPLES
 from outshine.world.regional import tile_rect, view_sector
 
@@ -71,6 +73,7 @@ COVER_MATERIALS = {
     **dict.fromkeys(WOODLAND_STANDS, SURFACES["regional wood"]),
 }
 COVER_CODES = {name: i for i, name in enumerate(COVER_MATERIALS)}
+MAPPED_COVER_CODES = frozenset(COVER_CODES[name] for name in COVER_ORDER)
 SPARSE_CODE = COVER_CODES[SPARSE_VEGETATION]
 OPEN_GROUND_CODES = frozenset(
     COVER_CODES[name]
@@ -116,7 +119,9 @@ def cover_source_specs(source, place, snapshot, focal):
 
 
 def tile_cover(source, receipt, project):
-    layers = (*COVER_LAYERS, "water")
+    layers = (
+        (*COVER_LAYERS, "water") if getattr(source, "development_land_cover", True) else ("water",)
+    )
     data = decode_vector(receipt, layers=layers)
     nw, se = tile_rect(source, receipt["tile"])
     bounds = shapely.box(nw[0], se[1], se[0], nw[1])
@@ -160,6 +165,7 @@ def distant_cover(
     deciduous_leaf_area=1.0,
     open_ground=None,
     ground_material="ground",
+    woodland_habitat=None,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -214,6 +220,7 @@ def distant_cover(
         focal=focal, regional_texel_m=REGIONAL_TEXEL_M,
         deciduous_leaf_area=deciduous_leaf_area, open_ground=open_ground,
         ground_material=ground_material,
+        woodland_habitat=woodland_habitat,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -228,6 +235,34 @@ def atlas_cells(mask, source, lower, upper):
             xy = lower + (np.column_stack((cols, rows)) + 0.5) * pitch
             lon, lat = inverse(*xy.T, inverse=True)
             yield rows, cols, lat, lon
+
+
+def fill_generated_woodland(codes, source, habitat, lower, upper, spacing):
+    """Resolve the same woodland field on a grid matched to the optical footprint."""
+    grid = np.maximum(2, np.ceil((upper - lower) / spacing).astype(int))
+    step = (upper - lower) / grid
+    x, y = (start + (np.arange(n) + 0.5) * d for start, n, d in zip(lower, grid, step, strict=True))
+    inverse = Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
+    lon, lat = inverse(*np.meshgrid(x, y), inverse=True)
+    woodland = habitat.sample(lat, lon)
+    height, width = codes.shape
+    subpixel_rank = np.array(((0.125, 0.625), (0.875, 0.375)))
+    for first in range(0, height, 128):
+        tile = codes[first:first + 128]
+        rows, cols = np.nonzero(tile == 0)
+        if not len(rows):
+            continue
+        coords = np.stack((
+            (rows + first + 0.5) * grid[1] / height - 0.5,
+            (cols + 0.5) * grid[0] / width - 0.5,
+        ))
+        selected = map_coordinates(woodland.score, coords, order=1, mode="nearest") >= WOODLAND_THRESHOLD
+        forest_rows, forest_cols = rows[selected], cols[selected]
+        needles = map_coordinates(woodland.conifer_share, coords[:, selected], order=1, mode="nearest")
+        needle = needles > subpixel_rank[(forest_rows + first) % 2, forest_cols % 2]
+        tile[forest_rows, forest_cols] = np.where(
+            needle, COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
+        )
 
 
 def fill_atlas_cover(values, source, atlas, lower, upper, *, subpixels=False):
@@ -412,7 +447,7 @@ def apply_observed_horizon_closure(pixels, codes, lower, upper, source, structur
 
 def rasterize_codes(
     footprints, lower, upper, size, *, source, atlas, woodland_stands, woodland_openings,
-    subpixels=False, procedural_open=False,
+    subpixels=False, procedural_open=False, woodland_habitat=None,
 ):
     scale = 1.0 / (upper - lower)
     span = 2 * np.asarray(size)
@@ -444,6 +479,8 @@ def rasterize_codes(
                     for opening in part.interiors:
                         paint_cover(values, coordinates(opening), [], COVER_CODES["woodland opening"])
     for code, geometry in sorted(footprints, key=lambda row: row[0]):
+        if woodland_habitat is not None and code in MAPPED_COVER_CODES:
+            continue
         if procedural_open and code in OPEN_GROUND_CODES:
             continue
         paint(values, geometry, code)
@@ -451,6 +488,8 @@ def rasterize_codes(
     codes = np.array(values)
     if atlas is not None:
         fill_atlas_cover(codes, source, atlas, lower, upper, subpixels=subpixels)
+    if woodland_habitat is not None:
+        fill_generated_woodland(codes, source, woodland_habitat, lower, upper, 80 if subpixels else 320)
     if woodland_stands or woodland_openings is not None:
         stand_map = Image.new("L", tuple(span))
         # On overlap use the same first-record priority as ForestInventory.classify.
@@ -502,6 +541,7 @@ def rasterize_cover(
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
+    woodland_habitat=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -523,6 +563,7 @@ def rasterize_cover(
         "procedural_open": open_ground is not None,
         "woodland_stands": woodland_stands if vegetation_prior is not None else (),
         "woodland_openings": woodland_openings if vegetation_prior is not None else None,
+        "woodland_habitat": woodland_habitat,
     }
     codes = rasterize_codes(footprints, lower, upper, (size, size), **raster_options)
     values = Image.fromarray(codes)

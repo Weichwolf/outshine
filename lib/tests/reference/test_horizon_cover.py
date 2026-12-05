@@ -31,6 +31,7 @@ from outshine.vegetation.landscape_cover import open_ground_optics
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandHabitat
 
 
 def material_pixel(name):
@@ -39,6 +40,44 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_generated_woodland_respects_water_and_ignores_mapped_cover(self):
+        source = SimpleNamespace(lat=45, lon=-85)
+        water = (COVER_CODES["water"], shapely.box(-200, -200, 200, 200))
+        mapped = (COVER_CODES["wood"], shapely.box(-4000, -4000, 4000, 4000))
+
+        def sample(lat, lon):
+            # Eastern ground is wet enough for mixed woodland.
+            return SimpleNamespace(score=np.where(lon > -85, 0.9, 0.1), conifer_share=np.full_like(lat, 0.5))
+
+        habitat = SimpleNamespace(sample=sample)
+        kwargs = {
+            "source": source, "atlas": None, "woodland_stands": (), "woodland_openings": None,
+            "woodland_habitat": habitat,
+        }
+        extent = np.array([[-4000, -4000], [4000, 4000]])
+        first = rasterize_codes([water], *extent, (48, 48), **kwargs)
+        second = rasterize_codes([water, mapped], *extent, (48, 48), **kwargs)
+        np.testing.assert_array_equal(first, second)
+        self.assertEqual(first[48, 48], COVER_CODES["water"])
+        np.testing.assert_array_equal(first[:, :28], 0)
+        self.assertEqual(set(np.unique(first[:, 68:])), {
+            COVER_CODES["wood with evergreen conifer"], COVER_CODES["wood with broadleaf"],
+        })
+
+    def test_woodland_field_tracks_weather_and_periodic_longitude(self):
+        heights = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
+        )
+        wet = SimpleNamespace(sample=lambda *args: SimpleNamespace(annual_balance=1.2, warmest_temperature=25.0))
+        dry = SimpleNamespace(sample=lambda *args: SimpleNamespace(annual_balance=0.11, warmest_temperature=25.0))
+        wet_woodland, dry_woodland = (WoodlandHabitat(heights, normals, 71) for normals in (wet, dry))
+        lat = np.linspace(43.98, 44.02, 160)
+        lon = np.full(len(lat), 179.996)
+        expected = wet_woodland.sample(lat, lon).score
+        np.testing.assert_allclose(expected, wet_woodland.sample(lat, lon - 360).score, atol=1e-10)
+        self.assertGreater(expected.max(), WOODLAND_THRESHOLD)
+        self.assertLess(dry_woodland.sample(lat, lon).score.max(), WOODLAND_THRESHOLD)
+
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
         source.metric = lambda lon, lat: local_metric(lon, lat, (20, 46), source.metres)

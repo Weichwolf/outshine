@@ -136,6 +136,17 @@ from those defaults. Use development evidence to improve the shared rules
 and their response to local conditions. Keep unknown and explicitly excluded
 cover distinct.
 
+On the ordinary path, infer woodland from persistent precipitation relative
+to atmospheric water demand, broad seasonal warmth, local elevation, relief
+and slope. A world-space Earth-centred seed field varies canopy establishment
+at landscape and patch scales. Trace the resulting suitability threshold on a
+geographic grid for rooted trees and fitted woodland supports. Sample the same
+field at a wider footprint for distant crown material. Use one climate response
+for the broadleaf and needleleaf mixture at both distances. Fitted water,
+building and transport contacts still reserve their supports. Historical mask
+and inventory replays use an explicitly selected development atlas.
+[Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf)
+
 OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
 `surface` tag can distinguish materials such as gravel, compacted soil or
 paving stones. Vector tiles may only preserve paved versus unpaved. Use the

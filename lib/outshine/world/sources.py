@@ -97,11 +97,13 @@ class LocalScene:
         water_bridge_profiles=(),
         masonry_vaults=(),
         dry_intermittent_ids=(),
+        development_land_cover=True,
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
+        self.development_land_cover = development_land_cover
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
@@ -112,6 +114,7 @@ class LocalScene:
             "rail_designs": rail_designs,
             "transport_attributes": transport_attributes,
             "dry_intermittent_ids": dry_intermittent_ids,
+            "development_land_cover": development_land_cover,
         }
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
@@ -567,6 +570,8 @@ class LocalScene:
 
     def vector_layers(self, receipt, *, layers=None):
         data = decode_vector(receipt, layers=layers)
+        if not getattr(self, "development_land_cover", True):
+            data = {name: layer for name, layer in data.items() if name not in ("landcover", "landuse")}
         if self.dry_intermittent_ids and "water" in data:
             water = data["water"]
             water["features"] = [
@@ -625,6 +630,8 @@ class LocalScene:
                 else self.vector_layers(receipt, layers=names)
             )
         for name in names:
+            if not getattr(self, "development_land_cover", True) and name in ("landcover", "landuse"):
+                continue
             if name not in data:
                 continue
             layer = data[name]

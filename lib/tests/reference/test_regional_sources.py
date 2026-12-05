@@ -11,6 +11,18 @@ from shapely.geometry import LineString, box
 
 
 class RegionalSourcesTest(unittest.TestCase):
+    def test_ordinary_natural_cover_ignores_mapped_land_classes(self):
+        scene = LocalScene.__new__(LocalScene)
+        scene.development_land_cover = False
+        scene.dry_intermittent_ids = frozenset()
+        water = {"features": []}
+        building = {"features": []}
+        ordinary = {"water": water, "building": building}
+        classified = ordinary | {"landcover": {"features": []}, "landuse": {"features": []}}
+        with patch("outshine.world.sources.decode_vector", return_value=classified):
+            self.assertEqual(scene.vector_layers({}), ordinary)
+        self.assertIn("landcover", classified)
+
     def test_rail_corridor_loads_only_its_dem_tiles_and_used_bilinear_neighbours(self):
         core = (12, 120, 150)
         lat, lon = tile_geography([[255.75, 145], [60, 200]], 256, core)
