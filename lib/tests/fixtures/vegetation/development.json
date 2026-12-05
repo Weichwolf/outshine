@@ -11524,6 +11524,386 @@
         "The station is inferred from the published Barra de la Laguna trail marker and moved toward the mapped lagoon rim. Neither photograph gives a registered camera location.",
         "The two water-facing views use the same captured date and different stations along the southern barrier. The dated barrier opening, historical shoreline, plant identity and bed remain unresolved."
       ]
+    },
+    {
+      "id": "ug-murchison-falls-nile-gorge",
+      "continent": "Africa",
+      "name": "Murchison Falls, Victoria Nile gorge",
+      "stratum": "Tropical river gorge with densely vegetated banks, rock shelves and aerated flow",
+      "latitude": 2.277886,
+      "longitude": 31.685158,
+      "partition": "development",
+      "capture": "development/murchison-falls-nile-gorge.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "MurchisonFalls-Gorge",
+        "MurchisonFalls-Approach"
+      ],
+      "reference_photos": [
+        {
+          "date": "2022-06-11",
+          "url": "https://commons.wikimedia.org/wiki/File:Ariel_View_of_River_Nile_on_Top_of_Murchision_Falls.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/67/Ariel_View_of_River_Nile_on_Top_of_Murchision_Falls.jpg/1280px-Ariel_View_of_River_Nile_on_Top_of_Murchision_Falls.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "4a1f92d5633224149f338cb2746e6a3ce2667dcb851c9e3ccdd1fef8a7408ee0",
+          "author": "Chapelle musa",
+          "license": "CC BY-SA 4.0",
+          "use": "Inspect the twin wooded gorge sides and the long, turbulent reach seen from near the crest.",
+          "view": "MurchisonFalls-Gorge",
+          "camera": {
+            "latitude": 2.277886,
+            "longitude": 31.685158,
+            "heading_deg": 205.635
+          }
+        },
+        {
+          "date": "2008-09-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Victoria_Nile_upstream_of_the_Falls_%2817974167628%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6c/Victoria_Nile_upstream_of_the_Falls_%2817974167628%29.jpg/1280px-Victoria_Nile_upstream_of_the_Falls_%2817974167628%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "7c9ffac6d22b597a6541e029c30ef7d0f5815a51dd036c24dd4338d12fe8004f",
+          "author": "Bernard DUPONT",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare bank-level crown structure, striated shelves and whitewater upstream in the view from Baker's Point.",
+          "view": "MurchisonFalls-Approach",
+          "camera": {
+            "latitude": 2.27666,
+            "longitude": 31.682853
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://ugandawildlife.org/wp-content/uploads/2026/01/ESIA-for-the-proposed-VIC-in-MFNP.pdf#page=104"
+      ],
+      "checks": [
+        "Compare the width and relief of the canyon and the continuity of its wooded canopy at both distances.",
+        "Trace the aerated water through the exposed shelves and into the lower reach. Inspect wet contacts, splash and the adjacent lower vegetation."
+      ],
+      "evidence_gaps": [
+        "The gorge replay uses the image composition and mapped river alignment for bearing. The reported compass and geodetic height are approximate. The Baker's Point station agrees with the mapped viewpoint within a few metres.",
+        "Map and DEM inputs are recent. The two photographs document different flow and weather conditions and do not measure the bed, discharge or spray field.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
+    },
+    {
+      "id": "vn-cn-ban-gioc-detian-quay-son",
+      "continent": "Asia",
+      "name": "Bản Giốc–Detian, Quây Sơn River",
+      "stratum": "Subtropical karst escarpment with stepped channels, exposed rock and dense riverbank growth",
+      "latitude": 22.8532,
+      "longitude": 106.7276,
+      "partition": "development",
+      "capture": "development/ban-gioc-detian-quay-son.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "BanGioc-Front",
+        "BanGioc-Approach"
+      ],
+      "reference_photos": [
+        {
+          "date": "2017-09-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Detian_-_Ban_Gioc_waterfall.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/47/Detian_-_Ban_Gioc_waterfall.jpg/1280px-Detian_-_Ban_Gioc_waterfall.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "8a87781046297bbb706089a94c15bcc9350436eeea0fdb0c837989f967a1ae3e",
+          "author": "Dcpeets",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the two principal sets of cascades, wooded karst profiles and the green lower reach.",
+          "view": "BanGioc-Front",
+          "camera": {
+            "latitude": 22.8532,
+            "longitude": 106.7276
+          }
+        },
+        {
+          "date": "2011-01-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Ban_Gioc_-_Detian_Falls16.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2f/Ban_Gioc_-_Detian_Falls16.jpg/1280px-Ban_Gioc_-_Detian_Falls16.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "7ac34040da1c594fbf65a07c7e6355387fcdfe46d3aff0edb078b50caadb4166",
+          "author": "kenner116",
+          "license": "CC BY 2.0",
+          "use": "Compare exposed bars, narrow swift channels and dense bank cover at the upstream reach.",
+          "view": "BanGioc-Approach",
+          "camera": {
+            "latitude": 22.856824,
+            "longitude": 106.722765
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.unesco.org/en/iggp/non-nuoc-cao-bang-unesco-global-geopark"
+      ],
+      "checks": [
+        "Keep the parallel cascades distinct and carry the wooded karst silhouettes through the downstream view.",
+        "Compare the submerged-to-exposed colour change and vegetation occupation of the upstream shelves."
+      ],
+      "evidence_gaps": [
+        "The upstream image records inconsistent morning clock metadata. The replay uses noon local standard time for its dated overcast control. Both orientations are inferred from the channels and image framing.",
+        "The recorded camera positions are on the Chinese side. The measured stages, small rock ledges and historic management of the river margins are unavailable.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
+    },
+    {
+      "id": "ch-rheinfall-limestone-sill",
+      "continent": "Europe",
+      "name": "Rheinfall, limestone sill and basin",
+      "stratum": "Broad limestone fall separating river stages, with wooded banks, outcrops and managed paths",
+      "latitude": 47.67829,
+      "longitude": 8.611543,
+      "partition": "development",
+      "capture": "development/rheinfall-limestone-sill.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Rheinfall-Basin",
+        "Rheinfall-Cascade"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-05-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Panoramic_view_of_the_Schaffhausen_waterfall_in_the_Rhine_river_at_Switserland_near_the_German_border_-_panoramio.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/f0/Panoramic_view_of_the_Schaffhausen_waterfall_in_the_Rhine_river_at_Switserland_near_the_German_border_-_panoramio.jpg/1280px-Panoramic_view_of_the_Schaffhausen_waterfall_in_the_Rhine_river_at_Switserland_near_the_German_border_-_panoramio.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "1882629dc835ac1e471526b6ac0963ac4cc01c2f7f24103ed0ee4d82b2302b7c",
+          "author": "Henk Monster",
+          "license": "CC BY 3.0",
+          "use": "Compare sheltered water at Wörth, low embankment growth and the bright cascade behind it.",
+          "view": "Rheinfall-Basin",
+          "camera": {
+            "latitude": 47.67829,
+            "longitude": 8.611543
+          }
+        },
+        {
+          "date": "2007-06-03",
+          "url": "https://commons.wikimedia.org/wiki/File:Rhine_Falls2.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Rhine_Falls2.jpg/1280px-Rhine_Falls2.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "453ed0a671ab530dc0d115dc9e120cba3476180d70091e78e097575af7bee954",
+          "author": "Earth explorer",
+          "license": "Public domain",
+          "use": "Compare pale rock islands, turbulent lower water and the forest margins looking towards Schloss Laufen.",
+          "view": "Rheinfall-Cascade",
+          "camera": {
+            "latitude": 47.679772,
+            "longitude": 8.613131,
+            "heading_deg": 135
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://data.geo.admin.ch/ch.swisstopo.geologie-geotope/PDF/geotope-CH_039.pdf",
+        "https://data.geo.admin.ch/ch.bafu.bundesinventare-bln/objectsheets/2017revision/nr1412.pdf"
+      ],
+      "checks": [
+        "Follow the distinct upper and lower river stages across the sill and keep the islands exposed.",
+        "Compare uneven falls, dark wet limestone, aeration in the basin and gradients along the wet banks."
+      ],
+      "evidence_gaps": [
+        "The downstream pose is fitted from Wörth Castle and the mapped fall. The second bearing is the published compass direction and its clock is estimated.",
+        "The pictures span years and different discharge. They establish shape and cover controls. Their colours depend on foam, sky and wind.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
+    },
+    {
+      "id": "ca-chute-montmorency-rock-wall",
+      "continent": "North America",
+      "name": "Chute Montmorency, lower cliff and main fall",
+      "stratum": "High waterfall and wet escarpment above the St. Lawrence with mixed forest and sparse rock-face growth",
+      "latitude": 46.889921,
+      "longitude": -71.146452,
+      "partition": "development",
+      "capture": "development/chute-montmorency-rock-wall.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Montmorency-Basin",
+        "Montmorency-UpperView"
+      ],
+      "reference_photos": [
+        {
+          "date": "2025-09-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Montmorency_Falls,_Qu%C3%A9bec.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/Montmorency_Falls%2C_Qu%C3%A9bec.jpg/1280px-Montmorency_Falls%2C_Qu%C3%A9bec.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "33b88c52ed061cbf441c1e7dd9db789103f54de0b4fad1eb2c0d468a886c317b",
+          "author": "Mustang Joe",
+          "license": "CC0",
+          "use": "Inspect the smaller seep and the tree cover against bare rock on the side of the basin.",
+          "view": "Montmorency-Basin",
+          "camera": {
+            "latitude": 46.889921,
+            "longitude": -71.146452
+          }
+        },
+        {
+          "date": "2018-05-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Montmorency_Falls,_Boischatel,Quebec_City.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Montmorency_Falls%2C_Boischatel%2CQuebec_City.jpg/1280px-Montmorency_Falls%2C_Boischatel%2CQuebec_City.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "4732016b4d3ebf0bc476ed9aa7a60afdb3f8ddeafc4eeaa4f8668b9b5754cbd0",
+          "author": "Floria Varnoos",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the main fall, wet escarpment and the spring foliage framing the upper path.",
+          "view": "Montmorency-UpperView",
+          "camera": {
+            "latitude": 46.890411,
+            "longitude": -71.144683,
+            "heading_deg": 308.294
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.sepaq.com/en/destinations/parc-chute-montmorency"
+      ],
+      "checks": [
+        "Compare the big fall and seepage on the side wall as different forms of water contact.",
+        "Carry the mixed canopy over the crest and leave steep exposed faces visible through local rooted patches."
+      ],
+      "evidence_gaps": [
+        "The upper image provides GPS time and an approximate GPS altitude of 95 m. Bearing follows the mapped fall corridor. The recorded compass direction is 308 degrees.",
+        "The basin photograph shows a small side cascade rather than the main curtain. Its facing and pitch are inferred. The side seep and historical path geometry are unmeasured.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
+    },
+    {
+      "id": "nz-huka-falls-waikato-chasm",
+      "continent": "Oceania",
+      "name": "Huka Falls, Waikato chasm and outlet",
+      "stratum": "Regulated river rushing through a narrow rock channel into a wooded plunge reach",
+      "latitude": -38.64814,
+      "longitude": 176.0911,
+      "partition": "development",
+      "capture": "development/huka-falls-waikato-chasm.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "HukaFalls-Outlet",
+        "HukaFalls-Chasm"
+      ],
+      "reference_photos": [
+        {
+          "date": "2006-03-15",
+          "url": "https://commons.wikimedia.org/wiki/File:Huka_Falls.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3d/Huka_Falls.jpg/1280px-Huka_Falls.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "59476bb3ce95da7fe9785c0dd0c33c50893ba385866b5a91506350e7ea089a37",
+          "author": "Avenue",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare the release of blue-green whitewater from the narrow lip beneath the dark banks.",
+          "view": "HukaFalls-Outlet",
+          "camera": {
+            "latitude": -38.64814,
+            "longitude": 176.0911,
+            "heading_deg": 270
+          }
+        },
+        {
+          "date": "2022-10-17",
+          "url": "https://commons.wikimedia.org/wiki/File:Huka_Falls_-_Flickr_-_Geoff_J_Mckay.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/69/Huka_Falls_-_Flickr_-_Geoff_J_Mckay.jpg/1280px-Huka_Falls_-_Flickr_-_Geoff_J_Mckay.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "5ca180d0993092a915187f76c1dfb70f306d1eb868a8e7a9560d74e7a04901df",
+          "author": "Geoff McKay",
+          "license": "CC BY 2.0",
+          "use": "Compare the fall position, spring canopy mosaic and the channel continuation behind the outlet.",
+          "view": "HukaFalls-Chasm",
+          "camera": {
+            "latitude": -38.646615,
+            "longitude": 176.089961
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/central-north-island/places/taupo-area/things-to-do/huka-falls-lookout-walk/"
+      ],
+      "checks": [
+        "Keep the rock neck narrow and the neighbouring cliff and wooded banks continuous.",
+        "Separate the highly aerated outlet jet from the less turbulent water and the vegetation silhouette."
+      ],
+      "evidence_gaps": [
+        "The outlet image is contrast-adjusted and sharpened. The chasm image is long exposure. They constrain geometry and the distribution of aeration rather than quantitative colours or instantaneous foam.",
+        "The published outlet bearing is an approximate westward direction. Both replay orientations are fitted to the mapped reach. The release schedule and stage of either exposure are unavailable.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
+    },
+    {
+      "id": "gy-kaieteur-potaro-escarpment",
+      "continent": "South America",
+      "name": "Kaieteur Falls, Potaro escarpment",
+      "stratum": "High sandstone escarpment and powerful single-drop waterfall enclosed by tropical forest",
+      "latitude": 5.1802023784,
+      "longitude": -59.4824105501,
+      "partition": "development",
+      "capture": "development/kaieteur-potaro-escarpment.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-river-drops-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Kaieteur-Forest",
+        "Kaieteur-Drop"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-02-24",
+          "url": "https://commons.wikimedia.org/wiki/File:Kaieteur_Falls_Guyana_%282%29_2007.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e6/Kaieteur_Falls_Guyana_%282%29_2007.jpg/1280px-Kaieteur_Falls_Guyana_%282%29_2007.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+          "sha256": "57b4f3cb0b9bae670438f70e76468a4ad0c76d6ae8eaeea26397707a17dc1978",
+          "author": "Bill Cameron",
+          "license": "CC BY-SA 3.0",
+          "use": "Compare canopy enclosure, the exposed wall beneath the plateau and the tall single curtain.",
+          "view": "Kaieteur-Forest",
+          "camera": {
+            "latitude": 5.178483,
+            "longitude": -59.482042,
+            "heading_deg": 157.5
+          }
+        },
+        {
+          "date": "2007-01-30",
+          "url": "https://commons.wikimedia.org/wiki/File:Kaieteur_Falls,_Guyana1.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/a/ab/Kaieteur_Falls%2C_Guyana1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail_unscaled",
+          "sha256": "09324bd7c34403f94f77e4b7b8d7bf583bad8949f4751ed250907a4d8249a951",
+          "author": "madmack66",
+          "license": "CC BY 2.0",
+          "use": "Inspect the exposed upper rock margins, the edge of the drop and the forested splash basin.",
+          "view": "Kaieteur-Drop",
+          "camera": {
+            "latitude": 5.173951,
+            "longitude": -59.478521
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://naturalhistory.si.edu/sites/default/files/media/file/kaieteurnatlparkguyana.pdf",
+        "https://wwflac.awsassets.panda.org/downloads/bat_knp___upper_potaro__final_report_lowres_2.pdf"
+      ],
+      "checks": [
+        "Keep the plateau edge, the exposed escarpment and the tall free fall distinct in both views.",
+        "Compare the scale of continuous closed canopy and the localized exposed rock, spray and growth contacts."
+      ],
+      "evidence_gaps": [
+        "The first photograph uses its published date and a local noon estimate because the EXIF date differs. Its geotag falls below the cliff rim in the pinned terrain. The camera replays from the nearby mapped Boy Scout viewpoint with the reported bearing. The photograph metadata retains the published position.",
+        "The second photograph shows part of an aircraft. Its absolute height, pitch and viewing direction are reconstructed estimates.",
+        "The photographs establish relative feature sizes and cover. Field measurements of local bed, spray and discharge for these exposures are unavailable.",
+        "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
+      ]
     }
   ]
 }

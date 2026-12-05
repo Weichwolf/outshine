@@ -1,0 +1,34 @@
+{
+  "seed": 2226,
+  "utc": "2007-02-24T16:00:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "kaieteur-potaro-escarpment-sources.json",
+  "places": [
+    {
+      "id": "Kaieteur-Forest",
+      "latitude": 5.1802023784,
+      "longitude": -59.4824105501,
+      "heading_deg": 158,
+      "pitch_deg": -12,
+      "vertical_fov_deg": 42,
+      "utc": "2007-02-24T16:00:00Z",
+      "weather": "overcast"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Kaieteur-Drop",
+      "latitude": 5.173951,
+      "longitude": -59.478521,
+      "heading_deg": 295,
+      "pitch_deg": -35,
+      "vertical_fov_deg": 46,
+      "utc": "2007-01-30T13:19:55Z",
+      "weather": "clear",
+      "absolute_eye_m": 560.0
+    }
+  ]
+}

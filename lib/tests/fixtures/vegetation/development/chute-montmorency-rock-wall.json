@@ -1,0 +1,34 @@
+{
+  "seed": 2226,
+  "utc": "2025-09-17T15:05:07Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "chute-montmorency-rock-wall-sources.json",
+  "places": [
+    {
+      "id": "Montmorency-Basin",
+      "latitude": 46.889921,
+      "longitude": -71.146452,
+      "heading_deg": 35,
+      "pitch_deg": 22,
+      "vertical_fov_deg": 35,
+      "utc": "2025-09-17T15:05:07Z",
+      "weather": "clear"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Montmorency-UpperView",
+      "latitude": 46.890411,
+      "longitude": -71.144683,
+      "heading_deg": 286,
+      "pitch_deg": -4,
+      "vertical_fov_deg": 43,
+      "utc": "2018-05-26T15:51:10Z",
+      "weather": "overcast",
+      "absolute_eye_m": 95.0
+    }
+  ]
+}

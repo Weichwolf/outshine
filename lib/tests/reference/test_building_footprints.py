@@ -34,7 +34,7 @@ class BuildingFootprintTest(unittest.TestCase):
         cells = np.array([[0, 1, 4, 3], [1, 2, 5, 4]])
         params = (data, np.array([0, 100]), np.array([100, 0]), source, dem, 1, 600)
         baseline = building_shells(*params)
-        connected = building_shells(*params, ground=[(fitted, cells)])
+        connected = building_shells(*params, ground=[(fitted.tolist(), cells.tolist()), ([], [])])
         np.testing.assert_array_equal(baseline[0][1], connected[0][1])
         before, after = (
             next(v for name, v, f in batches if name == "regional walls" and f.shape[1] == 4)

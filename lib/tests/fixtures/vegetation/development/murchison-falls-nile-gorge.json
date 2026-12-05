@@ -1,0 +1,33 @@
+{
+  "seed": 2226,
+  "utc": "2022-06-11T15:38:38Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "murchison-falls-nile-gorge-sources.json",
+  "places": [
+    {
+      "id": "MurchisonFalls-Gorge",
+      "latitude": 2.277886,
+      "longitude": 31.685158,
+      "heading_deg": 258,
+      "pitch_deg": -9,
+      "vertical_fov_deg": 42,
+      "utc": "2022-06-11T15:38:38Z",
+      "weather": "clear"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "MurchisonFalls-Approach",
+      "latitude": 2.27666,
+      "longitude": 31.682853,
+      "heading_deg": 56,
+      "pitch_deg": -10,
+      "vertical_fov_deg": 46,
+      "utc": "2008-09-17T04:26:21Z",
+      "weather": "broken-cloud"
+    }
+  ]
+}
