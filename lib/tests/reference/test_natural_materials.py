@@ -659,6 +659,48 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertAlmostEqual(outside, inside, places=4)
         self.assertGreater(interior, inside + 0.15)
 
+    def test_detached_stone_moss_relief_keeps_the_closed_support_topology(self):
+        scene = object.__new__(SceneView)
+        scene.source = SimpleNamespace(
+            lon=-3.746, lat=48.365, datum=170.0, metres=np.array([74_000.0, 111_200.0]),
+        )
+        scene.canopy_seed = 2226
+        scene.ground_vegetation_prior = SimpleNamespace(stone_moisture=0.84)
+        scene.local = SimpleNamespace(support=SimpleNamespace(shore=SimpleNamespace(contacts=())))
+        scene.stone_soil_height = lambda xy: np.zeros(len(xy))
+        scene.water_plan = ()
+        scene.substrate_blends = {}
+
+        unit, faces = cube_surface(12)
+        points = unit / np.linalg.norm(unit, axis=1, keepdims=True) + [0, 0, 0.25]
+        bare = points[:, 0] < -0.30
+        moss = np.where(bare, 0.0, 0.91)
+        scene.stone_moss_on = lambda *args, **kwargs: moss
+
+        def render_stone(distance):
+            scene.eye = np.array([0, -distance, 1.0])
+            return next(scene.colonized_stone("bare rock", points, faces, detached=True))
+
+        name, raised, triangles = render_stone(5)
+        self.assertEqual(name, DAMP_STONE_SURFACES["bare rock"])
+        self.assertIs(triangles, faces)
+        unchanged = bare | (points[:, 2] < 0.06)
+        np.testing.assert_array_equal(raised[unchanged], points[unchanged])
+        np.testing.assert_array_equal(scene.substrate_blends[id(raised)][:, 1], moss)
+        relief = np.linalg.norm(raised - points, axis=1)
+        self.assertGreater(relief.max(), 0.025)
+        self.assertLessEqual(relief.max(), 0.061)
+        self.assertLess(np.linalg.norm(render_stone(21)[1] - points), np.linalg.norm(raised - points))
+        self.assertIs(render_stone(26)[1], points)
+        scene.vegetation_detail_path = np.array([[0., -26., 1.], [0., -5., 1.]])
+        np.testing.assert_array_equal(render_stone(26)[1], render_stone(5)[1])
+
+        def face_normals(vertices):
+            a, b, c = vertices[faces].transpose(1, 0, 2)
+            return np.cross(b - a, c - a)
+
+        self.assertTrue(((face_normals(points) * face_normals(raised)).sum(axis=1) > 0).all())
+
     def test_lava_moss_prefers_sheltered_upper_faces_and_respects_the_path_edge(self):
         scene = object.__new__(SceneView)
         scene.source = SimpleNamespace(

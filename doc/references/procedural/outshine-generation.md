@@ -638,6 +638,12 @@ active travel surfaces constrain the relevant growth forms even when
 regional data is missing. Check these defaults at the same camera positions
 with and without regional inputs.
 
+On nearby detached blocks, use dense moss cover to raise shallow lobes
+along the shared vertex normals. Fade toward the soil contact, sparse
+colonies and the material-only distance range. Use closest approach along
+the pinned walk so relief stays fixed between its camera stations. Carry
+the lichen and moss weights on the same closed triangle topology.
+
 On fitted retaining walls, sample the face more closely near the solved
 waterline while preserving the crest and face plane. Keep the thin contact
 film, pale deposits and suitable splash-zone moss independent. Measure

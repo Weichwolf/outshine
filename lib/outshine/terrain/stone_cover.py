@@ -214,6 +214,29 @@ def stone_moss_weights(
     ).astype("f4")
 
 
+def stone_moss_relief(source, vertices, faces, moss, distance, seed, ground_at):
+    """Raise damp mats on the existing closed block surface."""
+    active = (moss > 0.42) & (distance < 24.0)
+    if not active.any():
+        return vertices
+
+    points = vertices[active]
+    rise = points[:, 2] - ground_at(points[:, :2])
+    exposed = smoothstep(np.clip((rise - 0.06) / 0.22, 0, 1))
+    exposed[~np.isfinite(rise)] = 0.0
+    cover = smoothstep(np.clip((moss[active] - 0.42) / 0.47, 0, 1))
+    near = smoothstep(np.clip((24.0 - distance[active]) / 7.0, 0, 1))
+    lobes = _stone_patch(source, points, seed ^ 0x83EA, 0.26, [0.63, 0.37])
+    thickness = (0.022 + 0.039 * lobes) * cover * near * exposed
+    if not thickness.any():
+        return vertices
+
+    normal = vertex_normals(vertices, faces, used=active)
+    result = vertices.copy()
+    result[active] += normal * thickness[:, None]
+    return result
+
+
 def clast_stone_weights(source, vertices, faces, height_at, woodland, seed):
     """Anchor cover to exposed, sheltered facets and their soil contact."""
     xy = vertices[:, :2]
