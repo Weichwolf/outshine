@@ -23,6 +23,7 @@ from outshine.vegetation.open_ground import (
     OPEN_GROUND_REACH_M,
     OPEN_ROOTS_M2,
     open_ground_geometry_share,
+    open_ground_stature,
 )
 from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
 from outshine.water.shore_grade import smoothstep
@@ -186,7 +187,7 @@ def grass_batches(habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0,
     short = (marks[:, 0] < 0.38) | (distance > 24)
     variants = np.floor(marks[:, 1] * 3).astype(int)
     scale = 0.62 + 0.68 * np.mod(marks[:, 0] * 11, 1)
-    scale *= 0.82 + 0.48 * abundance
+    scale *= open_ground_stature(abundance)
     anchors = np.column_stack((xy, height - snow_depth_m))
     turn = marks[:, 0] * 2 * np.pi
     straw = np.mod(marks[:, 1] * 17, 1) < straw_share

@@ -64,6 +64,7 @@ from outshine.vegetation.open_ground import (
     HERB_OPTICAL_AREA_M2,
     OPEN_ROOTS_M2,
     open_ground_geometry_share,
+    open_ground_stature,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
@@ -315,7 +316,8 @@ def open_ground_optics(sample, unresolved=1.0):
     grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
     optical_area = grass_area + herb_area
-    alpha = -np.expm1(-OPEN_ROOTS_M2 * optical_area * sample.abundance * unresolved)
+    extinction = OPEN_ROOTS_M2 * optical_area * sample.abundance * open_ground_stature(sample.abundance)**2
+    alpha = -np.expm1(-extinction * unresolved)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
