@@ -477,7 +477,19 @@ from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_co
 from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
 from outshine.vegetation.sonoran import SONORAN_PATH, sonoran_woody
-from outshine.vegetation.sparse_canopy import survey_replaces_tree
+from outshine.vegetation.sparse_canopy import (
+    HALO_M as SPARSE_HALO_M,
+)
+from outshine.vegetation.sparse_canopy import (
+    SITE_REACH_M as SPARSE_SITE_REACH_M,
+)
+from outshine.vegetation.sparse_canopy import (
+    procedural_sparse_sites,
+    sparse_profiles,
+    sparse_trees,
+    sparse_woodland_optics,
+    survey_replaces_tree,
+)
 from outshine.vegetation.understory import woodland_cover
 from outshine.vegetation.upland_heath import UplandHeath, mapped_upland_heath
 from outshine.vegetation.vereda import vereda_banks, vereda_graminoids, vereda_woody
@@ -518,6 +530,7 @@ from outshine.vegetation.woodland_sites import (
     CANOPY_CANDIDATES_PER_M2,
     CANOPY_SCALE,
     MIN_STEM_SPACING_M,
+    stem_reservations,
 )
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
@@ -965,6 +978,9 @@ class SceneView:
         )
         floodplain_reach = self.floodplain_forest.reach_m if self.floodplain_forest else 0
         self.stand_reach = max(250, woodland_crown_reach(self.focal), floodplain_reach) + MIN_STEM_SPACING_M
+        self.sparse_tree_profiles = sparse_profiles(self.source)
+        if self.sparse_tree_profiles:
+            self.stand_reach = max(self.stand_reach, SPARSE_SITE_REACH_M + SPARSE_HALO_M)
         self.upland_heath_area = mapped_upland_heath(atlas, self.source, self.stand_reach)
         if self.upland_heath_area is not None:
             openings = openings.union(self.upland_heath_area)
@@ -2216,7 +2232,7 @@ class SceneView:
             LOCAL_RADIUS_M,
             self.water_plan,
             crown_sites=crown_sites,
-            canopy_survey=self.canopy_survey,
+            sparse_stands=self.sparse_stands if crown_sites is not None else (),
             redcedar=self.redcedar,
             borneo=self.borneo_forest,
             guinean=self.guinean_forest,
@@ -3169,6 +3185,15 @@ class SceneView:
 
     @cached_property
     def terrain_cover(self):
+        sparse_woodland = None
+        if self.sparse_tree_profiles:
+            dem = Elevation([
+                *self.source.receipts, *self.transport.receipts, *self.region.base_receipts,
+            ])
+            sparse_woodland = partial(
+                sparse_woodland_optics, self.source, dem, climate_normals(), self.canopy_seed,
+                self.sparse_tree_profiles, self.eye, self.focal, LOCAL_RADIUS_M,
+            )
         return distant_cover(
             *self.terrain_cover_sources,
             sand_material=self.sand.sand if self.sand else None,
@@ -3189,6 +3214,7 @@ class SceneView:
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
             crown_view=self.crown_view,
+            sparse_woodland=sparse_woodland,
             woodland_support=(
                 WoodlandSupport(self.woodland_prior, self.stand_reach)
                 if self.woodland_habitat is not None else None
@@ -3475,6 +3501,28 @@ class SceneView:
         )
 
     @cached_property
+    def sparse_stands(self):
+        if not self.sparse_tree_profiles:
+            return ()
+        sources = self.stand_sources
+        reserved = shapely.union_all((
+            stem_reservations(sources.features, sources.extent, margin=0.2),
+            *(body.footprint for body in self.water_plan),
+        ))
+        return tuple(procedural_sparse_sites(
+            self.source, self.transport.dem, climate_normals(), self.canopy_seed,
+            self.sparse_tree_profiles, reserved,
+        ))
+
+    @cached_property
+    def sparse_stem_clearance(self):
+        return shapely.STRtree([
+            crown
+            for _, xy, marks in self.sparse_stands
+            for crown in shapely.buffer(shapely.points(xy), 0.5 * marks[:, 3], quad_segs=3)
+        ])
+
+    @cached_property
     def procedural_native_tracks(self):
         if self.woodland_habitat is None:
             return None
@@ -3687,6 +3735,9 @@ class SceneView:
 
     def tree_exclusion(self, xy, *, regional=False):
         excluded = self.woodland_exclusion(xy, regional=regional)
+        if self.sparse_stands:
+            roots, _ = self.sparse_stem_clearance.query(shapely.points(xy), predicate="intersects")
+            excluded[roots] = True
         if self.shoreline_strand is not None:
             excluded |= shapely.intersects_xy(self.shoreline_strand.replaced_woodland, *xy.T)
         if self.surveyed_woodland is not None:
@@ -4222,6 +4273,8 @@ class SceneView:
     def canopy_ground_light(self):
         # The same mature stem sites and representative crown dimensions as the regional trees.
         crowns = []
+        for _, xy, marks in self.sparse_stands:
+            crowns.append((xy, 0.5 * marks[:, 3], 0.65 * marks[:, 2], 1.55))
         crown_radius = 0.5 * WOODLAND_WIDTH_M
         crown_height = 0.54 * CROWN_HEIGHT_M
         crown_depth = 1.8
@@ -4501,6 +4554,10 @@ class SceneView:
 
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
+        for sparse in self.sparse_stands:
+            yield from sparse_trees(
+                sparse, self.local, self.eye[:2], LOCAL_RADIUS_M, eye_route, self.plant_exclusion,
+            )
         if self.wind_spruce is not None:
             yield from self.wind_spruce.batches(self.eye, self.focal)
         if self.yushan_cane is not None:

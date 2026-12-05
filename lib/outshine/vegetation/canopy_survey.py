@@ -17,7 +17,6 @@ from outshine.vegetation.plant_sites import tile_sites
 from outshine.vegetation.sparse_canopy import (
     SPARSE_TREE_RECIPES,
     crown_sites,
-    sparse_trees,
 )
 from outshine.vegetation.woodland import geometry
 from outshine.vegetation.woodland_sites import spaced_sites
@@ -305,7 +304,6 @@ def surveyed_regrowth(
     if domain is None or domain.is_empty:
         return
     if survey.sparse_tree is not None:
-        yield from sparse_trees(survey, source, domain, cover, surfaces, eye, STAND_REACH_M, eye_route)
         return
     corners = (survey.corners - [source.lon, source.lat]) * source.metres
     lower = np.maximum(corners.min(axis=0), -STAND_REACH_M)

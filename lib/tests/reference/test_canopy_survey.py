@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
+import shapely
 from affine import Affine
 from outshine.sources.lidar_canopy import first_return_canopy
 from outshine.sources.raster_elevation import RasterSamples
@@ -11,8 +12,11 @@ from outshine.vegetation.plants.pinus import jeffreyi
 from outshine.vegetation.plants.pseudotsuga import menziesii
 from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.sparse_canopy import (
+    procedural_sparse_sites,
     regional_sparse_crowns,
+    sparse_profiles,
     sparse_tree_variant,
+    sparse_woodland_optics,
     survey_replaces_tree,
 )
 from pyproj import Transformer
@@ -172,7 +176,37 @@ class CanopySurveyTest(unittest.TestCase):
         np.testing.assert_allclose(survey.crowns[:, :3], [(24, 16, 5), (24, 28, 7), (46, 45, 4)])
         np.testing.assert_allclose(survey.crowns[:, 3], 2 * np.sqrt(np.array([113, 112, 49]) / np.pi))
 
-    def test_regional_sparse_crowns_follow_fitted_soil_and_keep_routes_clear(self):
+    def test_sparse_woodland_is_seeded_in_world_space_and_respects_use_clearance(self):
+        class Ground:
+            def sample_with_zoom(self, lat, lon, *, allow_missing):
+                return np.full(lat.shape, 200.0), None
+
+        def normals(lat, lon, month):
+            return SimpleNamespace(annual_balance=np.full(lat.shape, 0.2),
+                                   warmest_temperature=np.full(lat.shape, 26.0))
+
+        metres = np.array([94_775.0, 111_132.0])
+        origin = np.array([-9.5, 31.0])
+        domain = box(-20, -95, 20, 95)
+        shift = np.array([57., -26.])
+        clips = []
+        for centre in (np.zeros(2), shift):
+            lon, lat = origin + centre / metres
+            source = SimpleNamespace(lon=lon, lat=lat, metres=metres)
+            with patch("outshine.vegetation.sparse_canopy.SITE_REACH_M", 490.0):
+                [sites] = procedural_sparse_sites(
+                    source, Ground(), SimpleNamespace(sample=normals), 87, sparse_profiles(source),
+                    shapely.transform(domain, lambda xy, offset=centre: xy - offset),
+                )
+            self.assertEqual(sites.taxon, spinosum.TAXON_ID)
+            xy = sites.xy + centre
+            inside = (np.abs(xy) < 260).all(axis=1)
+            self.assertGreater(inside.sum(), 100)
+            self.assertFalse(shapely.dwithin(domain, shapely.points(xy[inside]), sites.marks[inside, 3] / 2 + 0.7).any())
+            clips.append(np.column_stack((xy[inside], sites.marks[inside])))
+        np.testing.assert_allclose(*clips, atol=1e-8, rtol=0)
+
+    def test_regional_sparse_crowns_follow_fitted_soil(self):
         xy = np.array([(260, 65), (273, 76), (286, 87), (315, 95), (342, 97)])
         corners = np.array([(250, 30), (330, 30), (330, 110), (250, 110)])
         ground = np.c_[corners, 1 + 0.1 * corners[:, 0]]
@@ -182,17 +216,39 @@ class CanopySurveyTest(unittest.TestCase):
         ]
         crowns = np.c_[np.arange(len(xy)), np.zeros(len(xy)), np.full(len(xy), 5), np.full(len(xy), 9)]
         groups = list(regional_sparse_crowns(
-            spinosum.TAXON_ID, xy, crowns, products,
-            box(245, 20, 355, 112), box(272, 20, 274, 112), 900,
+            spinosum.TAXON_ID, xy, crowns, products, 900, (0, 0, 0),
         ))
         poses = np.concatenate([placements for _, placements in groups])
         poses = poses[np.argsort(poses[:, 0])]
-        np.testing.assert_array_equal(poses[:, :2], xy[[0, 2, 3]])
+        np.testing.assert_array_equal(poses[:, :2], xy[:4])
         np.testing.assert_allclose(poses[:, 2], 1 + 0.1 * poses[:, 0] - 0.026)
         for (taxon, group), _ in groups:
             self.assertEqual(set(sparse_tree_variant(taxon, group)), {spinosum.BARK, spinosum.LEAVES})
 
-    def test_sparse_pine_fits_observed_height_and_keeps_both_surface_types(self):
+    def test_sparse_canopy_hands_over_to_cover_at_the_site_query_edge(self):
+        def heights(lat, lon, *, allow_missing):
+            return np.full(lat.shape, 200.0), None
+
+        def normals(lat, lon, month):
+            return SimpleNamespace(
+                annual_balance=np.full(lat.shape, 0.2), warmest_temperature=np.full(lat.shape, 26.0),
+            )
+
+        source = SimpleNamespace(lon=-9.5, lat=31.0, datum=200, metres=np.array([94_775., 111_132.]))
+        xy = np.column_stack(([400., 2050., 2400., 2650.], np.zeros(4)))
+        with patch("outshine.vegetation.sparse_canopy.earth_pattern", return_value=0.63):
+            optics = sparse_woodland_optics(
+                source, SimpleNamespace(sample_with_zoom=heights), SimpleNamespace(sample=normals),
+                87, sparse_profiles(source), np.array([0., 0., 400.]), 9000, 250, xy,
+            )
+        near, transition, edge, far = optics[:, 4]
+        self.assertEqual(near, 0)
+        self.assertGreater(transition, 0)
+        self.assertLess(transition, edge)
+        self.assertAlmostEqual(edge, far)
+        self.assertTrue((optics[:, :4] <= optics[:, 4:]).all())
+
+    def test_sparse_pine_preserves_planned_height_and_both_surface_types(self):
         xy = np.array([[300.0, 60.0]])
         ground = np.array([[270, 30, 2], [330, 30, 2], [330, 100, 2], [270, 100, 2]])
         products = [("regional soil", ground, np.array([[0, 1, 2, 3]]))]
@@ -200,7 +256,7 @@ class CanopySurveyTest(unittest.TestCase):
             with self.subTest(focal=focal):
                 [((taxon, group), poses)] = regional_sparse_crowns(
                     jeffreyi.TAXON_ID, xy, np.array([[112.0, 77.0, 18.0, 10.0]]),
-                    products, box(260, 20, 340, 105), box(300, 90, 310, 95), focal=focal,
+                    products, focal, (0, 0, 0),
                 )
                 meshes = sparse_tree_variant(taxon, group)
                 self.assertEqual(set(meshes), {jeffreyi.BARK, jeffreyi.LEAVES})

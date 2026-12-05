@@ -693,7 +693,7 @@ def crown_batches(sites, *, deciduous_leaf_area=1.0):
             continue
         if species in SPARSE_TREE_RECIPES:
             yield (
-                f"Surveyed regional {SPARSE_TREE_RECIPES[species].SPECIES} {form}",
+                f"Regional {SPARSE_TREE_RECIPES[species].SPECIES} {form}",
                 sparse_tree_variant(species, form),
                 np.concatenate(placements),
             )

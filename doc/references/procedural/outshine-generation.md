@@ -1307,6 +1307,17 @@ including low vegetation without trees and mixed woodland with openings.
 Compare regional cover fractions and colour at matched scales against
 dated aerial imagery, with close photographs for material calibration.
 
+For open stands of scattered trees, sample eligible roots in canonical
+metre cells and thin neighbouring stems with stable random ranks. Argan
+and Jeffrey pine share the sampler and supply their own climatic ranges,
+stature and crown proportions. Fade regional crown geometry by its
+projected size and at the edge of the root query. Approximate the residual
+projected area from the same establishment field, minimum spacing and
+size distribution. Filter the fraction with its premultiplied leaf
+reflectance and roughness. Retain visible soil through the remaining gaps.
+Compare observed height windows with generated patch statistics during
+development.
+
 For ordinary oak, beech and chestnut forms in cool northern woodland,
 estimate the seasonal leaf area from the date, biome, latitude and
 elevation. Share the leaf fraction across local leaves, regional crowns
