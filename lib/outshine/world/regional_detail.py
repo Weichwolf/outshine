@@ -177,13 +177,20 @@ def wall_footings(polys, low, grounded, ground):
     limits = shapely.total_bounds(polys[grounded]).reshape(2, 2)
     triangles = []
     for vertices, faces in ground:
-        xyz = vertices[terrain_triangles(faces) if faces.shape[1] == 4 else faces]
+        if not len(faces):
+            continue
+        faces = np.asarray(faces, dtype=int)
+        xyz = np.asarray(vertices)[
+            terrain_triangles(faces) if faces.shape[1] == 4 else faces
+        ]
         overlaps = np.all(
             (xyz[..., :2].max(axis=1) >= limits[0])
             & (xyz[..., :2].min(axis=1) <= limits[1]),
             axis=1,
         )
         triangles.append(xyz[overlaps])
+    if not triangles:
+        return low
     support = WallGround.from_triangles(np.concatenate(triangles))
     sole = low.copy()
     for i in np.flatnonzero(grounded):
