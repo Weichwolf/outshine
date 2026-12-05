@@ -105,6 +105,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
+from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS, SUBSTRATE_PARENTS
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     FINE_GRAVEL,
@@ -542,6 +543,7 @@ BACKFACE_REFLECTANCE = {
 }
 GROUND_BLENDS = {
     **{name: recipe.blend_to for name, recipe in PLANT_MATERIALS.items() if recipe.blend_to},
+    **dict.fromkeys(SUBSTRATE_PARENTS, SUBSTRATE_MINERALS[0]),
     FOREST_ROADSIDE: ROADSIDE_AGGREGATE,
     PAVEMENT_MARGIN: ROADSIDE_AGGREGATE,
     OCHRE_PAVEMENT_MARGIN: OCHRE_AGGREGATE,
@@ -630,7 +632,9 @@ GROUND_BLENDS = {
 }
 SHOULDER_TARGET_BLEND = 1
 TREAD_EDGE_BLEND = 2
+SUBSTRATE_AREA_BLEND = 3
 SECONDARY_GROUND_BLENDS = {
+    **dict.fromkeys(SUBSTRATE_PARENTS, (SUBSTRATE_MINERALS[1], SUBSTRATE_AREA_BLEND)),
     **dict.fromkeys(
         (*SALT_WORN_SURFACES.values(), SALT_ROAD_SURFACE),
         (SALT_TREAD, SHOULDER_TARGET_BLEND),
@@ -730,6 +734,7 @@ DIFFUSE_TRANSMISSION = {
 def surface_properties(name):
     base, separator, encoded = name.partition(" #")
     base = SAND_RUT_BASES.get(base, base)
+    base = SUBSTRATE_PARENTS.get(base, base)
     rgb, roughness = SURFACES[base]
     if separator:
         rgb = tuple(srgb_to_linear(colour(("#" + encoded,))))

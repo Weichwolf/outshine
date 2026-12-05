@@ -10,6 +10,7 @@ import shapely
 from outshine.geometry.geodesy import ecef
 from outshine.geometry.triangle_clip import clip_triangles
 from outshine.sources.elevation import Elevation
+from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.plant_sites import earth_pattern
 from outshine.water.shore_grade import smoothstep
@@ -56,6 +57,7 @@ class WoodlandHabitat:
     climate: ClimateNormals
     seed: int
     water_at: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None
+    substrate: NaturalSubstrate | None = None
 
     def sample(self, latitude, longitude):
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
@@ -69,8 +71,11 @@ class WoodlandHabitat:
         height = site.height
         hollow = np.clip(site.hollow_m / 15.0, -1, 1)
         rooting = 1 - smoothstep(np.clip((site.grade - 0.42) / 0.52, 0, 1))
-
         rooted = np.nan_to_num(rooting)
+        if self.substrate is not None:
+            # Coherent rock and loose fragments reduce the deep water store.
+            # Fractures can still support crowns when uptake meets demand.
+            rooted *= 1 - self.substrate.sample(lat, lon) @ np.array((0.32, 0.13))
         normals = self.climate.root_zone(
             lat, lon, 7,
             elevation_m=height,

@@ -54,6 +54,16 @@ both layers. Fit contacts separately and honour their support and clearance
 when placing plants. Seed unexplained patch variation in Earth-centred metres
 so it crosses the date line and retains its scale towards the poles.
 
+Infer continuous exposed-bedrock and loose-fragment fractions from metric
+slope, convex faces and broader depositional landforms. Use neutral rock
+and scree families where mineral identity is unresolved. The residual
+fraction is the local soil or forest floor. Reuse the mineral fractions
+as rooting constraints and as the blend of material detail on the final
+mesh. At each sample, multiply substrate optics by the fraction of rays
+passing the low vegetation before footprint filtering. Use the resulting
+conditional substrate in regional woodland floors and horizon gaps.
+[Slope materials](../doc/references/procedural/outshine-generation.md#inferred-hillslope-substrate)
+
 Derive heat and water inputs once per support before applying growth-form
 tolerances. Adjust monthly support temperature and evaporative demand using
 the elevation difference between the support and the MERRA-2 reference grid.
@@ -64,9 +74,9 @@ class. Substrate and rooting depth set the store capacity. Drainage and
 contacts affect supply, and exposure affects demand. Keep unmet demand and
 stored water separately. Use the recurring balance for establishment and
 recent conditions for leaf state, snow exposure and material wetness.
-The default ground and woodland paths share the water balance. Use slope and
-exposure as local proxies for storage and demand until fitted substrate data
-are available. Treat bank seepage as an inferred input beside inland water.
+The default ground and woodland paths share the water balance. Use inferred
+substrate and slope to estimate storage, and exposure to moderate demand.
+Treat bank seepage as an inferred input beside inland water.
 Permit deep-rooted woodland where growing-season water uptake can sustain
 trees through recurring drought. Limit closure according to the available
 share of demand. Use the same climate-based broadleaf and needleleaf mix

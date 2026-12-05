@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.geodesy import ecef, local_metric
+from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
@@ -48,6 +49,7 @@ class OpenGroundSample(NamedTuple):
     woodland_herbs: np.ndarray | float = 0.0
     # Shares of projected foliage depth, with the generic form as the fallback.
     woodland_herb_mix: np.ndarray | None = None
+    minerals: np.ndarray | None = None
 
 
 def open_ground_geometry_share(distance):
@@ -133,6 +135,7 @@ class OpenGroundHabitat:
     woodland_herb_exclusion: Callable[[np.ndarray], np.ndarray] | None = None
     snow_depth_m: float = 0.0
     inland_water: shapely.Geometry | None = None
+    substrate: NaturalSubstrate | None = None
 
     def sample(self, xy):
         origin = self.source.lon, self.source.lat
@@ -159,6 +162,9 @@ class OpenGroundHabitat:
         occupancy = smoothstep(np.clip((establishment - 0.28) / 0.53, 0, 1))
 
         rootable = 1 - smoothstep(np.clip((site.grade - 0.29) / 0.72, 0, 1))
+        minerals = self.substrate.sample(latitude, longitude) if self.substrate is not None else None
+        if minerals is not None:
+            rootable *= 1 - minerals @ np.array((0.56, 0.23))
         land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
         inland_water = self.water if self.inland_water is None else self.inland_water
         bank = np.zeros(len(xy))
@@ -226,4 +232,4 @@ class OpenGroundHabitat:
             woodland_herb_mixture(earth, latitude, longitude, openness, self.seed)
             if woodland_herbs.any() else None
         )
-        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix)
+        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix, minerals)

@@ -34,6 +34,7 @@ from outshine.terrain.land_cover import (
     paint_cover,
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
+from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
     DLR_FORMS,
@@ -379,14 +380,33 @@ def filtered_terrain_field(source, sample, lower, upper, shape, texel_m, channel
     ], axis=2)
 
 
-def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False):
+def filtered_open_ground(habitat, lower, upper, shape, texel_m, *, regional=False, soil=None):
     """Filter the same shade-dependent ground plants across open and wooded texels."""
+    mineral_optics = None
+    if soil is not None:
+        mineral_optics = np.array([(*SURFACES[name][0], SURFACES[name][1]) for name in SUBSTRATE_MINERALS])
+
     def sample(xy):
         radius = np.max(np.abs(xy), axis=1)
         share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
-        return open_ground_optics(habitat.sample(xy), share=share)
+        ground = habitat.sample(xy)
+        cover = open_ground_optics(ground, share=share)
+        if mineral_optics is None:
+            return cover
+        substrate = soil + ground.minerals @ (mineral_optics - soil)
+        exposed = (1 - cover[:, 3, None]) * substrate
+        return np.column_stack((cover, exposed))
 
-    return filtered_terrain_field(habitat.source, sample, lower, upper, shape, texel_m, 4)
+    channels = 8 if mineral_optics is not None else 4
+    return filtered_terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels)
+
+
+def visible_substrate(sward, exposed, soil, rows, cols):
+    if exposed is None:
+        return soil
+    gap = 1 - sward[rows, cols, 3, None]
+    visible = exposed[rows, cols]
+    return np.divide(visible, gap, out=np.broadcast_to(soil, visible.shape).copy(), where=gap > 1e-6)
 
 
 def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, texel_m):
@@ -442,11 +462,16 @@ def regional_vegetation(
         if stocking is not None else None
     )
     sward = None
+    exposed = None
+    soil = palette[0].astype(np.float32) / 255
     if open_ground is not None and (present[0] or density is not None):
         sward = filtered_open_ground(
             open_ground, lower + start * pitch, lower + stop * pitch,
             (h, w), REGIONAL_SWARD_TEXEL_M, regional=True,
+            soil=soil if getattr(open_ground, "substrate", None) is not None else None,
         )
+        if sward.shape[-1] == 8:
+            sward, exposed = np.split(sward, 2, axis=-1)
     inverse = (
         Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")
         if source is not None and (structure is not None or crown_view is not None) else None
@@ -496,14 +521,15 @@ def regional_vegetation(
                     )
                     if sward is not None:
                         floor = woodland_floor_optics(
-                            sward[rows, cols], floor_density, palette[0] / 255., moss_suitability,
+                            sward[rows, cols], floor_density,
+                            visible_substrate(sward, exposed, soil, rows, cols), moss_suitability,
                         )
                 else:
                     closure = optics.closure if structure is None else structure.closure(lon, lat, optics.closure)
                     canopy = unresolved_canopy_cover(closure, transfer * optics.area_ratio)
-                soil = (1 - canopy) * transfer
-                amount = canopy + soil
-                mixture = canopy[:, None] * optics.crown + soil[:, None] * floor
+                floor_weight = (1 - canopy) * transfer
+                amount = canopy + floor_weight
+                mixture = canopy[:, None] * optics.crown + floor_weight[:, None] * floor
                 roughness = np.divide(
                     mixture[:, 3], amount, out=np.zeros_like(amount), where=amount > 0,
                 )
@@ -511,7 +537,7 @@ def regional_vegetation(
                 area = fraction[rows, cols]
                 alpha[rows, cols] += area * amount
                 woodland_profile[rows, cols] += area[:, None] * crown_profile(
-                    canopy, soil, optics, floor=floor,
+                    canopy, floor_weight, optics, floor=floor,
                 )
                 optical[rows, cols] += 255 * area[:, None] * mixture
                 continue
@@ -574,7 +600,7 @@ def pack_crown_profile(profile):
 
 def apply_horizon_closure(
     pixels, profile, codes, lower, upper, source, woodland, *, structure, stocking, sward, substrate,
-    moss_suitability,
+    moss_suitability, exposed=None,
 ):
     """Apply local stand closure to the material-only horizon."""
     height, width = pixels.shape[:2]
@@ -605,7 +631,10 @@ def apply_horizon_closure(
                     density[row, :, col, :], labels[selected] == code, optics.closure, optics.area_ratio,
                 )
                 floor = (
-                    woodland_floor_optics(sward[row, col], floor_density, substrate, moss_suitability)
+                    woodland_floor_optics(
+                        sward[row, col], floor_density,
+                        visible_substrate(sward, exposed, substrate, row, col), moss_suitability,
+                    )
                     if sward is not None else optics.ground
                 )
             difference = optics.crown - optics.ground
@@ -785,14 +814,21 @@ def rasterize_cover(
     ]
     pixels = np.asarray(Image.merge("RGBA", channels)).copy()
     sward = None
+    exposed = None
     soil = palette[0].astype(np.float32) / 255
     is_open = codes == 0
     if open_ground is not None and (is_open.any() or stocking is not None):
-        sward = filtered_open_ground(open_ground, lower, upper, (size, size), 320)
+        sward = filtered_open_ground(
+            open_ground, lower, upper, (size, size), 320,
+            soil=soil if getattr(open_ground, "substrate", None) is not None else None,
+        )
+        if sward.shape[-1] == 8:
+            sward, exposed = np.split(sward, 2, axis=-1)
         fraction = is_open.reshape(size, 2, size, 2).mean(axis=(1, 3), dtype=np.float32)
         opacity = sward[..., 3]
-        difference = sward - opacity[..., None] * soil
-        difference[..., 3] = opacity * (SURFACES["grass blades"][1] - soil[3])
+        revealed = exposed if exposed is not None else (1 - opacity[..., None]) * soil
+        difference = sward + revealed - soil
+        difference[..., 3] = opacity * SURFACES["grass blades"][1] + revealed[..., 3] - soil[3]
         pixels[:] = np.rint(np.clip(pixels + 255 * fraction[..., None] * difference, 0, 255))
     woodland_profile = None
     if woodland:
@@ -809,7 +845,7 @@ def rasterize_cover(
                 apply_horizon_closure(
                     pixels, woodland_profile, codes, lower, upper, source, woodland,
                     structure=forest_structure, stocking=stocking, sward=sward, substrate=soil,
-                    moss_suitability=vegetation_prior.moss,
+                    moss_suitability=vegetation_prior.moss, exposed=exposed,
                 )
             woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
     contrast = None

@@ -1250,6 +1250,25 @@ process that formed the contact. Preserve sharp edges where a fitted
 waterline, construction joint, exposed break or other local evidence calls
 for one. Surface silhouettes and material transitions are separate checks.
 
+#### Inferred hillslope substrate
+
+On natural ground, use 22 m geographic elevation probes for grade and local
+convexity. Use 95 m probes to describe the enclosing landform. Expose more
+neutral bedrock on steep, convex faces, and favour a mixture with angular
+fragments on moderately steep slopes and below faces. Use metre-scale
+seeded variation to break up transitions and retain soil on gentle land.
+These fields estimate visible cover, with unresolved lithology and missing
+elevation using the corresponding local defaults. Apply the mineral
+fractions to the surface detail on the fitted ground and to rooting
+tolerances. Keep fitted uses, water and explicit materials authoritative.
+
+If the low vegetation transmits a fraction `T` of viewing rays to a site
+with substrate response `S`, accumulate `T*S` and `T` together over the
+footprint. The apparent substrate in the gaps is `mean(T*S) / mean(T)`
+where the denominator is positive. Use the resulting response for open
+ground and for the forest floor visible between unresolved crowns.
+[Slope-dependent sediment transport](../terrain/1999-roering-hillslope-transport.md)
+
 #### Vegetation materials across distance
 
 Derive the distant surface from the same geographic cover and seasonal

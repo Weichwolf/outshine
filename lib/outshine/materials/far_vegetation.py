@@ -137,7 +137,8 @@ def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0)
 
 def woodland_floor_optics(sward, establishment, soil, moss_suitability):
     """Layer filtered shrubs, grass and herbs, moss and the graded substrate."""
-    soil = np.array((*soil[:3], soil[3]**4))
+    soil = np.asarray(soil).copy()
+    soil[..., 3] **= 4
     litter_rgb, litter_r = SURFACES["forest floor"]
     litter = np.array((*litter_rgb, litter_r**4))
     base = soil + establishment[:, None] * (litter - soil)
