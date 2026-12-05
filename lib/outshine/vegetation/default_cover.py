@@ -37,7 +37,7 @@ from outshine.vegetation.open_ground import (
     woodland_herb_geometry_share,
 )
 from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
-from outshine.vegetation.understory import low_cover_tuft
+from outshine.vegetation.woodland_herbs import woodland_herb_template
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 54.0
@@ -231,13 +231,22 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
     height = heights_at(xy)
     lo, hi = WOODLAND_HERB_SCALE
     scale = lo + (hi - lo) * marks[:, 1]
-    geometry = low_cover_tuft()
-    radius = np.linalg.norm(geometry[0][:, :2], axis=1).max()
-    grounded = np.isfinite(height)
-    grounded &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
-    if grounded.any():
-        anchors = np.column_stack((xy[grounded], height[grounded] - 0.009))
-        yield FORB_LEAVES, *scatter_mesh(geometry, anchors, 2 * np.pi * marks[grounded, 0], scale[grounded])
+    form = np.zeros(len(xy), dtype=int)
+    if sample.woodland_herb_mix is not None:
+        rank = np.remainder(64.0 * marks[:, 0], 1.0)
+        intervals = np.cumsum(sample.woodland_herb_mix[planted, :-1], axis=1)
+        form = np.sum(rank[:, None] >= intervals, axis=1)
+    positions = shapely.points(xy)
+    for index in np.unique(form):
+        parts, radius = woodland_herb_template(int(index))
+        selected = np.flatnonzero((form == index) & np.isfinite(height))
+        clear = ~shapely.dwithin(domain.boundary, positions[selected], radius * scale[selected])
+        selected = selected[clear]
+        if selected.size:
+            anchors = np.column_stack((xy[selected], height[selected] - 0.009))
+            yaw = 2 * np.pi * marks[selected, 0]
+            for material, geometry in parts.items():
+                yield material, *scatter_mesh(geometry, anchors, yaw, scale[selected])
 
 
 def grass_batches(

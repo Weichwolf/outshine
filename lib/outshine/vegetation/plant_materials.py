@@ -36,6 +36,7 @@ from outshine.vegetation.plants.eucalyptus import _crown, miniata, tetrodonta
 from outshine.vegetation.plants.ficinia import spiralis
 from outshine.vegetation.plants.fitzroya import cupressoides
 from outshine.vegetation.plants.frankenia import pauciflora
+from outshine.vegetation.plants.galium import odoratum
 from outshine.vegetation.plants.gaylussacia import baccata
 from outshine.vegetation.plants.gomphrena import elegans
 from outshine.vegetation.plants.grewia import flavescens
@@ -54,7 +55,7 @@ from outshine.vegetation.plants.metrosideros import polymorpha
 from outshine.vegetation.plants.neoregelia import cruenta
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.oceana import serrulata
-from outshine.vegetation.plants.oxalis import oregana
+from outshine.vegetation.plants.oxalis import acetosella, oregana
 from outshine.vegetation.plants.parkinsonia import microphylla
 from outshine.vegetation.plants.paspalum import vaginatum
 from outshine.vegetation.plants.picea import abies, engelmannii, mariana, rubens
@@ -142,6 +143,7 @@ def _collect_materials():
         tetrodonta,
         spiralis,
         cupressoides,
+        odoratum,
         wrightii,
         persicum,
         contortus,
@@ -160,6 +162,7 @@ def _collect_materials():
         polymorpha,
         nitida,
         serrulata,
+        acetosella,
         oregana,
         microphylla,
         abies,

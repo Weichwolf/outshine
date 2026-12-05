@@ -1818,6 +1818,15 @@ Code, surface assets and training datasets follow separate decisions.
   Use site moisture, rooting and season to estimate cover elsewhere.
   [Tinya et al. (2009)](https://doi.org/10.1007/s11258-008-9566-z)
 
+- **Wood sorrel and sweet woodruff**. Temperate mixed-forest plots support
+  using both herbs in the same regional ground-cover recipe. Use flora
+  descriptions for basal three-part wood sorrel leaves and whorled woodruff
+  foliage. Plot composition cannot resolve individual roots or justify
+  extending the recipe throughout either species' native range.
+  [Białowieża vegetation plots](https://doi.org/10.3390/f11050545) ·
+  [Wood sorrel flora](https://www.worldfloraonline.org/taxon/wfo-0000387238) ·
+  [Sweet woodruff flora](https://www.worldfloraonline.org/taxon/wfo-0000969693)
+
 - **Unbefestigte Fußwege in Isalo und Los Escullos**. In Isalo zeigen
   freiliegender Sandstein, Boden und lückiger Bewuchs den natürlichen
   Materialwechsel am Weg. Auf der Küstenroute bei Los Escullos geht der

@@ -12,7 +12,11 @@ from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.understory import low_cover_tuft
+from outshine.vegetation.woodland_herbs import (
+    WOODLAND_HERB_FORMS,
+    woodland_herb_mixture,
+    woodland_herb_template,
+)
 from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import ClimateNormals
 
@@ -44,6 +48,7 @@ class OpenGroundSample(NamedTuple):
     turf: np.ndarray
     elevation: np.ndarray
     woodland_herbs: np.ndarray | float = 0.0
+    woodland_herb_mix: np.ndarray | None = None
 
 
 def open_ground_geometry_share(distance):
@@ -92,9 +97,10 @@ def woodland_herb_geometry_share(distance):
 
 
 @cache
-def woodland_herb_projected_depth():
+def woodland_herb_projected_depth(form=0):
     """Normal-incidence depth of the herb layer at full root density."""
-    vertices, faces = low_cover_tuft()
+    parts, _ = woodland_herb_template(form)
+    vertices, faces = parts[WOODLAND_HERB_FORMS[form].leaf]
     leaves = shapely.polygons(vertices[faces, :2])
     area = shapely.union_all(leaves[shapely.area(leaves) > 1e-10]).area
     lo, hi = WOODLAND_HERB_SCALE
@@ -186,4 +192,8 @@ class OpenGroundHabitat:
             candidates = np.flatnonzero(woodland_herbs > 0)
             if candidates.size:
                 woodland_herbs[candidates[self.woodland_herb_exclusion(xy[candidates])]] = 0
-        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs)
+        woodland_mix = (
+            woodland_herb_mixture(self.source, xy, latitude, longitude, openness, self.seed)
+            if woodland_herbs.any() else None
+        )
+        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix)
