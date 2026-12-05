@@ -19,9 +19,12 @@ from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
 from outshine.materials.canopy_material import (
     CANOPY_DETAIL,
     CANOPY_LIGHT_HEIGHT_M,
+    CANOPY_SHARED_PATH_COS,
     CANOPY_TILE_M,
     CANOPY_WARP_STRETCH,
+    WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
+    canopy_transfer_texture,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -1655,11 +1658,8 @@ def render(
         terrain_maps[DISTANT_VEGETATION] = (
             *cover_texture(ctx, vegetation), vegetation.materials,
         )
-        woodland = vegetation.woodland_weight
-        if woodland is None:
-            woodland = np.zeros_like(vegetation.roughness)
-        packed = np.stack((vegetation.roughness, woodland), axis=-1)
-        texture = ctx.texture(packed.shape[1::-1], 2, packed.tobytes())
+        roughness = vegetation.roughness
+        texture = ctx.texture(roughness.shape[::-1], 1, roughness.tobytes())
         texture.repeat_x = texture.repeat_y = False
         texture.build_mipmaps()
         terrain_maps[DISTANT_VEGETATION_ROUGHNESS] = (texture,)
@@ -1734,21 +1734,29 @@ def render(
         prog["dampSurfaceFactor"].value = (*damp.wet[0], damp.wet[1])
     cover_maps = {ATLAS_COVER_MAPS[mode]: row[0] for mode, row in terrain_maps.items()}
     detail_maps = {}
-    if horizon_cover.woodland_weight is not None:
-        weight = horizon_cover.woodland_weight
-        texture = ctx.texture(weight.shape[::-1], 1, weight.tobytes())
-        texture.build_mipmaps()
-        cover_maps[SurfaceMap.HORIZON_WOODLAND] = texture
-    has_canopy_light = horizon_cover.woodland_weight is not None or (
-        vegetation is not None and vegetation.woodland_weight is not None
+    for role, cover in (
+        (SurfaceMap.HORIZON_WOODLAND, horizon_cover), (SurfaceMap.REGIONAL_WOODLAND, vegetation),
+    ):
+        if cover is not None and (profile := cover.woodland_profile) is not None:
+            texture = ctx.texture(profile.shape[1::-1], 4, profile.tobytes())
+            texture.build_mipmaps()
+            cover_maps[role] = texture
+    has_canopy_light = any(
+        role in cover_maps for role in (SurfaceMap.HORIZON_WOODLAND, SurfaceMap.REGIONAL_WOODLAND)
     )
     prog["hasCanopyLight"].value = has_canopy_light
+    prog["canopyTransferParams"].value = (WOODLAND_LUMA_SCALE, CANOPY_SHARED_PATH_COS)
     if has_canopy_light:
         packed_height = ground_detail(CANOPY_DETAIL)[..., 2]
-        light = canopy_lighting_tile(packed_height, moon.direction if shadow_moon else beam)
+        forest_beam = moon.direction if shadow_moon else beam
+        light = canopy_lighting_tile(packed_height, forest_beam)
         texture = ctx.texture(light.shape[1::-1], 4, light.tobytes(), dtype="f4")
         texture.build_mipmaps()
         detail_maps[SurfaceMap.CANOPY_LIGHT] = texture
+        transfer = canopy_transfer_texture(forest_beam[2])
+        cover_maps[SurfaceMap.CANOPY_TRANSFER] = ctx.texture(
+            transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
+        )
     if prog["hasBasalSward"].value:
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))

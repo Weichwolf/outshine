@@ -11,6 +11,7 @@ from scipy.ndimage import map_coordinates
 from shapely.geometry.base import BaseGeometry
 
 from outshine.geometry.geodesy import axes, ecef
+from outshine.materials.canopy_material import WOODLAND_LUMA_SCALE
 from outshine.materials.far_vegetation import (
     FAR_LAYER_COVER,
     SPARSE_COVER_LIMIT,
@@ -21,6 +22,7 @@ from outshine.materials.far_vegetation import (
     woodland_optics,
 )
 from outshine.materials.palette import SURFACES
+from outshine.rendering.sky_environment import V_LUMA
 from outshine.sources.tiles import acquire, covering_tiles, decode_vector
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.land_cover import (
@@ -105,7 +107,7 @@ class HorizonCover:
     transform: tuple[float, float, float, float]
     receipts: tuple[dict, ...] = ()
     regional: LandscapeCover | None = None
-    woodland_weight: np.ndarray | None = None
+    woodland_profile: np.ndarray | None = None
 
 
 @dataclass(frozen=True)
@@ -374,7 +376,7 @@ def regional_vegetation(
     h, w = distance.shape
     subpixels = patch.reshape(h, 2, w, 2)
     alpha = np.zeros(distance.shape, dtype=np.float32)
-    woodland_weight = np.zeros_like(alpha)
+    woodland_profile = np.zeros((*distance.shape, 4), dtype=np.float32)
     optical = np.zeros((*distance.shape, 4), dtype=np.float32)
     present = np.bincount(patch.ravel(), minlength=256)
     inverse = (
@@ -413,7 +415,9 @@ def regional_vegetation(
                 mixture[:, 3] = amount * roughness**0.25
                 area = fraction[rows, cols]
                 alpha[rows, cols] += area * amount
-                woodland_weight[rows, cols] += area * canopy
+                woodland_profile[rows, cols] += area[:, None] * crown_profile(
+                    canopy, soil, optics,
+                )
                 optical[rows, cols] += 255 * area[:, None] * mixture
                 continue
             fraction[rows, cols] *= transfer
@@ -436,8 +440,9 @@ def regional_vegetation(
     if not alpha.any():
         return None
     optical[[0, -1], :] = optical[:, [0, -1]] = 0
-    woodland_weight[[0, -1], :] = woodland_weight[:, [0, -1]] = 0
+    woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
     optical[..., :3] *= contrast[box][..., None]
+    woodland_profile[..., 1:3] *= contrast[box][..., None]
     rgba = np.rint(optical).astype(np.uint8)
     roughness = rgba[..., 3].copy()
     rgba[..., 3] = np.rint(alpha * 255)
@@ -445,11 +450,26 @@ def regional_vegetation(
         rgba, (*(lower + start * pitch), *(1 / ((stop - start) * pitch))),
         frozenset(("regional wood", "ground", "grass", "meadow", "scrub", "wetland")),
         roughness=roughness,
-        woodland_weight=np.rint(woodland_weight * 255).astype(np.uint8) if woodland_weight.any() else None,
+        woodland_profile=pack_crown_profile(woodland_profile) if woodland_profile[..., 0].any() else None,
     )
 
 
-def apply_observed_horizon_closure(pixels, weight, codes, lower, upper, source, structure, woodland):
+def crown_profile(crown, ground, optics):
+    """Crown area, separate luminance contributions and the eligible stand area."""
+    return np.stack((
+        crown,
+        crown * (optics.crown[:3] @ V_LUMA),
+        ground * (optics.ground[:3] @ V_LUMA),
+        np.ones_like(crown),
+    ), axis=-1)
+
+
+def pack_crown_profile(profile):
+    encoded = profile * np.array((1., WOODLAND_LUMA_SCALE, WOODLAND_LUMA_SCALE, 1.), dtype=np.float32)
+    return np.rint(255 * np.clip(encoded, 0, 1)).astype(np.uint8)
+
+
+def apply_observed_horizon_closure(pixels, profile, codes, lower, upper, source, structure, woodland):
     """Apply the same dated cover to the material-only horizon."""
     height, width = pixels.shape[:2]
     subpixels = codes.reshape(height, 2, width, 2)
@@ -462,7 +482,7 @@ def apply_observed_horizon_closure(pixels, weight, codes, lower, upper, source, 
         rows, cols, lat, lon = (field[used] for field in (rows, cols, lat, lon))
         labels = subpixels[rows, :, cols, :]
         delta = np.zeros((len(rows), 4))
-        projected = np.zeros(len(rows))
+        projected = np.zeros((len(rows), 4))
         for code, optics in woodland.items():
             fraction = (labels == code).mean(axis=(1, 2))
             if not (selected := fraction > 0).any():
@@ -472,12 +492,12 @@ def apply_observed_horizon_closure(pixels, weight, codes, lower, upper, source, 
             old = optics.ground + optics.effective_closure(optics.closure) * difference
             occupied = optics.effective_closure(closure)
             new = optics.ground + occupied[:, None] * difference
-            projected[selected] += fraction[selected] * occupied
+            projected[selected] += fraction[selected, None] * crown_profile(occupied, 1 - occupied, optics)
             old[3] = old[3]**0.25
             new[:, 3] = new[:, 3]**0.25
             delta[selected] += fraction[selected, None] * (new - old)
         pixels[rows, cols] = np.rint(np.clip(pixels[rows, cols] + 255 * delta, 0, 255))
-        weight[rows, cols] = np.rint(255 * projected)
+        profile[rows, cols] = pack_crown_profile(projected)
 
 
 def rasterize_codes(
@@ -648,20 +668,22 @@ def rasterize_cover(
         difference = optical - opacity[..., None] * (palette[0].astype(np.float32) / 255)
         difference[..., 3] = opacity * (SURFACES["grass blades"][1] - palette[0, 3] / 255)
         pixels[:] = np.rint(np.clip(pixels + 255 * fraction[..., None] * difference, 0, 255))
-    woodland_weight = None
+    woodland_profile = None
     if woodland:
-        weights = np.zeros(256, dtype=np.uint8)
+        profiles = np.zeros((256, 4), dtype=np.uint8)
         for code, optics in woodland.items():
-            weights[code] = round(255 * optics.effective_closure(optics.closure))
+            occupied = optics.effective_closure(optics.closure)
+            profiles[code] = pack_crown_profile(crown_profile(occupied, 1 - occupied, optics))
         if np.isin(codes, tuple(woodland)).any():
-            woodland_weight = np.asarray(
-                values.point(weights.tolist()).resize((size, size), Image.Resampling.BOX)
-            ).copy()
+            woodland_profile = np.stack([
+                np.asarray(values.point(channel.tolist()).resize((size, size), Image.Resampling.BOX))
+                for channel in profiles.T
+            ], axis=-1)
             if forest_structure is not None:
                 apply_observed_horizon_closure(
-                    pixels, woodland_weight, codes, lower, upper, source, forest_structure, woodland,
+                    pixels, woodland_profile, codes, lower, upper, source, forest_structure, woodland,
                 )
-            woodland_weight[[0, -1], :] = woodland_weight[:, [0, -1]] = 0
+            woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
     contrast = None
     sparse_cover = 0.0
     pitch = (upper - lower) / size
@@ -671,6 +693,8 @@ def rasterize_cover(
         sparse_cover = min(round(255 * amount), int(255 * SPARSE_COVER_LIMIT)) / 255
         contrast = vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover)
         pixels[..., :3] = np.rint(pixels[..., :3] * contrast[..., None])
+        if woodland_profile is not None:
+            woodland_profile[..., 1:3] = np.rint(woodland_profile[..., 1:3] * contrast[..., None])
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
     regional = None
@@ -694,4 +718,4 @@ def rasterize_cover(
             codes, palette, contrast, lower_regional, pitch, focal, sparse_cover=sparse_cover,
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
         )
-    return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_weight=woodland_weight)
+    return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

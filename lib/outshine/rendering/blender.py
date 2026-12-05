@@ -19,8 +19,11 @@ from outshine.materials.aeolian_sand import BEACH_SAND_SURFACES, SAND_RUT_BASES
 from outshine.materials.canopy_material import (
     CANOPY_DETAIL,
     CANOPY_LIGHT_HEIGHT_M,
+    CANOPY_SHARED_PATH_COS,
     CANOPY_WARP_STRETCH,
+    WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
+    canopy_transfer_texture,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -131,6 +134,7 @@ from outshine.rendering.render_metadata import (
     write_png_parameters,
 )
 from outshine.rendering.sky_environment import (
+    V_LUMA,
     cloud_veil_radiance,
     environment_path,
     load_environment,
@@ -865,18 +869,49 @@ def cover_texture(material, transform, image, *, extension="EXTEND"):
     return texture.outputs
 
 
-def woodland_shading(material, colour, weight, lighting):
+def woodland_shading(material, colour, profile, lighting):
     """Use the shared crown proxy with Blender's combined light response."""
-    image, beam_share = lighting
+    image, transfer_image, beam_share, beam = lighting
     tree = material.node_tree
     texel, = detail_texels(material, CANOPY_DETAIL, bands=("Fine",))
     texel.image = image
     channels = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(texel.outputs["Color"], channels.inputs["Color"])
-    sky = scalar(tree, "MULTIPLY", channels.outputs["Green"], 1 - beam_share)
-    visibility = math_node(tree, "MULTIPLY_ADD", channels.outputs["Red"], beam_share, sky)
-    obscured = math_node(tree, "SUBTRACT", visibility, 1)
-    gain = math_node(tree, "MULTIPLY_ADD", weight, obscured, 1)
+    parts = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(profile["Color"], parts.inputs["Color"])
+    weight, crown, ground = (parts.outputs[name] for name in ("Red", "Green", "Blue"))
+
+    view = tree.nodes.new("ShaderNodeNewGeometry").outputs["Incoming"]
+    axes = tree.nodes.new("ShaderNodeCombineXYZ")
+    tree.links.new(math_node(tree, "DIVIDE", weight, profile["Alpha"]), axes.inputs["X"])
+    tree.links.new(vector(tree, "DOT_PRODUCT", view, (0, 0, 1)), axes.inputs["Y"])
+    transfer = tree.nodes.new("ShaderNodeTexImage")
+    transfer.image = transfer_image
+    transfer.extension = "EXTEND"
+    tree.links.new(axes.outputs[0], transfer.inputs["Vector"])
+    scatter = tree.nodes.new("ShaderNodeSeparateColor")
+    tree.links.new(transfer.outputs["Color"], scatter.inputs["Color"])
+
+    overlap = tree.nodes.new("ShaderNodeMapRange")
+    overlap.interpolation_type = "SMOOTHSTEP"
+    overlap.inputs["From Min"].default_value = CANOPY_SHARED_PATH_COS
+    tree.links.new(vector(tree, "DOT_PRODUCT", view, beam), overlap.inputs["Value"])
+    separate = math_node(tree, "SUBTRACT", 1, overlap.outputs[0])
+    crown_beam = math_node(tree, "MULTIPLY_ADD", separate,
+                           math_node(tree, "SUBTRACT", scatter.outputs["Red"], 1), 1)
+    ground_beam = math_node(tree, "MULTIPLY_ADD", separate,
+                            math_node(tree, "SUBTRACT", scatter.outputs["Blue"], 1), 1)
+    crown_beam = scalar(tree, "MULTIPLY", crown_beam, channels.outputs["Red"])
+    crown_sky = scalar(tree, "MULTIPLY", scatter.outputs["Green"], channels.outputs["Green"])
+    crown_light = math_node(tree, "MULTIPLY_ADD", crown_beam, beam_share,
+                            scalar(tree, "MULTIPLY", crown_sky, 1 - beam_share))
+    ground_light = math_node(tree, "MULTIPLY_ADD", ground_beam, beam_share,
+                             scalar(tree, "MULTIPLY", transfer.outputs["Alpha"], 1 - beam_share))
+    loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_light),
+                     scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_light)))
+    luma = vector(tree, "DOT_PRODUCT", colour, tuple(WOODLAND_LUMA_SCALE * V_LUMA))
+    total = math_node(tree, "MAXIMUM", luma, scalar(tree, "ADD", crown, ground))
+    gain = math_node(tree, "SUBTRACT", 1, math_node(tree, "DIVIDE", loss, total))
 
     bump = tree.nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = CANOPY_LIGHT_HEIGHT_M
@@ -896,10 +931,10 @@ def apply_distant_cover(material, cover, crown_lighting):
     tree = material.node_tree
     bsdf = tree.nodes["Principled BSDF"]
     colour = texture["Color"]
-    if crown_lighting is not None and cover.woodland_weight is not None:
-        weight = packed_cover_image("Horizon crown coverage", cover.woodland_weight)
-        coverage = cover_texture(material, cover.transform, weight)
-        colour = woodland_shading(material, colour, coverage["Color"], crown_lighting)
+    if crown_lighting is not None and cover.woodland_profile is not None:
+        image = packed_cover_image("Horizon woodland profile", cover.woodland_profile)
+        profile = cover_texture(material, cover.transform, image)
+        colour = woodland_shading(material, colour, profile, crown_lighting)
     tree.links.new(colour, bsdf.inputs["Base Color"])
     tree.links.new(texture["Alpha"], bsdf.inputs["Roughness"])
 
@@ -1015,8 +1050,8 @@ def apply_landscape_cover(
         if cover.roughness is not None else None
     )
     woodland_image = (
-        packed_cover_image("Regional crown coverage", cover.woodland_weight)
-        if crown_lighting is not None and cover.woodland_weight is not None else None
+        packed_cover_image("Regional woodland profile", cover.woodland_profile)
+        if crown_lighting is not None and cover.woodland_profile is not None else None
     )
     canopy_shadows = None
     if sward_sun is not None and cover.sward_shadows is not None:
@@ -1093,8 +1128,8 @@ def apply_landscape_cover(
         link(colour, mix.inputs[2])
         composited = mix.outputs["Vector"]
         if woodland_image is not None:
-            coverage = cover_texture(material, cover.transform, woodland_image)
-            composited = woodland_shading(material, composited, coverage["Color"], crown_lighting)
+            profile = cover_texture(material, cover.transform, woodland_image)
+            composited = woodland_shading(material, composited, profile, crown_lighting)
         if canopy_shadows is not None:
             gain = sward_shadow_gain(material, coordinates, *canopy_shadows, regrowth)
             composited = vector(tree, "SCALE", composited, scale=gain)
@@ -1641,12 +1676,17 @@ def render(world, place, config, args):
     sun_share = horizontal_beam_share(
         beam, sun.data.energy, radiance, world.celestial.solar_irradiance_scale * light_scale,
     )
-    if horizon.woodland_weight is not None or (
-        vegetation is not None and vegetation.woodland_weight is not None
+    if horizon.woodland_profile is not None or (
+        vegetation is not None and vegetation.woodland_profile is not None
     ):
         height = ground_detail(CANOPY_DETAIL)[..., 2]
         tile = canopy_lighting_tile(height, beam)
-        crown_lighting = (cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)), sun_share)
+        transfer = canopy_transfer_texture(beam.z)
+        crown_lighting = (
+            cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)),
+            cover_image("Crown and floor transport", SimpleNamespace(pixels=transfer)),
+            sun_share, tuple(beam),
+        )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, horizon, crown_lighting)
     if transition := world.ground_transition:

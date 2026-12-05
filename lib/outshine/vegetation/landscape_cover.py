@@ -127,7 +127,7 @@ class LandscapeCover:
     basal_sward: bool = False
     intermediate: CoverDetail | None = None
     sward_shadows: SwardShadowFields | None = None
-    woodland_weight: np.ndarray | None = None
+    woodland_profile: np.ndarray | None = None
 
 
 def raster_window(
