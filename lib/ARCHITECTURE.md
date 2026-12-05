@@ -55,8 +55,11 @@ class. Substrate and rooting depth set the store capacity. Drainage and
 contacts affect supply, and exposure affects demand. Keep unmet demand and
 stored water separately. Use the recurring balance for establishment and
 recent conditions for leaf state, snow exposure and material wetness.
-Track uncertain inputs and use reproducible fallbacks. The current warmth
-ceiling, annual herbaceous water ratio and woody deficit are interim proxies.
+The default ground and woodland paths share the water balance. Use slope and
+exposure as local proxies for storage and demand until fitted substrate data
+are available. Treat bank seepage as an inferred input beside inland water.
+Keep the warmth ceiling as a fallback while the reference heights for the
+weather grid are unavailable.
 [Global treeline model](../doc/references/vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Climatic water deficit](https://pubs.usgs.gov/publication/1007897)
 

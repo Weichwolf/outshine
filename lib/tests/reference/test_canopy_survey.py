@@ -185,7 +185,7 @@ class CanopySurveyTest(unittest.TestCase):
             def sample_with_zoom(self, lat, lon, *, allow_missing):
                 return np.full(lat.shape, 200.0), None
 
-        def normals(lat, lon, month):
+        def normals(lat, lon):
             return SimpleNamespace(annual_balance=np.full(lat.shape, 0.2),
                                    warmest_temperature=np.full(lat.shape, 26.0))
 
@@ -233,7 +233,7 @@ class CanopySurveyTest(unittest.TestCase):
         def heights(lat, lon, *, allow_missing):
             return np.full(lat.shape, 200.0), None
 
-        def normals(lat, lon, month):
+        def normals(lat, lon):
             return SimpleNamespace(
                 annual_balance=np.full(lat.shape, 0.2), warmest_temperature=np.full(lat.shape, 26.0),
             )

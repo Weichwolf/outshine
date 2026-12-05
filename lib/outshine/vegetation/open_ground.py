@@ -12,14 +12,13 @@ from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
-from outshine.vegetation.woodland_habitat import thermal_ceiling
 from outshine.vegetation.woodland_herbs import (
     WOODLAND_HERB_FORMS,
     woodland_herb_mixture,
     woodland_herb_template,
 )
 from outshine.water.shore_grade import smoothstep
-from outshine.weather.climate_normals import ClimateNormals
+from outshine.weather.climate_normals import ClimateNormals, thermal_ceiling
 
 OPEN_ROOTS_M2 = 30.0
 OPEN_GROUND_REACH_M = 80.0
@@ -135,6 +134,7 @@ class OpenGroundHabitat:
     canopy_light: Callable[[np.ndarray], np.ndarray] | None = None
     woodland_herb_exclusion: Callable[[np.ndarray], np.ndarray] | None = None
     snow_depth_m: float = 0.0
+    inland_water: shapely.Geometry | None = None
 
     def sample(self, xy):
         longitude, latitude = (
@@ -160,6 +160,14 @@ class OpenGroundHabitat:
         establishment -= 0.17 * solar_exposure
         occupancy = smoothstep(np.clip((establishment - 0.28) / 0.53, 0, 1))
 
+        rootable = 1 - smoothstep(np.clip((grade - 0.29) / 0.72, 0, 1))
+        land = np.isfinite(height) & ~shapely.intersects_xy(self.water, *xy.T)
+        inland_water = self.water if self.inland_water is None else self.inland_water
+        bank = np.zeros(len(xy))
+        if not inland_water.is_empty:
+            distance = shapely.distance(inland_water, shapely.points(xy))
+            bank = 1 - smoothstep(np.clip(distance / 34, 0, 1))
+
         elevation = np.nan_to_num(height) + self.source.datum
         if self.climate is None:
             warmth = 29 - 0.39 * np.abs(latitude) - 0.006 * elevation
@@ -169,24 +177,22 @@ class OpenGroundHabitat:
             winter = (1 + np.cos(np.pi * (self.season_month - 1.8 - winter_phase) / 6)) / 2
             dormant = winter**0.8 * (1 - dry_belt)
             seasonal_dryness = 0.0
+            moisture += 0.09 * hollow + 0.12 * shelter
+            moisture += 0.11 * retention - 0.08 * solar_exposure + 0.24 * bank
+            growth = smoothstep(np.clip((moisture - 0.13) / 0.53, 0, 1))
         else:
-            normals = self.climate.sample(latitude, longitude, self.season_month)
-            # Local retention and exposure modify the supply before the growth response.
-            moisture = 0.86 * np.clip((normals.annual_balance - 0.11) / 0.71, 0, 1)
+            normals = self.climate.root_zone(
+                latitude, longitude, self.season_month,
+                capacity_mm=45 * (0.45 + 0.55 * np.nan_to_num(rootable)) * (1 + 0.35 * retention),
+                infiltration=1 + 0.18 * hollow + 0.24 * shelter,
+                exposure=1 + 0.23 * solar_exposure,
+                runon_mm_day=1.1 * bank,
+            )
             warmth = thermal_ceiling(latitude, elevation, normals.warmest_temperature)
             dormant = 1 - smoothstep(np.clip((normals.seasonal_temperature - 1.5) / 13.5, 0, 1))
-            seasonal_dryness = 1 - smoothstep(np.clip((normals.seasonal_balance - 0.22) / 0.68, 0, 1))
-        moisture += 0.09 * hollow + 0.12 * shelter
-        moisture += 0.11 * retention - 0.08 * solar_exposure
-        if not self.water.is_empty:
-            distance = shapely.distance(self.water, shapely.points(xy))
-            moisture += 0.24 * (1 - smoothstep(np.clip(distance / 34, 0, 1)))
-        else:
-            distance = np.full(len(xy), np.inf)
-        growth = smoothstep(np.clip((moisture - 0.13) / 0.53, 0, 1))
+            seasonal_dryness = 1 - smoothstep(np.clip((normals.water.seasonal_supply - 0.22) / 0.68, 0, 1))
+            growth = smoothstep(np.clip((normals.water.annual_supply - 0.15) / 0.47, 0, 1))
         growing_capacity = smoothstep(np.clip((warmth + 6) / 12, 0, 1))
-        land = np.isfinite(height) & (distance > 0)
-        rootable = 1 - smoothstep(np.clip((grade - 0.29) / 0.72, 0, 1))
         cure = 0.12 + 0.58 * (1 - growth) + 0.67 * dormant + 0.26 * seasonal_dryness
         cure = np.clip(cure + 0.25 * (0.60 - occupancy) + 0.10 * solar_exposure, 0, 1)
         sward, straw = sward_fields(self.source, xy, self.seed, cure)

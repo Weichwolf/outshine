@@ -3,8 +3,8 @@
 import numpy as np
 import shapely
 
-from outshine.vegetation.woodland_habitat import conifer_share, thermal_ceiling
-from outshine.weather.climate_normals import climate_normals
+from outshine.vegetation.woodland_habitat import conifer_share
+from outshine.weather.climate_normals import climate_normals, thermal_ceiling
 
 SPRAY_WIDTH_M = 0.156
 
@@ -12,8 +12,8 @@ SPRAY_WIDTH_M = 0.156
 def conifer_sites(source, xy, relative_height, rank, *, features=None):
     if not getattr(source, "development_land_cover", True):
         longitude, latitude = (xy / source.metres + [source.lon, source.lat]).T
-        monthly = climate_normals().sample(latitude, longitude, 7)
-        warmth = thermal_ceiling(latitude, relative_height + source.datum, monthly.warmest_temperature)
+        normal = climate_normals().sample(latitude, longitude)
+        warmth = thermal_ceiling(latitude, relative_height + source.datum, normal.warmest_temperature)
         return rank < conifer_share(warmth)
     share = np.zeros(len(xy))
     if 43.5 <= source.lat <= 49.5 and 5 <= source.lon <= 17:
