@@ -4,6 +4,7 @@ const int kHorizonCover=1;
 const int kLandscapeCover=2;
 const int kBlendShoulderTarget=1;
 const int kBlendTreadEdge=2;
+const int kBlendSubstrateArea=3;
 const int kWorldCanopy=2;
 #include "metalRoughBrdf.glsl"
 #include "medium.glsl"
@@ -722,7 +723,11 @@ void main(){
           albedo = albedo*(1.-coverage.a)+coverage.rgb;
         vec4 exterior = vec4(albedo,overlay.g);
         float exteriorHeight = (overlay.b-.5) * overlayScale.z + woodlandHeight.y;
-        if (secondaryGroundMode == kBlendShoulderTarget) {
+        if (secondaryGroundMode == kBlendSubstrateArea) {
+          weight = blendWeight + secondaryBlendWeight;
+          secondaryWeight = secondaryBlendWeight / max(weight, .00001);
+        }
+        if (secondaryGroundMode == kBlendShoulderTarget || secondaryGroundMode == kBlendSubstrateArea) {
           exterior = mix(exterior,secondarySurface,secondaryWeight);
           exteriorHeight = mix(exteriorHeight,secondaryHeight,secondaryWeight);
         }

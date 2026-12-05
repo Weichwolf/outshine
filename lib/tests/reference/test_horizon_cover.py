@@ -88,6 +88,24 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertEqual(len(evaluated), 9)
         self.assertEqual(len(set(evaluated)), 9)
 
+    def test_filter_preserves_the_substrate_visible_through_openings(self):
+        source = SimpleNamespace(lat=0., lon=0.)
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))
+
+        def sample(xy):
+            vegetated = (xy[:, 0] < 2).astype(float)
+            empty = np.zeros(len(xy))
+            minerals = np.column_stack((1 - vegetated, empty))
+            return OpenGroundSample(vegetated, empty, empty, vegetated, empty, minerals=minerals)
+
+        habitat = SimpleNamespace(source=source, sample=sample)
+        soil = np.array((*SURFACES["ground"][0], SURFACES["ground"][1]))
+        rock = np.array((*SURFACES["bare rock"][0], SURFACES["bare rock"][1]))
+        closed = open_ground_optics(sample(np.ones((1, 2))))[0]
+        field = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4, soil=soil)
+        expected = np.r_[closed / 2, ((1 - closed[3]) * soil + rock) / 2]
+        np.testing.assert_allclose(field, np.broadcast_to(expected, field.shape), rtol=1e-6)
+
     def test_both_cover_maps_preserve_openings_in_the_rooted_woodland_footprint(self):
         source = SimpleNamespace(lat=45, lon=-85)
         habitat = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
@@ -199,6 +217,28 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(actual.score[0], WOODLAND_THRESHOLD)
         np.testing.assert_array_equal(actual.score[1:], 0)
 
+    def test_rocky_woodland_can_retain_crowns_when_the_smaller_store_meets_demand(self):
+        heights = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 340.0), None),
+        )
+        stores = []
+
+        def root_zone(*args, capacity_mm, **kwargs):
+            stores.append(capacity_mm)
+            return SimpleNamespace(
+                water=SimpleNamespace(deficit_mm=100.0, deficit_fraction=0.12, growing_use_mm=400.0),
+                growing_temperature=16.0, thermal_days=160.0,
+            )
+
+        bedrock = SimpleNamespace(sample=lambda lat, lon: np.tile((1.0, 0.0), (len(lat), 1)))
+        soil, rock = (
+            WoodlandHabitat(heights, woodland_weather(root_zone), 71, substrate=substrate).sample(44.0, 10.0)
+            for substrate in (None, bedrock)
+        )
+        self.assertLess(stores[1][0], stores[0][0])
+        self.assertGreater(soil.score, WOODLAND_THRESHOLD)
+        np.testing.assert_array_equal(rock.score, soil.score)
+
     def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
         # A sparse line of resolved trees crosses the open side of the stand.
         xy = np.column_stack((np.full(15, -30.), np.linspace(-35., 35., 15)))
@@ -300,10 +340,11 @@ class HorizonCoverTest(unittest.TestCase):
         stand = WoodlandSupport(shapely.box(-7000, -7000, 7000, 7000), 7000)
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
 
-        def render(openness, estimated=0.5):
+        def render(openness, estimated=0.5, minerals=None):
             habitat = OpenGroundHabitat(
                 source, lambda xy: np.zeros(len(xy)), lake, 41, 6., wet,
                 canopy_light=lambda xy: np.where(xy[:, 0] < 6700, openness, estimated),
+                substrate=minerals,
             )
             return rasterize_cover(
                 [(COVER_CODES["water"], lake)], (5000, -600, 9000, 600),
@@ -312,6 +353,7 @@ class HorizonCoverTest(unittest.TestCase):
             )
 
         shadow, lit, distant_shade = render(0.08), render(0.92), render(0.08, 0.08)
+        rock = render(0.08, minerals=SimpleNamespace(sample=lambda lat, lon: np.tile((0.8, 0.2), (len(lat), 1))))
         for shaded, brighter, distant in (
             (shadow, lit, distant_shade), (shadow.regional, lit.regional, distant_shade.regional),
         ):
@@ -323,6 +365,12 @@ class HorizonCoverTest(unittest.TestCase):
             far_floor = distant.woodland_profile[30:70, 85:90, 2]
             self.assertLess(far_floor.mean(), a[30:70, 85:90, 2].mean() - 2)
             np.testing.assert_array_equal(b[47:53, 57:62], 0)
+
+        for soil_floor, exposed_rock in ((shadow, rock), (shadow.regional, rock.regional)):
+            a, b = soil_floor.woodland_profile, exposed_rock.woodland_profile
+            np.testing.assert_array_equal(a[..., :2], b[..., :2])
+            self.assertGreater(b[28:33, 20:25, 2].mean(), a[28:33, 20:25, 2].mean() + 1)
+            np.testing.assert_array_equal(soil_floor.pixels[47:53, 57:62], exposed_rock.pixels[47:53, 57:62])
 
     def test_open_ground_material_passes_share_optical_depth(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))

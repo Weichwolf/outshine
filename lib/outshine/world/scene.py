@@ -177,6 +177,7 @@ from outshine.terrain.natural_relief import (
     relief_contacts,
     resample_fitted_ground,
 )
+from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES, NaturalSubstrate
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     DUNE_TRAIL_SURFACES,
@@ -950,6 +951,9 @@ class SceneView:
             substrate_breaks.extend(self.observed_salt_wear.breaks())
         self.woodland_prior = None
         self.woodland_habitat = None
+        self.natural_substrate = (
+            NaturalSubstrate(self.habitat_elevation, self.canopy_seed) if atlas is None else None
+        )
         green_cover = None
         self.green_cover_receipts = ()
         green_recipe = place.get("observed_green_cover", config.get("observed_green_cover"))
@@ -1093,6 +1097,7 @@ class SceneView:
 
             self.woodland_habitat = WoodlandHabitat(
                 self.habitat_elevation, climate_normals(), self.canopy_seed, water_at=water_at,
+                substrate=self.natural_substrate,
             )
             self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_reach)
         self.woodland_openings = None if openings.is_empty else openings
@@ -2110,9 +2115,19 @@ class SceneView:
             fitted = materials | coastal | set(ROUTE_MATERIALS) | PARCEL_SURFACES.keys()
             fitted.update(name for name, base in STONE_BLEND_BASES.items() if base in fitted)
             fitted.discard("distant terrain")
-            yield from join_ground_window(finished, fitted, LOCAL_RADIUS_M)
-        else:
-            yield from draws
+            draws = join_ground_window(finished, fitted, LOCAL_RADIUS_M)
+        substrate = getattr(self, "natural_substrate", None)
+        for draw in draws:
+            if substrate is not None and draw.material in SUBSTRATE_SURFACES and draw.blend is None:
+                points = np.asarray(draw.vertices)[:, :2]
+                weights = np.empty((len(points), 2), dtype=np.float32)
+                for start in range(0, len(points), 16_384):
+                    batch = slice(start, start + 16_384)
+                    lon, lat = (points[batch] / self.source.metres + [self.source.lon, self.source.lat]).T
+                    weights[batch] = substrate.sample(lat, lon)
+                if weights.any():
+                    draw = draw._replace(material=SUBSTRATE_SURFACES[draw.material], blend=weights)
+            yield draw
 
     def understory_draws(self):
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):
@@ -4279,6 +4294,7 @@ class SceneView:
             woodland_herb_exclusion=self.woodland_understory_exclusion,
             snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
             inland_water=inland_water,
+            substrate=self.natural_substrate,
         )
 
     @cached_property

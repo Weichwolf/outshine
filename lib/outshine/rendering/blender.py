@@ -69,6 +69,7 @@ from outshine.materials.palette import (
     SHOULDER_TARGET_BLEND,
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
+    SUBSTRATE_AREA_BLEND,
     SURFACES,
     TREAD_EDGE_BLEND,
     WATER_IOR,
@@ -162,6 +163,7 @@ from outshine.rendering.woody_visibility import (
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.land_cover import WEATHERED_CLAY_ROCK
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
+from outshine.terrain.natural_substrate import SUBSTRATE_PARENTS, SUBSTRATE_SURFACES
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -518,23 +520,27 @@ def blend_stone_cover(material, target, edge, colour, roughness, height):
     )
 
 
-def ground_blend_mask(material, attribute):
+def ground_blend_mask(material, attribute, *, area_weighted=False):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     mask = nodes.new("ShaderNodeAttribute")
     mask.attribute_name = attribute
+    if area_weighted:
+        return mask.outputs["Fac"]
     edge = nodes.new("ShaderNodeMapRange")
     edge.interpolation_type = "SMOOTHSTEP"
     link(mask.outputs["Fac"], edge.inputs["Value"])
     return edge.outputs[0]
 
 
-def ground_blend_fields(material, target, edge):
+def ground_blend_fields(material, target, edge, *, area_weighted=False):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
     ground, ground_roughness, ground_height, variation = detail_nodes(
         material, SURFACE_DETAIL[target], SURFACES[target][0], target
     )
+    if area_weighted:
+        return (ground, ground_roughness, ground_height), edge
     exponent = nodes.new("ShaderNodeMath")
     exponent.operation = "MULTIPLY_ADD"
     link(variation, exponent.inputs[0])
@@ -566,8 +572,9 @@ def mix_ground_fields(material, factor, interior, exterior):
 
 
 def blend_ground(material, target, colour, roughness, height, surface):
-    edge = ground_blend_mask(material, "ground blend")
     secondary = SECONDARY_GROUND_BLENDS.get(surface)
+    area_weighted = secondary is not None and secondary[1] == SUBSTRATE_AREA_BLEND
+    edge = ground_blend_mask(material, "ground blend", area_weighted=area_weighted)
     if target in COLONIZATION_MATERIALS:
         *combined, _ = blend_stone_cover(material, target, edge, colour, roughness, height)
         if secondary is None:
@@ -577,12 +584,18 @@ def blend_ground(material, target, colour, roughness, height, surface):
         field, weight_secondary = ground_blend_fields(material, target, secondary_edge)
         return (*mix_ground_fields(material, weight_secondary, combined, field), edge)
     interior = (colour, roughness, height)
-    exterior, weight = ground_blend_fields(material, target, edge)
+    exterior, weight = ground_blend_fields(material, target, edge, area_weighted=area_weighted)
     if secondary is None:
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
     target, mode = secondary
-    secondary_edge = ground_blend_mask(material, "ground secondary blend")
-    field, weight_secondary = ground_blend_fields(material, target, secondary_edge)
+    secondary_edge = ground_blend_mask(material, "ground secondary blend", area_weighted=area_weighted)
+    field, weight_secondary = ground_blend_fields(material, target, secondary_edge, area_weighted=area_weighted)
+    if area_weighted:
+        tree = material.node_tree
+        mineral = scalar(tree, "ADD", edge, secondary_edge)
+        fragment_share = scalar(tree, "DIVIDE", secondary_edge, mineral)
+        exterior = mix_ground_fields(material, fragment_share, exterior, field)
+        return (*mix_ground_fields(material, mineral, interior, exterior), edge)
     if mode == SHOULDER_TARGET_BLEND:
         exterior = mix_ground_fields(material, weight_secondary, exterior, field)
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
@@ -750,7 +763,8 @@ def surface_material(name):
     detail = SURFACE_DETAIL.get(base)
     target = GROUND_BLENDS.get(name, GROUND_BLENDS.get(base))
     if detail is not None or target is not None:
-        apply_detail(material, bsdf, detail, colour, roughness, target, base)
+        surface = name if name in SUBSTRATE_PARENTS else base
+        apply_detail(material, bsdf, detail, colour, roughness, target, surface)
     if pale_side := BACKFACE_REFLECTANCE.get(base):
         tree = material.node_tree
         backfacing = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
@@ -1065,7 +1079,8 @@ def apply_landscape_cover(
             ]
             tile_image = cover_image("Unresolved sward shadows", SimpleNamespace(pixels=sward_shadow_tile(beam)))
             canopy_shadows = fields, tile_image, sunlight_share
-    for name in sorted(cover.materials):
+    substrates = {SUBSTRATE_SURFACES[name] for name in cover.materials if name in SUBSTRATE_SURFACES}
+    for name in sorted(cover.materials | substrates):
         material = bpy.data.materials.get(name)
         if material is None:
             continue
@@ -1197,7 +1212,8 @@ def apply_shore_appearance(appearance):
     label = "Shore dampness" if appearance.relative_wet else "Shore material weights"
     image = cover_image(label, appearance)
     film = []
-    for name in sorted(appearance.materials):
+    substrates = {SUBSTRATE_SURFACES[name] for name in appearance.materials if name in SUBSTRATE_SURFACES}
+    for name in sorted(appearance.materials | substrates):
         material = bpy.data.materials.get(name)
         if material is None:
             continue
@@ -1209,7 +1225,7 @@ def apply_shore_appearance(appearance):
             mix_material_surface(material, fields.outputs["Red"], *appearance.wet, relative=True)
             continue
         crust = fields.outputs["Green"]
-        detail = SURFACE_DETAIL.get(name) if not appearance.has_foam else None
+        detail = SURFACE_DETAIL.get(SUBSTRATE_PARENTS.get(name, name)) if not appearance.has_foam else None
         if detail:
             fine, _ = detail_texels(material, detail)
             grains = tree.nodes.new("ShaderNodeSeparateColor")

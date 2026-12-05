@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.geometry.geodesy import LocalMetricFrame, metres_at
+from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.woodland_habitat import WoodlandHabitat, woodland_establishment
@@ -19,6 +20,26 @@ from outshine.weather.climate_normals import (
 
 
 class ClimateNormalsTests(unittest.TestCase):
+    def test_substrate_separates_flat_soil_loose_fragments_steep_rock_and_missing_dem(self):
+        latitude = np.array([43.0, 43.0, 43.0, 43.0])
+        longitude = np.full(4, 180.0)
+        east = metres_at(43.0)[0]
+        grades = np.array([0.0, 0.57, 1.75, 0.0])
+
+        def heights(lat, lon, *, allow_missing):
+            x = (lon % 360 - 180) * east
+            values = 750 + grades[:, None] * x
+            values[-1] = np.nan
+            return values, None
+
+        model = NaturalSubstrate(SimpleNamespace(sample_with_zoom=heights), 2083)
+        sample = model.sample(latitude, longitude)
+        np.testing.assert_array_equal(sample, model.sample(latitude, longitude - 360))
+        np.testing.assert_array_equal(sample[[0, 3]], 0)
+        self.assertGreater(sample[1, 1], sample[1, 0])
+        np.testing.assert_array_equal(sample[2], [1, 0])
+        self.assertTrue((sample.sum(axis=1) <= 1).all())
+
     def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
         latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
         longitude = np.full(latitude.shape, 180.0)
