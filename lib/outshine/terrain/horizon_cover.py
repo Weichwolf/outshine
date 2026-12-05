@@ -61,6 +61,7 @@ from outshine.world.regional import tile_rect, view_sector
 COVER_TILE_ZOOM = 10
 COVER_SIZE = 2048
 REGIONAL_TEXEL_M = 12.0
+REGIONAL_SWARD_TEXEL_M = 2 * REGIONAL_TEXEL_M
 WOODLAND_LIGHT_BLEND_M = 320.0
 WOODLAND_STANDS = {
     f"wood with {species}": species
@@ -352,12 +353,17 @@ def filtered_open_ground(
     """Filter the same shade-dependent ground plants across open and wooded texels."""
     height, width = shape
     grid = np.clip(np.ceil((upper - lower) / texel_m).astype(int), 1, (width, height))
-    sampled = np.zeros((grid[1], grid[0], 4), dtype=np.float32)
+    # Integrate linear reflectance and visible area using shared cell corners.
+    step = (upper - lower) / grid
+    sampled = np.zeros((grid[1] + 1, grid[0] + 1, 4), dtype=np.float32)
     enabled = np.ones(sampled.shape[:2], dtype=bool)
     if establishment is not None:
-        image = Image.fromarray(establishment.astype(np.float32, copy=False))
-        density = np.asarray(image.resize(tuple(grid), Image.Resampling.BOX))
-    for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower, upper):
+        col_grid, row_grid = np.meshgrid(
+            np.linspace(-0.5, width - 0.5, grid[0] + 1),
+            np.linspace(-0.5, height - 0.5, grid[1] + 1),
+        )
+        density = map_coordinates(establishment, (row_grid, col_grid), order=1, mode="nearest")
+    for rows, cols, lat, lon in atlas_cells(enabled, habitat.source, lower - 0.5 * step, upper + 0.5 * step):
         xy = habitat.source.metric(lon, lat)
         radius = np.max(np.abs(xy), axis=1)
         share = smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M) if regional else 1.0
@@ -372,6 +378,10 @@ def filtered_open_ground(
                 actual = habitat.canopy_light(xy[inside])
                 openness[inside] += weight * (actual - openness[inside])
         sampled[rows, cols] = open_ground_optics(habitat.sample(xy, openness=openness), share=share)
+    cells = sampled[:-1, :-1] + sampled[1:, :-1]
+    cells += sampled[:-1, 1:]
+    cells += sampled[1:, 1:]
+    sampled = cells * 0.25
     if sampled.shape[:2] == shape:
         return sampled
     return np.stack([
@@ -412,7 +422,8 @@ def regional_vegetation(
     if open_ground is not None and (present[0] or density is not None):
         sward = filtered_open_ground(
             open_ground, lower + start * pitch, lower + stop * pitch,
-            (h, w), 44, regional=True, establishment=density, stand_reach=stand_reach,
+            (h, w), REGIONAL_SWARD_TEXEL_M, regional=True,
+            establishment=density, stand_reach=stand_reach,
         )
     inverse = (
         Proj(proj="ortho", lon_0=source.lon, lat_0=source.lat, ellps="WGS84")

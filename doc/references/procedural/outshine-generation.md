@@ -1366,6 +1366,12 @@ retains variations in grass cover, curing and forb share after the drawn
 stems recede. Blend premultiplied reflectance and coverage smoothly across
 the overlapping grids.
 
+In the regional and horizon maps, sample ground cover at the shared cell
+corners. Average the visible area and premultiplied reflectance before
+resampling the map. A patch crossing part of a cell can contribute even
+when it misses the centre. Use a finer regional grass grid than at the
+horizon so that larger turf and forb patches remain resolvable from the air.
+
 The regional blend takes over the remaining optical depth between 1.8 and
 2.25 km from the anchor, measured
 along the greater local horizontal axis. The material-only horizon receives
