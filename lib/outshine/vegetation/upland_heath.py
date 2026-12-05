@@ -73,7 +73,7 @@ class UplandHeath:
         inside = shapely.contains_xy(self.footprint, *xy.T)
         if inside.any():
             authority, cover, _, _ = self.field(xy[inside])
-            inside[inside] = authority * cover > 0.45
+            inside[inside] = authority * cover > 0.35
         return inside
 
     @staticmethod
@@ -85,7 +85,7 @@ class UplandHeath:
         if not window.area:
             return
         candidates = list(tile_sites(
-            self.source, eye, GEOMETRY_REACH_M, self.seed ^ 0x3599, density=5.4,
+            self.source, eye, GEOMETRY_REACH_M, self.seed ^ 0x3599, density=6.3,
             cell_size=2.4, receipts=receipts, footprint=window,
         ))
         if not candidates:

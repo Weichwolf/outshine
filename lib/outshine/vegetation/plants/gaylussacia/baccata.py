@@ -22,7 +22,7 @@ def geometry(form, lod, leaf_on):
     size = (0.79, 1.02, 0.90, 1.12)[form]
     stem = AxisLevel(1, 0.082 * size, 0.0057, 0.0035, bend=0.23)
     canes = AxisLevel(
-        7, 0.35 * size, 0.0029, 0.00063, radius_parent_ratio=0.72,
+        9, 0.35 * size, 0.0029, 0.00063, radius_parent_ratio=0.72,
         first=0.12, last=0.92, angle=1.04, angle_tip=0.49, angle_variation=0.30,
         upward_bias=0.25, bend=0.32, length_shape="rounded",
         leaf_internode=0.037, leaf_angle=1.2, arrangement="spiral",
@@ -38,8 +38,8 @@ def geometry(form, lod, leaf_on):
         lobes=0, widest=0.59, fold=0.13, petiole=0.0024,
     )
     plan = PlantPlan(189930 + form, (stem, canes, shoots), (leaf,))
-    meshes, _ = shrub_mesh(
-        plan, BARK, FOLIAGE, 3, leaf_group=(24, 8, 0)[lod],
-        wood_orders=(2, 3, 3)[lod],
-    )
-    return meshes if leaf_on else {BARK: meshes[BARK]}
+    meshes, _ = shrub_mesh(plan, BARK, FOLIAGE, 3, leaf_group=(24, 8, 0)[lod], wood_orders=3)
+    return {
+        name: (vertices * (1.49, 1.49, 1), faces)
+        for name, (vertices, faces) in meshes.items() if leaf_on or name == BARK
+    }
