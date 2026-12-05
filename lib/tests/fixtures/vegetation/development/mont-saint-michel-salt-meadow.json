@@ -34,7 +34,29 @@
       "vertical_fov_deg": 50,
       "absolute_eye_m": 113,
       "utc": "2026-05-15T11:17:45Z",
-      "weather": "clear"
+      "weather": "clear",
+      "still_water_levels": [
+        {
+          "water_class": "ocean",
+          "source_id": "3772059060790046980",
+          "level_m": -4.1421,
+          "vertical_datum": "IGN69",
+          "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+          "reference_time": "2026-05-15T11:17:45Z",
+          "gauge_chart_zero_m": -6.289,
+          "gauge_chart_observations": [
+            [
+              "2026-05-15T11:10:00Z",
+              2.181
+            ],
+            [
+              "2026-05-15T11:20:00Z",
+              2.137
+            ]
+          ],
+          "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
+        }
+      ]
     },
     {
       "id": "MontSaintMichel-SentinelWide",
@@ -45,7 +67,187 @@
       "vertical_fov_deg": 50,
       "absolute_eye_m": 219,
       "utc": "2026-05-15T11:17:45Z",
-      "weather": "clear"
+      "weather": "clear",
+      "still_water_levels": [
+        {
+          "water_class": "ocean",
+          "source_id": "3772059060790046980",
+          "level_m": -4.1421,
+          "vertical_datum": "IGN69",
+          "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+          "reference_time": "2026-05-15T11:17:45Z",
+          "gauge_chart_zero_m": -6.289,
+          "gauge_chart_observations": [
+            [
+              "2026-05-15T11:10:00Z",
+              2.181
+            ],
+            [
+              "2026-05-15T11:20:00Z",
+              2.137
+            ]
+          ],
+          "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
+        }
+      ]
     }
-  ]
+  ],
+  "terrain_detail_raster": {
+    "elevation": {
+      "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#meadow-1m",
+      "sha256": "ced0fe186a6edb759f4fba73fcb7762fcd2a4381e7341a420f4451470c1b51ce",
+      "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+      "survey_date": "2026-03-18",
+      "crs": 2154,
+      "vertical_datum": "IGN69",
+      "transform": [
+        1,
+        0,
+        368864.5,
+        0,
+        -1,
+        6845099.5
+      ],
+      "window": [
+        0,
+        0,
+        512,
+        512
+      ],
+      "window_snapshot": "mont-saint-michel-meadow-1m.f32.gz",
+      "source_window": [
+        3980,
+        8030,
+        512,
+        512
+      ]
+    },
+    "zoom": 18,
+    "feather_m": 22,
+    "coverage_feather_m": 12,
+    "max_native_relief_m": 1.55,
+    "preserve_surveyed_banks": true,
+    "base": {
+      "elevation": {
+        "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#bay-20m",
+        "sha256": "7ea1423259080b7dca7b229a6ec5e585d18c375d0df1f73e437a69b008f14251",
+        "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+        "survey_date": "2026-03-18",
+        "crs": 2154,
+        "vertical_datum": "IGN69",
+        "transform": [
+          20,
+          0,
+          364884.5,
+          0,
+          -20,
+          6853129.5
+        ],
+        "window": [
+          0,
+          0,
+          461,
+          472
+        ],
+        "window_snapshot": "mont-saint-michel-bay-20m.f32.gz",
+        "source_window": [
+          0,
+          0,
+          9220,
+          9440
+        ],
+        "aggregation": "Mean of each 20 × 20 survey block with at least 90% finite samples."
+      },
+      "zoom": 14,
+      "feather_m": 150,
+      "coverage_feather_m": 65
+    }
+  },
+  "tidal_exposure": {
+    "source_id": "3772059060790046980",
+    "elevation": {
+      "url": "https://sextant.ifremer.fr/sextant_data/SNO_DYNALIT/Mont_Saint_Michel/MNT-Topo/MNT-Lidar_Mont_Saint_Michel_20260318_1m.asc#bay-20m",
+      "sha256": "7ea1423259080b7dca7b229a6ec5e585d18c375d0df1f73e437a69b008f14251",
+      "source_sha256": "94a80c899099718b755f514391489778a552fe50c67e9a57cbaf26005f853d86",
+      "survey_date": "2026-03-18",
+      "crs": 2154,
+      "vertical_datum": "IGN69",
+      "transform": [
+        20,
+        0,
+        364884.5,
+        0,
+        -20,
+        6853129.5
+      ],
+      "window": [
+        0,
+        0,
+        461,
+        472
+      ],
+      "window_snapshot": "mont-saint-michel-bay-20m.f32.gz",
+      "source_window": [
+        0,
+        0,
+        9220,
+        9440
+      ],
+      "aggregation": "Mean of each 20 × 20 survey block with at least 90% finite samples."
+    }
+  },
+  "still_water_levels": [
+    {
+      "water_class": "ocean",
+      "source_id": "3772059060790046980",
+      "level_m": -1.26044,
+      "vertical_datum": "IGN69",
+      "reference_gauge": "SHOM REFMAR Saint-Malo 410",
+      "reference_time": "2026-05-14T08:11:37Z",
+      "gauge_chart_zero_m": -6.289,
+      "gauge_chart_observations": [
+        [
+          "2026-05-14T08:10:00Z",
+          5.079
+        ],
+        [
+          "2026-05-14T08:20:00Z",
+          4.767
+        ]
+      ],
+      "gauge_query": "https://services.data.shom.fr/maregraphie/observation/json/410?sources=3&dtStart=2026-05-14T03:00:00Z&dtEnd=2026-05-15T17:00:00Z"
+    }
+  ],
+  "observed_green_cover": {
+    "url": "https://earth-search.aws.element84.com/v1/collections/sentinel-2-l2a/items/S2C_30UXU_20260515_0_L2A#grassland-green-cover",
+    "sha256": "ca3d01a103a4da3edb7bc7c4e19cd221b0046e7bff25e9b4b241842492fead6a",
+    "window": [
+      0,
+      0,
+      410,
+      420
+    ],
+    "crs": 32630,
+    "transform": [
+      10,
+      0,
+      608900,
+      0,
+      -10,
+      5389200
+    ],
+    "window_snapshot": "mont-saint-michel-sentinel-sward.f32.gz",
+    "source": "Copernicus Sentinel-2 Level-2A, 2026-05-15 11:17:45Z",
+    "source_assets": {
+      "red": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/B04.tif",
+      "nir": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/B08.tif",
+      "scl": "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/U/XU/2026/5/S2C_30UXU_20260515_0_L2A/SCL.tif"
+    },
+    "stac_sha256": "436390e4df79d2f42a5454aa8db868ed68b14328ceb8bd80c5af4fff7cea7321",
+    "green_cover_endmembers": {
+      "bare_ndvi": 0.111092209815979,
+      "dense_ndvi": 0.8457205295562744
+    },
+    "interpretation": "Linear NDVI cover proxy on WorldCover grassland. Use scene classification 4 or 5. Use the median bare-ground NDVI in the window and the 90th percentile of vegetation NDVI in the registered wide crop. The source COGs already apply the BOA offset."
+  }
 }

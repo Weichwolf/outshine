@@ -59,9 +59,13 @@ def read_capture(path):
     config = json.loads(path.read_text())
     windows = []
     for capture in (config, *config["places"], *config.get("comparison_views", ())):
-        if terrain := capture.get("terrain_detail_raster"):
+        terrain = capture.get("terrain_detail_raster")
+        while terrain is not None:
             elevation = terrain["elevation"]
             windows.extend(elevation.get("windows", (elevation,)))
+            terrain = terrain.get("base")
+        if tidal := capture.get("tidal_exposure"):
+            windows.append(tidal["elevation"])
         for key in ("observed_green_cover", "canopy_height_raster"):
             if observation := capture.get(key):
                 windows.append(observation)

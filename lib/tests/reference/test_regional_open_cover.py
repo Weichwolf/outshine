@@ -43,6 +43,21 @@ def slope(lower, upper):
 
 
 class RegionalOpenCoverTest(unittest.TestCase):
+    def test_fitted_water_controls_growth_at_exposed_and_flooded_stations(self):
+        source = SimpleNamespace(
+            lon=0., lat=0., metres=np.full(2, 100_000.),
+            features=[("water", box(0., 0., 5., 4.), {"class": "ocean"})],
+        )
+        atlas = SimpleNamespace(
+            land_cells=lambda lat, _: (np.full(len(lat), 30), np.ones(len(lat))),
+        )
+        fitted = SimpleNamespace(footprint=box(2., 0., 8., 4.))
+        cover = RegionalOpenCover(
+            atlas, source, datetime(2026, 5, 14, tzinfo=UTC), water_plan=(fitted,),
+        )
+        land, _ = cover.land_cells(np.array([[1., 2.], [3., 2.], [6., 2.], [9., 2.]]))
+        np.testing.assert_array_equal(land, [30, 0, 0, 30])
+
     def test_paramo_fern_uses_native_woodland_and_fitted_soil(self):
         source = SimpleNamespace(
             lon=0.0,

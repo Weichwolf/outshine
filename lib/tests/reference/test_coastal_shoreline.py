@@ -1,3 +1,4 @@
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest import TestCase
 
@@ -19,6 +20,7 @@ from outshine.water.coastal_shoreline import (
     refine_coastal_shorelines,
     refine_natural_shorelines,
 )
+from outshine.water.tidal_exposure import exposed_ground, refine_tidal_exposure
 from outshine.water.water_surface import WaterBody
 from outshine.world.sand_deposits import (
     inferred_sandy_foreshore,
@@ -43,6 +45,41 @@ class CoastalShorelineTest(TestCase):
         return SimpleNamespace(
             features=features, metric=lambda x, y: np.column_stack((x, y))
         )
+
+    def test_tidal_exposure_tracks_the_stage_and_preserves_unobserved_water(self):
+        from affine import Affine
+        from rasterio.crs import CRS
+
+        values = np.tile([-1., 0., 1., 2., 3.], (3, 1))
+        valid = np.ones_like(values, dtype=bool)
+        valid[:, -1] = False
+        low = exposed_ground(values, valid, Affine.identity(), 0.5)
+        high = exposed_ground(values, valid, Affine.identity(), 1.5)
+        self.assertTrue(low.equals(shapely.box(2., .5, 3.5, 2.5)))
+        self.assertTrue(high.equals(shapely.box(3., .5, 3.5, 2.5)))
+        self.assertTrue(exposed_ground(values, valid, Affine.identity(), 2.).is_empty)
+
+        source = LocalMetricFrame(0., 3., 2., metres_at(0.))
+        survey = SimpleNamespace(
+            values=values, valid=valid, crs=CRS.from_epsg(32631),
+            affine=Affine.translation(500000., 0.),
+        )
+        ocean = replace(self.body, footprint=shapely.box(-1, -1, 5, 4), level=-1.5)
+        lake = WaterBody(shapely.box(8, 0, 10, 2), 2., water_class="lake", source_id="pond")
+        level = {"water_class": "ocean", "source_id": "coast", "vertical_datum": "survey"}
+        fitted, (change,) = refine_tidal_exposure(
+            source, (ocean, lake), survey, "coast", (level,), "survey",
+        )
+        self.assertEqual(fitted[0].level, ocean.level)
+        self.assertEqual(fitted[0].source_id, ocean.source_id)
+        self.assertIs(fitted[1], lake)
+        self.assertFalse(fitted[0].footprint.covers(shapely.Point(2.8, 1.2)))
+        for station in ((1., 1.), (4., 1.), (2.8, 3.)):
+            self.assertTrue(fitted[0].footprint.covers(shapely.Point(station)))
+        self.assertAlmostEqual(change.dry.area, 3., delta=0.01)
+        self.assertTrue(change.wet.is_empty)
+        with self.assertRaisesRegex(ValueError, "vertical datum"):
+            refine_tidal_exposure(source, (ocean,), survey, "coast", (level,), "mismatch")
 
     def test_schist_relief_preserves_water_route_and_outside_support(self):
         latitude, longitude = -54.85, -68.48
