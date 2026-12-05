@@ -40,13 +40,14 @@ from outshine.materials.ground_detail import (
     ground_detail,
     surface_detail_scale,
     surface_detail_tint,
+    sward_tint,
 )
 from outshine.materials.leaf_litter import (
     LEAF_LITTER_DETAIL,
     WOODLAND_RELIEF,
     WOODLAND_RELIEF_SPAN_M,
 )
-from outshine.materials.meadow_material import SWARD_DETAIL_FADE_M, SWARD_TINT
+from outshine.materials.meadow_material import SWARD_RELIEF_FADE_M, SWARD_TINT_FADE_M
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -1641,8 +1642,9 @@ def render(
             prog["swardScale"].value = (fine_span, broad_span, height_span)
             prog["swardFineOffset"].value = tuple(frame.offset(fine_span))
             prog["swardBroadOffset"].value = tuple(frame.offset(broad_span))
-            prog["swardDetailFade"].value = SWARD_DETAIL_FADE_M
-            prog["swardTint"].value = SWARD_TINT
+            prog["swardReliefFade"].value = SWARD_RELIEF_FADE_M
+            prog["swardTintFade"].value = SWARD_TINT_FADE_M
+            prog["swardTint"].value = sward_tint()
         if "distant terrain" in cover.materials:
             _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True

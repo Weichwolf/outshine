@@ -41,9 +41,10 @@ from outshine.materials.ground_detail import (
     ground_detail,
     surface_detail_scale,
     surface_detail_tint,
+    sward_tint,
 )
 from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL, WOODLAND_RELIEF
-from outshine.materials.meadow_material import SWARD_DETAIL_FADE_M, SWARD_TINT
+from outshine.materials.meadow_material import SWARD_RELIEF_FADE_M, SWARD_TINT_FADE_M
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
     DIFFUSE_TRANSMISSION,
@@ -898,14 +899,15 @@ def sward_surface_detail(material, colour, alpha):
     channels = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(fine.outputs["Color"], channels.inputs["Color"])
     distance = tree.nodes.new("ShaderNodeCameraData").outputs["View Distance"]
-    fade = fade_out(tree, distance, *SWARD_DETAIL_FADE_M)
-    red_gain, offset, broad_gain = SWARD_TINT
+    tint_fade = fade_out(tree, distance, *SWARD_TINT_FADE_M)
+    relief_fade = fade_out(tree, distance, *SWARD_RELIEF_FADE_M)
+    red_gain, offset, broad_gain = sward_tint()
     broad_tint = math_node(
-        tree, "MULTIPLY_ADD", broad.outputs["Alpha"], broad_gain, offset - 0.5 * broad_gain,
+        tree, "MULTIPLY_ADD", broad.outputs["Alpha"], broad_gain, offset,
     )
     variation = math_node(tree, "MULTIPLY_ADD", channels.outputs["Red"], red_gain, broad_tint)
-    gain = math_node(tree, "MULTIPLY_ADD", variation, fade, 1)
-    weight = scalar(tree, "MULTIPLY", alpha, fade)
+    gain = math_node(tree, "MULTIPLY_ADD", variation, tint_fade, 1)
+    weight = scalar(tree, "MULTIPLY", alpha, relief_fade)
     _, _, height_span = detail_scale(MEADOW_DETAIL)
     height = math_node(tree, "MULTIPLY_ADD", channels.outputs["Blue"], height_span, -0.5 * height_span)
     bump = tree.nodes.new("ShaderNodeBump")

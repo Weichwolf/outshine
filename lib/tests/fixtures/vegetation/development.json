@@ -2289,7 +2289,9 @@
       "capture": "development/deliblato.json",
       "views": [
         "Deliblato-Near",
-        "Deliblato-Stand"
+        "Deliblato-Stand",
+        "Deliblato-LowOblique",
+        "Deliblato-HighOblique"
       ],
       "reference_photos": [
         {
@@ -7851,7 +7853,9 @@
       "capture": "development/cades-cove.json",
       "views": [
         "CadesCove-Meadow",
-        "CadesCove-MeadowVerge"
+        "CadesCove-MeadowVerge",
+        "CadesCove-LowOblique",
+        "CadesCove-HighMeadow"
       ],
       "reference_photos": [
         {

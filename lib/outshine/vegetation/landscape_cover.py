@@ -76,7 +76,7 @@ LANDSCAPE_REACH_M = 2400
 OPEN_GROUND_REGIONAL_BLEND_M = (1800, 2250)
 OPEN_GROUND_PATCH_REACH_M = 600
 OPEN_GROUND_PATCH_FADE_M = (360, 560)
-SWARD_SCATTER_FRACTION = 0.35
+SWARD_SCATTER_FRACTION = 0.55
 LANDSCAPE_MATERIALS = frozenset(
     (
         "patagonian gravel soil",
@@ -331,24 +331,24 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     grass = sample.turf * (1 - 0.35 * sample.herbs)
     rooted_mat = smooth_ramp(grass, 0.14, 0.52)
     turf = 1.65 * rooted_mat * (1 - 0.50 * sample.straw)
-    extinction = stems + turf
-    alpha = -np.expm1(-extinction * share)
+    alpha = -np.expm1(-(stems + turf) * share)
+    stem_cover = -np.expm1(-stems)
+    turf_cover = np.exp(-stems) * -np.expm1(-turf)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
     herb = np.asarray(SURFACES[FORB_LEAVES][0])
     stem_colour = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
-    mixture = stems[:, None] * stem_colour + turf[:, None] * (0.94 * leaf)
-    # Average the escape of light through the unresolved stem layer. The
-    # scattered fraction retains light bounced between overlapping leaves.
-    stem_transmittance = np.divide(
-        -np.expm1(-stems), stems, out=np.ones_like(stems), where=stems > 0,
-    )
-    visibility = SWARD_SCATTER_FRACTION + (1 - SWARD_SCATTER_FRACTION) * stem_transmittance
+    # A gap exposes the lower sward. The visible stems sample a range of
+    # depths, so they receive more light on average than the turf below.
+    shade = (1 - SWARD_SCATTER_FRACTION) * stem_cover
+    mixture = stem_colour * (stem_cover * (1 - 0.5 * shade))[:, None]
+    mixture += leaf * (0.94 * turf_cover * (1 - shade))[:, None]
+    coverage = stem_cover + turf_cover
     rgb = np.divide(
-        mixture, extinction[:, None], out=np.zeros_like(mixture), where=extinction[:, None] > 0,
+        mixture, coverage[:, None], out=np.zeros_like(mixture), where=coverage[:, None] > 0,
     )
-    return np.column_stack((rgb * (alpha * visibility)[:, None], alpha))
+    return np.column_stack((rgb * alpha[:, None], alpha))
 
 
 def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None):

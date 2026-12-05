@@ -23,5 +23,19 @@
       "pitch_deg": -4,
       "support": "road"
     }
+  ],
+  "comparison_views": [
+    {
+      "id": "Deliblato-LowOblique",
+      "origin": "Deliblato-Near",
+      "eye_height_m": 48,
+      "pitch_deg": -38
+    },
+    {
+      "id": "Deliblato-HighOblique",
+      "origin": "Deliblato-Near",
+      "eye_height_m": 240,
+      "pitch_deg": -25
+    }
   ]
 }

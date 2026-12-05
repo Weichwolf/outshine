@@ -2440,6 +2440,27 @@ Code, surface assets and training datasets follow separate decisions.
   - **Limits:** The study models spectral transmittance. Its shoot clumping assumption does not supply an RGB
     roughness, specular weight, or local stand closure.
 
+- **Evaluation of leaf-level optical properties employed in land surface models**,
+  Majasalmi and Bright, Geoscientific Model Development 2019.
+  [Publication](https://doi.org/10.5194/gmd-12-3923-2019) ·
+  [PDF](vegetation/botany/2019-majasalmi-bright-leaf-optics.pdf).
+
+  - **Relevance:** The grass spectra show variation within photosynthetic groups and distinguish leaf and canopy measurements.
+  - **Use:** Bound pigment and light-scattering priors for shared grass materials and evaluate aggregated sward reflectance.
+  - **Limits:** Solar-weighted broadband values require spectral conversion before RGB use. Grass transmittance and local canopy geometry need separate evidence.
+
+- **Rendering Grass in Real Time with Dynamic Lighting**, Boulanger et al., IEEE CG&A 2009.
+  [Publication](https://doi.org/10.1109/MCG.2009.14) · [Abstract](https://pubmed.ncbi.nlm.nih.gov/19363956/).
+
+  - **Relevance and use:** Illuminated volumetric slices preserve grass parallax and per-pixel lighting between blades and the distant surface. Use them as a reference for a low-vegetation handoff.
+  - **Limits:** Each volume represents a sampled grass structure. Other vegetation and substrate mixtures require their own response.
+
+- **Light scattering by leaf layers with application to canopy reflectance modeling**, Verhoef, Remote Sensing of Environment 1984.
+  [Publication and full text](https://research.utwente.nl/en/publications/light-scattering-by-leaf-layers-with-application-to-canopy-reflec/).
+
+  - **Relevance and use:** SAIL relates directional canopy response to leaf area, leaf inclinations and view and sun angles. Use it to structure calibrated canopy parameters over soil.
+  - **Limits:** A layer model averages spatial structure. Explicit patches, clumps, gaps and silhouettes require geometric evidence.
+
 - **Forest Structure Characterization in Germany**, Kacic et al., Remote Sensing 2023.
   [Publication](https://doi.org/10.3390/rs15081969) ·
   [PDF](vegetation/forests/2023-kacic-german-forest-structure.pdf).

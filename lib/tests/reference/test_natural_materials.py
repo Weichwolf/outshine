@@ -32,10 +32,12 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import (
+    MEADOW_DETAIL,
     SURFACE_DETAIL,
     detail_scale,
     ground_detail,
     surface_detail_scale,
+    sward_tint,
 )
 from outshine.materials.mangrove_floor import (
     MANGROVE_EDGE_M,
@@ -1081,6 +1083,14 @@ class NaturalMaterialsTest(unittest.TestCase):
         source.lat = 30
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
         self.assertEqual(open_ground_optics(habitat.sample(xy), 0)[0, 3], 0)
+
+    def test_sward_tint_retains_texture_with_unit_mean_reflectance(self):
+        pixels = ground_detail(MEADOW_DETAIL)
+        fine, offset, broad = sward_tint()
+        gain = 1 + offset + fine * pixels[..., 0] + broad * pixels[..., 3]
+        self.assertAlmostEqual(gain.mean(dtype=np.float64), 1, places=6)
+        self.assertGreater(np.std(gain), 0.06)
+        self.assertGreater(gain.min(), 0)
 
     def test_default_ground_cover_varies_between_ridges_and_hollows(self):
         source = SimpleNamespace(

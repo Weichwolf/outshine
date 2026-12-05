@@ -79,7 +79,7 @@ uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
 uniform bool hasBasalSward;
 uniform vec3 swardScale, swardFineOffset, swardBroadOffset, swardTint;
-uniform vec2 swardDetailFade;
+uniform vec2 swardReliefFade, swardTintFade;
 uniform bool hasGroundTransition;
 uniform vec4 groundTransitionTransform;
 uniform vec4 groundTransitionDetailTransform;
@@ -730,10 +730,12 @@ void main(){
     vec4 turf=surfaceMapSample(SURFACE_MAP_SWARD_DETAIL,fract(fineUV),dFdx(fineUV),dFdy(fineUV));
     float broadTint=surfaceMapSample(
       SURFACE_MAP_SWARD_DETAIL,fract(broadUV),dFdx(broadUV),dFdy(broadUV)).a;
-    float fade=1.-smoothstep(swardDetailFade.x,swardDetailFade.y,length(eye-point));
-    float variation=swardTint.x*turf.r+swardTint.y+swardTint.z*(broadTint-.5);
-    coverage.rgb *= 1.+fade*variation;
-    float weight=coverage.a*regrowth*fade;
+    float rangeM=length(eye-point);
+    float tintFade=1.-smoothstep(swardTintFade.x,swardTintFade.y,rangeM);
+    float variation=swardTint.x*turf.r+swardTint.y+swardTint.z*broadTint;
+    coverage.rgb *= 1.+tintFade*variation;
+    float reliefFade=1.-smoothstep(swardReliefFade.x,swardReliefFade.y,rangeM);
+    float weight=coverage.a*regrowth*reliefFade;
     material.a=mix(material.a,turf.g,weight);
     n=bumpNormal(n,dx,dy,(turf.b-.5)*swardScale.z*weight);
   }
