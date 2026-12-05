@@ -114,6 +114,7 @@ from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
     MAQUIS_FLOORS,
     MAQUIS_SURFACES,
+    PARCEL_SURFACES,
     WEATHERED_CLAY_ROCK,
 )
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field
@@ -1983,7 +1984,7 @@ class SceneView:
                 if projection is not None and (draw.material, id(draw.vertices)) in projected_draws:
                     draw = subdivide_ground_draw(draw, projection)
                 finished.append(draw)
-            fitted = materials | coastal | set(ROUTE_MATERIALS)
+            fitted = materials | coastal | set(ROUTE_MATERIALS) | PARCEL_SURFACES.keys()
             fitted.update(name for name, base in STONE_BLEND_BASES.items() if base in fitted)
             fitted.discard("distant terrain")
             yield from join_ground_window(finished, fitted, LOCAL_RADIUS_M)

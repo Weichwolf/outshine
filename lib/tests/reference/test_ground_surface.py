@@ -188,7 +188,7 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertEqual(by_material["road"], by_material["meadow"] | by_material["regional soil"])
         self.assertEqual(by_material["meadow"], {(4., 8.)})
 
-    def test_at_grade_sidewalk_shares_the_final_ground_window_stations(self):
+    def test_at_grade_routes_and_parcels_share_the_final_ground_window_stations(self):
         local = np.array([[0., -250., 2.], [10., -250., 7.], [2., -240., 3.]])
         regional = np.array([
             [0., -250., 2.], [6., -250., 5.], [10., -250., 7.], [4., -260., 4.],
@@ -196,27 +196,30 @@ class GroundSurfaceTest(unittest.TestCase):
         local_faces = np.array([[0, 1, 2]])
         regional_faces = np.array([[1, 0, 3], [2, 1, 3]])
         deck = local + [0., 0., 2.]
-        world = SimpleNamespace(
-            soil_surfaces={},
-            clay_badland=None,
-            floodplain_forest=None,
-            herbaceous_wetland=None,
-            weather_state=None,
-            local=None,
-            surfaces=lambda **_: iter((
-                ("sidewalk", local, local_faces),
-                ("regional wood", regional, regional_faces),
-                ("bridge deck", deck, local_faces),
-            )),
-            ground_blend=lambda *_: None,
-        )
-        sidewalk, wood, bridge = SceneView.surface_draws(world, crown_sites=None)
-        edges = sidewalk.vertices[sidewalk.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
-        rim = edges[(edges[:, :, 1] == -250.).all(axis=1)]
-        np.testing.assert_array_equal(np.sort(rim[:, :, 0], axis=1), [[0., 6.], [6., 10.]])
-        np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
-        np.testing.assert_array_equal(wood.vertices[wood.faces], regional[regional_faces])
-        self.assertIs(bridge.vertices, deck)
+        for inner_material, outer_material in (("sidewalk", "regional wood"), ("ground", "dry crop")):
+            with self.subTest(inner=inner_material, outer=outer_material):
+                parts = (
+                    (inner_material, local, local_faces),
+                    (outer_material, regional, regional_faces),
+                    ("bridge deck", deck, local_faces),
+                )
+                world = SimpleNamespace(
+                    soil_surfaces={},
+                    clay_badland=None,
+                    floodplain_forest=None,
+                    herbaceous_wetland=None,
+                    weather_state=None,
+                    local=None,
+                    surfaces=lambda parts=parts, **_: iter(parts),
+                    ground_blend=lambda *_: None,
+                )
+                inner, outer, bridge = SceneView.surface_draws(world, crown_sites=None)
+                edges = inner.vertices[inner.faces[:, [0, 1, 1, 2, 2, 0]]].reshape(-1, 2, 3)
+                rim = edges[(edges[:, :, 1] == -250.).all(axis=1)]
+                np.testing.assert_array_equal(np.sort(rim[:, :, 0], axis=1), [[0., 6.], [6., 10.]])
+                np.testing.assert_array_equal(np.unique(rim.reshape(-1, 3), axis=0), regional[:3])
+                np.testing.assert_array_equal(outer.vertices[outer.faces], regional[regional_faces])
+                self.assertIs(bridge.vertices, deck)
 
     def test_final_ground_window_shares_stations_without_joining_separate_levels(self):
         local = np.array([
