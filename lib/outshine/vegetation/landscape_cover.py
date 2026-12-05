@@ -61,10 +61,14 @@ from outshine.vegetation.observed_low import (
 )
 from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.open_ground import (
+    BASAL_TURF_MAX_DEPTH,
     GRASS_OPTICAL_AREA_M2,
     HERB_OPTICAL_AREA_M2,
     OPEN_GROUND_SOIL_SUPPORTS,
     OPEN_ROOTS_M2,
+    basal_turf_depth,
+    basal_turf_geometry_share,
+    basal_turf_projected_depth,
     open_ground_geometry_share,
     open_ground_stature,
 )
@@ -339,16 +343,14 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     return optics
 
 
-def _open_ground_optics(sample, unresolved, share):
+def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
     grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
     optical_area = grass_area + herb_area
     stems = OPEN_ROOTS_M2 * optical_area * sample.abundance
     stems *= open_ground_stature(sample.abundance)**2 * unresolved
-    grass = sample.turf * (1 - 0.35 * sample.herbs)
-    rooted_mat = smooth_ramp(grass, 0.14, 0.52)
-    closed_sward = smooth_ramp(grass, 0.50, 0.85)
-    turf = (1.65 * rooted_mat + 2.10 * closed_sward) * (1 - 0.50 * sample.straw)
+    turf = basal_turf_depth(sample)
+    turf *= 1 - resolved_turf * basal_turf_projected_depth() / BASAL_TURF_MAX_DEPTH
     alpha = -np.expm1(-(stems + turf) * share)
     stem_cover = -np.expm1(-stems)
     stem_transmission = np.exp(-stems)
@@ -372,6 +374,7 @@ def _open_ground_optics(sample, unresolved, share):
 
 def open_ground_landscape(
     habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None, substrate="ground",
+    snow_depth_m=0.0,
 ):
     source = habitat.source
     route = ground_detail_route(detail_path)
@@ -409,7 +412,10 @@ def open_ground_landscape(
         if horizon_blend:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
-        optics, stem_transmission = _open_ground_optics(sample, unresolved, share)
+        resolved_turf = basal_turf_geometry_share(distance, snow_depth_m)
+        optics, stem_transmission = _open_ground_optics(
+            sample, unresolved, share, resolved_turf=resolved_turf,
+        )
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
         pixels.reshape(-1, 4)[eligible] = optics
         pixels[[0, -1], :] = 0

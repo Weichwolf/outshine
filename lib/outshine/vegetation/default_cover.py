@@ -20,8 +20,15 @@ from outshine.vegetation.meadow import (
 )
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
+    BASAL_TURF_MAX_DEPTH,
+    BASAL_TURF_REACH_M,
+    BASAL_TURF_ROOTS_M2,
+    BASAL_TURF_SCALE_SPAN,
     OPEN_GROUND_REACH_M,
     OPEN_ROOTS_M2,
+    basal_tuft,
+    basal_turf_depth,
+    basal_turf_geometry_share,
     open_ground_geometry_share,
     open_ground_stature,
 )
@@ -140,28 +147,82 @@ def short_tuft(variant):
     )
     return mesh["vertices"] * (1.35, 1.35, 1), mesh["faces"]
 
-def grass_batches(habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None):
-    source = habitat.source
-    centre, reach = eye[:2], OPEN_GROUND_REACH_M
-    route = ground_detail_route(detail_path)
-    if route is not None:
-        path = detail_path[:, :2]
-        centre = path.mean(axis=0)
-        reach += np.linalg.norm(path - centre, axis=1).max()
-    support = rock_support(surfaces, centre, reach, blocked, materials=GROUND_MATERIALS)
-    if support is None:
-        return
-    heights_at, domain = support
+
+def open_ground_sites(source, centre, reach, domain, seed, density):
     lon, lat = np.array([source.lon, source.lat]) + centre / source.metres
     lon = max((lon + 180) % 360 - 180, np.nextafter(-180.0, 0))
     tiles = covering_tiles(lat, lon, reach, 14)
     sites = list(tile_sites(
-        source, centre, reach, habitat.seed ^ 0xC773, density=OPEN_ROOTS_M2,
+        source, centre, reach, seed, density=density,
         cell_size=3, footprint=domain, tiles=tiles,
     ))
-    if not sites:
+    return tuple(np.concatenate(parts) for parts in zip(*sites, strict=True)) if sites else None
+
+
+def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, snow_depth_m):
+    heights_at, domain = support
+    footprint = domain
+    if route is not None:
+        # Pad the polygonal corridor so it contains the exact distance fade.
+        footprint = domain.intersection(route.buffer(BASAL_TURF_REACH_M + 0.1, quad_segs=8))
+    sites = open_ground_sites(
+        habitat.source, centre, reach, footprint, habitat.seed ^ 0x34FC, BASAL_TURF_ROOTS_M2,
+    )
+    if sites is None:
         return
-    xy, marks = (np.concatenate(parts) for parts in zip(*sites, strict=True))
+    xy, marks = sites
+    horizontal = ground_detail_distance(xy, eye[:2], route)
+    possible = marks[:, 2] < basal_turf_geometry_share(horizontal, snow_depth_m)
+    xy, marks = xy[possible], marks[possible]
+    if not len(xy):
+        return
+    sample = habitat.sample(xy)
+    distance = open_ground_distance(xy, sample.elevation, eye, route)
+    density = basal_turf_depth(sample) / BASAL_TURF_MAX_DEPTH
+    kept = marks[:, 2] < density * basal_turf_geometry_share(distance, snow_depth_m)
+    kept[kept] = ~exclude(xy[kept])
+    xy, marks, straw_share = xy[kept], marks[kept], sample.straw[kept]
+    if not len(xy):
+        return
+    height = heights_at(xy)
+    geometry = basal_tuft()
+    vertices, _ = geometry
+    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+    scale = 1 + BASAL_TURF_SCALE_SPAN * (marks[:, 1] - 0.5)
+    planted = np.isfinite(height) & (vertices[:, 2].max() * scale > snow_depth_m)
+    planted &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
+    anchors = np.column_stack((xy, height - snow_depth_m))
+    turn = marks[:, 0] * 2 * np.pi
+    straw = np.mod(11 * marks[:, 0], 1) < straw_share
+    for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
+        group = planted & tone
+        if group.any():
+            yield name, *scatter_mesh(geometry, anchors[group], turn[group], scale[group])
+
+
+def grass_batches(
+    habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
+):
+    source = habitat.source
+    centre, path_radius = eye[:2], 0.0
+    route = ground_detail_route(detail_path)
+    if route is not None:
+        path = detail_path[:, :2]
+        centre = path.mean(axis=0)
+        path_radius = np.linalg.norm(path - centre, axis=1).max()
+    reach = OPEN_GROUND_REACH_M + path_radius
+    support = rock_support(surfaces, centre, reach, blocked, materials=GROUND_MATERIALS)
+    if support is None:
+        return
+    heights_at, domain = support
+    if basal_turf and basal_turf_geometry_share(0.0, snow_depth_m) > 0:
+        yield from basal_turf_batches(
+            habitat, eye, route, centre, BASAL_TURF_REACH_M + path_radius, support, exclude, snow_depth_m,
+        )
+    sites = open_ground_sites(source, centre, reach, domain, habitat.seed ^ 0xC773, OPEN_ROOTS_M2)
+    if sites is None:
+        return
+    xy, marks = sites
     horizontal = ground_detail_distance(xy, eye[:2], route)
     possible = marks[:, 2] < open_ground_geometry_share(horizontal)
     xy, marks = xy[possible], marks[possible]

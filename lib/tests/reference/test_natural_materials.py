@@ -1027,13 +1027,24 @@ class NaturalMaterialsTest(unittest.TestCase):
 
         habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), box(13, -1, 15, 1), 2083, 7)
 
-        def draw():
+        def draw(*, eye_height=0.0, basal_turf=True):
             return list(default_cover.grass_batches(
-                habitat, surfaces, np.zeros(3), box(2, -3, 4, 3), lambda points: points[:, 0] == 6,
+                habitat, surfaces, np.array([0, 0, eye_height]), box(2, -3, 4, 3),
+                lambda points: points[:, 0] == 6, basal_turf=basal_turf,
             ))
 
         with patch.object(default_cover, "tile_sites", side_effect=sites):
             baseline = draw()
+            stems = draw(basal_turf=False)
+            self.assertGreater(len(baseline), len(stems))
+            short_blades = np.concatenate([vertices for _, vertices, _ in baseline[:-len(stems)]])
+            ground_height = indexed_surface_elevations(surfaces["ground"])(short_blades[:, :2])
+            self.assertLess((short_blades[:, 2] - ground_height).max(), 0.14)
+            flight = draw(eye_height=25)
+            flight_stems = draw(eye_height=25, basal_turf=False)
+            self.assertEqual(len(flight), len(flight_stems))
+            for resolved, unresolved in zip(flight, flight_stems, strict=True):
+                np.testing.assert_array_equal(resolved[1], unresolved[1])
             source.features = [("landcover", box(-5, -15, 16, 15), {"class": "rock"})]
             changed = draw()
             self.assertEqual([name for name, _, _ in baseline], [name for name, _, _ in changed])
@@ -1067,11 +1078,14 @@ class NaturalMaterialsTest(unittest.TestCase):
             return detail.pixels[row, column, 3]
 
         near = open_ground_landscape(habitat, near_eye, reserved, exclude)
+        buried = open_ground_landscape(habitat, near_eye, reserved, exclude, snow_depth_m=0.065)
         routes = MeshBuffers()
         routes["unpaved road"] = ground(-14, -10)
         far = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         flight = open_ground_landscape(habitat, flight_eye, reserved, exclude)
         self.assertGreater(alpha(near, xy[0]), 0)
+        self.assertLess(alpha(near, xy[0]), alpha(buried, xy[0]))
+        self.assertLess(alpha(buried, xy[0]) - alpha(near, xy[0]), 0.01)
         self.assertLess(alpha(near, xy[0]), alpha(far, xy[0]))
         self.assertGreater(alpha(far, xy[0]), 0.18)
         self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))

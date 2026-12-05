@@ -1,11 +1,13 @@
 """Shared procedural abundance and seasonal composition on open terrain."""
 
 from dataclasses import dataclass
+from functools import cache
 from typing import NamedTuple
 
 import numpy as np
 import shapely
 
+from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
 from outshine.water.shore_grade import smoothstep
@@ -16,6 +18,10 @@ OPEN_GROUND_REACH_M = 80.0
 FULL_GEOMETRY_REACH_M = 24.0
 GRASS_OPTICAL_AREA_M2 = 0.045
 HERB_OPTICAL_AREA_M2 = 0.048
+BASAL_TURF_ROOTS_M2 = 104.0
+BASAL_TURF_REACH_M = 17.0
+BASAL_TURF_MAX_DEPTH = 3.75
+BASAL_TURF_SCALE_SPAN = 0.52
 OPEN_GROUND_SOIL_SUPPORTS = frozenset(("grass", "meadow", "scrub"))
 SLOPE_PROBE_M = 7.0
 LANDFORM_PROBE_M = 76.0
@@ -40,6 +46,38 @@ def open_ground_geometry_share(distance):
 
 def open_ground_stature(abundance):
     return 0.82 + 0.48 * abundance
+
+
+def basal_turf_depth(sample):
+    grass = sample.turf * (1 - 0.35 * sample.herbs)
+    rooted = smoothstep(np.clip((grass - 0.14) / 0.38, 0, 1))
+    closed = smoothstep(np.clip((grass - 0.50) / 0.35, 0, 1))
+    return BASAL_TURF_MAX_DEPTH * (0.44 * rooted + 0.56 * closed) * (1 - 0.50 * sample.straw)
+
+
+def basal_turf_geometry_share(distance, snow_depth_m):
+    near = smoothstep(np.clip((BASAL_TURF_REACH_M - distance) / 10, 0, 1))
+    emerged = smoothstep(np.clip((0.065 - snow_depth_m) / 0.045, 0, 1))
+    return near * emerged
+
+
+@cache
+def basal_tuft():
+    blades = graminoid_tuft_mesh(
+        0x81C6, 5, 2, length_m=(0.065, 0.128), width_m=(0.0035, 0.007),
+        lean_rad=(0.30, 0.83), bend_rad=(0.65, 1.45),
+    )
+    return blades["vertices"], blades["faces"]
+
+
+@cache
+def basal_turf_projected_depth():
+    """Expected normal-incidence depth for the fully established short tufts."""
+    vertices, faces = basal_tuft()
+    a, b, c = vertices[faces].transpose(1, 0, 2)
+    area = 0.5 * np.abs(np.cross(b - a, c - a)[:, 2]).sum()
+    mean_area_scale = 1 + BASAL_TURF_SCALE_SPAN**2 / 12
+    return BASAL_TURF_ROOTS_M2 * area * mean_area_scale
 
 
 @dataclass(frozen=True, slots=True)
