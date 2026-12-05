@@ -1399,6 +1399,16 @@ texel footprint can be resolved without a grid near the camera.
 Regional habitat materials use the same inferred substrate and habitat as
 the near field.
 
+For generated woodland, sample the same ground plants on both sides of the
+margin. Use the resolved canopy's growing-season light within the loaded
+stand and blend towards the estimated crown gap fraction at its outer
+edge. Grade the substrate from local soil towards forest litter as the
+established woodland becomes denser. Composite moss, grass and herbs, and
+shrubs in that order above the substrate. Weight the resulting floor by the
+crown gaps.
+Store the resulting floor luminance in the woodland profile so that
+rendered sun and sky both use the new material.
+
 Keep the ordinary woodland anchors on the solved forest surface through the
 simplified crown range. Use compact crowns where silhouettes still resolve
 and trunk detail has dropped below the pixel scale. Thin those instances by

@@ -135,6 +135,25 @@ def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0)
     return WoodlandOptics(weights[0], crown, ground, area)
 
 
+def woodland_floor_optics(sward, establishment, soil, moss_suitability):
+    """Layer filtered shrubs, grass and herbs, moss and the graded substrate."""
+    soil = np.array((*soil[:3], soil[3]**4))
+    litter_rgb, litter_r = SURFACES["forest floor"]
+    litter = np.array((*litter_rgb, litter_r**4))
+    base = soil + establishment[:, None] * (litter - soil)
+    _, shrub_prior, _, moss_prior = FAR_LAYER_COVER["wood"]
+    moss_rgb, moss_r = SURFACES[MOSS_MAT]
+    moss = np.array((*moss_rgb, moss_r**4))
+    moss_cover = establishment * moss_prior * (0.5 + moss_suitability)
+    base += moss_cover[:, None] * (moss - base)
+    floor = base * (1 - sward[:, 3, None])
+    floor[:, :3] += sward[:, :3]
+    floor[:, 3] += sward[:, 3] * SURFACES["grass blades"][1]**4
+    leaves, shrub_r = SURFACES["shrub leaves"]
+    shrub = np.array((*np.multiply(leaves, 0.70), shrub_r**4))
+    return floor + (establishment * shrub_prior)[:, None] * (shrub - floor)
+
+
 def unresolved_canopy_cover(closure, unresolved):
     """Canopy area conditional on the sight line missing the retained crowns."""
     return 1 - np.power(1 - closure, unresolved)

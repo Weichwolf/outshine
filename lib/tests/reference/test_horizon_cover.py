@@ -170,6 +170,38 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertFalse(np.array_equal(procedural.pixels[22, 35], procedural.pixels[35, 39]))
         self.assertFalse(np.array_equal(procedural.pixels[44, 55], procedural.pixels[44, 45]))
 
+    def test_generated_woodland_material_preserves_low_cover_in_lit_gaps(self):
+        source = SimpleNamespace(lat=46., lon=20., datum=100., metres=np.array([77200., 111132.]))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (source.lon, source.lat), source.metres)
+        wet = SimpleNamespace(sample=lambda *_: SimpleNamespace(
+            annual_balance=1.0, seasonal_balance=0.9, warmest_temperature=25., seasonal_temperature=22.,
+        ))
+        woodland = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
+            score=np.full_like(lat, 0.7), conifer_share=np.zeros_like(lat),
+        ))
+        lake = shapely.box(7100, -240, 7700, 240)
+        stand = WoodlandSupport(shapely.box(-7000, -7000, 7000, 7000), 7000)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+
+        def render(openness):
+            habitat = OpenGroundHabitat(
+                source, lambda xy: np.zeros(len(xy)), lake, 41, 6., wet,
+                canopy_light=lambda xy: np.full(len(xy), openness),
+            )
+            return rasterize_cover(
+                [(COVER_CODES["water"], lake)], (5000, -600, 9000, 600),
+                size=100, source=source, vegetation_prior=prior, focal=300,
+                open_ground=habitat, woodland_habitat=woodland, woodland_support=stand,
+            )
+
+        shadow, lit = render(0.08), render(0.92)
+        for shaded, brighter in ((shadow, lit), (shadow.regional, lit.regional)):
+            a, b = shaded.woodland_profile, brighter.woodland_profile
+            np.testing.assert_array_equal(a[..., :2], b[..., :2])
+            self.assertGreater(b[28:33, 20:25, 2].mean(), a[28:33, 20:25, 2].mean() + 2)
+            np.testing.assert_array_equal(shaded.pixels[30:70, 85:90], brighter.pixels[30:70, 85:90])
+            np.testing.assert_array_equal(b[47:53, 57:62], 0)
+
     def test_open_ground_material_passes_share_optical_depth(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
         habitat = OpenGroundHabitat(
