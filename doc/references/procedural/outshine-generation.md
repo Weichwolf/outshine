@@ -151,21 +151,27 @@ at landscape and patch scales. Strong heat, water and rooting support set a
 smooth lower bound on stand density. Random variation can shape marginal
 woodland and thin supported stands. Individual crown spacing and overlap
 shape gaps within those stands. Trace the resulting threshold on a
-geographic grid for rooted trees and fitted woodland supports. Sample the same
-footprint for the regional and horizon material while it is available, preserving
-its openings. Increase mature stem density smoothly above the suitability
-threshold. Thin the spaced stand by the local establishment probability `p`
-using stable ranks. A stand with full-density crown gap fraction `T` has an
-estimated gap fraction `T**p` after thinning. Use that same estimate in the
-regional and horizon materials. Understory light in the rooted stand responds
-to the retained crowns. Filter covered subpixels into each material texel and
-blend to the coarser suitability field near the edge of the resolved footprint. Use one
+geographic grid for rooted trees and fitted woodland supports. Within the
+potential stand, Earth-centred fields with 82 m and 210 m cell spacing vary
+the density of mature cohorts. At the same opening strength, the broadleaf
+default retains more stems than the needleleaf default. This is a
+representative pattern for unobserved stand history.
+Increase mature stem density smoothly above the suitability threshold and
+thin the spaced stand with stable ranks using the local stocking probability
+`p`. A stand with full-density crown gap fraction `T` has an estimated
+gap fraction `T**p` after thinning. Use that probability at each eligible
+subpixel before filtering crown area into the regional and horizon material.
+Weight the forest floor by visibility through the same gaps. Understory
+light in the rooted stand responds to the retained crowns and uses the
+same stocking field beyond them. Blend to the coarser suitability field near
+the edge of the resolved footprint. Use one
 climate response for the broadleaf and needleleaf mixture at all distances.
 Favor needles in cool summers and in cool-to-mild dry temperate forests. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.
 [Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Hubbert et al. on deep water access](../vegetation/forests/2001-hubbert-bedrock-water.pdf) ·
+[Lydersen et al. on groups and openings](../vegetation/forests/2013-lydersen-tree-groups-and-gaps.pdf) ·
 [Stephenson on climatic water deficit](https://doi.org/10.1046/j.1365-2699.1998.00233.x)
 
 OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
@@ -1458,7 +1464,10 @@ to obtain the unresolved share `q` of crown optical depth. For stand closure
 `C`, the terrain contributes crown coverage `1 - (1 - C)^q` in the gaps
 between the resolved crowns. Under the random-overlap model the combined
 closure remains `C` throughout the transition. Obtain closure from the same
-procedural stand field at every scale.
+procedural stand field at every scale. For heterogeneous stands evaluate
+this transfer where each subpixel samples the stocking field. Keep woodland,
+open terrain and mapped water disjoint at that scale. Average the resulting
+crown areas and condition forest floor response on the rays that reach it.
 Use the dominant group's crown width and foliage reflectance where known.
 Mix understory and substrate in the uncovered share. Apply the same closure
 with `q = 1` at the material-only horizon. Compute each cover class's

@@ -28,6 +28,7 @@ from outshine.terrain.horizon_cover import (
     rasterize_cover,
     rasterize_samples,
     regional_vegetation,
+    sampled_woodland,
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
@@ -239,6 +240,24 @@ class HorizonCoverTest(unittest.TestCase):
             self.assertGreater(margin, 0)
             self.assertGreater(interior, 3 * margin)
             np.testing.assert_array_equal(profile[48:52, 45:50, 0], 0)
+
+    def test_crown_gaps_are_averaged_in_optical_space(self):
+        # The same average stem density gives different projected cover when
+        # trees share half a texel and the other half is open.
+        clustered = np.array([[[255, 255], [0, 0]]], dtype=np.uint8)
+        uniform = np.full_like(clustered, 128)
+        stand = np.ones_like(clustered, dtype=bool)
+        canopy, floor = sampled_woodland(clustered, stand, 0.8, 1.0)
+        continuous, _ = sampled_woodland(uniform, stand, 0.8, 1.0)
+        np.testing.assert_allclose(canopy, [0.4])
+        np.testing.assert_allclose(floor, [1 / 6])
+        self.assertGreater(continuous[0], canopy[0])
+        partial, _ = sampled_woodland(clustered, stand, 0.8, 0.5)
+        np.testing.assert_allclose(partial, [0.5 * (1 - np.sqrt(0.2))])
+        stand[:, 1] = False
+        occupied, floor = sampled_woodland(clustered, stand, 0.8, 1.0)
+        np.testing.assert_allclose(occupied, [0.8])
+        np.testing.assert_allclose(floor, [1.0])
 
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))

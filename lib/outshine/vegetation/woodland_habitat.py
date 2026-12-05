@@ -55,6 +55,16 @@ def woodland_establishment(score):
     ))
 
 
+def woodland_stocking(latitude, longitude, seed, needle_share):
+    """Persistent opening and cohort structure inside the potential stand."""
+    earth = ecef(latitude, (longitude + 180) % 360 - 180, 0)
+    gap = earth_pattern(earth, seed ^ 0x5A32, 82.0)
+    neighbourhood = earth_pattern(earth, seed ^ 0xA43D, 210.0)
+    thinning = smoothstep(np.clip((0.70 * gap + 0.30 * neighbourhood - 0.47) / 0.25, 0, 1))
+    gap_depth = 0.48 + 0.38 * needle_share
+    return 1 - gap_depth * thinning
+
+
 @dataclass(frozen=True, slots=True)
 class WoodlandHabitat:
     elevation: Elevation
@@ -126,7 +136,10 @@ class WoodlandHabitat:
         for start in range(0, len(xy), 16384):
             batch = slice(start, start + 16384)
             lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
-            density[batch] = woodland_establishment(self.sample(lat, lon).score)
+            sample = self.sample(lat, lon)
+            density[batch] = woodland_establishment(sample.score) * woodland_stocking(
+                lat, lon, self.seed, sample.conifer_share,
+            )
         return density
 
     def grid_establishment(self, source, xy):
@@ -138,12 +151,15 @@ class WoodlandHabitat:
             (lower[:, None, :] + FOOTPRINT_CORNERS).reshape(-1, 2), axis=0, return_inverse=True,
         )
         lon, lat = vertices.T / WOODLAND_CELLS_PER_DEGREE
-        sw, se, nw, ne = self.sample(lat, lon).score[inverse].reshape(-1, 4).T
-        score = (
-            (1 - np.maximum(x, y)) * sw + np.maximum(x - y, 0) * se
-            + np.maximum(y - x, 0) * nw + np.minimum(x, y) * ne
-        )
-        return woodland_establishment(score)
+        sample = self.sample(lat, lon)
+        weights = np.column_stack((
+            1 - np.maximum(x, y), np.maximum(x - y, 0), np.maximum(y - x, 0), np.minimum(x, y),
+        ))
+        cells = inverse.reshape(-1, 4)
+        score = (weights * sample.score[cells]).sum(axis=1)
+        needles = (weights * sample.conifer_share[cells]).sum(axis=1)
+        longitude, latitude = (xy / source.metres + [source.lon, source.lat]).T
+        return woodland_establishment(score) * woodland_stocking(latitude, longitude, self.seed, needles)
 
     def footprint(self, source, reach):
         origin = np.array([source.lon, source.lat])
