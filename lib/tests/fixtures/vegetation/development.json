@@ -11845,8 +11845,8 @@
       "continent": "South America",
       "name": "Kaieteur Falls, Potaro escarpment",
       "stratum": "High sandstone escarpment and powerful single-drop waterfall enclosed by tropical forest",
-      "latitude": 5.178483,
-      "longitude": -59.482042,
+      "latitude": 5.1802023784,
+      "longitude": -59.4824105501,
       "partition": "development",
       "capture": "development/kaieteur-potaro-escarpment.json",
       "atlas_replay": {
@@ -11899,7 +11899,8 @@
         "Compare the scale of continuous closed canopy and the localized exposed rock, spray and growth contacts."
       ],
       "evidence_gaps": [
-        "The first photograph uses its published date and a local noon estimate because the EXIF date differs. The second photograph shows part of an aircraft. Its absolute height, pitch and viewing direction are reconstructed estimates.",
+        "The first photograph uses its published date and a local noon estimate because the EXIF date differs. Its geotag falls below the cliff rim in the pinned terrain. The camera replays from the nearby mapped Boy Scout viewpoint with the reported bearing. The photograph metadata retains the published position.",
+        "The second photograph shows part of an aircraft. Its absolute height, pitch and viewing direction are reconstructed estimates.",
         "The photographs establish relative feature sizes and cover. Field measurements of local bed, spray and discharge for these exposures are unavailable.",
         "Image hashes identify the Wikimedia renditions used for review. The render uses estimated camera framing where the lens, crop or pitch is unavailable."
       ]
