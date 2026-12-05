@@ -1269,6 +1269,25 @@ where the denominator is positive. Use the resulting response for open
 ground and for the forest floor visible between unresolved crowns.
 [Slope-dependent sediment transport](../terrain/1999-roering-hillslope-transport.md)
 
+#### Loose scree on fitted ground
+
+Sample the loose-fragment fraction on stable geographic cells. Thin
+deterministic proposals by that fraction and a metre-scale patch field.
+Use overlapping size ranges for chips, cobbles and occasional blocks,
+approximately 5 cm to 1.5 m along the longest axis. The proposal density
+decreases with size. This is a shared starting distribution for unresolved
+lithology. The fine scree material carries grains below the geometric range.
+
+Derive angular shapes from the block fracture recipe and fit their feet
+to the solved slope. Reserve the complete outline around travelled routes,
+buildings, fitted shores and water. Resolve competing outlines from coarse
+to fine. Keep a halo of candidate rocks around the display window so a
+moving view has the same neighbouring rocks to consider. Use projected
+size and range to fade the raised part into its support while the scree
+material carries the finer response. Keep larger clast clearances for
+plant placement independent of that fade.
+[Alpine clast shapes and sizes](../terrain/2026-draebing-alpine-talus.md)
+
 #### Vegetation materials across distance
 
 Derive the distant surface from the same geographic cover and seasonal

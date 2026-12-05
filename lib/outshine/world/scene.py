@@ -110,6 +110,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.horizon import HORIZON_RANGE_M
 from outshine.terrain.horizon_cover import WoodlandSupport, distant_cover
+from outshine.terrain.inferred_scree import inferred_scree_field
 from outshine.terrain.jointed_granite import granite_grus_apron, jointed_granite
 from outshine.terrain.land_cover import (
     CLAY_FOOTPATH,
@@ -917,7 +918,7 @@ class SceneView:
             source=self.source,
             seed=self.canopy_seed,
             crust=coherent_lava_footprint(atlas, self.source, 250) if atlas else None,
-        )
+        ) if atlas is not None else None
         if self.scree_deposit is not None:
             substrate_breaks.extend(self.scree_deposit.breaks(domain))
         self.sand_edge = self.sand_core = self.sand_inner = None
@@ -1488,14 +1489,22 @@ class SceneView:
         scree_exclusion = occupied
         if self.moraine_deposit is not None:
             scree_exclusion = shapely.union_all((occupied, self.moraine_deposit.footprint))
-        self.scree = scree_field(
-            self.scree_deposit,
-            self.source,
-            self.local,
-            np.asarray(xy),
-            self.canopy_seed,
-            exclusion=scree_exclusion,
-        )
+        if self.natural_substrate is not None:
+            protected = shapely.union_all((
+                scree_exclusion, self.sand_area, shore.protection.footprint,
+                *(body.footprint for body in self.water_plan),
+                *(geometry for layer, geometry, _ in self.source.features if layer == "building"),
+            ))
+            self.scree = inferred_scree_field(
+                self.natural_substrate, self.source, self.local,
+                np.array([*xy, anchor.provisional_height]), self.focal, self.canopy_seed,
+                exclusion=protected,
+            )
+        else:
+            self.scree = scree_field(
+                self.scree_deposit, self.source, self.local, np.asarray(xy), self.canopy_seed,
+                exclusion=scree_exclusion,
+            )
         if self.scree is not None:
             exclusions.append(self.scree.field.footprints)
             occupied = shapely.union_all(exclusions)

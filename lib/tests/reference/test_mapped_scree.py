@@ -5,6 +5,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.inferred_scree import CLAST_BANDS, inferred_scree_field
 from outshine.terrain.lava_blocks import basalt_bank_field, lava_block_field, lava_sites
 from outshine.terrain.mapped_scree import SCREE_MARGIN_M, mapped_scree, scree_field
 from outshine.terrain.moraine import MORAINE_CLAST, MORAINE_PROFILE, mapped_moraine
@@ -22,6 +23,82 @@ def plane(west, south, east, north):
 
 class MappedScreeTests(unittest.TestCase):
     source = SimpleNamespace(lon=11.387, lat=47.307, metres=np.array([75700, 111132]))
+
+    def test_inferred_scree_roots_three_size_bands_and_keeps_clearances_across_views(self):
+        surfaces = {"ground": plane(-19, -18, 19, 18), "unpaved path": plane(-1, -18, 1, 18)}
+        protected = shapely.box(5, -4, 8, 3)
+        limits = self.source.lon + 11 / self.source.metres[0]
+
+        def fractions(lat, lon):
+            return np.column_stack((np.zeros(len(lat)), np.where(lon < limits, 0.61, 0)))
+
+        field = SimpleNamespace(sample=fractions)
+        views = [
+            inferred_scree_field(field, self.source, surfaces, np.array([x, 0., 2.]), 800, 173,
+                                 exclusion=protected)
+            for x in (0., 6.)
+        ]
+        for view in views:
+            self.assertEqual({block.identifier & 7 for block in view.blocks}, {0, 1, 2})
+            self.assertTrue(view.field.footprints.disjoint(protected))
+            self.assertTrue(view.field.footprints.disjoint(shapely.box(-1.28, -18, 1.28, 18)))
+            self.assertTrue(all(block.centre[0] < 11 for block in view.blocks))
+            for block in view.blocks:
+                lower, upper = CLAST_BANDS[block.identifier & 7].radius_m
+                self.assertTrue(lower <= block.radii[0] <= upper)
+        a, b = views
+
+        def nearby(view):
+            return {
+                block.identifier: block for block in view.blocks
+                if np.linalg.norm(np.array(block.centre[:2]) - (3, 0)) < 7
+            }
+        self.assertGreater(len(nearby(a)), 5)
+        self.assertEqual(nearby(a), nearby(b))
+
+        shift = np.array((10., 2.))
+        lon, lat = (self.source.lon, self.source.lat) + shift / self.source.metres
+        frame = SimpleNamespace(lon=lon, lat=lat, metres=self.source.metres)
+        shifted = {
+            name: (vertices - np.r_[shift, 0], faces) for name, (vertices, faces) in surfaces.items()
+        }
+        origin_shifted = inferred_scree_field(
+            field, frame, shifted, np.r_[-shift, 2.], 800, 173,
+            exclusion=translate(protected, *-shift),
+        )
+        recentered = {block.identifier: block for block in origin_shifted.blocks}
+        for identifier, block in nearby(a).items():
+            np.testing.assert_allclose(recentered[identifier].centre + np.r_[shift, 0], block.centre, atol=1e-8)
+
+    def test_inferred_scree_leaves_unfragmented_support_clear(self):
+        soil = SimpleNamespace(sample=lambda lat, lon: np.zeros((len(lat), 2)))
+        surfaces = {"ground": plane(-10, -10, 10, 10)}
+        self.assertIsNone(inferred_scree_field(soil, self.source, surfaces, np.array([0., 0., 2.]), 800, 7))
+
+    def test_unresolved_clast_handoff_changes_relief_without_moving_the_block(self):
+        surfaces = {"ground": plane(-10, -10, 10, 10)}
+        point = np.array([[4.0, 3.0]])
+        mark = np.array([[0.23, 0.8, 0.0]])
+        eye = np.array([0., 0., 2.])
+        low, high = CLAST_BANDS[-1].radius_m
+        radius = low * (high / low) ** (mark[0, 1] ** 1.4)
+        distance = np.linalg.norm(np.array([4., 3., 0.2]) - eye)
+
+        def candidates(source, substrate, centre, seed, band, clearance):
+            if band == CLAST_BANDS[-1]:
+                yield point, mark
+
+        with patch("outshine.terrain.inferred_scree.inferred_clast_candidates", side_effect=candidates):
+            lost, partly_resolved, full = [
+                inferred_scree_field(None, self.source, surfaces, eye, pixels * distance / (2 * radius), 173)
+                for pixels in (0.9, 2.5, 4.0)
+            ]
+        self.assertIsNone(lost)
+        self.assertEqual(partly_resolved.blocks, full.blocks)
+        a, b = partly_resolved.field.mesh[0], full.field.mesh[0]
+        np.testing.assert_array_equal(a[:, :2], b[:, :2])
+        self.assertGreater(a[:, 2].max(), 0.2)
+        self.assertLess(a[:, 2].max(), b[:, 2].max())
 
     def test_shingle_only_marks_the_evidenced_beach_and_roots_cobbles(self):
         beach = shapely.box(-8, -5, 8, 5)
