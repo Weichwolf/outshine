@@ -36,8 +36,8 @@ preparation separately.
 
 Keep the latest successful hashed PNG per location in `build/shots/places/`.
 Keep private reports and logs in the system temporary directory. Use the
-native benchmark report for CPU and GPU p99, completeness and frame-budget
-acceptance.
+native benchmark report for CPU and GPU p99, completeness and measured frame
+cost. The named benchmark profiles preserve historical comparison conditions.
 
 [#5](https://github.com/Weichwolf/outshine/issues/5) covers visual questions,
 location selection and camera calibration. Some heights, pitches and fields
@@ -47,5 +47,6 @@ at 16:9. Pitch and vertical datum are unresolved. Match weather and time for
 quantitative comparison. Obtain weather observations separately from images.
 
 Select additional scenarios with `--catalog test/outshine/data/diagnostic-places`.
-Check appearance, completeness, setup and frame time on the A18 Pro in the
-chosen comparison profile. Measure source downloads and cache setup separately.
+Check appearance, completeness, setup and frame time in the chosen comparison
+profile. Record the hardware used. Measure source downloads and cache setup
+separately.

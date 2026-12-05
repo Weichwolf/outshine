@@ -77,7 +77,8 @@ Places. One scenario second contains the declared number of simulation steps.
 Shared profiles under `data/profiles/` cover 720p, 1080p, 1440p and 2160p at
 30 and 60 fps, such as `720p30.json` and `2160p60.json`. Both commands use
 the same profile data. Playback targets its rate and benchmarks measure
-throughput. Compare image quality, memory and frame rate on the target device.
+throughput. Record the actual execution configuration when comparing image
+quality, memory and frame rate.
 
 ```sh
 build/outshine run --scenario-overrides "$(cat data/profiles/1080p60.json)" /path/to/world.json

@@ -6,9 +6,9 @@ buildings and habitats coherent at each location. Check that travel links,
 crossings and entrances work and that supports and clearances fit. Evaluate
 materials, light, atmosphere and composition with physically based rendering.
 Use real-world references to judge whether the generated result is plausible.
-Compare GLSL with Cycles in pinned scenes and independent holdouts. The Python
-reference guides native C++ choices within the device's frame-time and memory
-budgets. [Python reference](../../../lib/) · [Previous native experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
+Develop the Python/GLSL reference library. Compare GLSL with Cycles in pinned
+scenes and independent holdouts. Accepted views guide later realtime work.
+[Python reference](../../../lib/) · [Previous native experiments](https://github.com/Weichwolf/outshine/tree/0932b78323ebf23016f723fdfb3fa31da2e28337)
 
 | Area | Reference | Next research |
 |---|---|---|
@@ -1478,12 +1478,12 @@ through material, relief and geometry. Check for sliding cover, floating
 plants, repetition and abrupt changes in coverage or shadow. Preserve
 independent holdouts.
 
-Compare native appearance with the accepted reference. On A18 Pro record
-the profile, workload, visual verdict, frame-time p50 and p99, and peak
-physical memory during walking, driving and tile transitions. Use EEVEE
-later as a performance baseline at matched hardware, resolution and workload.
+Record the Python/GLSL visual verdict on matched cameras and scenes. In later
+realtime comparisons, record the workload, execution configuration, frame
+time and peak memory during walking, driving and tile transitions. Use
+EEVEE as a comparison backend under matched conditions where appropriate.
 [Visual acceptance #2084](https://github.com/Weichwolf/outshine/issues/2084)
-· [Device acceptance #1960](https://github.com/Weichwolf/outshine/issues/1960)
+· [Movement acceptance #1960](https://github.com/Weichwolf/outshine/issues/1960)
 
 [Worldwide environment #2225](https://github.com/Weichwolf/outshine/issues/2225)
 · [Shared coordination #2090](https://github.com/Weichwolf/outshine/issues/2090)

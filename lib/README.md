@@ -1,8 +1,9 @@
 # Outshine Python reference
 
-`outshine` prepares a geographic scene and renders one PNG per camera. It contains
-sources, procedural generators, materials and the Blender and GLSL renderers.
-The C++ realtime application lives in `src/` and its tests live in `test/`.
+`outshine` is the Python/GLSL reference library and the current development
+focus. It prepares a geographic scene and renders one PNG per camera. It
+contains sources, procedural generators, materials and the GLSL and Blender
+renderers. Blender Cycles provides the visual reference.
 [Architecture and interface contract](ARCHITECTURE.md)
 
 The Python reference shares the application's external world input contract.

@@ -1,10 +1,11 @@
 # Python reference architecture
 
-The Python reference renders one camera at any supported location. It defines
-the geometry, materials and appearance that the realtime application can
-reproduce. Develop through `outshine.render_png()` and keep the CLI on the
-same path. This document specifies the target module and data boundaries for
-`lib/`. The migration identifies the changes needed from the current tree.
+The Python/GLSL reference library is the current development focus. It
+renders one camera at any supported location and defines the geometry,
+materials and appearance for later realtime work. Use Blender Cycles as
+the visual reference. Develop through `outshine.render_png()` and keep the
+CLI on the same path. This document specifies the target module and data
+boundaries for `lib/`.
 
 ## World inputs and development evidence
 
