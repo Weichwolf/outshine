@@ -121,10 +121,13 @@ def woodland_low_cover(mesh, source, domain, eye, seed, *, exclude=None):
         )
 
 
-def woodland_cover(mesh, source, domain, eye, seed, *, exclude=None, fern_exclude=None, grasses=True):
+def woodland_cover(
+    mesh, source, domain, eye, seed, *, exclude=None, fern_exclude=None, grasses=True, low_cover=True,
+):
     if domain is None:
         return
-    yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude)
+    if low_cover:
+        yield from woodland_low_cover(mesh, source, domain, eye, seed, exclude=exclude)
     centre = eye[:2]
     window = shapely.Point(centre).buffer(UNDERSTORY_REACH_M)
     planting = domain.intersection(window.buffer(1)).buffer(-0.72)

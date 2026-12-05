@@ -3923,33 +3923,23 @@ class SceneView:
                     self.canopy_seed,
                     trail_edges=self.local.support.trail_litter_edges,
                 )
-            redwood = self.redwood_evidence if self.redwood_atlas is not None else None
-            summit = self.summit_evidence if self.summit_atlas is not None else None
             birch = (
                 partial(self.birch_evidence, field=True)
                 if self.birch_atlas is not None
                 else None
             )
-            maquis = self.maquis_floor_exclusion if self.maquis else None
-            glades_marsh = self.glades_marsh_mask if self.glades_marsh else None
             boreal_floor = self.boreal_floor
-            boreal = boreal_floor.replaces_understory if boreal_floor is not None else None
             paramo_ferns = self.paramo_fern_habitat if self.paramo_woodland else None
-            exclude = (
-                redwood or birch or summit or maquis or self.borneo_forest or glades_marsh
-                or boreal or (self.peatland.contains if self.peatland is not None else None)
-            )
-            if (coastal := self.coastal_floor) is not None:
-                exclude = partial(coastal.generic_exclusion, fallback=exclude)
             yield from woodland_cover(
                 self.local["forest floor"],
                 self.source,
                 self.woodland_floor,
                 self.eye,
                 seed,
-                exclude=exclude,
+                exclude=self.woodland_understory_exclusion,
                 fern_exclude=paramo_ferns or self.sword_fern_evidence,
                 grasses=not shared_grass,
+                low_cover=not shared_grass,
             )
             if boreal_floor is not None:
                 yield from boreal_floor.shrub_batches(
@@ -4192,6 +4182,20 @@ class SceneView:
         return exclusion
 
     @cached_property
+    def woodland_understory_exclusion(self):
+        redwood = self.redwood_evidence if self.redwood_atlas is not None else None
+        birch = partial(self.birch_evidence, field=True) if self.birch_atlas is not None else None
+        summit = self.summit_evidence if self.summit_atlas is not None else None
+        maquis = self.maquis_floor_exclusion if self.maquis else None
+        glades_marsh = self.glades_marsh_mask if self.glades_marsh else None
+        boreal = self.boreal_floor.replaces_understory if self.boreal_floor is not None else None
+        peat = self.peatland.contains if self.peatland is not None else None
+        fallback = redwood or birch or summit or maquis or self.borneo_forest or glades_marsh or boreal or peat
+        if (coastal := self.coastal_floor) is not None:
+            return partial(coastal.generic_exclusion, fallback=fallback)
+        return fallback
+
+    @cached_property
     def open_ground_habitat(self):
         source = self.source
         water = shapely.union_all([body.footprint for body in self.water_plan])
@@ -4210,6 +4214,8 @@ class SceneView:
         return OpenGroundHabitat(
             source, height_at, water, self.canopy_seed, season_month, climate_normals(),
             canopy_light=self.canopy_ground_light if self.specialized_landscape is None else None,
+            woodland_herb_exclusion=self.woodland_understory_exclusion,
+            snow_depth_m=self.weather_state.snow_depth_m if self.weather_state is not None else 0.0,
         )
 
     @cached_property

@@ -12,6 +12,7 @@ from outshine.vegetation.canopy_light import grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_fields
 from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.understory import low_cover_tuft
 from outshine.water.shore_grade import smoothstep
 from outshine.weather.climate_normals import ClimateNormals
 
@@ -24,6 +25,9 @@ BASAL_TURF_ROOTS_M2 = 104.0
 BASAL_TURF_REACH_M = 17.0
 BASAL_TURF_MAX_DEPTH = 3.75
 BASAL_TURF_SCALE_SPAN = 0.52
+WOODLAND_HERB_ROOTS_M2 = 58.0
+WOODLAND_HERB_REACH_M = 20.0
+WOODLAND_HERB_SCALE = (0.64, 1.16)
 OPEN_GROUND_SOIL_SUPPORTS = frozenset(("grass", "meadow", "scrub"))
 SLOPE_PROBE_M = 7.0
 LANDFORM_PROBE_M = 76.0
@@ -39,6 +43,7 @@ class OpenGroundSample(NamedTuple):
     herbs: np.ndarray
     turf: np.ndarray
     elevation: np.ndarray
+    woodland_herbs: np.ndarray | float = 0.0
 
 
 def open_ground_geometry_share(distance):
@@ -82,6 +87,20 @@ def basal_turf_projected_depth():
     return BASAL_TURF_ROOTS_M2 * area * mean_area_scale
 
 
+def woodland_herb_geometry_share(distance):
+    return smoothstep(np.clip((WOODLAND_HERB_REACH_M - distance) / 12.0, 0, 1))
+
+
+@cache
+def woodland_herb_projected_depth():
+    """Normal-incidence depth of the herb layer at full root density."""
+    vertices, faces = low_cover_tuft()
+    leaves = shapely.polygons(vertices[faces, :2])
+    area = shapely.union_all(leaves[shapely.area(leaves) > 1e-10]).area
+    lo, hi = WOODLAND_HERB_SCALE
+    return WOODLAND_HERB_ROOTS_M2 * area * (lo**2 + lo * hi + hi**2) / 3
+
+
 @dataclass(frozen=True, slots=True)
 class OpenGroundHabitat:
     source: object
@@ -91,6 +110,8 @@ class OpenGroundHabitat:
     season_month: float
     climate: ClimateNormals | None = None
     canopy_light: Callable[[np.ndarray], np.ndarray] | None = None
+    woodland_herb_exclusion: Callable[[np.ndarray], np.ndarray] | None = None
+    snow_depth_m: float = 0.0
 
     def sample(self, xy):
         longitude, latitude = (
@@ -145,7 +166,8 @@ class OpenGroundHabitat:
         cure = 0.12 + 0.58 * (1 - growth) + 0.67 * dormant + 0.26 * seasonal_dryness
         cure = np.clip(cure + 0.25 * (0.60 - occupancy) + 0.10 * solar_exposure, 0, 1)
         sward, straw = sward_fields(self.source, xy, self.seed, cure)
-        herbs = 0.07 + 0.23 * patch_density(self.source, xy, self.seed ^ 0xECAA, scale=1.15)
+        herbs_patch = patch_density(self.source, xy, self.seed ^ 0xECAA, scale=1.15)
+        herbs = 0.07 + 0.23 * herbs_patch
         herbs = growth * (herbs + 0.17 * (1 - occupancy)) + (1 - growth) * herbs * 0.45
         rooting = np.where(land, growing_capacity * rootable, 0.0)
         openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
@@ -153,4 +175,15 @@ class OpenGroundHabitat:
         abundance = rooting * growth * shoot_light * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
         # Established low foliage can close over the soil before tall shoots fill in.
         turf = rooting * np.sqrt(growth) * turf_light * (0.22 + 0.78 * occupancy)
-        return OpenGroundSample(abundance, straw, herbs, turf, height)
+        light = smoothstep(np.clip((openness - 0.04) / 0.20, 0, 1))
+        shelter = 1 - smoothstep(np.clip((openness - 0.64) / 0.34, 0, 1))
+        emerged = smoothstep(np.clip((0.14 - self.snow_depth_m) / 0.12, 0, 1))
+        woodland_herbs = (
+            rooting * np.sqrt(growth) * light * shelter * (1 - 0.85 * dormant)
+            * (0.08 + 0.86 * herbs_patch) * emerged
+        )
+        if self.woodland_herb_exclusion is not None:
+            candidates = np.flatnonzero(woodland_herbs > 0)
+            if candidates.size:
+                woodland_herbs[candidates[self.woodland_herb_exclusion(xy[candidates])]] = 0
+        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs)

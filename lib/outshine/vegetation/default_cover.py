@@ -26,13 +26,18 @@ from outshine.vegetation.open_ground import (
     BASAL_TURF_SCALE_SPAN,
     OPEN_GROUND_REACH_M,
     OPEN_ROOTS_M2,
+    WOODLAND_HERB_REACH_M,
+    WOODLAND_HERB_ROOTS_M2,
+    WOODLAND_HERB_SCALE,
     basal_tuft,
     basal_turf_depth,
     basal_turf_geometry_share,
     open_ground_geometry_share,
     open_ground_stature,
+    woodland_herb_geometry_share,
 )
 from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
+from outshine.vegetation.understory import low_cover_tuft
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 54.0
@@ -200,6 +205,41 @@ def basal_turf_batches(habitat, eye, route, centre, reach, support, exclude, sno
             yield name, *scatter_mesh(geometry, anchors[group], turn[group], scale[group])
 
 
+def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
+    heights_at, domain = support
+    footprint = domain
+    if route is not None:
+        footprint = domain.intersection(route.buffer(WOODLAND_HERB_REACH_M + 0.1, quad_segs=8))
+    sites = open_ground_sites(
+        habitat.source, centre, reach, footprint, habitat.seed ^ 0x42CF, WOODLAND_HERB_ROOTS_M2,
+    )
+    if sites is None:
+        return
+    xy, marks = sites
+    horizontal = ground_detail_distance(xy, eye[:2], route)
+    possible = marks[:, 2] < woodland_herb_geometry_share(horizontal)
+    xy, marks = xy[possible], marks[possible]
+    if not len(xy):
+        return
+    sample = habitat.sample(xy)
+    distance = open_ground_distance(xy, sample.elevation, eye, route)
+    planted = marks[:, 2] < sample.woodland_herbs * woodland_herb_geometry_share(distance)
+    planted[planted] = ~exclude(xy[planted])
+    if not planted.any():
+        return
+    xy, marks = xy[planted], marks[planted]
+    height = heights_at(xy)
+    lo, hi = WOODLAND_HERB_SCALE
+    scale = lo + (hi - lo) * marks[:, 1]
+    geometry = low_cover_tuft()
+    radius = np.linalg.norm(geometry[0][:, :2], axis=1).max()
+    grounded = np.isfinite(height)
+    grounded &= ~shapely.dwithin(domain.boundary, shapely.points(xy), radius * scale)
+    if grounded.any():
+        anchors = np.column_stack((xy[grounded], height[grounded] - 0.009))
+        yield FORB_LEAVES, *scatter_mesh(geometry, anchors, 2 * np.pi * marks[grounded, 0], scale[grounded])
+
+
 def grass_batches(
     habitat, surfaces, eye, blocked, exclude, *, snow_depth_m=0.0, detail_path=None, basal_turf=True,
     woodland=False,
@@ -220,6 +260,10 @@ def grass_batches(
     if basal_turf and basal_turf_geometry_share(0.0, snow_depth_m) > 0:
         yield from basal_turf_batches(
             habitat, eye, route, centre, BASAL_TURF_REACH_M + path_radius, support, exclude, snow_depth_m,
+        )
+    if woodland and habitat.canopy_light is not None and habitat.snow_depth_m < 0.14:
+        yield from woodland_herb_batches(
+            habitat, eye, route, centre, WOODLAND_HERB_REACH_M + path_radius, support, exclude,
         )
     sites = open_ground_sites(source, centre, reach, domain, habitat.seed ^ 0xC773, OPEN_ROOTS_M2)
     if sites is None:
