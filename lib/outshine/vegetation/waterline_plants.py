@@ -67,6 +67,7 @@ class WaterlineStand:
     depth_fade_m: float = 0.23
     emergent_height_m: tuple[float, float] | None = None
     senescent_fraction: float = 0.0
+    holes: tuple[tuple[tuple[float, float], ...], ...] = ()
 
     def __post_init__(self):
         if self.form not in WATERLINE_SHOOTS:
@@ -85,14 +86,15 @@ class WaterlineStand:
             self.senescent_fraction and self.form != californicus.TAXON_ID
         ):
             raise ValueError("junco senescence requires a fraction in [0, 1]")
-        polygon = shapely.Polygon(self.lon_lat)
+        polygon = shapely.Polygon(self.lon_lat, self.holes)
         if not polygon.is_valid or polygon.area == 0:
             raise ValueError("waterline stands require a valid footprint")
 
     def local_polygon(self, source):
-        return shapely.Polygon(
-            (np.asarray(self.lon_lat) - [source.lon, source.lat]) * source.metres
-        )
+        anchor = [source.lon, source.lat]
+        shell = (np.asarray(self.lon_lat) - anchor) * source.metres
+        holes = [(np.asarray(ring) - anchor) * source.metres for ring in self.holes]
+        return shapely.Polygon(shell, holes)
 
     @property
     def banks(self):
@@ -106,6 +108,7 @@ class WaterlineStand:
 def waterline_stands(recipes):
     for recipe in recipes:
         outline = tuple(map(tuple, recipe["lon_lat"]))
+        holes = tuple(tuple(map(tuple, ring)) for ring in recipe.get("holes", ()))
         for stand in (recipe, *recipe.get("understory", ())):
             yield WaterlineStand(
                 stand["form"], outline, tuple(stand["depth_m"]), stand["shoots_per_m2"],
@@ -114,6 +117,7 @@ def waterline_stands(recipes):
                 if (heights := stand.get("emergent_height_m")) is not None
                 else None,
                 senescent_fraction=stand.get("senescent_fraction", 0.0),
+                holes=holes,
             )
 
 

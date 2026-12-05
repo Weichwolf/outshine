@@ -665,6 +665,13 @@ Code, surface assets and training datasets follow separate decisions.
   [Parkmanagementplan](https://whc.unesco.org/document/219214) ·
   [Sentinel-2 Level-2A](https://sentinels.copernicus.eu/sentinel-data-access/sentinel-products/sentinel-2-data-products/collection-1-level-2a)
 
+- **Emergent marsh and saltgrass in the Pantanos de Villa**. Flores et al.
+  map Totoral, Juncal and Gramadal using satellite imagery and field visits.
+  Use the map to place vegetation communities beside Laguna Mayor. Stand
+  density, species mixtures and the 2023 water level remain estimated.
+  [Flores et al., Fig. 2](vegetation/wetlands/2020-flores-pantanos-de-villa-vegetation.pdf#page=12)
+  ([Publisher](https://www.scielo.org.pe/scielo.php?pid=S2413-32992020000100303&script=sci_arttext))
+
 - **Fjällbirkenwald, Geröll und Lagunen in Laponia**. Die
   Schutzgebietsverwaltung beschreibt den Fjällbirkenwald zwischen
   Nadelwald und offenem Fjäll. Karlsson kartiert Gefäßpflanzen an
