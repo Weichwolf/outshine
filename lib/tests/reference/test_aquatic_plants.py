@@ -510,10 +510,12 @@ class WaterlinePlantsTest(TestCase):
 
     def test_mapped_understory_inherits_the_envelope_and_covers_the_ground(self):
         ring = ((16.506, 48.225), (16.508, 48.225), (16.508, 48.227), (16.506, 48.227))
+        opening = ((16.5065, 48.2255), (16.507, 48.2255), (16.507, 48.226), (16.5065, 48.226))
         profiles = aquatic_profiles(({
             "water_class": "lake", "source_id": "34",
             "waterline_stands": [{
                 "form": domingensis.TAXON_ID, "lon_lat": ring,
+                "holes": [opening],
                 "depth_m": (0., .7), "shoots_per_m2": 5.,
                 "understory": [{
                     "form": vaginatum.TAXON_ID, "depth_m": (0., .08), "shoots_per_m2": 6.,
@@ -522,11 +524,20 @@ class WaterlinePlantsTest(TestCase):
         },))
         parent, grass = profiles["lake", "34"].waterline_stands
         self.assertEqual(grass.lon_lat, parent.lon_lat)
+        supports = [stand.local_polygon(self.source) for stand in (parent, grass)]
+        self.assertTrue(supports[0].equals(supports[1]))
+        self.assertEqual(len(supports[0].interiors), 1)
         self.assertFalse(grass.banks.flooded)
         cover = emergent_bank_cover(
             self.source, (grass,), shapely.Polygon(), shapely.Polygon(), np.zeros(2), 73,
         )
         self.assertGreater(cover.pixels[..., 3].max(), 170)
+        centre = shapely.Polygon(supports[0].interiors[0]).centroid
+        east, north, inverse_width, inverse_height = cover.transform
+        height, width = cover.pixels.shape[:2]
+        column = int((centre.x - east) * inverse_width * width)
+        row = int((centre.y - north) * inverse_height * height)
+        self.assertEqual(cover.pixels[row, column, 3], 0)
 
     def test_bank_reflectance_extends_under_fitted_shoulders_with_roots_reserved(self):
         box = shapely.box

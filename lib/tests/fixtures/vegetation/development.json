@@ -10370,14 +10370,16 @@
       ],
       "habitat_references": [
         "https://rsis.ramsar.org/ris/884",
-        "https://rsis.ramsar.org/RISapp/files/RISrep/PE884RIS_2307_es.pdf?language=es"
+        "https://rsis.ramsar.org/RISapp/files/RISrep/PE884RIS_2307_es.pdf?language=es",
+        "https://www.scielo.org.pe/pdf/arnal/v27n1/2413-3299-arnal-27-01-303.pdf#page=12"
       ],
       "checks": [
         "Compare the relative heights and spacing of narrow paths, low cover and tall emergents.",
         "Check continuity from wet access tread to shallow water and moist mineral sediment."
       ],
       "evidence_gaps": [
-        "The photographs locate the stations. The lookout aims between the mapped trail and the lagoon to its northwest. The photograph does not name the lagoon. Yaw, pitch and the flooded tread width are approximated.",
+        "The lookout geotag, the trail bend and the shore shelter in the May 2022 Maxar image constrain the westward heading. The camera height, pitch and original framing are approximated.",
+        "The 2018 field-checked vegetation map gives the local cattail and saltgrass envelopes near the lookout. Species mixture, shoot density and the 2023 margins are inferred. The exact flooded tread at the entrance remains unresolved.",
         "The photographed lookout roof and platform, stage and wet sediment depth are unresolved at the map scale."
       ]
     },
