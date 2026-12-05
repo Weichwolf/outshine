@@ -1095,6 +1095,12 @@ land-cover polygons. Keep their holes and class priority, and apply the
 solved water and route footprints first. The new vertices interpolate the
 fitted terrain planes. More distant tiles use coarser land-cover rasters.
 
+Fit the foot of regional at-grade building walls to the lowest point
+where their clipped footprint perimeter crosses the fitted ground or
+at-grade routes. Use the terrain triangles to capture dips between
+footprint corners. Keep the shell's roof, facade layout and elevated
+building parts on their existing height profiles.
+
 Natural materials share geographic transition fields derived from mapped
 cover polygons. Filter the neighbouring classes at Gaussian scales of
 1.5 m locally and 13 m regionally. Mix their linear reflectance according to

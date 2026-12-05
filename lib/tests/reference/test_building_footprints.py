@@ -10,6 +10,42 @@ from shapely.geometry import mapping
 
 
 class BuildingFootprintTest(unittest.TestCase):
+    def test_regional_walls_reach_the_fitted_ground_between_footprint_corners(self):
+        source = SimpleNamespace(lon=0, lat=0, datum=0, metres=np.ones(2))
+        dem = SimpleNamespace(
+            sample_with_zoom=lambda lat, lon, **kw: (np.full(len(lat), 5.0), None)
+        )
+        data = {
+            "building": {
+                "extent": 100,
+                "features": [
+                    {
+                        "geometry": mapping(shapely.box(10, y, 30, y + 10)),
+                        "properties": {"render_height": 8, "render_min_height": bottom},
+                    }
+                    for y, bottom in ((20, 0), (40, 3))
+                ],
+            },
+        }
+        fitted = np.array([
+            [10, 0, 6], [20, 0, 0], [30, 0, 6],
+            [10, 90, 6], [20, 90, 0], [30, 90, 6],
+        ], dtype=float)
+        cells = np.array([[0, 1, 4, 3], [1, 2, 5, 4]])
+        params = (data, np.array([0, 100]), np.array([100, 0]), source, dem, 1, 600)
+        baseline = building_shells(*params)
+        connected = building_shells(*params, ground=[(fitted, cells)])
+        np.testing.assert_array_equal(baseline[0][1], connected[0][1])
+        before, after = (
+            next(v for name, v, f in batches if name == "regional walls" and f.shape[1] == 4)
+            for batches in (baseline, connected)
+        )
+        elevated = before[:, 1] < 65
+        np.testing.assert_array_equal(before[elevated], after[elevated])
+        np.testing.assert_array_equal(before[:, :2], after[:, :2])
+        self.assertLess(after[~elevated, 2].min(), 0.0)
+        self.assertEqual(before[~elevated, 2].max(), after[~elevated, 2].max())
+
     def test_skyline_keeps_the_tall_footprint_in_the_terrain_enu_frame(self):
         source = SimpleNamespace(
             lon=16.24, lat=48.18, datum=400, metres=np.array([74000.0, 111200.0])
