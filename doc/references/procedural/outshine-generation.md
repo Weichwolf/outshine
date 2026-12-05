@@ -1259,6 +1259,8 @@ Use the same slant range from the actual eye to the representative crown
 centre for the regional geometry and its replacement material. Sample
 the regional elevation field for that estimate. Keep the outer coverage
 fade in the source frame to match the loaded supports during camera motion.
+Keep the compact crown template assignment in that frame so an approaching
+camera can bring crowns into geometry with a stable silhouette.
 For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural

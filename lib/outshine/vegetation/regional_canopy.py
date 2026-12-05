@@ -491,7 +491,6 @@ def rooted_crowns(
         visibility[ordinary] = woodland_visibility(
             width * scale[ordinary], view_range, focal, coverage_distance=source_range,
         )
-        projected[ordinary] = focal * canopy_height[ordinary] * scale[ordinary] / np.maximum(view_range, 1.)
         rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
         compact[ordinary] = projected[ordinary] < 10 + 4 * rank
     keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
