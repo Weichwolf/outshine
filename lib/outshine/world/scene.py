@@ -314,7 +314,11 @@ from outshine.vegetation.bryophytes import (
     woodland_mats,
 )
 from outshine.vegetation.camelthorn import camelthorn_batches
-from outshine.vegetation.canopy_light import CanopyLight
+from outshine.vegetation.canopy_light import (
+    CanopyLight,
+    StandGroundLight,
+    mean_canopy_transmission,
+)
 from outshine.vegetation.canopy_survey import surveyed_regrowth
 from outshine.vegetation.cerrado_woody import cerrado_woody
 from outshine.vegetation.chenopod_shrubland import chenopod_shrubs
@@ -510,7 +514,11 @@ from outshine.vegetation.woodland_shrubs import (
     shrub_batches,
     woodland_shrubs,
 )
-from outshine.vegetation.woodland_sites import MIN_STEM_SPACING_M
+from outshine.vegetation.woodland_sites import (
+    CANOPY_CANDIDATES_PER_M2,
+    CANOPY_SCALE,
+    MIN_STEM_SPACING_M,
+)
 from outshine.water.bed_outcrops import (
     OUTCROP_BED_MATERIAL,
 )
@@ -573,6 +581,7 @@ from outshine.world.regional import (
     regional_stands,
     skyline_meshes,
     stand_sources,
+    tile_rect,
     view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
@@ -4207,9 +4216,12 @@ class SceneView:
     def canopy_ground_light(self):
         # The same mature stem sites and representative crown dimensions as the regional trees.
         crowns = []
+        crown_radius = 0.5 * WOODLAND_WIDTH_M
+        crown_height = 0.54 * CROWN_HEIGHT_M
+        crown_depth = 1.8
         for xy, marks in (self.stands.woodland, self.stands.riverside):
             scale = marks[:, 2]
-            crowns.append((xy, 0.5 * WOODLAND_WIDTH_M * scale, 0.54 * CROWN_HEIGHT_M * scale, 1.8))
+            crowns.append((xy, crown_radius * scale, crown_height * scale, crown_depth))
         for stand, radii, heights, leaf_depth in (
             (self.stands.birches, 0.34 * np.asarray(BIRCH_HEIGHT), 0.58 * np.asarray(BIRCH_HEIGHT), 1.4),
             (self.stands.eucalypts, [form.branch_length for form in EUCALYPT_FORMS],
@@ -4227,7 +4239,27 @@ class SceneView:
             variant, scale = redwood_forms(marks), marks[:, 2]
             height = REDWOOD_HEIGHT * (1 + np.asarray(REDWOOD_CROWN_BASE)) / 2
             crowns.append((xy, np.asarray(REDWOOD_CROWN_REACH)[variant] * scale, height[variant] * scale, 2.4))
-        return CanopyLight(crowns)
+        resolved = CanopyLight(crowns)
+        if self.woodland_habitat is None:
+            return resolved
+        context = []
+        for receipt in self.stand_sources.receipts:
+            nw, se = tile_rect(self.source, receipt["tile"])
+            context.append(shapely.box(nw[0], se[1], se[0], nw[1]))
+        coverage = shapely.union_all(context).intersection(self.stand_sources.extent)
+        # Expected retained density after minimum-distance thinning. Use the
+        # same crown kernel, averaged over the stand's uniform squared scale.
+        spacing_area = np.pi * MIN_STEM_SPACING_M**2
+        density = -np.expm1(-CANOPY_CANDIDATES_PER_M2 * spacing_area) / spacing_area
+        low, high = CANOPY_SCALE
+        scale = np.sqrt((low**2 + low * high + high**2) / 3)
+        transmission = mean_canopy_transmission(
+            density, crown_radius * scale, crown_height * scale, crown_depth,
+        )
+        return StandGroundLight(
+            resolved, coverage, partial(self.woodland_habitat.grid_establishment, self.source),
+            transmission,
+        )
 
     def procedural_grass_exclusion(self, xy):
         excluded = self.ground_cover_exclusion(xy)

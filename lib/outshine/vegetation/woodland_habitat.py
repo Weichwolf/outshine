@@ -16,6 +16,7 @@ WOODLAND_THRESHOLD = 0.56
 WOODLAND_CLOSED_SCORE = 0.68
 WOODLAND_CELLS_PER_DEGREE = 1152
 CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+FOOTPRINT_CORNERS = np.array(((0, 0), (1, 0), (0, 1), (1, 1)))
 
 
 class WoodlandSample(NamedTuple):
@@ -104,6 +105,22 @@ class WoodlandHabitat:
             lon, lat = (xy[batch] / source.metres + [source.lon, source.lat]).T
             density[batch] = woodland_establishment(self.sample(lat, lon).score)
         return density
+
+    def grid_establishment(self, source, xy):
+        """Interpolate the same geographic grid used by the woodland footprint."""
+        cells = (xy / source.metres + [source.lon, source.lat]) * WOODLAND_CELLS_PER_DEGREE
+        lower = np.floor(cells).astype(np.int64)
+        x, y = (cells - lower).T
+        vertices, inverse = np.unique(
+            (lower[:, None, :] + FOOTPRINT_CORNERS).reshape(-1, 2), axis=0, return_inverse=True,
+        )
+        lon, lat = vertices.T / WOODLAND_CELLS_PER_DEGREE
+        sw, se, nw, ne = self.sample(lat, lon).score[inverse].reshape(-1, 4).T
+        score = (
+            (1 - np.maximum(x, y)) * sw + np.maximum(x - y, 0) * se
+            + np.maximum(y - x, 0) * nw + np.minimum(x, y) * ne
+        )
+        return woodland_establishment(score)
 
     def footprint(self, source, reach):
         origin = np.array([source.lon, source.lat])

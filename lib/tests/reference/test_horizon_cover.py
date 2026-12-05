@@ -31,6 +31,11 @@ from outshine.terrain.horizon_cover import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
+from outshine.vegetation.canopy_light import (
+    CanopyLight,
+    StandGroundLight,
+    mean_canopy_transmission,
+)
 from outshine.vegetation.default_cover import GroundVegetationPrior
 from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.landscape_cover import open_ground_optics
@@ -55,7 +60,7 @@ class HorizonCoverTest(unittest.TestCase):
         source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), np.array([111319.49, 111132.]))
         evaluated = []
 
-        def sample(xy, *, openness):
+        def sample(xy):
             # A narrow swath occupies one quarter of the cell and misses its midpoint.
             evaluated.extend(map(tuple, xy))
             cover = ((xy[:, 0] < 1.5) & (xy[:, 1] < 1.5)).astype(float)
@@ -64,7 +69,7 @@ class HorizonCoverTest(unittest.TestCase):
 
         habitat = SimpleNamespace(source=source, sample=sample)
         optics = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4)
-        expected = open_ground_optics(sample(np.ones((1, 2)), openness=None))[0] / 4
+        expected = open_ground_optics(sample(np.ones((1, 2))))[0] / 4
         np.testing.assert_allclose(optics, np.broadcast_to(expected, optics.shape), atol=1e-7)
         evaluated.clear()
         fine = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 2)
@@ -136,14 +141,35 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_allclose(expected, wet_woodland.sample(lat, lon - 360).score, atol=1e-10)
         self.assertGreater(expected.max(), WOODLAND_THRESHOLD)
         self.assertLess(dry_woodland.sample(lat, lon).score.max(), WOODLAND_THRESHOLD)
-        density = []
+        density, grid_density = [], []
         for anchor in ((179.99, 43.99), (-179.99, 44.01)):
             metres = np.array([80000., 111132.])
             source = SimpleNamespace(lon=anchor[0], lat=anchor[1], metres=metres)
             xy = local_metric(lon, lat, anchor, metres)
             density.append(wet_woodland.establishment(source, xy))
+            grid_density.append(wet_woodland.grid_establishment(source, xy))
         self.assertGreater(np.ptp(density[0]), 0.5)
         np.testing.assert_allclose(*density, atol=1e-9)
+        np.testing.assert_allclose(*grid_density, atol=1e-9)
+
+    def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
+        # A sparse line of resolved trees crosses the open side of the stand.
+        xy = np.column_stack((np.full(15, -30.), np.linspace(-35., 35., 15)))
+        crowns = CanopyLight(((xy, 4., 11., 1.8),))
+        stocked = mean_canopy_transmission(0.01, 4., 11., 1.8)
+        self.assertGreater(stocked, 0.35)
+        self.assertLess(stocked, 0.65)
+        light = StandGroundLight(
+            crowns, shapely.box(-800, -500, 800, 500),
+            lambda points: np.clip((points[:, 0] + 1050) / 100, 0, 1), stocked,
+        )
+        points = np.array([[-30., 0.], [35., 0.], [-1000., 0.], [1000., 0.], [-1100., 0.]])
+        actual = light(points)
+        np.testing.assert_allclose(actual[:2], crowns(points[:2]))
+        self.assertLess(actual[0], actual[1])
+        np.testing.assert_allclose(actual[2:], [np.sqrt(stocked), stocked, 1.])
+        edge = 800 - crowns.reach
+        np.testing.assert_allclose(light(np.array([[edge - 1., 0.], [edge + 1., 0.]])), stocked, atol=2e-5)
 
     def test_generated_canopy_thins_toward_open_ground_in_both_cover_maps(self):
         source = SimpleNamespace(lat=0., lon=0., metres=np.array([111319.49, 111132.]))
@@ -208,10 +234,10 @@ class HorizonCoverTest(unittest.TestCase):
         stand = WoodlandSupport(shapely.box(-7000, -7000, 7000, 7000), 7000)
         prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
 
-        def render(openness):
+        def render(openness, estimated=0.5):
             habitat = OpenGroundHabitat(
                 source, lambda xy: np.zeros(len(xy)), lake, 41, 6., wet,
-                canopy_light=lambda xy: np.full(len(xy), openness),
+                canopy_light=lambda xy: np.where(xy[:, 0] < 6700, openness, estimated),
             )
             return rasterize_cover(
                 [(COVER_CODES["water"], lake)], (5000, -600, 9000, 600),
@@ -219,12 +245,17 @@ class HorizonCoverTest(unittest.TestCase):
                 open_ground=habitat, woodland_habitat=woodland, woodland_support=stand,
             )
 
-        shadow, lit = render(0.08), render(0.92)
-        for shaded, brighter in ((shadow, lit), (shadow.regional, lit.regional)):
+        shadow, lit, distant_shade = render(0.08), render(0.92), render(0.08, 0.08)
+        for shaded, brighter, distant in (
+            (shadow, lit, distant_shade), (shadow.regional, lit.regional, distant_shade.regional),
+        ):
             a, b = shaded.woodland_profile, brighter.woodland_profile
             np.testing.assert_array_equal(a[..., :2], b[..., :2])
             self.assertGreater(b[28:33, 20:25, 2].mean(), a[28:33, 20:25, 2].mean() + 2)
             np.testing.assert_array_equal(shaded.pixels[30:70, 85:90], brighter.pixels[30:70, 85:90])
+            np.testing.assert_array_equal(a[..., :2], distant.woodland_profile[..., :2])
+            far_floor = distant.woodland_profile[30:70, 85:90, 2]
+            self.assertLess(far_floor.mean(), a[30:70, 85:90, 2].mean() - 2)
             np.testing.assert_array_equal(b[47:53, 57:62], 0)
 
     def test_open_ground_material_passes_share_optical_depth(self):

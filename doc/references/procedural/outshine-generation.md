@@ -1414,9 +1414,13 @@ Regional habitat materials use the same inferred substrate and habitat as
 the near field.
 
 For generated woodland, sample the same ground plants on both sides of the
-margin. Use the resolved canopy's growing-season light within the loaded
-stand and blend towards the estimated crown gap fraction at its outer
-edge. Grade the substrate from local soil towards forest litter as the
+margin. Use the same growing-season light field for geometry and filtered
+cover. Evaluate individual crowns where the full light kernel lies within
+the available stand context. Beyond that context, estimate transmission
+from the same crown kernel and the expected retained stem density. Smoothly
+transfer between the two estimates within their overlap. The coarse
+estimate uses the geographic establishment grid behind the stand footprint.
+Grade the substrate from local soil towards forest litter as the
 established woodland becomes denser. Composite moss, grass and herbs, and
 shrubs in that order above the substrate. Weight the resulting floor by the
 crown gaps.
