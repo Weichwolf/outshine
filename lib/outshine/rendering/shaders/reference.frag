@@ -71,6 +71,9 @@ uniform bool landscapeSubstrate;
 uniform vec4 terrainTransform;
 uniform bool hasHorizonLandscape;
 uniform vec4 horizonLandscapeTransform;
+uniform bool hasLandscapeIntermediate;
+uniform vec4 landscapeIntermediateTransform;
+uniform vec2 landscapeIntermediateFade;
 uniform bool hasLandscapeDetail;
 uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
@@ -517,6 +520,13 @@ vec4 sampleSurfaceMap(int map, vec2 uv, vec4 transform, vec2 dx, vec2 dy) {
   return surfaceMapSample(map, uv, dx * transform.zw, dy * transform.zw);
 }
 
+vec4 blendLandscapeCover(vec4 coarse, int map, vec4 transform, vec2 fade,
+                         float distanceM, vec2 dx, vec2 dy) {
+  vec2 uv=(point.xy-transform.xy)*transform.zw;
+  vec4 fine=sampleSurfaceMap(map,uv,transform,dx,dy);
+  return mix(fine,coarse,smoothstep(fade.x,fade.y,distanceM));
+}
+
 void main(){
   if (shadowPass) { gl_FragDepth=gl_FragCoord.z; return; }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
@@ -560,13 +570,15 @@ void main(){
       int map = terrainCoverMode == kHorizonCover ? SURFACE_MAP_HORIZON : SURFACE_MAP_LANDSCAPE;
       coverage=sampleSurfaceMap(map,uv,terrainTransform,dx.xy,dy.xy);
     }
-    if (terrainCoverMode==kLandscapeCover && hasLandscapeDetail) {
+    if (terrainCoverMode==kLandscapeCover) {
       float distanceM=length(point.xy);
-      if (distanceM < landscapeDetailFade.y) {
-        vec2 fineUv=(point.xy-landscapeDetailTransform.xy)*landscapeDetailTransform.zw;
-        vec4 fine=sampleSurfaceMap(SURFACE_MAP_LANDSCAPE_DETAIL,fineUv,landscapeDetailTransform,dx.xy,dy.xy);
-        coverage=mix(fine,coverage,smoothstep(landscapeDetailFade.x,landscapeDetailFade.y,distanceM));
-      }
+      if (hasLandscapeIntermediate && distanceM < landscapeIntermediateFade.y)
+        coverage=blendLandscapeCover(coverage,SURFACE_MAP_LANDSCAPE_INTERMEDIATE,
+                                     landscapeIntermediateTransform,landscapeIntermediateFade,
+                                     distanceM,dx.xy,dy.xy);
+      if (hasLandscapeDetail && distanceM < landscapeDetailFade.y)
+        coverage=blendLandscapeCover(coverage,SURFACE_MAP_LANDSCAPE_DETAIL,
+                                     landscapeDetailTransform,landscapeDetailFade,distanceM,dx.xy,dy.xy);
     }
     if (terrainCoverMode==kHorizonCover && coverage.a>0.) material=coverage;
   }

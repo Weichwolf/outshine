@@ -74,6 +74,9 @@ from outshine.vegetation.plants.populus import tremuloides
 
 LANDSCAPE_REACH_M = 2400
 OPEN_GROUND_REGIONAL_BLEND_M = (1800, 2250)
+OPEN_GROUND_PATCH_REACH_M = 600
+OPEN_GROUND_PATCH_FADE_M = (360, 560)
+SWARD_SCATTER_FRACTION = 0.35
 LANDSCAPE_MATERIALS = frozenset(
     (
         "patagonian gravel soil",
@@ -107,6 +110,7 @@ class LandscapeCover:
     detail: CoverDetail | None = None
     roughness: np.ndarray | None = None
     basal_sward: bool = False
+    intermediate: CoverDetail | None = None
 
 
 def raster_window(
@@ -335,10 +339,16 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     herb = np.asarray(SURFACES[FORB_LEAVES][0])
     stem_colour = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
     mixture = stems[:, None] * stem_colour + turf[:, None] * (0.94 * leaf)
+    # Average the escape of light through the unresolved stem layer. The
+    # scattered fraction retains light bounced between overlapping leaves.
+    stem_transmittance = np.divide(
+        -np.expm1(-stems), stems, out=np.ones_like(stems), where=stems > 0,
+    )
+    visibility = SWARD_SCATTER_FRACTION + (1 - SWARD_SCATTER_FRACTION) * stem_transmittance
     rgb = np.divide(
         mixture, extinction[:, None], out=np.zeros_like(mixture), where=extinction[:, None] > 0,
     )
-    return np.column_stack((rgb * alpha[:, None], alpha))
+    return np.column_stack((rgb * (alpha * visibility)[:, None], alpha))
 
 
 def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None):
@@ -346,13 +356,13 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, s
     route = ground_detail_route(detail_path)
     origin = np.array([source.lon, source.lat])
 
-    def raster(reach, resolution, *, fine):
+    def raster(reach, resolution, *, fitted=False, horizon_blend=False):
         bounds = np.array([-reach, reach])[:, None] / source.metres + origin
         points, pitch, transform = geographic_cover_grid(source, *bounds, resolution)
         xy = points.reshape(-1, 2)
         eligible = np.ones(len(xy), dtype=bool)
         share = 1.0
-        if fine:
+        if fitted:
             extent = (*(points[0, 0] - pitch / 2), *(points[-1, -1] + pitch / 2))
             if surfaces is None:
                 occupied = route_footprint(source, extent)
@@ -375,7 +385,7 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, s
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
         unresolved = 1 - open_ground_geometry_share(distance)
-        if not fine:
+        if horizon_blend:
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
@@ -384,13 +394,19 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, s
         pixels[:, [0, -1]] = 0
         return pixels, transform
 
-    coarse = raster(LANDSCAPE_REACH_M, 6000, fine=False)
+    coarse = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
     fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
-    fine = raster(156, fine_resolution, fine=True)
-    if not coarse[0][..., 3].any() and not fine[0][..., 3].any():
+    fine = raster(156, fine_resolution, fitted=True)
+    # Resolve grass and forb patches across the meadow past the fitted verge grid.
+    patch_resolution = np.maximum(1, np.rint(source.metres / 2.8)).astype(int)
+    intermediate = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
+    if not any(grid[..., 3].any() for grid, _ in (coarse, fine, intermediate)):
         return None
     materials = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
-    return LandscapeCover(*coarse, materials, CoverDetail(*fine, (98, 142)), basal_sward=True)
+    return LandscapeCover(
+        *coarse, materials, CoverDetail(*fine, (98, 142)), basal_sward=True,
+        intermediate=CoverDetail(*intermediate, OPEN_GROUND_PATCH_FADE_M),
+    )
 
 
 def seasonal_grass_landscape(cover, seed, straw, *, abundance=None, dry_herb_view=None):

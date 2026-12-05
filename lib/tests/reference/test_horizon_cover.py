@@ -78,6 +78,17 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_allclose(
             local + (1 - local[:, 3, None]) * regional, open_ground_optics(sample),
         )
+        uniform = sample._replace(
+            abundance=np.full(100, 0.85), straw=np.zeros(100), herbs=np.zeros(100),
+            turf=np.full(100, 0.8),
+        )
+        rendered_turf = open_ground_optics(uniform, unresolved=0)
+        filtered_sward = open_ground_optics(uniform)
+        self.assertTrue(np.all(filtered_sward[:, 3] > rendered_turf[:, 3]))
+        self.assertTrue(np.all(
+            filtered_sward[:, 1] / filtered_sward[:, 3]
+            < rendered_turf[:, 1] / rendered_turf[:, 3]
+        ))
 
     def test_background_evidence_fills_gaps_and_refines_generic_woodland(self):
         source = SimpleNamespace(lat=0, lon=0)

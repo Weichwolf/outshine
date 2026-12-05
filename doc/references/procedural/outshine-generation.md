@@ -1260,10 +1260,18 @@ suitability, persistent moisture and the dry fraction. With geometrically
 resolved fraction `g`, use
 `tau_turf + (1 - g) * tau_stems` for the residual optical depth. Blend the
 two reflectances by their depth and use `1 - exp(-tau)` as the coverage.
-Close to the viewer, use two warped scales of the meadow's blade-derived
-detail for turf pigmentation, roughness and local normals. Filter this
-detail with distance while retaining the underlying coverage. Feather the
-cover on the natural side of fitted routes and protected supports.
+Approximate self-shading in the unresolved stems from their optical depth.
+Average exponential transmittance through the stem layer and retain a
+scattered component for light exchanged between leaves. Use two warped
+scales of the meadow's blade-derived detail for pigmentation, roughness
+and local normals through the geometry handoff. Filter the detail by
+view footprint and distance while retaining the underlying coverage.
+Feather the cover on the natural side of fitted routes and protected supports.
+Sample the same optical field on an intermediate grid at about 2.8 m
+spacing between the fitted verge grid and the regional surface. This
+retains variations in grass cover, curing and forb share after the drawn
+stems recede. Blend premultiplied reflectance and coverage smoothly across
+the overlapping grids.
 
 The regional blend takes over the remaining optical depth between 1.8 and
 2.25 km from the anchor, measured
