@@ -1173,6 +1173,14 @@ Feed the same shoot reflectance into the terrain mixture with the exposed
 understory and substrate. [Hovi et al. 2024](https://doi.org/10.1111/2041-210X.14402)
 Prefer the fuller end of plausible cover where woodland is supported and
 spacing is uncertain. Documented openings and fitted water constrain placement.
+An aligned surface model and bare-earth survey can preserve openings within
+mapped woodland. Suppress inferred tall crowns where the local return and
+most of its surveyed neighbourhood indicate low or bare ground. Place
+regrowth only on positive low-canopy returns. Give it priority over inferred
+shrubs and saplings where the same survey resolves the cover. Keep the
+woodland prior in missing cells, at low-confidence survey edges and at
+measured tall crowns. Select finer shrub foliage where individual blades
+resolve under a long lens.
 
 Use dated upper-canopy heights to size mature crowns where a stand composition
 map identifies the conifers. Treat the height as a stand observation and vary

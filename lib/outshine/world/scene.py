@@ -3447,6 +3447,12 @@ class SceneView:
             )
         return excluded
 
+    def observed_understory_exclusion(self, xy, *, fallback):
+        observed = survey_replaces_tree(self.canopy_survey, self.source, self.surveyed_woodland, xy)
+        if fallback is not None:
+            observed |= fallback(xy)
+        return observed
+
     def observed_root_trails(self, observations):
         if (
             not observations
@@ -4220,6 +4226,7 @@ class SceneView:
                 self.eye[:2],
                 seed,
                 eye_route=survey_route,
+                focal_pixels=self.focal,
             )
         if self.wax_palm_pasture:
             yield from wax_palm_pasture_batches(
@@ -4380,6 +4387,8 @@ class SceneView:
                 exclude = self.woodland_exclusion
             if (coastal := self.coastal_floor) is not None:
                 exclude = partial(coastal.generic_exclusion, fallback=exclude)
+            if self.canopy_survey is not None and self.canopy_survey.preserve_openings:
+                exclude = partial(self.observed_understory_exclusion, fallback=exclude)
             shrub_domain = self.woodland_floor
             if (scrub := self.coastal_scrub) is not None:
                 shrub_domain = shrub_domain.difference(scrub.footprint)
