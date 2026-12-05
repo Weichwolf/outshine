@@ -5,7 +5,7 @@ import io
 import numpy as np
 from PIL import Image
 
-from .tiles import receipt_bytes, tile_tuple
+from .tiles import MERCATOR_LATITUDE_LIMIT, receipt_bytes, tile_tuple
 
 DETAIL_FEATHER_FRACTION = 1 / 32
 
@@ -158,7 +158,7 @@ class Elevation:
         if (
             not np.isfinite(latitude).all()
             or not np.isfinite(longitude).all()
-            or np.any(abs(latitude) >= 85.05112878)
+            or np.any(abs(latitude) >= MERCATOR_LATITUDE_LIMIT)
             or np.any(abs(longitude) >= 180)
         ):
             raise ValueError(

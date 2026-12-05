@@ -20,8 +20,8 @@ from outshine.weather.climate_normals import (
 
 class ClimateNormalsTests(unittest.TestCase):
     def test_site_slope_uses_metres_and_retains_the_derivative_at_a_dem_edge(self):
-        latitude = np.array([0.0, 69.0, -58.0])
-        longitude = np.full(3, 180.0)
+        latitude = np.array([0.0, 69.0, -58.0, 85.0511, -85.0511])
+        longitude = np.full(latitude.shape, 180.0)
         east, north = metres_at(latitude)
 
         def heights(lat, lon):

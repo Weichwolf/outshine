@@ -5,6 +5,7 @@ from typing import NamedTuple
 import numpy as np
 
 from outshine.geometry.geodesy import metres_at
+from outshine.sources.tiles import MERCATOR_LATITUDE_LIMIT
 
 DIRECTIONS = np.array(((-1, 0), (1, 0), (0, -1), (0, 1)))
 
@@ -24,10 +25,11 @@ def sample_site(height_at, latitude, longitude, slope_m, *, landform_m=None):
     if landform_m is not None:
         offsets = np.vstack((offsets, landform_m * DIRECTIONS))
     east, north = metres_at(latitude)
-    lat = np.clip(latitude[:, None] + offsets[:, 1] / north[:, None], -85.05, 85.05)
+    lat = latitude[:, None] + offsets[:, 1] / north[:, None]
     lon = longitude[:, None] + offsets[:, 0] / east[:, None]
     lon = np.maximum((lon + 180) % 360 - 180, np.nextafter(-180.0, 0.0))
-    heights = np.asarray(height_at(lat, lon), dtype=float)
+    limit = np.nextafter(MERCATOR_LATITUDE_LIMIT, 0.0)
+    heights = np.where(np.abs(lat) <= limit, height_at(np.clip(lat, -limit, limit), lon), np.nan)
     height = heights[:, 0]
     local = heights[:, 1:5]
     available = np.isfinite(local)
