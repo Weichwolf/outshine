@@ -190,4 +190,5 @@ class RockyBedTest(TestCase):
         ]
         self.assertEqual(refraction.bed.cover.recipe, "periphyton")
         self.assertGreater(refraction.scatter_and_cover[:, 3].max(), 0)
-        self.assertLess(len(refraction.receiver), len(vertices))
+        used = np.unique(refraction.faces)
+        np.testing.assert_array_equal(used, np.arange(len(refraction.receiver)))
