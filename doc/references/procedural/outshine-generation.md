@@ -1238,7 +1238,15 @@ Treat the dates as a climatic prior. Local weather histories, autumn
 pigment and other regions' deciduous species require separate evidence.
 [Spring and autumn phenology sources](../README.md)
 
-The default horizon material uses the shared procedural cover field.
+On the default open-ground path, the local, regional and horizon materials
+sample the same procedural plant field. The regional blend takes over the
+remaining optical depth between 1.8 and 2.25 km from the anchor, measured
+along the greater local horizontal axis. The material-only horizon receives
+the full optical depth. Sample the field using the already loaded elevation
+tiles and keep mapped water and distinct substrate and stand recipes.
+Regional pasture, field and settlement colour polygons yield to the inferred
+open cover where that default applies.
+
 Wetlands, shrubland, grasslands, woodland and thin cover
 use conditional fractions from the top layer down through the ground.
 Combine linear reflectance and filter the fourth power of roughness before

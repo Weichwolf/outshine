@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import local_metric
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
     WoodlandOptics,
@@ -26,6 +27,8 @@ from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.default_cover import GroundVegetationPrior
 from outshine.vegetation.forest_inventory import ForestStructure
+from outshine.vegetation.landscape_cover import open_ground_optics
+from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import unresolved_woodland_share
 
@@ -36,6 +39,46 @@ def material_pixel(name):
 
 
 class HorizonCoverTest(unittest.TestCase):
+    def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
+        source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (20, 46), source.metres)
+        lake = shapely.box(3500, 3000, 4300, 4200)
+        wood = shapely.box(5000, 3500, 6400, 6400)
+        common = [(COVER_CODES["water"], lake), (COVER_CODES["wood"], wood)]
+        mapped = [
+            (COVER_CODES["dry crop"], shapely.box(1800, 500, 4000, 6400)),
+            (COVER_CODES["scrub"], shapely.box(4000, 1720, 5800, 4900)),
+        ]
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        habitat = OpenGroundHabitat(source, lambda xy: np.zeros(len(xy)), lake, 7, 4.7)
+        procedural, parcels = [
+            rasterize_cover(
+                footprints, (0, 0, 6400, 6400), size=64, source=source,
+                vegetation_prior=prior, focal=760, open_ground=habitat,
+            )
+            for footprints in (common, common + mapped)
+        ]
+        np.testing.assert_array_equal(procedural.pixels, parcels.pixels)
+        np.testing.assert_array_equal(procedural.regional.pixels, parcels.regional.pixels)
+        self.assertEqual(procedural.regional.pixels[10, 10, 3], 0)
+        self.assertGreater(procedural.regional.pixels[22, 35, 3], 60)
+        self.assertEqual(procedural.regional.pixels[35, 39, 3], 0)
+        self.assertFalse(np.array_equal(procedural.pixels[22, 35], procedural.pixels[35, 39]))
+        self.assertFalse(np.array_equal(procedural.pixels[44, 55], procedural.pixels[44, 45]))
+
+    def test_open_ground_material_passes_share_optical_depth(self):
+        source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
+        habitat = OpenGroundHabitat(
+            source, lambda xy: np.zeros(len(xy)), shapely.Polygon(), 7, 4.7,
+        )
+        sample = habitat.sample(np.column_stack((np.arange(100), np.zeros(100))))
+        share = np.linspace(0, 1, 100)
+        regional = open_ground_optics(sample, share)
+        local = open_ground_optics(sample, 1 - share)
+        np.testing.assert_allclose(
+            local + (1 - local[:, 3, None]) * regional, open_ground_optics(sample),
+        )
+
     def test_background_evidence_fills_gaps_and_refines_generic_woodland(self):
         source = SimpleNamespace(lat=0, lon=0)
 

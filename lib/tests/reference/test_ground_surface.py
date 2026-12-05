@@ -1770,6 +1770,11 @@ class GroundSurfaceTest(unittest.TestCase):
             [REGIONAL_LAND[land[8, x]] for x in (1, 3, 5)],
             ["grass", "meadow", "regional wood"],
         )
+        procedural, _ = class_fields(fields, 16, set(), False, procedural_open=True)
+        self.assertEqual(
+            [REGIONAL_LAND[procedural[8, x]] for x in (1, 3, 5)],
+            ["regional soil", "regional soil", "regional wood"],
+        )
 
     def test_regional_field_retains_cover_inside_woodland_clearance(self):
         def feature(geometry, id, **tags):
