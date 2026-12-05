@@ -1215,8 +1215,10 @@ state that drive placement. Filter the projected visible fractions of
 canopy, shrubs, herbs, grasses, thin cover, litter, soil and rock over
 each footprint. Estimate overlap and gaps within that footprint so the
 visible fractions sum to one. Preserve protected routes, exposed substrate,
-water, and inferred clearings. An atlas cell supplies a prior when no
-finer coverage is available.
+water, and inferred clearings. Use the generated atlas for coarse priors
+where finer samples are unavailable. Its tiles cache the same habitat and
+support queries used for placement.
+[Shared habitat and cover](../../../lib/ARCHITECTURE.md#shared-habitat-and-cover)
 
 Reuse the plant recipes' physical reflectance and roughness response in
 the filtered mixture. For a class with visible fraction `c_i` and
