@@ -6,6 +6,33 @@
   "vertical_fov_deg": 45,
   "source_snapshot": "20260927_080001_pt",
   "source_pins": "huelgoat-granite-chaos-sources.json",
+  "terrain_detail_raster": {
+    "elevation": {
+      "url": "https://data.geopf.fr/wms-r?SERVICE=WMS&VERSION=1.3.0&EXCEPTIONS=text%2Fxml&REQUEST=GetMap&LAYERS=ELEVATION.ELEVATIONGRIDCOVERAGE.HIGHRES&FORMAT=image%2Fgeotiff&STYLES=&CRS=EPSG%3A2154&WIDTH=84&HEIGHT=72&BBOX=200757.5%2C6828372.5%2C201177.5%2C6828732.5",
+      "sha256": "8cc45fbe44d137b0f5c9f3ff0bdc88676f79f56b11afef4a4b212585dbf0a065",
+      "source_sha256": "9a1464134c3bfe34da96b634c6a70ed659fbd9e91abe1fa59ad2886c27bf5695",
+      "window_snapshot": "huelgoat-rge-alti-5m.f32.gz",
+      "crs": 2154,
+      "vertical_datum": "IGN69",
+      "transform": [
+        5.0,
+        0.0,
+        200757.5,
+        0.0,
+        -5.0,
+        6828732.5
+      ],
+      "window": [
+        0,
+        0,
+        84,
+        72
+      ]
+    },
+    "zoom": 14,
+    "feather_m": 32,
+    "coverage_feather_m": 24
+  },
   "places": [
     {
       "id": "Huelgoat-GraniteBlocks",
