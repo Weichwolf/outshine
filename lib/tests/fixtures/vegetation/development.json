@@ -10729,7 +10729,7 @@
             "latitude": -42.942133,
             "longitude": 171.556061
           },
-          "use": "Compare short coarse cover above the wooded valley and the snow line on distant peaks.",
+          "use": "Compare short scrub at the edge of the wooded valley and the snow line on distant peaks. Centre-crop the 93 mm photograph to the render aspect ratio.",
           "view": "ArthursPass-AvalancheTussock"
         },
         {
@@ -10748,15 +10748,16 @@
         }
       ],
       "habitat_references": [
-        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/tracks/avalanche-peak-route/"
+        "https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/tracks/avalanche-peak-route/",
+        "https://registry.opendata.aws/nz-elevation/"
       ],
       "checks": [
         "Keep low alpine vegetation and scattered boulders visible near the track.",
         "Compare the open scree tongue to the vegetated rock margin and downstream forest."
       ],
       "evidence_gaps": [
-        "The author reports the two stations. The Avalanche track view has a reported northerly direction. The Bealey sightline and both pitches are inferred and the vertical scree photograph is compared within the landscape render.",
-        "Local weather, stone grain sizes and historical snow accumulation are unmeasured."
+        "The author reports both stations. The Avalanche track heading and pitch are fitted to the terrain skyline at the reported station. The Bealey sightline is inferred and the portrait scree photograph is compared within the landscape render.",
+        "The West Coast LiDAR survey constrains canopy stature over a multi-year window. The time and species of individual returns, local weather, stone grain sizes and historical snow accumulation remain unmeasured."
       ]
     },
     {

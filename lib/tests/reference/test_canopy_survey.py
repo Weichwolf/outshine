@@ -13,6 +13,7 @@ from outshine.vegetation.plants.sideroxylon import spinosum
 from outshine.vegetation.sparse_canopy import (
     regional_sparse_crowns,
     sparse_tree_variant,
+    survey_replaces_tree,
 )
 from pyproj import Transformer
 from rasterio.crs import CRS
@@ -94,6 +95,38 @@ class CanopySurveyTest(unittest.TestCase):
                 CanopySurvey(ground, self.recipe, None, pins={})
             with self.assertRaisesRegex(ValueError, "same grid"):
                 CanopySurvey(ground, self.recipe, None, pins=self.pins)
+
+    def test_observed_openings_override_inferred_trees_inside_the_survey_domain(self):
+        surface = self.ground.copy()
+        surface[8:26, 20:36] += 3
+        surface[30:50, 10:26] += 15
+        surface[30:50, 30:45] = np.nan
+        recipe = self.recipe | {"height_band_m": (0.7, 7.5), "smoothing_m": 2.2}
+        with patch(
+            "outshine.sources.raster_elevation.pinned_raster_window",
+            side_effect=[(values, self.grid, self.crs) for values in (self.ground, surface, surface)],
+        ):
+            ground = RasterSamples({}, None)
+            default = CanopySurvey(ground, recipe, None, pins=self.pins)
+            surveyed = CanopySurvey(
+                ground, recipe | {"preserve_openings": True}, None, pins=self.pins,
+            )
+        # Bare earth, shrubs, mature crown, missing, raster edge, outside the habitat.
+        cols = np.array([12.5, 28.5, 17.5, 37.5, 0.5, 55.5])
+        rows = np.array([16.5, 16.5, 39.5, 39.5, 25.5, 20.5])
+        projection = Transformer.from_crs(self.crs, 4326, always_xy=True)
+        lon, lat = projection.transform(*(self.grid * (cols, rows)))
+        source = SimpleNamespace(lon=lon[0], lat=lat[0], metres=np.full(2, 100_000))
+        xy = (np.c_[lon, lat] - [source.lon, source.lat]) * source.metres
+        domain = box(xy[:-1, 0].min() - 3, -55, xy[-1, 0] - 3, 55)
+        np.testing.assert_array_equal(
+            survey_replaces_tree(default, source, domain, xy),
+            [False, True, False, False, False, False],
+        )
+        np.testing.assert_array_equal(
+            survey_replaces_tree(surveyed, source, domain, xy),
+            [True, True, False, False, False, False],
+        )
 
     def test_direct_canopy_height_uses_its_own_grid_and_window(self):
         height_map = np.full((64, 64), 4.0, dtype="f4")
@@ -301,3 +334,19 @@ class CanopySurveyTest(unittest.TestCase):
         self.assertIn(f"{menziesii.SPECIES} foliage", conifer[2])
         np.testing.assert_allclose(shrub[3][:, :3], [[4, 10, 2.774]])
         np.testing.assert_allclose(conifer[3][:, :3], [[4, 13, 2.774]])
+
+        survey.conifer = None
+        survey.scrub = True
+        survey.sample = lambda source, xy: (np.ones(len(xy)), np.full(len(xy), 4.8))
+        with patch(
+            "outshine.vegetation.canopy_survey.tile_sites",
+            return_value=[(np.array([[4., 15.]]), marks[:1])],
+        ):
+            (wide,) = surveyed_regrowth(
+                survey, source, domain, None, surfaces, np.zeros(2), 2083, focal_pixels=720,
+            )
+            (telephoto,) = surveyed_regrowth(
+                survey, source, domain, None, surfaces, np.zeros(2), 2083, focal_pixels=3300,
+            )
+        self.assertEqual(telephoto[1], wide[1] - 1)
+        np.testing.assert_array_equal(telephoto[3], wide[3])

@@ -32,8 +32,12 @@ OBSERVED_CROWN_CONFIDENCE = 0.43
 
 
 def survey_replaces_tree(survey, source, domain, xy):
-    confidence, _ = survey.sample(source, xy)
-    return (confidence >= OBSERVED_CROWN_CONFIDENCE) & shapely.contains_xy(domain, *xy.T)
+    inside = shapely.contains_xy(domain, *xy.T)
+    if inside.any():
+        sites = xy[inside]
+        confidence, _ = survey.sample(source, sites)
+        inside[inside] = (confidence >= OBSERVED_CROWN_CONFIDENCE) | survey.openings(source, sites)
+    return inside
 
 
 def _crown_groups(component, pitch, area):

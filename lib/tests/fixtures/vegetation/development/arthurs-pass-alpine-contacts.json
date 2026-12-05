@@ -11,13 +11,70 @@
       "id": "ArthursPass-AvalancheTussock",
       "latitude": -42.942133,
       "longitude": 171.556061,
-      "heading_deg": 0,
-      "pitch_deg": -7,
-      "vertical_fov_deg": 45,
+      "heading_deg": 3.07,
+      "pitch_deg": -2.46,
+      "vertical_fov_deg": 12.43,
       "utc": "2020-07-27T00:12:48Z",
       "weather": "clear",
       "eye_height_m": 1.65,
-      "support": "ground"
+      "support": "ground",
+      "terrain_detail_raster": {
+        "zoom": 17,
+        "feather_m": 24,
+        "max_native_relief_m": 4,
+        "route_protection": {
+          "margin_m": 1,
+          "feather_m": 8
+        },
+        "elevation": {
+          "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/west-coast/west-coast_2020-2022/dem_1m/2193/BV20_10000_0303.tiff",
+          "sha256": "ecc1fafe9176937fa84fe62e4b9e0013cc11042c93f6760617c61ebf31720459",
+          "crs": 2193,
+          "window": [
+            4315,
+            2760,
+            480,
+            480
+          ],
+          "transform": [
+            1.0,
+            0.0,
+            1481915.0,
+            0.0,
+            -1.0,
+            5244840.0
+          ],
+          "vertical_datum": "NZVD2016"
+        }
+      },
+      "canopy_surface_raster": {
+        "url": "https://nz-elevation.s3.ap-southeast-2.amazonaws.com/west-coast/west-coast_2020-2022/dsm_1m/2193/BV20_10000_0303.tiff",
+        "sha256": "41b9ac20d176f6762550e694773b153fbe1192e86a0a68fd55421811d8085cb3",
+        "crs": 2193,
+        "window": [
+          4315,
+          2760,
+          480,
+          480
+        ],
+        "transform": [
+          1.0,
+          0.0,
+          1481915.0,
+          0.0,
+          -1.0,
+          5244840.0
+        ],
+        "vertical_datum": "NZVD2016",
+        "height_band_m": [
+          0.7,
+          7.5
+        ],
+        "minimum_return_m": 0.4,
+        "smoothing_m": 2.2,
+        "growth_form": "scrub",
+        "preserve_openings": true
+      }
     },
     {
       "id": "ArthursPass-BealeyScree",

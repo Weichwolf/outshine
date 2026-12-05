@@ -23,9 +23,11 @@ from outshine.vegetation.woodland import geometry
 from outshine.vegetation.woodland_sites import spaced_sites
 
 LOW_CANOPY_M = (2.4, 8.7)
+LOW_COVER_CONFIDENCE = 0.75
 SITE_SPACING_M = 1.45
 STAND_REACH_M = 250.0
 LEAF_STEPS = (2, 8, 32)
+SCRUB_LEAF_SIZES = ((0.054, 0.026), (0.070, 0.038), (0.048, 0.023), (0.063, 0.032))
 CONIFER_STEPS = (4, 16, 32)
 CONIFER_TAXA = {recipe.TAXON_ID: recipe for recipe in CONIFER_RECIPES.values()}
 
@@ -121,6 +123,13 @@ class CanopySurvey:
         # Aggregate one-metre returns into stand structure. Edge cells outside
         # the source window provide no evidence.
         sigma = smoothing / pitch
+        self.preserve_openings = surface_recipe.get("preserve_openings", False)
+        self.low_cover = None
+        if self.preserve_openings:
+            # Bare returns can exclude inferred tall crowns without spawning
+            # shrubs. The positive cover field below controls shrub placement.
+            low_canopy = self.valid & (self.height < self.maximum_return)
+            self.low_cover = gaussian_filter(low_canopy.astype("f4"), sigma, mode="constant")
         self.cover = gaussian_filter(supported.astype("f4"), sigma, mode="constant")
         weighted_height = gaussian_filter(self.height * supported, sigma, mode="constant")
         self.mean_height = np.divide(
@@ -159,6 +168,22 @@ class CanopySurvey:
                 )
                 confidence[inside] = combined
         return confidence, height
+
+    def openings(self, source, xy):
+        """Locate reliable low or bare returns within the surveyed window."""
+        low = np.zeros(len(xy), dtype=bool)
+        if self.low_cover is None:
+            return low
+        lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
+        pixels = self.grid.pixels(lon, lat)
+        inside = self.grid.covers(pixels)
+        pixels = pixels[:, inside]
+        if pixels.shape[1]:
+            valid = self.grid.interpolate(self.mask, pixels) > 0.98
+            height = self.grid.interpolate(self.height, pixels)
+            fraction = self.grid.interpolate(self.low_cover, pixels)
+            low[inside] = valid & (height < self.maximum_return) & (fraction >= LOW_COVER_CONFIDENCE)
+        return low
 
     def _sample_grid(self, source, xy):
         lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
@@ -237,10 +262,8 @@ def regrowth_prototype(form, step, *, scrub=False):
         leaf_internode=0.0125 if scrub else 0.029,
         leaf_sky_alignment=0.64,
     )
-    leaf_sizes = (
-        ((0.054, 0.026), (0.070, 0.038), (0.048, 0.023), (0.063, 0.032))
-        if scrub
-        else ((0.109, 0.065), (0.135, 0.083), (0.102, 0.056), (0.121, 0.074))
+    leaf_sizes = SCRUB_LEAF_SIZES if scrub else (
+        (0.109, 0.065), (0.135, 0.083), (0.102, 0.056), (0.121, 0.074),
     )
     length, width = leaf_sizes[form]
     blade = Blade(
@@ -277,7 +300,7 @@ def conifer_prototype(taxon, form, step):
 
 
 def surveyed_regrowth(
-    survey, source, domain, cover, surfaces, eye, seed, *, eye_route=None
+    survey, source, domain, cover, surfaces, eye, seed, *, eye_route=None, focal_pixels=None,
 ):
     if domain is None or domain.is_empty:
         return
@@ -351,6 +374,13 @@ def surveyed_regrowth(
     fitted = np.minimum(preferred, (clearance - 0.075) / radius)
     eligible = np.flatnonzero(fitted >= 0.72 * preferred)
     selected = eligible[spaced_sites(xy[eligible], marks[eligible, 0], spacing)]
+    if survey.scrub and focal_pixels is not None:
+        shrubs = selected[forms[selected] < len(SCRUB_LEAF_SIZES)]
+        blade_width = np.asarray(SCRUB_LEAF_SIZES)[forms[shrubs], 1] * fitted[shrubs]
+        projected_width = focal_pixels * blade_width / np.maximum(distance[shrubs], 0.1)
+        # A magnified leaf still needs a small representation of its shoot.
+        projected_lod = np.searchsorted((-5.5, -1.8), -projected_width)
+        lods[shrubs] = np.minimum(lods[shrubs], projected_lod)
     for form, variants in enumerate(prototypes):
         for lod, (meshes, _, _) in enumerate(variants):
             group = selected[(forms[selected] == form) & (lods[selected] == lod)]

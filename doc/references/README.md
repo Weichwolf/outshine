@@ -971,6 +971,14 @@ Code, surface assets and training datasets follow separate decisions.
   [LINZ surface model, Otago Regional Council, CC BY 4.0](https://data.linz.govt.nz/layer/109628-otago-coastal-catchments-lidar-1m-dsm-2021/) ·
   [Waitaki coastal environment assessment, Kaihinaki](https://www.waitaki.govt.nz/files/assets/public/v/1/files/our-council/consultation/2025/pdp/technical-reports/ce_coastal-environment-technical-report-1.pdf#page=117)
 
+- **Arthur’s Pass woodland openings**. Use aligned 1 m West Coast LiDAR
+  surface and bare-earth rasters to distinguish short scrub, bare patches
+  and taller crowns inside mapped indigenous forest. The source constrains
+  patch height and extent. Species, individual stems and conditions on the
+  date of the trail photo remain inferred.
+  [LINZ West Coast surface model, West Coast Regional Council, CC BY 4.0](https://nz-elevation.s3.ap-southeast-2.amazonaws.com/west-coast/west-coast_2020-2022/dsm_1m/2193/collection.json) ·
+  [Department of Conservation, Avalanche Peak route](https://www.doc.govt.nz/parks-and-recreation/places-to-go/canterbury/places/arthurs-pass-national-park/things-to-do/tracks/avalanche-peak-route/)
+
 - **Koekohe Beach concretion positions**. The 2021 Waitaki orthophoto at
   0.3 m per pixel supports digitizing individual visible boulders and bare
   gaps between groups. Outshine fits those positions to the solved terrain
