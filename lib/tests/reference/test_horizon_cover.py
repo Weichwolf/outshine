@@ -98,6 +98,28 @@ class HorizonCoverTest(unittest.TestCase):
             < rendered_turf[:, 1] / rendered_turf[:, 3]
         ))
 
+        closed = uniform._replace(turf=np.full(100, 0.95))
+        sparse = uniform._replace(turf=np.full(100, 0.26))
+        self.assertGreater(open_ground_optics(closed, unresolved=0)[0, 3], 0.95)
+        self.assertLess(open_ground_optics(sparse, unresolved=0)[0, 3], 0.5)
+
+    def test_open_ground_horizon_uses_resolved_soil_through_empty_cover(self):
+        source = SimpleNamespace(
+            lat=44, lon=20, datum=100, metres=np.array([77200, 111000]),
+            metric=lambda lon, lat: np.column_stack((lon - 20, lat - 44)) * [77200, 111000],
+        )
+        habitat = OpenGroundHabitat(
+            source, lambda xy: np.full(len(xy), np.nan), shapely.Polygon(), 7, 4.7,
+        )
+        material = "patagonian gravel soil"
+        cover = rasterize_cover(
+            [], (-600, -600, 600, 600), size=8, source=source,
+            open_ground=habitat, ground_material=material,
+        )
+        colour, roughness = SURFACES[material]
+        expected = np.rint(np.array((*colour, roughness)) * 255)
+        np.testing.assert_array_equal(cover.pixels, np.broadcast_to(expected, (8, 8, 4)))
+
     def test_background_evidence_fills_gaps_and_refines_generic_woodland(self):
         source = SimpleNamespace(lat=0, lon=0)
 

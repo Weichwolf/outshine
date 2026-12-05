@@ -1278,8 +1278,12 @@ same stature factor used for geometry.
 
 Keep a short sward beneath the raised leaves and stems where the habitat
 supports continuous grass. Infer its optical depth from rooting
-suitability, persistent moisture and the dry fraction. With geometrically
-resolved fraction `g`, use
+suitability, persistent moisture and the dry fraction. Let dense living
+turf close over the substrate and retain exposed ground in sparse stands.
+Use the resolved soil finish under meadow, grass and scrub supports in
+the procedural path. Visible plant colours enter through cover and
+geometry, and gaps retain the same substrate across the horizon blend.
+With geometrically resolved fraction `g`, use
 `tau_turf + (1 - g) * tau_stems` for the residual optical depth. Use
 `1 - exp(-tau)` as the coverage. Composite visible stems over turf seen
 through the remaining gaps. Approximate light loss from the stem depth,

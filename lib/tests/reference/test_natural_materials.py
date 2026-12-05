@@ -362,6 +362,33 @@ class NaturalMaterialsTest(unittest.TestCase):
             ["forest floor", "forest floor", "ground", "ground", "unpaved road"],
         )
 
+    def test_open_cover_labels_leave_the_visible_soil_to_its_own_recipe(self):
+        vertices, faces = ground(0, 12)
+        slots = tuple((name, vertices, faces) for name in (
+            "meadow", "grass", "scrub", "regional soil", "unpaved road",
+        ))
+        world = SimpleNamespace(
+            soil_surfaces={"ground": OCHRE_CLAY_LOAM_SURFACE},
+            specialized_landscape=None,
+            clay_badland=None,
+            floodplain_forest=None,
+            herbaceous_wetland=None,
+            natural_terrain_relief=False,
+            weather_state=None,
+            local=None,
+            surfaces=lambda **_: iter(slots),
+            ground_blend=lambda *_: None,
+        )
+        self.assertEqual(
+            [draw.material for draw in SceneView.surface_draws(world, crown_sites=None)],
+            [OCHRE_CLAY_LOAM_SURFACE] * 4 + ["unpaved road"],
+        )
+        world.specialized_landscape = object()
+        self.assertEqual(
+            [draw.material for draw in SceneView.surface_draws(world, crown_sites=None)],
+            ["meadow", "grass", "scrub", OCHRE_CLAY_LOAM_SURFACE, "unpaved road"],
+        )
+
     def test_scots_pine_lower_bark_has_deeper_axial_fissures(self):
         def relief(material):
             self.assertIn(material, VARIED_DETAILS)
@@ -1068,7 +1095,8 @@ class NaturalMaterialsTest(unittest.TestCase):
             patch.pixels[row, columns], open_ground_optics(habitat.sample(points)), rtol=1e-6,
         )
         self.assertGreater(len(columns), 20)
-        self.assertGreater(np.ptp(patch.pixels[row, columns, 3]), 0.06)
+        self.assertGreater(patch.pixels[row, columns, 3].min(), 0.95)
+        self.assertGreater(np.ptp(patch.pixels[row, columns, 0]), 0.015)
         np.testing.assert_array_equal(
             patch.pixels[row, columns], flight.intermediate.pixels[row, columns],
         )

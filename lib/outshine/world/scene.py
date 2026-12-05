@@ -426,7 +426,7 @@ from outshine.vegetation.open_cover import (
     planting_surface,
     steppe_turf,
 )
-from outshine.vegetation.open_ground import OpenGroundHabitat
+from outshine.vegetation.open_ground import OPEN_GROUND_SOIL_SUPPORTS, OpenGroundHabitat
 from outshine.vegetation.pacific_ferns import sword_fern_batches, sword_fern_habitat
 from outshine.vegetation.peatland import Peatland
 from outshine.vegetation.periphyton import ALGAL_FILAMENTS, lake_rock_filaments
@@ -1974,6 +1974,8 @@ class SceneView:
 
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
+        ground = self.soil_surfaces.get("ground", "ground")
+        procedural_open = getattr(self, "specialized_landscape", None) is None
         draws = []
         projection = getattr(self, "local_terrain_projection", None)
         projected_materials = set()
@@ -1991,6 +1993,8 @@ class SceneView:
                 if faces.shape[1] == 3:
                     valid = np.all(np.diff(np.sort(faces, axis=1), axis=1) > 0, axis=1)
                     faces = faces[valid]
+            if procedural_open and name in OPEN_GROUND_SOIL_SUPPORTS:
+                name = ground
             blend = self.ground_blend(name, verts)
             if (
                 self.clay_badland is not None and name == "ground"
@@ -1999,7 +2003,7 @@ class SceneView:
                 name = WEATHERED_CLAY_ROCK
             project_draw = name in projected_materials
             if name == "regional soil" or (floodplain_floor and name in FLOODPLAIN_FLOORS):
-                name = self.soil_surfaces.get("ground", "ground")
+                name = ground
             elif floodplain_floor and name == "regional wood":
                 name = "forest floor"
             normals = (
@@ -3133,6 +3137,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
             forest_structure=self.forest_inventory.structure if self.forest_inventory else None,
             open_ground=self.open_ground_habitat if self.specialized_landscape is None else None,
+            ground_material=self.soil_surfaces.get("ground", "ground"),
             mineral_footprints=tuple(
                 (material, exposure.footprint) for material, exposure in self.mineral_surfaces.items()
             ),
@@ -3184,7 +3189,7 @@ class SceneView:
         return open_ground_landscape(
             self.open_ground_habitat, self.eye, self.default_cover_exclusion,
             self.procedural_grass_exclusion, detail_path=self.vegetation_detail_path,
-            surfaces=self.local,
+            surfaces=self.local, substrate=self.soil_surfaces.get("ground", "ground"),
         )
 
     @cached_property
