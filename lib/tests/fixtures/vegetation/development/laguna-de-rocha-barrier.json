@@ -1,0 +1,38 @@
+{
+  "seed": 2226,
+  "utc": "2015-05-31T14:19:47Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "laguna-de-rocha-barrier-sources.json",
+  "places": [
+    {
+      "id": "LagunaDeRocha-LagoonMargin",
+      "latitude": -34.6765938,
+      "longitude": -54.2643929,
+      "heading_deg": 331,
+      "pitch_deg": -5,
+      "vertical_fov_deg": 45,
+      "utc": "2015-05-31T14:19:47Z",
+      "weather": "clear",
+      "offset_east_north_m": [
+        -18,
+        118
+      ]
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "LagunaDeRocha-SandyBar",
+      "origin": "LagunaDeRocha-LagoonMargin",
+      "heading_deg": 155,
+      "pitch_deg": -7,
+      "vertical_fov_deg": 43,
+      "offset_east_north_m": [
+        0,
+        0
+      ]
+    }
+  ]
+}

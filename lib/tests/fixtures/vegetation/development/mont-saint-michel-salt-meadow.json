@@ -1,0 +1,51 @@
+{
+  "seed": 2226,
+  "utc": "2026-05-14T08:11:37Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "mont-saint-michel-salt-meadow-sources.json",
+  "places": [
+    {
+      "id": "MontSaintMichel-SaltMeadow",
+      "latitude": 48.618616,
+      "longitude": -1.49125,
+      "heading_deg": 321.4,
+      "pitch_deg": 0,
+      "vertical_fov_deg": 7.5,
+      "utc": "2026-05-14T08:11:37Z",
+      "weather": "clear"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "MontSaintMichel-GrazedCreek",
+      "origin": "MontSaintMichel-SaltMeadow",
+      "pitch_deg": -8,
+      "vertical_fov_deg": 33
+    },
+    {
+      "id": "MontSaintMichel-SentinelNear",
+      "latitude": 48.6194820968044,
+      "longitude": -1.49152649188573,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "vertical_fov_deg": 50,
+      "absolute_eye_m": 113,
+      "utc": "2026-05-15T11:17:45Z",
+      "weather": "clear"
+    },
+    {
+      "id": "MontSaintMichel-SentinelWide",
+      "latitude": 48.619527062262854,
+      "longitude": -1.4915251517920614,
+      "heading_deg": 0,
+      "pitch_deg": -90,
+      "vertical_fov_deg": 50,
+      "absolute_eye_m": 219,
+      "utc": "2026-05-15T11:17:45Z",
+      "weather": "clear"
+    }
+  ]
+}

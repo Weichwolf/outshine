@@ -1,0 +1,30 @@
+{
+  "seed": 2226,
+  "utc": "2011-05-28T17:26:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "blackwater-tidal-marsh-sources.json",
+  "places": [
+    {
+      "id": "Blackwater-MarshEdge",
+      "latitude": 38.419066,
+      "longitude": -75.982218,
+      "heading_deg": 290,
+      "pitch_deg": -4,
+      "vertical_fov_deg": 50,
+      "utc": "2011-05-28T17:26:00Z",
+      "weather": "clear"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Blackwater-TidalCreek",
+      "origin": "Blackwater-MarshEdge",
+      "heading_deg": 54.3,
+      "pitch_deg": -11,
+      "vertical_fov_deg": 39
+    }
+  ]
+}

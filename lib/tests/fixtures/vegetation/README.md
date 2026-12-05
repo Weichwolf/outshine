@@ -334,6 +334,24 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/managed-landscapes
 ```
 
+The tidal margins cover Oualidia, Notsuke, Mont Saint-Michel, Blackwater,
+Farewell Spit and Laguna de Rocha. Use the inlet, grazed marsh and barrier
+views to compare exposed sediment, low vegetation and channels. The dated
+photographs constrain the visible exposure and cover. The site records
+describe tidal stage, bed and camera limits.
+The Mont Saint-Michel case includes two nested 10 m Sentinel-2 windows
+over the exposed meadow. Use the solved-ground registration to compare
+water coverage at both scales.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site ma-oualidia-atlantic-tidal-inlet --site jp-notsuke-todowara-tidal-flat \
+  --site fr-mont-saint-michel-grazed-salt-meadow --site us-blackwater-brackish-tidal-marsh \
+  --site nz-farewell-spit-puponga-tidal-margin --site uy-laguna-de-rocha-sandy-barrier \
+  --check-pins lib/tests/fixtures/vegetation/atlas-tidal-margins-pins.json \
+  --output build/vegetation-atlas/tidal-margins
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a

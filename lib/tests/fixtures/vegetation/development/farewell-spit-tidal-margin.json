@@ -1,0 +1,31 @@
+{
+  "seed": 2226,
+  "utc": "2015-04-15T03:19:00Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 45,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "farewell-spit-tidal-margin-sources.json",
+  "places": [
+    {
+      "id": "FarewellSpit-PupongaOverlook",
+      "latitude": -40.517111,
+      "longitude": 172.736917,
+      "heading_deg": 77,
+      "pitch_deg": -8,
+      "vertical_fov_deg": 41,
+      "utc": "2015-04-15T03:19:00Z",
+      "weather": "clear"
+    },
+    {
+      "id": "FarewellSpit-IntertidalFlat",
+      "latitude": -40.515,
+      "longitude": 172.893611,
+      "heading_deg": 174,
+      "pitch_deg": -2.5,
+      "vertical_fov_deg": 14,
+      "utc": "2015-04-15T02:04:00Z",
+      "weather": "clear"
+    }
+  ]
+}
