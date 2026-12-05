@@ -154,6 +154,7 @@ from outshine.vegetation.bank_moss import fit_bank_mats
 from outshine.vegetation.canopy_light import CanopyLight
 from outshine.vegetation.landscape_cover import (
     LandscapeCover,
+    _open_ground_optics,
     open_ground_landscape,
     open_ground_optics,
 )
@@ -161,6 +162,8 @@ from outshine.vegetation.open_ground import (
     LANDFORM_PROBE_M,
     OPEN_GROUND_REACH_M,
     OpenGroundHabitat,
+    OpenGroundSample,
+    woodland_herb_projected_depth,
 )
 from outshine.vegetation.plants.nothofagus import nitida
 from outshine.vegetation.plants.pinus import sylvestris
@@ -1165,17 +1168,59 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertGreater(gain.min(), 0)
 
     def test_closed_meadow_hides_soil_across_the_stem_handoff(self):
-        sample = SimpleNamespace(
+        sample = OpenGroundSample(
             abundance=np.array([0.95, 0.15]),
             turf=np.array([0.95, 0.03]),
             herbs=np.array([0.25, 0.10]),
             straw=np.array([0.03, 0.50]),
+            elevation=np.zeros(2),
         )
         for unresolved in (0, 0.5, 1):
             with self.subTest(unresolved=unresolved):
                 closed, sparse = open_ground_optics(sample, unresolved)[:, 3]
                 self.assertGreater(closed, 0.97)
                 self.assertLess(sparse, 0.30)
+
+    def test_woodland_herb_material_preserves_cover_during_the_geometry_handoff(self):
+        zero = np.zeros(3)
+        abundance = 0.65
+        sample = OpenGroundSample(zero, zero, zero, zero, zero, np.full(3, abundance))
+        resolved = np.array([0.0, 0.5, 1.0])
+        material, _ = _open_ground_optics(sample, 1.0, 1.0, resolved_herbs=resolved)
+        depth = abundance * woodland_herb_projected_depth()
+        cover = 1 - (1 - material[:, 3]) * np.exp(-resolved * depth)
+        np.testing.assert_allclose(cover, -np.expm1(-depth))
+        np.testing.assert_allclose(material[:, :3], material[:, 3, None] * SURFACES["woodland low leaves"][0])
+
+    def test_low_woodland_herbs_root_on_sheltered_soil_clear_of_reservations(self):
+        source = SimpleNamespace(
+            lon=15.0, lat=43.0, datum=200.0, metres=np.array([80_000.0, 111_132.0]),
+        )
+        support = {"forest floor": ground(-20, 20), "unpaved path": ground(-1, 1)}
+        water = box(2, -2, 4, 2)
+        habitat = OpenGroundHabitat(
+            source, lambda xy: np.zeros(len(xy)), water, 7, 7,
+            canopy_light=lambda xy: np.where(xy[:, 0] < 8, 0.34, 1.0),
+            woodland_herb_exclusion=lambda xy: xy[:, 0] == 6,
+        )
+        xy = np.c_[[-5, -1.31, 0, 3, 6, 9], np.zeros(6)]
+        marks = np.tile([0.47, 0.7, 1e-5], (len(xy), 1))
+
+        def sites(*args, footprint, **kwargs):
+            inside = shapely.intersects_xy(footprint, *xy.T)
+            return [(xy[inside], marks[inside])]
+
+        with patch("outshine.vegetation.default_cover.tile_sites", side_effect=sites):
+            batches = list(default_cover.grass_batches(
+                habitat, support, np.array([0, 0, 1.7]), water, lambda xy: np.zeros(len(xy), bool),
+                woodland=True, basal_turf=False,
+            ))
+        [(_, vertices, _)] = [batch for batch in batches if batch[0] == "woodland low leaves"]
+        vertices = np.asarray(vertices)
+        self.assertTrue(np.all(np.abs(vertices[:, 0] + 5) < 0.4))
+        root = -5 * 0.11 - 0.009
+        self.assertAlmostEqual(vertices[:, 2].min(), root, places=6)
+        self.assertGreater(vertices[:, 2].max(), root + 0.07)
 
     def test_sward_shadows_follow_mesh_form_and_sun_direction(self):
         high = sward_shadow_tile((0.2, 0.0, 0.98), size=192)[..., :2]
@@ -1227,6 +1272,9 @@ class NaturalMaterialsTest(unittest.TestCase):
         self.assertLess(open_ground_optics(cover)[0, 3], open_ground_optics(cover)[1, 3])
         self.assertGreater(cover.turf[1], 0)
         self.assertEqual(cover.turf[-1], full.turf[-1])
+        self.assertEqual(cover.woodland_herbs[0], 0)
+        self.assertGreater(cover.woodland_herbs[1], cover.abundance[1])
+        self.assertEqual(cover.woodland_herbs[-1], 0)
 
     def test_default_ground_cover_follows_equator_facing_exposure(self):
         source = SimpleNamespace(

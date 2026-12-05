@@ -1347,24 +1347,26 @@ rooting, moisture and seasonal rules. Estimate potential growing-season
 sky light from the scene's crown positions and dimensions. Each crown adds
 an optical depth weighted by its projected solid angle and the incidence
 on the ground. Sum overlapping depths before converting to transmission.
-Use separate light responses for taller shoots and short turf so that usable
-gaps can keep low leaves under partially shaded crowns. Apply the stand-level
-gap fraction to the same response where crowns are represented statistically.
+Use separate light responses for taller shoots, short turf and shade-tolerant
+broadleaf herbs. Low herbs use moist, rootable soil under partial shelter and
+thin in deep shade, open terrain, cold seasons and snow. Preserve variation
+between patches. Apply the stand-level gap fraction to the same responses
+where crowns are represented statistically.
 Place the filtered crown layer above ground vegetation so only visible gaps
 show grass and litter. Use these estimates for establishment over a season.
 The renderer handles moving sun, cloud and tree shadows independently.
 [Canham et al. on understory light](../vegetation/forests/1990-canham-understory-light.pdf)
-Within walking distance, draw short blades rooted on the fitted surface
-between taller shoots. Let the local turf depth control their density. Use
-a smooth distance and snow fade, and transfer the expected normal-incidence
-projected area of the resolved blades out of the material's optical depth.
+· [Tinya et al. on shade-tolerant herbs](https://doi.org/10.1007/s11258-008-9566-z)
+Within walking distance, root short blades and low herbs on the fitted
+surface between taller shoots. Transfer the expected normal-incidence
+projected area of resolved plants out of the material's optical depth.
 Use the resolved soil finish under meadow, grass and scrub supports in
 the procedural path. Visible plant colours enter through cover and
 geometry, and gaps retain the same substrate across the horizon blend.
-With geometrically resolved fraction `g`, use
-`tau_turf + (1 - g) * tau_stems` for the residual optical depth. Use
-`1 - exp(-tau)` as the coverage. Composite visible stems over turf seen
-through the remaining gaps. Approximate light loss from the stem depth,
+For each layer, subtract resolved optical depth and sum the residual depths
+as `tau`. Use `1 - exp(-tau)` as the coverage. Composite upper shoots over
+low herbs and short turf through their remaining gaps. Approximate light
+loss from the stem depth,
 with more light reaching visible upper foliage than the underlying turf.
 Use two warped scales of blade-derived detail for pigmentation, roughness
 and local normals. Centre pigmentation on the mean of the detail texture

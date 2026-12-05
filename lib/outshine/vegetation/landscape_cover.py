@@ -71,6 +71,8 @@ from outshine.vegetation.open_ground import (
     basal_turf_projected_depth,
     open_ground_geometry_share,
     open_ground_stature,
+    woodland_herb_geometry_share,
+    woodland_herb_projected_depth,
 )
 from outshine.vegetation.patagonian_shrub import PATAGONIAN_COMMUNITIES
 from outshine.vegetation.plant_sites import patch_density
@@ -339,12 +341,12 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
 
 
 def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
-    """Mix short turf with the part of the taller canopy left to the material."""
+    """Mix the unresolved ground plant layers over the substrate."""
     optics, _ = _open_ground_optics(sample, unresolved, share)
     return optics
 
 
-def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
+def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolved_herbs=0.0):
     grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
     optical_area = grass_area + herb_area
@@ -352,10 +354,12 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
     stems *= open_ground_stature(sample.abundance)**2 * unresolved
     turf = basal_turf_depth(sample)
     turf *= 1 - resolved_turf * basal_turf_projected_depth() / BASAL_TURF_MAX_DEPTH
-    alpha = -np.expm1(-(stems + turf) * share)
+    leaves = sample.woodland_herbs * woodland_herb_projected_depth() * (1 - resolved_herbs)
+    alpha = -np.expm1(-(stems + leaves + turf) * share)
     stem_cover = -np.expm1(-stems)
     stem_transmission = np.exp(-stems)
-    turf_cover = stem_transmission * -np.expm1(-turf)
+    leaf_cover = stem_transmission * -np.expm1(-leaves)
+    turf_cover = stem_transmission * np.exp(-leaves) * -np.expm1(-turf)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
@@ -365,8 +369,9 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0):
     # depths, so they receive more light on average than the turf below.
     shade = (1 - SWARD_SCATTER_FRACTION) * stem_cover
     mixture = stem_colour * (stem_cover * (1 - 0.5 * shade))[:, None]
+    mixture += herb * (leaf_cover * (1 - shade))[:, None]
     mixture += leaf * (0.94 * turf_cover * (1 - shade))[:, None]
-    coverage = stem_cover + turf_cover
+    coverage = stem_cover + leaf_cover + turf_cover
     rgb = np.divide(
         mixture, coverage[:, None], out=np.zeros_like(mixture), where=coverage[:, None] > 0,
     )
@@ -416,14 +421,16 @@ def open_ground_landscape(
             radius = np.max(np.abs(selected), axis=1)
             share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
         resolved_turf = basal_turf_geometry_share(distance, snow_depth_m)
+        resolved_herbs = woodland_herb_geometry_share(distance)
         if track_regrowth is not None:
             # Track foliage enters through material coverage. The placement
             # reservations still keep the traversable surface clear.
             track = shapely.intersects_xy(track_regrowth, *selected.T)
             unresolved[track] = 1
             resolved_turf[track] = 0
+            resolved_herbs[track] = 0
         optics, stem_transmission = _open_ground_optics(
-            sample, unresolved, share, resolved_turf=resolved_turf,
+            sample, unresolved, share, resolved_turf=resolved_turf, resolved_herbs=resolved_herbs,
         )
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
         pixels.reshape(-1, 4)[eligible] = optics

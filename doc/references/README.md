@@ -1812,6 +1812,12 @@ Code, surface assets and training datasets follow separate decisions.
   [Standortaufnahme](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4663865391).jpg) ·
   [Totholz im Bestand](https://commons.wikimedia.org/wiki/File:Bia%C5%82owie%C5%BCa_National_Park,_Poland_(4664010761).jpg)
 
+- **Shade-tolerant forest herbs**. Use the mixed-forest plots in western
+  Hungary to distinguish the light responses of sun, gap and shade
+  specialists. The observations describe local composition and cover.
+  Use site moisture, rooting and season to estimate cover elsewhere.
+  [Tinya et al. (2009)](https://doi.org/10.1007/s11258-008-9566-z)
+
 - **Unbefestigte Fußwege in Isalo und Los Escullos**. In Isalo zeigen
   freiliegender Sandstein, Boden und lückiger Bewuchs den natürlichen
   Materialwechsel am Weg. Auf der Küstenroute bei Los Escullos geht der
