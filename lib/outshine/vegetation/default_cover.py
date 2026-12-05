@@ -35,9 +35,13 @@ from outshine.vegetation.open_ground import (
     open_ground_geometry_share,
     open_ground_stature,
     woodland_herb_geometry_share,
+    woodland_herb_root_multipliers,
 )
 from outshine.vegetation.plant_sites import scatter_mesh, tile_sites
-from outshine.vegetation.woodland_herbs import woodland_herb_template
+from outshine.vegetation.woodland_herbs import (
+    WOODLAND_HERB_REGION,
+    woodland_herb_template,
+)
 from outshine.water.shore_grade import smoothstep
 
 REACH_M = 54.0
@@ -210,32 +214,53 @@ def woodland_herb_batches(habitat, eye, route, centre, reach, support, exclude):
     footprint = domain
     if route is not None:
         footprint = domain.intersection(route.buffer(WOODLAND_HERB_REACH_M + 0.1, quad_segs=8))
-    sites = open_ground_sites(
+    multipliers = woodland_herb_root_multipliers()
+    base = open_ground_sites(
         habitat.source, centre, reach, footprint, habitat.seed ^ 0x42CF, WOODLAND_HERB_ROOTS_M2,
     )
-    if sites is None:
+    extra_rates = np.maximum(multipliers - 1, 0)
+    extra_max = extra_rates.max()
+    source = habitat.source
+    bounds = (np.reshape(WOODLAND_HERB_REGION, (2, 2)) - [source.lon, source.lat]) * source.metres
+    regional = shapely.clip_by_rect(footprint, *bounds.ravel())
+    extra = None
+    if extra_max > 0 and not regional.is_empty:
+        extra = open_ground_sites(
+            source, centre, reach, regional, habitat.seed ^ 0x6E31, WOODLAND_HERB_ROOTS_M2 * extra_max,
+        )
+    streams = [(sites, flag) for sites, flag in ((base, False), (extra, True)) if sites is not None]
+    if not streams:
         return
-    xy, marks = sites
+    xy = np.concatenate([sites[0] for sites, _ in streams])
+    marks = np.concatenate([sites[1] for sites, _ in streams])
+    supplemental = np.concatenate([np.full(len(sites[0]), flag) for sites, flag in streams])
     horizontal = ground_detail_distance(xy, eye[:2], route)
     possible = marks[:, 2] < woodland_herb_geometry_share(horizontal)
-    xy, marks = xy[possible], marks[possible]
+    xy, marks, supplemental = xy[possible], marks[possible], supplemental[possible]
     if not len(xy):
         return
     sample = habitat.sample(xy)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
     planted = marks[:, 2] < sample.woodland_herbs * woodland_herb_geometry_share(distance)
+    form = np.zeros(len(xy), dtype=int)
+    if sample.woodland_herb_mix is None:
+        planted &= ~supplemental
+    else:
+        # Independent candidate streams keep the fallback anchors and let
+        # smaller forms carry their cover share with more roots.
+        weights = sample.woodland_herb_mix * np.minimum(multipliers, 1)
+        if supplemental.any():
+            weights[supplemental] = sample.woodland_herb_mix[supplemental] * (extra_rates / extra_max)
+        rank = np.remainder(64.0 * marks[:, 0], 1.0)
+        form = np.sum(rank[:, None] >= np.cumsum(weights, axis=1), axis=1)
+        planted &= form < weights.shape[1]
     planted[planted] = ~exclude(xy[planted])
     if not planted.any():
         return
-    xy, marks = xy[planted], marks[planted]
+    xy, marks, form = xy[planted], marks[planted], form[planted]
     height = heights_at(xy)
     lo, hi = WOODLAND_HERB_SCALE
     scale = lo + (hi - lo) * marks[:, 1]
-    form = np.zeros(len(xy), dtype=int)
-    if sample.woodland_herb_mix is not None:
-        rank = np.remainder(64.0 * marks[:, 0], 1.0)
-        intervals = np.cumsum(sample.woodland_herb_mix[planted, :-1], axis=1)
-        form = np.sum(rank[:, None] >= intervals, axis=1)
     positions = shapely.points(xy)
     for index in np.unique(form):
         parts, radius = woodland_herb_template(int(index))

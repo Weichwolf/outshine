@@ -1354,8 +1354,12 @@ between patches. Apply the stand-level gap fraction to the same responses
 where crowns are represented statistically.
 Within supported regional communities, select low herb forms from a
 patch-scale mixture. Blend named forms into the generic layer at the
-recipe limits. Carry each form's projected leaf footprint and material
-reflectance from geometry into the filtered mixture.
+recipe limits. Express the mixture as shares of the habitat's foliage depth.
+Measure the union of projected leaves per template at the recipe's size
+distribution. Divide each form's target depth by that area to obtain its
+expected root intensity. Smaller leaves can carry the same depth at a higher
+root intensity. Use those same depth shares to weight the leaf reflectances
+in the filtered material. Leave habitat and season in control of the total.
 Place the filtered crown layer above ground vegetation so only visible gaps
 show grass and litter. Use these estimates for establishment over a season.
 The renderer handles moving sun, cloud and tree shadows independently.

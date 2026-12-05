@@ -28,6 +28,7 @@ WOODLAND_HERB_FORMS = (
     WoodlandHerbForm(odoratum.TAXON_ID, odoratum.LEAF, odoratum.geometry),
     WoodlandHerbForm(acetosella.TAXON_ID, acetosella.LEAF, acetosella.geometry),
 )
+WOODLAND_HERB_REGION = (-14.0, 40.0, 42.0, 66.0)
 
 
 @cache
@@ -38,11 +39,12 @@ def woodland_herb_template(index):
 
 
 def woodland_herb_mixture(source, xy, latitude, longitude, openness, seed):
-    """Blend a temperate European core recipe into the generic woodland layer."""
+    """Return each form's share of projected foliage depth in the layer."""
     # Use conservative authored limits inside the native ranges. The terrain
     # habitat field still decides whether low herbs can establish at a site.
-    east_west = np.minimum((longitude + 14) / 8, (42 - longitude) / 9)
-    north_south = np.minimum((latitude - 40) / 7, (66 - latitude) / 7)
+    west, south, east, north = WOODLAND_HERB_REGION
+    east_west = np.minimum((longitude - west) / 8, (east - longitude) / 9)
+    north_south = np.minimum((latitude - south) / 7, (north - latitude) / 7)
     support = smoothstep(np.clip(np.minimum(east_west, north_south), 0, 1))
     if not support.any():
         return None

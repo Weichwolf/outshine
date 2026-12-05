@@ -70,6 +70,19 @@ site conditions. Water depth, exposure and available light limit submerged
 growth. Snow, leaf state and wetness vary with the scenario while eligible
 plant anchors keep their identity.
 
+Keep establishment, community composition and plant form as separate inputs
+to cover. Estimate the amount of foliage a support can carry from habitat and
+disturbance. Let each community assign shares of that foliage to compatible
+forms, including a growth-form fallback. Measure projected footprint and
+reflectance from the selected forms. For independently scattered plants,
+allocate each form's target optical depth `tau_i` at a root intensity of
+`tau_i / mean_projected_area_i`. For clustered or spaced plants, estimate
+gaps from the generated layout. Apply biological spacing limits and
+reservations to the realizable cover shared by placement and materials.
+Measure abundance, visible cover, heights and gap sizes separately in
+development. A species substitution can change the density required for the
+same cover and a habitat refinement can change the cover itself.
+
 Store substrate response independently of plant colour. For each sample
 and view direction, evaluate a layer's visible fraction as its conditional
 projected cover times the fraction of rays that reached the layer. The final

@@ -358,12 +358,8 @@ def _open_ground_optics(sample, unresolved, share, *, resolved_turf=0.0, resolve
     leaf_depth = woodland_herb_projected_depth()
     leaf_colour = np.asarray(SURFACES[FORB_LEAVES][0])
     if sample.woodland_herb_mix is not None:
-        proportions = sample.woodland_herb_mix * np.array([
-            woodland_herb_projected_depth(index) for index in range(len(WOODLAND_HERB_FORMS))
-        ])
         colours = np.array([SURFACES[form.leaf][0] for form in WOODLAND_HERB_FORMS])
-        leaf_depth = proportions.sum(axis=1)
-        leaf_colour = (proportions @ colours) / leaf_depth[:, None]
+        leaf_colour = sample.woodland_herb_mix @ colours
     leaves = sample.woodland_herbs * leaf_depth * (1 - resolved_herbs)
     alpha = -np.expm1(-(stems + leaves + turf) * share)
     stem_cover = -np.expm1(-stems)
