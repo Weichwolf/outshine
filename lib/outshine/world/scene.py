@@ -190,6 +190,7 @@ from outshine.terrain.salt_tracks import REGIONAL_TREAD_FRACTION, observed_salt_
 from outshine.terrain.sand_erosion import exposed_clay_weights, sand_scarp_relief
 from outshine.terrain.sandstone import (
     COASTAL_STRATA_UNITS,
+    PALE_QUARTZ_DETAIL,
     PENINSULA_SANDSTONE_UNIT,
     SANDSTONE_BLENDS,
     SANDSTONE_OUTCROP_SURFACES,
@@ -207,6 +208,7 @@ from outshine.terrain.sandstone_relief import (
     coastal_strata,
     peninsula_sandstone_relief,
 )
+from outshine.terrain.sandstone_slabs import sandstone_slabs
 from outshine.terrain.sandstone_talus import sandstone_talus
 from outshine.terrain.sedimentary_cover import sedimentary_cover
 from outshine.terrain.shingle import (
@@ -641,6 +643,7 @@ class SceneView:
     observed_sand_surfaces = ()
     sandy_foreshore = None
     upland_heath_area = None
+    sandstone_slabs = None
 
     def __init__(self, region, projection, place, config):
         self.utc = datetime.fromisoformat(place.get("utc", config["utc"]))
@@ -1369,6 +1372,13 @@ class SceneView:
         if self.local_coastal_granite is not None:
             exclusions.append(self.local_coastal_granite.footprints)
         occupied = shapely.union_all(exclusions) if exclusions else None
+        self.sandstone_slabs = sandstone_slabs(
+            atlas, self.source, self.local, np.asarray(xy), self.canopy_seed,
+            exclusion=shapely.union_all((occupied, *(body.footprint for body in self.water_plan))),
+        )
+        if self.sandstone_slabs is not None:
+            exclusions.append(self.sandstone_slabs.footprints)
+            occupied = shapely.union_all(exclusions)
         self.granite_corestones = granite_corestones(
             atlas, self.source, self.local, np.asarray(xy), self.canopy_seed,
             exclusion=shapely.union_all((occupied, *(body.footprint for body in self.water_plan))),
@@ -2121,6 +2131,10 @@ class SceneView:
             )
         if self.talus is not None:
             yield from self.colonized_stone(self.talus.material, *self.talus.field.mesh, detached=True)
+        if self.sandstone_slabs is not None:
+            yield from self.colonized_stone(
+                PALE_QUARTZ_DETAIL, *self.sandstone_slabs.mesh, detached=True,
+            )
         if self.scree is not None:
             yield self.scree.material, *self.scree.field.mesh
         if self.moraine is not None:
@@ -3518,6 +3532,8 @@ class SceneView:
             exclude |= shapely.intersects_xy(self.serra_outcrop, *xy.T)
         if self.granite_corestones is not None:
             exclude |= shapely.intersects_xy(self.granite_corestones.footprints, *xy.T)
+        if self.sandstone_slabs is not None:
+            exclude |= shapely.intersects_xy(self.sandstone_slabs.footprints, *xy.T)
         if self.woodland_prior is not None and self.plant_exclusion is not None:
             inferred = shapely.intersects_xy(self.woodland_prior, *xy.T)
             exclude |= inferred & shapely.intersects_xy(self.plant_exclusion, *xy.T)
@@ -3620,6 +3636,7 @@ class SceneView:
             (RAVINE_GRANITE, self.ravine_rocks),
             (GLACIAL_BLOCK, self.glacial_rocks),
             (WEATHERED_GRANITE, self.granite_corestones),
+            (PALE_QUARTZ_DETAIL, self.sandstone_slabs),
         )
         if not any(field is not None for _, field in fields):
             return

@@ -12,6 +12,7 @@ from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.terrain.ravine_blocks import RAVINE_GRANITE
 from outshine.terrain.sandstone import (
     KORBOUS_SANDSTONE_BLOCK,
+    PALE_QUARTZ_DETAIL,
     SANDSTONE_BLOCK,
     WADI_SANDSTONE_BLOCK,
 )
@@ -44,6 +45,7 @@ CRUST_SUSCEPTIBILITY = {
     WEATHERED_GRANITE: 0.67,
     GLACIAL_BLOCK: 0.88,
     SANDSTONE_BLOCK: 0.65,
+    PALE_QUARTZ_DETAIL: 0.75,
     KORBOUS_SANDSTONE_BLOCK: 0.57,
     WADI_SANDSTONE_BLOCK: 0.50,
     "summit granite": 0.45,
