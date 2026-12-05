@@ -136,9 +136,14 @@ from those defaults. Use development evidence to improve the shared rules
 and their response to local conditions. Keep unknown and explicitly excluded
 cover distinct.
 
-On the ordinary path, infer woodland from persistent precipitation relative
-to atmospheric water demand, broad seasonal warmth, local elevation, relief
-and slope. A world-space Earth-centred seed field varies canopy establishment
+On the ordinary path, infer woodland from recurring growing-season water
+deficit, warmth, local elevation, relief and slope. From the monthly weather
+normals, carry snowfall into thaw and liquid supply through a bounded root-zone
+store. Weight unmet demand by monthly growth activity. Both its depth and its
+fraction of active demand limit woodland. Local hollows and ridges modify the
+deficit estimate. The store is a shared climate proxy with a representative
+capacity, while fitted contacts and rooting constraints resolve local habitat.
+A world-space Earth-centred seed field varies canopy establishment
 at landscape and patch scales. Trace the resulting suitability threshold on a
 geographic grid for rooted trees and fitted woodland supports. Sample the same
 footprint for the regional and horizon material while it is available, preserving
@@ -152,7 +157,8 @@ blend to the coarser suitability field near the edge of the resolved footprint. 
 climate response for the broadleaf and needleleaf mixture at both distances. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.
-[Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf)
+[Paulsen and Körner on climatic treelines](../vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
+[Stephenson on climatic water deficit](https://doi.org/10.1046/j.1365-2699.1998.00233.x)
 
 OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
 `surface` tag can distinguish materials such as gravel, compacted soil or
@@ -1315,7 +1321,7 @@ Combine this terrain context with seeded soil-retention variation across
 patches and stands. Use it for establishment, grass curing and the relative
 share of forbs. Use the bundled 2001–2020 NASA POWER weather normals for
 precipitation, temperature and approximated FAO-56 reference evaporation.
-Annual precipitation divided by demand sets persistent moisture. The
+For open ground, annual precipitation divided by demand sets persistent moisture. The
 monthly ratio includes the two previous months, and delayed temperature
 informs dormancy. Interpolate both across the dateline and the monthly
 cycle. Season changes the live-to-dry balance while the root distribution

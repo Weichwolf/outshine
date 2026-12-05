@@ -132,8 +132,12 @@ class HorizonCoverTest(unittest.TestCase):
         heights = SimpleNamespace(
             sample_with_zoom=lambda lat, lon, **_: (np.full(lat.shape, 90.0), None),
         )
-        wet = SimpleNamespace(sample=lambda *args: SimpleNamespace(annual_balance=1.2, warmest_temperature=25.0))
-        dry = SimpleNamespace(sample=lambda *args: SimpleNamespace(annual_balance=0.11, warmest_temperature=25.0))
+        wet = SimpleNamespace(sample=lambda *_: SimpleNamespace(
+            woody_water_deficit_mm=160.0, woody_water_deficit_fraction=0.2, warmest_temperature=25.0,
+        ))
+        dry = SimpleNamespace(sample=lambda *_: SimpleNamespace(
+            woody_water_deficit_mm=900.0, woody_water_deficit_fraction=0.8, warmest_temperature=25.0,
+        ))
         wet_woodland, dry_woodland = (WoodlandHabitat(heights, normals, 71) for normals in (wet, dry))
         lat = np.linspace(43.98, 44.02, 160)
         lon = np.full(len(lat), 179.996)
