@@ -1053,9 +1053,28 @@ class NaturalMaterialsTest(unittest.TestCase):
         row = int(-coarse_y * sy * far.pixels.shape[0])
         column = int((-22 - coarse_x) * sx * far.pixels.shape[1])
         self.assertGreater(far.pixels[row, column, 3], 0)
+
+        patch = far.intermediate
+        x, y, sx, sy = patch.transform
+        height, width = patch.pixels.shape[:2]
+        pitch = np.array([1 / (sx * width), 1 / (sy * height)])
+        row = int(-y * sy * height)
+        east = x + (np.arange(width) + 0.5) * pitch[0]
+        columns = np.flatnonzero((east > 160) & (east < 230))
+        points = np.column_stack((east[columns], np.full(len(columns), y + (row + 0.5) * pitch[1])))
+        np.testing.assert_allclose(
+            patch.pixels[row, columns], open_ground_optics(habitat.sample(points)), rtol=1e-6,
+        )
+        self.assertGreater(len(columns), 20)
+        self.assertGreater(np.ptp(patch.pixels[row, columns, 3]), 0.06)
+        np.testing.assert_array_equal(
+            patch.pixels[row, columns], flight.intermediate.pixels[row, columns],
+        )
+
         source.features = [("landuse", box(-200, -200, 200, 200), {"class": "farmland"})]
         again = open_ground_landscape(habitat, far_eye, reserved, exclude, surfaces=routes)
         np.testing.assert_array_equal(far.detail.pixels, again.detail.pixels)
+        np.testing.assert_array_equal(far.intermediate.pixels, again.intermediate.pixels)
         source.datum = 6000
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
         source.datum = 200

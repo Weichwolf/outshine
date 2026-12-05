@@ -8,7 +8,7 @@ from outshine.vegetation.meadow import MEADOW_CANDIDATES_M2, meadow_tuft
 from outshine.vegetation.plant_sites import scatter_mesh
 
 MEADOW_TILE_M = 5.12
-SWARD_DETAIL_FADE_M = (12.0, 36.0)
+SWARD_DETAIL_FADE_M = (110.0, 240.0)
 SWARD_TINT = (2.5, -0.98, 0.33)
 
 

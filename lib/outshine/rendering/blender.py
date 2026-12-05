@@ -882,12 +882,12 @@ def blend_landscape_detail(material, coarse, detail, fade):
     colour = nodes.new("ShaderNodeMixRGB")
     link(ramp.outputs[0], colour.inputs[0])
     link(detail["Color"], colour.inputs[1])
-    link(coarse["Color"], colour.inputs[2])
+    link(coarse[0], colour.inputs[2])
     alpha = nodes.new("ShaderNodeMix")
     alpha.data_type = "FLOAT"
     link(ramp.outputs[0], alpha.inputs[0])
     link(detail["Alpha"], alpha.inputs[2])
-    link(coarse["Alpha"], alpha.inputs[3])
+    link(coarse[1], alpha.inputs[3])
     return colour.outputs[0], alpha.outputs[0]
 
 
@@ -931,7 +931,14 @@ def sward_surface_detail(material, colour, alpha):
 
 def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detail=False):
     image = cover_image("Landscape vegetation", cover)
-    fine = cover_image("Landscape vegetation detail", cover.detail) if cover.detail else None
+    levels = [
+        (level, cover_image(name, level))
+        for level, name in (
+            (cover.intermediate, "Landscape vegetation patches"),
+            (cover.detail, "Landscape vegetation detail"),
+        )
+        if level is not None
+    ]
     roughness_image = (
         packed_cover_image("Habitat roughness", cover.roughness)
         if cover.roughness is not None else None
@@ -950,9 +957,9 @@ def apply_landscape_cover(cover, *, ground_transition=False, retain_canopy_detai
             else tree.nodes["Principled BSDF"].inputs["Base Color"]
         )
         colour, alpha = texture["Color"], texture["Alpha"]
-        if fine is not None:
-            detail = cover_texture(material, cover.detail.transform, fine)
-            colour, alpha = blend_landscape_detail(material, texture, detail, cover.detail.fade_m)
+        for level, level_image in levels:
+            detail = cover_texture(material, level.transform, level_image)
+            colour, alpha = blend_landscape_detail(material, (colour, alpha), detail, level.fade_m)
         if retain_canopy_detail and (canopy := tree.nodes.get("Regional canopy reflectance")) is not None:
             shade = tree.nodes.new("ShaderNodeVectorMath")
             shade.operation = "SCALE"

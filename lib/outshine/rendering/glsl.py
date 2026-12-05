@@ -228,10 +228,12 @@ DISTANT_VEGETATION = 11
 DISTANT_VEGETATION_ROUGHNESS = 12
 UNDERSTORY_COVER = 13
 UNDERSTORY_ROUGHNESS = 14
+LANDSCAPE_INTERMEDIATE = 15
 ATLAS_COVER_MAPS = {
     HORIZON_COVER: SurfaceMap.HORIZON,
     LANDSCAPE_COVER: SurfaceMap.LANDSCAPE,
     LANDSCAPE_DETAIL: SurfaceMap.LANDSCAPE_DETAIL,
+    LANDSCAPE_INTERMEDIATE: SurfaceMap.LANDSCAPE_INTERMEDIATE,
     GROUND_TRANSITION: SurfaceMap.GROUND_TRANSITION,
     GROUND_TRANSITION_DETAIL: SurfaceMap.GROUND_TRANSITION_DETAIL,
     HABITAT_COVER: SurfaceMap.HABITAT,
@@ -1615,6 +1617,7 @@ def render(
         terrain_maps[DISTANT_VEGETATION_ROUGHNESS] = (texture,)
         prog["distantVegetationTransform"].value = vegetation.transform
     prog["hasHorizonLandscape"].value = False
+    prog["hasLandscapeIntermediate"].value = False
     prog["hasLandscapeDetail"].value = False
     prog["hasBasalSward"].value = False
     textures = {}
@@ -1644,12 +1647,15 @@ def render(
             _, transform, _ = terrain_maps[LANDSCAPE_COVER]
             prog["hasHorizonLandscape"].value = True
             prog["horizonLandscapeTransform"].value = transform
-        if cover.detail is not None:
-            terrain_maps[LANDSCAPE_DETAIL] = cover_texture(ctx, cover.detail)
-            _, transform = terrain_maps[LANDSCAPE_DETAIL]
-            prog["hasLandscapeDetail"].value = True
-            prog["landscapeDetailTransform"].value = transform
-            prog["landscapeDetailFade"].value = cover.detail.fade_m
+        for level, mode, suffix in (
+            (cover.intermediate, LANDSCAPE_INTERMEDIATE, "Intermediate"),
+            (cover.detail, LANDSCAPE_DETAIL, "Detail"),
+        ):
+            if level is not None:
+                terrain_maps[mode] = cover_texture(ctx, level)
+                prog[f"hasLandscape{suffix}"].value = True
+                prog[f"landscape{suffix}Transform"].value = level.transform
+                prog[f"landscape{suffix}Fade"].value = level.fade_m
     if understory := world.understory_cover:
         terrain_maps[UNDERSTORY_COVER] = (*cover_texture(ctx, understory), understory.materials)
         roughness = understory.roughness
