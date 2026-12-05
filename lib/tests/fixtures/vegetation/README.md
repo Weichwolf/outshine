@@ -318,6 +318,22 @@ PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.
   --output build/vegetation-atlas/alpine-transitions
 ```
 
+Konso, Batad, Val d’Orcia, the Palouse, Millaa Millaa and the Uco Valley
+cover managed ground from wet terrace beds to dry plough soil, grass
+margins and vineyards. Use the dated images for crop cover, field boundaries
+and woody edges. At Batad the April walking view and November overhead view
+record different crop states. The Millaa Millaa monochrome view constrains
+structure and the separate colour view constrains pasture appearance.
+
+```sh
+PYTHONPATH=lib nice -n 10 build/blender-python/bin/python -m lib.tests.fixtures.vegetation.build_atlas \
+  --site et-konso-dry-stone-field-terraces --site ph-batad-ifugao-rice-terraces \
+  --site it-val-d-orcia-san-quirico-cypresses --site us-palouse-steptoe-butte-fields \
+  --site au-millaa-millaa-dairy-pastures --site ar-uco-los-pioneros-vineyard \
+  --check-pins lib/tests/fixtures/vegetation/atlas-managed-landscapes-pins.json \
+  --output build/vegetation-atlas/managed-landscapes
+```
+
 Oukaïmeden, Zhangye, Bardenas, Chiricahua, Lindis Pass and Chungará provide
 controls for open ground, from snow and winter water to arid strata and
 short montane vegetation. Each capture has a landscape camera and a

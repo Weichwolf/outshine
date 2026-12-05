@@ -1,0 +1,31 @@
+{
+  "seed": 2226,
+  "utc": "2011-08-07T07:37:04Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "konso-field-terraces-sources.json",
+  "places": [
+    {
+      "id": "Konso-TerracedHillside",
+      "latitude": 5.2928,
+      "longitude": 37.4706,
+      "heading_deg": 296,
+      "pitch_deg": -2.1,
+      "vertical_fov_deg": 15.4,
+      "utc": "2011-08-07T07:37:04Z",
+      "weather": "clear"
+    },
+    {
+      "id": "Konso-FieldEdge",
+      "latitude": 5.2928,
+      "longitude": 37.4706,
+      "heading_deg": 296,
+      "pitch_deg": -14,
+      "vertical_fov_deg": 31,
+      "utc": "2011-08-07T07:37:04Z",
+      "weather": "clear"
+    }
+  ]
+}

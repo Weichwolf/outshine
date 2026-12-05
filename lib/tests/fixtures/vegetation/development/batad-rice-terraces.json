@@ -1,0 +1,32 @@
+{
+  "seed": 2226,
+  "utc": "2015-04-28T02:41:52Z",
+  "weather": "clear",
+  "eye_height_m": 1.65,
+  "vertical_fov_deg": 50,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "batad-rice-terraces-sources.json",
+  "places": [
+    {
+      "id": "Batad-GreenTerracePath",
+      "latitude": 16.934485,
+      "longitude": 121.132021,
+      "heading_deg": 137,
+      "pitch_deg": -14,
+      "vertical_fov_deg": 53,
+      "utc": "2015-04-28T02:41:52Z",
+      "weather": "clear"
+    },
+    {
+      "id": "Batad-MuddyTerracesOblique",
+      "latitude": 16.932788,
+      "longitude": 121.138637,
+      "heading_deg": 0,
+      "pitch_deg": -86.5,
+      "vertical_fov_deg": 46,
+      "utc": "2023-11-11T22:04:57Z",
+      "weather": "clear",
+      "absolute_eye_m": 1230.9
+    }
+  ]
+}

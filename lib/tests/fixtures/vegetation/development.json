@@ -10817,6 +10817,311 @@
         "The slope photo geotag falls inside the mapped lake. The slope replay moves 120 m east and 100 m south onto land and looks inland. The lake photograph names El Voladero and gives a date but no camera coordinate. Its replay uses an estimated station on the east shore.",
         "The two dated views do not constrain historical lake stage or underwater vegetation."
       ]
+    },
+    {
+      "id": "et-konso-dry-stone-field-terraces",
+      "continent": "Africa",
+      "name": "Konso dry-stone terraces",
+      "stratum": "Seasonally dry terraced fields with scattered trees, stone risers and woody drainage lines",
+      "latitude": 5.2928,
+      "longitude": 37.4706,
+      "partition": "development",
+      "capture": "development/konso-field-terraces.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Konso-TerracedHillside",
+        "Konso-FieldEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2011-08-07",
+          "url": "https://commons.wikimedia.org/wiki/File:Agricultural_terraces_in_the_Konso_Cultural_Landscape.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2a/Agricultural_terraces_in_the_Konso_Cultural_Landscape.jpg/1280px-Agricultural_terraces_in_the_Konso_Cultural_Landscape.jpg",
+          "sha256": "4bd4df008b0caab180d9f541011a5e1463c8ca79bc665a5f95228ec8e82fb671",
+          "author": "JosepMGracia",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the dry-stone benches and the mixture of cropped ground, individual trees and woody drainage lines.",
+          "view": "Konso-TerracedHillside",
+          "camera": {
+            "latitude": 5.2928,
+            "longitude": 37.4706
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1333/"
+      ],
+      "checks": [
+        "Keep stone risers visible through the short field cover.",
+        "Retain the alternating exposed soil, field cover and woody gullies across the slope."
+      ],
+      "evidence_gaps": [
+        "The source page gives 4 August and the embedded camera metadata gives 7 August 2011. The latter supplies scenario time.",
+        "The published location is shared by several Konso photographs. The heading and pitch use a terrain-skyline fit at that location. The exact station, planting mix, retaining walls and historical field edges remain unregistered.",
+        "The downward field view is a diagnostic crop at the same station."
+      ]
+    },
+    {
+      "id": "ph-batad-ifugao-rice-terraces",
+      "continent": "Asia",
+      "name": "Batad rice terraces, Ifugao",
+      "stratum": "Tropical irrigated rice benches, narrow bunds and wooded ravine margins",
+      "latitude": 16.934485,
+      "longitude": 121.132021,
+      "partition": "development",
+      "capture": "development/batad-rice-terraces.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Batad-GreenTerracePath",
+        "Batad-MuddyTerracesOblique"
+      ],
+      "reference_photos": [
+        {
+          "date": "2015-04-28",
+          "url": "https://commons.wikimedia.org/wiki/File:Batad_Rice_Terraces_Hike.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/12/Batad_Rice_Terraces_Hike.jpg/1280px-Batad_Rice_Terraces_Hike.jpg",
+          "sha256": "5c1ef9adadc18e03a8a7bcbd981f62ad0dacbadac4a7235b4bdd2a519a2977f7",
+          "author": "miko",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the clearance of the descending bund path, upright rice cover and the forested sides of the amphitheatre.",
+          "view": "Batad-GreenTerracePath",
+          "camera": {
+            "latitude": 16.934485,
+            "longitude": 121.132021
+          }
+        },
+        {
+          "date": "2023-11-12",
+          "url": "https://commons.wikimedia.org/wiki/File:Batad_Rice_Terraces_%28aerial%29.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Batad_Rice_Terraces_%28aerial%29.jpg/1280px-Batad_Rice_Terraces_%28aerial%29.jpg",
+          "sha256": "886801b5f25ba0ac8504588cf74dcdf08d8cf48b9cc7f03f49ef8c21b6ee080a",
+          "author": "Bien02",
+          "license": "CC BY 4.0",
+          "use": "Compare the overhead continuity of the brown wet beds, vegetated bunds, wooded ravine and canal contacts.",
+          "view": "Batad-MuddyTerracesOblique",
+          "camera": {
+            "latitude": 16.932788,
+            "longitude": 121.138637
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/722/"
+      ],
+      "checks": [
+        "Separate the elevated bunds and paths from the flat cultivated beds.",
+        "Keep the enclosed ravine woody and compare the large seasonal change in cover between the two dated views."
+      ],
+      "evidence_gaps": [
+        "The photographed April and November stands are different observations. Bed stages, irrigation, crop density and cropping dates are unregistered.",
+        "The drone uses the reported GPS altitude. Both view orientations are inferred. Wide-angle image distortion and the exact focal crop remain uncertain."
+      ]
+    },
+    {
+      "id": "it-val-d-orcia-san-quirico-cypresses",
+      "continent": "Europe",
+      "name": "San Quirico cypresses, Val d’Orcia",
+      "stratum": "Mediterranean tilled field with a sharp silhouette of managed evergreen cypresses",
+      "latitude": 43.0627,
+      "longitude": 11.5589,
+      "partition": "development",
+      "capture": "development/val-d-orcia-cypresses.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "ValdOrcia-CypressField",
+        "ValdOrcia-PloughedField"
+      ],
+      "reference_photos": [
+        {
+          "date": "2021-09-21",
+          "url": "https://commons.wikimedia.org/wiki/File:I_cipressi_di_San_Quirico_d%27Orcia.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d4/I_cipressi_di_San_Quirico_d%27Orcia.jpg/1280px-I_cipressi_di_San_Quirico_d%27Orcia.jpg",
+          "sha256": "b3106de33d2225292f832b056c0dc3a6316fcbeb8cd932b8bc3c977501bb38e1",
+          "author": "Stefano Benucci",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the height and slender silhouettes of the cypress clump, its abrupt footprint and the textured ploughed soil.",
+          "view": "ValdOrcia-CypressField"
+        }
+      ],
+      "habitat_references": [
+        "https://whc.unesco.org/en/list/1026/",
+        "https://www.visittuscany.com/en/ideas/f7f28e2d-3c09-11e7-b500-c25849f3fc0c/"
+      ],
+      "checks": [
+        "Keep the isolated cypress group distinct from the ploughed field.",
+        "Inspect coarse clods, shallow tillage ridges and the soft grass fringe at the edge of the trees."
+      ],
+      "evidence_gaps": [
+        "The Commons geotag identifies the grove on the hill. The inferred camera station is below the grove on the northeast slope and aims to place the clump on the right of the frame.",
+        "The downward view is a diagnostic of the same field. The tillage direction, grain and tree dimensions are unmeasured."
+      ]
+    },
+    {
+      "id": "us-palouse-steptoe-butte-fields",
+      "continent": "North America",
+      "name": "Palouse fields from Steptoe Butte",
+      "stratum": "Temperate rain-fed cropland on rolling loess hills with exposed spring beds and narrow grassy margins",
+      "latitude": 47.031992,
+      "longitude": -117.292785,
+      "partition": "development",
+      "capture": "development/palouse-steptoe-fields.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Palouse-SpringFieldMosaic",
+        "Palouse-LoessShoulder"
+      ],
+      "reference_photos": [
+        {
+          "date": "2007-04-01",
+          "url": "https://commons.wikimedia.org/wiki/File:Palouse_from_Steptoe_Butte.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/Palouse_from_Steptoe_Butte.jpg/960px-Palouse_from_Steptoe_Butte.jpg",
+          "sha256": "5b231d0ad131aa34e31cc88e70161f751572f0e771f1358ef4e77ffb74dd97b9",
+          "author": "Lynn Suckow",
+          "license": "CC BY-SA 2.0",
+          "use": "Compare the yellow and green field patches, exposed loess, narrow field boundaries and distant dark woodland.",
+          "view": "Palouse-SpringFieldMosaic",
+          "camera": {
+            "latitude": 47.031992,
+            "longitude": -117.292785
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://parks.wa.gov/find-parks/state-parks/steptoe-butte-state-park-heritage-site"
+      ],
+      "checks": [
+        "Distinguish short spring crop cover from dry or exposed soil on the rounded slopes.",
+        "Inspect continuity of the woody breaks and field margins across distance."
+      ],
+      "evidence_gaps": [
+        "The annotated Mount Spokane and the terrain skyline constrain the orientation at the published station. The field geology and crop rotation at the time are not registered.",
+        "The down-looking station samples the same slope as a diagnostic."
+      ]
+    },
+    {
+      "id": "au-millaa-millaa-dairy-pastures",
+      "continent": "Oceania",
+      "name": "Millaa Millaa pasture and forest margins",
+      "stratum": "Humid tropical tableland dairy pasture, woody strips and rainforest remnants",
+      "latitude": -17.520117,
+      "longitude": 145.56785,
+      "partition": "development",
+      "capture": "development/millaa-millaa-pastures.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "MillaaMillaa-TablelandPasture",
+        "MillaaMillaa-LookoutEdge"
+      ],
+      "reference_photos": [
+        {
+          "date": "2005-07-27",
+          "url": "https://commons.wikimedia.org/wiki/File:AthertonTableland.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/AthertonTableland.jpg/1280px-AthertonTableland.jpg",
+          "sha256": "5c5fd6dac75ad084e1c4400e5364cf86ebc32cfee17e513d783434023469d2c8",
+          "author": "Mike Lehmann",
+          "license": "CC BY-SA 2.5",
+          "use": "Use the daylight colour view of McHugh lookout for the broad pasture colour, drainage vegetation and remnant wooded patches.",
+          "view": "MillaaMillaa-TablelandPasture"
+        },
+        {
+          "date": "2013-06-26",
+          "url": "https://commons.wikimedia.org/wiki/File:Millaa_Millaa_Lookout_-_panoramio.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a1/Millaa_Millaa_Lookout_-_panoramio.jpg/1280px-Millaa_Millaa_Lookout_-_panoramio.jpg",
+          "sha256": "94bc5e5e2e1eb2eb44c06070b311e06de2d02fb831dccc1eb4a7612b178a5a0c",
+          "author": "Alex Monckton",
+          "license": "CC BY-SA 3.0",
+          "use": "Use the geotagged monochrome reference for foreground fence, open pasture and isolated tree silhouettes.",
+          "view": "MillaaMillaa-LookoutEdge",
+          "camera": {
+            "latitude": -17.520117,
+            "longitude": 145.56785
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.trc.qld.gov.au/explore/to-do-millaa-millaa/",
+        "https://www.athertontablelands.com.au/places-to-go/millaa-millaa/"
+      ],
+      "checks": [
+        "Keep short pasture and woody drainage strips separate at landscape distance.",
+        "Check the open space beside the fence and the silhouette of the roadside tree."
+      ],
+      "evidence_gaps": [
+        "The colour photo names the lookout but gives no camera coordinates. Its station is inferred from the separate geotagged photo and the dominant horizon is aligned to the terrain.",
+        "The colour view uses an inferred daylight hour. The separate geotagged image is monochrome and supports structure and bounds."
+      ]
+    },
+    {
+      "id": "ar-uco-los-pioneros-vineyard",
+      "continent": "South America",
+      "name": "Los Pioneros Vineyard, Uco Valley",
+      "stratum": "Irrigated grape rows, exposed tread and windbreak trees on a dry Andean piedmont",
+      "latitude": -33.721492,
+      "longitude": -69.103738,
+      "partition": "development",
+      "capture": "development/uco-los-pioneros-vineyard.json",
+      "atlas_replay": {
+        "tile_pins": "atlas-managed-landscapes-pins.json",
+        "required_layers": [
+          "tiles"
+        ]
+      },
+      "views": [
+        "Uco-VineyardAndes",
+        "Uco-VineRowContact"
+      ],
+      "reference_photos": [
+        {
+          "date": "2024-12-18",
+          "url": "https://commons.wikimedia.org/wiki/File:Los_Pioneros_Vineyard_2.jpg",
+          "image_url": "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/42/Los_Pioneros_Vineyard_2.jpg/1280px-Los_Pioneros_Vineyard_2.jpg",
+          "sha256": "3496957f3f48de528e699eaa52b218bb9912bf6b6b1f1695f6337aa329b01e7f",
+          "author": "PP2025",
+          "license": "CC BY-SA 4.0",
+          "use": "Compare the row spacing, height, central exposed passage and windbreak against the dry Andean slopes.",
+          "view": "Uco-VineyardAndes",
+          "camera": {
+            "latitude": -33.721492,
+            "longitude": -69.103738
+          }
+        }
+      ],
+      "habitat_references": [
+        "https://www.argentina.gob.ar/inta/cr-mendoza-sanjuan/eea-la-consulta"
+      ],
+      "checks": [
+        "Retain the exposed passage through the dense grape rows.",
+        "Compare the transition from the irrigated vines to scattered windbreak trees and dry foothill ground."
+      ],
+      "evidence_gaps": [
+        "The photograph gives GPS station, altitude and focal length. Its camera orientation is fitted to the visible Andean skyline.",
+        "Trellis positions, row spacing and irrigation are unregistered. The second station is a downward diagnostic view. The photographed cloud cover remains an illumination limitation."
+      ]
     }
   ]
 }
