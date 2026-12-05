@@ -694,7 +694,8 @@ def rasterize_cover(
         contrast = vegetation_contrast(codes, source, lower, pitch, seed, sparse_cover)
         pixels[..., :3] = np.rint(pixels[..., :3] * contrast[..., None])
         if woodland_profile is not None:
-            woodland_profile[..., 1:3] = np.rint(woodland_profile[..., 1:3] * contrast[..., None])
+            scaled = woodland_profile[..., 1:3] * contrast[..., None]
+            woodland_profile[..., 1:3] = np.rint(np.minimum(scaled, 255))
     pixels[[0, -1], :, :] = palette[0]
     pixels[:, [0, -1], :] = palette[0]
     regional = None
