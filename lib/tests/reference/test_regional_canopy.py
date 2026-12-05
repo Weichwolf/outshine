@@ -28,6 +28,7 @@ from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
+    CrownView,
     broadleaf_crown,
     compact_woodland_crown,
     crown_batches,
@@ -68,6 +69,31 @@ def projected_pixels(mesh, heading, elevation, samples_per_m=32):
 
 
 class RegionalCanopyTest(unittest.TestCase):
+    def test_crown_anchors_and_templates_stay_fixed_during_an_approach(self):
+        source = SimpleNamespace(lat=0.0, lon=0.0, metric_features=lambda *_: ())
+        xy = np.array([[2200., 0.], [3500., 0.]])
+        marks = np.tile([0.25, 0.4, 1.0], (len(xy), 1))
+        vertices = np.array([[1900., -30., 0.], [3800., -30., 0.], [2800., 500., 0.]])
+        floor = [(vertices, np.array([[0, 1, 2]]))]
+
+        def crowns(east):
+            view = CrownView(np.array([east, 0., 7.]), lambda xy: np.zeros(len(xy)))
+            return dict(rooted_crowns(
+                source, None, {}, floor, 880, 41, (xy, marks), (0, -50, 4000, 50),
+                distant_woodland=True, crown_view=view,
+            ))
+
+        with patch("outshine.vegetation.regional_canopy.patch_density", return_value=np.full(2, 0.2)):
+            far = crowns(0.)
+            near = crowns(1300.)
+
+        key = ("oak", 1, "compact")
+        self.assertEqual(far.keys(), {key})
+        self.assertEqual(near.keys(), {key})
+        np.testing.assert_array_equal(far[key][:, :2], xy[:1])
+        np.testing.assert_array_equal(near[key][:, :2], xy)
+        np.testing.assert_array_equal(near[key][:1], far[key])
+
     def test_dormant_regional_crowns_keep_anchors_and_evergreen_meshes(self):
         anchors = np.array([[1000, -340, 12, 1.3, 1.15]])
         sites = [(("oak", 1, "compact"), anchors), ((abies.SPECIES, 1), anchors)]

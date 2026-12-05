@@ -35,7 +35,11 @@ from outshine.vegetation.forest_inventory import ForestStructure
 from outshine.vegetation.landscape_cover import open_ground_optics
 from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.vegetation.plants.picea import abies
-from outshine.vegetation.regional_canopy import unresolved_woodland_share
+from outshine.vegetation.regional_canopy import (
+    CrownView,
+    unresolved_woodland_share,
+    woodland_visibility,
+)
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandHabitat
 
 
@@ -290,6 +294,34 @@ class HorizonCoverTest(unittest.TestCase):
             127.5 * crown, 240 * .2126 * crown, 240 * .2126 * (1 - crown) * share, 127.5,
         )))
         np.testing.assert_array_equal(cover.woodland_profile[4, 4], 0)
+
+    def test_woodland_transfer_follows_camera_range_with_a_fixed_source_fade(self):
+        wood = COVER_CODES["wood"]
+        codes = np.zeros((16, 16), dtype=np.uint8)
+        codes[6:8, 6:8] = wood
+        palette = np.zeros((256, 4), dtype=np.uint8)
+        optics = np.array([0.08, 0.13, 0.04, 0.85**4])
+        position = np.array([[2140., 60.]])
+        source_range = np.linalg.norm(position, axis=1)
+
+        def response(eye):
+            camera = CrownView(np.array(eye), lambda xy: np.full(len(xy), 13.))
+            view_range = camera.distance(position)
+            canopy = unresolved_canopy_cover(
+                0.6, unresolved_woodland_share(view_range, 880, coverage_distance=source_range),
+            )
+            cover = regional_vegetation(
+                codes, palette, np.ones((8, 8)), np.array([2000, -80]), np.array([40, 40]), 880,
+                woodland={wood: WoodlandOptics(0.6, optics, optics, 1.)}, crown_view=camera,
+            )
+            projected = 0 if cover is None else cover.woodland_profile[3, 3, 0]
+            self.assertEqual(projected, np.rint(canopy[0] * 255))
+            return canopy[0]
+
+        original = response((0., 0., 320.))
+        self.assertLess(response((420., 0., 320.)), original)
+        self.assertGreater(response((0., 0., 1420.)), original)
+        self.assertEqual(woodland_visibility(5.5, 900, 880, coverage_distance=7200), 0.)
 
     def test_woodland_transfer_reduces_floor_light_in_closed_stands(self):
         overhead = canopy_transfer_texture(1.0, 128)

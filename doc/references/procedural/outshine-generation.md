@@ -1215,8 +1215,10 @@ state that drive placement. Filter the projected visible fractions of
 canopy, shrubs, herbs, grasses, thin cover, litter, soil and rock over
 each footprint. Estimate overlap and gaps within that footprint so the
 visible fractions sum to one. Preserve protected routes, exposed substrate,
-water, and inferred clearings. An atlas cell supplies a prior when no
-finer coverage is available.
+water, and inferred clearings. Use the generated atlas for coarse priors
+where finer samples are unavailable. Its tiles cache the same habitat and
+support queries used for placement.
+[Shared habitat and cover](../../../lib/ARCHITECTURE.md#shared-habitat-and-cover)
 
 Reuse the plant recipes' physical reflectance and roughness response in
 the filtered mixture. For a class with visible fraction `c_i` and
@@ -1255,6 +1257,12 @@ Carry tree crowns through local meshes and regional representations into
 the filtered canopy material. Preserve openings, woodland boundaries,
 seasonal crown appearance and unresolved crown shading. Use projected crown
 width to retain geometric silhouettes along ridges and exposed slopes.
+Use the same slant range from the actual eye to the representative crown
+centre for the regional geometry and its replacement material. Sample
+the regional elevation field for that estimate. Keep the outer coverage
+fade in the source frame to match the loaded supports during camera motion.
+Keep the compact crown template assignment in that frame so an approaching
+camera can bring crowns into geometry with a stable silhouette.
 For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural

@@ -461,6 +461,7 @@ from outshine.vegetation.redwood import (
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     WOODLAND_WIDTH_M,
+    CrownView,
     woodland_crown_reach,
 )
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
@@ -563,6 +564,7 @@ from outshine.world.region_preparation import LOCAL_RADIUS_M, prepare_region
 from outshine.world.regional import (
     beyond_region,
     join_horizon_ground,
+    regional_ground_height,
     regional_marsh_features,
     regional_meshes,
     regional_stands,
@@ -2218,6 +2220,7 @@ class SceneView:
             boreal=self.boreal_conifers,
             inventory=self.forest_inventory,
             eye_xy=self.eye[:2],
+            crown_view=self.crown_view,
             sandstone_cliffs=self.sandstone_cliffs,
             coastal_granite=self.coastal_granite_relief,
             coastal_stacks=self.coastal_stacks,
@@ -3148,6 +3151,10 @@ class SceneView:
         )
 
     @cached_property
+    def crown_view(self):
+        return CrownView(self.eye, partial(regional_ground_height, self.source, self.transport.dem))
+
+    @cached_property
     def terrain_cover(self):
         return distant_cover(
             *self.terrain_cover_sources,
@@ -3168,6 +3175,7 @@ class SceneView:
             ),
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
+            crown_view=self.crown_view,
             woodland_support=(
                 WoodlandSupport(self.woodland_prior, self.stand_reach)
                 if self.woodland_habitat is not None else None

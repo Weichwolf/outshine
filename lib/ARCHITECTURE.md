@@ -32,6 +32,52 @@ Keep new rules applicable anywhere the same conditions occur.
 
 [Generation and calibration rules](../doc/references/procedural/outshine-generation.md#world-inputs-and-development-references)
 
+### Shared habitat and cover
+
+Resolve a geographic sample on its finished support. Elevation, landform,
+drainage, water regime, rooting material, exposure and disturbance describe
+the local site. Weather normals supply the growing-season heat and moisture
+budget. Fitted water and protected use volumes constrain eligible supports.
+Carry missing elevation and contact coverage explicitly so a valid lowland
+at sea level and a missing sample remain distinguishable.
+
+Use the same suitability functions for each growth form worldwide. Seed
+spatial variation and plant candidates in Earth coordinates at metric
+scales. Regional recipes supply transferable species mixtures, stature and
+parameter ranges. Blend applicable recipes by their suitability so a recipe
+boundary leaves no seam. When a recipe is absent, resolve the same fields
+with the growth-form defaults. A generated atlas caches these results with
+the input and recipe revisions and world seed. Sample overlapping windows
+with the context needed by the widest filter or spacing rule.
+
+Estimate the potential woody canopy on the fitted support before solving
+the forest floor. Use its closure, height and openings to derive growing-season
+light and litter. Apply the ground-layer rules on both sides of each woodland
+edge. Grass and herbs can fill light, moist and rootable margins or gaps.
+Ferns, moss, litter and exposed substrate contribute according to the same
+site conditions. Water depth, exposure and available light limit submerged
+growth. Snow, leaf state and wetness vary with the scenario while eligible
+plant anchors keep their identity.
+
+Publish a stand plan with stable anchors and enough information to evaluate
+material cover from the same footprint. Store the substrate response
+independently of plant colour. For opaque cover layers, evaluate each visible
+fraction as its conditional projected cover times the gap fraction of all
+layers above it. The remaining gap exposes the substrate. Light transmission
+uses canopy optical depth and direction separately. Filter the weighted
+scene-linear responses and gap fractions over the projected footprint.
+Geometry and replacement material share that coverage budget at each scale.
+Use Cycles to calibrate the response of each relevant plant and substrate
+mixture under matched view and lighting conditions.
+
+Migrate the meadow, woodland edge and closed stand together through the
+normal camera entry point. Existing survey-fed fixtures can supply calibration
+and comparison targets. Verify that attaching reference assets never changes
+the generated supports, cover values or anchors. Check dense and sparse
+controls, fixed footprints across representation changes and tile overlaps
+with different camera origins. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
+[Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228)
+
 ## Dependencies and ownership
 
 ```mermaid
@@ -49,8 +95,10 @@ flowchart LR
     Relief --> Rocks[Discrete rock placement]
     Rocks --> Substrate[Natural material assignment]
     Substrate --> Plants[Vegetation placement]
-    Snapshot --> Canopy[Coarse canopy and litter]
-    Relief --> Canopy
+    Snapshot --> Habitat[Procedural habitat]
+    Substrate --> Habitat
+    Habitat --> Canopy[Coarse canopy, shade and litter]
+    Habitat --> Plants
     Canopy --> Plants
     Built --> Plants
     Built --> Scene[Prepared scene]
@@ -199,8 +247,9 @@ fit_surfaces(base, Contacts)      → FittedSupport
 refine_natural_terrain(FittedSupport, SubstrateEvidence, Reservations) → RefinedSupport
 place_rocks(RefinedSupport, Geology, Reservations) → RockGeometry
 assign_ground_materials(RefinedSupport, RockGeometry, SubstrateEvidence) → SurfaceMaterials
-plan_canopy(Habitat, RefinedSupport) → Shade, Litter
-place_vegetation(RefinedSupport, RockGeometry, SurfaceMaterials, Shade, Litter, Reservations) → StandPlan
+resolve_habitat(RegionalInputs, RefinedSupport, SurfaceMaterials, Reservations) → Habitat
+plan_canopy(Habitat, RefinedSupport) → CanopyPlan, Shade, Litter
+place_vegetation(Habitat, RefinedSupport, RockGeometry, CanopyPlan, Shade, Litter) → StandPlan
 prepare_region(stage products)   → PreparedRegion
 select_view(region, camera, time) → SceneView
 render(SceneView)                 → PNG, RenderMetrics
