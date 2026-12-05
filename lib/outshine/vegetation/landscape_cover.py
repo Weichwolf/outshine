@@ -7,6 +7,7 @@ import shapely
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from scipy.spatial import cKDTree
 
+from outshine.materials.meadow_material import SWARD_SHADOW_FADE_M
 from outshine.materials.palette import SURFACES
 from outshine.terrain.granodiorite import (
     BEDROCK,
@@ -112,6 +113,7 @@ class LandscapeCover:
     roughness: np.ndarray | None = None
     basal_sward: bool = False
     intermediate: CoverDetail | None = None
+    sward_shadows: CoverDetail | None = None
 
 
 def raster_window(
@@ -396,20 +398,30 @@ def open_ground_landscape(
         pixels.reshape(-1, 4)[eligible] = open_ground_optics(sample, unresolved, share=share)
         pixels[[0, -1], :] = 0
         pixels[:, [0, -1]] = 0
-        return pixels, transform
+        shadows = None
+        if fitted:
+            strength = sample.abundance * unresolved * share * open_ground_stature(sample.abundance)**2
+            mixture = np.column_stack((1 - sample.herbs, sample.herbs))
+            field = np.zeros_like(pixels)
+            field.reshape(-1, 4)[eligible, :2] = strength[:, None] * mixture
+            field[[0, -1], :] = 0
+            field[:, [0, -1]] = 0
+            shadows = CoverDetail(field, transform, SWARD_SHADOW_FADE_M)
+        return pixels, transform, shadows
 
-    coarse = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
+    coarse, coarse_transform, _ = raster(LANDSCAPE_REACH_M, 6000, horizon_blend=True)
     fine_resolution = np.maximum(1, np.rint(source.metres / 0.70)).astype(int)
-    fine = raster(156, fine_resolution, fitted=True)
+    fine, fine_transform, shadows = raster(156, fine_resolution, fitted=True)
     # Resolve grass and forb patches across the meadow past the fitted verge grid.
     patch_resolution = np.maximum(1, np.rint(source.metres / 2.8)).astype(int)
-    intermediate = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
-    if not any(grid[..., 3].any() for grid, _ in (coarse, fine, intermediate)):
+    intermediate, patch_transform, _ = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
+    if not any(grid[..., 3].any() for grid in (coarse, fine, intermediate)):
         return None
     materials = frozenset(("ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS))
     return LandscapeCover(
-        *coarse, materials, CoverDetail(*fine, (98, 142)), basal_sward=True,
-        intermediate=CoverDetail(*intermediate, OPEN_GROUND_PATCH_FADE_M),
+        coarse, coarse_transform, materials, CoverDetail(fine, fine_transform, (98, 142)),
+        basal_sward=True, sward_shadows=shadows,
+        intermediate=CoverDetail(intermediate, patch_transform, OPEN_GROUND_PATCH_FADE_M),
     )
 
 

@@ -80,6 +80,9 @@ uniform vec2 landscapeDetailFade;
 uniform bool hasBasalSward;
 uniform vec3 swardScale, swardFineOffset, swardBroadOffset, swardTint;
 uniform vec2 swardReliefFade, swardTintFade;
+uniform bool hasSwardShadows;
+uniform vec4 swardShadowTransform;
+uniform vec2 swardShadowFade;
 uniform bool hasGroundTransition;
 uniform vec4 groundTransitionTransform;
 uniform vec4 groundTransitionDetailTransform;
@@ -563,6 +566,7 @@ void main(){
   if (!gl_FrontFacing)
     material.rgb=backfaceReflectance;
   vec4 coverage=vec4(0.);
+  float swardShadow=0.;
   float mineralGrain=1.;
   if (terrainCoverMode != 0) {
     vec2 uv=(point.xy-terrainTransform.xy)*terrainTransform.zw;
@@ -727,10 +731,21 @@ void main(){
     vec3 broad=variedDetailPosition(broadWaveStretch,broadWavePhase,swardBroadOffset);
     vec2 fineUV=vec2(-fine.y,fine.x)/swardScale.x;
     vec2 broadUV=vec2(-broad.y,broad.x)/swardScale.y;
-    vec4 turf=surfaceMapSample(SURFACE_MAP_SWARD_DETAIL,fract(fineUV),dFdx(fineUV),dFdy(fineUV));
+    vec2 fineDx=dFdx(fineUV), fineDy=dFdy(fineUV);
+    vec4 turf=surfaceMapSample(SURFACE_MAP_SWARD_DETAIL,fract(fineUV),fineDx,fineDy);
     float broadTint=surfaceMapSample(
       SURFACE_MAP_SWARD_DETAIL,fract(broadUV),dFdx(broadUV),dFdy(broadUV)).a;
     float rangeM=length(eye-point);
+    if (hasSwardShadows && rangeM < swardShadowFade.y) {
+      vec2 fieldUV=(point.xy-swardShadowTransform.xy)*swardShadowTransform.zw;
+      vec2 density=sampleSurfaceMap(SURFACE_MAP_SWARD_SHADOW_FIELD,fieldUV,
+                                    swardShadowTransform,dx.xy,dy.xy).rg;
+      vec2 silhouette=surfaceMapSample(SURFACE_MAP_SWARD_SHADOW_TILE,fract(fineUV),
+                                        fineDx,fineDy).rg;
+      vec2 clear=1.-clamp(density*silhouette,0.,1.);
+      swardShadow=(1.-clear.x*clear.y)*regrowth*
+                  (1.-smoothstep(swardShadowFade.x,swardShadowFade.y,rangeM));
+    }
     float tintFade=1.-smoothstep(swardTintFade.x,swardTintFade.y,rangeM);
     float variation=swardTint.x*turf.r+swardTint.y+swardTint.z*broadTint;
     coverage.rgb *= 1.+tintFade*variation;
@@ -826,7 +841,7 @@ void main(){
     }
   }
   vec3 solar = mix(reflected, transmitted, diffuseTransmission) * directSun *
-               (shadowMoon ? 1. : visibility);
+               (shadowMoon ? 1. : visibility) * (1. - swardShadow);
   vec3 light = solar + environment;
   vec3 moonIrradiance = vec3(0.);
   float lunarVisibility = shadowMoon ? visibility : 1.;
