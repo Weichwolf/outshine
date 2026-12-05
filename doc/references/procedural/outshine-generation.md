@@ -51,10 +51,11 @@ object coordinates describe development replays under this rule.
 Generate thriving, predominantly intact nature through shared ecological
 rules. Climate and elevation set potential growth and seasonal ranges.
 Infer drainage, exposure, shade and rooting suitability from terrain,
-weather, water and the fitted supports. Use the fuller plausible cover on
-suitable surfaces. Keep naturally open dunes, exposed rock, grasslands and
-wetlands legible. Use the same procedural distribution from a single plant
-to the landscape.
+weather, water and the fitted supports. Derive density and species composition
+separately. Use the fuller plausible cover on suitable surfaces. Keep naturally
+open dunes, exposed rock, grasslands and wetlands legible. Vary the proportions
+of common and less frequent taxa with local conditions. Use the same
+procedural distribution from a single plant to the landscape.
 
 Interpret OSM buildings and infrastructure with Bauhaus-inspired forms,
 clear proportions, legible entrances and functional construction. Derive
@@ -62,6 +63,15 @@ solar shading, water collection and roof or wall planting from locally
 suitable supports and use. Preserve access, visibility and drainage. Let
 the same growth rules occupy sheltered masonry and exposed rock wherever
 moisture and weathering permit.
+
+Simple Bauhaus forms frame varied plant communities. Give concrete, plaster,
+metal, wood and other finishes physical reflectance, roughness and detail at
+the scale of the actual surface. Resolve glazing with angle-dependent reflection
+and transmission through the modeled opening, including plausible depth and
+lighting in the visible space. Use a
+coherent light environment for the façade, plants and ground. Compare the same
+composition under sun and overcast in Cycles and GLSL when evaluating glazing
+or shared scene lighting.
 
 ## Construction classification
 
@@ -638,10 +648,14 @@ Blend environmental gradients at their physical scale. Preserve fitted
 construction and water boundaries and procedural erosion contacts.
 
 Use the common meadow generator on suitable open ground. Vary the share of
-grasses, herbs, seed heads and litter with climate, exposure and season.
-Favor fuller cover where growth is plausible. Use sparse tufts on dry,
-mobile or shallow support as conditions warrant. Use a woodland moss
-default where a regional mat profile is absent. Use the same lichen and
+grasses, sedges, herbs, seed heads and litter with climate, exposure and
+season. Mix common species with less frequent associates in patches that respond
+to moisture, light and rooting conditions. Check that species richness and relative
+abundance are plausible at the sampling scale of the reference. Preserve the
+patch structure, characteristic colour and openings as individual plants
+become unresolved. Favor fuller cover where growth is plausible. Use sparse
+tufts on dry, mobile or shallow support as conditions warrant. Use a woodland
+moss default where a regional mat profile is absent. Use the same lichen and
 bryophyte suitability rules on exposed bedrock, fixed blocks, masonry and
 structural concrete. Keep crustose lichen and attached moss as separate
 surface weights. Start from recurring biome moisture and concentrate moss
