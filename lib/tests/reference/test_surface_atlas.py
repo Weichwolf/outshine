@@ -5,7 +5,7 @@ from outshine.rendering.image import gl_context
 
 
 class SurfaceAtlasTest(unittest.TestCase):
-    def test_padded_mip_regions_match_native_clamped_sampling(self):
+    def test_padded_mip_regions_match_native_sampling(self):
         try:
             from outshine.rendering import glsl
             from outshine.rendering.surface_atlas import (
@@ -29,7 +29,8 @@ class SurfaceAtlasTest(unittest.TestCase):
             layout(location=1) out vec4 packedSample;
             void main() {
                 reference = textureGrad(nativeMap, uv, dx, dy);
-                packedSample = surfaceMapSample(role, uv, dx, dy);
+                vec2 localUV = role == SURFACE_MAP_SWARD_DETAIL ? fract(uv) : uv;
+                packedSample = surfaceMapSample(role, localUV, dx, dy);
             }
             """
             program = ctx.program(vertex_shader=glsl.SCREEN, fragment_shader=fragment)
@@ -43,6 +44,7 @@ class SurfaceAtlasTest(unittest.TestCase):
                 (SurfaceMap.COASTAL_SURF, "f2", (5, 17), 3),
                 (SurfaceMap.SOLAR_SKY, "f4", (11, 6), 4),
                 (SurfaceMap.HABITAT_ROUGHNESS, "f1", (9, 8), 1),
+                (SurfaceMap.SWARD_DETAIL, "f4", (16, 8), 4),
             ):
                 values = rng.random((*size[::-1], channels))
                 data = (
@@ -51,12 +53,14 @@ class SurfaceAtlasTest(unittest.TestCase):
                     else values.astype(dtype)
                 )
                 texture = ctx.texture(size, channels, data, dtype=dtype)
-                texture.repeat_x = texture.repeat_y = False
+                texture.repeat_x = texture.repeat_y = role == SurfaceMap.SWARD_DETAIL
                 if role != SurfaceMap.SOLAR_SKY:
                     texture.build_mipmaps()
                 maps[role] = texture
             maps[SurfaceMap.LUNAR_SKY] = maps[SurfaceMap.SOLAR_SKY]
-            atlas, layout = upload_surface_atlas(ctx, program, maps, 1)
+            atlas, layout = upload_surface_atlas(
+                ctx, program, maps, 1, repeat=(SurfaceMap.SWARD_DETAIL,),
+            )
             try:
                 target.use()
                 program["nativeMap"].value = 0

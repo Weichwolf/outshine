@@ -1039,7 +1039,8 @@ class NaturalMaterialsTest(unittest.TestCase):
         near = open_ground_landscape(habitat, near_eye, reserved, exclude)
         far = open_ground_landscape(habitat, far_eye, reserved, exclude)
         flight = open_ground_landscape(habitat, flight_eye, reserved, exclude)
-        self.assertEqual(alpha(near, xy[0]), 0)
+        self.assertGreater(alpha(near, xy[0]), 0)
+        self.assertLess(alpha(near, xy[0]), alpha(far, xy[0]))
         self.assertGreater(alpha(far, xy[0]), 0.18)
         self.assertAlmostEqual(alpha(far, xy[0]), alpha(flight, xy[0]))
         self.assertEqual(alpha(far, xy[1]), 0)
@@ -1056,6 +1057,7 @@ class NaturalMaterialsTest(unittest.TestCase):
         source.datum = 200
         source.lat = 30
         self.assertEqual(habitat.sample(xy).abundance[0], 0)
+        self.assertEqual(open_ground_optics(habitat.sample(xy), 0)[0, 3], 0)
 
     def test_default_ground_cover_varies_between_ridges_and_hollows(self):
         source = SimpleNamespace(

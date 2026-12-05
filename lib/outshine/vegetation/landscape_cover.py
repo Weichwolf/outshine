@@ -105,6 +105,7 @@ class LandscapeCover:
     materials: frozenset[str] = LANDSCAPE_MATERIALS
     detail: CoverDetail | None = None
     roughness: np.ndarray | None = None
+    basal_sward: bool = False
 
 
 def raster_window(
@@ -311,18 +312,27 @@ def landscape_cover(cover, eye, seed, *, dem=None, paramo_tufts=(), wet_banks=No
     return LandscapeCover(pixels, transform)
 
 
-def open_ground_optics(sample, unresolved=1.0):
-    """Return premultiplied reflectance and cover for the unresolved plants."""
+def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
+    """Mix short turf with the part of the taller canopy left to the material."""
     grass_area = (1 - sample.herbs) * GRASS_OPTICAL_AREA_M2
     herb_area = sample.herbs * HERB_OPTICAL_AREA_M2
     optical_area = grass_area + herb_area
-    extinction = OPEN_ROOTS_M2 * optical_area * sample.abundance * open_ground_stature(sample.abundance)**2
-    alpha = -np.expm1(-extinction * unresolved)
+    stems = OPEN_ROOTS_M2 * optical_area * sample.abundance
+    stems *= open_ground_stature(sample.abundance)**2 * unresolved
+    grass = sample.abundance * (1 - 0.65 * sample.herbs)
+    rooted_mat = smooth_ramp(grass, 0.12, 0.57)
+    turf = 1.65 * rooted_mat * (1 - 0.50 * sample.straw)
+    extinction = stems + turf
+    alpha = -np.expm1(-extinction * share)
     green = np.asarray(SURFACES["grass blades"][0])
     litter = np.asarray(SURFACES[STRAW_BLADES][0])
     leaf = green + sample.straw[:, None] * (litter - green)
     herb = np.asarray(SURFACES[FORB_LEAVES][0])
-    rgb = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
+    stem_colour = (grass_area[:, None] * leaf + herb_area[:, None] * herb) / optical_area[:, None]
+    mixture = stems[:, None] * stem_colour + turf[:, None] * (0.94 * leaf)
+    rgb = np.divide(
+        mixture, extinction[:, None], out=np.zeros_like(mixture), where=extinction[:, None] > 0,
+    )
     return np.column_stack((rgb * alpha[:, None], alpha))
 
 
@@ -347,11 +357,12 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
         sample = habitat.sample(selected)
         distance = open_ground_distance(selected, sample.elevation, eye, route)
         unresolved = 1 - open_ground_geometry_share(distance)
+        share = 1.0
         if not fine:
             radius = np.max(np.abs(selected), axis=1)
-            unresolved *= 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
+            share = 1 - smooth_ramp(radius, *OPEN_GROUND_REGIONAL_BLEND_M)
         pixels = np.zeros((*points.shape[:2], 4), dtype=np.float32)
-        pixels.reshape(-1, 4)[eligible] = open_ground_optics(sample, unresolved)
+        pixels.reshape(-1, 4)[eligible] = open_ground_optics(sample, unresolved, share=share)
         pixels[[0, -1], :] = 0
         pixels[:, [0, -1]] = 0
         return pixels, transform
@@ -361,7 +372,7 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None):
     if not coarse[0][..., 3].any() and not fine[0][..., 3].any():
         return None
     materials = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
-    return LandscapeCover(*coarse, materials, CoverDetail(*fine, (98, 142)))
+    return LandscapeCover(*coarse, materials, CoverDetail(*fine, (98, 142)), basal_sward=True)
 
 
 def seasonal_grass_landscape(cover, seed, straw, *, abundance=None, dry_herb_view=None):

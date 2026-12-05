@@ -74,6 +74,9 @@ uniform vec4 horizonLandscapeTransform;
 uniform bool hasLandscapeDetail;
 uniform vec4 landscapeDetailTransform;
 uniform vec2 landscapeDetailFade;
+uniform bool hasBasalSward;
+uniform vec3 swardScale, swardFineOffset, swardBroadOffset, swardTint;
+uniform vec2 swardDetailFade;
 uniform bool hasGroundTransition;
 uniform vec4 groundTransitionTransform;
 uniform vec4 groundTransitionDetailTransform;
@@ -707,6 +710,21 @@ void main(){
   }
   float shoulder = secondaryGroundMode == kBlendTreadEdge ? secondaryBlendWeight : blendWeight;
   float regrowth = clamp(landscapeBlend.x*shoulder+landscapeBlend.y,0.,1.);
+  if (hasBasalSward && terrainCoverMode == kLandscapeCover) {
+    vec3 fine=variedDetailPosition(1.,fineWavePhase,swardFineOffset);
+    vec3 broad=variedDetailPosition(broadWaveStretch,broadWavePhase,swardBroadOffset);
+    vec2 fineUV=vec2(-fine.y,fine.x)/swardScale.x;
+    vec2 broadUV=vec2(-broad.y,broad.x)/swardScale.y;
+    vec4 turf=surfaceMapSample(SURFACE_MAP_SWARD_DETAIL,fract(fineUV),dFdx(fineUV),dFdy(fineUV));
+    float broadTint=surfaceMapSample(
+      SURFACE_MAP_SWARD_DETAIL,fract(broadUV),dFdx(broadUV),dFdy(broadUV)).a;
+    float fade=1.-smoothstep(swardDetailFade.x,swardDetailFade.y,length(eye-point));
+    float variation=swardTint.x*turf.r+swardTint.y+swardTint.z*(broadTint-.5);
+    coverage.rgb *= 1.+fade*variation;
+    float weight=coverage.a*regrowth*fade;
+    material.a=mix(material.a,turf.g,weight);
+    n=bumpNormal(n,dx,dy,(turf.b-.5)*swardScale.z*weight);
+  }
   if (terrainCoverMode==kLandscapeCover && !landscapeSubstrate) {
     material.rgb=material.rgb*(1.-regrowth*coverage.a)+regrowth*coverage.rgb;
   }
