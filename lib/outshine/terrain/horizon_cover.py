@@ -159,6 +159,7 @@ def distant_cover(
     seed=0,
     deciduous_leaf_area=1.0,
     open_ground=None,
+    ground_material="ground",
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -212,6 +213,7 @@ def distant_cover(
         source=source, atlas=atlas, vegetation_prior=vegetation_prior, straw=straw, seed=seed,
         focal=focal, regional_texel_m=REGIONAL_TEXEL_M,
         deciduous_leaf_area=deciduous_leaf_area, open_ground=open_ground,
+        ground_material=ground_material,
     )
     return replace(cover, receipts=tuple(receipts))
 
@@ -499,13 +501,13 @@ def rasterize_cover(
     footprints, bounds, size=COVER_SIZE, *, sand_material=None, sand_footprint=None,
     mineral_footprints=(), woodland_stands=(), woodland_openings=None, source=None, atlas=None,
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
-    regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None,
+    regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
     surfaces = COVER_MATERIALS.copy()
     if open_ground is not None:
-        surfaces["distant terrain"] = SURFACES["ground"]
+        surfaces["distant terrain"] = SURFACES[ground_material]
     if sand_footprint is not None:
         footprints = [*footprints, (len(COVER_MATERIALS), sand_footprint)]
     if sand_material is not None:

@@ -63,6 +63,7 @@ from outshine.vegetation.open_cover import mesh_footprint, planting_surface
 from outshine.vegetation.open_ground import (
     GRASS_OPTICAL_AREA_M2,
     HERB_OPTICAL_AREA_M2,
+    OPEN_GROUND_SOIL_SUPPORTS,
     OPEN_ROOTS_M2,
     open_ground_geometry_share,
     open_ground_stature,
@@ -330,7 +331,8 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     stems *= open_ground_stature(sample.abundance)**2 * unresolved
     grass = sample.turf * (1 - 0.35 * sample.herbs)
     rooted_mat = smooth_ramp(grass, 0.14, 0.52)
-    turf = 1.65 * rooted_mat * (1 - 0.50 * sample.straw)
+    closed_sward = smooth_ramp(grass, 0.50, 0.85)
+    turf = (1.65 * rooted_mat + 2.10 * closed_sward) * (1 - 0.50 * sample.straw)
     alpha = -np.expm1(-(stems + turf) * share)
     stem_cover = -np.expm1(-stems)
     turf_cover = np.exp(-stems) * -np.expm1(-turf)
@@ -351,7 +353,9 @@ def open_ground_optics(sample, unresolved=1.0, *, share=1.0):
     return np.column_stack((rgb * alpha[:, None], alpha))
 
 
-def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None):
+def open_ground_landscape(
+    habitat, eye, blocked, exclude, *, detail_path=None, surfaces=None, substrate="ground",
+):
     source = habitat.source
     route = ground_detail_route(detail_path)
     origin = np.array([source.lon, source.lat])
@@ -402,7 +406,7 @@ def open_ground_landscape(habitat, eye, blocked, exclude, *, detail_path=None, s
     intermediate = raster(OPEN_GROUND_PATCH_REACH_M, patch_resolution)
     if not any(grid[..., 3].any() for grid, _ in (coarse, fine, intermediate)):
         return None
-    materials = frozenset(("ground", "grass", "meadow", "scrub", "regional soil"))
+    materials = frozenset(("ground", "regional soil", substrate, *OPEN_GROUND_SOIL_SUPPORTS))
     return LandscapeCover(
         *coarse, materials, CoverDetail(*fine, (98, 142)), basal_sward=True,
         intermediate=CoverDetail(*intermediate, OPEN_GROUND_PATCH_FADE_M),
