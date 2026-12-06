@@ -428,6 +428,7 @@ def prepare_tunnel(
     lattice,
     *,
     rail_floor=False,
+    width_profile=None,
     approach_width=None,
     approach_width_limits=None,
     buried_start=False,
@@ -436,9 +437,8 @@ def prepare_tunnel(
     start_height=None,
 ):
     bore_start, bore_end = bore_stations
-    width_profile = None
     if approach_width is not None:
-        if not 0 < approach_width <= width:
+        if width_profile is not None or not 0 < approach_width <= width:
             raise ValueError("Invalid tunnel approach width")
         flare = width / 2
         end_width = width if buried_end else approach_width
@@ -508,7 +508,7 @@ def prepare_tunnel(
     required = np.zeros(len(cells), dtype=bool)
     required[indices[0] : indices[-1] + 1] = True
     coverable = None
-    if width_profile is not None:
+    if approach_width is not None:
         full_width = np.interp(station, *width_profile) >= width - 1e-6
         coverable = full_width[:-1] & full_width[1:]
         if not coverable[required].all():
@@ -958,9 +958,10 @@ def draw_terrain_tunnel(
     last_row = tunnel.faces.max(axis=1) // width
     floor = points.reshape(-1, 3)
     if covered_meshes is None:
-        meshes.add(floor_material, floor, tunnel.faces[:, ::-1])
+        if floor_material is not None:
+            meshes.add(floor_material, floor, tunnel.faces[:, ::-1])
         covered_meshes = meshes
-    else:
+    elif floor_material is not None:
         covered_faces = (first_row >= first) & (last_row <= last)
         covered_floor = points[first : last + 1].reshape(-1, 3)
         covered_mesh_faces = tunnel.faces[covered_faces, ::-1] - first * width

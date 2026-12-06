@@ -25,6 +25,7 @@ class ArchitecturePlan:
     ramp_rail_conflicts: tuple = ()
     covered_waterways: tuple = ()
     rail_tunnels: tuple = ()
+    tram_tunnels: tuple = ()
     deck_road_tunnels: tuple = ()
     deck_road_forks: tuple = ()
     buried_rails: tuple = ()
