@@ -10,9 +10,9 @@ from shapely.ops import substring
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.passage_pavement import triangle_weights
+from outshine.architecture.transport.rail_foundations import RailFoundationIndex
 from outshine.architecture.transport.road_bridge_networks import (
     BRIDGE_CROSSFALL,
-    _rail_foundation_exclusions,
     fit_bridge_surface,
 )
 from outshine.architecture.transport.road_bridge_piers import _span_piers
@@ -179,7 +179,7 @@ def _dry_stack_obstacles(source, lower, region, feeders):
                 for group in feeders
                 for feeder in group
             ),
-            *_rail_foundation_exclusions(source.features, region),
+            *RailFoundationIndex(source.features).query(region),
             *(
                 route_area(line, carriageway_width(tags))
                 for name, line, tags in source.features

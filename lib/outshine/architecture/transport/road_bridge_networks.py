@@ -45,7 +45,6 @@ from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
 from .bridges import draw_pier, slab
-from .elevated_rail import TRACK_HALF_WIDTH
 from .ground_road_transfers import GroundRoadTransfers, approach_evidence
 from .heights import (
     _gradient_matrix,
@@ -58,6 +57,7 @@ from .paired_road_bridges import paired_road_bridges
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
 from .passage_pavement import triangle_weights
 from .pavement_paint import draw_projected_paint
+from .rail_foundations import RailFoundationIndex
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_ground_forks import (
@@ -914,18 +914,6 @@ def _network_inputs(roads, outlines, approaches, buildings, *, tie_reaches=None)
         )
 
 
-def _rail_foundation_exclusions(features, footprint):
-    return [
-        route_area(line, 2 * TRACK_HALF_WIDTH)
-        for name, line, tags in features
-        if name == "transportation"
-        and tags.get("class") in {"rail", "transit"}
-        and tags.get("brunnel") == "tunnel"
-        and line.geom_type.endswith("LineString")
-        and line.dwithin(footprint, TRACK_HALF_WIDTH)
-    ]
-
-
 def ground_merge_landings(layer, anchors, mouths, extensions, approaches):
     for anchor, mouth, extension in zip(anchors, mouths, extensions, strict=True):
         key = layer, tuple(np.round(shapely.get_coordinates(mouth)[0], 6))
@@ -1296,6 +1284,7 @@ def plan_road_bridge_networks(
     fixed = occupied
     road_properties = {id(line): tags for line, tags in mapped}
     lower_context = getattr(source, "road_clearance_index", context)
+    rail_foundations = RailFoundationIndex(source.features)
     mapped_spans = shapely.STRtree(
         [
             shape
@@ -1477,11 +1466,7 @@ def plan_road_bridge_networks(
         if result is None:
             continue
         top, solid, aprons = result
-        rail_reservations = (
-            _rail_foundation_exclusions(source.features, footprint)
-            if bays or ground_approaches is not None
-            else ()
-        )
+        rail_reservations = rail_foundations.query(footprint)
         pier_reservations = [area for _, _, area in lower]
         if crossing is not None:
             pier_reservations.append(ground_pavement)
