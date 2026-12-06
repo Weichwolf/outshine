@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from shapely import LineString
+from shapely import Geometry, LineString
 
 from .rail_routes import project_rail_courses, trace_rail_chains
 from .route_portals import RoutePortal, is_rail_cut
@@ -22,6 +22,16 @@ class RailCuttingSite:
     nodes: tuple[RouteNode, ...]
     ports: tuple[RoutePortal | None, RoutePortal | None]
     sources: tuple[frozenset[tuple[tuple[int, int, int], int]], ...]
+
+    @property
+    def layer(self) -> int:
+        return self.nodes[0].domain[1]
+
+
+@dataclass(frozen=True, slots=True)
+class RailCuttingFloor:
+    site: RailCuttingSite
+    footprint: Geometry
 
 
 def rail_cutting_sites(graph, project):

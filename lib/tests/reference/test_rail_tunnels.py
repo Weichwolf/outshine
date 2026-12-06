@@ -38,7 +38,12 @@ from outshine.architecture.transport.rail_cut_crossings import (
     fit_cut_crossing,
     fit_under_cut_crossings,
 )
+from outshine.architecture.transport.rail_cutting_sites import (
+    RailCuttingFloor,
+    RailCuttingSite,
+)
 from outshine.architecture.transport.rail_design import (
+    DEFAULT_RAIL_DESIGN,
     index_rail_designs,
     rail_designs_by_way,
 )
@@ -46,21 +51,27 @@ from outshine.architecture.transport.rail_gallery import draw_gallery, fit_rail_
 from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_through_cut import (
+    RailBoreTie,
+    fit_through_rail_cut,
+)
 from outshine.architecture.transport.rail_tunnel_floor import fit_context_floor
 from outshine.architecture.transport.rail_tunnels import (
     RAIL_BORE_CLEARANCE_M,
     RAIL_BORE_WIDTH_M,
+    RailTunnel,
     _track_hardware,
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.rail_turnouts import TrackLayout
 from outshine.architecture.transport.road_tunnels import (
     LINING_DEPTH,
+    TerrainTunnel,
     fit_floor,
     prepare_tunnel,
     tunnel_surface,
 )
-from outshine.architecture.transport.route_graph import route_graph
+from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.shared_rail import fit_rail_bed
 from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.tram_rails import (
@@ -75,6 +86,7 @@ from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct, fit_
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     route_area,
@@ -910,6 +922,80 @@ class RailTunnelTest(unittest.TestCase):
         np.testing.assert_allclose(*floors, atol=1e-6, rtol=0)
         scene.height = lambda xy: np.zeros(len(xy))
         self.assertFalse(assemble(scene, 135).architecture.rail_tunnels)
+
+    def test_lower_cut_preserves_clearance_below_a_fitted_upper_cut(self):
+        def site(level, points, identifier):
+            domain = ("rail", level, "", "", False)
+            return RailCuttingSite(
+                shapely.LineString(points),
+                tuple(RouteNode(point, domain) for point in points),
+                (None, None),
+                (frozenset({(WEST, identifier)}),),
+            )
+
+        lower = site(-3, ((-20, 0), (20, 0)), 1)
+        upper = site(-2, ((-5, 3), (5, 3)), 2)
+        bounds = shapely.box(-5, 1, 5, 5)
+        floor = np.array([[[-5, 5, -1], [-5, 1, -1]], [[5, 5, -1], [5, 1, -1]]])
+        other = RailTunnel(
+            TerrainTunnel(
+                bounds,
+                bounds,
+                floor,
+                np.array([[0, 1, 2], [1, 3, 2]]),
+                None,
+                RAIL_BORE_CLEARANCE_M,
+            ),
+            (),
+            frozenset(),
+            cutting_floor=RailCuttingFloor(upper, bounds),
+        )
+        half = RAIL_BORE_WIDTH_M / 2
+        ties = tuple(
+            RailBoreTie(-5.1, shapely.LineString([(end, -half), (end, half)]))
+            for end in (-90, 90)
+        )
+        bores = (
+            shapely.LineString([(-20, 0), (-90, 0)]),
+            shapely.LineString([(20, 0), (90, 0)]),
+        )
+        extent = shapely.box(-100, -10, 100, 10)
+        empty = shapely.Polygon()
+
+        def height(xy):
+            return np.zeros(len(xy))
+
+        self.assertIsNone(
+            fit_through_rail_cut(
+                lower, bores, ties, extent, empty, bounds, height, DEFAULT_RAIL_DESIGN
+            )
+        )
+        product = fit_through_rail_cut(
+            lower,
+            bores,
+            ties,
+            extent,
+            empty,
+            empty,
+            height,
+            DEFAULT_RAIL_DESIGN,
+            overhead=(other,),
+        )
+        self.assertIsNotNone(product)
+        contact = product.bore.footprint.intersection(bounds)
+        self.assertGreater(contact.area, 0)
+        self.assertLess(contact.difference(product.covered_footprint).area, 1e-6)
+        fitted = Mesh(product.bore.points.reshape(-1, 3), product.bore.faces)
+        existing = Mesh(floor.reshape(-1, 3), other.bore.faces)
+        xy, proposed, previous = surface_overlay(fitted, existing, contact)
+        available = face_height(existing, previous, xy) - face_height(
+            fitted, proposed, xy
+        )
+        self.assertGreaterEqual(
+            float(available.min()), RAIL_BORE_CLEARANCE_M + LINING_DEPTH - 1e-7
+        )
+        self.assertTrue(product.bore.openings.covers(shapely.Point(-15, 0)))
+        self.assertTrue(product.bore.buried_start and product.bore.buried_end)
 
     def test_open_rail_cut_can_pass_below_a_verified_building_roof(self):
         host = shapely.box(-25, -4, -15, 4)
