@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from math import radians, sin
 
 import numpy as np
+from scipy.ndimage import gaussian_filter1d
 
 from outshine.weather.air_profile import EARTH_RADIUS_KM, directional_air_transmission
 from outshine.weather.cloud_profile import SUN_MAP_SIZE
@@ -100,16 +101,24 @@ class SkyEnvironment:
 
 
 def terrain_airlight(environment, eye_m):
-    """Read the atmospheric lookup or extend the sky side of a legacy archive."""
+    """Read the atmospheric lookup or estimate airlight from a legacy sky."""
     if environment.airlight_radiance is not None:
         return environment.airlight_radiance
     radiance = environment.radiance
-    height = len(radiance)
+    height, width = radiance.shape[:2]
     radius = EARTH_RADIUS_KM + max(10.0, eye_m) * 0.001
     horizon = -np.arccos(EARTH_RADIUS_KM / radius)
     first_sky = int(np.ceil((0.5 + horizon / np.pi) * height - 0.5))
+    sky_rows = int(np.ceil(5 * height / 180))
+    # Average a sky-side strip so individual horizon clouds do not leave
+    # vertical streaks when extrapolated over the lower hemisphere.
+    strip = radiance[first_sky:first_sky + sky_rows]
+    horizon_light = gaussian_filter1d(strip.mean(axis=0), width * (4 / 360), axis=0, mode="wrap")
+    factor = np.arange(sky_rows, dtype=np.float32)[:, None, None] / sky_rows
+    factor = factor**2 * (3 - 2 * factor)
     airlight = radiance.copy()
-    airlight[:first_sky] = radiance[first_sky]
+    airlight[:first_sky] = horizon_light
+    airlight[first_sky:first_sky + sky_rows] = horizon_light + factor * (strip - horizon_light)
     return airlight
 
 

@@ -262,6 +262,10 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
         self.assertGreater(abs(visible[0, 2] - visible[1, 2]), 0.3)
         np.testing.assert_allclose(sample_radiance(terrain_airlight(environment, eye_m), directions), 0.5)
         np.testing.assert_array_equal(sample_radiance(environment.radiance, directions), visible)
+        detailed = np.repeat(radiance[:, :1], 360, axis=1)
+        detailed[np.flatnonzero(elevation >= horizon)[0], 45, :] = 2
+        filtered = terrain_airlight(SkyEnvironment(detailed, 1), eye_m)
+        self.assertLess(float(np.ptp(filtered[0, :, 2])), 0.01)
 
     def test_airlight_is_loaded_separately_from_the_visible_sky(self):
         sky = np.full((*SKY_ENVIRONMENT_SIZE[::-1], 3), 0.125, dtype="f4")
