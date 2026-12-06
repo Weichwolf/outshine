@@ -84,7 +84,9 @@ a realtime comparison backend where appropriate.
   and wet-to-dry transitions and preserve real joints.
 - **Cover and depth.** Check layered, habitat-appropriate vegetation and
   readable near, middle and far distances. Check species mix separately from
-  density. Look for local changes in growth form, height and seasonal colour
+  density. Verify that overlapping camera views preserve the same support,
+  plant anchors, growing-season light and cover at equal geographic scale.
+  Look for local changes in growth form, height and seasonal colour
   across plant patches. Favor fuller cover on suitable ground and retain
   naturally open areas. In the interior of a closed green meadow, require
   grass and herbs to hide exposed soil at eye level and in aerial views.
