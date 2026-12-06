@@ -21,7 +21,12 @@ from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
 from outshine.terrain.open_trails import observed_trail_finishes
+from outshine.vegetation.canopy_light import CROWN_LIGHT_RADIUS, STAND_LIGHT_BLEND_M
 from outshine.vegetation.canopy_survey import CanopySurvey
+from outshine.vegetation.landscape_cover import LANDSCAPE_REACH_M
+from outshine.vegetation.regional_canopy import CROWN_HEIGHT_M
+from outshine.vegetation.sparse_canopy import SPARSE_PROFILES
+from outshine.vegetation.woodland_sites import CANOPY_SCALE, MIN_STEM_SPACING_M
 from outshine.water.bed_soundings import with_bed_soundings
 from outshine.water.channel_stage import terrain_supported_channel_stages
 from outshine.water.coastal_shoreline import (
@@ -50,6 +55,15 @@ from .road_terrain import dem_longitude
 from .sources import LocalScene
 
 LOCAL_RADIUS_M = 250
+# Fine and intermediate ground cover need full crown context around every
+# sample. Keep the incomplete-source taper outside this geographic window.
+CANOPY_CONTEXT_M = (
+    LANDSCAPE_REACH_M + STAND_LIGHT_BLEND_M + MIN_STEM_SPACING_M
+    + CROWN_LIGHT_RADIUS * max(
+        0.54 * CROWN_HEIGHT_M * CANOPY_SCALE[1],
+        max(0.65 * profile.height[1] for profile in SPARSE_PROFILES),
+    )
+)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -277,6 +291,7 @@ def prepare_region(place, config, fov, focal):
         cache,
         fov,
         transport_domain=transport_domain,
+        canopy_context_m=0.0 if source.development_land_cover else CANOPY_CONTEXT_M,
         pins=pins,
     )
     far, faces, far_elevations, receipts = terrain_horizon(source, cache, LOCAL_RADIUS_M, pins=pins)

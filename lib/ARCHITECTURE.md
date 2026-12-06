@@ -110,6 +110,13 @@ of view, resolution or backend must preserve the generated support,
 anchors and habitat. Scenario time can change visible leaves, snow and
 wetness while surviving plants keep their anchors.
 
+Prepare ordinary woodland from complete vector tiles. Request nearby
+tiles for ground cover and its crown-light halo in every direction.
+Use those tiles for contact context and as the bounds of the stand
+plan. Compare mature root spacing and crown attenuation in Earth-centred
+metres. Switch to estimated transmission near gaps in the source
+coverage, with the full crown influence required for exact queries.
+
 Plan the potential woody canopy on fitted support before solving the
 forest floor. Derive growing-season light, litter and gap statistics from
 the same canopy realization as the stable stems and their traits. A

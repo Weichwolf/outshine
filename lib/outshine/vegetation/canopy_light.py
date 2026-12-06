@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from scipy.spatial import cKDTree
 
+from outshine.geometry.geodesy import ecef
 from outshine.water.shore_grade import smoothstep
 
 CROWN_LIGHT_RADIUS = 3.0
@@ -33,7 +34,8 @@ def mean_canopy_transmission(density, radius, height, leaf_depth):
 class CanopyLight:
     """Approximate hemispherical irradiance with bounded crown contributions."""
 
-    def __init__(self, crowns):
+    def __init__(self, crowns, *, frame=None):
+        self.frame = frame
         self.stands = []
         for xy, radius, height, leaf_depth in crowns:
             if not len(xy):
@@ -43,13 +45,20 @@ class CanopyLight:
             )
             height = np.maximum(height, 0.5)
             overhead = leaf_depth * radius**2 / (radius**2 + height**2)
-            self.stands.append((cKDTree(xy), height, overhead))
+            self.stands.append((cKDTree(self.metric_positions(xy)), height, overhead))
+
+    def metric_positions(self, xy):
+        if self.frame is None:
+            return xy
+        lon, lat = (xy / self.frame.metres + [self.frame.lon, self.frame.lat]).T
+        return ecef(lat, (lon + 180) % 360 - 180, 0)
 
     @property
     def reach(self):
         return CROWN_LIGHT_RADIUS * max((h.max() for _, h, _ in self.stands), default=0.)
 
     def __call__(self, xy):
+        xy = self.metric_positions(xy)
         optical_depth = np.zeros(len(xy))
         for trees, height, overhead in self.stands:
             reach = CROWN_LIGHT_RADIUS * height.max()
@@ -68,15 +77,19 @@ class CanopyLight:
 class StandGroundLight:
     """One growing-season light field for plant placement and material cover."""
 
-    def __init__(self, crowns, coverage, establishment, stocked_transmission):
+    def __init__(self, crowns, source_coverage, establishment, stocked_transmission):
         self.crowns = crowns
         self.establishment = establishment
         self.stocked_transmission = stocked_transmission
-        self.coverage = coverage.buffer(-crowns.reach) if crowns.reach else coverage
+        self.coverage = source_coverage.buffer(-crowns.reach) if crowns.reach else source_coverage
         self.interior = self.coverage.buffer(-STAND_LIGHT_BLEND_M)
         self.boundary = self.coverage.boundary
         shapely.prepare(self.coverage)
         shapely.prepare(self.interior)
+
+    def expected(self, xy):
+        """Integrated stand transmission when individual crown gaps are unresolved."""
+        return self.stocked_transmission ** self.establishment(xy)
 
     def __call__(self, xy):
         result = np.empty(len(xy))
@@ -86,7 +99,7 @@ class StandGroundLight:
         estimated = ~exact
         if estimated.any():
             points = xy[estimated]
-            light = self.stocked_transmission ** self.establishment(points)
+            light = self.expected(points)
             overlap = shapely.intersects_xy(self.coverage, *points.T)
             if overlap.any():
                 fringe = points[overlap]

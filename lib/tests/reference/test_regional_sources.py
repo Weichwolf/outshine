@@ -3,14 +3,82 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
-from outshine.sources.tiles import tile_geography
+from outshine.geometry.geodesy import metres_at
+from outshine.sources.tiles import covering_tiles, tile_geography
+from outshine.vegetation.canopy_light import CanopyLight, StandGroundLight
+from outshine.vegetation.landscape_cover import open_ground_optics
+from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.world import regional
 from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Polygon, box
 
 
 class RegionalSourcesTest(unittest.TestCase):
+    def test_complete_tiles_keep_canopy_and_light_fixed_across_view_origins(self):
+        latitude = 64.5
+        tiles = covering_tiles(latitude, 179.999, 670, 14)
+        receipts = [{"kind": "vector", "tile": tile, "url": str(tile)} for tile in tiles]
+        transport = SimpleNamespace(receipts=receipts, nearby={row["url"]: {} for row in receipts})
+        ground = np.array([[179.999, latitude], [-179.999, latitude + 0.0003]])
+        results = []
+
+        def density(xy):
+            return np.ones(len(xy))
+
+        for longitude, origin_lat, draw_reach in (
+            (179.999, latitude, 250.0), (-179.999, latitude + 0.002, 800.0),
+        ):
+            source = SimpleNamespace(
+                lat=origin_lat, lon=longitude, metres=metres_at(origin_lat), datum=0.0,
+                receipts=(), metric_features=lambda *_: (),
+            )
+            inputs = regional.stand_sources(source, transport, draw_reach, complete_tiles=True)
+            self.assertGreater(inputs.reach, draw_reach)
+            roots, marks = regional.regional_stands(
+                source, 277, inputs, woodland_prior=inputs.extent, woodland_establishment=density,
+            ).woodland
+            self.assertGreater(len(roots), 100)
+            samples = ground - [source.lon, source.lat]
+            samples[:, 0] = (samples[:, 0] + 180) % 360 - 180
+            samples *= source.metres
+            light = StandGroundLight(
+                CanopyLight(((roots, 2.75 * marks[:, 2], 7.56 * marks[:, 2], 1.8),), frame=source),
+                inputs.extent, density, 0.45,
+            )
+            actual = light(samples)
+            np.testing.assert_allclose(actual, light.crowns(samples), atol=1e-12)
+            self.assertTrue(np.all(actual < 1))
+            floor = OpenGroundHabitat(
+                source, lambda xy: np.full(len(xy), 110.0), Polygon(), 277, 7.0,
+                canopy_light=light,
+            )
+            absolute_roots = roots / source.metres + [source.lon, source.lat]
+            absolute_roots[:, 0] = (absolute_roots[:, 0] + 180) % 360 - 180
+            results.append((marks, absolute_roots, actual, open_ground_optics(floor.sample(samples))))
+        np.testing.assert_array_equal(results[0][0], results[1][0])
+        for first, second in zip(results[0][1:], results[1][1:], strict=True):
+            np.testing.assert_allclose(first, second, rtol=0, atol=1e-8)
+
+    def test_regional_sources_keep_canopy_context_outside_the_view_sector(self):
+        source = SimpleNamespace(lat=0.002, lon=0.002, metres=metres_at(0.002))
+        back = (14, (1 << 13) - 1, 1 << 13)
+        front = (14, 1 << 13, (1 << 13) - 1)
+        place = {"heading_deg": 45}
+        with (
+            patch.object(regional, "covering_tiles", return_value=(front, back)),
+            patch.object(regional, "acquire", side_effect=lambda spec, _cache, **_: spec),
+        ):
+            view = regional.regional_sources(source, place, "sample", None, 54)
+            canopy = regional.regional_sources(source, place, "sample", None, 54, canopy_context_m=2700)
+            pinned = regional.regional_sources(
+                source, place, "sample", None, 54, canopy_context_m=2700,
+                pins={spec[2]: "known" for spec in view},
+            )
+        self.assertNotIn(back, [tile for role, tile, _ in view if role == "vector"])
+        self.assertIn(back, [tile for role, tile, _ in canopy if role == "vector"])
+        self.assertEqual(pinned, view)
+
     def test_ordinary_natural_cover_ignores_mapped_land_classes(self):
         scene = LocalScene.__new__(LocalScene)
         scene.development_land_cover = False

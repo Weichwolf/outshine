@@ -5,7 +5,9 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from scipy.spatial import cKDTree
 
+from outshine.geometry.geodesy import ecef
 from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.vegetation.plant_sites import patch_density, tile_sites
@@ -93,6 +95,21 @@ def spaced_sites(xy, rank, spacing):
     keep[owner[better]] = False
     if np.ndim(spacing) > 0:
         keep[neighbour[(owner != neighbour) & ~better]] = False
+    return keep
+
+
+def geographically_spaced_sites(source, xy, rank, spacing):
+    """Compare root clearances in one metric frame across camera origins."""
+    lon, lat = (xy / source.metres + [source.lon, source.lat]).T
+    lon = (lon + 180) % 360 - 180
+    earth = ecef(lat, lon, 0)
+    first, second = cKDTree(earth).query_pairs(spacing, output_type="ndarray").T
+    ordered = (lon[first] < lon[second]) | (
+        (lon[first] == lon[second]) & (lat[first] <= lat[second])
+    )
+    first_wins = (rank[first] < rank[second]) | ((rank[first] == rank[second]) & ordered)
+    keep = np.ones(len(xy), dtype=bool)
+    keep[np.where(first_wins, second, first)] = False
     return keep
 
 
@@ -229,7 +246,12 @@ def mature_stand(
         xy = np.concatenate((xy, clustered[selected]))
         marks = np.concatenate((marks, clustered_marks[selected]))
     ranks = patch_density(source, xy, seed ^ 0xA91B, scale=0.125)
-    keep = spaced_sites(xy, ranks, stem_spacing(source, xy, domain, seed, polylepis, dense_canopy))
+    spacing = stem_spacing(source, xy, domain, seed, polylepis, dense_canopy)
+    keep = (
+        geographically_spaced_sites(source, xy, ranks, spacing)
+        if establishment is not None and np.ndim(spacing) == 0
+        else spaced_sites(xy, ranks, spacing)
+    )
     xy, marks = xy[keep], marks[keep]
     if establishment is not None:
         # Use the fine part of each site's seeded yaw mark as a uniform rank.
@@ -260,8 +282,8 @@ def woodland_sites(
     rank[len(canopy) :] += 1
     spacing = stem_spacing(source, xy, domain, seed, polylepis, dense_canopy)
     keep = spaced_sites(xy, rank, spacing)
-    if mature is not None and (polylepis is not None or dense_canopy is not None):
-        # The regional woodland mask owns the persistent canopy anchors.
-        keep[: len(canopy)] |= spacing[: len(canopy)] < MIN_STEM_SPACING_M
+    if mature is not None:
+        # The prepared stand already solved mature spacing in world coordinates.
+        keep[:len(canopy)] = True
     keep &= np.all(np.abs(xy - centre) < half_extent, axis=1)
     return xy[keep], marks[keep], np.flatnonzero(keep) < len(canopy)
