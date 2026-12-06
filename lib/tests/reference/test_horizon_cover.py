@@ -34,6 +34,10 @@ from outshine.terrain.horizon_cover import (
 )
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
+from outshine.vegetation.canopy_footprint import (
+    CROWN_FOOTPRINT_TEXEL_M,
+    rooted_crown_cover,
+)
 from outshine.vegetation.canopy_light import (
     CanopyLight,
     StandGroundLight,
@@ -46,6 +50,7 @@ from outshine.vegetation.open_ground import OpenGroundHabitat, OpenGroundSample
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
+    ordinary_crown_depth,
     unresolved_woodland_share,
     woodland_visibility,
 )
@@ -332,6 +337,55 @@ class HorizonCoverTest(unittest.TestCase):
         stand[:, 1] = False
         occupied, _ = sampled_woodland(clustered, stand, optics, 1.0)
         np.testing.assert_allclose(occupied, [0.8])
+
+    def test_rooted_crown_field_preserves_projected_area_and_feathers_its_support(self):
+        coverage = shapely.box(-600, -600, 600, 600)
+        roots = np.array([[11., 8.], [35., -17.], [54., 0.]])
+        areas = np.array([14., 12., 27.])
+        field = rooted_crown_cover(roots, areas, coverage)
+        self.assertAlmostEqual(
+            field.depth.sum(dtype=float) * CROWN_FOOTPRINT_TEXEL_M**2,
+            areas.sum(), places=5,
+        )
+        depth, support = field.samples(np.array([[11., 8.], [250., 0.], [450., 0.], [630., 0.]]))
+        self.assertGreater(depth[0], 0)
+        np.testing.assert_array_equal(depth[1:], 0)
+        np.testing.assert_array_equal(support[:2], 1)
+        self.assertGreater(support[2], 0)
+        self.assertLess(support[2], 1)
+        self.assertEqual(support[3], 0)
+
+    def test_mean_stand_has_the_same_cover_on_both_sides_of_the_source_limit(self):
+        full_depth = ordinary_crown_depth()
+        stocking = np.full((3, 2, 2), 160, dtype=np.uint8)
+        depth = np.full(stocking.shape, full_depth * 160 / 255)
+        support = np.broadcast_to(np.array([0., 0.5, 1.])[:, None, None], stocking.shape)
+        optics = WoodlandOptics(np.ones(4), np.zeros(4), 0.85, 0.65)
+        canopy, _ = sampled_woodland(
+            stocking, stocking > 0, optics, 0.6, rooted=(depth, support), stocked_depth=full_depth,
+        )
+        np.testing.assert_allclose(canopy, -np.expm1(-depth[0, 0, 0] * 0.6 * optics.area_ratio))
+
+    def test_both_cover_maps_keep_gaps_in_a_known_root_plan(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), source.metres)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        bounds = (6900., -700., 8300., 700.)
+        woodland = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
+            score=np.full(lat.shape, 0.8), conifer_share=np.zeros(lat.shape),
+        ))
+        coverage = shapely.box(6800, -680, 8050, 680)
+        xy = np.array([[x, y] for x in range(7150, 7320, 7) for y in range(-90, 90, 7)], dtype=float)
+        field = rooted_crown_cover(xy, np.full(len(xy), 38.), coverage)
+        cover = rasterize_cover(
+            [], bounds, size=100, source=source, vegetation_prior=prior, focal=650,
+            woodland_habitat=woodland, rooted_cover=field,
+        )
+        for profile in (cover.woodland_profile, cover.regional.woodland_profile):
+            with self.subTest(shape=profile.shape):
+                self.assertGreater(profile[50, 23, 0], 40)  # Rooted grove.
+                self.assertEqual(profile[50, 49, 0], 0)    # Known gap inside the stand.
+                self.assertGreater(profile[50, 93, 0], 40)  # Habitat field beyond root coverage.
 
     def test_woodland_floors_keep_grass_and_minerals_in_their_own_canopy_gaps(self):
         soil = np.array([0.16, 0.10, 0.06, 0.8])
