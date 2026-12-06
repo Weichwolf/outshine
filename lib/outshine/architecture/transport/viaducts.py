@@ -273,13 +273,16 @@ def fit_viaduct(
 ):
     along, start, stop = footprint_axis(footprint)
     length = stop - start
-    carried = list(
-        carried_routes(
-            footprint,
-            along,
-            ((geom, tags) for geom, tags in upper if tags["class"] != "path"),
-        )
-    )
+    by_layer = defaultdict(list)
+    for route in carried_routes(
+        footprint,
+        along,
+        ((geom, tags) for geom, tags in upper if tags["class"] != "path"),
+    ):
+        by_layer[route[2].get("layer", 1)].append(route)
+    carried = by_layer.get(layer, ())
+    if not carried and len(by_layer) == 1:
+        (carried,) = by_layer.values()
     if not carried:
         return None
     road_classes = {tags["class"] for _, _, tags, _ in carried}
