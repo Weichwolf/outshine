@@ -217,6 +217,38 @@ class BridgeGround:
         return rows, floor
 
 
+def _clearance_width(tags):
+    kind = tags.get("class")
+    if kind in ROAD_WIDTH:
+        return carriageway_width(tags)
+    if kind in {"rail", "transit"}:
+        return 2 * TRAM_BED_WIDTH_M
+    return None
+
+
+class LowerRouteIndex:
+    def __init__(self, features):
+        routes = [
+            (axis, tags, width / 2)
+            for axis, tags in features
+            if (width := _clearance_width(tags)) is not None and not axis.is_empty
+        ]
+        self.routes = tuple((axis, tags) for axis, tags, _ in routes)
+        parts, self.owners = shapely.get_parts(
+            [axis for axis, _ in self.routes], return_index=True
+        )
+        padding = np.array([radius for _, _, radius in routes])[self.owners]
+        bounds = shapely.bounds(parts)
+        bounds += padding[:, None] * [-1, -1, 1, 1]
+        bounds[:, :2] = np.nextafter(bounds[:, :2], -np.inf)
+        bounds[:, 2:] = np.nextafter(bounds[:, 2:], np.inf)
+        self.index = shapely.STRtree(shapely.box(*bounds.T))
+
+    def query(self, footprint):
+        matches = np.unique(self.owners[self.index.query(footprint)])
+        return (self.routes[i] for i in matches)
+
+
 def _lower_routes(
     footprint,
     mouths,
@@ -231,6 +263,8 @@ def _lower_routes(
     approaches = tuple(zip(mouths, approaches, strict=True))
     toes = tuple(shapely.get_point(approach, -1) for _, approach in approaches)
     retained = ground_route_parts(carried_routes=carried_routes)
+    if isinstance(features, LowerRouteIndex):
+        features = features.query(footprint)
     selected = (
         (piece, tags, piece is not axis)
         for axis, tags in features
@@ -242,13 +276,8 @@ def _lower_routes(
     )
     for axis, tags, transferred in selected:
         kind = tags.get("class")
-        if kind in ROAD_WIDTH:
-            width = carriageway_width(tags)
-        elif kind in {"rail", "transit"}:
-            width = 2 * TRAM_BED_WIDTH_M
-        else:
-            continue
-        if not shapely.dwithin(footprint, axis, width / 2):
+        width = _clearance_width(tags)
+        if width is None or not shapely.dwithin(footprint, axis, width / 2):
             continue
         overlap = route_area(axis, width).intersection(footprint)
         if transferred and not overlap.is_empty:
@@ -533,6 +562,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
         return ()
     ground = None
     bridges = []
+    lower_context = getattr(source, "road_clearance_index", context)
     transfers = GroundRoadTransfers(
         [
             *context,
@@ -555,7 +585,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 tags,
                 keys,
                 approaches,
-                context,
+                lower_context,
                 occupied,
                 ground,
                 frozenset({id(line)}),

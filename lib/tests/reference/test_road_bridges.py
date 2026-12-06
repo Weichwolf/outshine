@@ -38,6 +38,7 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
+    LowerRouteIndex,
     _lower_routes,
     plan_road_bridges,
     unjoined_road_deck_ends,
@@ -83,6 +84,22 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_clearance_index_keeps_pavement_hits_in_source_order(self):
+        footprint = shapely.box(0, 0, 10, 10)
+        wide = shapely.LineString([(2, 12), (8, 12)])
+        separate = shapely.MultiLineString([[(-20, 2), (-20, 8)], [(30, 2), (30, 8)]])
+        track = shapely.MultiLineString([[(4, -2), (4, 12)], [(6, -2), (6, 12)]])
+        roads = (
+            (wide, {"class": "secondary", "width": 5, "id": 1}),
+            (separate, {"class": "secondary", "id": 2}),
+            (track, {"class": "rail", "id": 3}),
+        )
+        index = LowerRouteIndex(roads)
+        self.assertEqual([tags["id"] for _, tags in index.query(footprint)], [1, 3])
+        exact = tuple(_lower_routes(footprint, (), (), roads))
+        self.assertEqual(len(exact), 2)
+        self.assertEqual(tuple(_lower_routes(footprint, (), (), index)), exact)
+
     def test_standalone_bridge_checks_ground_beyond_the_view_crop(self):
         bridge = shapely.LineString([(-100, 0), (100, 0)])
         lower = shapely.LineString([(0, -20), (0, 20)])
