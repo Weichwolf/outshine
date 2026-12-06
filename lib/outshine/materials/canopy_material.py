@@ -15,6 +15,14 @@ CANOPY_SHARED_PATH_COS = 0.96
 CANOPY_VIEW_MIN_COSINE = 0.12
 
 
+def toksvig_alpha_squared(alpha_squared, mean_normal_length):
+    """Filter the GGX lobe over unresolved normal variation."""
+    # Same mapping as toksvigA2 in the reference BRDF.
+    variance = 2 * (1 - alpha_squared) * (1 - mean_normal_length)
+    total = mean_normal_length + variance
+    return (mean_normal_length * alpha_squared + variance) / total if total > 0 else 1.0
+
+
 def bake_canopy(rng, size, noise):
     """Stamp overlapping crowns with patch-dependent density and size."""
     pitch = CANOPY_TILE_M / size

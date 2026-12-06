@@ -1391,6 +1391,11 @@ the same grazing limit as crown light transfer. Apply the resulting path
 factor to residual optical depth before averaging the subpixels. Retain
 the vertical closure for the lighting lookup so the viewing path is
 applied only once there.
+For ordinary woodland, average the upright crown normals over the
+projected area of the compact templates. Tree yaw cancels the lateral
+components. Use the remaining mean normal length to broaden the unresolved
+GGX lobe with the same Toksvig filter as the reference surface shader.
+Filter the crown roughness before mixing it with the visible floor.
 Integrate transmission to the floor over cosine-weighted sky directions.
 Apply that loss to the floor contribution separately from the local
 sky visibility of the crown envelope.

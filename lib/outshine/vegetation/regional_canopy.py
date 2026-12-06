@@ -416,6 +416,26 @@ def ordinary_crown_projection():
     return overhead, np.mean(sides)
 
 
+@cache
+def ordinary_crown_normal_lengths():
+    """Mean upward normal components of projected broadleaf and needle crowns."""
+    lengths = []
+    for species_group in (("oak", "beech"), (abies.SPECIES,)):
+        area = projected_cosine = 0.0
+        for species in species_group:
+            for form in (0, 1):
+                vertices, faces = compact_woodland_crown(species, form)
+                a, b, c = vertices[faces].transpose(1, 0, 2)
+                normals = np.cross(b - a, c - a)
+                projected = normals[:, 2] > 0
+                facing_area = normals[projected, 2]
+                area += facing_area.sum()
+                projected_cosine += np.sum(facing_area**2 / np.linalg.norm(normals[projected], axis=1))
+        # The crown instances rotate about the stem, cancelling horizontal components.
+        lengths.append(projected_cosine / area)
+    return tuple(lengths)
+
+
 def ordinary_crown_area():
     """Mean overhead silhouette area of the ordinary compact crown templates."""
     return ordinary_crown_projection()[0]
