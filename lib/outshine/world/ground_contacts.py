@@ -11,9 +11,10 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
+from outshine.architecture.buildings.rail_station import platform_outlines
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_walks import plan_station_walks
-from outshine.architecture.buildings.surface_platforms import plan_surface_platforms
+from outshine.architecture.buildings.surface_platforms import fit_platform_layout
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
@@ -1021,8 +1022,7 @@ def fit_ground_contacts(
             if tags.get("class") == "path"
             and tags.get("subclass") == "platform"
             and at_grade_width(tags) is not None
-            and geometry.geom_type.endswith("Polygon")
-            for polygon in polygons(shapely.make_valid(geometry))
+            for polygon in platform_outlines(geometry)
         ]
         + [canopy.platform for canopy in platform_canopies if canopy.platform_layer > 0]
     )
@@ -1713,7 +1713,8 @@ def fit_ground_contacts(
         } | ramp_fits
         viaducts = tuple(ramp_fits.get(id(deck), deck) for deck in viaducts)
     earthworks.extend((formation, "rail ballast") for formation, _ in surface_rails)
-    architecture.surface_platforms = plan_surface_platforms(
+    architecture.surface_platforms = fit_platform_layout(
+        transport,
         mapped_platforms,
         tuple(surface_stations.values()),
         (
@@ -1724,6 +1725,7 @@ def fit_ground_contacts(
         ),
         tuple(formation for formation, _ in surface_rails),
         extent,
+        excluded=(bodies, reserved_decks),
     )
     station_reservations = (
         bodies,

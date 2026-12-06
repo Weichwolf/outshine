@@ -19,6 +19,7 @@ from outshine.architecture.transport.rail_hardware import (
     build_rail_hardware,
 )
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
+from outshine.geometry.polygons import polygons
 
 PORTAL_HALF_WIDTH = 1.95
 MINIMUM_LINTEL = 0.35
@@ -135,17 +136,26 @@ def with_station_platform(hall, outline, platforms, solid, forms):
     return replace(hall, openings=hall.openings.union(boarded), platform=boarded)
 
 
+def platform_outlines(geometry):
+    if geometry.geom_type.endswith("Polygon"):
+        yield from polygons(shapely.make_valid(geometry))
+    elif geometry.geom_type.endswith("LineString"):
+        rings = [part for part in shapely.get_parts(geometry) if part.is_ring]
+        if rings:
+            yield from polygons(shapely.build_area(shapely.union_all(rings)))
+
+
 def surface_platform_index(features):
     return shapely.STRtree(
         [
-            geom
+            footprint
             for name, geom, tags in features
             if name == "transportation"
             and tags.get("subclass") == "platform"
             and not tags.get("brunnel")
             and not tags.get("level")
             and not tags.get("layer")
-            and geom.geom_type.endswith("Polygon")
+            for footprint in platform_outlines(geom)
         ]
     )
 

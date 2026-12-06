@@ -827,6 +827,15 @@ def assemble(
         layer: shapely.union_all(platforms).intersection(fitted_platforms)
         for layer, platforms in canopy_platforms.items()
     }
+    platform_claims = defaultdict(list)
+    for platform in architecture.surface_platforms:
+        if platform.source_way is not None:
+            platform_claims[platform.source_way, platform.source_layer].append(
+                platform.footprint
+            )
+    platform_claims = {
+        key: shapely.union_all(parts) for key, parts in platform_claims.items()
+    }
     profiled_roads = {
         way
         for deck in (*architecture.road_bridges, *architecture.bridge_networks)
@@ -1012,6 +1021,7 @@ def assemble(
                     owned = owned.buffer(DECK_END_SNAP_M)
                 geometry = geometry.difference(owned)
             material = "sidewalk" if kind == "path" else "road"
+            line_width = 1.6 if material == "sidewalk" else 5.5
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
             if (
@@ -1065,10 +1075,9 @@ def assemble(
                     list(polygons(clipped.intersection(bodies)))
                 )
             if "LineString" in clipped.geom_type:
-                width = {"sidewalk": 1.6, "road": 5.5}[material]
                 if kind in ("transit", "rail"):
                     continue
-                clipped = clipped.buffer(width / 2, cap_style="flat")
+                clipped = clipped.buffer(line_width / 2, cap_style="flat")
             clipped = polygonal_area(clipped)
             if clipped.is_empty:
                 continue
@@ -1080,6 +1089,10 @@ def assemble(
                 clipped = clipped.difference(station_platforms)
                 if level in fitted_layered_platforms:
                     clipped = clipped.difference(fitted_layered_platforms[level])
+                if (claim := platform_claims.get((prop.get("id"), level))) is not None:
+                    if geometry.geom_type.endswith("LineString"):
+                        claim = claim.buffer(line_width / 2)
+                    clipped = clipped.difference(claim)
             if bridge and (
                 kind == "bridge" or (kind in ROAD_WIDTH and material == "road")
             ):
