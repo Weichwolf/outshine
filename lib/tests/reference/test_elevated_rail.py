@@ -57,7 +57,7 @@ from outshine.architecture.transport.rail_deck_supports import (
     support_footprints,
 )
 from outshine.architecture.transport.rail_deck_turnouts import DeckRailTurnout
-from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_design import RailDesign, default_rail_design
 from outshine.architecture.transport.rail_diamond_geometry import ballast_area
 from outshine.architecture.transport.rail_fork_handoffs import (
     RailForkHandoff,
@@ -430,6 +430,49 @@ class ElevatedRailTest(unittest.TestCase):
         )
         self.assertTrue(np.any(sleepers[:, 1] < -1.29))
         self.assertTrue(np.any(sleepers[:, 1] > 4.19))
+
+    def test_surface_track_rounds_a_kink_that_crowds_the_adjacent_ballast(self):
+        through = shapely.LineString([(-42, 0), (50, 0)])
+        branch = shapely.LineString(
+            [(-42, 0), (-12, -4), (0, -3.17), (15, -4.4), (42, -4.4)]
+        )
+        extent = shapely.box(-60, -12, 60, 7)
+        branch_source = branch.buffer(1e-5)
+        design = RailDesign(RailRecipe(gauge_m=1.52))
+
+        def design_for(axis):
+            if branch_source.covers(axis):
+                return design
+            return default_rail_design(axis) if through.covers(axis) else None
+
+        def fit(blocked=()):
+            return plan_surface_rail(
+                (),
+                extent,
+                lambda xy: np.zeros(len(xy)),
+                blocked=blocked,
+                routes=(through, branch),
+                design_for=design_for,
+            )
+
+        products = fit()
+        self.assertEqual(len(products), 2)
+        formation = next(bed for bed, _ in products if bed.gauge_m == 1.52)
+        axis = shapely.LineString(formation.centreline)
+        self.assertTrue(axis.dwithin(shapely.Point(-4, -3.6), 0.3))
+        self.assertTrue(axis.dwithin(shapely.Point(4, -3.6), 0.3))
+        self.assertLessEqual(axis.distance(shapely.Point(0, -3.17)), 0.201)
+        self.assertLess(
+            formation.footprint.intersection(products[0][0].footprint).area, 1e-6
+        )
+
+        obstruction = shapely.box(-2, -8, 2, -2)
+        self.assertTrue(
+            all(
+                bed.footprint.intersection(obstruction).area < 1e-6
+                for bed, _ in fit((obstruction,))
+            )
+        )
 
     def test_join_at_bank_requires_a_shared_course_and_a_clear_grade(self):
         extent = shapely.box(-30, -8, 30, 8)

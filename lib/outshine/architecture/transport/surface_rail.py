@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import connected_components
 
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.horizontal import corner
 from outshine.architecture.transport.rail_approaches import (
     RAIL_CONTACT_TOLERANCE_M,
     RailFormation,
@@ -30,6 +31,8 @@ from outshine.architecture.transport.rail_profiles import fit_ballast, profile_f
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
+    MINIMUM_TURN_RADIUS_M,
+    TURN_CHORD_ERROR_M,
     TrackLayout,
     track_layout,
 )
@@ -255,6 +258,61 @@ def _track_parts(geometry):
 
 def _parts_in_clearance(lines, clearance):
     return _track_parts(shapely.intersection(lines, clearance))
+
+
+def _round_blocked_bends(line, clearance):
+    knots = np.asarray(line.coords)
+    points = shapely.points(knots)
+    clear = shapely.dwithin(clearance, points, RAIL_CONTACT_TOLERANCE_M)
+    bends = np.flatnonzero(clear[:-2] & ~clear[1:-1] & clear[2:]) + 1
+    if not len(bends):
+        return line
+    segments = np.diff(knots, axis=0)
+    lengths = np.linalg.norm(segments, axis=1)
+    headings = np.arctan2(segments[:, 1], segments[:, 0])
+    parts, start = [], 0
+    for i in bends:
+        if not clearance.dwithin(points[i], ALIGNMENT_ALLOWANCE_M):
+            continue
+        angle = (headings[i] - headings[i - 1] + np.pi) % (2 * np.pi) - np.pi
+        if abs(angle) < 1e-5:
+            continue
+        trim = min(
+            min(lengths[i - 1 : i + 1]) / 2,
+            ALIGNMENT_ALLOWANCE_M / np.tan(abs(angle) / 4),
+        )
+        radius = trim / np.tan(abs(angle) / 2)
+        if radius < MINIMUM_TURN_RADIUS_M:
+            continue
+        arc, _ = corner(
+            knots,
+            i,
+            angle,
+            headings[i - 1],
+            trim,
+            {"model": "circle", "radius_m": radius, "error_m": TURN_CHORD_ERROR_M},
+        )
+        if clearance.covers(shapely.LineString(arc)):
+            parts.extend((knots[start:i], arc))
+            start = i + 1
+    if not parts:
+        return line
+    rounded = shapely.LineString(np.vstack((*parts, knots[start:])))
+    return rounded if rounded.is_simple else line
+
+
+def _rounded_track_parts(lines, clearance, design_for):
+    candidates = {}
+    for line in lines:
+        rounded = _round_blocked_bends(line, clearance)
+        if rounded is line:
+            continue
+        design = design_for(line)
+        original = line.buffer(RAIL_CONTACT_TOLERANCE_M)
+        for part in _parts_in_clearance((rounded,), clearance):
+            if not original.covers(part):
+                candidates[part] = design
+    return candidates
 
 
 def _overlapping_track_groups(axes, beds, overlaps):
@@ -556,6 +614,25 @@ def plan_surface_rail(
             occupied if beds.is_empty else occupied.difference(beds, grid_size=1e-6)
         )
         keep = centre_space.difference(other_beds.buffer(half))
+        rounded = _rounded_track_parts(rejected, keep, design_for)
+        if rounded:
+            fitted_bends, _, occupied = _fit_independent_tracks(
+                rounded,
+                blocked,
+                occupied,
+                height,
+                tunnels,
+                platforms,
+                overpasses,
+                spread_miters=True,
+                design_for=rounded.get,
+            )
+            found.extend(fitted_bends.values())
+            keep = keep.difference(
+                shapely.union_all(
+                    [formation.footprint for formation, _ in fitted_bends.values()]
+                ).buffer(half)
+            )
         parts = _parts_in_clearance(rejected, keep)
         recovered, _, _ = _fit_independent_tracks(
             parts,
