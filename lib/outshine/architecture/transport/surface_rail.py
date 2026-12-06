@@ -46,7 +46,7 @@ from outshine.architecture.transport.shared_rail import (
 )
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_WIDTH_M
 from outshine.architecture.transport.viaducts import viaduct_columns
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.sampling import SurfaceSampler
 
 PLATFORM_SLEEPER_MARGIN_M = 0.10
@@ -191,6 +191,7 @@ def _fit_independent_tracks(
     design_for=default_rail_design,
 ):
     rejected, fitted = [], {}
+    occupied = polygonal_area(occupied)
     for line in sorted(candidates, key=lambda part: (-part.length, part.wkb)):
         design = design_for(line)
         if design is None:
@@ -205,12 +206,13 @@ def _fit_independent_tracks(
             continue
         contact = None
         if platforms.intersects(footprint):
-            contact = platforms.intersection(footprint)
-            footprint = footprint.difference(contact, grid_size=1e-6)
-            if footprint.geom_type != "Polygon" or not footprint.buffer(2e-6).covers(
-                line
-            ):
-                continue
+            contact = polygonal_area(platforms.intersection(footprint, grid_size=1e-6))
+            if not contact.is_empty:
+                footprint = footprint.difference(contact, grid_size=1e-6)
+                if footprint.geom_type != "Polygon" or not footprint.buffer(
+                    2e-6
+                ).covers(line):
+                    continue
         overlap = footprint.intersection(occupied).area > 1e-6
         if overlap:
             if not trim_shoulders:
@@ -238,7 +240,7 @@ def _fit_independent_tracks(
         )
         if product is not None:
             fitted[line] = product
-            occupied = occupied.union(footprint, grid_size=1e-6)
+            occupied = polygonal_area(occupied.union(footprint, grid_size=1e-6))
         elif trim_shoulders:
             rejected.append(line)
         elif overhead:
@@ -413,8 +415,10 @@ def _fit_parallel_tracks(
             continue
         axes = tuple(group)
         replaced = {axis: fitted[axis][0].footprint for axis in axes if axis in fitted}
-        other_beds = occupied.difference(
-            shapely.union_all(tuple(replaced.values())), grid_size=1e-6
+        other_beds = polygonal_area(
+            occupied.difference(
+                shapely.union_all(tuple(replaced.values())), grid_size=1e-6
+            )
         )
         if outline.intersection(blocked).area > 1e-6:
             continue
@@ -443,7 +447,7 @@ def _fit_parallel_tracks(
         )
         if bed is not None:
             found.append(bed.product())
-            occupied = other_beds.union(outline, grid_size=1e-6)
+            occupied = polygonal_area(other_beds.union(outline, grid_size=1e-6))
             rejected.difference_update(axes)
             for axis in replaced:
                 del fitted[axis]
@@ -497,7 +501,7 @@ def plan_surface_rail(
         )
         centre_space = allowed.difference(platforms.buffer(sleeper_clearance))
         shapely.prepare(platforms)
-    beds = shapely.union_all(reserved_beds)
+    beds = polygonal_area(shapely.union_all(reserved_beds))
     if not beds.is_empty:
         centre_space = centre_space.difference(
             beds.buffer(RailRecipe().sleeper_length_m / 2 + RAIL_CONTACT_TOLERANCE_M)
