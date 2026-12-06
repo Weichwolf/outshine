@@ -476,11 +476,12 @@ render(SceneView)                 → PNG, RenderMetrics
 
 ### Civil site planning
 
-Use OSM observations to select plausible uses and layouts. Keep watercourses,
-wet connections and evidenced hydraulic barriers. Preserve destinations,
-required approaches and continuous crossings in the selected network. Omit
-optional branches, reduce redundant ramps and simplify building outlines before
-fitting. Retain the source references and reasons for these decisions.
+Treat OSM observations as suggestions. Select the uses, destinations and
+connections the generated site needs. Omit optional branches, consolidate
+redundant ramps, relocate crossings and reshape buildings before fitting.
+Keep watercourses, wet connections and evidenced hydraulic barriers. Validate
+required approaches and crossings against the generated plan. Retain the
+source references and reasons for layout decisions.
 
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine

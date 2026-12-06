@@ -4,8 +4,11 @@
 
 I generate a plausible, functional and visually engaging world that can
 be explored anywhere on Earth. Elevation, OSM and weather provide geographic
-context. I build a solarpunk setting with thriving nature and functional,
-Bauhaus-inspired architecture. Procedural recipes make terrain, transport,
+context. OSM suggests what belongs in a place. I choose what to retain, omit,
+combine, relocate or add through shared procedural rules. I accept the result
+for plausible use, working connections and visual coherence. I build a
+solarpunk setting with thriving nature and functional Bauhaus-inspired
+architecture. Procedural recipes make terrain, transport,
 buildings and flora coherent for the setting and season. I check architectural
 use, clearances, connections and grades. Physically based rendering sets the look at eye
 level, in motion and across long views. I use dated habitat photos to assess
@@ -20,8 +23,8 @@ Shared rules apply worldwide and adapt to local conditions.
 
 I keep Python generators for buildings and transport under
 `lib/outshine/architecture/`. They share construction types, materials and
-physical contacts. Use applicable OSM attributes before shared contextual
-rules and defaults. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
+physical contacts. Use applicable OSM attributes for features selected by the
+plan. [Construction classification](doc/references/procedural/outshine-generation.md#construction-classification)
 
 Species recipes use `lib/outshine/vegetation/plants/<genus>/<specific_epithet>.py`
 or an equivalent package. Use lowercase accepted names from the versioned

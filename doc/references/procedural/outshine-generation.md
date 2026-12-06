@@ -26,8 +26,12 @@ Primary methods include [procedural roads and interactive street modelling](../t
 
 Outshine's only external sources for generating its world are elevation
 data, OpenStreetMap and weather. Elevation supplies ground and bed height.
-OSM supplies buildings, infrastructure, water bodies, waterways and
-coastlines. Weather supplies atmospheric and seasonal conditions. General
+OSM provides observations of buildings, infrastructure and hydrography.
+Outshine selects uses and designs layouts, with freedom to omit, consolidate,
+move and add built features. Preserve water connectivity and the required
+functions of the resulting plan. Weather supplies atmospheric and seasonal
+conditions.
+
 Exclude OSM land-cover and general land-use classes from natural substrate,
 vegetation and habitat generation. Use the geometry, finish and use of fitted
 built and water features where they alter support or clearances. Apply the
@@ -182,11 +186,12 @@ and inventory replays use an explicitly selected development atlas.
 [Lydersen et al. on groups and openings](../vegetation/forests/2013-lydersen-tree-groups-and-gaps.pdf) ·
 [Stephenson on climatic water deficit](https://doi.org/10.1046/j.1365-2699.1998.00233.x)
 
-OSM supplies mapped routes, buildings, infrastructure and hydrography. An OSM
+OSM describes mapped routes, buildings, infrastructure and hydrography. An OSM
 `surface` tag can distinguish materials such as gravel, compacted soil or
 paving stones. Vector tiles may only preserve paved versus unpaved. Use the
-most specific supported tag and fit the mapped contacts. Use soil and geology
-surveys to test the substrate recipes and botanical records to calibrate
+most specific supported tag where it applies to the generated feature and fit
+the selected contacts. Use soil and geology surveys to test the substrate
+recipes and botanical records to calibrate
 plant recipes. Use textured neutral grey for exposed bedrock
 and scree of unknown lithology. Give mineral soil and organic litter their
 own response to composition, moisture and shade. With only an unpaved route
