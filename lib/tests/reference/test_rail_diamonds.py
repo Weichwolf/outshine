@@ -81,6 +81,29 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_surface_rail_keeps_a_bend_between_regular_profile_stations(self):
+        bend = 12.3
+        angle = radians(16)
+        tail = 28 - bend
+        axis = shapely.LineString(
+            [(0, 0), (bend, 0), (bend + tail * cos(angle), tail * sin(angle))]
+        )
+        [(formation, products)] = plan_surface_rail(
+            (),
+            shapely.box(-4, -5, 34, 12),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            routes=(axis,),
+        )
+        stations = shapely.get_coordinates(
+            shapely.line_interpolate_point(axis, np.linspace(0, 28, 115))
+        )
+        heights = formation.surface.partition_heights(stations)
+        np.testing.assert_allclose(heights, BALLAST_DEPTH)
+        self.assertEqual(
+            {name for name, _, _ in products}, {"rail head", "rail sleeper"}
+        )
+
     def test_crop_retains_one_axis_from_a_numerically_split_switch_stem(self):
         main = shapely.LineString([(0, 0), (20, 0), (70, 0)])
         branch = shapely.LineString([(0, 0), (20, 1e-8), (70, 5)])

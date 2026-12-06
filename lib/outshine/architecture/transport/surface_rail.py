@@ -196,6 +196,8 @@ def _fit_independent_tracks(
         if design is None:
             continue
         layout = route_sections(line, BALLAST_WIDTH, spread_miters=spread_miters)
+        if layout is None and not spread_miters:
+            layout = route_sections(line, BALLAST_WIDTH, spread_miters=True)
         if layout is None:
             continue
         footprint = layout[-1]
