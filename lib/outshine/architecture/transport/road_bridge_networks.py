@@ -1040,6 +1040,7 @@ def _fit_network(
     clearance_floors=(),
     rail_foundations=None,
     approach_routes=None,
+    ground_replacements=(),
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
@@ -1094,6 +1095,7 @@ def _fit_network(
                 BRIDGE_CROSSFALL,
                 rail_foundations,
                 approach_routes,
+                ground_replacements,
             )
             if aprons is not None:
                 return top, solid, aprons
@@ -1531,6 +1533,7 @@ def plan_road_bridge_networks(
                 clearance_floors=clearance_floors,
                 rail_foundations=rail_foundations,
                 approach_routes=lower_context,
+                ground_replacements=replacements,
             )
         if (
             result is None

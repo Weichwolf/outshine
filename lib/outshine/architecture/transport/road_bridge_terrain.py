@@ -4,7 +4,12 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import ROAD_AXIS_SNAP_M, at_grade_width, route_area
+from outshine.terrain.ground_surface import (
+    ROAD_AXIS_SNAP_M,
+    at_grade_width,
+    ground_route_parts,
+    route_area,
+)
 
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, fit_surface_heights
@@ -84,7 +89,7 @@ def fit_bridgeheads(top, anchors, extensions, ground, protected, grade):
 
 
 def _side_road_surface(
-    ground, footprint, pavement, deck, end, toe, profile, shoulder, crossfall
+    ground, footprint, pavement, deck, end, toe, profile, shoulder, crossfall, reserved
 ):
     seam = end.seam
     origin = np.asarray(seam.centroid.coords[0])
@@ -105,7 +110,11 @@ def _side_road_surface(
     joined = shapely.dwithin(points, seam, CONTACT_TOLERANCE_M)
     if joined.sum() < 2:
         return None
-    deck_side = outer & shapely.dwithin(points, deck.boundary, CONTACT_TOLERANCE_M)
+    deck_side = (
+        outer
+        & shapely.dwithin(points, deck.boundary, CONTACT_TOLERANCE_M)
+        & ~shapely.dwithin(points, reserved, CONTACT_TOLERANCE_M)
+    )
     target = vertices[:, 2].copy()
     profile_stations = shapely.line_locate_point(seam, shapely.points(profile[:, :2]))
     adopted = np.interp(
@@ -162,10 +171,11 @@ def _side_road_surface(
     return BridgeJunction(footprint, fitted)
 
 
-def _side_road_routes_clear(footprint, lead, routes):
+def _side_road_reservations(footprint, lead, routes, retained):
     if hasattr(routes, "query"):
         routes = routes.query(footprint)
     stem = lead.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+    reservations = []
     for axis, tags in routes or ():
         width = at_grade_width(tags)
         rail = tags.get("class") in {"rail", "transit"}
@@ -173,18 +183,22 @@ def _side_road_routes_clear(footprint, lead, routes):
             width = 2 * TRAM_BED_WIDTH_M
         if width is None or not axis.dwithin(footprint, width / 2):
             continue
-        for part in shapely.get_parts(axis):
+        parts = shapely.get_parts(
+            axis if rail else retained(axis, tags, carriageway=True)
+        )
+        for part in parts:
             if part.geom_type != "LineString" or (
                 not rail and part.intersection(stem).length > width / 2
             ):
                 continue
-            if footprint.intersection(route_area(part, width)).area > 1e-6:
-                return False
-    return True
+            occupied = footprint.intersection(route_area(part, width))
+            if occupied.area > 1e-6:
+                reservations.append(occupied)
+    return reservations
 
 
 def _fit_side_road(
-    top, deck, end, ground, protected, crossfall, rail_foundations, approach_routes
+    top, deck, end, ground, protected, crossfall, rail_foundations, route_reservations
 ):
     if end.outside is None:
         return None
@@ -211,35 +225,40 @@ def _fit_side_road(
         toe = substring(end.outside, 0, run)
         axis = shapely.LineString([a - end.width * forward, *toe.coords])
         pavement = route_area(axis, end.width).difference(deck, grid_size=1e-7)
-        footprint = route_area(axis, end.width + 2 * shoulder).difference(
+        outside = route_area(axis, end.width + 2 * shoulder).difference(
             deck, grid_size=1e-7
         )
-        if (
-            footprint.geom_type != "Polygon"
-            or not ground.extent.covers(footprint)
-            or not footprint.boundary.buffer(CONTACT_TOLERANCE_M).covers(seam)
-            or footprint.intersection(protected).area > 1e-6
-            or (
-                rail_foundations is not None
-                and any(
-                    footprint.intersection(track).area > 1e-6
-                    for track in rail_foundations.query(footprint)
-                )
-            )
-            or not _side_road_routes_clear(footprint, toe, approach_routes)
-        ):
+        reservations = [protected, *route_reservations(outside, toe)]
+        if rail_foundations is not None:
+            reservations.extend(rail_foundations.query(outside))
+        reserved = shapely.union_all(reservations)
+        if pavement.intersection(reserved).area > 1e-6 or seam.intersects(reserved):
+            continue
+        outside = outside.difference(reserved, grid_size=1e-7)
+        pieces = [
+            part
+            for part in shapely.get_parts(outside)
+            if part.geom_type == "Polygon"
+            and part.boundary.buffer(CONTACT_TOLERANCE_M).covers(seam)
+            and part.buffer(CONTACT_TOLERANCE_M).covers(toe)
+        ]
+        if len(pieces) != 1:
+            continue
+        (footprint,) = pieces
+        if not ground.extent.covers(footprint):
             continue
         try:
             apron = _side_road_surface(
                 ground,
                 footprint,
-                pavement,
+                pavement.intersection(footprint, grid_size=1e-7),
                 deck,
                 end,
                 toe,
                 profile,
                 shoulder,
                 crossfall,
+                reserved,
             )
         except (ValueError, shapely.GEOSException):
             continue
@@ -249,8 +268,21 @@ def _fit_side_road(
 
 
 def fit_side_road_aprons(
-    top, deck, ends, ground, protected, crossfall, rail_foundations, approach_routes
+    top,
+    deck,
+    ends,
+    ground,
+    protected,
+    crossfall,
+    rail_foundations,
+    approach_routes,
+    ground_replacements,
 ):
+    retained = ground_route_parts(carried_routes=ground_replacements)
+
+    def route_reservations(area, lead):
+        return _side_road_reservations(area, lead, approach_routes, retained)
+
     aprons = []
     for end in ends:
         apron = _fit_side_road(
@@ -261,7 +293,7 @@ def fit_side_road_aprons(
             protected,
             crossfall,
             rail_foundations,
-            approach_routes,
+            route_reservations,
         )
         if apron is None:
             return None
