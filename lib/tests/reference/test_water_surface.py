@@ -131,6 +131,45 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(upstream.footprint.bounds[2], -1)
         self.assertAlmostEqual(downstream.footprint.bounds[0], 1)
 
+    def test_intermittent_axis_keeps_its_profile_and_source_identity(self):
+        tags = {"class": "stream", "intermittent": 1}
+        exposed = LineString([(-30, 0), (-10, 0), (0, 0)])
+        covered = LineString([(0, 0), (8, 0)])
+        downstream = LineString([(8, 0), (28, 0)])
+        features = (
+            ("waterway", exposed, tags | {"id": 42}),
+            ("waterway", covered, tags | {"id": 43, "brunnel": "tunnel"}),
+            ("waterway", downstream, {"class": "stream", "id": 44}),
+            (
+                "waterway",
+                exposed,
+                tags | {"id": 45, "width": 0.6, "layer": -1},
+            ),
+        )
+        frame = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+
+        def height(xy):
+            return 2.0 - xy[:, 0] / 10
+
+        result = tuple(
+            water_bodies(
+                features, box(-32, -3, 30, 3), np.empty((0, 2)), height, source=frame
+            )
+        )
+        by_id = {body.source_id: body for body in result}
+        self.assertEqual(set(by_id), {"42", "44"})
+        self.assertTrue(by_id["42"].intermittent)
+        self.assertFalse(by_id["44"].intermittent)
+        self.assertTrue(by_id["42"].footprint.covers(exposed))
+        self.assertTrue(by_id["44"].footprint.covers(downstream))
+        self.assertFalse(
+            any(body.footprint.intersects(covered.interpolate(4)) for body in result)
+        )
+        heights = by_id["42"].heights(frame, np.array([[-25, 0], [-15, 0], [-5, 0]]))
+        self.assertTrue((np.diff(heights) < 0).all())
+
     def test_mapped_channel_keeps_its_directed_connection_across_tile_quantization(self):
         west, east = (14, 8942, 5683), (14, 8943, 5683)
         tags = {"class": "canal"}

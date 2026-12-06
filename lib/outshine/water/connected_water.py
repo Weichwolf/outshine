@@ -43,14 +43,15 @@ def dry_still_water(feature, observed_dry_ids):
     )
 
 
-def is_open_waterway(tags, *, classes=OPEN_CHANNEL):
+def is_open_waterway(tags, *, classes=OPEN_CHANNEL, include_intermittent=False):
     no = (None, "", 0, "0", "no")
     return (
         tags.get("class", tags.get("waterway")) in classes
         and tags.get("layer") in (None, 0, "0")
-        and all(
-            tags.get(key) in no
-            for key in ("brunnel", "covered", "intermittent", "tunnel")
+        and all(tags.get(key) in no for key in ("brunnel", "covered", "tunnel"))
+        and (
+            tags.get("intermittent") in no
+            or (include_intermittent and is_intermittent(tags))
         )
     )
 

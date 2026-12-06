@@ -244,8 +244,12 @@ def water_bodies(
             domain, coarse_height or regional_height or local_height,
         ):
             yield WaterBody(
-                channel.footprint, channel.level, channel.profile,
-                water_class=channel.kind, source_id=channel.source_id,
+                channel.footprint,
+                channel.level,
+                channel.profile,
+                water_class=channel.kind,
+                source_id=channel.source_id,
+                intermittent=channel.intermittent,
             )
 
 
