@@ -132,7 +132,7 @@ from outshine.water.water_surface import (
     clipped_water,
     water_bodies,
 )
-from outshine.world.geometry_products import LocalGeometry
+from outshine.world.geometry_products import LocalGeometry, RejectedBridgeCap
 from outshine.world.ground_contacts import fit_ground_contacts
 
 
@@ -1001,6 +1001,8 @@ def _assemble(
     }
     replaced.update(funicular_outlines)
     deck_end_gaps = []
+    rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
+    rejected_bridge_caps = []
     for name, geom, prop in source.features:
         if (
             name == "transportation"
@@ -1166,6 +1168,14 @@ def _assemble(
             if id(geom) in replaced_walks:
                 clipped = clipped.difference(replaced_walks[id(geom)])
             for poly in polygons(clipped):
+                if (bridge or level > 0) and any(
+                    poly.intersection(rail_corridors.geometries[i]).area > 1e-6
+                    for i in rail_corridors.query(poly, "intersects")
+                ):
+                    rejected_bridge_caps.append(
+                        RejectedBridgeCap(prop.get("id"), level, poly)
+                    )
+                    continue
                 add_polygon_cap(
                     meshes,
                     material,
@@ -1174,6 +1184,7 @@ def _assemble(
                         source.height(xy) + rise
                     ),
                 )
+    architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(
             meshes, architecture.indoor_routes, indoor_clearances

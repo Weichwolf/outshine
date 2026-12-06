@@ -2707,6 +2707,7 @@ def fit_ground_contacts(
         rail_decks=rail_decks,
         rail_approaches=rail_approaches,
         rail_head_replacements=rail_head_replacements,
+        surface_rail_corridors=tuple(rail.footprint for rail, _ in surface_rails),
         junctions=junctions,
         revised_viaducts=revised_viaducts,
         channel_approaches=channel_approaches,

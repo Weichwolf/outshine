@@ -23,6 +23,7 @@ class ArchitecturePlan:
     water_bridgeheads: tuple = ()
     water_bridge_feeders: tuple = ()
     road_crossing_gaps: tuple = ()
+    rejected_bridge_caps: tuple = ()
     road_deck_end_gaps: tuple = ()
     viaduct_stairs: tuple = ()
     viaduct_rail_landings: tuple = ()

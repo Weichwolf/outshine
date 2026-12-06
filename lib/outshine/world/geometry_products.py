@@ -17,6 +17,13 @@ if TYPE_CHECKING:
     from outshine.water.water_surface import WaterBody
 
 
+@dataclass(frozen=True, slots=True)
+class RejectedBridgeCap:
+    source_id: int | None
+    layer: int
+    footprint: BaseGeometry
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class LocalGeometry(Mapping):
     geometry: MeshBuffers = field(default_factory=MeshBuffers)
@@ -48,6 +55,7 @@ class GroundContactFit:
     rail_decks: Sequence
     rail_approaches: Mapping
     rail_head_replacements: Mapping
+    surface_rail_corridors: tuple[BaseGeometry, ...]
     junctions: Sequence
     revised_viaducts: Mapping
     channel_approaches: tuple[WaterBody, ...]

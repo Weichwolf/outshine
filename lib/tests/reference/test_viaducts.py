@@ -100,6 +100,42 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_unfitted_bridge_caps_leave_running_rail_clear(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(0, -44), (0, 44)]),
+                    {"class": "rail", "subclass": "rail"},
+                ),
+                (
+                    "transportation",
+                    shapely.box(-15, -6, 15, 6),
+                    {"class": "bridge", "brunnel": "bridge", "layer": 1, "id": 1},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(-12, 8), (12, 8)]),
+                    {"class": "path", "subclass": "footway", "brunnel": "bridge", "id": 2},
+                ),
+                (
+                    "transportation",
+                    shapely.box(20, 14, 25, 20),
+                    {"class": "bridge", "brunnel": "bridge", "layer": 1, "id": 3},
+                ),
+            ],
+        )
+        world = assemble(source, 45)
+        self.assertEqual(
+            {cap.source_id for cap in world.architecture.rejected_bridge_caps}, {1, 2}
+        )
+        road = indexed_surface_elevations(world["road"])
+        self.assertFalse(np.isfinite(road([[0, 0]])).any())
+        self.assertTrue(np.isfinite(road([[22, 17]])).all())
+        rail = indexed_surface_elevations(world["rail head"])
+        self.assertTrue(np.isfinite(rail([[0.75, 0], [0.75, 8]])).all())
+
     def test_complementary_lanes_share_one_deck_without_using_track_or_walk_space(self):
         outline = shapely.box(-50, -7, 50, 7)
         tags = {"class": "minor", "brunnel": "bridge", "oneway": 1, "width": "1"}
