@@ -58,6 +58,7 @@ from outshine.architecture.transport.route_graph import RouteNode, route_graph
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.shared_rail import (
     _rail_terminal_clearance,
+    _track_fragments_outside_switch,
     fit_anchored_ground_turnouts,
     fit_rail_bed,
 )
@@ -80,6 +81,17 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_crop_retains_one_axis_from_a_numerically_split_switch_stem(self):
+        main = shapely.LineString([(0, 0), (20, 0), (70, 0)])
+        branch = shapely.LineString([(0, 0), (20, 1e-8), (70, 5)])
+        turnout = Turnout((0, 1, 2), main, branch)
+        crop = shapely.box(5, -5, 15, 5)
+        (stem,) = _track_fragments_outside_switch(turnout, crop)
+        self.assertTrue(stem.equals(shapely.LineString([(5, 0), (15, 0)])))
+        self.assertFalse(
+            _track_fragments_outside_switch(turnout, shapely.box(5, -5, 21, 5))
+        )
+
     def test_short_diamond_arm_borrows_only_from_the_shared_switch_stem(self):
         stock = shapely.LineString([(-32, 0), (32, 0)])
         short = shapely.LineString([(-22, -22 / 12), (9, 9 / 12)])

@@ -272,20 +272,15 @@ def _plain_ground_patches(axes):
 
 
 def _track_fragments_outside_switch(switch, allowed):
-    common = switch.main.intersection(switch.branch)
-    endpoints = shapely.get_coordinates(shapely.boundary(common))
-    if not len(endpoints):
+    stem = common_switch_stem(switch.main, switch.branch)
+    if stem == 0.0:
         return ()
-    stem = shapely.Point(switch.main.coords[0])
-    points = shapely.points(endpoints)
-    tip = points[shapely.distance(points, stem).argmax()]
+    tip = switch.main.interpolate(stem)
     if allowed.covers(tip):
         return ()
-    lines = shapely.line_merge(
-        shapely.union_all(_clip_axes((switch.main, switch.branch), allowed))
-    )
-    axes = shapely.get_parts(lines)
-    if any(shapely.get_type_id(axis) != 1 or not axis.is_simple for axis in axes):
+    branch = substring(switch.branch, switch.branch.project(tip), switch.branch.length)
+    axes = _clip_axes((switch.main, branch), allowed)
+    if not shapely.is_simple(axes).all():
         return ()
     clearance = DEFAULT_RECIPE.gauge_m + RAIL_HEAD_WIDTH_M + FLANGEWAY_WIDTH_M
     a, b = shapely.STRtree(axes).query(axes, "dwithin", clearance)
