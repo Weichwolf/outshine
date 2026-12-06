@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from itertools import chain, pairwise
+from itertools import chain
 from types import SimpleNamespace
 
 import numpy as np
@@ -38,11 +38,8 @@ from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sectio
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
 from .rail_routes import (
     ground_rail_extensions,
-    project_rail_courses,
-    rail_portal_leads,
-    rail_tunnel_parts,
     surface_rail_courses,
-    trace_rail_chains,
+    tunnel_rail_courses,
 )
 from .rail_tunnel_floor import fit_context_floor
 from .rail_turnouts import (
@@ -122,41 +119,6 @@ class RailAlignment:
             for tie in self.ties
             if tie.formation is not None and tie.section is not None
         )
-
-
-def tunnel_alignments(graph, project, courses, *, include_ways=False):
-    portals = {
-        portal.structure: (portal.ground, portal.ground_next)
-        for portal in graph.portals
-        if portal.structure.domain[2] == "tunnel"
-        and portal.structure.domain[0] == "rail"
-        and (portal.enter_modes or portal.exit_modes)
-    }
-    if not portals:
-        return
-    leads = rail_portal_leads(set(portals.values()), courses, project)
-    parts = []
-    memberships = defaultdict(set)
-    for nodes, way in rail_tunnel_parts(graph):
-        parts.append(nodes)
-        if include_ways:
-            for a, b in pairwise(nodes):
-                memberships[frozenset((a, b))].add(way)
-    chains = trace_rail_chains(parts, split_at_turns=False)
-    for nodes, axis in project_rail_courses(chains, project):
-        if axis.length <= CONTACT_TOLERANCE_M:
-            continue
-        ends = [leads.get(portals.get(node), ()) for node in (nodes[0], nodes[-1])]
-        if any(len(end) != 1 for end in ends):
-            continue
-        approaches = tuple(next(iter(end)) for end in ends)
-        if include_ways:
-            ways = {
-                way for edge in pairwise(nodes) for way in memberships[frozenset(edge)]
-            }
-            yield axis, approaches, ways
-        else:
-            yield axis, approaches
 
 
 def _replacement_tie(lead, index, formation, *, retained=None):
@@ -487,9 +449,7 @@ def _matched_alignments(
     design_for=default_rail_design,
 ):
     deck_ports = {} if deck_ports is None else deck_ports
-    for axis, leads, ways in tunnel_alignments(
-        graph, project, courses, include_ways=True
-    ):
+    for axis, leads, ways in tunnel_rail_courses(graph, project, courses):
         design = design_for(axis, ways=ways)
         if design is None:
             continue
@@ -1057,9 +1017,7 @@ def _context_bores(
             None, height + BALLAST_DEPTH, 0.0, approach, _ballast_cap(point, tangent)
         )
 
-    for axis, leads, ways in tunnel_alignments(
-        graph, project, courses, include_ways=True
-    ):
+    for axis, leads, ways in tunnel_rail_courses(graph, project, courses):
         if extent.covers(axis) or not axis.intersects(extent):
             continue
         design = design_for(axis, ways=ways)

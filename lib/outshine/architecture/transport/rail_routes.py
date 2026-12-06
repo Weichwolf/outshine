@@ -10,6 +10,7 @@ from scipy.sparse.csgraph import connected_components
 from shapely import LineString
 
 from .rail_hardware import RailRecipe
+from .rail_parameters import RAIL_CONTACT_TOLERANCE_M
 from .route_tiles import geography, opposing_spokes
 
 
@@ -208,13 +209,46 @@ def rail_portal_leads(keys, courses, project):
     return leads
 
 
-def rail_tunnel_parts(graph):
+def rail_tunnel_parts(graph, *, mode="rail"):
     aliases = {join.upper: join.lower for join in graph.rail_layer_joins}
     return (
         (tuple(aliases.get(node, node) for node in path.nodes), path.source[1])
         for path in graph.paths
-        if path.attributes.domain[0] == "rail" and path.attributes.domain[2] == "tunnel"
+        if path.attributes.domain[0] == mode and path.attributes.domain[2] == "tunnel"
     )
+
+
+def tunnel_rail_courses(graph, project, courses, *, mode="rail"):
+    portals = defaultdict(set)
+    for portal in graph.portals:
+        if (
+            portal.structure.domain[0] == mode
+            and portal.structure.domain[2] == "tunnel"
+            and (portal.enter_modes or portal.exit_modes)
+        ):
+            portals[portal.structure].add((portal.ground, portal.ground_next))
+    if not portals:
+        return
+    leads = rail_portal_leads(set().union(*portals.values()), courses, project)
+    parts = []
+    memberships = defaultdict(set)
+    for nodes, way in rail_tunnel_parts(graph, mode=mode):
+        parts.append(nodes)
+        for a, b in pairwise(nodes):
+            memberships[frozenset((a, b))].add(way)
+    chains = trace_rail_chains(parts, split_at_turns=False)
+    for nodes, axis in project_rail_courses(chains, project):
+        if axis.length <= RAIL_CONTACT_TOLERANCE_M:
+            continue
+        ends = [
+            {line for key in portals.get(node, ()) for line in leads.get(key, ())}
+            for node in (nodes[0], nodes[-1])
+        ]
+        if any(len(end) != 1 for end in ends):
+            continue
+        approaches = tuple(next(iter(end)) for end in ends)
+        ways = {way for edge in pairwise(nodes) for way in memberships[frozenset(edge)]}
+        yield axis, approaches, ways
 
 
 def surface_rail_lines(

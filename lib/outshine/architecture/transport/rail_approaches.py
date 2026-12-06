@@ -22,6 +22,7 @@ from outshine.architecture.transport.rail_hardware import (
 from outshine.architecture.transport.rail_parameters import (
     MAXIMUM_GRADE_CHANGE,
     MAXIMUM_RAIL_GRADE,
+    RAIL_CONTACT_TOLERANCE_M,
 )
 from outshine.architecture.transport.rail_turnouts import (
     MINIMUM_TURN_RADIUS_M,
@@ -38,7 +39,6 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import context_terrain
 
 MAXIMUM_BALLAST_CUT = 0.08
-RAIL_CONTACT_TOLERANCE_M = 4e-6
 
 
 @dataclass(frozen=True)
