@@ -20,6 +20,7 @@ from .rail_bore_junctions import (
 )
 from .rail_buffer_stops import buffer_stop
 from .rail_cut_crossings import fit_cut_crossing, fit_under_cut_crossings, service_spurs
+from .rail_cutting_sites import rail_cutting_sites
 from .rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -106,14 +107,10 @@ def _terminal_turnouts(junction, heads, through_nodes):
 
 def _cut_routes(graph, project):
     surface = {
-        link.structure: link
-        for link in graph.rail_cut_links
-        if is_rail_cut(link.structure.domain)
+        link for link in graph.rail_cut_links if is_rail_cut(link.structure.domain)
     }
     underground = {
-        link.ground: link
-        for link in graph.rail_cut_links
-        if link.structure.domain[2] == "tunnel"
+        link for link in graph.rail_cut_links if link.structure.domain[2] == "tunnel"
     }
     if not surface or not underground:
         return
@@ -124,7 +121,7 @@ def _cut_routes(graph, project):
         and port.structure.domain[2] == "tunnel"
         and (port.enter_modes or port.exit_modes)
     }
-    keys = {(link.ground, link.ground_next) for link in surface.values()}
+    keys = {(link.ground, link.ground_next) for link in surface}
     ground = rail_portal_leads(
         keys | set(portals.values()), surface_rail_courses(graph, project), project
     )
@@ -152,24 +149,18 @@ def _cut_routes(graph, project):
             )
     through_nodes = (
         portals.keys()
-        | {link.structure for link in underground.values()}
+        | {link.structure for link in underground}
         | {frontier.node for frontier in graph.frontiers}
         | {joint.tunnel for joint in graph.rail_tunnel_joints}
         | {node for join in graph.rail_layer_joins for node in (join.lower, join.upper)}
     )
-    cuts = (path.nodes for path in graph.paths if is_rail_cut(path.attributes.domain))
-    for nodes, axis in project_rail_courses(
-        trace_rail_chains(cuts, split_at_turns=False), project
-    ):
-        if nodes[-1] in surface:
-            nodes, axis = nodes[::-1], shapely.reverse(axis)
-        entry, exit_ = surface.get(nodes[0]), underground.get(nodes[-1])
-        if (
-            entry is None
-            or exit_ is None
-            or nodes[1].point != entry.structure_next
-            or nodes[-2].point != exit_.ground_next
-        ):
+    for site in rail_cutting_sites(graph, project):
+        axis = site.axis
+        entry, exit_ = site.ports
+        if exit_ in surface:
+            axis = shapely.reverse(axis)
+            entry, exit_ = exit_, entry
+        if entry not in surface or exit_ not in underground:
             continue
         leads = ground[(entry.ground, entry.ground_next)]
         tunnels = [

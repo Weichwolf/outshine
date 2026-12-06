@@ -1296,6 +1296,7 @@ class RoadBridgeTest(unittest.TestCase):
             way(5, [(20, 21), (30, 25)], road | {"class": "tertiary"}),
             way(6, [(13, 7), (13, 25)], {"class": "minor"}),
             way(7, [(3, 12), (3, 20)], {"class": "path", "subclass": "footway"}),
+            way(8, [(11, 8), (11, 25)], {"class": "rail", "layer": -2}),
             extent=32,
         )
         graph = route_graph({WEST: tile})
@@ -1319,7 +1320,11 @@ class RoadBridgeTest(unittest.TestCase):
             )
             for path in graph.paths
         }
-        context = tuple(row for row in features.values() if not row[1].get("brunnel"))
+        context = tuple(
+            row
+            for row in features.values()
+            if not row[1].get("brunnel") and not row[1].get("layer", 0)
+        )
         source = SimpleNamespace(
             features=[
                 ("transportation", line, tags) for line, tags in features.values()
@@ -1347,6 +1352,9 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(deck.ground_pavement.covers(crossing))
         self.assertFalse(deck.lower_routes.covers(crossing))
         self.assertTrue(deck.pier_exclusions.covers(crossing))
+        cutting = features[2][0].intersection(features[8][0])
+        self.assertTrue(deck.pier_exclusions.covers(cutting))
+        self.assertFalse(deck.lower_routes.covers(cutting))
         for anchor in deck.anchors:
             np.testing.assert_allclose(
                 deck.height(anchor.centroid.coords), 0, atol=1e-7

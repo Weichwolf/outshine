@@ -11,6 +11,7 @@ from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
+from outshine.architecture.transport.rail_cutting_sites import rail_cutting_sites
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
     rail_designs_by_way,
@@ -336,6 +337,36 @@ class RouteGraphTest(unittest.TestCase):
         for link in graph.rail_cut_links:
             self.assertIn((link.ground, link.structure), directed)
             self.assertNotIn((link.structure, link.ground), directed)
+
+    def test_rail_cut_between_bores_retains_both_mouths_across_a_tile_seam(self):
+        cut = RAIL | {"layer": -2, "oneway": 1}
+        tunnel = RAIL | {"layer": -1, "brunnel": "tunnel", "oneway": 1}
+        west = layer(way(70, [(2, 8), (6, 8)], tunnel), way(71, [(6, 8), (20, 8)], cut))
+        east = layer(
+            way(71, [(-4, 8), (8, 8)], cut),
+            way(72, [(8, 8), (14, 8)], tunnel | {"layer": -3}),
+        )
+
+        def project(lon, lat):
+            return np.column_stack((lon, lat)) * 1e5
+
+        local = route_graph({WEST: west})
+        (partial,) = rail_cutting_sites(local, project)
+        self.assertIsNotNone(partial.ports[0])
+        self.assertIsNone(partial.ports[1])
+
+        graph = extend_tunnel_graph(
+            local, {WEST: west}, local, {EAST: east}.get, lambda _: True
+        )
+        (full,) = rail_cutting_sites(graph, project)
+        (start, end) = full.ports
+        self.assertEqual((start.structure.domain[1], end.structure.domain[1]), (-1, -3))
+        self.assertEqual((start.ground, end.ground), (full.nodes[0], full.nodes[-1]))
+        self.assertEqual(len(full.sources), len(full.axis.coords) - 1)
+        self.assertEqual(set().union(*full.sources), {(WEST, 71), (EAST, 71)})
+        self.assertEqual(start.exit_modes, {"rail"})
+        self.assertEqual(end.enter_modes, {"rail"})
+        self.assertFalse(start.enter_modes or end.exit_modes)
 
     def test_bridge_ground_approach_retains_the_connected_junction_arms(self):
         primary = {"class": "primary"}
