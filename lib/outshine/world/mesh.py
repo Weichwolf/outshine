@@ -322,6 +322,9 @@ def assemble(
         lambda area: station_ground().maximum(area),
         water=water_plan,
         ground_bounds=lambda area: station_ground().elevation_range(area),
+        road_decks=(*planar_decks, *architecture.road_bridges, *architecture.bridge_networks),
+        bridgeheads=architecture.water_bridgeheads,
+        wet_footprint=bodies,
     )
     architecture.building_adjustments = sites.adjustments
     architecture.covered_walks = sites.covered_walks

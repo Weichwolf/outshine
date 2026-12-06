@@ -1835,6 +1835,40 @@ def _draw_wet_pier(meshes, pier, surface, panels, bed):
             draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
 
 
+def _pier_candidates(deck, extent, seats):
+    for axis in deck.axes:
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(axis, np.arange(18.0, axis.length - 12.0, 24.0))
+        )
+        for point in points:
+            pier = shapely.Point(point).buffer(0.8, quad_segs=3)
+            if (
+                extent.intersects(pier)
+                and not deck.pier_exclusions.intersects(pier)
+                and not seats.intersects(pier)
+                and deck.footprint.covers(pier)
+            ):
+                yield point, pier
+
+
+def _dry_pier_height(deck, point, pier, height, regional_height, extent):
+    upper = deck.height(point[None, :])[0] - SLAB_DEPTH
+    sample = height if extent.covers(pier) else regional_height
+    ground = float(sample(point[None, :])[0])
+    if upper - ground > 0.25:
+        return ground - 1.0, upper
+    return None
+
+
+def network_dry_supports(deck, height, regional_height, extent, water):
+    seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
+    for point, pier in _pier_candidates(deck, extent, seats):
+        if not water.intersects(pier) and (
+            bounds := _dry_pier_height(deck, point, pier, height, regional_height, extent)
+        ):
+            yield pier, *bounds
+
+
 def draw_road_bridge_network(
     meshes, deck, height, regional_height, extent, *, water, footing_height
 ):
@@ -1891,35 +1925,18 @@ def draw_road_bridge_network(
         draw_road_bridge_piers(meshes, deck.piers)
         return
     wet_panels = None
-    for axis in deck.axes:
-        points = shapely.get_coordinates(
-            shapely.line_interpolate_point(
-                axis, np.arange(18.0, axis.length - 12.0, 24.0)
+    for point, pier in _pier_candidates(deck, extent, seats):
+        if water.intersects(pier):
+            if wet_panels is None:
+                xy = deck.top.vertices[deck.top.triangles, :2]
+                wet_panels = shapely.STRtree(shapely.polygons(xy))
+            _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
+        elif pier_heights := _dry_pier_height(deck, point, pier, height, regional_height, extent):
+            lower, upper = pier_heights
+            slab(
+                meshes,
+                "bridge deck",
+                pier,
+                lambda xy, z=upper: np.full(len(xy), z),
+                upper - lower,
             )
-        )
-        for point in points:
-            pier = shapely.Point(point).buffer(0.8, quad_segs=3)
-            if (
-                not extent.intersects(pier)
-                or deck.pier_exclusions.intersects(pier)
-                or seats.intersects(pier)
-                or not deck.footprint.covers(pier)
-            ):
-                continue
-            if water.intersects(pier):
-                if wet_panels is None:
-                    xy = deck.top.vertices[deck.top.triangles, :2]
-                    wet_panels = shapely.STRtree(shapely.polygons(xy))
-                _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
-                continue
-            underside = deck.height(point[None, :])[0] - SLAB_DEPTH
-            sample = height if extent.covers(pier) else regional_height
-            depth = underside - float(sample(point[None, :])[0])
-            if depth > 0.25:
-                slab(
-                    meshes,
-                    "bridge deck",
-                    pier,
-                    lambda xy, z=underside: np.full(len(xy), z),
-                    depth + 1.0,
-                )

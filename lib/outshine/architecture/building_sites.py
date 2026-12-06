@@ -8,7 +8,7 @@ from shapely.geometry import Point
 from outshine.contracts import HeightInterval
 from outshine.geometry.polygons import polygons
 
-from .building_clearances import BuildingClearances
+from .building_clearances import BuildingClearances, bridge_clearances
 from .buildings.bridge_towers import bridge_towers
 from .buildings.building_colours import facade_colours, facade_material
 from .buildings.building_envelope import building_groups
@@ -89,6 +89,9 @@ def fit_building_sites(
     *,
     water=(),
     ground_bounds=None,
+    road_decks=(),
+    bridgeheads=(),
+    wet_footprint=None,
 ):
     footprints = survey.footprints
     geometries = survey.geometries
@@ -222,7 +225,26 @@ def fit_building_sites(
     structures = geometries
     adjustments = ()
     if forms and ground_bounds is not None:
-        clearances = BuildingClearances(source, transport, water, ground_bounds)
+        decks, supports, attachments = bridge_clearances(
+            source,
+            transport,
+            road_decks,
+            bridgeheads,
+            extent,
+            grade,
+            bridge_height,
+            wet_footprint if wet_footprint is not None else shapely.Polygon(),
+        )
+        clearances = BuildingClearances(
+            source,
+            transport,
+            water,
+            ground_bounds,
+            decks,
+            supports,
+            attachments,
+            road_decks,
+        )
         forms, form_tags, foundations, structures, adjustments = _fit_clearances(
             forms,
             form_tags,
@@ -267,7 +289,7 @@ def _fit_clearances(
                 building_foundations(parts, foundation_height) if pad else ()
             )
         }
-        products = []
+        products, bridge_rejected = [], []
         for part in change.adjusted:
             outline = part.geometry
             if pad and outline not in new_pads:
@@ -286,13 +308,20 @@ def _fit_clearances(
                 bottom = foundation.sole_m
             else:
                 product, bottom = replace(form, polygon=outline), form.bottom
+            heights = HeightInterval(bottom, product.top)
+            if next(clearances.bridge_conflicts(outline, heights), None) is not None:
+                bridge_rejected.append(outline)
+                continue
             fitted.append(product)
             attributes.append(properties)
-            products.append(replace(part, heights=HeightInterval(bottom, product.top)))
-        pads.extend(new_pads.values())
+            products.append(replace(part, heights=heights))
+            if pad:
+                pads.append(new_pads[outline])
         replacements[form.polygon] = tuple(part.geometry for part in products)
         reason = change.reason
-        if len(products) != len(parts):
+        if bridge_rejected:
+            reason += "; refitted part conflicts with bridge"
+        if len(products) + len(bridge_rejected) != len(parts):
             reason += "; uncovered foundation"
         changes.append(replace(change, adjusted=tuple(products), reason=reason))
     retained = tuple(

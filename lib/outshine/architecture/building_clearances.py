@@ -10,17 +10,34 @@ from outshine.contracts import (
     BuildingFootprint,
     FootprintAdjustment,
     HeightInterval,
+    Mesh,
     Reservation,
 )
 from outshine.geometry.polygons import polygonal_area, polygons
-from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width, route_area
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    ground_route_parts,
+    route_area,
+)
 from outshine.water.connected_water import OPEN_CHANNEL, STILL_WATER
 
 from .buildings.building_foundations import SINK_M
 from .buildings.building_passages import PORTAL_WIDTH_M
 from .buildings.structures import classify_structure_marker
+from .transport.bridges import cap_mesh
+from .transport.deck_clearance import DeckClearance, support_reservation
+from .transport.rail_parameters import BALLAST_WIDTH
+from .transport.road_bridge_networks import RoadBridgeNetwork, network_dry_supports
+from .transport.road_bridges import RoadBridge, road_bridge_supports
 from .transport.route_class import route_class
-from .transport.viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE
+from .transport.viaducts import (
+    DEFAULT_ROAD_CLEARANCE_M,
+    LOWER_CLEARANCE,
+    SLAB_DEPTH,
+    Viaduct,
+    carried_clearance,
+)
 
 OVERLAY_GRID_M = 1e-6
 OPEN_WATER_COVER = (
@@ -55,11 +72,134 @@ def _through_axis(axis, outline):
     )
 
 
+def bridge_clearances(
+    source, transport, decks, bridgeheads, extent, grade, regional_height, water
+):
+    source_ids = {id(axis): tags["id"] for axis, tags in transport if tags.get("id")}
+    surfaces, supports, attachments = [], [], []
+    for deck in decks:
+        if not extent.intersects(deck.footprint):
+            continue
+        ways = sorted(
+            {str(source_ids[way]) for way in deck.carriageways if way in source_ids}
+        )
+        observed = getattr(deck, "outline_id", None) or "+".join(ways)
+        owner = _source_key("bridge", observed, deck.footprint, source)
+        if isinstance(deck, RoadBridgeNetwork):
+            surfaces.append(
+                DeckClearance(
+                    owner,
+                    deck.footprint,
+                    deck.top,
+                    SLAB_DEPTH,
+                    DEFAULT_ROAD_CLEARANCE_M,
+                )
+            )
+            if deck.piers is not None:
+                supports.extend(support_reservation(owner, pier) for pier in deck.piers)
+            else:
+                supports.extend(
+                    Reservation(
+                        owner, pier, HeightInterval(lower, upper), "bridge support"
+                    )
+                    for pier, lower, upper in network_dry_supports(
+                        deck,
+                        grade,
+                        regional_height,
+                        extent,
+                        water,
+                    )
+                )
+        elif isinstance(deck, RoadBridge):
+            surfaces.append(
+                DeckClearance(
+                    owner,
+                    deck.footprint,
+                    deck.top,
+                    SLAB_DEPTH,
+                    DEFAULT_ROAD_CLEARANCE_M,
+                )
+            )
+            supports.extend(
+                Reservation(owner, pier, HeightInterval(lower, upper), "bridge support")
+                for pier, lower, upper in road_bridge_supports(deck, grade, extent)
+            )
+        elif isinstance(deck, Viaduct) and not (
+            deck.deck_grade or deck.shore_approaches
+        ):
+            if deck.stack_spacing is not None:
+                attachments.append(deck)
+            carried = shapely.union_all(
+                [
+                    deck.pavement,
+                    *(area for _, area in deck.walks),
+                    *(route_area(track.axis, BALLAST_WIDTH) for track in deck.tracks),
+                ]
+            )
+            local = polygonal_area(
+                carried.intersection(extent).intersection(deck.footprint)
+            )
+            if local.is_empty:
+                continue
+            vertices, faces = cap_mesh(local, deck.height)
+            surfaces.append(
+                DeckClearance(
+                    owner,
+                    local,
+                    Mesh(vertices, faces),
+                    SLAB_DEPTH,
+                    carried_clearance(deck.tracks),
+                )
+            )
+    for head in bridgeheads:
+        owner = _source_key("bridgehead", None, head.upper_pavement, source)
+        surfaces.append(
+            DeckClearance(
+                owner,
+                head.upper_pavement,
+                head.surfaces[0],
+                SLAB_DEPTH,
+                DEFAULT_ROAD_CLEARANCE_M,
+            )
+        )
+        supports.extend(support_reservation(owner, pier) for pier in head.piers)
+    return tuple(surfaces), tuple(supports), tuple(attachments)
+
+
+def _heights(form):
+    return HeightInterval(
+        form.foundation.sole_m if form.foundation else form.bottom, form.top
+    )
+
+
 class BuildingClearances:
-    def __init__(self, source, transport, water, ground_bounds):
+    def __init__(
+        self,
+        source,
+        transport,
+        water,
+        ground_bounds,
+        decks=(),
+        supports=(),
+        attachments=(),
+        road_decks=(),
+    ):
         self.source = source
         self.ground_bounds = ground_bounds
         self.roads = []
+        carried = [
+            axis
+            for deck in road_decks
+            for axis in getattr(deck, "carried_ground_axes", ())
+        ]
+        retained = ground_route_parts(
+            shapely.union_all(carried) if carried else None,
+            (
+                part
+                for deck in road_decks
+                for part in getattr(deck, "ground_replacements", ())
+            ),
+        )
         for geometry, tags in transport:
             kind = route_class(tags)
             if (
@@ -73,16 +213,38 @@ class BuildingClearances:
                 continue
             for axis in shapely.get_parts(geometry):
                 if axis.geom_type == "LineString" and not axis.is_empty:
-                    self.roads.append(
-                        (axis, tags.get("id"), kind, route_area(axis, width))
+                    self.roads.extend(
+                        (piece, tags.get("id"), kind, route_area(piece, width))
+                        for piece in retained(axis, tags, carriageway=True)
                     )
         self.road_index = shapely.STRtree([row[3] for row in self.roads])
         self.water = tuple(
             body for body in water if body.water_class in OPEN_WATER_COVER
         )
         self.water_index = shapely.STRtree([body.footprint for body in self.water])
+        self.decks = decks
+        self.deck_index = shapely.STRtree([deck.footprint for deck in decks])
+        self.supports = supports
+        self.support_index = shapely.STRtree([support.geometry for support in supports])
+        self.attachments = attachments
+        self.attachment_index = shapely.STRtree(
+            [deck.footprint for deck in attachments]
+        )
 
-    def _reservations(self, outline):
+    def bridge_conflicts(self, outline, heights):
+        for index in self.deck_index.query(outline, predicate="intersects"):
+            if reservation := self.decks[index].reservation(outline, heights):
+                yield reservation
+        for index in self.support_index.query(outline, predicate="intersects"):
+            support = self.supports[index]
+            if support.heights.overlaps(heights):
+                occupied = polygonal_area(
+                    outline.intersection(support.geometry, grid_size=OVERLAY_GRID_M)
+                )
+                if not occupied.is_empty:
+                    yield replace(support, geometry=occupied)
+
+    def _reservations(self, outline, heights):
         for index in self.road_index.query(outline, predicate="intersects"):
             axis, identifier, kind, pavement = self.roads[index]
             if not _through_axis(axis, outline):
@@ -103,7 +265,10 @@ class BuildingClearances:
                     ),
                     "through carriageway",
                 )
-        for index in self.water_index.query(outline, predicate="intersects"):
+        wet = self.water_index.query(outline, predicate="intersects")
+        if len(wet) and self._attached_to_deck(outline, heights):
+            return
+        for index in wet:
             body = self.water[index]
             occupied = polygonal_area(
                 outline.intersection(body.footprint, grid_size=OVERLAY_GRID_M)
@@ -121,6 +286,17 @@ class BuildingClearances:
                     "open water",
                 )
 
+    def _attached_to_deck(self, outline, heights):
+        for index in self.attachment_index.query(outline, predicate="covered_by"):
+            deck = self.attachments[index]
+            points = shapely.get_coordinates(outline)
+            shell = HeightInterval(
+                float(deck.soffit(points).min()), float(deck.height(points).max())
+            )
+            if shell.overlaps(heights):
+                return True
+        return False
+
     def adjustment(self, form, tags):
         if form.passages or form.station is not None or classify_structure_marker(tags):
             return None
@@ -133,11 +309,16 @@ class BuildingClearances:
         }:
             return None
         outline = form.polygon
-        heights = HeightInterval(
-            form.foundation.sole_m if form.foundation else form.bottom, form.top
-        )
+        heights = _heights(form)
         conflicts = sorted(
-            (r for r in self._reservations(outline) if r.heights.overlaps(heights)),
+            (
+                *(
+                    r
+                    for r in self._reservations(outline, heights)
+                    if r.heights.overlaps(heights)
+                ),
+                *self.bridge_conflicts(outline, heights),
+            ),
             key=lambda r: (r.purpose, r.owner_id, shapely.normalize(r.geometry).wkb),
         )
         if not conflicts:
