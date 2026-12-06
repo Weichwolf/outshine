@@ -1,0 +1,85 @@
+"""Low-profile operating lights fitted to a covered transit section."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.geometry.mesh_members import rectangular_member
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
+from outshine.terrain.ground_surface import indexed_surface_elevations
+
+MAX_SPACING_M = 7.5
+LUMINAIRE_LENGTH_M = 0.48
+LUMINAIRE_WIDTH_M = 0.18
+LUMINAIRE_DEPTH_M = 0.045
+LUMINAIRE_MOUNT_M = 0.02
+LUMINAIRE_CD = 1700.0
+LUMINAIRE_REACH_M = 11.0
+LUMINAIRE_BEAM_DEG = 124.0
+LUMINAIRE_BLEND = 0.32
+
+
+@dataclass(frozen=True, slots=True)
+class TunnelLuminaire:
+    roof_seat: tuple[tuple[float, float, float], tuple[float, float, float]]
+    transverse: tuple[float, float, float]
+    position: tuple[float, float, float]
+
+
+def tram_luminaires(bore, single_track):
+    first, last = bore.lining or bore.covered
+    if first >= last:
+        return ()
+    rows = bore.points[first : last + 1, :, :2]
+    offset = 0.73 if single_track else 0.5
+    axis = shapely.LineString(rows[:, 0] * (1 - offset) + rows[:, -1] * offset)
+    if axis.length < 2 * LUMINAIRE_LENGTH_M:
+        return ()
+    count = int(np.ceil(axis.length / MAX_SPACING_M))
+    stations = (np.arange(count) + 0.5) * axis.length / count
+    samples = shapely.get_coordinates(
+        shapely.line_interpolate_point(
+            axis,
+            (stations[:, None] + np.array([-0.5, 0, 0.5]) * LUMINAIRE_LENGTH_M).ravel(),
+        )
+    ).reshape(-1, 3, 2)
+    roof = indexed_surface_elevations(bore.lining_floor())(samples.reshape(-1, 2))
+    roof = roof.reshape(-1, 3) + bore.clearance
+    fixtures = []
+    for points, levels in zip(samples, roof, strict=True):
+        if not np.isfinite(levels).all():
+            continue
+        tangent = points[2] - points[0]
+        extent = np.linalg.norm(tangent)
+        if extent < 1e-6:
+            continue
+        cross = tangent[::-1] * [-1, 1] / extent
+        supports = np.c_[points[[0, 2]], levels[[0, 2]]]
+        lens_height = levels[1] - LUMINAIRE_DEPTH_M - 0.012
+        fixtures.append(
+            TunnelLuminaire(
+                tuple(map(tuple, supports)), (*cross, 0.0), (*points[1], lens_height)
+            )
+        )
+    return tuple(fixtures)
+
+
+def draw_tunnel_luminaires(meshes, luminaires):
+    for light in luminaires:
+        seats = np.asarray(light.roof_seat)
+        rise = np.array([0, 0, -0.5 * (LUMINAIRE_DEPTH_M - LUMINAIRE_MOUNT_M)])
+        rectangular_member(
+            meshes,
+            *(seats + rise),
+            np.asarray(light.transverse),
+            LUMINAIRE_WIDTH_M,
+            LUMINAIRE_DEPTH_M + LUMINAIRE_MOUNT_M,
+            "painted bridge steel",
+        )
+        ends = seats - [0, 0, LUMINAIRE_DEPTH_M + 0.002]
+        side = np.asarray(light.transverse) * (LUMINAIRE_WIDTH_M / 2 - 0.02)
+        lens = np.asarray(
+            (ends[0] - side, ends[0] + side, ends[1] + side, ends[1] - side)
+        )
+        meshes.add(TUNNEL_LIGHT_LENS, lens, [(0, 1, 2), (0, 2, 3)])

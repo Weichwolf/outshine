@@ -73,6 +73,7 @@ from outshine.materials.palette import (
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
     SUBSTRATE_AREA_BLEND,
+    SURFACE_EMISSION,
     SURFACES,
     TREAD_EDGE_BLEND,
     WATER_IOR,
@@ -767,6 +768,11 @@ def surface_material(name):
     bsdf.inputs["Base Color"].default_value = (*colour, 1)
     bsdf.inputs["Roughness"].default_value = roughness
     bsdf.inputs["Metallic"].default_value = METALLIC.get(name, 0.0)
+    if emission := SURFACE_EMISSION.get(name):
+        tree = material.node_tree
+        path = tree.nodes.new("ShaderNodeLightPath")
+        bsdf.inputs["Emission Color"].default_value = (*emission, 1)
+        tree.links.new(path.outputs["Is Camera Ray"], bsdf.inputs["Emission Strength"])
     if name in SPECULAR_WEIGHT:
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
     if name == "glass":

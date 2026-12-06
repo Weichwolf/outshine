@@ -67,6 +67,15 @@ class TerrainTunnel:
     buried_end: bool = False
     buried_start: bool = False
 
+    def lining_floor(self):
+        start, end = self.lining or self.covered
+        width = self.points.shape[1]
+        faces = self.faces
+        lined = (faces.min(axis=1) // width >= start) & (
+            faces.max(axis=1) // width <= end
+        )
+        return self.points.reshape(-1, 3), faces[lined]
+
 
 @dataclass(frozen=True, slots=True)
 class CoverOverlay:

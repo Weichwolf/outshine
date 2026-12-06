@@ -23,6 +23,15 @@ class Spotlight:
     blend: float = 0.3
     radius_m: float = 0.05
 
+    @classmethod
+    def from_local(cls, frame, position, **parameters):
+        east, north, height = position
+        longitude = frame.lon + east / frame.metres[0]
+        latitude = frame.lat + north / frame.metres[1]
+        return cls(
+            latitude, (longitude + 180) % 360 - 180, frame.datum + height, **parameters
+        )
+
     def __post_init__(self):
         values = (
             self.latitude,

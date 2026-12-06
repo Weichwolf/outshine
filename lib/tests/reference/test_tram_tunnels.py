@@ -15,6 +15,8 @@ from outshine.architecture.transport.tram_tunnels import (
     TRAM_COLLECTOR_ENVELOPE_M,
     _fits_running_rails,
 )
+from outshine.architecture.transport.tunnel_lighting import MAX_SPACING_M
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
@@ -89,6 +91,13 @@ class TramTunnelTest(unittest.TestCase):
         heads = indexed_surface_elevations(scene["rail head"])
         floor = indexed_surface_elevations((bore.points.reshape(-1, 3), bore.faces))
         soffit = indexed_surface_elevations(scene["bridge deck"])
+        bulbs = np.asarray([light.position for light in tunnel.luminaires])
+        self.assertGreaterEqual(len(bulbs), 2)
+        self.assertLessEqual(
+            max(np.linalg.norm(np.diff(bulbs[:, :2], axis=0), axis=1)), MAX_SPACING_M
+        )
+        self.assertTrue(np.all(bulbs[:, 2] < soffit(bulbs[:, :2])))
+        self.assertEqual(len(scene[TUNNEL_LIGHT_LENS][1]), 2 * len(bulbs))
         self.assertEqual(len(tunnel.overhead_tracks), 1)
         [overhead] = tunnel.overhead_tracks
         conductor, _ = scene["conductor rail"]
@@ -129,3 +138,10 @@ class TramTunnelTest(unittest.TestCase):
                     float(soffit(middle)[0] - heads(middle)[0]),
                     SHELL_CLEARANCE_M - RAIL_HEAD_RISE_M,
                 )
+
+        ways[1]["properties"]["lit"] = "no"
+        source.transport_graph = route_graph({WEST: layer(*ways, extent=128)})
+        unlit = assemble(source, 250)
+        [unlit_tunnel] = unlit.architecture.tram_tunnels
+        self.assertFalse(unlit_tunnel.luminaires)
+        self.assertNotIn(TUNNEL_LIGHT_LENS, unlit)
