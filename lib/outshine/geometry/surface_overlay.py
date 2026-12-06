@@ -4,6 +4,8 @@ import numpy as np
 import shapely
 
 CONTACT_TOLERANCE_M = 2e-6
+FACE_SCAN_BATCH = 65536
+OVERLAY_PAIR_BATCH = 262144
 
 
 def triangle_weights(triangles, points):
@@ -15,33 +17,90 @@ def triangle_weights(triangles, points):
     return np.c_[1 - beta - gamma, beta, gamma]
 
 
+def _local_panels(surface, lower, upper):
+    xy = surface.vertices[:, :2]
+    panels, indices = [], []
+    for start in range(0, len(surface.triangles), FACE_SCAN_BATCH):
+        triangles = xy[surface.triangles[start : start + FACE_SCAN_BATCH]]
+        overlap = (triangles.max(axis=1) >= lower).all(axis=1) & (
+            triangles.min(axis=1) <= upper
+        ).all(axis=1)
+        selected = np.flatnonzero(overlap)
+        if len(selected):
+            panels.append(shapely.polygons(triangles[selected]))
+            indices.append(start + selected)
+    if panels:
+        return np.concatenate(panels), np.concatenate(indices)
+    return np.empty(0, dtype=object), np.empty(0, dtype=int)
+
+
+def _pair_batches(first, second):
+    for start in range(0, len(first), OVERLAY_PAIR_BATCH):
+        panels = first[start : start + OVERLAY_PAIR_BATCH]
+        index = shapely.STRtree(panels)
+        stride = OVERLAY_PAIR_BATCH // len(panels)
+        for offset in range(0, len(second), stride):
+            query, hits = index.query(second[offset : offset + stride], "intersects")
+            if len(hits):
+                order = np.lexsort((hits, query))
+                yield hits[order] + start, query[order] + offset
+
+
+def _empty_overlay():
+    return np.empty((0, 2)), np.empty(0, dtype=int), np.empty(0, dtype=int)
+
+
 def surface_overlay(surface, other, area, *, boundary=False):
-    first = shapely.polygons(surface.vertices[surface.triangles, :2])
-    second = shapely.polygons(other.vertices[other.triangles, :2])
-    if boundary and isinstance(area, shapely.Point):
-        indices = [
-            shapely.STRtree(faces).query_nearest(area, max_distance=CONTACT_TOLERANCE_M)
-            for faces in (first, second)
+    """Return contact coordinates with their original face indices on both meshes."""
+    if area.is_empty:
+        return _empty_overlay()
+    point_contact = boundary and isinstance(area, shapely.Point)
+    margin = CONTACT_TOLERANCE_M if point_contact else 0.0
+    lower, upper = np.asarray(area.bounds).reshape(2, 2)
+    first, original_first = _local_panels(surface, lower - margin, upper + margin)
+    if not len(first):
+        return _empty_overlay()
+    second, original_second = _local_panels(other, lower - margin, upper + margin)
+    if not len(second):
+        return _empty_overlay()
+    if point_contact:
+        nearest = [
+            ids[shapely.STRtree(panels).query_nearest(area, max_distance=margin)]
+            for panels, ids in ((first, original_first), (second, original_second))
         ]
-        if all(len(matches) for matches in indices):
+        if all(len(matches) for matches in nearest):
             return shapely.get_coordinates(area), *(
-                np.array([matches.min()]) for matches in indices
+                np.array([matches.min()]) for matches in nearest
             )
-        return np.empty((0, 2)), np.empty(0, dtype=int), np.empty(0, dtype=int)
-    i, j = shapely.STRtree(first).query(second, "intersects")
-    shared = shapely.intersection(shapely.intersection(second[i], first[j]), area)
-    if boundary:
-        valid = ~shapely.is_empty(shared)
-        if (
-            not shapely.union_all(shared[valid])
-            .buffer(CONTACT_TOLERANCE_M)
-            .covers(area)
-        ):
-            valid[:] = False
-    else:
-        valid = shapely.area(shared) > 1e-9
-    xy, owner = shapely.get_coordinates(shared[valid], return_index=True)
-    return xy, j[valid][owner], i[valid][owner]
+        return _empty_overlay()
+
+    points, from_first, from_second, boundary_parts = [], [], [], []
+    for i, j in _pair_batches(first, second):
+        shared = shapely.intersection(shapely.intersection(second[j], first[i]), area)
+        valid = ~shapely.is_empty(shared) if boundary else shapely.area(shared) > 1e-9
+        shared = shared[valid]
+        if not len(shared):
+            continue
+        if boundary:
+            boundary_parts.append(shared)
+        xy, owner = shapely.get_coordinates(shared, return_index=True)
+        points.append(xy)
+        from_first.append(original_first[i[valid][owner]])
+        from_second.append(original_second[j[valid][owner]])
+    if not points or (
+        boundary
+        and not shapely.union_all(np.concatenate(boundary_parts))
+        .buffer(CONTACT_TOLERANCE_M)
+        .covers(area)
+    ):
+        return _empty_overlay()
+
+    xy = np.concatenate(points)
+    i, j = np.concatenate(from_first), np.concatenate(from_second)
+    if len(first) > OVERLAY_PAIR_BATCH:
+        order = np.lexsort((i, j))
+        return xy[order], i[order], j[order]
+    return xy, i, j
 
 
 def face_height(surface, faces, xy):

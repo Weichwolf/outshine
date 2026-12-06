@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -9,6 +10,8 @@ from outshine.architecture.transport.crossing_profiles import (
     fit_crossing_profiles,
 )
 from outshine.architecture.transport.rail_profiles import ballast_profile
+from outshine.contracts import Mesh
+from outshine.geometry import surface_overlay as overlay
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 
@@ -29,6 +32,40 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_local_batched_overlay_matches_uncropped_face_pairs(self):
+        grid = np.arange(-5.0, 6.0)
+        x, y = np.meshgrid(grid, [-1.0, 1.0])
+        xy = np.c_[x.ravel(), y.ravel()]
+        cells = np.arange(len(grid) - 1)[:, None] + [0, 1, len(grid), len(grid) + 1]
+        faces = cells[:, [[0, 1, 3], [0, 3, 2]]].reshape(-1, 3)
+        high = Mesh(np.c_[xy, 5.0 + 0.1 * xy[:, 0]], faces)
+        moved = xy + [0.3, 0.4]
+        other_faces = cells[:, [[0, 1, 2], [1, 3, 2]]].reshape(-1, 3)
+        low = Mesh(np.c_[moved, -0.2 * moved[:, 1]], other_faces)
+        opening = shapely.box(-0.8, -0.3, 1.2, 0.9)
+        first = shapely.polygons(high.vertices[high.triangles, :2])
+        second = shapely.polygons(low.vertices[low.triangles, :2])
+        expected = []
+        for j, below in enumerate(second):
+            for i, above in enumerate(first):
+                contact = below.intersection(above).intersection(opening)
+                if contact.area > 1e-9:
+                    expected.extend(
+                        (i, j, *point) for point in shapely.get_coordinates(contact)
+                    )
+
+        with (
+            patch.object(overlay, "OVERLAY_PAIR_BATCH", 2),
+            patch.object(overlay, "FACE_SCAN_BATCH", 3),
+        ):
+            xy, upper, lower = surface_overlay(high, low, opening)
+        self.assertGreater(len(xy), 0)
+        np.testing.assert_array_equal(np.c_[upper, lower, xy], expected)
+        np.testing.assert_allclose(
+            face_height(high, upper, xy) - face_height(low, lower, xy),
+            5.0 + 0.1 * xy[:, 0] + 0.2 * xy[:, 1],
+        )
+
     def test_routes_fit_together_over_the_full_crossing(self):
         rail = profile([(-50, 0), (50, 0)], 4.0, 0.03, 0.002)
         road = profile([(-18, -46), (18, 46)], 6.0, 0.08, 0.006)
