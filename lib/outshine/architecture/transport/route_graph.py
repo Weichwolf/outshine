@@ -360,6 +360,7 @@ def route_graph(tiles, *, bounds=None):
         if moved_joint
         else None
     )
+    rail_cut_links = route_rail_cut_links(paths)
     return RouteGraph(
         tuple(paths),
         _level_crossings(paths),
@@ -372,8 +373,8 @@ def route_graph(tiles, *, bounds=None):
         road_bridge_geometry,
         route_rail_tunnel_joints(paths),
         rail_bridge_forks,
-        route_rail_layer_joins(paths, portals),
-        route_rail_cut_links(paths),
+        route_rail_layer_joins(paths, (*portals, *rail_cut_links)),
+        rail_cut_links,
         road_bridge_forks,
         road_relays,
     )

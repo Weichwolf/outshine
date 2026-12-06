@@ -6,7 +6,13 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from .route_tiles import opposing_spokes
+import numpy as np
+from shapely import LineString
+
+from outshine.geometry.geodesy import local_metric, metres_at
+
+from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, track_layout
+from .route_tiles import geography, opposing_spokes
 
 if TYPE_CHECKING:
     from .route_graph import RouteNode
@@ -466,42 +472,85 @@ def route_rail_cut_links(paths):
     return tuple(result)
 
 
+def _layer_turnout_stem(branch, through, spokes):
+    origin = branch.point
+    (approach,) = spokes[branch]
+    peers = tuple(spokes[through])
+    opposite = [peer for peer in peers if opposing_spokes(origin, peer, approach)]
+    if len(opposite) != 1 or not opposing_spokes(origin, *peers):
+        return None
+    directions = (approach, *peers)
+    longitude, latitude = np.asarray([geography(point) for point in directions]).T
+    pivot = geography(origin)
+    ends = local_metric(longitude, latitude, pivot, metres_at(pivot[1]))
+    layout = track_layout(
+        (
+            ((through, replace(through, point=peer)), LineString([(0, 0), end]))
+            for peer, end in zip(directions, ends, strict=True)
+        ),
+        ALIGNMENT_ALLOWANCE_M,
+    )
+    return opposite[0] if len(layout.turnouts) == 1 else None
+
+
 def route_rail_layer_joins(paths, portals):
     tunnel_paths = [
         path
         for path in paths
         if path.attributes.domain[0] == "rail" and path.attributes.domain[2] == "tunnel"
     ]
-    gauges = defaultdict(set)
-    interior = set()
-    for path in tunnel_paths:
-        interior.update(n.point for n in path.nodes[1:-1] if n.cut is None)
-        for node in (path.nodes[0], path.nodes[-1]):
-            if _structure_end(node):
-                gauges[node].update(_gauges(path))
-    if not gauges:
-        return ()
-    occupied = interior | {
-        p.structure.point for p in portals if p.structure.domain[0] == "rail"
+    occupied = {p.structure.point for p in portals if p.structure.domain[0] == "rail"}
+    terminals = {
+        node
+        for path in tunnel_paths
+        for node in (path.nodes[0], path.nodes[-1])
+        if _structure_end(node) and node.point not in occupied
     }
-    sites = defaultdict(list)
-    for node in sorted(gauges, key=lambda n: (n.point, n.domain[1])):
-        if node.point not in occupied:
-            sites[node.point].append(node)
-    pairs = [(nodes[0], nodes[1]) for nodes in sites.values() if len(nodes) == 2]
+    points = {node.point for node in terminals}
+    if not points:
+        return ()
+    sites, gauges, interior = defaultdict(set), defaultdict(set), set()
+    for path in tunnel_paths:
+        known = _gauges(path)
+        last = len(path.nodes) - 1
+        for i, node in enumerate(path.nodes):
+            if node.point not in points or not _structure_end(node):
+                continue
+            sites[node.point].add(node)
+            gauges[node].update(known)
+            if 0 < i < last:
+                interior.add(node)
+    pairs = [
+        sorted(nodes, key=lambda node: node.domain[1])
+        for _, nodes in sorted(sites.items())
+        if len(nodes) == 2 and len({node.domain[1] for node in nodes}) == 2
+    ]
     if not pairs:
         return ()
     spokes = _spokes(tunnel_paths, {n for pair in pairs for n in pair})
     result = []
     for lower, upper in pairs:
-        if len(spokes[lower]) != 1 or len(spokes[upper]) != 1:
-            continue
         if gauges[lower] and gauges[upper] and gauges[lower].isdisjoint(gauges[upper]):
             continue
-        ((a, (arrive_lower, leave_lower)),) = spokes[lower].items()
-        ((b, (arrive_upper, leave_upper)),) = spokes[upper].items()
-        if not opposing_spokes(lower.point, a, b):
+        endpoints = (lower, upper)
+        degrees = tuple(len(spokes[node]) for node in endpoints)
+        if degrees == (1, 1) and all(node not in interior for node in endpoints):
+            a, b = (next(iter(spokes[node])) for node in endpoints)
+            if not opposing_spokes(lower.point, a, b):
+                continue
+        elif sorted(degrees) == [1, 2]:
+            branch, through = endpoints if degrees[0] == 1 else endpoints[::-1]
+            if branch not in terminals or branch in interior or through not in interior:
+                continue
+            stem = _layer_turnout_stem(branch, through, spokes)
+            if stem is None:
+                continue
+            pair = (next(iter(spokes[branch])), stem)
+            a, b = pair if branch == lower else pair[::-1]
+        else:
             continue
+        arrive_lower, leave_lower = spokes[lower][a]
+        arrive_upper, leave_upper = spokes[upper][b]
         to_upper = "rail" in arrive_lower & leave_upper
         to_lower = "rail" in arrive_upper & leave_lower
         if to_upper or to_lower:
