@@ -143,10 +143,15 @@ from outshine.architecture.transport.surface_rail import (
 )
 from outshine.architecture.transport.tram_rails import (
     TRAM_SURFACE_OFFSETS,
+    draw_embedded_tram_surface,
     draw_tram_rails,
     street_tram_surfaces,
 )
 from outshine.architecture.transport.tram_routes import tram_routes
+from outshine.architecture.transport.tram_tunnels import (
+    draw_tram_tunnel,
+    plan_tram_tunnels,
+)
 from outshine.architecture.transport.viaduct_excavation import (
     excavation_wall_edges,
     pavement_excavation,
@@ -1554,6 +1559,37 @@ def fit_ground_contacts(
         cuts = cuts.union(road_cuts)
         openings = openings.union(road_cuts)
         reserved_decks = reserved_decks.union(road_cuts)
+    tram_openings = shapely.Polygon()
+    tram_footprint = None
+    if graph is not None:
+        architecture.tram_tunnels = plan_tram_tunnels(
+            graph,
+            source.metric,
+            source.features,
+            extent,
+            structures,
+            (
+                *rail_occupied,
+                *(tunnel.bore.footprint for tunnel in architecture.rail_tunnels),
+                *(item.bore.footprint for item in architecture.deck_road_tunnels),
+                *(fork.footprint for fork in architecture.deck_road_forks),
+            ),
+            (track_paving, *(formation.footprint for formation, _ in surface_rails)),
+            vertices,
+            quads,
+            height,
+        )
+        if architecture.tram_tunnels:
+            bridge_ground.cache_clear()
+            tram_openings = shapely.union_all(
+                [item.bore.openings for item in architecture.tram_tunnels]
+            )
+            tram_footprint = shapely.union_all(
+                [item.bore.footprint for item in architecture.tram_tunnels]
+            )
+            cuts = cuts.union(tram_openings)
+            openings = openings.union(tram_openings)
+            reserved_decks = reserved_decks.union(tram_openings)
     if not cuts.is_empty:
         support.transport_openings = cuts
     architecture.deck_landings = _fit_deck_landings(
@@ -2007,9 +2043,9 @@ def fit_ground_contacts(
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     embedded_rail_blockers = (
         bodies,
-        openings,
+        openings if tram_footprint is None else openings.difference(tram_openings),
         track_paving,
-        cuts,
+        cuts if tram_footprint is None else cuts.difference(tram_openings),
         crossing_cuts,
         *structures,
         *(crossing.footprint for crossing in crossings),
@@ -2031,6 +2067,7 @@ def fit_ground_contacts(
         viaducts,
         surface,
         indices,
+        tunnel_footprint=tram_footprint,
     )
     head_cuts = {}
     if graph is not None:
@@ -2378,17 +2415,7 @@ def fit_ground_contacts(
         # Boundary noding can leave a terrain face across a pavement cut.
         points, faces = cut_terrain(points, faces, road_cut)
         if name in TRAM_SURFACE_OFFSETS:
-            rise = TRAM_SURFACE_OFFSETS[name]
-            rail_material = "rail head" if name == "tram rail" else name
-            edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
-            rims = boundary_edges(edges, tram[name].boundary)
-            if rise < 0:
-                rims = rims[:, ::-1]
-            vertical_faces(meshes, rail_material, rims, rims[:, :, 2] + rise)
-            used, inverse = np.unique(faces, return_inverse=True)
-            xyz = points[used]
-            xyz[:, 2] += rise
-            meshes.add(rail_material, xyz, inverse.reshape(-1, 3))
+            draw_embedded_tram_surface(meshes, name, points, faces, tram[name])
             continue
         if name in graded:
             earthwork, ground_material = graded[name]
@@ -2467,6 +2494,8 @@ def fit_ground_contacts(
 
     for tunnel in architecture.pedestrian_tunnels:
         draw_pedestrian_tunnel(meshes, tunnel, height, bank_height=vault_bank)
+    for tunnel in architecture.tram_tunnels:
+        draw_tram_tunnel(meshes, tunnel, height)
     for waterway in architecture.covered_waterways:
         draw_covered_waterway(meshes, waterway, bridge_ground())
     for ford in architecture.fords:

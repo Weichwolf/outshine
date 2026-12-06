@@ -32,6 +32,32 @@
       "heading_deg": 241.82975497438386,
       "pitch_deg": -2,
       "weather": "clear"
+    },
+    {
+      "id": "Basel-Badischer-Tram-Tunnel-West",
+      "latitude": 47.56622911,
+      "longitude": 7.60906658,
+      "offset_east_north_m": [
+        -61.613693947093076,
+        -17.62709129698097
+      ],
+      "absolute_eye_m": 257.38619609577194,
+      "heading_deg": 62.72496267978821,
+      "pitch_deg": -4,
+      "weather": "clear"
+    },
+    {
+      "id": "Basel-Badischer-Tram-Tunnel-East",
+      "latitude": 47.56622911,
+      "longitude": 7.60906658,
+      "offset_east_north_m": [
+        54.49840241636643,
+        44.34650813121985
+      ],
+      "absolute_eye_m": 254.87569345355,
+      "heading_deg": 242.0709990905723,
+      "pitch_deg": -4,
+      "weather": "clear"
     }
   ],
   "source_pins": {
@@ -117,9 +143,12 @@
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/536/356.pbf": "6bdbc322e31fc4ea0bda356a6f9deb9b68fcf37b412e0af678cd02569f34f854",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/536/357.pbf": "793c50ff8d9236dfa987bcad8ce00ceb62d51072aca2b50308870b2a17e67318",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/536/358.pbf": "ff21983559ad21747ec68fcf310489774c07250958d29d9fa938b7dddcb91c3a",
+    "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/536/359.pbf": "ef37598b777cce966d50db6acf841a5610bbea3cfaea46a7fc7de543dabded22",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/537/356.pbf": "42828b2d83e3df5c45c8b67b1ea4a22bec5c4df3e3dd72d3cc141303ba303bf8",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/537/357.pbf": "43e44206252c26c2776ddf13d36fd6a110a0b93a18a85fc701cf35eba329e69b",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/537/358.pbf": "8b111d51d9d7462ced534038deacc56d4e92a1d230a79839cbc3f271df61552d",
+    "https://tiles.openfreemap.org/planet/20260927_080001_pt/10/537/359.pbf": "297a0cf446ee3342f81b82f5c1e7c00e9ed726a2513c240253bb5f8c5b7417df",
+    "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8533/5722.pbf": "4223a07b8975dbbfb66af88ecf7e40d318cc7d4b41ef1773fecc10e407fbda0e",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8533/5723.pbf": "0d2a9e7134a356f3973041a8db648b00f37da913405fb47478a4b599df3d0d27",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8533/5724.pbf": "da745b6a40ed994af341024a642caa1f3682602e864c5665fb12d1b0eefac1c3",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8533/5725.pbf": "97b109cec851613a6457691811a0978f5fa9cc6a11342cea90b86d0ab239b0fc",
@@ -172,6 +201,7 @@
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8541/5723.pbf": "d5cbf3e748c3838850aaf4e6869e76b8ecc9d894a92d56e00ff81039c1d785e2",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8541/5724.pbf": "94d85a212da81441839c5e5ff02c2964d1e24fe6ccd7454b57fe60a7ff2048c8",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8541/5725.pbf": "1b344c16a99bdaafee45525a55b89bafe545cc79ef5168d3440795e1638103de",
+    "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8541/5726.pbf": "e1327737095f711076cd6b5adf3f68341e9f63b4d4f771e47ff330321638c8f8",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8542/5721.pbf": "4a1ba338ff36c19a0408df8f055c717af1e67b367ea244003e86991ec1789999",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8542/5722.pbf": "09977eb09cdbf5b9e07914b6ed7fec10aef704ca6f94d804fbe052f2a3e89c50",
     "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/8542/5723.pbf": "85fe376e8b2d5c68525883821adcc5a39f15db4fdd8bc2821f2c9a87a2724d92",

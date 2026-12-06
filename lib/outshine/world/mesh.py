@@ -94,6 +94,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     fit_stacked_bridges,
 )
 from outshine.architecture.transport.suspension_bridges import draw_suspension
+from outshine.architecture.transport.tram_tunnels import tram_tunnel_clearance
 from outshine.architecture.transport.viaducts import (
     Viaduct,
     carried_clearance,
@@ -663,9 +664,16 @@ def assemble(
         cut for route in architecture.indoor_routes for cut in route.clearances()
     )
     clearances.extend(indoor_clearances)
-    if forms and (architecture.rail_tunnels or architecture.funiculars or clearances):
+    if forms and (
+        architecture.rail_tunnels
+        or architecture.tram_tunnels
+        or architecture.funiculars
+        or clearances
+    ):
         if architecture.rail_tunnels:
             clearances.append(rail_tunnel_clearance(architecture.rail_tunnels))
+        if architecture.tram_tunnels:
+            clearances.append(tram_tunnel_clearance(architecture.tram_tunnels))
         if architecture.funiculars:
             clearances.append(funicular_clearance(architecture.funiculars))
 

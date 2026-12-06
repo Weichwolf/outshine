@@ -12,6 +12,7 @@ from outshine.architecture.transport.rail_turnouts import (
 )
 from outshine.architecture.transport.tram_routes import TRAM_BED_WIDTH_M
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE, SLAB_DEPTH
+from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
 from outshine.terrain.ground_surface import clip_route_areas, project_triangles
 
 RAIL_HEAD_WIDTH_M = 0.072
@@ -103,8 +104,46 @@ def _clip_axes(lines, usable):
     ]
 
 
+def tram_rail_regions(routes, bed, *, slot_axes=None):
+    gauge = RailRecipe().gauge_m
+    heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
+    grooves = track_strips(
+        routes if slot_axes is None else slot_axes,
+        (gauge - FLANGEWAY_WIDTH_M) / 2,
+        FLANGEWAY_WIDTH_M,
+    )
+    flangeway = clip_route_areas(grooves, bed)
+    if slot_axes is not None:
+        flangeway = shapely.set_precision(flangeway, 1e-6)
+    rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
+    return rail, flangeway
+
+
+def draw_embedded_tram_surface(meshes, name, points, faces, area):
+    rise = TRAM_SURFACE_OFFSETS[name]
+    material = "rail head" if name == "tram rail" else name
+    edges = points[faces[:, [[0, 1], [1, 2], [2, 0]]]].reshape(-1, 2, 3)
+    rims = boundary_edges(edges, area.boundary)
+    if rise < 0:
+        rims = rims[:, ::-1]
+    vertical_faces(meshes, material, rims, rims[:, :, 2] + rise)
+    used, inverse = np.unique(faces, return_inverse=True)
+    xyz = points[used]
+    xyz[:, 2] += rise
+    meshes.add(material, xyz, inverse.reshape(-1, 3))
+
+
 def street_tram_surfaces(
-    tram, extent, pavement, blocked, decks, vertices, faces, *, centre_space=None
+    tram,
+    extent,
+    pavement,
+    blocked,
+    decks,
+    vertices,
+    faces,
+    *,
+    centre_space=None,
+    tunnel_footprint=None,
 ):
     lines = tram.axes if isinstance(tram, TrackLayout) else tram
     has_turnouts = isinstance(tram, TrackLayout) and tram.turnouts
@@ -120,21 +159,15 @@ def street_tram_surfaces(
     routes = _clip_axes(lines, usable)
     if not routes:
         return {}
-    gauge = RailRecipe().gauge_m
-    heads = track_strips(routes, RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_WIDTH_M)
-    slot_axes = routes
+    slot_axes = None
     if has_turnouts:
         slot_axes = _clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable)
-    grooves = track_strips(
-        slot_axes, (gauge - FLANGEWAY_WIDTH_M) / 2, FLANGEWAY_WIDTH_M
-    )
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )
-    flangeway = clip_route_areas(grooves, bed)
-    if has_turnouts:
-        flangeway = shapely.set_precision(flangeway, 1e-6)
-    rail = clip_route_areas(heads, bed).difference(flangeway, grid_size=1e-6)
+    if tunnel_footprint is not None:
+        bed = bed.difference(tunnel_footprint, grid_size=1e-6)
+    rail, flangeway = tram_rail_regions(routes, bed, slot_axes=slot_axes)
     slab = bed.difference(pavement, grid_size=1e-6)
     return {"tram rail": rail, "tram flangeway": flangeway, "tram slab": slab}
 
