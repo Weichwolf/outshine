@@ -5,6 +5,7 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import face_height, triangle_weights
 
 
@@ -22,6 +23,7 @@ def _above_floor(polygon, levels):
 
 
 def pavement_excavation(pavement, vertices, faces, area, *, contact_margin_m=0.0):
+    area = polygonal_area(area)
     if area.is_empty:
         return area
     road = shapely.polygons(pavement.vertices[pavement.triangles, :2])
@@ -55,7 +57,8 @@ def pavement_excavation(pavement, vertices, faces, area, *, contact_margin_m=0.0
         )
         if (dz > 1e-7).any()
     ]
-    return area.intersection(shapely.union_all(patches, grid_size=1e-7), grid_size=1e-7)
+    cut = polygonal_area(shapely.union_all(patches, grid_size=1e-7))
+    return polygonal_area(area.intersection(cut, grid_size=1e-7))
 
 
 def viaduct_excavation(deck, vertices, faces, extent, water):
