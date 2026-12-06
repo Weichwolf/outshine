@@ -319,6 +319,7 @@ def atmosphere(
     environment=False,
     archive=None,
     lighting_target=None,
+    airlight_target=None,
     solar_cloud_transmission=0.0,
     lunar_flux=0.0,
     sky_floor=0.0,
@@ -471,6 +472,11 @@ def atmosphere(
         prog["stage"].value = 4
         prog["extent"].value = lighting_target.size
         quad.render(vertices=3)
+    if airlight_target is not None:
+        airlight_target.use()
+        prog["stage"].value = 7
+        prog["extent"].value = airlight_target.size
+        quad.render(vertices=3)
     cloud_sun, cloud_moon, sun_map = 1.0, 1.0, None
     if environment and clouds:
         probe = ctx.simple_framebuffer((1, 1), components=4, dtype="f4")
@@ -524,10 +530,12 @@ def export_sky(ctx, world, place, out):
     _, right, up = projection(world)
     size = CLOUD_ENVIRONMENT_SIZE if world.clouds else SKY_ENVIRONMENT_SIZE
     target = ctx.simple_framebuffer(size, components=4, dtype="f4")
+    airlight_target = ctx.simple_framebuffer(SKY_ENVIRONMENT_SIZE, components=4, dtype="f4")
     ctx.disable(moderngl.DEPTH_TEST)
     lunar_flux = lunar_irradiance(world.celestial)
     veil, sky, cloud_sun, sun_map, cloud_moon, lunar_sky = atmosphere(
-        ctx, target, world, right, up, environment=True, lunar_flux=lunar_flux
+        ctx, target, world, right, up,
+        environment=True, airlight_target=airlight_target, lunar_flux=lunar_flux,
     )
     width, height = target.size
     rgba = np.frombuffer(target.read(components=4, dtype="f4"), dtype="f4").reshape(
@@ -540,6 +548,8 @@ def export_sky(ctx, world, place, out):
     )
     path = environment_path(out, place)
     eye_m = world.eye[2] + world.frame.datum
+    airlight = np.frombuffer(airlight_target.read(components=3, dtype="f4"), dtype="f4")
+    airlight = airlight.reshape((*SKY_ENVIRONMENT_SIZE[::-1], 3))
     save_environment(
         path,
         rgba[..., :3].copy(),
@@ -553,8 +563,9 @@ def export_sky(ctx, world, place, out):
         cloud_moon=cloud_moon,
         lunar_irradiance=lunar_flux,
         cloud_transmission=np.clip(1 - rgba[..., 3:], 0, 1) if world.clouds else None,
+        airlight_radiance=airlight,
     )
-    for resource in (veil, sky, target):
+    for resource in (veil, sky, target, airlight_target):
         resource.release()
     if lunar_sky is not None:
         lunar_sky.release()

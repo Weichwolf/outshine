@@ -18,9 +18,11 @@ from outshine.rendering.sky_environment import (
     save_environment,
     scene_sky_radiance,
     sky_brightness_radiance,
+    terrain_airlight,
 )
 from outshine.weather.air_profile import (
     AEROSOL_HEIGHT_KM,
+    EARTH_RADIUS_KM,
     aerosol_extinction,
     direct_sun_transmission,
 )
@@ -244,6 +246,75 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
                 load_environment(path, (0.6, 0.0, 0.8), 156.25)
             with self.assertRaisesRegex(ValueError, "sun or eye altitude"):
                 load_environment(path, sun, 157.25)
+
+    def test_ground_limb_in_legacy_skies_does_not_project_onto_terrain(self):
+        height = 1024
+        eye_m = 2622.0
+        horizon = -np.arccos(EARTH_RADIUS_KM / (EARTH_RADIUS_KM + eye_m * 0.001))
+        elevation = ((np.arange(height) + 0.5) / height - 0.5) * np.pi
+        radiance = np.full((height, 2, 3), 0.5, dtype="f4")
+        radiance[elevation < horizon] = (0.16, 0.13, 0.11)
+        environment = SkyEnvironment(radiance, 1)
+
+        angles = horizon + np.array([-0.005, 0.005])
+        directions = np.column_stack((np.cos(angles), np.zeros_like(angles), np.sin(angles)))
+        visible = sample_radiance(environment.radiance, directions)
+        self.assertGreater(abs(visible[0, 2] - visible[1, 2]), 0.3)
+        np.testing.assert_allclose(sample_radiance(terrain_airlight(environment, eye_m), directions), 0.5)
+        np.testing.assert_array_equal(sample_radiance(environment.radiance, directions), visible)
+        detailed = np.repeat(radiance[:, :1], 360, axis=1)
+        detailed[np.flatnonzero(elevation >= horizon)[0], 45, :] = 2
+        filtered = terrain_airlight(SkyEnvironment(detailed, 1), eye_m)
+        self.assertLess(float(np.ptp(filtered[0, :, 2])), 0.01)
+
+    def test_airlight_is_loaded_separately_from_the_visible_sky(self):
+        sky = np.full((*SKY_ENVIRONMENT_SIZE[::-1], 3), 0.125, dtype="f4")
+        airlight = sky * 0.5
+        sun, eye = (0.0, 0.6, 0.8), 2622.0
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "sky.npz"
+            save_environment(path, sky, sun, eye, airlight_radiance=airlight)
+            environment = load_environment(path, sun, eye)
+            np.testing.assert_array_equal(environment.radiance, sky)
+            np.testing.assert_array_equal(terrain_airlight(environment, eye), airlight)
+            save_environment(path, sky, sun, eye, airlight_radiance=airlight[..., :2])
+            with self.assertRaisesRegex(ValueError, "RGB airlight"):
+                load_environment(path, sun, eye)
+
+    def test_export_uses_only_the_sky_side_of_the_horizon_for_airlight(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        world = SimpleNamespace(
+            submerged=None, clouds=None, aerosol_extinction=0.0,
+            frame=SimpleNamespace(datum=0.0), eye=(0, 0, 2622.0), look=(1, 0, 0), sun=(0, 0.6, 0.8),
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=0.00465), solar_irradiance_scale=1.0,
+            ),
+        )
+        with context as ctx:
+            sky_target = ctx.simple_framebuffer((64, 256), components=4, dtype="f4")
+            air_target = ctx.simple_framebuffer(sky_target.size, components=4, dtype="f4")
+            atmosphere, sky, *_ = glsl.atmosphere(
+                ctx, sky_target, world, (0, 1, 0), (0, 0, 1), environment=True, airlight_target=air_target,
+            )
+
+            def blue_below_horizon(target):
+                rgb = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4").reshape(256, 64, 3)
+                return rgb[[111, 123], 32, 2]
+
+            visible = blue_below_horizon(sky_target)
+            airlight = blue_below_horizon(air_target)
+            self.assertGreater(abs(float(visible[0] - visible[1])), 0.005)
+            np.testing.assert_allclose(airlight, airlight[0], atol=1e-6)
+            self.assertGreater(float(airlight[0]), 0.05)
+            for resource in (atmosphere, sky, sky_target, air_target):
+                resource.release()
 
     def test_legacy_clear_and_current_hazy_archives_are_distinct(self):
         radiance = np.full((*SKY_ENVIRONMENT_SIZE[::-1], 3), 0.125, dtype="f4")

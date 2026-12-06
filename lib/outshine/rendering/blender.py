@@ -147,6 +147,7 @@ from outshine.rendering.sky_environment import (
     environment_path,
     load_environment,
     scene_sky_radiance,
+    terrain_airlight,
 )
 from outshine.rendering.snow import (
     SNOW_COLOUR,
@@ -1659,9 +1660,15 @@ def render(world, place, config, args):
     airlight_world = (
         scene.world.copy()
         if world.submerged is None
-        and (show_solar_disk or lunar is not None or stars or aurora)
+        and (environment is not None or show_solar_disk or lunar is not None or stars or aurora)
         else None
     )
+    if airlight_world is not None and environment is not None:
+        # The sky used for visible rays includes the planet limb. Surface
+        # inscattering uses the shared atmospheric lookup instead.
+        airlight = terrain_airlight(environment, eye_m) * light_scale
+        texture = airlight_world.node_tree.nodes["Background"].inputs["Color"].links[0].from_node
+        texture.image = sky_radiance_image("Outshine terrain airlight", airlight)
     if show_solar_disk:
         add_solar_disk(
             scene.world,

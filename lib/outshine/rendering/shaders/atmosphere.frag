@@ -86,7 +86,7 @@ void main() {
       return;
     }
     vec3 dir;
-    if (stage == 4) {
+    if (stage == 4 || stage == 7) {
       // Blender's environment map has +X at the centre and +Z at the top.
       float lon = OUTSHINE_PI * (1. - 2. * uv.x);
       float lat = OUTSHINE_PI * (uv.y - .5);
@@ -95,15 +95,23 @@ void main() {
       dir = normalize(forward + ndc.x * rightRay + ndc.y * upRay);
     }
     ivec2 res=textureSize(skyView,0);
-    SkyViewSample sampleAt=skyViewSample(air.BottomRadiusKm,eyeKm,
-      SkyViewLook(dir.z,skyLightViewCos(dir,vec3(0.,0.,1.),sun)), MediumLutSize(float(res.x),float(res.y)));
-    vec3 rgb=texture(skyView,vec2(sampleAt.Uv.U,sampleAt.Uv.V)).rgb;
+    MediumLutSize skySize = MediumLutSize(float(res.x), float(res.y));
+    SkyViewLook solarLook = SkyViewLook(dir.z, skyLightViewCos(dir, vec3(0.,0.,1.), sun));
+    SkyViewSample sampleAt = skyViewSample(air.BottomRadiusKm, eyeKm, solarLook, skySize);
+    MediumUv solarUv = stage == 7
+      ? skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm, solarLook, skySize) : sampleAt.Uv;
+    vec3 rgb = texture(skyView, vec2(solarUv.U, solarUv.V)).rgb;
     vec3 lunarRgb = vec3(0.);
-    if (lunarSkyScale > 0. && (stage == 4 || !useSkyArchive)) {
-      SkyViewSample lunarAt = skyViewSample(air.BottomRadiusKm, eyeKm,
-          SkyViewLook(dir.z, skyLightViewCos(dir, vec3(0.,0.,1.), moon)),
-          MediumLutSize(float(res.x), float(res.y)));
-      lunarRgb = texture(lunarSkyView, vec2(lunarAt.Uv.U, lunarAt.Uv.V)).rgb * kReferenceSkyScale;
+    if (lunarSkyScale > 0. && (stage == 4 || stage == 7 || !useSkyArchive)) {
+      SkyViewLook lunarLook = SkyViewLook(dir.z, skyLightViewCos(dir, vec3(0.,0.,1.), moon));
+      MediumUv lunarUv = stage == 7
+        ? skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm, lunarLook, skySize)
+        : skyViewSample(air.BottomRadiusKm, eyeKm, lunarLook, skySize).Uv;
+      lunarRgb = texture(lunarSkyView, vec2(lunarUv.U, lunarUv.V)).rgb * kReferenceSkyScale;
+    }
+    if (stage == 7) {
+      colour = vec4(rgb * kReferenceSkyScale * solarIrradianceScale + lunarRgb * lunarSkyScale, 1.);
+      return;
     }
     if (stage == 4) {
       vec3 sky = rgb * kReferenceSkyScale;
