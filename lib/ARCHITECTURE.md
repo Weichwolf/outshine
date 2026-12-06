@@ -58,6 +58,13 @@ order for each prepared window:
    coarser samples within the same footprint. Camera distance and backend
    select a representation of the state.
 
+Use one preparation path for all habitats. A regional recipe contributes
+applicability, growth-form and species weights, and trait ranges to that
+path. A shore, rock crevice or sheltered masonry joint supplies its own
+support conditions. A fitted trail supplies its use reservation. Their
+position and shape come from the solved support or the procedural plan.
+Select a growth-form default wherever the applicable recipe data are sparse.
+
 Resolve a geographic sample on its finished support. Elevation, landform,
 drainage, water regime, rooting material, exposure and disturbance describe
 the local site. Weather normals supply the growing-season heat and moisture
@@ -189,13 +196,16 @@ reach layer `i`. Starting with `T_0 = 1`, the visible weights are
 projection. Sample the coverage of retained geometry and the full layer
 stack along the same rays. For each ordered layer, accumulate the visible
 class weights and responses of the omitted detail on rays that reach it.
-For a whole stack with target transmittance `T_n` and retained transmittance
-`T_g > 0`, a replacement behind that geometry needs conditional
-transmittance `T_n / T_g`. If retained geometry already blocks too many rays,
-or omitted foliage must occlude a retained layer, change the representation
-or carry the missing cover at its proper depth. Partition optical depth
-when overlap is approximately independent and use joint samples for
-clustered cover. Keep sun and viewing transmittance separate.
+Measure residual transmission on the rays still open after retained
+geometry. With `F` and `G` the open-ray indicators for the full stack and
+retained geometry at a given depth, the residual transmission is
+`mean(F * G) / mean(G)` where `mean(G) > 0`. This reduces to `T_full / T_retained`
+when every ray open in the full stack is also open after retained geometry.
+Measure `mean(F * (1 - G))` separately to detect where a proxy blocks a
+target gap even if its total projected area agrees. Keep missing foliage
+at its correct depth when it must occlude a retained layer. Partition
+optical depth when overlap is approximately independent and use joint
+samples for clustered cover. Keep sun and viewing transmittance separate.
 
 Estimate the portion carried by resolved grasses and forbs from the
 projected silhouettes of their current mesh forms. Average over their yaw
@@ -256,6 +266,27 @@ Verify the shared model through the normal camera entry point.
    a built surface with protected access. A footprint used to tune the
    recipe becomes a development case. Acceptance covers the common method
    and the rendered Place.
+
+**Migration order.** Prepare the terrain, reservations, canopy and floor
+for the same meadow-to-woodland transect through `outshine.render_png()`.
+Then switch the represented detail while holding its prepared footprint
+fixed. Use the following checks to identify the first stage to fix.
+
+| Check | Failure to resolve before proceeding |
+| --- | --- |
+| Allowed inputs and support | Changing reference imagery or a legacy atlas changes the generated world. The same geographic samples get different support IDs, reservations or heights when a window moves. |
+| Ecological state | Canopy anchors, growing-season light, litter or low-cover suitability change with camera or source residency. The coarse light estimate loses its association with gaps on overlapping support. |
+| Representation | Retained geometry and omitted cover leave the wrong visible area, gaps or support shadows at fixed projection. |
+| Materials and lighting | Matched visible areas give different directional reflectance or scene-linear radiance. Check optics in Cycles and then compare GLSL with the same illumination. |
+
+Keep historical atlas-fed renders as explicitly labelled comparisons while
+migrating their recipes. `OpenGroundHabitat` already feeds ordinary low
+plant placement and several material levels. Complete its link to the
+prepared canopy and floor first. Move regional overrides into reusable
+recipe inputs and replace independent floor priors with aggregated cover
+of the same growth forms. Verify on one moist transect, a genuinely sparse
+control and an independent transect with the recipe frozen before extending
+this slice to shores and built supports.
 
 [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
 [Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228) ·
