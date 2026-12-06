@@ -53,6 +53,7 @@ from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import (
     ordinary_crown_area,
     ordinary_crown_depth,
+    ordinary_crown_projection,
     unresolved_woodland_share,
     woodland_crown_reach,
 )
@@ -124,6 +125,7 @@ class HorizonCover:
     receipts: tuple[dict, ...] = ()
     regional: LandscapeCover | None = None
     woodland_profile: np.ndarray | None = None
+    crown_side_ratio: float = 1.0
 
 
 @dataclass(frozen=True)
@@ -957,4 +959,11 @@ def rasterize_cover(
             moss_suitability=vegetation_prior.moss,
             sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
         )
-    return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)
+    crown_side_ratio = 1.0
+    if stocking is not None and forest_structure is None and woodland_profile is not None:
+        overhead, side = ordinary_crown_projection()
+        crown_side_ratio = side / overhead
+    return HorizonCover(
+        pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile,
+        crown_side_ratio=crown_side_ratio,
+    )

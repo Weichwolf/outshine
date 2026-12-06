@@ -848,14 +848,15 @@ void main(){
     vec2 uv=vec2(-domain.y,domain.x)/canopyLightSpan.x;
     vec3 optics=surfaceMapSample(SURFACE_MAP_CANOPY_LIGHT,fract(uv),dFdx(uv),dFdy(uv)).rgb;
     float closure=woodland.r/max(woodland.a,1.e-5);
-    vec2 transfer=surfaceMapLevel(SURFACE_MAP_CANOPY_TRANSFER,vec2(closure,view.z),0).rg;
+    vec3 transfer=surfaceMapLevel(SURFACE_MAP_CANOPY_TRANSFER,vec2(closure,view.z),0).rgb;
     vec3 beamDirection=shadowMoon ? moonDirection : sun;
     float overlap=smoothstep(canopyTransferParams.y,1.,dot(view,beamDirection));
-    transfer=mix(transfer,vec2(1.),overlap);
+    transfer.rg=mix(transfer.rg,vec2(1.),overlap);
     float luminance=canopyTransferParams.x*dot(material.rgb,vec3(.2126,.7152,.0722));
     float total=max(luminance,max(woodland.g+woodland.b,1.e-5));
     float beamLoss=woodland.g*(1.-optics.r*transfer.x)+woodland.b*(1.-transfer.y);
-    canopyLight=vec2(1.-beamLoss/total,mix(1.,optics.g,woodland.r));
+    float skyLoss=woodland.g*(1.-optics.g)+woodland.b*(1.-transfer.b);
+    canopyLight=1.-vec2(beamLoss,skyLoss)/total;
     vec3 crownNormal=bumpNormal(n,dx,dy,(optics.b-.5)*canopyLightSpan.y);
     n=normalize(mix(n,crownNormal,woodland.r));
   }

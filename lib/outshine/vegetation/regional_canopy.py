@@ -380,16 +380,25 @@ def aspen_crown(form, season):
 
 
 @cache
-def ordinary_crown_area():
-    """Mean overhead silhouette area of the ordinary compact crown templates."""
+def ordinary_crown_projection():
+    """Mean overhead and side silhouette areas of ordinary compact crowns."""
     areas = []
     for species in ("oak", "beech", "spruce"):
         for form in (0, 1):
             vertices, faces = compact_woodland_crown(species, form)
-            triangles = shapely.polygons(vertices[faces, :2])
-            triangles = triangles[shapely.area(triangles) > 0]
-            areas.append(shapely.union_all(triangles).area)
-    return np.mean(areas)
+            projected = []
+            for axes in ((0, 1), (0, 2), (1, 2)):
+                triangles = shapely.polygons(vertices[:, axes][faces])
+                triangles = triangles[shapely.area(triangles) > 0]
+                projected.append(shapely.union_all(triangles).area)
+            areas.append(projected)
+    overhead, *sides = np.mean(areas, axis=0)
+    return overhead, np.mean(sides)
+
+
+def ordinary_crown_area():
+    """Mean overhead silhouette area of the ordinary compact crown templates."""
+    return ordinary_crown_projection()[0]
 
 
 @cache

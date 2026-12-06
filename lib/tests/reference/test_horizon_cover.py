@@ -7,6 +7,7 @@ import shapely
 from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.materials.canopy_material import (
     canopy_lighting_tile,
+    canopy_ray_path,
     canopy_transfer_texture,
 )
 from outshine.materials.far_vegetation import (
@@ -51,6 +52,7 @@ from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
     ordinary_crown_depth,
+    ordinary_crown_projection,
     unresolved_woodland_share,
     woodland_visibility,
 )
@@ -721,6 +723,26 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertLess(low_sun[-1, 90, 1], overhead[-1, 90, 1])
         self.assertLess(overhead[-1, 90, 1], overhead[-1, 90, 0])
         self.assertLess(overhead[-1, 90, 1], overhead[-1, 10, 1])
+
+    def test_woodland_transfer_uses_the_measured_side_area_of_the_crown(self):
+        top, side = ordinary_crown_projection()
+        ratio = side / top
+        self.assertGreater(ratio, 1)
+        self.assertEqual(canopy_ray_path(1., ratio, 0.12), 1)
+        self.assertAlmostEqual(canopy_ray_path(0., ratio, 0.12), ratio / 0.12)
+        self.assertGreater(canopy_ray_path(0.5, ratio, 0.12), canopy_ray_path(0.5, 1., 0.12))
+        cosine = 0.35
+        size = 32
+        shaped = canopy_transfer_texture(cosine, size, side_ratio=ratio)
+        reference = canopy_transfer_texture(cosine, size)
+        np.testing.assert_array_less(shaped[..., 1], reference[..., 1])
+        depth = -np.log1p(-(12.5 / size))
+        expected = np.exp(-depth * canopy_ray_path(cosine, ratio, 0.04))
+        self.assertAlmostEqual(shaped[8, 12, 1], expected)
+        np.testing.assert_array_less(shaped[..., 2], reference[..., 2])
+        np.testing.assert_array_equal(shaped[8, :, 2], shaped[21, :, 2])
+        self.assertGreater(shaped[8, 0, 2], shaped[8, 12, 2])
+        self.assertLess(shaped[8, 12, 2], np.exp(-depth))
 
     def test_crown_light_moves_the_direct_shadow_independently_of_the_sky(self):
         height = np.full((64, 64), 0.25, dtype=np.float32)
