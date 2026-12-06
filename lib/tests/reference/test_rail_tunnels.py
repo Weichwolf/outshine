@@ -840,6 +840,8 @@ class RailTunnelTest(unittest.TestCase):
         world = assemble(scene, 61)
         [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.enclosures, (host,))
+        self.assertEqual(tunnel.portal_enclosures, ())
+        self.assertNotIn("tunnel concrete", world)
         self.assertTrue(tunnel.bore.openings.covers(shapely.Point(-20, 0)))
         floor = indexed_surface_elevations(world["rail ballast"])([[-25, 0]])[0]
         vertices, faces = world["foundation"]
@@ -1186,6 +1188,10 @@ class RailTunnelTest(unittest.TestCase):
         world = assemble(scene, 38)
         [tunnel] = world.architecture.rail_tunnels
         self.assertEqual(tunnel.enclosures, (enclosure,))
+        self.assertEqual(tunnel.portal_enclosures, (enclosure,))
+        self.assertIn("tunnel concrete", world)
+        self.assertNotIn("foundation", world)
+        self.assertNotIn("glass", world)
         lining = indexed_surface_elevations(world["bridge deck"])
         ballast = indexed_surface_elevations(world["rail ballast"])
         inside = np.c_[np.linspace(-8, 8, 65), np.zeros(65)]
@@ -1199,6 +1205,10 @@ class RailTunnelTest(unittest.TestCase):
             self.assertTrue(
                 np.isfinite(rail(np.c_[x, np.full_like(x, offset * 0.7535)])).all()
             )
+        scene.features[-1] = ("building", enclosure, shell[2] | {"colour": "#888273"})
+        tinted = assemble(scene, 38)
+        self.assertIn("tunnel concrete #888273", tinted)
+        self.assertNotIn("tunnel concrete", tinted)
         scene.features[-1] = (
             "building",
             shapely.box(-14, -5, -4, 5),

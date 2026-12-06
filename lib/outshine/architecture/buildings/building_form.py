@@ -2,6 +2,7 @@
 
 import itertools
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import shapely
@@ -16,6 +17,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import polygons
 
+from .building_colours import facade_material, wall_material
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
@@ -101,7 +103,7 @@ def draw_building(
     front=None,
     wall_ground=None,
     *,
-    rail_enclosure=False,
+    rail_enclosure: Literal["portal", "crossing"] | None = None,
 ):
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
@@ -143,6 +145,14 @@ def draw_building(
             wall=form.wall,
         )
     else:
+        wall = form.wall
+        portal = rail_enclosure == "portal"
+        if portal:
+            base, _, colour = wall.partition(" #")
+            if base == facade_material(None):
+                wall = wall_material(
+                    "tunnel concrete", f"#{colour}" if colour else None
+                )
         building_walls(
             meshes,
             form.polygon,
@@ -152,10 +162,13 @@ def draw_building(
             neighbours,
             form.foundation,
             grounded=form.minimum_height == 0,
-            bays=not rail_enclosure,
-            wall=form.wall,
+            bays=rail_enclosure is None,
+            wall=wall,
+            foundation_material=wall if portal else "foundation",
             front=front,
-            street=has_street_storey(form) and wall_top - form.bottom > STREET_STOREY_M,
+            street=not portal
+            and has_street_storey(form)
+            and wall_top - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
         )
 
@@ -293,6 +306,7 @@ def building_walls(
     grounded=False,
     bays=True,
     wall,
+    foundation_material="foundation",
     front=None,
     street=False,
     wall_ground=None,
@@ -302,7 +316,7 @@ def building_walls(
         if foundation and not neighbours:
             support = np.column_stack((corners, np.full(len(corners), bottom)))
             edges = np.stack((support[:-1], support[1:]), axis=1)
-            vertical_faces(meshes, "foundation", edges, foundation.sole_m)
+            vertical_faces(meshes, foundation_material, edges, foundation.sole_m)
         for side, (a, b) in enumerate(itertools.pairwise(corners)):
             if foundation and neighbours:
                 sole = foundation.sole_m
@@ -315,7 +329,7 @@ def building_walls(
                     view,
                     grounded=False,
                     bays=False,
-                    wall="foundation",
+                    wall=foundation_material,
                     exposed=exposed_wall(a, b, sole, bottom, neighbours),
                 )
             entry = (

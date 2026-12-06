@@ -624,11 +624,21 @@ def assemble(
     rail_mesh = meshes.get("rail head")
     draw_platform_canopies(meshes, building_survey.canopies, extent, grade, rail_mesh)
     footprints = [form.polygon for form in forms]
-    portal_enclosures = {
-        footprint
-        for tunnel in architecture.rail_tunnels
-        for footprint in tunnel.enclosures
-    }
+    rail_enclosures = dict.fromkeys(
+        (
+            footprint
+            for tunnel in architecture.rail_tunnels
+            for footprint in tunnel.enclosures
+        ),
+        "crossing",
+    ) | dict.fromkeys(
+        (
+            footprint
+            for tunnel in architecture.rail_tunnels
+            for footprint in tunnel.portal_enclosures
+        ),
+        "portal",
+    )
     eaves, roofs = plan_roofs(
         footprints,
         [form.bottom for form in forms],
@@ -639,7 +649,7 @@ def assemble(
                 form.foundation is not None
                 and not form.passages
                 and form.station is None
-                and form.polygon not in portal_enclosures
+                and form.polygon not in rail_enclosures
                 for form in forms
             ]
         ),
@@ -682,11 +692,10 @@ def assemble(
         forms, neighbours, source.features, bodies, meshes, fitted.wall_ground
     )
     for index, footprint in enumerate(footprints):
-        if footprint in portal_enclosures:
+        if footprint in rail_enclosures:
             fronts.pop(index, None)
     pave_entrances(meshes, fronts)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
-        rail_enclosure = form.polygon in portal_enclosures
         draw_building(
             building_meshes,
             form,
@@ -696,7 +705,7 @@ def assemble(
             adjacent,
             fronts.get(index),
             fitted.wall_ground,
-            rail_enclosure=rail_enclosure,
+            rail_enclosure=rail_enclosures.get(form.polygon),
         )
     for tower in towers.values():
         if extent.intersects(tower.outline):
