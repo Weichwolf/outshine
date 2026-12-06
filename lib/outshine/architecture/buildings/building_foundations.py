@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import FootprintIndex
+
 PLINTH_M = 0.5
 SINK_M = 0.3
 PAD_APRON_M = 6.0
@@ -89,7 +91,7 @@ class BuildingStamps:
         self.footprints = np.asarray([f.footprint for f in graded], dtype=object)
         self.platforms = np.asarray([f.platform_m for f in graded])
         self.aprons = np.asarray([f.apron_m for f in graded])
-        self.protected = protected
+        self.reservations = FootprintIndex((protected,))
         limits = shapely.bounds(self.footprints)
         extents = shapely.box(*(limits + self.aprons[:, None] * [-1, -1, 1, 1]).T)
         self.index = shapely.STRtree(extents)
@@ -133,10 +135,12 @@ class BuildingStamps:
         updated = np.where(
             np.isfinite(platform), platform, original + displacement / total_weight
         )
-        if self.protected.is_empty:
-            return updated
         active = updated != original
-        reserved_distance = shapely.distance(points[active], self.protected)
+        if not active.any() or not len(self.reservations.index):
+            return updated
+        reserved_distance = self.reservations.capped_distance(
+            points[active], TRANSPORT_BLEND_M
+        )
         updated[active] = original[active] + (
             updated[active] - original[active]
         ) * smoothstep(reserved_distance / TRANSPORT_BLEND_M)

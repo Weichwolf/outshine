@@ -626,6 +626,7 @@ class RailTunnelTest(unittest.TestCase):
         lateral_scale=1.0,
         west_bridge=None,
         east_join=None,
+        road_x=64,
     ):
         rail = {"class": "rail", "subclass": "rail"}
         tunnel = {"brunnel": "tunnel", "layer": -1}
@@ -638,7 +639,7 @@ class RailTunnelTest(unittest.TestCase):
                     way(3 + 3 * i, [(97, y), east_join or (119, y)], rail),
                 ]
             )
-        ways.append(way(7, [(64, 10), (64, 118)], {"class": "secondary"}))
+        ways.append(way(7, [(road_x, 10), (road_x, 118)], {"class": "secondary"}))
         if beside is not None:
             ways.append(way(8, beside, rail))
         if west_bridge is not None:
@@ -1149,7 +1150,17 @@ class RailTunnelTest(unittest.TestCase):
             (),
             (),
             extent,
-            (shapely.box(-3.25, -25, 3.25, 25),),
+            (
+                shapely.MultiPolygon(
+                    [
+                        shapely.box(-3.25, -25, 3.25, 25),
+                        *(
+                            shapely.box(-100, 90 + 5 * i, 100, 94 + 5 * i)
+                            for i in range(40)
+                        ),
+                    ]
+                ),
+            ),
             (obstacle,),
             vertices,
             quads,
@@ -1313,7 +1324,7 @@ class RailTunnelTest(unittest.TestCase):
         self.assertIsNotNone(_track_hardware(tunnel_surface(section, floor, clearance)))
 
     def test_rail_passage_cuts_the_occupied_height_out_of_a_building_foundation(self):
-        scene = self._scene((64,), 8)
+        scene = self._scene((64,), 8, road_x=74)
         terrain = scene.height
         scene.height = lambda xy: terrain(xy) - 0.6 * np.maximum(-xy[:, 1] - 4, 0)
         scene.features.append(
