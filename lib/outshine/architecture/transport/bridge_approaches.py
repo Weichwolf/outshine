@@ -35,6 +35,7 @@ class BridgeApproach:
     marked_road: "GroundRoadArm | None" = None
     road: "GroundRoadArm | None" = None
     sources: tuple[GroundRouteReplacement, ...] = ()
+    bridge_spokes: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +268,13 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
             road = _ground_road(points, xy, road_tags)
+            bridge_spokes = ()
+            if portal.second_structure_next is not None:
+                spokes = (portal.structure_next, portal.second_structure_next)
+                coordinates = project(*np.asarray([geography(p) for p in spokes]).T)
+                bridge_spokes = tuple(map(tuple, np.round(coordinates, 6)))
+                if road is None:
+                    road = _ground_road(points[:2], xy[:2], road_tags)
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
                 xy,
                 enter,
@@ -284,6 +292,7 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
                     if len(owners := road_sources.get(edge, ())) == 1
                     and 0 not in owners
                 ),
+                bridge_spokes,
             )
     return result
 
@@ -466,7 +475,10 @@ def _feeder_walk(portal, next_nodes, reaches_deck):
             node
             for node in next_nodes[current]
             if node not in nodes
-            and (len(nodes) > 1 or node.point == portal.structure_next)
+            and (
+                len(nodes) > 1
+                or node.point in (portal.structure_next, portal.second_structure_next)
+            )
         ]
         branched |= len(choices) > 1
         for following in choices:

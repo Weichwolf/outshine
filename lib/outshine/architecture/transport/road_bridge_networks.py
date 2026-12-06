@@ -169,9 +169,16 @@ def _layout(
         line, tags = road
         directions = route_directions(tags)
         forward, backward = 1 in directions, -1 in directions
-        for terminal, point in enumerate(np.round(np.asarray(line.coords)[[0, -1]], 6)):
+        first, next_point, last, previous = np.round(
+            np.asarray(line.coords)[[0, 1, -1, -2]], 6
+        )
+        for terminal, (point, neighbor) in enumerate(
+            ((first, next_point), (last, previous))
+        ):
             inbound, outbound = (backward, forward) if terminal else (forward, backward)
-            incidence[tuple(point)].append((id(line), terminal, inbound, outbound))
+            incidence[tuple(point)].append(
+                (id(line), terminal, inbound, outbound, tuple(neighbor))
+            )
     if not (physical or allow_through) and not any(
         len(arms) == 3 for arms in incidence.values()
     ):
@@ -181,22 +188,46 @@ def _layout(
     axes, limits, areas = [], [], []
     anchors, mouths, extensions = [], [], []
     switches = []
+
+    def add_ground_arm(axis, width, grade):
+        tail = road_tie_in(axis, width, DESIGN_TIE_IN_M)
+        if tail is None:
+            return False
+        axes.append(tail)
+        limits.append(grade)
+        areas.append(route_area(tail, width))
+        anchors.append(road_tie_edge(tail, width))
+        mouths.append(shapely.Point(axis.coords[0]))
+        extensions.append(tail)
+        return True
+
     for point, arms in incidence.items():
+        approach = approaches.get((layer, point))
         if len(arms) > 1:
             if len(arms) > 3:
                 return None
+            if len(arms) == 2 and approach is not None and approach.bridge_spokes:
+                if (
+                    {arm[4] for arm in arms} != set(approach.bridge_spokes)
+                    or {(arm[2], arm[3]) for arm in arms}
+                    != {(approach.entry, approach.exit)}
+                    or (road := approach.road) is None
+                    or not add_ground_arm(road.axis, road.width, road.grade)
+                ):
+                    return None
+                switches.append(shapely.Point(point))
+                continue
             inbound = sum(arm[2] for arm in arms)
             outbound = sum(arm[3] for arm in arms)
             if any(
                 (enter and outbound == leave) or (leave and inbound == enter)
-                for _, _, enter, leave in arms
+                for _, _, enter, leave, _ in arms
             ):
                 return None
             if len(arms) == 3:
                 switches.append(shapely.Point(point))
             continue
-        way, index, enters, leaves = arms[0]
-        approach = approaches.get((layer, point))
+        way, index, enters, leaves, _ = arms[0]
         fork = forks.get((layer, point)) if forks else None
         if approach is None and fork is not None:
             leaves_bridge, branches = fork
@@ -204,16 +235,10 @@ def _layout(
                 return None
             switches.append(shapely.Point(point))
             for axis, tags in branches:
-                width = carriageway_width(tags)
-                tail = road_tie_in(axis, width, DESIGN_TIE_IN_M)
-                if tail is None:
+                if not add_ground_arm(
+                    axis, carriageway_width(tags), GRADE_LIMITS[tags["class"]]
+                ):
                     return None
-                axes.append(tail)
-                limits.append(GRADE_LIMITS[tags["class"]])
-                areas.append(route_area(tail, width))
-                anchors.append(road_tie_edge(tail, width))
-                mouths.append(shapely.Point(axis.coords[0]))
-                extensions.append(tail)
             continue
         if (
             approach is None

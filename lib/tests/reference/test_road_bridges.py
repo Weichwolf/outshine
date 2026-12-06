@@ -1285,6 +1285,61 @@ class RoadBridgeTest(unittest.TestCase):
         for gate in deck.anchors:
             np.testing.assert_allclose(deck.height(gate.centroid.coords), 0, atol=1e-7)
 
+    def test_ground_approach_connects_to_two_bridge_arms(self):
+        road = {"class": "secondary", "oneway": 1}
+        bridge = road | {"brunnel": "bridge", "layer": 1}
+        tile = layer(
+            way(1, [(1, 16), (6, 16)], road),
+            way(2, [(6, 16), (20, 16)], bridge),
+            way(3, [(6, 16), (20, 21)], bridge | {"class": "tertiary"}),
+            way(4, [(20, 16), (30, 16)], road),
+            way(5, [(20, 21), (30, 25)], road | {"class": "tertiary"}),
+            way(6, [(13, 7), (13, 25)], {"class": "minor"}),
+            extent=32,
+        )
+        graph = route_graph({WEST: tile})
+        (entrance,) = [port for port in graph.portals if port.second_structure_next]
+        self.assertIn(
+            (entrance.ground, entrance.structure), set(graph.connections("motor"))
+        )
+        centre = np.asarray(geography(entrance.ground.point))
+
+        def project(lon, lat):
+            return 24_000 * (np.column_stack((lon, lat)) - centre)
+
+        features = {
+            path.source[1]: (
+                shapely.LineString(
+                    project(
+                        *np.asarray([geography(node.point) for node in path.nodes]).T
+                    )
+                ),
+                dict(path.attributes.tags),
+            )
+            for path in graph.paths
+        }
+        context = tuple(row for row in features.values() if not row[1].get("brunnel"))
+        source = SimpleNamespace(
+            features=[
+                ("transportation", line, tags) for line, tags in features.values()
+            ],
+            height=lambda points: np.zeros(len(points)),
+            metric=project,
+            road_bridge_graph=graph,
+            road_bridge_context=(mapped_approaches(graph, project), context),
+            optimize_bridge_surfaces=False,
+        )
+        (deck,) = assemble(source, 285).architecture.bridge_networks
+        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(deck.carriageways, {id(features[i][0]) for i in (2, 3)})
+        for i in (2, 3):
+            point = features[i][0].intersection(features[6][0])
+            self.assertGreaterEqual(deck.height(point.coords)[0] - SLAB_DEPTH, 4.8)
+        for anchor in deck.anchors:
+            np.testing.assert_allclose(
+                deck.height(anchor.centroid.coords), 0, atol=1e-7
+            )
+
     def test_restricted_busway_fits_opposing_one_way_branches_with_clipped_approaches(
         self,
     ):
