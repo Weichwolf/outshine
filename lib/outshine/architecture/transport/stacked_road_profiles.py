@@ -23,6 +23,12 @@ from outshine.geometry.surface_overlay import surface_overlay
 from .heights import solve_profile_heights
 
 STACKED_ROAD_TIME_LIMIT_S = 12.0
+COMPACT_PROFILE_VARIABLE_LIMIT = 2048
+COMPACT_PROFILE_ROW_LIMIT = 131072
+COMPACT_PROFILE_NONZERO_LIMIT = 1048576
+COMPACT_PROFILE_SPACING_M = (4 * APPROACH_SLOPE_SAMPLE_M,)
+COMPACT_CROSSFALL_SPACING_M = (2 * APPROACH_SLOPE_SAMPLE_M, APPROACH_SLOPE_SAMPLE_M)
+COMPACT_PROFILE_TIME_LIMIT_S = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -267,6 +273,81 @@ def _fit_movable_road_groups(problems, openings, graph, clearances, columns, dea
     return tuple(result)
 
 
+def _road_height_basis(problem, spacing, corners):
+    xyz = problem.surface.vertices
+    free = np.ones(len(xyz), dtype=bool)
+    free[problem.fixed] = False
+    xy = xyz[:, :2] - xyz[:, :2].mean(axis=0)
+    direction = np.linalg.eigh(xy.T @ xy)[1][:, ::-1][:, : len(spacing)]
+    main = np.argmax(abs(direction), axis=0)
+    chart = xy @ (direction * np.sign(direction[main, np.arange(len(spacing))]))
+    station = (chart[free] - chart.min(axis=0)) / spacing
+    lower = np.floor(station).astype(np.int64)
+    fraction = station - lower
+    controls = lower[:, None, :] + corners
+    weights = np.where(corners, fraction[:, None, :], 1 - fraction[:, None, :])
+    weights = weights.prod(axis=2).ravel()
+    used = weights > 0
+    nodes, indices = np.unique(
+        controls.reshape(-1, len(spacing))[used], axis=0, return_inverse=True
+    )
+    rows = np.repeat(np.flatnonzero(free), len(corners))[used]
+    basis = csc_matrix((weights[used], (rows, indices)), shape=(len(xyz), len(nodes)))
+    base = np.full(len(xyz), np.median(xyz[:, 2]))
+    base[problem.fixed] = xyz[problem.fixed, 2]
+    return basis, base
+
+
+def _compact_profile_baseline(problems, matrix, bounds, cones, validate, deadline):
+    if matrix.shape[0] > COMPACT_PROFILE_ROW_LIMIT:
+        return None
+    deadline = min(deadline, monotonic() + COMPACT_PROFILE_TIME_LIMIT_S)
+    for spacing, corners in (
+        (COMPACT_PROFILE_SPACING_M, np.array([[0], [1]])),
+        (COMPACT_CROSSFALL_SPACING_M, np.array([[0, 0], [1, 0], [0, 1], [1, 1]])),
+    ):
+        if (
+            monotonic() >= deadline
+            or len(corners) * matrix.nnz > COMPACT_PROFILE_NONZERO_LIMIT
+        ):
+            break
+        bases, offsets = zip(
+            *(_road_height_basis(problem, spacing, corners) for problem in problems),
+            strict=True,
+        )
+        basis = block_diag(bases, format="csc")
+        variables = basis.shape[1]
+        if not 0 < variables <= COMPACT_PROFILE_VARIABLE_LIMIT:
+            continue
+        fitted = _fit_compact_profile(
+            basis, np.concatenate(offsets), matrix, bounds, cones, validate, deadline
+        )
+        if fitted is not None:
+            return fitted
+    return None
+
+
+def _fit_compact_profile(basis, base, matrix, bounds, cones, validate, deadline):
+    def expand(controls):
+        return base + basis @ controls
+
+    reduced = matrix @ basis
+    scale = 1 / np.maximum(abs(reduced).max(axis=1).toarray().ravel(), 1e-8)
+    reduced = reduced.multiply(scale[:, None]).tocsc()
+    # Near-identical projected rows can share a bound in the trial solve.
+    reduced.data = np.round(reduced.data, 12)
+    result = solve_profile_heights(
+        reduced,
+        (bounds - matrix @ base) * scale,
+        cones,
+        np.zeros(basis.shape[1]),
+        lambda controls: validate(expand(controls)),
+        deadline,
+        None,
+    )
+    return expand(result) if result is not None else None
+
+
 def _fit_opening_group(problems, openings, maximum, deadline, *, optimize):
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
     matrix = vstack((block_diag(systems), openings), format="csc")
@@ -285,16 +366,25 @@ def _fit_opening_group(problems, openings, maximum, deadline, *, optimize):
         linear = np.concatenate([p.linear for p in problems])
         scale = 1 / max(1, np.percentile(cost.diagonal(), 95))
         objective = (cost * scale, linear * scale)
-    heights = solve_profile_heights(
-        matrix.multiply(row_scale[:, None]).tocsc(),
-        np.r_[np.concatenate(bounds), maximum] * row_scale,
-        [cone for group in cones for cone in group]
-        + ([clarabel.NonnegativeConeT(len(maximum))] if len(maximum) else []),
-        np.concatenate([p.surface.vertices[:, 2] for p in problems]),
-        valid,
-        deadline,
-        objective,
-    )
+    matrix = matrix.multiply(row_scale[:, None]).tocsc()
+    limits = np.r_[np.concatenate(bounds), maximum] * row_scale
+    cones = [cone for group in cones for cone in group]
+    if len(maximum):
+        cones.append(clarabel.NonnegativeConeT(len(maximum)))
+    initial = np.concatenate([p.surface.vertices[:, 2] for p in problems])
+    heights = None
+    if (
+        not optimize
+        and len(initial) > COMPACT_PROFILE_VARIABLE_LIMIT
+        and not valid(initial)
+    ):
+        heights = _compact_profile_baseline(
+            problems, matrix, limits, cones, valid, deadline
+        )
+    if heights is None:
+        heights = solve_profile_heights(
+            matrix, limits, cones, initial, valid, deadline, objective
+        )
     if heights is None:
         return None
     return tuple(

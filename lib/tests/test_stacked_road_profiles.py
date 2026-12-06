@@ -58,6 +58,22 @@ def _shift_road(road, east, north=0.0):
     )
 
 
+def _crossing_grid(upper, lower, opening, deck_stations, lower_stations):
+    decks = tuple(_shift_road(upper, 0, north) for north in deck_stations)
+    roads = (*decks, *(_shift_road(lower, east) for east in lower_stations))
+    openings = tuple(
+        RoadOpening(
+            i,
+            j,
+            translate(opening.footprint, xoff=east, yoff=north),
+            opening.pavement_separation_m,
+        )
+        for i, north in enumerate(deck_stations)
+        for j, east in enumerate(lower_stations, len(decks))
+    )
+    return roads, openings
+
+
 class StackedRoadProfilesTest(unittest.TestCase):
     def test_constraint_packing_keeps_the_tightest_bound_and_whole_cones(self):
         matrix = csc_matrix(
@@ -224,18 +240,10 @@ class StackedRoadProfilesTest(unittest.TestCase):
         (upper, lower), opening = _crossing(height)
         upper_stations = (-40, 0, 40)
         lower_stations = range(-64, 65, 16)
-        decks = tuple(_shift_road(upper, 0, north) for north in upper_stations)
-        roads = (*decks, *(_shift_road(lower, east) for east in lower_stations))
-        openings = tuple(
-            RoadOpening(
-                i,
-                j,
-                translate(opening.footprint, xoff=east, yoff=north),
-                opening.pavement_separation_m,
-            )
-            for i, north in enumerate(upper_stations)
-            for j, east in enumerate(lower_stations, len(decks))
+        roads, openings = _crossing_grid(
+            upper, lower, opening, upper_stations, lower_stations
         )
+        decks = roads[: len(upper_stations)]
         source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
         grid = np.arange(-100.0, 101.0, 5.0)
         ground = BridgeGround(source, *lattice(grid, grid, height))
@@ -254,6 +262,48 @@ class StackedRoadProfilesTest(unittest.TestCase):
         self.assertIsNotNone(ordered)
         for first, second in zip(fitted, ordered, strict=True):
             np.testing.assert_array_equal(first.vertices, second.vertices)
+        for contact in openings:
+            high, low = fitted[contact.upper], fitted[contact.lower]
+            points, a, b = surface_overlay(high, low, contact.footprint)
+            gap = face_height(high, a, points) - face_height(low, b, points)
+            self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
+
+    def test_compact_profile_clears_crossings_when_all_roads_need_adjustment(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        (upper, lower), opening = _crossing(height)
+        vertices = upper.pavement.vertices.copy()
+        vertices[abs(vertices[:, 0]) < 10, 2] = 1
+        upper = replace(
+            upper,
+            pavement=replace(upper.pavement, vertices=vertices),
+            grade_limits=np.array([0.12]),
+        )
+        lower = replace(lower, ground_relief_m=0.0)
+        roads, openings = _crossing_grid(
+            upper, lower, opening, (-40, 0, 40), range(-48, 49, 12)
+        )
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 101.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+        with patch.object(
+            clarabel, "DefaultSolver", wraps=clarabel.DefaultSolver
+        ) as solver:
+            fitted = fit_stacked_road_profiles(roads, openings, ground, source)
+        self.assertIsNotNone(fitted)
+        solver.assert_called_once()
+        original_variables = sum(len(road.pavement.vertices) for road in roads)
+        self.assertLess(solver.call_args.args[2].shape[1], original_variables // 4)
+        for road, surface in zip(roads, fitted, strict=True):
+            original = road.pavement.vertices
+            self.assertGreater(
+                np.max(abs(surface.vertices[:, 2] - original[:, 2])), 0.02
+            )
+            at_tie = shapely.dwithin(
+                shapely.points(original[:, :2]), shapely.union_all(road.anchors), 3e-6
+            )
+            np.testing.assert_array_equal(surface.vertices[at_tie], original[at_tie])
         for contact in openings:
             high, low = fitted[contact.upper], fitted[contact.lower]
             points, a, b = surface_overlay(high, low, contact.footprint)
