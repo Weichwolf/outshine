@@ -6,12 +6,16 @@ import shapely
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.masonry_balustrade import MasonryBalustrade
 from outshine.architecture.transport.masonry_vaults import VaultProfile
-from outshine.architecture.transport.pedestrian_tunnels import HEADROOM
+from outshine.architecture.transport.pedestrian_tunnels import (
+    HEADROOM,
+    draw_pedestrian_tunnel,
+)
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.walk_landings import LANDING_CROSSFALL
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -314,6 +318,18 @@ class PedestrianTunnelTest(unittest.TestCase):
         [passage] = meshes.architecture.pedestrian_tunnels
         self.assertFalse(passage.stairs)
         self.assertEqual(len(shapely.get_parts(passage.openings)), 2)
+        lining = MeshBuffers()
+        draw_pedestrian_tunnel(lining, passage, source.height)
+        guards = np.asarray(lining["painted iron"][0])
+        self.assertTrue(np.any(guards[:, 0] < 0))
+        self.assertTrue(np.any(guards[:, 0] > 0))
+        self.assertTrue(np.any(guards[:, 2] >= 0.96))
+        self.assertFalse(
+            shapely.intersects_xy(passage.bore.footprint, *guards[:, :2].T).any()
+        )
+        first, last = passage.bore.covered
+        entry, exit = passage.bore.points[[first, last], :, 0].mean(axis=1)
+        self.assertFalse(np.any((guards[:, 0] > entry) & (guards[:, 0] < exit)))
         for y in (-4.7, -4.0, -3.3):
             floor = [
                 support_height(meshes["sidewalk"], (x, y)).min()

@@ -103,6 +103,12 @@ finished pavement and soffit give 4.95 m of clearance. Retaining walls close
 the sides of the inferred cut. The access restriction remains in the route
 graph. The 276 m review crop has full coverage of both upper ties.
 
+[`basel-pedestrian-tunnel.json`](basel-pedestrian-tunnel.json) pins two portal
+views for `eu-basel-badischer-1`. Replay with `render_scene` using
+the recorded camera and render settings, the corpus snapshot and the combined
+corpus and review `source_pins`. The cameras look into the opposing mouths of
+the walking bore alongside the independent road bore.
+
 The Otira `contexts` entry supplies pinned sources up to both rail portals for
 the two existing development crops. Its 1,067 mm track design covers the
 bore, approaches and both fragments of the south bridge track.
