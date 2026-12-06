@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from functools import partial
 from math import isfinite
 from typing import TYPE_CHECKING
 
@@ -13,6 +14,7 @@ from outshine.geometry.polygons import polygons
 from outshine.water.connected_water import (
     STILL_WATER,
     InletProfile,
+    fit_open_canals,
     fit_open_inlets,
     is_intermittent,
     is_open_waterway,
@@ -215,7 +217,11 @@ def water_bodies(
                     intermittent=key in intermittent,
                 )
             )
-    yield from fit_open_inlets(bodies, waterways, barriers, source)
+    inlets = fit_open_inlets(bodies, waterways, barriers, source)
+    measure_canal = None
+    if regional_height is not None:
+        measure_canal = partial(footprint_water_level, height=regional_height, complete=True)
+    yield from fit_open_canals(inlets, waterways, barriers, measure_canal)
 
 
 def clipped_water(bodies, domain):
