@@ -945,7 +945,7 @@ def woodland_shading(material, colour, profile, lighting):
     bump = tree.nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = CANOPY_LIGHT_HEIGHT_M
     tree.links.new(channels.outputs["Blue"], bump.inputs["Height"])
-    tree.links.new(math_node(tree, "DIVIDE", crown, total), bump.inputs["Strength"])
+    tree.links.new(weight, bump.inputs["Strength"])
     normal = tree.nodes["Principled BSDF"].inputs["Normal"]
     if normal.is_linked:
         tree.links.new(normal.links[0].from_socket, bump.inputs["Normal"])

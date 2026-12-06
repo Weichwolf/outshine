@@ -867,7 +867,7 @@ void main(){
     float skyLoss=woodland.g*(1.-optics.g)+woodland.b*(1.-transfer.b);
     canopyLight=1.-vec2(beamLoss,skyLoss)/total;
     vec3 crownNormal=bumpNormal(n,dx,dy,(optics.b-.5)*canopyLightSpan.y);
-    n=normalize(mix(n,crownNormal,woodland.g/total));
+    n=normalize(mix(n,crownNormal,woodland.r));
   }
   vec3 h=normalize(view+sun);
   float nl=max(0.,dot(n,sun)),nv=max(.001,dot(n,view));
