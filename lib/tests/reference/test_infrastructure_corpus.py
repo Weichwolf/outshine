@@ -3,10 +3,18 @@ import unittest
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
+import shapely
+
 from lib.tests.fixtures.infrastructure.catalog import (
     CONTINENTS,
     case_tiles,
     load_survey,
+)
+from lib.tests.fixtures.infrastructure.route_review import (
+    _observed_traces,
+    _source_axes,
+    _support,
 )
 
 HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
@@ -67,3 +75,28 @@ class InfrastructureCorpusTest(unittest.TestCase):
                     )
                 if row["family"] == "turnout":
                     self.assertGreaterEqual(len(row["links"]), 3)
+
+    def test_route_review_samples_the_observed_bend_at_the_selected_layer(self):
+        bend = shapely.LineString([(0, 0), (0, 12), (9, 12)])
+        chord = shapely.LineString([(0, 0), (9, 12)])
+        tags = {"class": "minor", "id": 44}
+        axes = _source_axes(
+            {"evidence": [["14/0/0", "transportation", 44, {}]]},
+            [
+                ("transportation", bend, tags),
+                ("transportation", chord, tags | {"layer": 1}),
+            ],
+        )
+        [(kind, way, trace)] = _observed_traces(
+            axes, "road", 0, shapely.Point(0, 0), shapely.Point(9, 12)
+        )
+        self.assertEqual((kind, way, trace.length), ("road", 44, 21))
+        pavement = bend.buffer(1)
+
+        def elevations(xy):
+            return np.where(shapely.intersects_xy(pavement, *xy.T), 0, -np.inf)
+
+        report = _support(trace, elevations)
+        self.assertEqual(report["supported_samples"], report["samples"])
+        self.assertEqual(report["longest_support_gap_m"], 0)
+        self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)

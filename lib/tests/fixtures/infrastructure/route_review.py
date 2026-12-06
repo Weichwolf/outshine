@@ -1,0 +1,204 @@
+"""Replay pinned development geometry and screen support along observed route legs."""
+
+import argparse
+import json
+from collections import defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from functools import partial
+from pathlib import Path
+from unittest.mock import patch
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.viaducts import local_viaducts
+from outshine.sources.tiles import acquire
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.world import sources
+from outshine.world.mesh import assemble
+from shapely.ops import substring
+
+from .catalog import CONTINENTS, family
+
+HERE = Path(__file__).parent
+ENDPOINT_TOLERANCE_M = 0.02
+SAMPLE_SPACING_M = 0.5
+MATERIALS = {
+    "road": ("road", "unpaved road"),
+    "rail": ("rail ballast",),
+    "tram": ("tram slab",),
+    "path": ("sidewalk", "unpaved path", "paving", "station terrazzo"),
+    "steps": ("sidewalk", "paving", "station terrazzo"),
+    "waterway": ("water",),
+}
+
+
+def _offline(spec, cache, *, pins, optional=False, **_):
+    if spec[2] not in pins:
+        raise ValueError(f"Unpinned {spec[0]} tile {spec[1]}")
+    record = acquire(spec, cache, optional=optional, pins=pins)
+    if record.get("sha256") != pins[spec[2]]:
+        raise ValueError(f"Changed {spec[0]} tile {spec[1]}")
+    return record
+
+
+def _assemble(case, snapshot, pins, cache):
+    lat, lon = case["at"]
+    radius = case["radius_m"]
+    extent = shapely.box(-radius, -radius, radius, radius)
+    with patch.object(sources, "acquire", partial(_offline, pins=pins)):
+        source = sources.LocalScene(
+            {"latitude": lat, "longitude": lon},
+            snapshot,
+            cache,
+            radius,
+            pins=pins,
+            optimize_bridge_surfaces=False,
+        )
+        decks = local_viaducts(
+            source.features,
+            extent,
+            source.covered_height,
+            lower_context=lambda: source.road_bridge_context[1],
+            suspension_designs=source.suspension_designs,
+            datum=source.datum,
+            project=source.metric,
+            rail_courses=lambda: source.viaduct_rail_courses,
+            water_bridge_profiles=source.water_bridge_profiles,
+            bridge_context=lambda: source.viaduct_context,
+        )
+        local = assemble(source, radius, decks)
+    return source, local
+
+
+def _source_axes(case, features):
+    observed = {(layer, way) for _, layer, way, _ in case["evidence"]}
+    lines = defaultdict(set)
+    for layer, geometry, tags in features:
+        way = tags.get("id")
+        if (layer, way) not in observed or not geometry.geom_type.endswith(
+            "LineString"
+        ):
+            continue
+        kind = family(layer, tags)
+        surface = "tram" if kind == "rail" and tags.get("subclass") == "tram" else kind
+        lines[kind, surface, way, tags.get("layer", 0)].update(
+            shapely.normalize(part)
+            for part in shapely.get_parts(geometry)
+            if part.length > ENDPOINT_TOLERANCE_M
+        )
+    return {
+        key: tuple(
+            shapely.get_parts(
+                shapely.line_merge(
+                    shapely.MultiLineString(sorted(parts, key=lambda part: part.wkb))
+                )
+            )
+        )
+        for key, parts in lines.items()
+    }
+
+
+def _observed_traces(axes, mode, layer, start, stop):
+    for (kind, surface, way, source_layer), lines in axes.items():
+        if kind != mode or layer != source_layer:
+            continue
+        for line in lines:
+            if not (
+                line.dwithin(start, ENDPOINT_TOLERANCE_M)
+                and line.dwithin(stop, ENDPOINT_TOLERANCE_M)
+            ):
+                continue
+            part = substring(line, line.project(start), line.project(stop))
+            if part.geom_type == "LineString" and part.length > ENDPOINT_TOLERANCE_M:
+                yield surface, way, part
+
+
+def _support(trace, sampler):
+    stations = np.linspace(
+        0.0, trace.length, 1 + int(np.ceil(trace.length / SAMPLE_SPACING_M))
+    )
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(trace, stations))
+    covered = np.isfinite(sampler(xy))
+    transitions = np.flatnonzero(
+        np.diff(np.r_[False, ~(covered[:-1] & covered[1:]), False])
+    )
+    longest = max(stations[transitions[1::2]] - stations[transitions[::2]], default=0.0)
+    return {
+        "length_m": round(trace.length, 3),
+        "samples": len(xy),
+        "supported_samples": int(covered.sum()),
+        "longest_support_gap_m": round(longest, 3),
+    }
+
+
+def replay(case, *, snapshot, pins, cache):
+    row = {"id": case["id"], "family": case["family"]}
+    try:
+        source, mesh = _assemble(case, snapshot, pins, cache)
+    except (ValueError, FileNotFoundError) as failure:
+        return row | {"error": str(failure)}
+    axes = _source_axes(case, source.features)
+    samplers = {}
+
+    def support(materials, xy):
+        heights = np.full(len(xy), -np.inf)
+        for name in materials:
+            if name not in mesh or not len(mesh[name][1]):
+                continue
+            if name not in samplers:
+                samplers[name] = indexed_surface_elevations(mesh[name])
+            np.maximum(heights, samplers[name](xy), out=heights)
+        return heights
+
+    legs = []
+    for mode, a, b, _, _, layer in case["links"]:
+        result = {"mode": mode, "source_layer": layer}
+        if mode not in MATERIALS:
+            legs.append(result | {"status": "unsupported check"})
+            continue
+        start, stop = shapely.points(source.metric(*np.asarray((a, b)).T[::-1]))
+        traces = [
+            {"source_way": way, "surface": surface}
+            | _support(trace, partial(support, MATERIALS[surface]))
+            for surface, way, trace in _observed_traces(axes, mode, layer, start, stop)
+        ]
+        status = "probed" if traces else "no observed trace"
+        legs.append(result | {"status": status, "traces": traces})
+    return row | {"faces": sum(len(faces) for _, faces in mesh.values()), "legs": legs}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
+    parser.add_argument("--case", action="append", default=[])
+    parser.add_argument("--continent", choices=CONTINENTS, action="append", default=[])
+    parser.add_argument("--jobs", type=int, default=1)
+    args = parser.parse_args()
+    catalog = json.loads((HERE / "cases.json").read_text())
+    cases = [
+        case
+        for case in catalog["cases"]
+        if case["split"] == "development"
+        and (not args.continent or case["continent"] in args.continent)
+        and (not args.case or case["id"] in args.case)
+    ]
+    if not cases or set(args.case) - {case["id"] for case in cases} or args.jobs < 1:
+        parser.error("Select development cases and at least one worker")
+    pins = {
+        source["url"]: source["sha256"]
+        for group in catalog["sources"].values()
+        for source in group
+    }
+    run = partial(
+        replay, snapshot=catalog["source_snapshot"], pins=pins, cache=args.cache
+    )
+    errors = False
+    with ProcessPoolExecutor(max_workers=args.jobs) as pool:
+        for report in pool.map(run, cases):
+            print(json.dumps(report), flush=True)
+            errors |= "error" in report
+    return int(errors)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

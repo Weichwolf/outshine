@@ -42,6 +42,24 @@ issues define which values affect geometry, layout, access, materials or labels.
 The corpus and checked output are tracked under [#2215](https://github.com/Weichwolf/outshine/issues/2215)
 and [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 
+Replay the development assemblies from the pinned cache and screen route
+support at intervals of at most 0.5 m. Use a case or continent filter for a
+focused pass.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.route_review \
+  --case af-nairobi-central-2
+```
+
+The JSON lines retain alternative source traces, join their fragments and
+sample the generated surfaces along the actual curves. Use a support gap to
+choose a candidate for inspection. A matching material in plan can belong
+to another level. A relocated but functional route can lie outside the
+observed alignment. Verify levels, direction, grades, physical clearances,
+connections and the visual result on the fitted plan. The command leaves
+the fixed holdout unused.
+
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`
 to the URL-to-SHA256 pins before loading that case. The Brisbane case
