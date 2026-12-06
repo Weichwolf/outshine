@@ -126,6 +126,7 @@ from outshine.architecture.transport.rail_tunnels import (
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.road_bridge_networks import (
+    RoadBridgeNetwork,
     fit_road_deck_landings,
     plan_road_bridge_networks,
 )
@@ -707,7 +708,7 @@ def fit_ground_contacts(
             other_deck_reservations,
             *(
                 deck.lower_reservation
-                if isinstance(deck, (Viaduct, RoadBridge))
+                if isinstance(deck, (Viaduct, RoadBridge, RoadBridgeNetwork))
                 else deck.footprint
                 for deck in viaducts
             ),
@@ -1066,7 +1067,7 @@ def fit_ground_contacts(
         )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
     rail_overpasses = (
-        *(deck for deck in viaducts if isinstance(deck, Viaduct)),
+        *(deck for deck in viaducts if isinstance(deck, (Viaduct, RoadBridgeNetwork))),
         *architecture.pedestrian_overpasses,
         *surface_stations.values(),
     )
@@ -1094,7 +1095,7 @@ def fit_ground_contacts(
         *(
             deck.lower_reservation if isinstance(deck, RoadBridge) else deck.footprint
             for deck in viaducts
-            if not isinstance(deck, Viaduct)
+            if not isinstance(deck, (Viaduct, RoadBridgeNetwork))
         ),
         *rail_road_reservations,
         crossing_cuts,

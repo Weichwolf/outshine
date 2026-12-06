@@ -21,10 +21,11 @@ from outshine.terrain.ground_surface import (
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import NON_PUBLIC, ROADS
-from .route_portals import RoutePortal, _public_modes_in, route_portals
+from .route_portals import RoutePortal, _public_modes_in, _spokes, route_portals
 from .route_tiles import geography
 
 DESIGN_TIE_IN_M = 65.0
+THROUGH_TURN_COSINE = np.sqrt(3) / 2
 
 
 @dataclass(frozen=True)
@@ -155,6 +156,117 @@ def mapped_approaches(graph, project, *, mode="motor"):
     return _mapped_approaches(
         graph.paths, graph.portals, project, mode, _public_modes_in
     )
+
+
+def _opposite_road_spokes(origin, direction, peers, xy):
+    incoming = xy(direction) - xy(origin)
+    if not np.any(incoming):
+        return ()
+    choices = []
+    for peer, (arrive, leave) in peers.items():
+        if "motor" not in arrive & leave:
+            continue
+        outgoing = xy(peer) - xy(origin)
+        if incoming @ outgoing < -THROUGH_TURN_COSINE * (
+            np.linalg.norm(incoming) * np.linalg.norm(outgoing)
+        ):
+            choices.append(peer)
+    return tuple(choices)
+
+
+def _through_road_mouth(node, bridge_next, ground, spokes, xy):
+    if ground is None:
+        return None
+    choices = _opposite_road_spokes(node.point, bridge_next, spokes[ground], xy)
+    if len(choices) != 1:
+        return None
+    (road_next,) = choices
+    receivers = _opposite_road_spokes(node.point, road_next, spokes[node], xy)
+    if receivers != (bridge_next,):
+        return None
+    arrive, leave = spokes[node][bridge_next]
+    incoming, outgoing = spokes[ground][road_next]
+    return RoutePortal(
+        ground,
+        node,
+        road_next,
+        bridge_next,
+        frozenset(incoming & leave),
+        frozenset(arrive & outgoing),
+    )
+
+
+def mapped_through_bridge_approaches(graph, project):
+    roads = tuple(
+        path
+        for path in graph.bridge_road_paths
+        if path.attributes.kind in GRADE_LIMITS
+        and "motor" in path.attributes.public_modes
+    )
+    bridge_ends = {
+        node
+        for path in roads
+        if path.attributes.domain[2] == "bridge"
+        and path.attributes.domain[1] is not None
+        and path.attributes.domain[1] > 0
+        and path.attributes.domain[3:] == ("", False)
+        for node in (path.nodes[0], path.nodes[-1])
+        if node.cut is None
+    }
+    if not bridge_ends:
+        return {}
+    levels_at_mouth = Counter(node.point for node in bridge_ends)
+    spokes = _spokes(roads, bridge_ends)
+    ground = {
+        node.point: node for node in spokes if node.domain == ("land", 0, "", "", False)
+    }
+
+    @cache
+    def xy(point):
+        return np.ravel(project(*geography(point)))
+
+    through = {}
+    for path in roads:
+        if len(path.attributes.directions) != 2:
+            continue
+        a, b = path.nodes[0], path.nodes[-1]
+        if (
+            a not in bridge_ends
+            or b not in bridge_ends
+            or levels_at_mouth[a.point] != 1
+            or levels_at_mouth[b.point] != 1
+            or max(len(spokes[a]), len(spokes[b])) <= 1
+        ):
+            continue
+        ports = tuple(
+            _through_road_mouth(node, peer.point, ground.get(node.point), spokes, xy)
+            for node, peer in ((a, path.nodes[1]), (b, path.nodes[-2]))
+        )
+        if all(ports):
+            through[path] = ports
+    if not through:
+        return {}
+    portals = tuple(dict.fromkeys(port for ports in through.values() for port in ports))
+    claims = Counter(port.structure for port in portals)
+    approaches = _mapped_approaches(
+        roads,
+        tuple(port for port in portals if claims[port.structure] == 1),
+        project,
+        "motor",
+        _public_modes_in,
+        use_road_prefix=True,
+    )
+    layouts = {}
+    for path, ports in through.items():
+        if any(claims[p.structure] != 1 for p in ports):
+            continue
+        keys = tuple(
+            (p.structure.domain[1], tuple(np.round(xy(p.ground.point), 6)))
+            for p in ports
+        )
+        if all(key in approaches for key in keys):
+            layouts[path] = {key: approaches[key] for key in keys}
+    return layouts
 
 
 def mapped_relay_landings(graph, project):
