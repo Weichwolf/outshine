@@ -1,7 +1,9 @@
 """Filtered forest crown, opening and stand structure for distant terrain."""
 
+from functools import partial
+
 import numpy as np
-from scipy.ndimage import gaussian_filter, shift
+from scipy.ndimage import gaussian_filter
 
 CANOPY_DETAIL = "regional canopy"
 CANOPY_TILE_M = 768.0
@@ -63,37 +65,55 @@ def bake_canopy(rng, size, noise):
     return tint, roughness, relief, macro
 
 
-def crown_horizon(height, direction, pitch, step_m, *, wrap):
-    """Maximum horizon slope along a ray on the canopy grid."""
+def periodic_crown_horizon(height, pitch, direction):
+    """Maximum horizon slope along a ray on the periodic material tile."""
     horizon = np.zeros_like(height)
     direction = np.asarray(direction)
-    raised = np.empty_like(height)
     for step in CANOPY_RAY_STEPS:
-        distance = step * step_m
-        offset = distance / pitch * direction
-        if wrap:
-            col, row = np.rint(offset).astype(int)
-            distance = pitch * np.hypot(col, row)
-            if not distance:
-                continue
-            raised = np.roll(height, (-row, -col), axis=(0, 1))
-        else:
-            shift(height, -offset[::-1], output=raised, order=1, mode="constant", prefilter=False)
+        col, row = np.rint(step * direction).astype(int)
+        distance = pitch * np.hypot(col, row)
+        if not distance:
+            continue
+        raised = np.roll(height, (-row, -col), axis=(0, 1))
         np.maximum(horizon, (raised - height) / distance, out=horizon)
     return horizon
 
 
-def canopy_visibility(height, beam, pitch, step_m, *, wrap):
-    sky = np.zeros_like(height)
+def rooted_crown_horizon(height, centre, pitch, direction):
+    """Trace only the receivers in the tile interior, sampling its height halo."""
+    rows, cols = centre
+    receiver = height[centre]
+    horizon = np.zeros_like(receiver)
+    direction = np.asarray(direction) * ROOTED_SHADOW_SUBDIVISIONS
+
+    def window(row_offset, col_offset):
+        return height[
+            rows.start + row_offset:rows.stop + row_offset,
+            cols.start + col_offset:cols.stop + col_offset,
+        ]
+
+    for step in CANOPY_RAY_STEPS:
+        col_sample, row_sample = step * direction
+        col, row = np.floor((col_sample, row_sample)).astype(int)
+        x, y = float(col_sample - col), float(row_sample - row)
+        near = (1 - x) * window(row, col) + x * window(row, col + 1)
+        far = (1 - x) * window(row + 1, col) + x * window(row + 1, col + 1)
+        raised = (1 - y) * near + y * far
+        np.maximum(horizon, (raised - receiver) / (step * pitch), out=horizon)
+    return horizon
+
+
+def canopy_visibility(receiver, beam, horizon):
+    sky = np.zeros_like(receiver)
     for angle in np.arange(8) * (np.pi / 4):
-        slope = crown_horizon(height, (np.cos(angle), np.sin(angle)), pitch, step_m, wrap=wrap)
+        slope = horizon((np.cos(angle), np.sin(angle)))
         # Integral of cosine-weighted sky above the local horizon angle.
         sky += 1 / (1 + slope**2)
     sky /= 8
-    sun = np.ones_like(height)
+    sun = np.ones_like(receiver)
     horizontal = np.linalg.norm(beam[:2])
     if horizontal > 1e-6 and beam[2] > 0:
-        slope = crown_horizon(height, np.asarray(beam[:2]) / horizontal, pitch, step_m, wrap=wrap)
+        slope = horizon(np.asarray(beam[:2]) / horizontal)
         edge = np.clip(0.5 + 5 * (beam[2] / horizontal - slope), 0, 1)
         # Leave some transmission through the foliage represented by the envelope.
         sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
@@ -105,8 +125,8 @@ def canopy_lighting_tile(packed_height, beam):
     height = CANOPY_LIGHT_HEIGHT_M * (packed_height - 0.5)
     # The periodic material tile has axes -north and east.
     oriented = (-beam[1], beam[0], beam[2])
-    pitch = CANOPY_TILE_M / len(height)
-    sun, sky = canopy_visibility(height, oriented, pitch, pitch, wrap=True)
+    horizon = partial(periodic_crown_horizon, height, CANOPY_TILE_M / len(height))
+    sun, sky = canopy_visibility(height, oriented, horizon)
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
@@ -129,10 +149,11 @@ def rooted_canopy_lighting(envelope, beam):
                 continue
             points = envelope.points(slice(row - halo, bottom + halo), slice(col - halo, right + halo), subdivisions)
             height = envelope.height(points)
-            sun, sky = canopy_visibility(height, beam, pitch / subdivisions, pitch, wrap=False)
-            centre = np.s_[pad:-pad, pad:-pad]
+            centre = np.s_[pad:height.shape[0] - pad, pad:height.shape[1] - pad]
+            horizon = partial(rooted_crown_horizon, height, centre, pitch)
+            sun, sky = canopy_visibility(height[centre], beam, horizon)
             subpixels = np.stack(
-                (sun[centre] * weight, sky[centre] * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
+                (sun * weight, sky * weight, height[centre] * (weight / CANOPY_LIGHT_HEIGHT_M), weight),
                 axis=-1,
             )
             result[row:bottom, col:right] = subpixels.reshape(
