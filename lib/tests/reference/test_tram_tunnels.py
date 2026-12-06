@@ -9,7 +9,10 @@ from outshine.architecture.transport.tram_rails import (
     RAIL_HEAD_RISE_M,
     RAIL_HEAD_SPACING_M,
 )
-from outshine.architecture.transport.tram_tunnels import SHELL_CLEARANCE_M
+from outshine.architecture.transport.tram_tunnels import (
+    SHELL_CLEARANCE_M,
+    _fits_running_rails,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
@@ -18,6 +21,17 @@ from lib.tests.reference.test_route_graph import ROAD, WEST, layer, way
 
 
 class TramTunnelTest(unittest.TestCase):
+    def test_running_rails_reject_a_steep_diagonal_on_a_level_shell_axis(self):
+        bore = SimpleNamespace(
+            footprint=shapely.box(0, 0, 12, 12),
+            points=np.array([[0, 0, 0], [12, 0, 0], [12, 12, 1.5], [0, 12, 1.5]]),
+            faces=np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+        straight = shapely.LineString([(2, 6), (10, 6)])
+        diagonal = shapely.LineString([(2, 2), (10, 10)])
+        self.assertTrue(_fits_running_rails(bore, (straight,)))
+        self.assertFalse(_fits_running_rails(bore, (diagonal,)))
+
     def test_two_tram_tracks_share_a_bore_and_rejoin_their_surface_rails(self):
         tram = {"class": "transit", "subclass": "tram"}
         buried = {"layer": -1, "brunnel": "tunnel"}

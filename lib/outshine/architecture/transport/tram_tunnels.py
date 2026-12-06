@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
+from .heights import _face_gradients
 from .passage_pavement import GroundSections
 from .rail_routes import surface_rail_courses, tunnel_rail_courses
 from .road_tunnels import (
@@ -20,7 +21,13 @@ from .road_tunnels import (
     prepare_tunnel,
     tunnel_surface,
 )
-from .tram_rails import RAIL_HEAD_RISE_M, draw_embedded_tram_surface, tram_rail_regions
+from .tram_grades import GRADE_TOLERANCE
+from .tram_rails import (
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_SPACING_M,
+    draw_embedded_tram_surface,
+    tram_rail_regions,
+)
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import approach_lengths, upper_routes
@@ -153,6 +160,41 @@ def _ramp_trials(group, protected, extent):
     yield from product(*limits)
 
 
+def _fits_running_rails(bore, tracks):
+    courses = [track.intersection(bore.footprint) for track in tracks]
+    if any(course.geom_type != "LineString" or course.is_empty for course in courses):
+        return False
+    if len(courses) == 2 and courses[0].distance(courses[1]) < TRAM_BODY_WIDTH_M:
+        return False
+    vertices = bore.points.reshape(-1, 3)
+    xy = vertices[:, :2]
+    index = shapely.STRtree(shapely.polygons(xy[bore.faces]))
+    grade = _face_gradients(xy, bore.faces, vertices[:, 2])
+    for track in tracks:
+        for offset in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+            curve = shapely.offset_curve(
+                track, offset, join_style="round"
+            ).intersection(bore.footprint)
+            if curve.geom_type != "LineString" or curve.is_empty:
+                return False
+            coords = np.asarray(curve.coords)
+            edges = np.stack((coords[:-1], coords[1:]), axis=1)
+            directions = edges[:, 1] - edges[:, 0]
+            lengths = np.linalg.norm(directions, axis=1)
+            valid = lengths > 1e-7
+            segments = shapely.linestrings(edges[valid])
+            course, face = index.query(segments, "intersects")
+            shared = shapely.intersection(segments[course], index.geometries[face])
+            covered = shapely.length(shared) > 1e-7
+            if not covered.any():
+                return False
+            unit = directions[valid] / lengths[valid, None]
+            slope = np.einsum("ij,ij->i", grade[face[covered]], unit[course[covered]])
+            if np.any(abs(slope) > TRAM_GRADE_LIMIT + GRADE_TOLERANCE):
+                return False
+    return True
+
+
 def plan_tram_tunnels(
     graph,
     project,
@@ -244,12 +286,12 @@ def plan_tram_tunnels(
             bore = tunnel_surface(section, floor, clearance, displacement, lift)
             if bore is None or bore.openings.intersection(kept_cover).area > 1e-6:
                 continue
-            if any(
-                track.intersection(bore.footprint).geom_type != "LineString"
-                for track in tracks
-            ):
-                continue
-            if not all(bore.footprint.covers(mapped) for mapped, _ in group):
+            if not all(
+                bore.footprint.covers(
+                    mapped.buffer(TRACK_ENVELOPE_M / 2, cap_style="flat")
+                )
+                for mapped, _ in group
+            ) or not _fits_running_rails(bore, tracks):
                 continue
             vertices[lift.vertices, 2] += lift.displacement
             occupied = occupied.union(bore.footprint)
