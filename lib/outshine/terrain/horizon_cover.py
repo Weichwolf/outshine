@@ -52,6 +52,7 @@ from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import (
     ordinary_crown_area,
+    ordinary_crown_depth,
     unresolved_woodland_share,
     woodland_crown_reach,
 )
@@ -468,16 +469,19 @@ def sparse_woodland_pixels(source, sparse_woodland, subpixels, lower, upper, tex
 
 def sampled_woodland(
     stocking, mask, optics, unresolved, *, ground=None, pixels=None, soil=None, moss_suitability=0.0,
-    rooted=None,
+    rooted=None, stocked_depth=None,
 ):
     """Project canopy and the underlying response before averaging the footprint."""
     density = stocking / np.float32(255)
     unresolved_area = np.asarray(unresolved)[..., None, None] * optics.area_ratio
-    canopy = unresolved_canopy_cover(optics.closure, density * unresolved_area)
-    if rooted is not None:
-        depth, support = rooted
-        prior_gaps = np.power(1 - canopy, 1 - support)
-        canopy = 1 - prior_gaps * np.exp(-depth * unresolved_area * support)
+    if stocked_depth is None:
+        canopy = unresolved_canopy_cover(optics.closure, density * unresolved_area)
+    else:
+        depth = density * stocked_depth
+        if rooted is not None:
+            actual, support = rooted
+            depth = (1 - support) * depth + support * actual
+        canopy = -np.expm1(-depth * unresolved_area)
     gaps = np.where(mask, 1 - canopy, 0)
     visible_floor = gaps.sum(axis=(1, 2))
     occupied = 1 - visible_floor / mask.sum(axis=(1, 2))
@@ -500,7 +504,7 @@ def sampled_woodland(
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
-    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None,
+    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, stocked_depth=None,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -583,7 +587,7 @@ def regional_vegetation(
                     canopy, floor = sampled_woodland(
                         density[rows, :, cols, :], subpixels[rows, :, cols, :] == code,
                         optics, transfer, ground=ground, pixels=(rows, cols), soil=soil,
-                        moss_suitability=moss_suitability, rooted=(
+                        moss_suitability=moss_suitability, stocked_depth=stocked_depth, rooted=(
                             rooted_cover.subpixels(rows, cols, origin, pitch) if rooted_cover is not None else None
                         ),
                     )
@@ -663,7 +667,7 @@ def pack_crown_profile(profile):
 
 def apply_horizon_closure(
     pixels, profile, codes, lower, upper, source, woodland, *, structure, stocking, ground, soil,
-    moss_suitability, rooted_cover=None,
+    moss_suitability, rooted_cover=None, stocked_depth=None,
 ):
     """Apply local stand closure to the material-only horizon."""
     height, width = pixels.shape[:2]
@@ -694,6 +698,7 @@ def apply_horizon_closure(
                 occupied, floor = sampled_woodland(
                     density[row, :, col, :], labels[selected] == code, optics, 1.0,
                     ground=ground, pixels=(row, col), soil=soil, moss_suitability=moss_suitability,
+                    stocked_depth=stocked_depth,
                     rooted=rooted_cover.subpixels(row, col, lower, pitch) if rooted_cover is not None else None,
                 )
             difference = optics.crown - optics.ground
@@ -836,6 +841,7 @@ def rasterize_cover(
         "seed": seed,
     }
     codes, stocking = rasterize_samples(footprints, lower, upper, (size, size), **raster_options)
+    stocked_depth = ordinary_crown_depth() if stocking is not None else None
     values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
     woodland = {}
@@ -903,7 +909,7 @@ def rasterize_cover(
                 apply_horizon_closure(
                     pixels, woodland_profile, codes, lower, upper, source, woodland,
                     structure=forest_structure, stocking=stocking, ground=ground, soil=soil,
-                    moss_suitability=vegetation_prior.moss, rooted_cover=rooted_cover,
+                    moss_suitability=vegetation_prior.moss, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
                 )
             woodland_profile[[0, -1], :] = woodland_profile[:, [0, -1]] = 0
     contrast = None
@@ -949,6 +955,6 @@ def rasterize_cover(
             source=source, structure=forest_structure, woodland=woodland, open_ground=open_ground,
             crown_view=crown_view, stocking=stocking,
             moss_suitability=vegetation_prior.moss,
-            sparse_woodland=sparse_woodland, rooted_cover=rooted_cover,
+            sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
         )
     return HorizonCover(pixels, (*lower, *scale), regional=regional, woodland_profile=woodland_profile)

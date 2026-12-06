@@ -101,7 +101,12 @@ from outshine.vegetation.woodland import (
     stand_plan,
 )
 from outshine.vegetation.woodland_leaves import grouped_blades, leaf_area_centre
-from outshine.vegetation.woodland_sites import CANOPY_SCALE, WOODLAND_SCALE_SAMPLES
+from outshine.vegetation.woodland_sites import (
+    CANOPY_CANDIDATES_PER_M2,
+    CANOPY_SCALE,
+    MIN_STEM_SPACING_M,
+    WOODLAND_SCALE_SAMPLES,
+)
 from outshine.vegetation.woodland_stem import lean_tree
 
 CROWN_HEIGHT_M = 14.0
@@ -385,6 +390,17 @@ def ordinary_crown_area():
             triangles = triangles[shapely.area(triangles) > 0]
             areas.append(shapely.union_all(triangles).area)
     return np.mean(areas)
+
+
+@cache
+def ordinary_crown_depth():
+    """Expected overhead crown area per square metre of fully stocked woodland."""
+    low, high = CANOPY_SCALE
+    mean_size_squared = (low**2 + low * high + high**2) / 3
+    exclusion_area = np.pi * MIN_STEM_SPACING_M**2
+    # Approximate local inhibition by competition among independent ranked candidates.
+    accepted_density = -np.expm1(-CANOPY_CANDIDATES_PER_M2 * exclusion_area) / exclusion_area
+    return ordinary_crown_area() * mean_size_squared * accepted_density
 
 
 def rooted_crowns(

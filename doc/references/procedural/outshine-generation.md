@@ -1375,6 +1375,10 @@ the optical depth of the crown layer. Apply the seasonal and unresolved
 shares to that depth before evaluating transmission through each subpixel.
 Feather the depth into the habitat estimate at the boundary of the source
 coverage, using the same overlap width as growing-season stand light.
+Compute that estimate from the same mean projected crown area and size
+distribution, the proposal density after approximate spacing competition,
+and the local establishment and stocking. Both sides of the source
+boundary then describe the same expected stand.
 For ordinary broadleaf stands, choose shared leaf groups by projected leaf
 size and a stable rank per tree across the fitted ground boundary. Group
 leaves with similar orientations in the coarser templates so a cluster still

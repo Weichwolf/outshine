@@ -50,6 +50,7 @@ from outshine.vegetation.open_ground import OpenGroundHabitat, OpenGroundSample
 from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
+    ordinary_crown_depth,
     unresolved_woodland_share,
     woodland_visibility,
 )
@@ -353,6 +354,17 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(support[2], 0)
         self.assertLess(support[2], 1)
         self.assertEqual(support[3], 0)
+
+    def test_mean_stand_has_the_same_cover_on_both_sides_of_the_source_limit(self):
+        full_depth = ordinary_crown_depth()
+        stocking = np.full((3, 2, 2), 160, dtype=np.uint8)
+        depth = np.full(stocking.shape, full_depth * 160 / 255)
+        support = np.broadcast_to(np.array([0., 0.5, 1.])[:, None, None], stocking.shape)
+        optics = WoodlandOptics(np.ones(4), np.zeros(4), 0.85, 0.65)
+        canopy, _ = sampled_woodland(
+            stocking, stocking > 0, optics, 0.6, rooted=(depth, support), stocked_depth=full_depth,
+        )
+        np.testing.assert_allclose(canopy, -np.expm1(-depth[0, 0, 0] * 0.6 * optics.area_ratio))
 
     def test_both_cover_maps_keep_gaps_in_a_known_root_plan(self):
         source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
