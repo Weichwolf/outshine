@@ -13,10 +13,12 @@ from shapely.geometry.base import BaseGeometry
 from outshine.geometry.geodesy import axes, ecef
 from outshine.materials.canopy_material import WOODLAND_LUMA_SCALE
 from outshine.materials.far_vegetation import (
+    BARE_BRANCH_AREA_RATIO,
     FAR_LAYER_COVER,
     SPARSE_COVER_LIMIT,
     SPARSE_VEGETATION,
     filtered_vegetation_surface,
+    needle_fraction,
     unresolved_canopy_cover,
     vegetation_fractions,
     woodland_floor_optics,
@@ -35,7 +37,7 @@ from outshine.terrain.land_cover import (
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
-from outshine.vegetation.canopy_footprint import CrownEnvelope, CrownPlan
+from outshine.vegetation.canopy_footprint import CrownEnvelope, CrownFloor, CrownPlan
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
@@ -53,6 +55,7 @@ from outshine.vegetation.plant_sites import patch_density
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
+    WOODLAND_WIDTH_M,
     ordinary_crown_area,
     ordinary_crown_depth,
     ordinary_crown_height,
@@ -60,6 +63,7 @@ from outshine.vegetation.regional_canopy import (
     ordinary_crown_projection,
     unresolved_woodland_share,
     woodland_crown_reach,
+    woodland_visibility,
 )
 from outshine.vegetation.woodland_habitat import (
     WOODLAND_THRESHOLD,
@@ -178,6 +182,29 @@ def tile_cover(source, receipt, project):
             yield from zip(codes, projected, strict=True)
 
 
+def crown_floor(xy, scale, area, view, focal, latitude, leaf_area):
+    resolved = woodland_visibility(
+        WOODLAND_WIDTH_M * scale, view.distance(xy), focal,
+        coverage_distance=np.linalg.norm(xy, axis=1),
+    )
+    needles = needle_fraction(latitude, None)
+    season = needles + (1 - needles) * (leaf_area + (1 - leaf_area) * BARE_BRANCH_AREA_RATIO)
+    unresolved = area * (1 - resolved) * season
+    grade = np.zeros_like(xy)
+    active = unresolved > 0
+    if active.any():
+        height = view.habitat_height or view.ground_height
+        probe = CROWN_HEIGHT_M
+        east, north = np.eye(2) * probe
+        points = xy[active]
+        right, left, up, down = height(np.concatenate(
+            (points + east, points - east, points + north, points - north),
+        )).reshape(4, -1)
+        slopes = np.column_stack((right - left, up - down)) / (2 * probe)
+        grade[active] = np.where(np.isfinite(slopes), slopes, 0.0)
+    return CrownFloor(unresolved, grade)
+
+
 def distant_cover(
     source,
     place,
@@ -254,13 +281,17 @@ def distant_cover(
             coverage = shapely.make_valid(shapely.transform(woodland_support.coverage, project))
             if not coverage.is_empty:
                 roots, scale = project(xy), marks[:, 2]
-                plan = CrownPlan(roots, ordinary_crown_area() * scale**2)
+                area = ordinary_crown_area() * scale**2
+                plan = CrownPlan(roots, area)
                 rooted_cover = plan.cover(coverage)
                 lit_area = coverage.intersection(
                     view_sector(place, focal, regional_reach(focal)).buffer(STAND_LIGHT_BLEND_M),
                 )
                 if len(roots) and lit_area.area > 0:
-                    crown_envelope = plan.envelope(ordinary_crown_height() * scale, lit_area)
+                    floor = None
+                    if crown_view is not None and forest_structure is None:
+                        floor = crown_floor(xy, scale, area, crown_view, focal, source.lat, deciduous_leaf_area)
+                    crown_envelope = plan.envelope(ordinary_crown_height() * scale, lit_area, floor=floor)
         woodland_support = replace(woodland_support, footprint=footprint)
     cover = rasterize_cover(
         footprints,

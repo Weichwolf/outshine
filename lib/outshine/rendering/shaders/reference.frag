@@ -57,6 +57,7 @@ uniform bool hasDistantVegetation;
 uniform vec4 distantVegetationTransform;
 uniform bool hasCanopyLight;
 uniform bool hasRootedCanopyLight;
+uniform bool hasRootedFloorLight;
 uniform vec4 rootedCanopyTransform;
 uniform vec3 canopyLightOffset;
 uniform vec2 canopyLightSpan;
@@ -849,11 +850,14 @@ void main(){
     vec3 domain=variedDetailPosition(canopyWaveStretch,canopyWavePhase,canopyLightOffset);
     vec2 uv=vec2(-domain.y,domain.x)/canopyLightSpan.x;
     vec3 optics=surfaceMapSample(SURFACE_MAP_CANOPY_LIGHT,fract(uv),dFdx(uv),dFdy(uv)).rgb;
+    vec2 floorLight=vec2(0.);
     if (hasRootedCanopyLight) {
       vec2 rootedUV=(point.xy-rootedCanopyTransform.xy)*rootedCanopyTransform.zw;
       if (all(greaterThanEqual(rootedUV,vec2(0.))) && all(lessThanEqual(rootedUV,vec2(1.)))) {
         vec4 rooted=sampleSurfaceMap(SURFACE_MAP_ROOTED_CANOPY_LIGHT,rootedUV,rootedCanopyTransform,dx.xy,dy.xy);
         optics=optics*(1.-rooted.a)+rooted.rgb;
+        if (hasRootedFloorLight)
+          floorLight=sampleSurfaceMap(SURFACE_MAP_ROOTED_FLOOR_LIGHT,rootedUV,rootedCanopyTransform,dx.xy,dy.xy).ra;
       }
     }
     float closure=woodland.r/max(woodland.a,1.e-5);
@@ -863,7 +867,9 @@ void main(){
     transfer.rg=mix(transfer.rg,vec2(1.),overlap);
     float luminance=canopyTransferParams.x*dot(material.rgb,vec3(.2126,.7152,.0722));
     float total=max(luminance,max(woodland.g+woodland.b,1.e-5));
-    float beamLoss=woodland.g*(1.-optics.r*transfer.x)+woodland.b*(1.-transfer.y);
+    float floorLoss=woodland.b*(1.-transfer.y)*(1.-floorLight.y);
+    floorLoss+=(total-woodland.g)*floorLight.x*(1.-overlap);
+    float beamLoss=woodland.g*(1.-optics.r*transfer.x)+floorLoss;
     float skyLoss=woodland.g*(1.-optics.g)+woodland.b*(1.-transfer.b);
     canopyLight=1.-vec2(beamLoss,skyLoss)/total;
     vec3 crownNormal=bumpNormal(n,dx,dy,(optics.b-.5)*canopyLightSpan.y);

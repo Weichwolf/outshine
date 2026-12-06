@@ -25,6 +25,7 @@ from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_transfer_texture,
     rooted_canopy_lighting,
+    rooted_floor_light,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -892,7 +893,7 @@ def cover_texture(material, transform, image, *, extension="EXTEND"):
 
 def woodland_shading(material, colour, profile, lighting):
     """Use the shared crown proxy with Blender's combined light response."""
-    image, transfer_image, beam_share, beam, rooted_light = lighting
+    image, transfer_image, beam_share, beam, rooted_light, floor_light = lighting
     tree = material.node_tree
     texel, = detail_texels(material, CANOPY_DETAIL, bands=("Fine",))
     texel.image = image
@@ -929,10 +930,20 @@ def woodland_shading(material, colour, profile, lighting):
     ground_beam = math_node(tree, "MULTIPLY_ADD", separate,
                             math_node(tree, "SUBTRACT", scatter.outputs["Green"], 1), 1)
     crown_beam = scalar(tree, "MULTIPLY", crown_beam, channels.outputs["Red"])
-    loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_beam),
-                     scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_beam)))
     luma = vector(tree, "DOT_PRODUCT", colour, tuple(WOODLAND_LUMA_SCALE * V_LUMA))
     total = math_node(tree, "MAXIMUM", luma, scalar(tree, "ADD", crown, ground))
+    floor_loss = scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, ground_beam))
+    if floor_light is not None:
+        transform, floor_image = floor_light
+        sample = cover_texture(material, transform, floor_image, extension="CLIP")
+        floor = tree.nodes.new("ShaderNodeSeparateColor")
+        tree.links.new(sample["Color"], floor.inputs["Color"])
+        projected = scalar(tree, "MULTIPLY", separate, floor.outputs["Red"])
+        floor_loss = math_node(
+            tree, "MULTIPLY_ADD", floor_loss, math_node(tree, "SUBTRACT", 1, sample["Alpha"]),
+            scalar(tree, "MULTIPLY", math_node(tree, "SUBTRACT", total, crown), projected),
+        )
+    loss = math_node(tree, "MULTIPLY_ADD", crown, math_node(tree, "SUBTRACT", 1, crown_beam), floor_loss)
     beam_loss = math_node(tree, "DIVIDE", loss, total)
     sky_loss = math_node(tree, "MULTIPLY_ADD", crown,
                          math_node(tree, "SUBTRACT", 1, channels.outputs["Green"]),
@@ -1720,13 +1731,19 @@ def render(world, place, config, args):
         tile = canopy_lighting_tile(height, beam)
         transfer = canopy_transfer_texture(beam.z, side_ratio=horizon.crown_side_ratio)
         rooted_light = None
+        floor_light = None
         if (envelope := horizon.crown_envelope) is not None:
             pixels = rooted_canopy_lighting(envelope, beam)
             rooted_light = envelope.transform, cover_image("Rooted crown light", SimpleNamespace(pixels=pixels))
+            floor = rooted_floor_light(envelope, beam, horizon.crown_side_ratio)
+            if floor is not None:
+                floor_light = envelope.transform, cover_image(
+                    "Unresolved crown shadows on ground", SimpleNamespace(pixels=floor),
+                )
         crown_lighting = (
             cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)),
             cover_image("Crown and floor transport", SimpleNamespace(pixels=transfer)),
-            sun_share, tuple(beam), rooted_light,
+            sun_share, tuple(beam), rooted_light, floor_light,
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, horizon, crown_lighting)
