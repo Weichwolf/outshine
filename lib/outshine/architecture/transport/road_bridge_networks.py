@@ -140,7 +140,7 @@ class RoadBridgeNetwork:
     ground_replacements: tuple[GroundRouteReplacement, ...] = ()
     ground_seats: tuple[BridgeSeat, ...] = ()
     road_widths: tuple[tuple[shapely.LineString, float], ...] = ()
-    ground_walk_seams: tuple[shapely.LineString, ...] = ()
+    ground_seams: tuple[shapely.LineString, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -809,6 +809,13 @@ def _network_top(
             )
             anchors = (*anchors, ground_contact)
         seams = () if ground_crossing is None else ground_crossing.seams
+        road_ends = () if ground_crossing is None else ground_crossing.road_ends
+        if road_ends:
+            fit["bounded_corridors"] = (
+                *fit.get("bounded_corridors", ()),
+                *((axis, width, grade, BRIDGE_CROSSFALL) for axis, width, grade in road_ends),
+            )
+            fit["crossfall_contacts"] = (*fit.get("crossfall_contacts", ()), *seams)
         if seams:
             breaks = (
                 *breaks,
@@ -1399,7 +1406,13 @@ def plan_road_bridge_networks(
                     *(deck.footprint for deck in existing_decks),
                 )
             )
-            shared_ground = ground_crossings(footprint, replacements, nearby, separated)
+            shared_ground = ground_crossings(
+                footprint,
+                replacements,
+                nearby,
+                separated,
+                vehicle_mode="bus" if kind == "busway" else "motor",
+            )
             if shared_ground.seams:
                 crossing = shared_ground
         lower = tuple(
@@ -1409,7 +1422,7 @@ def plan_road_bridge_networks(
                 extensions,
                 lower_context,
                 landings=landings,
-                path_joins=None if crossing is None else crossing.paths,
+                ground_joins=None if crossing is None else crossing.joins,
                 carried_routes=replacements,
             )
         )
@@ -1587,7 +1600,7 @@ def plan_road_bridge_networks(
                 ground_pavement=ground_pavement,
                 ground_replacements=replacements,
                 ground_seats=seats,
-                ground_walk_seams=() if crossing is None else crossing.seams,
+                ground_seams=() if crossing is None else crossing.seams,
             )
         )
         claimed.update(owned)
@@ -2181,7 +2194,7 @@ def draw_road_bridge_network(
     edges = _sorted_boundary(deck.solid.triangles[:top_count])
     ab = deck.solid.vertices[edges]
     xy = ab[:, :, :2]
-    openings = shapely.union_all((*deck.anchors, *deck.ground_walk_seams)).buffer(0.25)
+    openings = shapely.union_all((*deck.anchors, *deck.ground_seams)).buffer(0.25)
     segments = shapely.linestrings(xy)
     useful = shapely.dwithin(segments, extent, 0.15) & ~shapely.intersects(
         segments, openings

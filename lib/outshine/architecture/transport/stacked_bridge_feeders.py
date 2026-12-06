@@ -309,7 +309,7 @@ def _draft_feeder(
                 (node, pad.buffer(LANDING_SNAP_MARGIN_M))
                 for node, pad in layout.landings
             ),
-            path_joins=path_joins,
+            ground_joins=path_joins,
         )
     )
     ground = shore_ground(source, footprint, vertices, quads)

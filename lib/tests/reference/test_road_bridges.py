@@ -907,7 +907,10 @@ class RoadBridgeTest(unittest.TestCase):
                     optimize=optimize,
                 )
                 self.assertEqual(
-                    [call.kwargs.get("optimize", True) for call in solver.call_args_list],
+                    [
+                        call.kwargs.get("optimize", True)
+                        for call in solver.call_args_list
+                    ],
                     [False, True] if optimize else [False],
                 )
                 self.assertIsNotNone(deck)
@@ -1323,6 +1326,10 @@ class RoadBridgeTest(unittest.TestCase):
             )
             for path in graph.paths
         }
+        branch_origin = features[1][0].interpolate(0.3, normalized=True)
+        branch_port = np.asarray(branch_origin.coords[0]) + [0, 0.25]
+        branch = shapely.LineString([branch_port, branch_port + [0, 45]])
+        features[9] = branch, {"class": "minor", "id": 9}
         context = tuple(
             row
             for row in features.values()
@@ -1338,14 +1345,15 @@ class RoadBridgeTest(unittest.TestCase):
             road_bridge_context=(mapped_approaches(graph, project), context),
             optimize_bridge_surfaces=False,
         )
-        (deck,) = assemble(source, 285).architecture.bridge_networks
+        model = assemble(source, 285)
+        (deck,) = model.architecture.bridge_networks
         self.assertEqual(len(deck.anchors), 3)
         self.assertEqual(deck.carriageways, {id(features[i][0]) for i in (2, 3)})
         for i in (2, 3):
             point = features[i][0].intersection(features[6][0])
             self.assertGreaterEqual(deck.height(point.coords)[0] - SLAB_DEPTH, 4.8)
-        self.assertEqual(len(deck.ground_walk_seams), 2)
-        for seam in deck.ground_walk_seams:
+        self.assertEqual(len(deck.ground_seams), 3)
+        for seam in deck.ground_seams:
             np.testing.assert_allclose(
                 deck.height(shapely.get_coordinates(shapely.segmentize(seam, 0.2))),
                 0,
@@ -1355,6 +1363,20 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(deck.ground_pavement.covers(crossing))
         self.assertFalse(deck.lower_routes.covers(crossing))
         self.assertTrue(deck.pier_exclusions.covers(crossing))
+        junction = shapely.Point(branch_port)
+        self.assertTrue(deck.ground_pavement.covers(junction))
+        self.assertFalse(deck.lower_routes.covers(junction))
+        self.assertTrue(deck.pier_exclusions.covers(junction))
+        road_height = indexed_surface_elevations(model["road"])
+        stations = np.linspace(0.01, branch.length - 0.01, 101)
+        samples = shapely.get_coordinates(
+            shapely.line_interpolate_point(branch, stations)
+        )
+        heights = road_height(samples)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(
+            np.max(abs(np.diff(heights) / np.diff(stations))), 0.16 + 2e-6
+        )
         cutting = features[2][0].intersection(features[8][0])
         self.assertTrue(deck.pier_exclusions.covers(cutting))
         self.assertFalse(deck.lower_routes.covers(cutting))
@@ -1419,7 +1441,7 @@ class RoadBridgeTest(unittest.TestCase):
             np.min(road_heights - SLAB_DEPTH - rail_heights),
             bore.clearance + LINING_DEPTH - 1e-7,
         )
-        self.assertEqual(len(bridge_over_cut.ground_walk_seams), 2)
+        self.assertEqual(len(bridge_over_cut.ground_seams), 3)
         source.features.append(
             ("transportation", track, features[8][1] | {"layer": -3})
         )
