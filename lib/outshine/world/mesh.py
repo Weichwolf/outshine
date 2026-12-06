@@ -98,6 +98,10 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_stacked_bridges,
 )
+from outshine.architecture.transport.subway_corridors import (
+    plan_subway_corridors,
+    subway_obstructions,
+)
 from outshine.architecture.transport.suspension_bridges import draw_suspension
 from outshine.architecture.transport.tram_tunnels import tram_tunnel_clearance
 from outshine.architecture.transport.viaducts import (
@@ -1111,6 +1115,11 @@ def assemble(
         draw_mounted_indoor_routes(
             meshes, architecture.indoor_routes, indoor_clearances
         )
+
+    @cache
+    def buried_ground():
+        return WallGround.from_triangles(vertices[terrain_triangles(quads)])
+
     if records := getattr(source, "buried_rails", ()):
         occupied = [
             (
@@ -1132,13 +1141,25 @@ def assemble(
             source.metric,
             source.datum,
             extent,
-            WallGround.from_triangles(vertices[terrain_triangles(quads)]),
+            buried_ground(),
             occupied=occupied,
         )
-        for bore in architecture.buried_rails:
-            for material, points, faces in bore.products:
-                if len(faces):
-                    meshes.add(material, points, faces)
+
+    architecture.subway_corridors = plan_subway_corridors(
+        source,
+        extent,
+        buried_ground,
+        subway_obstructions(
+            architecture,
+            (bodies, *(area for _, area in deck_levels)),
+            forms,
+            indoor_clearances,
+        ),
+    )
+    for bore in (*architecture.buried_rails, *architecture.subway_corridors):
+        for material, points, faces in bore.products:
+            if len(faces):
+                meshes.add(material, points, faces)
     draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     return LocalGeometry(meshes, architecture, support, fitted.channel_approaches)

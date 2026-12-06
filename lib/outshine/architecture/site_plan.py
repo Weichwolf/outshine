@@ -34,6 +34,7 @@ class ArchitecturePlan:
     deck_road_tunnels: tuple = ()
     deck_road_forks: tuple = ()
     buried_rails: tuple = ()
+    subway_corridors: tuple = ()
     funiculars: tuple = ()
     fords: tuple = ()
     rail_deck_hardware: frozenset = frozenset()
