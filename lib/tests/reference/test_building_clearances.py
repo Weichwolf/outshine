@@ -37,6 +37,31 @@ def site(features, water=(), viaducts=()):
 
 
 class BuildingClearanceTests(unittest.TestCase):
+    def test_overlapping_source_fragments_form_one_outline_with_a_courtyard(self):
+        courtyard = box(-13, -3, -8, 3)
+        west = box(-17, -7, 0, 7).difference(courtyard)
+        east = box(-1, -7, 13, 7)
+        annex = box(13, -7, 19, 7)
+        outline = west.union(east)
+        features = [building(20, shape) for shape in (west, east, annex)]
+        for ordered in (features, features[::-1]):
+            scene = site(ordered)
+            aliases = scene.architecture.building_footprint_aliases
+            self.assertEqual(len(aliases), 2)
+            self.assertTrue(all(alias.covering.equals(outline) for alias in aliases))
+            self.assertTrue(shapely.is_ccw(aliases[0].covering.exterior))
+            self.assertFalse(shapely.is_ccw(aliases[0].covering.interiors[0]))
+            self.assertTrue(
+                any(alias.observation.geometry.equals(west) for alias in aliases)
+            )
+            self.assertTrue(
+                any(alias.observation.geometry.equals(east) for alias in aliases)
+            )
+            self.assertEqual(len(support_height(scene["roof"], (-10, 0))), 0)
+            for point in ((-16, 0), (-0.5, 0), (12, 0), (16, 0)):
+                roof = support_height(scene["roof"], point)
+                self.assertEqual(len(np.unique(roof)), 1, point)
+
     def test_contained_source_copy_is_removed_before_fitting_the_building(self):
         main = box(-16, -6, -6, 6)
         fragment = box(-16, -5, -12, 5)

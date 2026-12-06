@@ -11,10 +11,50 @@ from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.world import regional
 from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene
-from shapely.geometry import LineString, MultiLineString, Polygon, box
+from shapely.geometry import LineString, MultiLineString, Polygon, box, mapping
 
 
 class RegionalSourcesTest(unittest.TestCase):
+    def test_building_foundations_see_both_fragments_from_either_side_of_a_tile_edge(
+        self,
+    ):
+        scene = LocalScene.__new__(LocalScene)
+        scene._radius = 30
+        west, east = (14, 8192, 8191), (14, 8193, 8191)
+        latitude, longitude = tile_geography(np.array([[4096, 2010]]), 4096, west)
+        scene.lat, scene.lon = latitude[0], longitude[0]
+        scene.metres = metres_at(scene.lat)
+        tags = {"render_height": 12}
+        vectors = {
+            tile: {
+                "building": {
+                    "extent": 4096,
+                    "features": [
+                        {
+                            "id": 41,
+                            "properties": tags,
+                            "geometry": mapping(geometry),
+                        }
+                    ],
+                }
+            }
+            for tile, geometry in (
+                (west, box(4070, 2000, 4106, 2020)),
+                (east, box(-5, 2000, 29, 2020)),
+            )
+        }
+        scene.road_terrain = SimpleNamespace(vectors=vectors)
+        footprints = []
+        for tile, view in ((west, box(-14, -4, -8, 4)), (east, box(10, -4, 14, 4))):
+            scene.features = list(
+                scene.metric_features({"tile": tile}, ("building",), vectors[tile])
+            )
+            [footprint] = scene.buildings_in(view)
+            self.assertEqual(len(scene.building_observations(view)), 2)
+            footprints.append(footprint)
+        self.assertTrue(footprints[0].equals(footprints[1]))
+        self.assertTrue(footprints[0].covers(box(-14, -4, 14, 4)))
+
     def test_complete_tiles_keep_canopy_and_light_fixed_across_view_origins(self):
         latitude = 64.5
         tiles = covering_tiles(latitude, 179.999, 670, 14)
