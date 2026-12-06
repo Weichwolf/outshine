@@ -18,6 +18,7 @@ class AccessOmission:
     source_id: int
     vertices: tuple[tuple[int, int], ...]
     reason: str = "parking branch without a required destination"
+    replacement_ids: tuple[int, ...] = ()
 
 
 def auxiliary_parking_aisle(feature):
@@ -57,15 +58,21 @@ def tile_cell_metres(tile, extent):
     )
 
 
-def building_access(data, tile, extent, candidates, features):
+def building_index(data, extent):
     buildings = data.get("building")
     if not buildings or not buildings["features"]:
-        return ()
+        return shapely.STRtree(())
     scale = extent / buildings["extent"]
     footprints = shapely.transform(
         [shape(f["geometry"]) for f in buildings["features"]], lambda xy: xy * scale
     )
-    index = shapely.STRtree(footprints)
+    return shapely.STRtree(footprints)
+
+
+def building_access(data, tile, extent, candidates, features):
+    index = building_index(data, extent)
+    if not len(index):
+        return ()
     metres_per_cell = tile_cell_metres(tile, extent)
     return tuple(
         i

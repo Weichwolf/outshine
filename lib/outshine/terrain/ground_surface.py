@@ -345,7 +345,7 @@ def at_grade_routes(
     sand_area=None,
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
-    carriageways, paths = [], []
+    road_axes, paths = {}, []
     retained_routes = ground_route_parts(carried_road_axes, carried_routes)
     for geom, props in features:
         kind = route_class(props)
@@ -406,10 +406,7 @@ def at_grade_routes(
                         if road_widths
                         else width
                     )
-                    for kept in axes:
-                        area = route_area(kept, adjusted)
-                        carriageways.append((kept, area))
-                        footprints[material].append(area)
+                    road_axes.setdefault((material, adjusted), []).extend(axes)
                 else:
                     paths.extend((material, axis, width, blocked) for axis in axes)
             continue
@@ -417,6 +414,13 @@ def at_grade_routes(
         if blocked is not None:
             area = area.difference(blocked, grid_size=1e-6)
         footprints[material].append(area)
+    carriageways = []
+    for (material, width), axes in road_axes.items():
+        merged = shapely.line_merge(shapely.MultiLineString(axes))
+        for axis in shapely.get_parts(merged):
+            area = route_area(axis, width)
+            carriageways.append((axis, area))
+            footprints[material].append(area)
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
     roads, paths, paving, unpaved, unpaved_roads = (
