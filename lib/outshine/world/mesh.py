@@ -977,6 +977,13 @@ def _assemble(
     profiled_walks = {
         shapely.normalize(deck.source) for deck in architecture.pedestrian_overpasses
     }
+    replaced_footbridges = shapely.union_all(
+        [
+            deck.replaced_walk.buffer(2e-6, cap_style="square")
+            for deck in architecture.pedestrian_overpasses
+            if deck.replaced_walk is not None
+        ]
+    )
     stepped_walks = {
         (deck.layer, axis)
         for deck in crossings
@@ -1056,6 +1063,13 @@ def _assemble(
             line_width = 1.6 if material == "sidewalk" else 5.5
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            if (
+                kind == "path"
+                and bridge
+                and level == 1
+                and not replaced_footbridges.is_empty
+            ):
+                geometry = geometry.difference(replaced_footbridges)
             if (
                 kind == "path"
                 and level in shared_links
