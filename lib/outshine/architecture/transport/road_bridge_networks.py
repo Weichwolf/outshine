@@ -59,6 +59,8 @@ from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layo
 from .passage_pavement import triangle_weights
 from .pavement_paint import draw_projected_paint
 from .rail_foundations import RailFoundationIndex
+from .rail_hardware import RAIL_TOP_ABOVE_BED
+from .rail_parameters import BALLAST_DEPTH
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
 from .road_bridge_ground_forks import (
@@ -117,6 +119,7 @@ class _BridgeInput(NamedTuple):
     inferred_connections: tuple
     paths: tuple
     ground_approaches: RoadBridgeGroundApproaches | None = None
+    through_approaches: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -153,6 +156,23 @@ class RoadBridgeNetwork:
     def height(self, points):
         points = np.asarray(points)
         return self._elevations(points.reshape(-1, 2)).reshape(points.shape[:-1])
+
+    def soffit(self, points):
+        return self.height(points) - SLAB_DEPTH
+
+    @cached_property
+    def supports(self):
+        if self.piers is not None:
+            return tuple(
+                (pier.footprint.centroid, pier.footprint) for pier in self.piers
+            )
+        seats = shapely.union_all([seat.footprint for seat in self.ground_seats])
+        return tuple(_pier_candidates(self, self.footprint, seats))
+
+    @cached_property
+    def lower_reservation(self):
+        blocked = self.footprint.difference(self.lower_routes, grid_size=1e-6)
+        return shapely.union_all([blocked, *(pier for _, pier in self.supports)])
 
     @cached_property
     def earthworks(self):
@@ -961,14 +981,32 @@ def _context_network_inputs(source, roads, extent, contacts):
             graph, source.metric
         )
     }
-    for layer, rows, owned in contextual_bridge_roads(
+    for layer, rows, owned, approaches in contextual_bridge_roads(
         graph, source.metric, roads, extent
     ):
-        portals = contacts[bridge_contact_kind(rows[0][1])]
-        layout = _layout(rows, layer, portals, allow_through=True, forks=forks)
+        portals = (
+            contacts[bridge_contact_kind(rows[0][1])]
+            if approaches is None
+            else approaches
+        )
+        layout = _layout(
+            rows,
+            layer,
+            portals,
+            allow_through=True,
+            forks=forks if approaches is None else None,
+        )
         if layout is not None:
             yield _BridgeInput(
-                layer, owned, None, layout, layout.footprint, (), (), rows
+                layer,
+                owned,
+                None,
+                layout,
+                layout.footprint,
+                (),
+                (),
+                rows,
+                through_approaches=approaches,
             )
 
 
@@ -1326,7 +1364,12 @@ def plan_road_bridge_networks(
             **approaches,
         }
     all_contacts = bridge_approach_sets(source, approaches, mapped)
-    if not any(all_contacts.values()) and not getattr(graph, "road_bridge_forks", ()):
+    contextual = (
+        tuple(_context_network_inputs(source, mapped, extent, all_contacts))
+        if extent is not None
+        else ()
+    )
+    if not any(all_contacts.values()) and not contextual:
         return ()
     buildings = shapely.STRtree(
         [
@@ -1370,11 +1413,6 @@ def plan_road_bridge_networks(
         if rail_clearances is None
         else ()
     )
-    contextual = (
-        tuple(_context_network_inputs(source, mapped, extent, all_contacts))
-        if extent is not None
-        else ()
-    )
     shared = _shared_busway_inputs(
         regular,
         contextual,
@@ -1404,12 +1442,17 @@ def plan_road_bridge_networks(
             inferred,
             paths,
             ground_approaches,
+            through_approaches,
         ) = candidate
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
         if (
             claimed.intersection(owned)
             or footprint.intersection(structures).area > 1e-6
+            or (
+                through_approaches is not None
+                and buildings.query(footprint, "intersects").size
+            )
         ):
             continue
         clearance_floors = ()
@@ -1422,7 +1465,9 @@ def plan_road_bridge_networks(
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
         kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
-        contacts = all_contacts[kind]
+        contacts = (
+            all_contacts[kind] if through_approaches is None else through_approaches
+        )
         if kind == "busway" and bays:
             contacts = {**approaches, **contacts}
         landings = (
@@ -1464,6 +1509,7 @@ def plan_road_bridge_networks(
                 mouths,
                 extensions,
                 lower_context,
+                rise={"rail": BALLAST_DEPTH + RAIL_TOP_ABOVE_BED},
                 landings=landings,
                 ground_joins=None if crossing is None else crossing.joins,
                 carried_routes=replacements,

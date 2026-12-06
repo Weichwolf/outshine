@@ -488,6 +488,10 @@ wet connections and evidenced hydraulic barriers. Validate the resulting
 plan and retain source references and reasons for layout decisions.
 An anonymous driveway bypass can give way to its continuous through street
 when it adds no access to a building, a destination or another route.
+At a branching road bridge, an independently supported two-way crossing may
+use uniquely aligned ground approaches. Competing approaches stay unresolved
+until they have an unambiguous fit. Accept the crossing only after the roadway
+contacts and lower-route clearances pass the usual bridge checks.
 Use source-alignment probes to locate cases for review. Accept a redesigned
 route by the destinations and connections it serves, its grades, clearances
 and supports, and how it looks in the fitted scene.

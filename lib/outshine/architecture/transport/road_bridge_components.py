@@ -7,7 +7,7 @@ import shapely
 
 from outshine.terrain.ground_surface import mapped_carriageway_width
 
-from .bridge_approaches import bridge_contact_kind
+from .bridge_approaches import bridge_contact_kind, mapped_through_bridge_approaches
 from .road_grades import GRADE_LIMITS
 from .route_tiles import geography
 
@@ -56,9 +56,16 @@ def _components(graph):
             yield members
 
 
+def _components_and_through_routes(graph, project):
+    for paths in _components(graph):
+        yield paths, None
+    for path, approaches in mapped_through_bridge_approaches(graph, project).items():
+        yield (path,), approaches
+
+
 def contextual_bridge_roads(graph, project, local, extent):
     index = shapely.STRtree([line for line, _ in local])
-    for paths in _components(graph):
+    for paths, approaches in _components_and_through_routes(graph, project):
         layer = paths[0].attributes.domain[1]
         contact_kind = bridge_contact_kind(dict(paths[0].attributes.tags))
         roads = [
@@ -88,7 +95,7 @@ def contextual_bridge_roads(graph, project, local, extent):
             ):
                 owned.add(id(line))
         if owned:
-            yield layer, roads, frozenset(owned)
+            yield layer, roads, frozenset(owned), approaches
 
 
 def canonical_width_roads(features, graph, project):
