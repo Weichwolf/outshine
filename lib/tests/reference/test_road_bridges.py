@@ -31,6 +31,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
     face_height,
     fit_bridge_surface,
+    fit_remaining_road_crossings,
     network_dry_supports,
     plan_road_bridge_networks,
     surface_overlay,
@@ -81,6 +82,52 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_remaining_bridge_keeps_clearance_off_its_ground_approach(self):
+        bridge = shapely.LineString([(-80, 0), (80, 0)])
+        entry = shapely.LineString([(-80, 0), (-150, 0)])
+        exit_road = shapely.LineString([(80, 0), (150, 0)])
+        lower = shapely.LineString([(0, -12), (0, 12)])
+        side = shapely.LineString([(-143, -12), (-143, 0), (-150, 0)])
+        tags = {"class": "secondary", "width": 7.0}
+        contacts = {
+            (1, end): BridgeApproach(np.asarray(axis.coords), True, True)
+            for end, axis in zip(
+                ((-80.0, 0.0), (80.0, 0.0)), (entry, exit_road), strict=True
+            )
+        }
+        ground = tuple((axis, tags) for axis in (entry, exit_road, lower, side))
+        source = SimpleNamespace(
+            features=(
+                ("transportation", bridge, tags | {"brunnel": "bridge", "layer": 1}),
+                *(("transportation", axis, props) for axis, props in ground),
+            ),
+            height=lambda xy: np.zeros(len(xy)),
+            optimize_bridge_surfaces=False,
+            road_bridge_context=(contacts, ground),
+        )
+        grid = np.arange(-152, 153, 4.0)
+        vertices, quads = lattice(grid, np.arange(-20, 21, 4.0), source.height)
+        extent = shapely.box(-150, -20, 150, 20)
+        (deck,) = fit_remaining_road_crossings(
+            source, vertices, quads, extent, shapely.Polygon(), frozenset()
+        )
+        self.assertEqual(deck.carriageways, frozenset({id(bridge)}))
+        self.assertTrue(deck.ground_pavement.covers(shapely.Point(-143, 0)))
+        self.assertFalse(deck.lower_routes.intersects(side))
+        self.assertTrue(deck.lower_routes.intersects(lower))
+        self.assertGreaterEqual(deck.height([[0, 0]])[0] - SLAB_DEPTH, 4.8)
+        ties = shapely.get_coordinates(shapely.centroid(deck.anchors))
+        np.testing.assert_allclose(deck.height(ties), 0, atol=2e-6)
+        with patch(
+            "outshine.architecture.transport.road_bridge_networks._network_top",
+            return_value=None,
+        ) as fit:
+            fallback = fit_remaining_road_crossings(
+                source, vertices, quads, extent, shapely.Polygon(), frozenset()
+            )
+        self.assertFalse(fallback)
+        fit.assert_called_once()
+
     def test_seated_bridge_end_opens_the_guard_and_joins_the_ground(self):
         footprint = shapely.box(-15, -1.5, 15, 1.5)
         seat_area = shapely.box(12, -1.5, 15, 1.5)
