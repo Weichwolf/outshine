@@ -82,6 +82,12 @@ class RootedCrownCover:
     plan: CrownPlan
     support: CrownSupport
 
+    def weighted(self, fraction):
+        include = fraction > 0
+        return RootedCrownCover(
+            CrownPlan(self.plan.roots.data[include], self.plan.area[include] * fraction[include]), self.support,
+        )
+
     def samples(self, xy):
         """Read optical depth and the weight of the available root plan."""
         shape = xy.shape[:-1]
@@ -132,3 +138,15 @@ class CrownFloor:
 
     unresolved_area: np.ndarray
     grade: np.ndarray
+
+
+def omitted_crown_roots(xy, crown_sites):
+    """Match the float32 root coordinates used by regional crown placements."""
+    if not crown_sites:
+        return np.ones(len(xy), dtype=bool)
+
+    def keys(positions):
+        return np.ascontiguousarray(positions[:, :2], dtype=np.float32).view(np.uint64).ravel()
+
+    drawn = np.concatenate([keys(placements) for _, placements in crown_sites])
+    return ~np.isin(keys(xy), drawn)

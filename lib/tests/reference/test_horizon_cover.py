@@ -44,6 +44,7 @@ from outshine.vegetation.canopy_footprint import (
     CROWN_ENVELOPE_TEXEL_M,
     CrownFloor,
     CrownPlan,
+    omitted_crown_roots,
 )
 from outshine.vegetation.canopy_light import (
     CanopyLight,
@@ -939,6 +940,27 @@ class HorizonCoverTest(unittest.TestCase):
         np.testing.assert_array_equal(summer.unresolved_area, [0., 48.])
         self.assertLess(winter.unresolved_area[1], summer.unresolved_area[1])
         np.testing.assert_allclose(summer.grade[1], [0.18, 0.25])
+
+    def test_regional_crown_material_uses_the_complement_of_drawn_roots(self):
+        xy = np.array([[12.1234567, 0.], [18., 3.], [44., -2.]])
+        area = np.array([45., 65., 52.])
+        full = CrownPlan(xy, area).cover(shapely.box(-600., -600., 600., 600.))
+        batches = [(("oak", 1), np.column_stack((xy[:1], [50.], [0.], [1.])).astype(np.float32))]
+        absent = omitted_crown_roots(xy, batches)
+        np.testing.assert_array_equal(absent, [False, True, True])
+        query = np.array([[[[12., 0.], [18., 3.]], [[24., 3.], [44., 2.]]]])
+        material = full.weighted(absent).samples(query)
+        retained, _ = full.weighted(~absent).samples(query)
+        combined, _ = full.samples(query)
+        np.testing.assert_allclose(material[0] + retained, combined)
+
+        optics = WoodlandOptics(.8, np.ones(4), np.ones(4), 1.)
+        density = np.full((1, 2, 2), 160, dtype=np.uint8)
+        canopy, _, _ = sampled_woodland(
+            density, np.ones_like(density, dtype=bool), optics, 0.2,
+            rooted=material, rooted_is_omitted=True, stocked_depth=1.0,
+        )
+        np.testing.assert_allclose(canopy, -np.expm1(-material[0]).mean(axis=(1, 2)))
 
     def test_crown_field_keeps_the_same_gaps_when_the_geographic_origin_moves(self):
         area = np.array([65., 32., 83.])

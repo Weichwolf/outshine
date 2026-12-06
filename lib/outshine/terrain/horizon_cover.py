@@ -37,7 +37,12 @@ from outshine.terrain.land_cover import (
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
-from outshine.vegetation.canopy_footprint import CrownEnvelope, CrownFloor, CrownPlan
+from outshine.vegetation.canopy_footprint import (
+    CrownEnvelope,
+    CrownFloor,
+    CrownPlan,
+    omitted_crown_roots,
+)
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
@@ -182,14 +187,19 @@ def tile_cover(source, receipt, project):
             yield from zip(codes, projected, strict=True)
 
 
-def crown_floor(xy, scale, area, view, focal, latitude, leaf_area):
-    resolved = woodland_visibility(
+def estimated_crown_omission(xy, scale, view, focal):
+    return 1 - woodland_visibility(
         WOODLAND_WIDTH_M * scale, view.distance(xy), focal,
         coverage_distance=np.linalg.norm(xy, axis=1),
     )
+
+
+def crown_floor(xy, scale, area, view, focal, latitude, leaf_area, *, omitted=None):
+    if omitted is None:
+        omitted = estimated_crown_omission(xy, scale, view, focal)
     needles = needle_fraction(latitude, None)
     season = needles + (1 - needles) * (leaf_area + (1 - leaf_area) * BARE_BRANCH_AREA_RATIO)
-    unresolved = area * (1 - resolved) * season
+    unresolved = area * omitted * season
     grade = np.zeros_like(xy)
     active = unresolved > 0
     if active.any():
@@ -231,6 +241,8 @@ def distant_cover(
     woodland_support=None,
     crown_view=None,
     sparse_woodland=None,
+    crown_sites=None,
+    local_crown_radius=0.0,
 ):
     specs = list(cover_source_specs(source, place, snapshot, focal))
     if pins is not None:
@@ -273,7 +285,7 @@ def distant_cover(
     )
     if woodland_openings is not None:
         woodland_openings = shapely.make_valid(shapely.transform(woodland_openings, project))
-    rooted_cover = crown_envelope = None
+    rooted_cover = rooted_omitted = crown_envelope = None
     if woodland_support is not None:
         footprint = shapely.make_valid(shapely.transform(woodland_support.footprint, project))
         if woodland_support.stand is not None and woodland_support.coverage is not None:
@@ -284,13 +296,23 @@ def distant_cover(
                 area = ordinary_crown_area() * scale**2
                 plan = CrownPlan(roots, area)
                 rooted_cover = plan.cover(coverage)
+                omitted = None
+                if crown_sites is not None and forest_structure is None and crown_view is not None:
+                    omitted = omitted_crown_roots(xy, crown_sites).astype(np.float32)
+                    # Detailed trees inside the local window use a separate geometry path.
+                    local = np.max(np.abs(xy), axis=1) < local_crown_radius
+                    omitted[local] = estimated_crown_omission(xy[local], scale[local], crown_view, focal)
+                    rooted_omitted = rooted_cover.weighted(omitted)
                 lit_area = coverage.intersection(
                     view_sector(place, focal, regional_reach(focal)).buffer(STAND_LIGHT_BLEND_M),
                 )
                 if len(roots) and lit_area.area > 0:
                     floor = None
                     if crown_view is not None and forest_structure is None:
-                        floor = crown_floor(xy, scale, area, crown_view, focal, source.lat, deciduous_leaf_area)
+                        floor = crown_floor(
+                            xy, scale, area, crown_view, focal, source.lat, deciduous_leaf_area,
+                            omitted=omitted,
+                        )
                     crown_envelope = plan.envelope(ordinary_crown_height() * scale, lit_area, floor=floor)
         woodland_support = replace(woodland_support, footprint=footprint)
     cover = rasterize_cover(
@@ -310,6 +332,7 @@ def distant_cover(
         woodland_support=woodland_support,
         crown_view=crown_view,
         rooted_cover=rooted_cover,
+        rooted_omitted=rooted_omitted,
         sparse_woodland=sparse_woodland,
     )
     return replace(cover, receipts=tuple(receipts), crown_envelope=crown_envelope)
@@ -524,19 +547,21 @@ def woodland_view_field(source, view, lower, upper, shape, side_ratio):
 
 def sampled_woodland(
     stocking, mask, optics, unresolved, *, ground=None, pixels=None, soil=None, moss_suitability=0.0,
-    rooted=None, stocked_depth=None, view_path=None,
+    rooted=None, rooted_is_omitted=False, stocked_depth=None, view_path=None,
 ):
     """Project canopy and the underlying response before averaging the footprint."""
     density = stocking / np.float32(255)
-    unresolved_area = np.asarray(unresolved)[..., None, None] * optics.area_ratio
+    unresolved = np.asarray(unresolved)[..., None, None]
     if stocked_depth is None:
-        nadir = canopy = unresolved_canopy_cover(optics.closure, density * unresolved_area)
+        nadir = canopy = unresolved_canopy_cover(optics.closure, density * unresolved * optics.area_ratio)
     else:
-        depth = density * stocked_depth
+        residual = density * stocked_depth * unresolved
         if rooted is not None:
             actual, support = rooted
-            depth = (1 - support) * depth + support * actual
-        residual = depth * unresolved_area
+            if not rooted_is_omitted:
+                actual = actual * unresolved
+            residual = (1 - support) * residual + support * actual
+        residual = residual * optics.area_ratio
         nadir = canopy = -np.expm1(-residual)
         if view_path is not None:
             canopy = -np.expm1(-residual * view_path)
@@ -564,7 +589,8 @@ def sampled_woodland(
 def regional_vegetation(
     codes, palette, contrast, lower, pitch, focal, *, woodland, sparse_cover=0.0,
     source=None, structure=None, open_ground=None, crown_view=None, stocking=None,
-    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, stocked_depth=None, crown_side_ratio=1.0,
+    moss_suitability=0.0, sparse_woodland=None, rooted_cover=None, rooted_omitted=None,
+    stocked_depth=None, crown_side_ratio=1.0,
 ):
     size = np.array(contrast.shape[::-1])
     reach = regional_reach(focal)
@@ -621,6 +647,7 @@ def regional_vegetation(
                 xy = source.metric(lon, lat)
             crown_distance = distance.copy()
             crown_distance[rows, cols] = crown_view.distance(xy)
+    root_field = rooted_omitted if rooted_omitted is not None else rooted_cover
     for code in VEGETATION_CODES:
         if not present[code]:
             continue
@@ -653,8 +680,9 @@ def regional_vegetation(
                         density[rows, :, cols, :], subpixels[rows, :, cols, :] == code,
                         optics, transfer, ground=ground, pixels=(rows, cols), soil=soil,
                         moss_suitability=moss_suitability, stocked_depth=stocked_depth, rooted=(
-                            rooted_cover.subpixels(rows, cols, origin, pitch) if rooted_cover is not None else None
+                            root_field.subpixels(rows, cols, origin, pitch) if root_field is not None else None
                         ),
+                        rooted_is_omitted=rooted_omitted is not None,
                         view_path=view_field.at_subpixels(rows, cols)[..., 0] if view_field is not None else None,
                     )
                 else:
@@ -885,6 +913,7 @@ def rasterize_cover(
     vegetation_prior=None, straw=None, seed=0, focal=None, forest_structure=None,
     regional_texel_m=None, deciduous_leaf_area=1.0, open_ground=None, ground_material="ground",
     woodland_habitat=None, woodland_support=None, crown_view=None, sparse_woodland=None, rooted_cover=None,
+    rooted_omitted=None,
 ):
     lower, upper = np.asarray(bounds).reshape(2, 2)
     scale = 1.0 / (upper - lower)
@@ -1032,6 +1061,7 @@ def rasterize_cover(
             crown_view=crown_view, stocking=stocking,
             moss_suitability=vegetation_prior.moss,
             sparse_woodland=sparse_woodland, rooted_cover=rooted_cover, stocked_depth=stocked_depth,
+            rooted_omitted=rooted_omitted,
             crown_side_ratio=crown_side_ratio,
         )
     return HorizonCover(

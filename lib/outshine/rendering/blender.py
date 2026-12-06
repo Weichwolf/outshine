@@ -1689,8 +1689,8 @@ def render(world, place, config, args):
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
-    crown_sites = []
-    for name, verts, faces, blend, rain, normals in world.surface_draws(crown_sites=crown_sites):
+    surface_draws, crown_sites = world.rendered_surfaces
+    for name, verts, faces, blend, rain, normals in surface_draws:
         upload(
             name,
             verts,

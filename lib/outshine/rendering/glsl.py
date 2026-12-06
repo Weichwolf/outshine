@@ -1857,7 +1857,7 @@ def render(
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    crown_sites = []
+    surface_draws, crown_sites = world.rendered_surfaces
     draws = [
         upload(
             ctx,
@@ -1871,7 +1871,7 @@ def render(
             shading_normals=normals,
         )
         for n, v, f, blend, rain, normals in chain(
-            world.surface_draws(crown_sites=crown_sites), world.understory_draws()
+            surface_draws, world.understory_draws()
         )
     ]
     skylight_foliage = {}

@@ -2046,6 +2046,12 @@ class SceneView:
     def fords(self):
         return self.local.architecture.fords
 
+    @cached_property
+    def rendered_surfaces(self):
+        crown_sites = []
+        draws = list(self.surface_draws(crown_sites=crown_sites))
+        return draws, crown_sites
+
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
@@ -3254,6 +3260,8 @@ class SceneView:
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
             crown_view=self.crown_view,
+            crown_sites=self.rendered_surfaces[1],
+            local_crown_radius=LOCAL_RADIUS_M,
             sparse_woodland=sparse_woodland,
             woodland_support=woodland_support,
         )
