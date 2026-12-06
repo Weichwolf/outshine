@@ -10,7 +10,9 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import cap_mesh
+from outshine.architecture.transport.covered_waterways import covered_channel_approaches
 from outshine.geometry.polygons import polygons
+from outshine.water.axis_channels import ChannelProfile, fit_axis_channels
 from outshine.water.connected_water import (
     STILL_WATER,
     InletProfile,
@@ -76,7 +78,8 @@ class WaterBody:
             fitted = shapely.snap(outline, bank_stations, CONTACT_TOLERANCE_M)
             if fitted.is_valid:
                 outline = fitted
-        return cap_mesh(outline, lambda xy: self.heights(source, xy))
+        sections = self.profile.sections(outline) if isinstance(self.profile, ChannelProfile) else None
+        return cap_mesh(outline, lambda xy: self.heights(source, xy), sections)
 
 
 def with_still_water_beds(bodies, records):
@@ -150,8 +153,9 @@ def water_bodies(
     source=None,
     controls=(),
     still_water_levels=(),
+    channel_height=None,
 ):
-    surfaces, waterways, barriers = [], [], []
+    surfaces, waterways, axes, barriers = [], [], [], []
     inventory = set()
     intermittent = set()
     for name, geometry, tags in features:
@@ -163,8 +167,10 @@ def water_bodies(
                 intermittent.add((tags.get("class", ""), str(tags.get("id", ""))))
         if is_water_control(tags):
             barriers.append(shapely.make_valid(geometry))
-        elif name == "waterway" and is_open_waterway(tags):
-            waterways.append((geometry, tags))
+        elif name == "waterway":
+            axes.append((geometry, tags))
+            if is_open_waterway(tags):
+                waterways.append((geometry, tags))
     control_by_key = {}
     for control in controls:
         if source is None or control.key in control_by_key:
@@ -221,7 +227,18 @@ def water_bodies(
     measure_canal = None
     if regional_height is not None:
         measure_canal = partial(footprint_water_level, height=regional_height, complete=True)
-    yield from fit_open_canals(inlets, waterways, barriers, measure_canal)
+    fitted = fit_open_canals(inlets, waterways, barriers, measure_canal)
+    yield from fitted
+    if axes and hasattr(source, "metres"):
+        for channel in fit_axis_channels(
+            source, axes, fitted, barriers,
+            covered_channel_approaches(getattr(source, "features", ())),
+            domain, channel_height or regional_height or local_height,
+        ):
+            yield WaterBody(
+                channel.footprint, channel.level, channel.profile,
+                water_class=channel.kind, source_id=channel.source_id,
+            )
 
 
 def clipped_water(bodies, domain):

@@ -10,14 +10,25 @@ import shapely
 from scipy.optimize import linprog
 from shapely.ops import substring
 
-from outshine.contracts import Mesh
-from outshine.terrain.ground_surface import terrain_triangles
 from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.passage_pavement import profile_triangles, triangle_weights
+from outshine.architecture.transport.passage_pavement import (
+    profile_triangles,
+    triangle_weights,
+)
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.waterway_confluence import fit_confluence
-from outshine.architecture.transport.waterway_shore import bank_sections, draw_bank, draw_open_water
+from outshine.architecture.transport.waterway_shore import (
+    bank_sections,
+    draw_bank,
+    draw_open_water,
+)
+from outshine.contracts import Mesh
+from outshine.terrain.ground_surface import (
+    at_grade_width,
+    route_area,
+    terrain_triangles,
+)
 from outshine.water.optics import BED_MATERIAL
 
 WIDTH_M = 1.4
@@ -112,6 +123,23 @@ def _mapped_crossings(features):
                 tags.get("id"),
                 tags.get("intermittent") not in (1, "1", "yes", "true"),
             )
+
+
+def covered_channel_approaches(features):
+    crossings = tuple(_mapped_crossings(features))
+    if not crossings:
+        return ()
+    roads = shapely.STRtree([
+        route_area(axis, width)
+        for name, axis, tags in features
+        if name == "transportation" and (width := at_grade_width(tags)) is not None
+    ])
+    return tuple(
+        approach
+        for crossing in crossings
+        if len(roads.query(crossing.axis, predicate="crosses"))
+        for approach in (crossing.upstream, crossing.downstream)
+    )
 
 
 def _lead(axis, roads, free, extent_m):

@@ -43,10 +43,10 @@ def dry_still_water(feature, observed_dry_ids):
     )
 
 
-def is_open_waterway(tags):
+def is_open_waterway(tags, *, classes=OPEN_CHANNEL):
     no = (None, "", 0, "0", "no")
     return (
-        tags.get("class") in OPEN_CHANNEL
+        tags.get("class", tags.get("waterway")) in classes
         and tags.get("layer") in (None, 0, "0")
         and all(
             tags.get(key) in no

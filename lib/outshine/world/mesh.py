@@ -173,6 +173,7 @@ def assemble(
             source.height,
             getattr(source, "covered_height", None),
             source=source,
+            channel_height=getattr(source, "coarse_height", None),
         )
     water_plan = tuple(water_plan)
     water = tuple(clipped_water(water_plan, extent))

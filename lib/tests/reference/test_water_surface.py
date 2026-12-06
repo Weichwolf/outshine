@@ -81,6 +81,56 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_axis_only_stream_uses_coarse_profile_and_joins_the_mapped_lake(self):
+        axis = LineString([(-40, 0), (-15, 0), (10, 0)])
+        lake = box(0, -8, 20, 8)
+        features = [
+            ("waterway", axis, {"class": "stream", "id": 42, "width": "2 m"}),
+            ("water", lake, {"class": "lake", "id": 7}),
+        ]
+        frame = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0,
+        )
+        terrain = lambda xy: np.full(len(xy), 2.0)
+        coarse = lambda xy: 4.0 - xy[:, 0] / 10
+        shore = np.array([[0, -0.8], [0, 0], [0, 0.8]])
+        results = []
+        for extent in (box(-30, -10, 5, 10), box(-10, -10, 15, 10)):
+            basin, stream = water_bodies(
+                features, extent, np.array([[4, 0]]), terrain, source=frame,
+                channel_height=coarse,
+            )
+            self.assertEqual(stream.source_id, "42")
+            self.assertAlmostEqual(stream.footprint.area, 80.0)
+            self.assertEqual(stream.footprint.intersection(basin.footprint).area, 0.0)
+            np.testing.assert_array_equal(stream.heights(frame, shore), basin.heights(frame, shore))
+            vertices, faces = stream.mesh(frame, stream.footprint)
+            panels = shapely.polygons(vertices[faces][:, :, :2])
+            self.assertTrue(shapely.union_all(panels).equals(stream.footprint))
+            xs = np.linspace(-39.5, -0.5, 79)
+            values = stream.heights(frame, np.column_stack((xs, np.zeros_like(xs))))
+            self.assertGreater(values[0], 7.5)
+            self.assertTrue(np.all(np.diff(values) < 0))
+            results.append(values)
+        np.testing.assert_array_equal(*results)
+
+    def test_axis_channel_keeps_independent_reaches_across_a_mapped_dam(self):
+        features = [
+            ("waterway", LineString([(-20, 0), (20, 0)]), {"class": "stream", "id": 42}),
+            ("landuse", box(-1, -2, 1, 2), {"class": "dam"}),
+        ]
+        frame = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0,
+        )
+        terrain = lambda xy: np.where(xy[:, 0] < 0, 6.0, 1.0)
+        upstream, downstream = water_bodies(
+            features, box(-25, -10, 25, 10), np.empty((0, 2)), terrain, source=frame,
+        )
+        self.assertAlmostEqual(upstream.level - downstream.level, 5.0)
+        self.assertFalse(upstream.footprint.intersects(downstream.footprint))
+        self.assertAlmostEqual(upstream.footprint.bounds[2], -1)
+        self.assertAlmostEqual(downstream.footprint.bounds[0], 1)
+
     def test_mapped_channel_keeps_its_directed_connection_across_tile_quantization(self):
         west, east = (14, 8942, 5683), (14, 8943, 5683)
         tags = {"class": "canal"}
