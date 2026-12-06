@@ -7,7 +7,7 @@ import shapely
 
 from outshine.materials.detail_coordinates import DetailFrame
 from outshine.terrain.ground_surface import terrain_triangles
-from outshine.terrain.sandstone_relief import bed_recess, cliff_marks
+from outshine.terrain.rock_fracture import bed_recess, cliff_marks
 from outshine.terrain.surface_relief import refine_surface_reliefs
 from outshine.vegetation.landscape_cover import smooth_ramp
 from outshine.vegetation.plant_sites import patch_density
