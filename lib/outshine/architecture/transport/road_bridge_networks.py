@@ -34,6 +34,7 @@ from .bridge_approaches import (
     bridge_contact_kind,
     extend_carriageway,
     mapped_bridge_fork_courses,
+    mapped_relay_approaches,
     road_tie_edge,
     road_tie_in,
 )
@@ -65,6 +66,7 @@ from .road_bridge_ground_forks import (
     road_bridge_ground_forks,
 )
 from .road_bridge_piers import RoadBridgePier, draw_road_bridge_piers
+from .road_bridge_rail import fits_under_road_decks
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
@@ -1018,6 +1020,7 @@ def _fit_network(
     contextual,
     limit_grade_change=False,
     ground_crossing=None,
+    clearance_floors=(),
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
@@ -1034,6 +1037,7 @@ def _fit_network(
             tie_adjustment_m=adjustment,
             limit_grade_change=limit_grade_change,
             ground_crossing=ground_crossing,
+            clearance_floors=clearance_floors,
         )
         if fitted is None:
             continue
@@ -1237,7 +1241,16 @@ def _carriageway_appearance(owned, properties, parking):
 
 
 def plan_road_bridge_networks(
-    source, vertices, quads, outlines, water_bodies, occupied, *, extent=None
+    source,
+    vertices,
+    quads,
+    outlines,
+    water_bodies,
+    occupied,
+    *,
+    extent=None,
+    rail_clearances=None,
+    existing_decks=(),
 ):
     mapped = [
         (line, tags)
@@ -1256,8 +1269,13 @@ def plan_road_bridge_networks(
         return ()
     roads = [(line, tags) for line, tags in mapped if line.geom_type == "LineString"]
     approaches, context = getattr(source, "road_bridge_context", ({}, ()))
-    all_contacts = bridge_approach_sets(source, approaches, mapped)
     graph = getattr(source, "road_bridge_graph", None)
+    if rail_clearances is not None and graph is not None:
+        approaches = {
+            **dict(mapped_relay_approaches(graph, source.metric)),
+            **approaches,
+        }
+    all_contacts = bridge_approach_sets(source, approaches, mapped)
     if not any(all_contacts.values()) and not getattr(graph, "road_bridge_forks", ()):
         return ()
     buildings = shapely.STRtree(
@@ -1270,6 +1288,8 @@ def plan_road_bridge_networks(
         ]
     )
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
+    if rail_clearances is not None:
+        claimed.update(way for deck in existing_decks for way in deck.carriageways)
     transfers = GroundRoadTransfers(
         [
             *context,
@@ -1295,7 +1315,11 @@ def plan_road_bridge_networks(
         ]
         + [body.footprint for body in water_bodies]
     )
-    regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
+    regular = (
+        tuple(_network_inputs(roads, outlines, approaches, buildings))
+        if rail_clearances is None
+        else ()
+    )
     contextual = (
         tuple(_context_network_inputs(source, mapped, extent, all_contacts))
         if extent is not None
@@ -1338,6 +1362,13 @@ def plan_road_bridge_networks(
             or footprint.intersection(structures).area > 1e-6
         ):
             continue
+        clearance_floors = ()
+        if rail_clearances is not None:
+            if not from_context or outline is not None or bays or ground_approaches:
+                continue
+            clearance_floors = rail_clearances.floors(footprint)
+            if not clearance_floors:
+                continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
         kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
@@ -1362,7 +1393,11 @@ def plan_road_bridge_networks(
                 else lower_context
             )
             separated = shapely.union_all(
-                (structures, *mapped_spans.geometries[mapped_spans.query(footprint)])
+                (
+                    structures,
+                    *mapped_spans.geometries[mapped_spans.query(footprint)],
+                    *(deck.footprint for deck in existing_decks),
+                )
             )
             shared_ground = ground_crossings(footprint, replacements, nearby, separated)
             if shared_ground.seams:
@@ -1382,7 +1417,7 @@ def plan_road_bridge_networks(
             (body, body.footprint.intersection(footprint)) for body in water_bodies
         ]
         water = [(body, area) for body, area in water if area.area > 1e-7]
-        if not lower and not water and not bays:
+        if not lower and not water and not bays and not clearance_floors:
             continue
         lower_areas = shapely.union_all([area for area, _, _ in lower])
         fixed_terrain = (
@@ -1405,8 +1440,11 @@ def plan_road_bridge_networks(
             ground_pavement = ground_approaches.ground_pavement
         elif crossing is not None:
             ground_pavement = crossing.footprint
+        elif clearance_floors:
+            ground_pavement = shapely.Polygon()
         protected = shapely.union_all(
             [fixed_terrain, structures, lower_areas, existing_aprons]
+            + [area for _, area, _ in clearance_floors]
             + ([] if crossing is None else [ground_pavement])
         )
         result, underpass = None, None
@@ -1436,8 +1474,15 @@ def plan_road_bridge_networks(
                 limit_grade_change=kind != "motor"
                 or (from_context and (len(anchors) == 2 or len(axes) > len(paths))),
                 ground_crossing=crossing,
+                clearance_floors=clearance_floors,
             )
-        if result is None and kind == "service" and not water and crossing is None:
+        if (
+            result is None
+            and kind == "service"
+            and not water
+            and crossing is None
+            and not clearance_floors
+        ):
             from .service_underpasses import fit_service_underpass
 
             underpass = fit_service_underpass(
@@ -1455,7 +1500,12 @@ def plan_road_bridge_networks(
                     close_surface(underpass.deck, SLAB_DEPTH),
                     (underpass.pavement,),
                 )
-        if from_context and underpass is None and crossing is None:
+        if (
+            from_context
+            and underpass is None
+            and crossing is None
+            and not clearance_floors
+        ):
             data = _BridgeApproaches(layout, lower, tuple(water))
             if result is None:
                 result = _couple_networks(
@@ -1466,6 +1516,10 @@ def plan_road_bridge_networks(
         if result is None:
             continue
         top, solid, aprons = result
+        if clearance_floors and not fits_under_road_decks(
+            top, footprint, layer, (*existing_decks, *decks)
+        ):
+            continue
         rail_reservations = rail_foundations.query(footprint)
         pier_reservations = [area for _, _, area in lower]
         if crossing is not None:
