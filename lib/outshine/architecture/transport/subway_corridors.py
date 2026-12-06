@@ -97,9 +97,9 @@ def subway_obstructions(plan, surface_exclusions, forms, indoor_clearances):
     return conflicts
 
 
-def _paths(graph, project):
+def _paths(paths, project):
     candidates = []
-    for path in graph.paths:
+    for path in paths:
         mode, layer, structure, _, indoor = path.attributes.domain
         tags = dict(path.attributes.tags)
         if mode != "subway" or structure != "tunnel" or indoor or tags.get("level"):
@@ -254,9 +254,10 @@ def _variants(middle, start, end):
 
 def plan_subway_corridors(source, extent, ground, conflicts):
     graph = getattr(source, "road_bridge_graph", None)
-    if graph is None:
+    paths = getattr(graph, "paths", ())
+    if not paths:
         return ()
-    routes = _paths(graph, source.metric)
+    routes = _paths(paths, source.metric)
     rows = [row for row in routes if row[1].length >= MINIMUM_SPAN_M]
     axes = [axis for _, axis in rows]
     index = shapely.STRtree(axes)
