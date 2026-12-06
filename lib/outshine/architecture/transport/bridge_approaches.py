@@ -12,6 +12,7 @@ from shapely.ops import substring
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     GroundRouteReplacement,
+    at_grade_width,
     carriageway_material,
     mapped_lane_count,
     marked_ground_carriageway_width,
@@ -20,7 +21,7 @@ from outshine.terrain.ground_surface import (
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import NON_PUBLIC, ROADS
-from .route_portals import _public_modes_in, route_portals
+from .route_portals import RoutePortal, _public_modes_in, route_portals
 from .route_tiles import geography
 
 DESIGN_TIE_IN_M = 65.0
@@ -156,6 +157,24 @@ def mapped_approaches(graph, project, *, mode="motor"):
     )
 
 
+def mapped_relay_landings(graph, project):
+    portals = tuple(
+        RoutePortal(
+            relay.ground,
+            relay.bridge,
+            relay.ground_next,
+            relay.course[0].point,
+            relay.inbound,
+            relay.outbound,
+        )
+        for relay in graph.road_bridge_relays
+        if relay.ground_next is not None
+    )
+    return _mapped_approaches(
+        graph.paths, portals, project, "motor", _public_modes_in, use_road_prefix=True
+    )
+
+
 def mapped_bridge_fork_courses(graph, project):
     forks = getattr(graph, "road_bridge_forks", ())
     if not forks:
@@ -215,7 +234,11 @@ def bridge_approach_sets(source, motor, roads):
     }
 
 
-def _mapped_approaches(paths, portals, project, mode, modes_in):
+def _mapped_approaches(
+    paths, portals, project, mode, modes_in, *, use_road_prefix=False
+):
+    if not portals:
+        return {}
     road_tags = {} if mode in {"motor", "bus"} else None
     road_sources = defaultdict(set)
     outward = _mode_spokes(
@@ -267,7 +290,7 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
             next_point = None
         if len(points) >= 2:
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
-            road = _ground_road(points, xy, road_tags)
+            road = _ground_road(points, xy, road_tags, use_prefix=use_road_prefix)
             bridge_spokes = ()
             if portal.second_structure_next is not None:
                 spokes = (portal.structure_next, portal.second_structure_next)
@@ -297,24 +320,32 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
     return result
 
 
-def _ground_road(nodes, xy, road_tags):
+def _ground_road(nodes, xy, road_tags, *, use_prefix=False):
     if road_tags is None:
         return None
-    design = set()
+    design = None
+    end = 0
     inferred_service_width = True
     for edge in pairwise(nodes):
         tags = road_tags.get(edge)
-        if tags is None:
+        width = None
+        if tags is not None:
+            width = at_grade_width(tags) if use_prefix else carriageway_width(tags)
+        here = (width, GRADE_LIMITS[tags["class"]]) if width is not None else None
+        if here is None or (design is not None and design != here):
+            if use_prefix:
+                break
             return None
-        design.add((carriageway_width(tags), GRADE_LIMITS[tags["class"]]))
+        design = here
+        end += 1
         inferred_service_width &= (
             tags["class"] == "service" and "width" not in tags and "lanes" not in tags
         )
-    if len(design) != 1:
+    if design is None:
         return None
-    ((width, grade),) = design
+    width, grade = design
     return GroundRoadArm(
-        shapely.LineString(xy),
+        shapely.LineString(xy[: end + 1]),
         width,
         grade,
         inferred_service_width=inferred_service_width,
