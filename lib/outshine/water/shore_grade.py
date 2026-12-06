@@ -9,6 +9,8 @@ import shapely
 
 from outshine.geometry.polygons import polygons
 
+from .channel_shore import ChannelShore
+
 SHORE_REACH_M = 14.0
 CONTACT_TOLERANCE_M = 2e-6
 RETAINING_SETBACK_M = 9.0
@@ -110,6 +112,10 @@ class ShoreGrade:
     def coast_segments(self):
         return segment_index(self.contacts)
 
+    @cached_property
+    def channel_shore(self):
+        return ChannelShore(self.bodies, self.coast_segments)
+
     def breaks(self, wet, extent):
         if not self.contacts:
             return []
@@ -137,6 +143,12 @@ class ShoreGrade:
         influence = 1 - smoothstep(distance / SHORE_REACH_M)
         bank_points = points[vertices]
         xy = ground[vertices, :2]
+        blended_rows, nearest_weight, peer_stage = self.channel_shore.levels(
+            source, bank_points, xy, bodies, distances, SHORE_REACH_M,
+        )
+        stage_weight = np.ones(len(vertices))
+        stage_offset = np.zeros(len(vertices))
+        stage_weight[blended_rows], stage_offset[blended_rows] = nearest_weight, peer_stage
         weights = self.protection.weight(bank_points, xy, distance)
         if self.neighbor is not None:
             protection, seam = self.neighbor
@@ -167,6 +179,7 @@ class ShoreGrade:
             rows = vertices[uses]
             body = self.bodies[i]
             level = body.heights(source, ground[rows, :2])
+            level = stage_weight[uses] * level + stage_offset[uses]
             influence_i = influence[uses]
             rise = heights[rows] - level
             if confidence is not None:

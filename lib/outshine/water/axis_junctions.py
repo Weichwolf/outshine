@@ -128,5 +128,9 @@ def match_open_junctions(channels, controls):
         if networks[span.start] not in rejected:
             channel = channels[k]
             stage = solved[span]
-            profile = replace(channel.profile, drops_m=stage - stage[0])
+            profile = replace(
+                channel.profile,
+                drops_m=stage - stage[0],
+                junction_group=int(networks[span.start]),
+            )
             channels[k] = replace(channel, level=float(stage[0]), profile=profile)
