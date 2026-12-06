@@ -53,19 +53,10 @@ class CrownPlan:
         stop = np.ceil(high / spacing).astype(int) + 4
         lower = first * spacing
         size = stop - first
-        x, y = [origin + (np.arange(n) + 0.5) * spacing for origin, n in zip(lower, size, strict=True)]
-        support = CrownSupport(coverage)
-        occupied_height = np.zeros(tuple(size[::-1]), dtype=np.float32)
-        weights = np.zeros_like(occupied_height)
-        for start in range(0, len(y), 128):
-            yy = y[start:start + 128]
-            points = np.column_stack((np.tile(x, len(yy)), np.repeat(yy, len(x))))
-            depth, area_height = self.moments(points, CROWN_ENVELOPE_RADIUS_M, height)
-            mean_height = np.divide(area_height, depth, out=np.zeros_like(depth), where=depth > 0)
-            rows = slice(start, start + len(yy))
-            occupied_height[rows] = (-np.expm1(-depth) * mean_height).reshape(len(yy), len(x))
-            weights[rows] = support.weights(points).reshape(len(yy), len(x))
-        return CrownEnvelope(occupied_height, weights, (*lower, *(1 / (spacing * size))))
+        return CrownEnvelope(
+            self, np.asarray(height), CrownSupport(coverage),
+            tuple(size[::-1]), (*lower, *(1 / (spacing * size))),
+        )
 
 
 class CrownSupport:
@@ -110,6 +101,25 @@ class RootedCrownCover:
 
 @dataclass(frozen=True)
 class CrownEnvelope:
-    height: np.ndarray
-    support: np.ndarray
+    plan: CrownPlan
+    crown_height: np.ndarray
+    support: CrownSupport
+    shape: tuple[int, int]
     transform: tuple[float, float, float, float]
+
+    def points(self, rows, cols, subdivisions):
+        """Texel-centred metric points, including offsets into the halo."""
+        pitch = CROWN_ENVELOPE_TEXEL_M / subdivisions
+        x = self.transform[0] + (np.arange(cols.start * subdivisions, cols.stop * subdivisions) + 0.5) * pitch
+        y = self.transform[1] + (np.arange(rows.start * subdivisions, rows.stop * subdivisions) + 0.5) * pitch
+        return np.stack(np.meshgrid(x, y), axis=-1)
+
+    def height(self, points):
+        depth, area_height = self.plan.moments(
+            points.reshape(-1, 2), CROWN_ENVELOPE_RADIUS_M, self.crown_height,
+        )
+        mean_height = np.divide(area_height, depth, out=np.zeros_like(depth), where=depth > 0)
+        return (-np.expm1(-depth) * mean_height).astype(np.float32).reshape(points.shape[:-1])
+
+    def weights(self, points):
+        return self.support.weights(points.reshape(-1, 2)).reshape(points.shape[:-1])

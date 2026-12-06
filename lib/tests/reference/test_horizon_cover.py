@@ -62,6 +62,7 @@ from outshine.vegetation.regional_canopy import (
 )
 from outshine.vegetation.woodland_habitat import WOODLAND_THRESHOLD, WoodlandHabitat
 from outshine.weather.climate_normals import ClimateSample
+from scipy.ndimage import map_coordinates
 
 
 def material_pixel(name):
@@ -838,11 +839,11 @@ class HorizonCoverTest(unittest.TestCase):
         area, height = np.array([86.]), np.array([14.])
         bounds = shapely.box(-540, -540, 540, 540)
         envelope = CrownPlan(crown, area).envelope(height, bounds)
-        peak_y, peak_x = np.unravel_index(np.argmax(envelope.height), envelope.height.shape)
-        positions = np.array((peak_x, peak_y)) + 0.5
-        np.testing.assert_array_equal(np.array(envelope.transform[:2]) + positions * CROWN_ENVELOPE_TEXEL_M, crown[0])
         east = rooted_canopy_lighting(envelope, (1., 0., 0.15))
         west = rooted_canopy_lighting(envelope, (-1., 0., 0.15))
+        peak_y, peak_x = np.unravel_index(np.argmax(east[..., 2]), envelope.shape)
+        positions = np.array((peak_x, peak_y)) + 0.5
+        np.testing.assert_array_equal(np.array(envelope.transform[:2]) + positions * CROWN_ENVELOPE_TEXEL_M, crown[0])
         np.testing.assert_array_equal(east[..., 1:], west[..., 1:])
         left, right = (peak_y, peak_x - 2), (peak_y, peak_x + 2)
         self.assertLess(east[left][0], east[right][0])
@@ -857,7 +858,39 @@ class HorizonCoverTest(unittest.TestCase):
         first = plan.envelope(height, shapely.box(-540, -540, 540, 540))
         second = plan.envelope(height, shapely.box(-480, -540, 540, 540))
         cells = int(60. / CROWN_ENVELOPE_TEXEL_M)
-        np.testing.assert_array_equal(first.height[:, cells:], second.height)
+        first_nodes = first.points(slice(0, first.shape[0]), slice(cells, first.shape[1]), 1)
+        second_nodes = second.points(slice(0, second.shape[0]), slice(0, second.shape[1]), 1)
+        np.testing.assert_array_equal(first.height(first_nodes), second.height(second_nodes))
+
+    def test_rooted_light_halo_keeps_tile_seams_continuous(self):
+        roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
+        plan = CrownPlan(roots, np.array([62., 85., 88., 97.]))
+        envelope = plan.envelope(np.array([14., 18., 17., 20.]), shapely.box(-420, -420, 680, 680))
+        beam = (0.72, 0.42, 0.16)
+        whole = rooted_canopy_lighting(envelope, beam)
+        with patch("outshine.materials.canopy_material.ROOTED_SHADOW_TILE", 47):
+            tiled = rooted_canopy_lighting(envelope, beam)
+        np.testing.assert_array_equal(tiled, whole)
+
+    def test_rooted_light_limits_shadow_variation_across_subpixel_origins(self):
+        rng = np.random.default_rng(5309)
+        roots = rng.uniform(-80., 80., (260, 2))
+        roots = roots[np.abs(roots[:, 0] + .35 * roots[:, 1]) > 15.]
+        area = rng.uniform(35., 140., len(roots))
+        height = rng.uniform(8., 19., len(roots))
+        x, y = np.meshgrid(np.arange(-80., 80., 2), np.arange(-80., 80., 2))
+        points = np.stack((x.ravel(), y.ravel()), axis=-1)
+        results = []
+        for offset in (np.array([0., 0.]), np.array([1.5, 3.]), np.array([3., 3.])):
+            plan = CrownPlan(roots + offset, area)
+            bounds = shapely.box(*([-480., -480., 480., 480.] + np.tile(offset, 2)))
+            envelope = plan.envelope(height, bounds)
+            lighting = rooted_canopy_lighting(envelope, (0.67, 0.69, 0.23))
+            centres = ((points + offset - envelope.transform[:2]) / CROWN_ENVELOPE_TEXEL_M - .5).T[::-1]
+            results.append(map_coordinates(lighting[..., 0], centres, order=1))
+        for shifted in results[1:]:
+            self.assertLess(np.sqrt(np.mean((shifted - results[0])**2)), .087)
+        self.assertGreater(np.std(results[0]), .18)
 
     def test_crown_field_keeps_the_same_gaps_when_the_geographic_origin_moves(self):
         area = np.array([65., 32., 83.])
