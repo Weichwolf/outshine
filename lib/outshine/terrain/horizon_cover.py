@@ -17,6 +17,7 @@ from outshine.materials.far_vegetation import (
     FAR_LAYER_COVER,
     SPARSE_COVER_LIMIT,
     SPARSE_VEGETATION,
+    filtered_litter_optics,
     filtered_vegetation_surface,
     needle_fraction,
     unresolved_canopy_cover,
@@ -444,6 +445,7 @@ def regional_reach(focal):
 class TerrainField:
     nodes: np.ndarray
     shape: tuple[int, int]
+    sampled_litter: bool = False
 
     def filtered(self):
         """Integrate premultiplied responses over shared geographic cells."""
@@ -489,7 +491,10 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
     """Sample shade-dependent plants and the mineral response visible through them."""
     mineral_optics = None
     if soil is not None:
-        mineral_optics = np.array([(*SURFACES[name][0], SURFACES[name][1]) for name in SUBSTRATE_MINERALS])
+        mineral_optics = np.array([(*SURFACES[name][0], SURFACES[name][1]**4) for name in SUBSTRATE_MINERALS])
+        soil_optics = np.r_[soil[:3], soil[3]**4]
+    sampled_litter = mineral_optics is not None and getattr(habitat, "canopy_light", None) is not None
+    litter_optics = filtered_litter_optics() if sampled_litter else None
 
     def sample(xy):
         radius = np.max(np.abs(xy), axis=1)
@@ -498,12 +503,17 @@ def open_ground_field(habitat, lower, upper, shape, texel_m, *, regional=False, 
         cover = open_ground_optics(ground, share=share)
         if mineral_optics is None:
             return cover
-        substrate = soil + ground.minerals @ (mineral_optics - soil)
+        base = soil_optics
+        if sampled_litter:
+            base = soil_optics + ground.litter[:, None] * (litter_optics - soil_optics)
+        substrate = base * (1 - ground.minerals.sum(axis=1, keepdims=True)) + ground.minerals @ mineral_optics
+        substrate[:, 3] **= 0.25
         exposed = (1 - cover[:, 3, None]) * substrate
         return np.column_stack((cover, exposed))
 
     channels = 8 if mineral_optics is not None else 4
-    return terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels)
+    field = terrain_field(habitat.source, sample, lower, upper, shape, texel_m, channels)
+    return replace(field, sampled_litter=sampled_litter)
 
 
 def visible_substrate(ground, soil):
@@ -579,6 +589,7 @@ def sampled_woodland(
         samples = ground.at_subpixels(rows[batch], cols[batch]).reshape(-1, ground.nodes.shape[-1])
         response = woodland_floor_optics(
             samples[:, :4], density[batch].ravel(), visible_substrate(samples, soil), moss_suitability,
+            sampled_litter=ground.sampled_litter,
         ).reshape(-1, 2, 2, 4)
         reflected = (response * gaps[batch, ..., None]).sum(axis=(1, 2))
         visible = visible_floor[batch, None]

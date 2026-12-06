@@ -592,6 +592,10 @@ def blend_ground(material, target, colour, roughness, height, surface):
         field, weight_secondary = ground_blend_fields(material, target, secondary_edge)
         return (*mix_ground_fields(material, weight_secondary, combined, field), edge)
     interior = (colour, roughness, height)
+    if surface == SUBSTRATE_SURFACES["ground"]:
+        litter = ground_blend_mask(material, "litter cover", area_weighted=True)
+        fields, _ = ground_blend_fields(material, "forest floor", litter, area_weighted=True)
+        interior = mix_ground_fields(material, litter, interior, fields)
     exterior, weight = ground_blend_fields(material, target, edge, area_weighted=area_weighted)
     if secondary is None:
         return (*mix_ground_fields(material, weight, interior, exterior), edge)
@@ -1368,7 +1372,8 @@ def upload(
             data = data[used]
         if data.ndim == 1:
             data = data[:, None]
-        fields = ("ground blend", "ground secondary blend", "wall mineral deposit")
+        deposit = "litter cover" if name == SUBSTRATE_SURFACES["ground"] else "wall mineral deposit"
+        fields = ("ground blend", "ground secondary blend", deposit)
         for field, values in zip(fields, data.T, strict=False):
             attribute = mesh.attributes.new(field, "FLOAT", "POINT")
             attribute.data.foreach_set("value", np.ascontiguousarray(values))

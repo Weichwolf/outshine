@@ -11,7 +11,7 @@ import shapely
 from outshine.geometry.geodesy import ecef, local_metric
 from outshine.terrain.natural_substrate import NaturalSubstrate
 from outshine.terrain.site import sample_site
-from outshine.vegetation.canopy_light import grass_light_response
+from outshine.vegetation.canopy_light import canopy_litter_cover, grass_light_response
 from outshine.vegetation.graminoid import graminoid_tuft_mesh
 from outshine.vegetation.grass_season import sward_response
 from outshine.vegetation.meadow import coarse_tuft, meadow_tuft, short_tuft
@@ -58,6 +58,7 @@ class OpenGroundSample(NamedTuple):
     woodland_herb_mix: np.ndarray | None = None
     minerals: np.ndarray | None = None
     tall_grass: np.ndarray | float = 0.0
+    litter: np.ndarray | None = None
 
 
 def open_ground_geometry_share(distance):
@@ -319,6 +320,9 @@ class OpenGroundHabitat:
             woodland_herb_mixture(earth, latitude, longitude, openness, self.seed)
             if woodland_herbs.any() else None
         )
+        litter = None
+        if self.substrate is not None and self.canopy_light is not None:
+            litter = np.where(land, canopy_litter_cover(openness), 0)
         return OpenGroundSample(
-            abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix, minerals, tall_grass,
+            abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix, minerals, tall_grass, litter,
         )

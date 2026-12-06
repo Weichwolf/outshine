@@ -10,7 +10,7 @@ out vec3 point;
 out vec3 smoothNormal;
 out float blendWeight;
 out float secondaryBlendWeight;
-out float wallDepositWeight;
+out float surfaceDepositWeight;
 out float wallDrop;
 flat out vec2 rotation;
 void main(){
@@ -21,7 +21,7 @@ void main(){
   smoothNormal=vec3(c*vertexNormal.x-s*vertexNormal.y,s*vertexNormal.x+c*vertexNormal.y,vertexNormal.z);
   blendWeight=groundBlend.x;
   secondaryBlendWeight=groundBlend.y;
-  wallDepositWeight=groundBlend.z;
+  surfaceDepositWeight=groundBlend.z;
   wallDrop=runoffDrop;
   gl_Position=viewProjection*vec4(point,1.);
 }

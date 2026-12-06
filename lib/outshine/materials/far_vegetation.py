@@ -1,10 +1,13 @@
 """Scene-linear material mixtures for unresolved natural vegetation."""
 
+from functools import cache
 from typing import NamedTuple
 
 import numpy as np
 
 from outshine.materials.canopy_material import toksvig_alpha_squared
+from outshine.materials.ground_detail import ground_detail, surface_detail_tint
+from outshine.materials.leaf_litter import LEAF_LITTER_DETAIL
 from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_light import grass_light_response
@@ -141,13 +144,27 @@ def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0,
     return WoodlandOptics(weights[0], crown, ground, area)
 
 
-def woodland_floor_optics(sward, establishment, soil, moss_suitability):
+@cache
+def filtered_litter_optics():
+    """Average the detailed litter tile's linear reflectance and squared alpha."""
+    tile = ground_detail(LEAF_LITTER_DETAIL)
+    colour = np.asarray(SURFACES["forest floor"][0])
+    tint = np.asarray(surface_detail_tint(LEAF_LITTER_DETAIL, "forest floor"))
+    pigment = tile[..., 0, None] * (1 + (tint - 1) * tile[..., 3, None])
+    # The renderers sample fine pigment and broad mottling at different scales.
+    broad_gain = 1.68 + 0.64 * tile[..., 3].mean()
+    return np.r_[colour * pigment.mean(axis=(0, 1)) * broad_gain, (tile[..., 1]**4).mean()]
+
+
+def woodland_floor_optics(sward, establishment, soil, moss_suitability, *, sampled_litter=False):
     """Layer filtered shrubs, grass and herbs, moss and the graded substrate."""
     soil = np.asarray(soil).copy()
     soil[..., 3] **= 4
-    litter_rgb, litter_r = SURFACES["forest floor"]
-    litter = np.array((*litter_rgb, litter_r**4))
-    base = soil + establishment[:, None] * (litter - soil)
+    base = soil
+    if not sampled_litter:
+        litter_rgb, litter_r = SURFACES["forest floor"]
+        litter = np.array((*litter_rgb, litter_r**4))
+        base = soil + establishment[:, None] * (litter - soil)
     _, shrub_prior, _, moss_prior = FAR_LAYER_COVER["wood"]
     moss_rgb, moss_r = SURFACES[MOSS_MAT]
     moss = np.array((*moss_rgb, moss_r**4))
