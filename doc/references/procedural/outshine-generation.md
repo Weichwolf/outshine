@@ -1323,15 +1323,14 @@ support queries used for placement.
 [Shared habitat and cover](../../../lib/ARCHITECTURE.md#shared-habitat-and-cover)
 
 Reuse the plant recipes' physical reflectance and roughness response in
-the filtered mixture. For a class with visible fraction `c_i` and
-geometric share `g_i`, the material carries `c_i * (1 - g_i)` and retained
-geometry carries `c_i * g_i`. Transfer the shares through one compatible
-transition to avoid double coverage. Normalize a material sample by the
-total residual visible weight after transferring the geometry shares.
-Filter the weighted scene-linear responses before exposure and retain the
-class weights for each scale.
-Use the same physical inputs in Cycles and GLSL. Keep spatially anchored
-patterns and simulate illumination in the renderer.
+the filtered mixture. Estimate each layer's contribution at its depth
+conditional on rays reaching it through the retained geometry. Accumulate
+scene-linear response weighted by visible area and preserve the weights
+through filtering. A closed green sward has little exposed soil at any
+detail level. Through a dry sward's gaps, the same mineral surface still
+shows. At a woodland edge, the crown gaps retain the locally established
+grass, litter and other floor cover. Cycles and GLSL use the same physical
+inputs and spatial patterns.
 
 Calibrate each vegetation and substrate mixture from the corresponding
 plant geometry and ground finish. Parameterize projected leaf area and
