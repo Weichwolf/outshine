@@ -34,6 +34,30 @@ Keep new rules applicable anywhere the same conditions occur.
 
 ### Shared habitat and cover
 
+Treat a generated place as a geographic state sampled by views. Use this
+order for each prepared window:
+
+1. Solve continuous terrain and hydrography, then fit built surfaces and
+   apply their cut, fill and contact profiles. Refine natural relief and
+   sediment around the solved contacts. Resolve each terrain, rock, bed or
+   built surface by identity and height, including stacked supports. Share
+   heights at tile boundaries. Choose mesh detail from projected error.
+2. Infer substrate, rooting or attachment capacity, drainage and water
+   availability on those supports. Evaluate persistent climate and the
+   regional applicability of recipes. These inputs determine the potential
+   community and the limits on growth. Preserve use clearances and mobile or
+   submerged surfaces as support properties.
+3. Generate the canopy and its gaps, then use growing-season light and
+   litter to establish lower cover. Apply the same grass, forb, fern, moss
+   and lichen responses across open ground, woodland and built margins.
+   Derive seasonal leaf state, snow and material wetness from scenario
+   conditions. Keep the underlying support and perennial anchors stable.
+4. Select the view representation of the generated state. Keep geometry
+   where it resolves silhouettes, contacts or shadows. Transfer remaining
+   cover to filtered directional material response. Estimate the error of
+   coarser samples within the same footprint. Camera distance and backend
+   select a representation of the state.
+
 Resolve a geographic sample on its finished support. Elevation, landform,
 drainage, water regime, rooting material, exposure and disturbance describe
 the local site. Weather normals supply the growing-season heat and moisture
@@ -175,7 +199,15 @@ above from taking the same share as a larger tuft viewed obliquely.
 
 Filter layer coverage and area-weighted scene-linear response together over
 the projected footprint. Compose correlated layers at the subpixel sample
-before filtering so a small opening and its understory stay associated.
+before filtering so a small opening and its understory stay associated. For
+example, the visible grass fraction is the footprint average of
+`canopy_transmittance * conditional_grass_cover`. Average that product on
+coincident samples. A pixel split equally between dense grass in the open
+and an opaque crown over a grass-free floor has 50% visible grass. Averaging
+the transmittance and grass cover independently gives 25%. Apply the same
+joint filtering to litter and mineral substrate seen through the remaining
+gaps, using footprint weights appropriate to the projection. Preserve the
+joint weights in coarser cached levels.
 Keep the directional response of the relevant plant and substrate mixture
 through the transfer. Compare simplified crowns and material against
 resolved geometry in Cycles with the same camera and light. Compare GLSL
@@ -207,9 +239,14 @@ Verify the shared model through the normal camera entry point.
    repeatability on development cases before opening holdouts. Match
    environmental conditions across regions and include contrasting
    controls. Calibrate on dated habitat and appearance evidence for each
-   class and scale. A recipe change needs a result on an independent
-   footprint with comparable conditions. Acceptance covers the common
-   method and the rendered Place.
+   class and scale. First verify a meadow-to-woodland transect and a
+   naturally open control through the normal render path. Report support
+   continuity, plant cover and representation error separately. Repeat
+   with the same rules in a different climate and on a comparable unseen
+   footprint after fixing the recipe. Extend the checks to a wet shore and
+   a built surface with protected access. A footprint used to tune the
+   recipe becomes a development case. Acceptance covers the common method
+   and the rendered Place.
 
 [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
 [Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228) ·
