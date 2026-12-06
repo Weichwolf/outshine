@@ -2,6 +2,7 @@ import unittest
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.access_selection import select_transport_access
 from outshine.architecture.transport.bridge_approaches import (
     mapped_approaches,
     mapped_bridge_feeders,
@@ -52,6 +53,43 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_optional_parking_arms_are_pruned_before_preparing_the_route_graph(self):
+        aisle = {"class": "service", "service": "parking_aisle"}
+        routes = (
+            way(1, [(2, 8), (5, 8), (9, 8), (13, 8), (14, 8)], ROAD),
+            way(2, [(5, 8), (6, 5), (9, 8)], aisle),
+            way(3, [(5, 8), (5, 10), (5, 12)], aisle),
+            way(4, [(5, 12), (6, 13)], aisle),
+            way(5, [(9, 8), (10, 11)], aisle),
+            way(6, [(13, 8), (16, 10)], aisle),
+            way(7, [(17, 2), (18, 2)], aisle),
+            way(8, [(7, 9), (7, 11)], aisle | {"layer": 1, "brunnel": "bridge"}),
+            way(9, [(13, 8), (12, 12)], aisle),
+            way(10, [(12, 12), (14, 14)], {"class": "path", "subclass": "footway"}),
+            way(11, [(7, 11), (7, 13)], aisle),
+        )
+        building = {
+            "id": 45,
+            "geometry": shapely.geometry.mapping(shapely.box(10, 11, 11, 12)),
+            "properties": {"render_height": 5},
+        }
+        waterway = layer(way(31, [(0, 2), (16, 3)], {"class": "stream"}))
+        for ordered in (routes, routes[::-1]):
+            data = {
+                "transportation": layer(*ordered),
+                "building": layer(building),
+                "waterway": waterway,
+            }
+            selected, omitted = select_transport_access(data, WEST)
+            self.assertCountEqual([item.source_id for item in omitted], [3, 4])
+            self.assertTrue(all(item.tile == WEST for item in omitted))
+            self.assertEqual(len(data["transportation"]["features"]), len(routes))
+            self.assertIs(selected["waterway"], waterway)
+            graph = route_graph({WEST: selected["transportation"]})
+            self.assertEqual(
+                {path.source[1] for path in graph.paths}, {1, 2, 5, 6, 8, 9, 10, 11}
+            )
+
     def test_measured_bridge_road_has_one_axis_across_a_vector_seam(self):
         tags = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1, "width": "1"}
         graph = route_graph(
