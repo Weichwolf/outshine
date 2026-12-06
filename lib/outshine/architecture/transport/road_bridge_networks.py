@@ -1465,7 +1465,9 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
         ):
             continue
         width = carriageway_width(tags)
+        span = route_area(axis, width)
         reach = DESIGN_TIE_IN_M + grade / GRADE_CHANGE_PER_M
+        tested_paths = set()
         # Adjacent tie sections can straddle different terrain breaks.
         for shift in (0.0, -APPROACH_SLOPE_SAMPLE_M, APPROACH_SLOPE_SAMPLE_M):
             extended = extend_carriageway(
@@ -1474,6 +1476,10 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
             if extended is None:
                 continue
             path, anchors, mouths, extensions = extended
+            key = path.wkb
+            if key in tested_paths:
+                continue
+            tested_paths.add(key)
             footprint = route_area(path, width)
             if (
                 footprint.geom_type != "Polygon"
@@ -1488,7 +1494,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
             )
             lower = tuple(
                 _lower_routes(
-                    footprint, mouths, extensions, context, carried_routes=replacements
+                    span, mouths, extensions, context, carried_routes=replacements
                 )
             )
             if not lower:
@@ -1528,6 +1534,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
                     road_material=material,
                     edge_markings=edge_markings,
                     lane_dividers=network_lane_paint([(path, tags, width)], footprint),
+                    ground_pavement=footprint.difference(span),
                     ground_replacements=replacements,
                 )
             )
