@@ -116,7 +116,9 @@ from outshine.architecture.transport.rail_tunnels import (
 )
 from outshine.architecture.transport.road_bridge_networks import (
     fit_road_deck_landings,
+    plan_road_bridge_networks,
 )
+from outshine.architecture.transport.road_bridge_rail import RoadBridgeRailClearances
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
     RoadBridge,
@@ -1519,6 +1521,50 @@ def fit_ground_contacts(
         cuts = cuts.union(rail_cuts)
         openings = openings.union(rail_cuts)
         reserved_decks = reserved_decks.union(rail_cuts)
+        crossings_over_rail = plan_road_bridge_networks(
+            source,
+            vertices,
+            quads,
+            (),
+            water_plan,
+            shapely.union_all(
+                [
+                    bodies,
+                    junction_area,
+                    crossing_cuts,
+                    *structures,
+                    *(deck.footprint for deck in crossings),
+                    *(work.footprint for work, _ in earthworks),
+                    *(stair.footprint for stair in stairs),
+                ]
+            ),
+            extent=extent,
+            rail_clearances=RoadBridgeRailClearances(
+                source.features, architecture.rail_tunnels
+            ),
+            existing_decks=viaducts,
+        )
+        if crossings_over_rail:
+            options = {"replaced_paths": replaced_paths, "road_widths": road_widths}
+            previous = ground_routes(paved, extent, **options)
+            ground_replacements += tuple(
+                part
+                for bridge in crossings_over_rail
+                for part in bridge.ground_replacements
+            )
+            ground_routes = partial(ground_routes, carried_routes=ground_replacements)
+            revised = ground_routes(paved, extent, **options)
+            for name in ROUTE_MATERIALS:
+                removed = previous[name].difference(revised[name])
+                added = (
+                    revised[name].difference(previous[name]).difference(claimed_roads)
+                )
+                roads[name] = roads[name].difference(removed).union(added)
+            architecture.bridge_networks += crossings_over_rail
+            viaducts = (*viaducts, *crossings_over_rail)
+            reserved_decks = shapely.union_all(
+                [reserved_decks, *(bridge.footprint for bridge in crossings_over_rail)]
+            )
     road_tunnel_decks = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
     architecture.deck_road_tunnels = plan_deck_road_tunnels(
         source.features,

@@ -23,6 +23,7 @@ from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.profile_floor import pack_profile_floor
+from outshine.architecture.transport.rail_tunnels import RailTunnel
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
@@ -39,6 +40,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     plan_road_bridge_networks,
     surface_overlay,
 )
+from outshine.architecture.transport.road_bridge_rail import RoadBridgeRailClearances
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
     LowerRouteIndex,
@@ -47,6 +49,7 @@ from outshine.architecture.transport.road_bridges import (
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
+from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteGraph,
@@ -1359,6 +1362,73 @@ class RoadBridgeTest(unittest.TestCase):
             np.testing.assert_allclose(
                 deck.height(anchor.centroid.coords), 0, atol=1e-7
             )
+
+        source.features = [
+            row for row in source.features if row[1] is not features[6][0]
+        ]
+        source.road_bridge_context = (
+            source.road_bridge_context[0],
+            tuple(row for row in context if row[0] is not features[6][0]),
+        )
+        track = features[8][0]
+        xy = np.asarray(track.coords)
+        floor_points = np.stack((xy + [-2, 0], xy + [2, 0]), axis=1)
+        floor_elevation = -4.75
+        floors = np.dstack((floor_points, np.full((2, 2), floor_elevation)))
+        footprint = track.buffer(2, cap_style="flat")
+        bore = TerrainTunnel(
+            footprint, footprint, floors, np.array([[0, 2, 1], [1, 2, 3]]), None, 4.7
+        )
+        tunnels = (RailTunnel(bore, (), frozenset()),)
+        axis = np.arange(-285, 286, dtype=float)
+        vertices, quads = lattice(axis, axis, source.height)
+
+        def plan(clearances=None):
+            return plan_road_bridge_networks(
+                source,
+                vertices,
+                quads,
+                (),
+                (),
+                shapely.Polygon(),
+                extent=shapely.box(-285, -285, 285, 285),
+                rail_clearances=clearances,
+            )
+
+        self.assertFalse(plan())
+        source.transport_graph = graph
+        source.rail_tunnel_graph = graph
+        with patch(
+            "outshine.world.ground_contacts.plan_rail_cut_bores", return_value=tunnels
+        ):
+            world = assemble(source, 285)
+        (bridge_over_cut,) = world.architecture.bridge_networks
+        for i in (2, 3):
+            point = features[i][0].intersection(track)
+            self.assertTrue(bridge_over_cut.footprint.covers(point))
+            self.assertTrue(bridge_over_cut.pier_exclusions.covers(point))
+            self.assertGreaterEqual(
+                bridge_over_cut.height(point.coords)[0] - SLAB_DEPTH - floor_elevation,
+                bore.clearance + LINING_DEPTH - 1e-7,
+            )
+        _, road_heights, rail_heights = surface_overlay(
+            bridge_over_cut.top, Mesh(floors.reshape(-1, 3), bore.faces), footprint
+        )
+        self.assertGreater(len(road_heights), 0)
+        self.assertGreaterEqual(
+            np.min(road_heights - SLAB_DEPTH - rail_heights),
+            bore.clearance + LINING_DEPTH - 1e-7,
+        )
+        self.assertEqual(len(bridge_over_cut.ground_walk_seams), 2)
+        source.features.append(
+            ("transportation", track, features[8][1] | {"layer": -3})
+        )
+        self.assertFalse(plan(RoadBridgeRailClearances(source.features, tunnels)))
+        source.features.pop()
+        source.features.append(
+            ("transportation", translate(track, xoff=0.8), features[8][1])
+        )
+        self.assertFalse(plan(RoadBridgeRailClearances(source.features, tunnels)))
 
     def test_restricted_busway_fits_opposing_one_way_branches_with_clipped_approaches(
         self,

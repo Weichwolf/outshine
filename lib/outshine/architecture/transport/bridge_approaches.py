@@ -175,6 +175,38 @@ def mapped_relay_landings(graph, project):
     )
 
 
+def mapped_relay_approaches(graph, project):
+    landings = mapped_relay_landings(graph, project)
+    for relay in graph.road_bridge_relays:
+        if relay.ground_next is None:
+            continue
+        layer = relay.bridge.domain[1]
+        xy = project(*np.asarray([geography(node.point) for node in relay.course]).T)
+        landing = landings.get((layer, tuple(np.round(xy[-1], 6))))
+        if landing is None or landing.road is None:
+            continue
+        tail = np.asarray(landing.road.axis.coords)
+        course = shapely.LineString(np.vstack((xy, tail[1:])))
+        tags = dict(relay.tags)
+        if tags["class"] not in GRADE_LIMITS or not course.is_simple:
+            continue
+        road = GroundRoadArm(
+            course,
+            min(landing.road.width, carriageway_width(tags)),
+            min(landing.road.grade, GRADE_LIMITS[tags["class"]]),
+        )
+        yield (
+            (layer, tuple(np.round(xy[0], 6))),
+            BridgeApproach(
+                np.asarray(course.coords),
+                landing.entry,
+                landing.exit,
+                road=road,
+                sources=landing.sources,
+            ),
+        )
+
+
 def mapped_bridge_fork_courses(graph, project):
     forks = getattr(graph, "road_bridge_forks", ())
     if not forks:
