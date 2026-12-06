@@ -829,6 +829,88 @@ class RailTunnelTest(unittest.TestCase):
             rtol=0,
         )
 
+    def test_two_bores_keep_the_cut_between_them_open(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        tunnel = rail | {"brunnel": "tunnel", "layer": -1}
+        definitions = (
+            (22, 31, rail),
+            (31, 55, tunnel),
+            (55, 73, rail | {"layer": -2}),
+            (73, 97, tunnel),
+            (97, 106, rail),
+        )
+        graph = route_graph(
+            {
+                WEST: layer(
+                    *(
+                        way(i, [(a, 64), (b, 64)], tags)
+                        for i, (a, b, tags) in enumerate(definitions, 1)
+                    ),
+                    extent=128,
+                ),
+            }
+        )
+
+        def project(lon, lat):
+            return 3 * metric(lon, lat)
+
+        def height(xy):
+            x = abs(xy[:, 0])
+            cover = np.minimum(
+                np.clip((x - 20) / 5, 0, 1), np.clip((110 - x) / 9, 0, 1)
+            )
+            return 8 * cover - 2 * np.clip((20 - x) / 10, 0, 1)
+
+        courses = tuple(surface_rail_courses(graph, project))
+        scene = SimpleNamespace(
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(3 * (a - 64), 0), (3 * (b - 64), 0)]),
+                    tags,
+                )
+                for a, b, tags in definitions
+            ],
+            height=height,
+            metric=project,
+            transport_graph=graph,
+            surface_rail_courses=courses,
+            surface_rail_lines=tuple(line for _, line in courses),
+            optimize_bridge_surfaces=False,
+        )
+        floors = []
+        for radius in (135, 70):
+            world = assemble(scene, radius)
+            (track,) = world.architecture.rail_tunnels
+            self.assertEqual(len(track.bore.cover), 2)
+            self.assertTrue(track.bore.openings.covers(shapely.Point(0, 0)))
+            roof = indexed_surface_elevations(world["bridge deck"])
+            floor = indexed_surface_elevations(world["rail ballast"])
+            probes = [(-50, 0), (0, 0), (50, 0)]
+            self.assertTrue(np.isneginf(roof(probes)[1]))
+            np.testing.assert_allclose(
+                (roof(probes) - floor(probes))[[0, 2]],
+                RAIL_BORE_CLEARANCE_M,
+                atol=1e-6,
+            )
+            heads = indexed_surface_elevations(world["rail head"])
+            stations = np.linspace(-60, 60, 481)
+            floors.append(floor(np.c_[stations, np.zeros_like(stations)]))
+            for side in (-1, 1):
+                elevations = heads(
+                    np.c_[
+                        stations, np.full_like(stations, side * RAIL_HEAD_SPACING_M / 2)
+                    ]
+                )
+                self.assertTrue(np.isfinite(elevations).all())
+                self.assertLessEqual(
+                    abs(np.diff(elevations) / np.diff(stations)).max(),
+                    MAXIMUM_RAIL_GRADE + 1e-6,
+                )
+        np.testing.assert_allclose(*floors, atol=1e-6, rtol=0)
+        scene.height = lambda xy: np.zeros(len(xy))
+        self.assertFalse(assemble(scene, 135).architecture.rail_tunnels)
+
     def test_open_rail_cut_can_pass_below_a_verified_building_roof(self):
         host = shapely.box(-25, -4, -15, 4)
         tags = {"roof:shape": "flat", "render_min_height": 0}
