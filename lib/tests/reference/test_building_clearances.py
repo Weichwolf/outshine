@@ -37,6 +37,31 @@ def site(features, water=(), viaducts=()):
 
 
 class BuildingClearanceTests(unittest.TestCase):
+    def test_contained_source_copy_is_removed_before_fitting_the_building(self):
+        main = box(-16, -6, -6, 6)
+        fragment = box(-16, -5, -12, 5)
+        annex = box(-6, -6, -3, 6)
+        upper = box(-15, 2, -13, 4)
+        features = [
+            building(71, main),
+            building(71, fragment),
+            building(71, annex),
+            building(71, upper, 5),
+            ("transportation", LineString([(-35, 0), (35, 0)]), {"class": "minor"}),
+        ]
+        for ordered in (features, features[::-1]):
+            scene = site(ordered)
+            (alias,) = scene.architecture.building_footprint_aliases
+            self.assertEqual(alias.observation.source_id, "building:71")
+            self.assertTrue(alias.observation.geometry.equals(fragment))
+            self.assertTrue(alias.covering.equals(main))
+            self.assertCountEqual(
+                [a.original.geometry for a in scene.architecture.building_adjustments],
+                list(shapely.orient_polygons([main, annex])),
+            )
+            self.assertEqual(len(support_height(scene["roof"], (-14, 0))), 0)
+            self.assertGreater(len(support_height(scene["roof"], (-14, 3))), 0)
+
     def test_sloping_deck_clears_only_the_conflicting_part_of_a_building(self):
         deck = box(-20, -3, 20, 3)
         bridge = Viaduct(
