@@ -29,6 +29,7 @@ from .tram_rails import (
     tram_rail_regions,
 )
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
+from .tunnel_guards import draw_tunnel_approach_guards
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import approach_lengths, upper_routes
 
@@ -51,6 +52,7 @@ RAMP_REACH_M = (SHELL_CLEARANCE_M + LINING_DEPTH) / TRAM_GRADE_LIMIT
 class TramTunnel:
     bore: TerrainTunnel
     tracks: tuple[shapely.LineString, ...]
+    guard_exclusion: shapely.Geometry
 
 
 def _groups(courses):
@@ -293,10 +295,10 @@ def plan_tram_tunnels(
                 for mapped, _ in group
             ) or not _fits_running_rails(bore, tracks):
                 continue
+            products.append(TramTunnel(bore, tracks, kept_cover.union(frozen)))
             vertices[lift.vertices, 2] += lift.displacement
             occupied = occupied.union(bore.footprint)
             frozen = frozen.union(bore.footprint)
-            products.append(TramTunnel(bore, tracks))
             break
     return tuple(products)
 
@@ -304,6 +306,7 @@ def plan_tram_tunnels(
 def draw_tram_tunnel(meshes, tunnel, height):
     bore = tunnel.bore
     draw_terrain_tunnel(meshes, bore, height, floor_material=None)
+    draw_tunnel_approach_guards(meshes, bore, height, tunnel.guard_exclusion)
     heads, slots = tram_rail_regions(tunnel.tracks, bore.footprint)
     slab = bore.footprint.difference(shapely.union_all((heads, slots)), grid_size=1e-6)
     ground = bore.points.reshape(-1, 3)[bore.faces]

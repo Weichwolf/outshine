@@ -73,6 +73,11 @@ class TramTunnelTest(unittest.TestCase):
         self.assertFalse(
             bore.openings.intersects(shapely.LineString([(0, -100), (0, 100)]))
         )
+        guards = np.asarray(scene["painted iron"][0])
+        portal_x = bore.points[list(bore.covered), :, 0].mean(axis=1)
+        self.assertTrue(np.any(guards[:, 0] < portal_x[0]))
+        self.assertTrue(np.any(guards[:, 0] > portal_x[1]))
+        self.assertFalse(shapely.intersects_xy(bore.footprint, *guards[:, :2].T).any())
         heads = indexed_surface_elevations(scene["rail head"])
         floor = indexed_surface_elevations((bore.points.reshape(-1, 3), bore.faces))
         soffit = indexed_surface_elevations(scene["bridge deck"])
