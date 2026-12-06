@@ -477,7 +477,10 @@ class LocalScene:
             if path.attributes.domain == ("land", 0, "", "", False)
             and bridge_contact_kind(dict(path.attributes.tags)) != "motor"
         )
-        features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
+        features.extend(
+            (line, {"class": "transit", "subclass": "tram"})
+            for line in self.street_tram_lines
+        )
         return approaches, features
 
     @cached_property
