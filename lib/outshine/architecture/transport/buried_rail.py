@@ -93,7 +93,7 @@ def _track_source(record, project):
     return axis, int(gauge) / 1000, directions.pop()
 
 
-def _lining(
+def bore_lining(
     sections, bed, side, rise, material, *, platform=None, blend=None, panels=None
 ):
     theta = np.linspace(0, np.pi, 33)
@@ -114,6 +114,13 @@ def _lining(
         yield "station wall panel", points, faces[panel_faces]
         faces = faces[~panel_faces]
     yield material, points, faces
+
+
+def bore_floor(sections, bed):
+    vertices = np.column_stack(
+        (sections.reshape(-1, 2), np.full(sections.size // 2, bed))
+    )
+    return "rail ballast", vertices, profile_triangles(len(sections), 2)[:, ::-1]
 
 
 def _conductors(profile, sections, width, track, bed, recipe):
@@ -222,11 +229,8 @@ def _plan(record, project, datum, extent, ground):
     ):
         return None
     sleepers = bake_rail_sleepers(track.sleeper_transforms)
-    floor = np.column_stack(
-        (lining_sections.reshape(-1, 2), np.full(lining_sections.size // 2, bed))
-    )
     lining = tuple(
-        _lining(
+        bore_lining(
             lining_sections,
             bed,
             side,
@@ -246,7 +250,7 @@ def _plan(record, project, datum, extent, ground):
             ),
         )
     meshes = (
-        ("rail ballast", floor, profile_triangles(len(sections), 2)[:, ::-1]),
+        bore_floor(lining_sections, bed),
         *lining,
         ("rail head", track.rails.vertices, track.rails.triangles),
         ("rail sleeper", sleepers.vertices, sleepers.triangles),

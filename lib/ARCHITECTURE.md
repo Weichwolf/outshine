@@ -514,6 +514,13 @@ width for each lane, the retained walkways and the track beds. Keep each lane's
 source layer and travel direction for joining its approaches. Count the fitted
 deck once where it provides the shared support.
 
+Closely overlapping subway alignments can share a depth while running in
+separate bores. Fit a common horizontal spine and retain each approach's
+source interval and direction. Confirm cover, bore separation and rail
+support before emitting the pair. Defer sites with competing alignments,
+water, foundations or other structures in the required space. Connecting
+the ends to stations and adjoining alignments requires a separate fit.
+
 ## Recipes at scale
 
 Scale to tens or hundreds of thousands of **data records** with reusable
