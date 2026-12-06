@@ -10,6 +10,7 @@ from shapely.ops import substring
 
 from outshine.geometry.mesh_crop import crop_triangles
 
+from ..buildings.building_foundations import building_foundations, uses_foundation
 from .bridge_passages import route_sections
 from .buried_rail import MINIMUM_COVER_M, bore_floor, bore_lining
 from .horizontal import plan_horizontal_axis
@@ -22,6 +23,12 @@ from .rail_hardware import (
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
 from .route_graph import RoutePath
 from .route_tiles import geography
+from .subway_approaches import (
+    MAXIMUM_REACH_M,
+    SubwayApproach,
+    paired_approach,
+    subway_ports,
+)
 
 DIVIDER_M = 0.6
 TRACK_SPACING_M = RAIL_BORE_WIDTH_M + DIVIDER_M
@@ -47,6 +54,7 @@ class SubwayTrack:
     source_fractions: tuple[float, float]
     axis: shapely.LineString
     footprint: shapely.Polygon
+    approaches: tuple[SubwayApproach | None, SubwayApproach | None]
 
 
 @dataclass(frozen=True, slots=True)
@@ -104,7 +112,7 @@ def _paths(graph, project):
             project(*np.asarray([geography(n.point) for n in path.nodes]).T)
         )
         axis = shapely.remove_repeated_points(axis)
-        if axis.length >= MINIMUM_SPAN_M and axis.is_simple and not axis.is_ring:
+        if axis.length > 0 and axis.is_simple and not axis.is_ring:
             candidates.append((path, axis))
     return sorted(
         candidates,
@@ -147,7 +155,7 @@ def _sections(spine, side):
     # A single bore on each side leaves separate operating and evacuation spaces.
     axis = spine.offset_curve(
         side * TRACK_SPACING_M / 2, quad_segs=4, join_style="round"
-    )
+    ).simplify(0.001)
     if axis.geom_type != "LineString" or axis.is_empty:
         return None
     plan = route_sections(axis, RAIL_BORE_WIDTH_M, spread_miters=True)
@@ -180,7 +188,20 @@ def _products(path, axis, sections, footprint, bed, extent):
     )
 
 
-def _fit(paths, intervals, middle, side, source, extent, ground, conflicts):
+def _crown(source, footprint):
+    samples = shapely.get_coordinates(shapely.segmentize(footprint, TRACK_SPACING_M))
+    limit = np.min(source.coarse_height(samples)) - 2 * MINIMUM_COVER_M
+    if buildings_in := getattr(source, "buildings_in", None):
+        footprints = buildings_in(
+            footprint, select=lambda _, tags: uses_foundation(tags)
+        )
+        foundations = building_foundations(tuple(footprints), source.coarse_height)
+        sole = min((foundation.sole_m for foundation in foundations), default=np.inf)
+        limit = min(limit, sole - MINIMUM_COVER_M)
+    return float(np.floor(limit + source.datum)) - source.datum
+
+
+def _fit(paths, intervals, middle, side, source, extent, ground, conflicts, approaches):
     try:
         xy, _ = plan_horizontal_axis(middle, HORIZONTAL)
     except ValueError:
@@ -196,11 +217,9 @@ def _fit(paths, intervals, middle, side, source, extent, ground, conflicts):
     local = footprint.intersection(extent)
     if local.is_empty:
         return None
-    samples = shapely.get_coordinates(shapely.segmentize(footprint, TRACK_SPACING_M))
-    low = np.min(source.coarse_height(samples)) + source.datum
-    if not np.isfinite(low):
+    crown = _crown(source, footprint)
+    if not np.isfinite(crown):
         return None
-    crown = float(np.floor(low - 2 * MINIMUM_COVER_M)) - source.datum
     bed = crown - SIDE_M - RISE_M
     cover = ground().minimum(local) - crown
     if (
@@ -210,26 +229,42 @@ def _fit(paths, intervals, middle, side, source, extent, ground, conflicts):
     ):
         return None
     tracks, products = [], []
-    for path, interval, (axis, section, area) in zip(
-        paths, intervals, sections, strict=True
+    for i, (path, interval, (axis, section, area)) in enumerate(
+        zip(paths, intervals, sections, strict=True)
     ):
         if (meshes := _products(path, axis, section, area, bed, extent)) is None:
             return None
-        tracks.append(SubwayTrack(path, interval, axis, area))
+        track_approaches = tuple(
+            pair.tracks[i] if pair else None for pair in approaches
+        )
+        tracks.append(SubwayTrack(path, interval, axis, area, track_approaches))
         products.extend(meshes)
     return SubwayCorridor(tuple(tracks), bed, crown, local, tuple(products))
+
+
+def _variants(middle, start, end):
+    if start and end:
+        yield np.vstack((start.controls[::-1], middle, end.controls)), (start, end)
+    if start:
+        yield np.vstack((start.controls[::-1], middle)), (start, None)
+    if end:
+        yield np.vstack((middle, end.controls)), (None, end)
+    yield middle, (None, None)
 
 
 def plan_subway_corridors(source, extent, ground, conflicts):
     graph = getattr(source, "road_bridge_graph", None)
     if graph is None:
         return ()
-    rows = _paths(graph, source.metric)
+    routes = _paths(graph, source.metric)
+    rows = [row for row in routes if row[1].length >= MINIMUM_SPAN_M]
     axes = [axis for _, axis in rows]
     index = shapely.STRtree(axes)
     matches = []
     for i, (path, axis) in enumerate(rows):
-        if axis.length > MAXIMUM_SPAN_M or not axis.dwithin(extent, ALIGNMENT_BAND_M):
+        if axis.length > MAXIMUM_SPAN_M or not axis.dwithin(
+            extent, MAXIMUM_REACH_M + ALIGNMENT_BAND_M
+        ):
             continue
         hits = index.query(axis, "dwithin", ALIGNMENT_BAND_M)
         if len(hits) > MAXIMUM_NEIGHBOURS:
@@ -245,22 +280,35 @@ def plan_subway_corridors(source, extent, ground, conflicts):
             if (match := _match(axis, guide)) is not None:
                 matches.append((i, j, match))
     counts = Counter(row for i, j, _ in matches for row in (i, j))
+    ports = subway_ports(routes) if matches else {}
     fitted = []
     for i, j, (middle, side, interval) in matches:
         if counts[i] != 1 or counts[j] != 1:
             continue
-        corridor = _fit(
-            (rows[i][0], rows[j][0]),
-            ((0.0, 1.0), interval),
-            middle,
-            side,
-            source,
-            extent,
-            ground,
-            conflicts,
-        )
-        if corridor is not None and all(
-            not corridor.footprint.intersects(x.footprint) for x in fitted
-        ):
-            fitted.append(corridor)
+        paired = (rows[i], rows[j])
+        paths = (rows[i][0], rows[j][0])
+        intervals = ((0.0, 1.0), interval)
+        tails = [
+            paired_approach(
+                paired, intervals, middle, side, end, ports, ALIGNMENT_BAND_M, DIVIDER_M
+            )
+            for end in (0, 1)
+        ]
+        for spine, approaches in _variants(middle, *tails):
+            corridor = _fit(
+                paths,
+                intervals,
+                spine,
+                side,
+                source,
+                extent,
+                ground,
+                conflicts,
+                approaches,
+            )
+            if corridor is not None and all(
+                not corridor.footprint.intersects(x.footprint) for x in fitted
+            ):
+                fitted.append(corridor)
+                break
     return tuple(fitted)

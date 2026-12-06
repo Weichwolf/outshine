@@ -7,6 +7,8 @@ import shapely
 
 from outshine.geometry.polygons import FootprintIndex
 
+from .structures import suppressed
+
 PLINTH_M = 0.5
 SINK_M = 0.3
 PAD_APRON_M = 6.0
@@ -27,6 +29,14 @@ class BuildingFoundation:
     @property
     def seat_m(self):
         return self.platform_m + PLINTH_M
+
+
+def uses_foundation(properties):
+    return (
+        not suppressed(properties)
+        and properties.get("render_min_height", 0) == 0
+        and properties.get("render_height", 0) > 0
+    )
 
 
 def building_foundations(footprints, height):

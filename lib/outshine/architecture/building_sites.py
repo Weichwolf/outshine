@@ -17,7 +17,7 @@ from .buildings.building_footprints import (
     canonical_building_footprints,
 )
 from .buildings.building_form import building_form
-from .buildings.building_foundations import building_foundations
+from .buildings.building_foundations import building_foundations, uses_foundation
 from .buildings.building_passages import building_passages
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
@@ -112,12 +112,7 @@ def fit_building_sites(
         if not suppressed(properties)
     ]
     foundations = building_foundations(
-        [
-            polygon
-            for polygon, properties, _ in buildings
-            if properties.get("render_min_height", 0) == 0
-            and properties.get("render_height", 0) > 0
-        ],
+        [polygon for polygon, properties in footprints if uses_foundation(properties)],
         bridge_height,
     )
     by_footprint = {foundation.footprint: foundation for foundation in foundations}
