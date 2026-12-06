@@ -1367,6 +1367,14 @@ For ordinary woodland, compare each tree's geometric visibility with a
 uniform rank from its geographic root. A visibility of `p` retains an
 expected fraction `p` of eligible geometry. The filtered canopy can then
 use the complementary share in its transmission model.
+In the area covered by the generated stand plan, filter projected crown
+area from those roots on a metric lattice. Use the average overhead area
+of the ordinary compact crown templates, scaled by the square of each
+tree's size. The sum of filtered crown area per unit ground area gives
+the optical depth of the crown layer. Apply the seasonal and unresolved
+shares to that depth before evaluating transmission through each subpixel.
+Feather the depth into the habitat estimate at the boundary of the source
+coverage, using the same overlap width as growing-season stand light.
 For ordinary broadleaf stands, choose shared leaf groups by projected leaf
 size and a stable rank per tree across the fitted ground boundary. Group
 leaves with similar orientations in the coarser templates so a cluster still

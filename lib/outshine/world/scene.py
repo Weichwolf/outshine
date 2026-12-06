@@ -3222,6 +3222,14 @@ class SceneView:
                 sparse_woodland_optics, self.source, self.habitat_elevation, climate_normals(), self.canopy_seed,
                 self.sparse_tree_profiles, self.eye, self.focal, LOCAL_RADIUS_M,
             )
+        woodland_support = None
+        if self.woodland_habitat is not None:
+            sources = self.stand_sources
+            woodland_support = WoodlandSupport(self.woodland_prior, sources.reach)
+            if sources.receipts and self.specialized_landscape is None:
+                woodland_support = WoodlandSupport(
+                    self.woodland_prior, sources.reach, sources.extent, self.stands.woodland,
+                )
         return distant_cover(
             *self.terrain_cover_sources,
             sand_material=self.sand.sand if self.sand else None,
@@ -3243,10 +3251,7 @@ class SceneView:
             woodland_habitat=self.woodland_habitat,
             crown_view=self.crown_view,
             sparse_woodland=sparse_woodland,
-            woodland_support=(
-                WoodlandSupport(self.woodland_prior, self.stand_sources.reach)
-                if self.woodland_habitat is not None else None
-            ),
+            woodland_support=woodland_support,
         )
 
     @cached_property

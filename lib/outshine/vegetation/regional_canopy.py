@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import cache
 
 import numpy as np
+import shapely
 from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -371,6 +372,19 @@ def aspen_crown(form, season):
         for vertices, faces in list(scaffold_parts(plan, 512, species))[::2]:
             meshes.add(tremuloides.BARK, vertices, faces)
     return meshes
+
+
+@cache
+def ordinary_crown_area():
+    """Mean overhead silhouette area of the ordinary compact crown templates."""
+    areas = []
+    for species in ("oak", "beech", "spruce"):
+        for form in (0, 1):
+            vertices, faces = compact_woodland_crown(species, form)
+            triangles = shapely.polygons(vertices[faces, :2])
+            triangles = triangles[shapely.area(triangles) > 0]
+            areas.append(shapely.union_all(triangles).area)
+    return np.mean(areas)
 
 
 def rooted_crowns(
