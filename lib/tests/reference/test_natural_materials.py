@@ -32,6 +32,7 @@ from outshine.materials.detail_coordinates import (
 )
 from outshine.materials.dry_clay import DRY_CLAY
 from outshine.materials.ground_detail import (
+    BEDROCK_DETAIL,
     MEADOW_DETAIL,
     SURFACE_DETAIL,
     detail_scale,
@@ -225,6 +226,20 @@ def detail_correlation(frame, channel, span, stretch, slope=(0, 0)):
 
 
 class NaturalMaterialsTest(unittest.TestCase):
+    def test_neutral_bedrock_retains_metre_scale_detail_when_filtered(self):
+        self.assertEqual(SURFACE_DETAIL["bare rock"], BEDROCK_DETAIL)
+        self.assertNotEqual(SURFACE_DETAIL["granodiorite rock"], BEDROCK_DETAIL)
+        self.assertIn(BEDROCK_DETAIL, VARIED_DETAILS)
+        pixels = ground_detail(BEDROCK_DETAIL)
+        tile_m, _, height_m = detail_scale(BEDROCK_DETAIL)
+        n = pixels.shape[0]
+        block = 64  # About 2.2 m of the material per filtered sample.
+        tint = pixels[..., 0].reshape(n // block, block, n // block, block).mean(axis=(1, 3))
+        self.assertLess(0.065, np.std(2 * tint))
+        self.assertAlmostEqual(float(2 * tint.mean()), 0.96, places=5)
+        self.assertGreater(tile_m * block / n, 2)
+        self.assertGreater(float(np.ptp(pixels[..., 2]) * height_m), 0.12)
+
     def test_argan_woodland_uses_ochre_clay_loam_on_qualified_mineral_soil(self):
         soil = SoilPrior(435, 288, 277, 11.3, 16.7)
         sample = SimpleNamespace(

@@ -1165,7 +1165,9 @@ class SceneView:
         self.coastal_stacks = ()
         if self.natural_terrain_relief:
             self.local.geometry.update(
-                resample_fitted_ground(self.local, self.source, LOCAL_RADIUS_M, granite=slab)
+                resample_fitted_ground(
+                    self.local, self.source, LOCAL_RADIUS_M, granite=slab, substrate=self.natural_substrate,
+                )
             )
         if self.sand_area is not None and self.sand is not None and self.sand.erosion:
             self.refine_sand_scarp(domain)

@@ -232,6 +232,39 @@ class NaturalReliefTest(TestCase):
         sample = indexed_surface_elevations((vertices, refined))
         np.testing.assert_array_equal(sample([[0, 4], [4, 4], [8, 4]]), 0)
 
+    def test_inferred_bedrock_shapes_a_coarse_face_and_respects_fitted_support(self):
+        def height(xy):
+            return 0.8 * xy[:, 0] + 0.1 * xy[:, 1]
+
+        points, cells = lattice(np.arange(-24, 25, 8), np.arange(-24, 25, 8), height)
+        protection = SimpleNamespace(footprint=shapely.box(-1, -24, 4, 24))
+        local = LocalGeometry(
+            geometry=MeshBuffers(ground=(points, terrain_triangles(cells))),
+            support=SupportProducts(terrain_lattice=points, shore=SimpleNamespace(protection=protection)),
+        )
+        source = SimpleNamespace(**vars(self.source), height=height, covered_height=height)
+        minerals = SimpleNamespace(sample=lambda lat, lon: np.column_stack((
+            np.where(lon < source.lon, 0.9, 0.1), np.zeros(len(lat)),
+        )))
+        before = indexed_surface_elevations(resample_fitted_ground(local, source, 24)["ground"])
+        rock = indexed_surface_elevations(
+            resample_fitted_ground(local, source, 24, substrate=minerals)["ground"]
+        )
+        y = np.arange(-14, 15)
+        exposed = np.column_stack((np.full(len(y), -9), y))
+        soil = exposed + [20, 0]
+        shore = exposed + [9, 0]
+        self.assertGreater(np.std(rock(exposed) - before(exposed)), 0.035)
+        np.testing.assert_allclose(rock(soil), before(soil), atol=0.025)
+        np.testing.assert_allclose(rock(shore), height(shore), atol=1e-9)
+
+        source.terrain_detail = SimpleNamespace(coverage=lambda xy: np.ones(len(xy)))
+        source.raster_coverage = source.terrain_detail.coverage
+        measured = indexed_surface_elevations(
+            resample_fitted_ground(local, source, 24, substrate=minerals)["ground"]
+        )
+        np.testing.assert_allclose(measured(exposed), height(exposed), atol=1e-9)
+
     def test_default_normals_match_across_ground_materials_and_keep_vertical_faces(self):
         left, left_faces = plane(-2, -1, 0, 1)
         right, right_faces = plane(0, -1, 2, 1)

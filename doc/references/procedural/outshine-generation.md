@@ -1268,7 +1268,13 @@ seeded variation to break up transitions and retain soil on gentle land.
 These fields estimate visible cover, with unresolved lithology and missing
 elevation using the corresponding local defaults. Apply the mineral
 fractions to the surface detail on the fitted ground and to rooting
-tolerances. Keep fitted uses, water and explicit materials authoritative.
+tolerances. Strong bedrock exposure adds shallow, metre-scale shelves
+and recesses where source elevation leaves the face unresolved. Preserve
+the fitted contacts and taper inferred relief into measured fine terrain.
+Use neutral rock reflectance with coherent wear, irregular joints and
+finer grain. Retain broad weathering after the smaller features filter out.
+Keep fitted uses, water and explicit materials authoritative.
+[Field methods for exposed rock and fractures](../terrain/2024-eppes-fracture-field-methods.pdf)
 
 If the low vegetation transmits a fraction `T` of viewing rays to a site
 with substrate response `S`, accumulate `T*S` and `T` together over the

@@ -11,8 +11,10 @@ from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.lattice import axes, terrain_grid, terrain_height
 from outshine.terrain.microrelief import (
+    BEDROCK_SURFACE_RISE_M,
     FRACTURED_SURFACE_RISE_M,
     MAX_MICRORELIEF_M,
+    exposed_bedrock_relief,
     fractured_terrain_relief,
     terrain_microrelief,
 )
@@ -79,12 +81,16 @@ SEDIMENTARY_RELIEF = TerrainRelief(
 )
 
 
-def terrain_roughness(source, radius):
-    """Infer the presence of broken ground on a world-anchored grid."""
+def roughness_grid(source, radius):
     pitch, phase = lattice_coordinates(ROUGHNESS_GRID_M, DetailFrame.from_source(source))
     lower = phase + np.floor((-radius - phase) / pitch) * pitch - pitch
     x, y = (np.arange(start, radius + 2 * step, step) for start, step in zip(lower, pitch))
-    points = np.stack(np.meshgrid(x, y), axis=-1)
+    return np.stack(np.meshgrid(x, y), axis=-1), lower, pitch
+
+
+def terrain_roughness(source, radius):
+    """Infer the presence of broken ground on a world-anchored grid."""
+    points, lower, pitch = roughness_grid(source, radius)
     xy = points.reshape(-1, 2)
     centre = source.covered_height(xy)
     heights = source.covered_height(
@@ -105,7 +111,15 @@ def terrain_roughness(source, radius):
     return TerrainExposure(weights, lower, pitch) if weights.any() else None
 
 
-def resample_fitted_ground(local, source, radius, *, granite=None):
+def bedrock_exposure(source, radius, substrate):
+    points, lower, pitch = roughness_grid(source, radius)
+    lon, lat = (points.reshape(-1, 2) / source.metres + [source.lon, source.lat]).T
+    rock = substrate.sample(lat, lon)[:, 0]
+    weight = smoothstep(np.clip((rock - 0.36) / 0.44, 0, 1)).reshape(points.shape[:2])
+    return TerrainExposure(weight, lower, pitch) if weight.any() else None
+
+
+def resample_fitted_ground(local, source, radius, *, granite=None, substrate=None):
     """Recover DEM relief between fitted vertices while retaining the contact fit."""
     meshes = {name: local[name] for name in FITTED_GROUND_SURFACES if name in local}
     if not meshes:
@@ -126,7 +140,11 @@ def resample_fitted_ground(local, source, radius, *, granite=None):
         if 2 * spacing <= stride and native_limit is None:
             native_limit = min(2.5, max(SOURCE_RELIEF_LIMIT_M, 0.3 * stride))
     roughness = terrain_roughness(source, radius)
-    maximum_rise = max(SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M, native_limit or 0)
+    bedrock = bedrock_exposure(source, radius, substrate) if substrate is not None else None
+    synthetic_rise = SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M
+    if bedrock is not None:
+        synthetic_rise += BEDROCK_SURFACE_RISE_M
+    maximum_rise = max(synthetic_rise, native_limit or 0)
     if roughness is not None:
         maximum_rise += FRACTURED_SURFACE_RISE_M
     if granite is not None:
@@ -142,7 +160,7 @@ def resample_fitted_ground(local, source, radius, *, granite=None):
             2 * np.ceil(np.log2(stride / spacing)),
             SOURCE_RELIEF_LEVELS, MAX_NATIVE_RELIEF_LEVELS,
         ))
-    if roughness is not None:
+    if roughness is not None or bedrock is not None:
         levels = max(levels, 3)
 
     def displacement(points, contact_distance, _sample):
@@ -151,6 +169,10 @@ def resample_fitted_ground(local, source, radius, *, granite=None):
         height = np.where(np.isfinite(height), height, 0.0)
         coarse_relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
         relief = coarse_relief + terrain_microrelief(source, xy)
+        if bedrock is not None:
+            weights = bedrock.sample(xy)
+            active = weights > 0
+            relief[active] += weights[active] * exposed_bedrock_relief(source, xy[active])
         if granite is not None:
             weights = granite.sample(xy)
             active = weights > 0

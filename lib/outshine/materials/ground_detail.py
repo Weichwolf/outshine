@@ -125,6 +125,7 @@ from outshine.terrain.native_tracks import (
     NATIVE_ROAD,
     NATIVE_TREAD,
 )
+from outshine.terrain.natural_substrate import BEDROCK_DETAIL
 from outshine.terrain.open_trails import (
     DUNE_TRAIL_SHOULDERS,
     FINE_GRAVEL,
@@ -288,6 +289,7 @@ DETAIL_SCALES = {
     "terrazzo": (1.28, 17.0, 0.004),
     "tactile pavers": (0.64, 23.0, 0.010),
     "granodiorite": (2.31, 38.9, 0.012),
+    BEDROCK_DETAIL: (17.6, 93.4, 0.24),
     GLACIATED_GRANITE_SURFACE: (3.6, 32.0, 0.048),
     SEPTARIAN_RIND: (0.83, 7.46, 0.009),
     VERGE_STONE: (0.82, 3.09, 0.014),
@@ -460,7 +462,7 @@ SURFACE_DETAIL = {
     GLACIATED_GRANITE_SURFACE: GLACIATED_GRANITE_SURFACE,
     GRANITIC_GRUS_SURFACE: GRANITIC_GRUS_SURFACE,
     VERGE_STONE: VERGE_STONE,
-    "bare rock": "granodiorite",
+    "bare rock": BEDROCK_DETAIL,
     "scree": SCREE_DETAIL,
     SCREE_CLAST: "granodiorite",
     MORAINE_GRAVEL: SCREE_DETAIL,
@@ -1028,6 +1030,20 @@ def weathered_joints(rng, template, directions):
     return joints
 
 
+def exposed_bedrock(rng, fine, grain):
+    """Interrupted partings, weathered faces and grain of unknown lithology."""
+    joints = weathered_joints(rng, fine, (((37, 8), 1.0), ((10, 29), 0.74)))
+    faces = np.tanh(0.66 * noise(rng, (24, 14)) + 0.30 * noise(rng, 9))
+    patina = np.tanh(0.70 * noise(rng, (44, 20)) + 0.35 * noise(rng, 13))
+    pits = np.clip(-fine - 0.95, 0, 1.6)
+    tint = 1 + 0.23 * faces + 0.13 * patina - 0.49 * joints - 0.064 * pits + 0.025 * grain
+    tint *= 0.96 / tint.mean()
+    roughness = 0.87 + 0.042 * patina + 0.078 * joints + 0.025 * pits
+    height = 0.041 * faces - 0.069 * joints - 0.0036 * pits + 0.0018 * grain
+    broad = 0.50 + 0.33 * np.tanh(0.68 * noise(rng, (31, 15)) + 0.40 * noise(rng, 9))
+    return tint, roughness, height, broad
+
+
 def serra_sandstone(rng, fine, grain):
     joints = weathered_joints(rng, fine, (((65, 8), 1.0), ((10, 42), 0.75)))
     mineral = np.clip(grain + 0.18 * fine - 0.46, 0, 1.7)
@@ -1258,6 +1274,7 @@ def ground_detail(name):
         GRANITIC_GRUS_SURFACE,
         GLACIATED_GRANITE_SURFACE,
         PALE_QUARTZ_DETAIL,
+        BEDROCK_DETAIL,
     )
     # Retain the established infrastructure seeds alongside the natural materials.
     infrastructure_seeds = {
@@ -1490,6 +1507,8 @@ def ground_detail(name):
         height = 0.0031 * chips - 0.0040 * partings + 0.0015 * rind
         height += 0.0012 * crystals - 0.0015 * pores + 0.0002 * fine
         macro = 0.50 + 0.21 * patches
+    elif name == BEDROCK_DETAIL:
+        tint, roughness, height, macro = exposed_bedrock(rng, fine, grain)
     elif name in ("granodiorite", GLACIATED_GRANITE_SURFACE):
         quartz = np.clip(noise(rng, (1.4, 1.9)) - 0.30, 0, 1.8)
         mafic = np.clip(-noise(rng, 1.0) - 1.04, 0, 1.9)

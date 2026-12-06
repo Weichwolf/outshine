@@ -40,6 +40,7 @@ from outshine.materials.detail_coordinates import (
 from outshine.materials.evaporite_mat import EVAPORITE_MAT_BED
 from outshine.materials.ground_detail import (
     BARK_BOX_BLEND,
+    BEDROCK_DETAIL,
     FINE_DETAIL_FADE_M,
     MEADOW_DETAIL,
     PLANAR_DETAILS,
@@ -381,6 +382,7 @@ def detail_texels(material, name, *, bands=("Fine", "Broad"), world_variation=Fa
         )
         if name.endswith(" bark") or name in (
             "granodiorite",
+            BEDROCK_DETAIL,
             "summit granite",
             WADI_FRACTURE_DETAIL,
             KORBOUS_FRACTURE_DETAIL,
