@@ -60,37 +60,58 @@ def bake_canopy(rng, size, noise):
     return tint, roughness, relief, macro
 
 
-def crown_horizon(height, direction):
-    """Maximum horizon slope along a ray in the periodic canopy tile."""
-    pitch = CANOPY_TILE_M / len(height)
+def crown_horizon(height, direction, pitch, *, wrap):
+    """Maximum horizon slope along a ray on the canopy grid."""
     horizon = np.zeros_like(height)
+    rows, cols = height.shape
     for step in (1, 2, 3, 4, 6, 8, 12, 16, 24, 32):
-        # The tile axes are north in reverse and east, respectively.
         col, row = np.rint(step * np.asarray(direction)).astype(int)
         distance = pitch * np.hypot(col, row)
-        if distance:
+        if not distance:
+            continue
+        if wrap:
             raised = np.roll(height, (-row, -col), axis=(0, 1))
             np.maximum(horizon, (raised - height) / distance, out=horizon)
+        elif abs(row) < rows and abs(col) < cols:
+            target = np.s_[max(0, -row):rows - max(0, row), max(0, -col):cols - max(0, col)]
+            source = np.s_[max(0, row):rows - max(0, -row), max(0, col):cols - max(0, -col)]
+            np.maximum(horizon[target], (height[source] - height[target]) / distance, out=horizon[target])
     return horizon
 
 
-def canopy_lighting_tile(packed_height, beam):
-    """Encode beam visibility, diffuse sky visibility and crown relief."""
-    height = CANOPY_LIGHT_HEIGHT_M * (packed_height - 0.5)
+def canopy_visibility(height, beam, pitch, *, wrap):
     sky = np.zeros_like(height)
     for angle in np.arange(8) * (np.pi / 4):
-        slope = crown_horizon(height, (np.cos(angle), np.sin(angle)))
+        slope = crown_horizon(height, (np.cos(angle), np.sin(angle)), pitch, wrap=wrap)
         # Integral of cosine-weighted sky above the local horizon angle.
         sky += 1 / (1 + slope**2)
     sky /= 8
     sun = np.ones_like(height)
     horizontal = np.linalg.norm(beam[:2])
     if horizontal > 1e-6 and beam[2] > 0:
-        slope = crown_horizon(height, np.array([-beam[1], beam[0]]) / horizontal)
+        slope = crown_horizon(height, np.asarray(beam[:2]) / horizontal, pitch, wrap=wrap)
         edge = np.clip(0.5 + 5 * (beam[2] / horizontal - slope), 0, 1)
         # Leave some transmission through the foliage represented by the envelope.
         sun = 0.16 + 0.84 * edge**2 * (3 - 2 * edge)
+    return sun, sky
+
+
+def canopy_lighting_tile(packed_height, beam):
+    """Encode beam visibility, diffuse sky visibility and crown relief."""
+    height = CANOPY_LIGHT_HEIGHT_M * (packed_height - 0.5)
+    # The periodic material tile has axes -north and east.
+    oriented = (-beam[1], beam[0], beam[2])
+    sun, sky = canopy_visibility(height, oriented, CANOPY_TILE_M / len(height), wrap=True)
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
+
+
+def rooted_canopy_lighting(envelope, beam):
+    """Premultiply geographic crown lighting by the available root-plan weight."""
+    height, weight = envelope.height, envelope.support
+    pitch = 1 / (height.shape[1] * envelope.transform[2])
+    sun, sky = canopy_visibility(height, beam, pitch, wrap=False)
+    relief = height / CANOPY_LIGHT_HEIGHT_M
+    return np.stack((sun * weight, sky * weight, relief * weight, weight), axis=-1, dtype=np.float32)
 
 
 def canopy_ray_path(cosine, side_ratio, minimum_cosine, *, ground_projection=None):

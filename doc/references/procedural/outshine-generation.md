@@ -1408,7 +1408,13 @@ camera can bring crowns into geometry with a stable silhouette.
 For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural
-crown height field. Use the unresolved gap fraction to derive layer optical
+crown height field. In the available ordinary stand plan, deposit each
+root's projected area and area-weighted crown height on a finer metric
+lattice. Multiply its mean crown height by the occupied fraction to
+filter height across small openings. Evaluate direct and sky visibility
+along the envelope in geographic directions. Blend filtered relief and
+visibility into the procedural crown texture across the remote edge of
+the root plan. Use the unresolved gap fraction to derive layer optical
 depth. Estimate crown scattering for the direct beam by conditioning the
 extinction integral on the first visible leaf. Use the height field for
 diffuse visibility on crown surfaces and Beer transmittance for the beam

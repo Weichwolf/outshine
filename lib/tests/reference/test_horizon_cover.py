@@ -9,6 +9,7 @@ from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_ray_path,
     canopy_transfer_texture,
+    rooted_canopy_lighting,
     toksvig_alpha_squared,
 )
 from outshine.materials.far_vegetation import (
@@ -37,8 +38,10 @@ from outshine.terrain.horizon_cover import (
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.canopy_footprint import (
+    CROWN_ENVELOPE_TEXEL_M,
     CROWN_FOOTPRINT_TEXEL_M,
     rooted_crown_cover,
+    rooted_crown_envelope,
 )
 from outshine.vegetation.canopy_light import (
     CanopyLight,
@@ -828,6 +831,31 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertLess(north[32, 33, 1], north[32, 16, 1])
         flat = canopy_lighting_tile(np.zeros_like(height), (1., 0., 0.7))
         np.testing.assert_array_equal(flat[..., :2], 1.)
+
+    def test_rooted_light_follows_crown_positions_and_reverses_with_the_sun(self):
+        crown = np.array([[3., 3.]])
+        area, height = np.array([86.]), np.array([14.])
+        bounds = shapely.box(-540, -540, 540, 540)
+        envelope = rooted_crown_envelope(crown, area, height, bounds)
+        peak_y, peak_x = np.unravel_index(np.argmax(envelope.height), envelope.height.shape)
+        positions = np.array((peak_x, peak_y)) + 0.5
+        np.testing.assert_array_equal(np.array(envelope.transform[:2]) + positions * CROWN_ENVELOPE_TEXEL_M, crown[0])
+        east = rooted_canopy_lighting(envelope, (1., 0., 0.15))
+        west = rooted_canopy_lighting(envelope, (-1., 0., 0.15))
+        np.testing.assert_array_equal(east[..., 1:], west[..., 1:])
+        left, right = (peak_y, peak_x - 2), (peak_y, peak_x + 2)
+        self.assertLess(east[left][0], east[right][0])
+        self.assertGreater(west[left][0], west[right][0])
+        np.testing.assert_array_equal(east[0], 0.)
+        self.assertEqual(east[peak_y, peak_x, 3], 1.)
+
+    def test_rooted_envelope_keeps_metric_grid_alignment_across_coherent_crops(self):
+        crown = np.array([[3., 3.]])
+        area, height = np.array([86.]), np.array([14.])
+        first = rooted_crown_envelope(crown, area, height, shapely.box(-540, -540, 540, 540))
+        second = rooted_crown_envelope(crown, area, height, shapely.box(-480, -540, 540, 540))
+        cells = int(60. / CROWN_ENVELOPE_TEXEL_M)
+        np.testing.assert_array_equal(first.height[:, cells:], second.height)
 
     def test_thinned_geometry_and_material_have_the_same_expected_closure(self):
         closure = np.array([0, 0.15, 0.5, 0.85, 1])[:, None]
