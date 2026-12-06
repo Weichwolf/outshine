@@ -27,6 +27,7 @@ from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.profile_floor import pack_profile_floor
+from outshine.architecture.transport.rail_hardware import RailRecipe
 from outshine.architecture.transport.rail_tunnels import RailTunnel
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
@@ -72,7 +73,13 @@ from outshine.architecture.transport.shared_carriageway_decks import (
     shared_carriageway_deck,
 )
 from outshine.architecture.transport.surface import close_surface
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_rails import (
+    FLANGEWAY_DEPTH_M,
+    FLANGEWAY_WIDTH_M,
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_SPACING_M,
+)
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
@@ -97,57 +104,67 @@ from shapely.affinity import translate
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
+def branching_bridge_scene(span=80):
+    street = {"class": "secondary", "width": 7.0}
+    elevated = street | {"brunnel": "bridge", "layer": 1}
+    rows = (
+        way(1, [(1900, 2000), (2100, 2000)], elevated),
+        way(2, [(1900, 2000), (1820, 2080)], elevated),
+        way(3, [(2100, 2000), (2100, 2080)], elevated | {"oneway": 1}),
+        way(4, [(1650, 2000), (1900, 2000)], street),
+        way(5, [(2100, 2000), (2350, 2000)], street),
+    )
+    original = route_graph({WEST: layer(*rows, extent=4096)})
+    nodes = {path.source[1]: path.nodes for path in original.paths}
+    origin = np.asarray(geography(nodes[1][0].point))
+    end = np.asarray(geography(nodes[1][-1].point))
+    scale = span / (end[0] - origin[0])
+
+    def project(lon, lat):
+        return (np.column_stack((lon, lat)) - origin) * scale + [-span / 2, 0]
+
+    def scene(ways):
+        graph = route_graph({WEST: layer(*ways, extent=4096)})
+        features = tuple(
+            (
+                "transportation",
+                shapely.LineString(
+                    project(*np.asarray([geography(n.point) for n in p.nodes]).T)
+                ),
+                dict(p.attributes.tags) | {"id": p.source[1]},
+            )
+            for p in graph.paths
+        ) + (
+            (
+                "transportation",
+                shapely.LineString([(0, -35), (0, 35)]),
+                {"class": "rail"},
+            ),
+        )
+        ground = tuple(
+            (axis, tags) for _, axis, tags in features if not tags.get("brunnel")
+        )
+        return SimpleNamespace(
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=np.array([111319.0, 110550.0]),
+            height=lambda xy: np.zeros(len(xy)),
+            optimize_bridge_surfaces=False,
+            features=features,
+            metric=project,
+            road_bridge_graph=graph,
+            road_bridge_context=(mapped_approaches(graph, project), ground),
+            road_clearance_index=LowerRouteIndex(ground),
+        )
+
+    return rows, scene
+
+
 class RoadBridgeTest(unittest.TestCase):
     def test_bridge_through_street_can_fit_apart_from_a_branching_deck_component(self):
-        street = {"class": "secondary", "width": 7.0}
-        elevated = street | {"brunnel": "bridge", "layer": 1}
-        rows = (
-            way(1, [(1900, 2000), (2100, 2000)], elevated),
-            way(2, [(1900, 2000), (1820, 2080)], elevated),
-            way(3, [(2100, 2000), (2100, 2080)], elevated | {"oneway": 1}),
-            way(4, [(1650, 2000), (1900, 2000)], street),
-            way(5, [(2100, 2000), (2350, 2000)], street),
-        )
-        original = route_graph({WEST: layer(*rows, extent=4096)})
-        nodes = {path.source[1]: path.nodes for path in original.paths}
-        origin = np.asarray(geography(nodes[1][0].point))
-        end = np.asarray(geography(nodes[1][-1].point))
-        scale = 80 / (end[0] - origin[0])
-
-        def project(lon, lat):
-            return (np.column_stack((lon, lat)) - origin) * scale + [-40, 0]
-
-        def scene(ways):
-            graph = route_graph({WEST: layer(*ways, extent=4096)})
-            features = tuple(
-                (
-                    "transportation",
-                    shapely.LineString(
-                        project(*np.asarray([geography(n.point) for n in p.nodes]).T)
-                    ),
-                    dict(p.attributes.tags) | {"id": p.source[1]},
-                )
-                for p in graph.paths
-            ) + (
-                (
-                    "transportation",
-                    shapely.LineString([(0, -35), (0, 35)]),
-                    {"class": "rail"},
-                ),
-            )
-            ground = tuple(
-                (axis, tags) for _, axis, tags in features if not tags.get("brunnel")
-            )
-            return SimpleNamespace(
-                height=lambda xy: np.zeros(len(xy)),
-                optimize_bridge_surfaces=False,
-                features=features,
-                metric=project,
-                road_bridge_graph=graph,
-                road_bridge_context=(mapped_approaches(graph, project), ground),
-                road_clearance_index=LowerRouteIndex(ground),
-            )
-
+        rows, scene = branching_bridge_scene()
+        street = rows[3]["properties"]
         source = scene(rows)
         vertices, quads = lattice(
             np.arange(-150, 151, 3), np.arange(-45, 46, 3), source.height
@@ -167,8 +184,6 @@ class RoadBridgeTest(unittest.TestCase):
             self.assertGreaterEqual(
                 deck.height([[0, 0]])[0] - SLAB_DEPTH, LOWER_CLEARANCE["rail"]
             )
-        source.lat = source.lon = source.datum = 0.0
-        source.metres = np.array([111319.0, 110550.0])
         fitted = assemble(source, 145)
         (deck,) = fitted.architecture.bridge_networks
         road_height = indexed_surface_elevations(fitted["road"])
@@ -202,6 +217,77 @@ class RoadBridgeTest(unittest.TestCase):
                 extent=cuts[0],
             )
         )
+
+    def test_trams_and_road_share_a_deck_above_an_independent_rail_line(self):
+        rows, scene = branching_bridge_scene(span=140)
+        source = scene(rows)
+        trams, ground_axes = [], []
+        offsets = (-3.1, 2.55)
+        rail_tags = {"class": "transit", "subclass": "tram"}
+        for y in offsets:
+            span = shapely.LineString([(-70, y), (70, y)])
+            trams.append(
+                ("transportation", span, rail_tags | {"brunnel": "bridge", "layer": 1})
+            )
+            for a, b in ((-200, -70), (70, 200)):
+                lead = shapely.LineString([(a, y), (b, y)])
+                ground_axes.append(lead)
+                trams.append(("transportation", lead, rail_tags))
+        source.features += tuple(trams)
+        source.tram_bridge_context = tuple(trams)
+        source.street_tram_lines = tuple(ground_axes)
+        contacts, ground = source.road_bridge_context
+        ground += tuple((axis, rail_tags) for axis in ground_axes)
+        source.road_bridge_context = contacts, ground
+        source.road_clearance_index = LowerRouteIndex(ground)
+
+        fitted = assemble(source, 160)
+        (deck,) = fitted.architecture.bridge_networks
+        self.assertEqual(len(deck.tram_tracks), 2)
+        self.assertGreater(deck.anchors[0].length, 7.0)
+        self.assertTrue(
+            np.isfinite(indexed_surface_elevations(fitted["road"])([[0, 0]])).all()
+        )
+        heads = indexed_surface_elevations(fitted["rail head"])
+        groove_z = indexed_surface_elevations(fitted["tram flangeway"])
+        slot = (RailRecipe().gauge_m - FLANGEWAY_WIDTH_M) / 2
+        stations = np.linspace(-140, 140, 1121)
+        lower_stations = np.linspace(-10, 10, 81)
+        for side in (-1, 1):
+            for y in offsets:
+                track = np.c_[
+                    stations, np.full(len(stations), y + side * RAIL_HEAD_SPACING_M / 2)
+                ]
+                z = heads(track)
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLessEqual(
+                    np.max(abs(np.diff(z) / np.diff(stations))), TRAM_GRADE_LIMIT + 1e-5
+                )
+                inside = abs(stations) < 135
+                np.testing.assert_allclose(
+                    z[inside], deck.height(track[inside]) + RAIL_HEAD_RISE_M, atol=2e-6
+                )
+                groove = np.c_[stations, np.full(len(stations), y + side * slot)]
+                depth = groove_z(groove)
+                self.assertTrue(np.isfinite(depth).all())
+                np.testing.assert_allclose(
+                    depth[inside],
+                    deck.height(groove[inside]) - FLANGEWAY_DEPTH_M,
+                    atol=2e-6,
+                )
+            lower = np.c_[
+                np.full(len(lower_stations), side * RAIL_HEAD_SPACING_M / 2),
+                lower_stations,
+            ]
+            z = heads(lower)
+            self.assertTrue(np.isfinite(z).all())
+            below = abs(lower[:, 1]) < 3.5
+            self.assertGreaterEqual(
+                np.min(deck.soffit(lower[below]) - z[below]), LOWER_CLEARANCE["rail"]
+            )
+
+        source.tram_bridge_context = tuple(trams[:-1])
+        self.assertFalse(assemble(source, 160).architecture.bridge_networks)
 
     def test_raised_side_road_joins_a_deck_through_a_local_terrain_patch(self):
         source = SimpleNamespace(

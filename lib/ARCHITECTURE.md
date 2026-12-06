@@ -492,6 +492,10 @@ At a branching road bridge, an independently supported two-way crossing may
 use uniquely aligned ground approaches. Competing approaches stay unresolved
 until they have an unambiguous fit. Accept the crossing only after the roadway
 contacts and lower-route clearances pass the usual bridge checks.
+A street tram can share that carriageway when its mapped bridge course
+continues into both ground approaches. Fit the deck around the complete
+track beds and constrain tram grade and crosslevel on the road surface.
+Keep separate lower routes and join rail heads and flangeways at the two ties.
 Use source-alignment probes to locate cases for review. Accept a redesigned
 route by the destinations and connections it serves, its grades, clearances
 and supports, and how it looks in the fitted scene.

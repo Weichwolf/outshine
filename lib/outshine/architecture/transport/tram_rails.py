@@ -157,11 +157,21 @@ def street_tram_surfaces(
     if centre_space is not None:
         usable = usable.intersection(centre_space)
     routes = _clip_axes(lines, usable)
+    joined = []
+    for deck in decks:
+        tracks = getattr(deck, "tram_tracks", ())
+        if not tracks:
+            continue
+        ends = shapely.union_all(shapely.buffer(deck.anchors, TRAM_BED_WIDTH_M))
+        joined.extend(
+            _clip_axes([track.course for track in tracks], ends.intersection(extent))
+        )
+    routes.extend(joined)
     if not routes:
         return {}
     slot_axes = None
     if has_turnouts:
-        slot_axes = _clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable)
+        slot_axes = [*_clip_axes(tram.flangeways(SWITCH_SEPARATION_M), usable), *joined]
     bed = clip_route_areas(
         shapely.buffer(routes, half, cap_style="flat", join_style="round"), domain
     )

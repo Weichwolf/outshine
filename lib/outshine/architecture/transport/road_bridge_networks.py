@@ -74,6 +74,12 @@ from .road_bridge_terrain import (
     fit_bridgeheads,
     fit_side_road_aprons,
 )
+from .road_bridge_trams import (
+    RoadBridgeTram,
+    draw_road_bridge_trams,
+    lower_routes_without_carried_trams,
+    road_bridge_trams,
+)
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     BridgeGround,
@@ -93,6 +99,9 @@ from .shared_carriageway_decks import (
     shared_carriageway_deck,
 )
 from .surface import _sorted_boundary, close_surface, slab_for_rendering
+from .tram_grades import TRAM_CROSSLEVEL_M
+from .tram_rails import RAIL_HEAD_SPACING_M
+from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, tram_network
 from .viaducts import SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
@@ -148,6 +157,7 @@ class RoadBridgeNetwork:
     ground_seats: tuple[BridgeSeat, ...] = ()
     road_widths: tuple[tuple[shapely.LineString, float], ...] = ()
     ground_seams: tuple[shapely.LineString, ...] = ()
+    tram_tracks: tuple[RoadBridgeTram, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -821,14 +831,30 @@ def _network_top(
     ground_contact=None,
     ground_crossing=None,
     release_side_roads=False,
+    tram_tracks=(),
     **fit,
 ):
     if footprint.is_empty or footprint.area < 1e-7:
         return None
     try:
         breaks = ()
+        if tram_tracks:
+            trim = TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M
+            fit["bounded_corridors"] = (
+                *fit.get("bounded_corridors", ()),
+                *(
+                    (t.deck_axis, TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, trim)
+                    for t in tram_tracks
+                ),
+            )
+            fit["limit_grade_change"] = True
+            fit["profile_axes"] = (*axes, *(t.deck_axis for t in tram_tracks))
+            breaks = tuple(
+                edge for anchor in anchors for edge in ground.sections.breaks_in(anchor)
+            )
         if ground_contact is not None and not ground_contact.is_empty:
             breaks = (
+                *breaks,
                 ground_contact.boundary,
                 *ground.sections.breaks_in(ground_contact),
             )
@@ -1079,9 +1105,12 @@ def _fit_network(
     rail_foundations=None,
     approach_routes=None,
     ground_replacements=(),
+    tram_tracks=(),
 ):
     footprint, axes, limits, anchors, _, extensions = layout
-    fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
+    fits = (
+        (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual and not tram_tracks else (0.0,)
+    )
     for adjustment in fits:
         fitted = _network_top(
             footprint,
@@ -1096,6 +1125,7 @@ def _fit_network(
             limit_grade_change=limit_grade_change,
             ground_crossing=ground_crossing,
             clearance_floors=clearance_floors,
+            tram_tracks=tram_tracks,
         )
         if fitted is None:
             continue
@@ -1121,6 +1151,7 @@ def _fit_network(
             ground_crossing=ground_crossing,
             clearance_floors=clearance_floors,
             release_side_roads=True,
+            tram_tracks=tram_tracks,
         )
         if fitted is not None:
             top, solid = fitted
@@ -1431,6 +1462,7 @@ def plan_road_bridge_networks(
             for item in _ground_approach_inputs(source, roads, approaches, extent)
         ),
     )
+    street_trams = None
     for from_context, candidate in candidates:
         (
             layer,
@@ -1444,6 +1476,17 @@ def plan_road_bridge_networks(
             ground_approaches,
             through_approaches,
         ) = candidate
+        kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
+        tram_tracks = ()
+        if from_context and kind == "motor" and len(layout.axes) == 1:
+            if street_trams is None:
+                street_trams = tram_network(getattr(source, "tram_bridge_context", ()))
+            tram_layout = road_bridge_trams(layout, layer, street_trams)
+            if tram_layout is None:
+                continue
+            layout, tram_tracks = tram_layout
+            if tram_tracks:
+                elevated = layout.footprint
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
         if (
@@ -1464,7 +1507,6 @@ def plan_road_bridge_networks(
                 continue
         if ground is None:
             ground = BridgeGround(source, vertices, quads)
-        kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
         contacts = (
             all_contacts[kind] if through_approaches is None else through_approaches
         )
@@ -1503,12 +1545,21 @@ def plan_road_bridge_networks(
             )
             if shared_ground.seams:
                 crossing = shared_ground
+        lower_candidates = lower_context
+        if tram_tracks:
+            lower_candidates = lower_routes_without_carried_trams(
+                lower_context.query(elevated)
+                if isinstance(lower_context, LowerRouteIndex)
+                else lower_context,
+                elevated,
+                tram_tracks,
+            )
         lower = tuple(
             _lower_routes(
                 elevated,
                 mouths,
                 extensions,
-                lower_context,
+                lower_candidates,
                 rise={"rail": BALLAST_DEPTH + RAIL_TOP_ABOVE_BED},
                 landings=landings,
                 ground_joins=None if crossing is None else crossing.joins,
@@ -1580,6 +1631,7 @@ def plan_road_bridge_networks(
                 rail_foundations=rail_foundations,
                 approach_routes=lower_context,
                 ground_replacements=replacements,
+                tram_tracks=tram_tracks,
             )
         if (
             result is None
@@ -1693,6 +1745,7 @@ def plan_road_bridge_networks(
                 ground_replacements=replacements,
                 ground_seats=seats,
                 ground_seams=() if crossing is None else crossing.seams,
+                tram_tracks=tram_tracks,
             )
         )
         claimed.update(owned)
@@ -2278,7 +2331,10 @@ def draw_road_bridge_network(
     meshes = SimpleNamespace(add=add)
     top_count = len(deck.top.triangles)
     solid, size = slab_for_rendering(deck.solid, top_count)
-    meshes.add(deck.road_material, solid.vertices, solid.triangles[:size])
+    if deck.tram_tracks:
+        draw_road_bridge_trams(meshes, deck)
+    else:
+        meshes.add(deck.road_material, solid.vertices, solid.triangles[:size])
     meshes.add("bridge deck", solid.vertices, solid.triangles[size:])
     _draw_pavement_paint(meshes, deck, extent)
     if deck.retaining_edges is not None:
