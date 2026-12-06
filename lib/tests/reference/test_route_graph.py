@@ -12,6 +12,7 @@ from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
+from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
 from outshine.architecture.transport.rail_cutting_sites import rail_cutting_sites
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
@@ -54,6 +55,48 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_driveway_bypass_keeps_the_through_street_and_other_parts(self):
+        street = ROAD | {"oneway": 1}
+        west = way(1, [(1950, 2000), (2015, 2000)], street)
+        east = way(2, [(2015, 2000), (2090, 2000)], street)
+        driveway = {"class": "service", "service": "driveway"}
+        loop = [(2000, 2001), (2000, 2040), (2030, 2040), (2030, 2000)]
+        access = [(2090, 2000), (2110, 2020)]
+        drives = way(3, (), driveway) | {
+            "geometry": {"type": "MultiLineString", "coordinates": [loop, access]}
+        }
+        water = layer(way(8, [(1950, 2055), (2090, 2055)], {"class": "stream"}))
+        for rows in ((west, east, drives), (drives, east, west)):
+            data = {"transportation": layer(*rows, extent=4096), "waterway": water}
+            planned, (omission,) = select_driveway_bypasses(data, WEST)
+            self.assertEqual(omission.source_id, 3)
+            self.assertEqual(omission.vertices, tuple(loop))
+            self.assertEqual(omission.replacement_ids, (1, 2))
+            self.assertIs(planned["waterway"], water)
+            retained = {row["id"]: row for row in planned["transportation"]["features"]}
+            self.assertEqual(retained[3]["geometry"]["coordinates"], [access])
+            self.assertEqual(retained[1], west)
+            self.assertEqual(retained[2], east)
+            self.assertEqual(drives["geometry"]["coordinates"], [loop, access])
+
+        building = {
+            "geometry": shapely.geometry.mapping(shapely.box(2005, 2041, 2025, 2050)),
+            "properties": {},
+        }
+        path = way(4, [(2000, 2040), (2000, 2070)], {"class": "path"})
+        junction = way(5, [(2015, 2000), (2015, 1970)], ROAD)
+        reverse = way(2, [(2090, 2000), (2015, 2000)], street)
+        restricted = way(2, [(2015, 2000), (2090, 2000)], street | {"bicycle": "no"})
+        for rows, extra in (
+            ((west, east, drives), {"building": layer(building, extent=4096)}),
+            ((west, east, drives, path), {}),
+            ((west, east, drives, junction), {}),
+            ((west, reverse, drives), {}),
+            ((west, restricted, drives), {}),
+        ):
+            data = extra | {"transportation": layer(*rows, extent=4096)}
+            self.assertEqual(select_driveway_bypasses(data, WEST), (data, ()))
+
     def test_parking_structure_yields_only_at_a_local_three_level_conflict(self):
         parking = {
             "class": "service",
