@@ -30,6 +30,7 @@ from .tram_rails import (
     tram_rail_regions,
 )
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
+from .tram_wire import draw_tram_ramp_wires
 from .tunnel_guards import draw_tunnel_approach_guards
 from .tunnel_lighting import TunnelLuminaire, draw_tunnel_luminaires, tram_luminaires
 from .tunnel_pair_height import fit_shared_terrain
@@ -351,12 +352,9 @@ def draw_tram_tunnel(meshes, tunnel, height):
     draw_terrain_tunnel(meshes, bore, height, floor_material=None)
     draw_tunnel_approach_guards(meshes, bore, height, tunnel.guard_exclusion)
     draw_tunnel_luminaires(meshes, tunnel.luminaires)
-    draw_tram_overhead(
-        meshes,
-        bore,
-        tunnel.overhead_tracks,
-        TRAM_BODY_HEIGHT_M + TRAM_COLLECTOR_ENVELOPE_M + RAIL_HEAD_RISE_M,
-    )
+    contact = TRAM_BODY_HEIGHT_M + TRAM_COLLECTOR_ENVELOPE_M + RAIL_HEAD_RISE_M
+    fitted = draw_tram_overhead(meshes, bore, tunnel.overhead_tracks, contact)
+    draw_tram_ramp_wires(meshes, tunnel, fitted, height, contact)
     heads, slots = tram_rail_regions(tunnel.tracks, bore.footprint)
     slab = bore.footprint.difference(shapely.union_all((heads, slots)), grid_size=1e-6)
     ground = bore.points.reshape(-1, 3)[bore.faces]

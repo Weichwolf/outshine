@@ -65,7 +65,7 @@ def _solid(meshes, material, area, index, floor, low, high):
 def draw_tram_overhead(meshes, bore, tracks, contact):
     ceiling = bore.clearance
     if not tracks or ceiling - PLATE_UNDERSIDE_M <= contact + BEAM_DEPTH_M:
-        return
+        return ()
     vertices, faces = bore.lining_floor()
     floor = vertices[faces]
     facets = shapely.polygons(floor[..., :2])
@@ -73,6 +73,7 @@ def draw_tram_overhead(meshes, bore, tracks, contact):
     floor, facets = floor[usable], facets[usable]
     index = shapely.STRtree(facets)
     cover = shapely.union_all(facets)
+    fitted = []
     for track in tracks:
         for span in shapely.get_parts(track.intersection(cover)):
             if span.geom_type != "LineString" or span.length <= 4 * PORTAL_INSET_M:
@@ -81,6 +82,7 @@ def draw_tram_overhead(meshes, bore, tracks, contact):
             beam, stalks, plates = _shapes(axis)
             if not cover.covers(beam) or not shapely.covers(cover, plates).all():
                 continue
+            fitted.append(track)
             _solid(
                 meshes,
                 "conductor rail",
@@ -108,3 +110,4 @@ def draw_tram_overhead(meshes, bore, tracks, contact):
                 ceiling - PLATE_UNDERSIDE_M,
                 ceiling + PLATE_EMBED_M,
             )
+    return tuple(dict.fromkeys(fitted))
