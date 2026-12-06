@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.geodesy import local_metric
+from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_transfer_texture,
@@ -238,6 +238,38 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertLess(stores[1][0], stores[0][0])
         self.assertGreater(soil.score, WOODLAND_THRESHOLD)
         np.testing.assert_array_equal(rock.score, soil.score)
+
+    def test_woodland_keeps_rocky_crests_open_beside_sheltered_hollows(self):
+        latitude, longitude = 44.0, 10.0
+        east, north = metres_at(latitude)
+
+        def heights(lat, lon, **_):
+            x = (lon - longitude) * east
+            return 375 + 85 * np.cos(x / 130), None
+
+        def root_zone(*_, capacity_mm, infiltration, **__):
+            self.assertTrue(np.all(capacity_mm > 0))
+            self.assertTrue(np.all(infiltration > 0))
+            return SimpleNamespace(
+                water=SimpleNamespace(deficit_mm=100.0, deficit_fraction=0.12, growing_use_mm=400.0),
+                growing_temperature=16.0, thermal_days=160.0,
+            )
+
+        substrate = SimpleNamespace(sample=lambda lat, lon: np.tile((0.70, 0.10), (len(lat), 1)))
+        habitat = WoodlandHabitat(
+            SimpleNamespace(sample_with_zoom=heights), woodland_weather(root_zone), 71,
+            substrate=substrate,
+        )
+        frame = SimpleNamespace(lon=longitude, lat=latitude, metres=np.array([east, north]))
+        xy = np.array([[0.0, 0.0], [130 * np.pi, 0.0]])
+        score = habitat.sample(latitude, longitude + xy[:, 0] / east).score
+        self.assertLess(score[0], WOODLAND_THRESHOLD)
+        self.assertGreater(score[1], WOODLAND_THRESHOLD)
+        self.assertEqual(habitat.establishment(frame, xy)[0], 0)
+        self.assertEqual(habitat.grid_establishment(frame, xy)[0], 0)
+        self.assertGreater(habitat.grid_establishment(frame, xy)[1], 0.1)
+        footprint = habitat.footprint(frame, 600)
+        np.testing.assert_array_equal(shapely.intersects_xy(footprint, *xy.T), [False, True])
 
     def test_stand_ground_light_preserves_gaps_and_uses_the_crown_model_beyond_coverage(self):
         # A sparse line of resolved trees crosses the open side of the stand.
