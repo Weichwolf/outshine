@@ -104,6 +104,50 @@ class CoveredWaterwayTest(unittest.TestCase):
             crossing(before, bore, after).architecture.covered_waterways, ()
         )
 
+    def test_only_a_fitted_culvert_takes_ownership_of_its_open_approaches(self):
+        before = stream((-18, 0), (-3, 0), id=42)
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        after = stream((3, 0), (19, 0), id=43)
+        road = "transportation", LineString([(0, -19), (0, 19)]), {"class": "service"}
+
+        def world(grade, radius=20):
+            return assemble(
+                SimpleNamespace(
+                    lon=0.0,
+                    lat=0.0,
+                    metres=np.full(2, 111000.0),
+                    datum=0.0,
+                    height=lambda xy: -grade * xy[:, 0],
+                    features=[road, before, bore, after],
+                ),
+                radius,
+            )
+
+        rejected = world(-0.7)
+        self.assertEqual(rejected.architecture.covered_waterways, ())
+        published = rejected.channel_approaches
+        self.assertEqual({body.source_id for body in published}, {"42", "43"})
+        self.assertTrue(all(not body.pending_culvert for body in published))
+        water = Mesh(*map(np.asarray, rejected["water"]))
+        wet = shapely.union_all(shapely.polygons(water.vertices[water.triangles, :2]))
+        self.assertTrue(wet.covers(before[1]))
+        self.assertTrue(wet.covers(after[1]))
+        self.assertEqual(wet.intersection(bore[1]).length, 0)
+        self.assertTrue(wet.disjoint(rejected.support.road_footprint))
+
+        narrow = world(-0.7, radius=14)
+        self.assertEqual(narrow.architecture.covered_waterways, ())
+        continuation = shapely.union_all(
+            [body.footprint for body in narrow.channel_approaches]
+        )
+        self.assertTrue(continuation.covers(before[1]))
+        self.assertTrue(continuation.covers(after[1]))
+
+        fitted = world(0.5)
+        (culvert,) = fitted.architecture.covered_waterways
+        self.assertEqual(culvert.barrels[0].source_id, 7)
+        self.assertFalse(fitted.channel_approaches)
+
     def test_steep_chute_preserves_clearance_inclined_with_the_hillside(self):
         before = stream((-18, 0), (-3, 0))
         bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)

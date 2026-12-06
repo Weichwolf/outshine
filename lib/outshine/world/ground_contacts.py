@@ -226,7 +226,9 @@ from outshine.water.shore_mesh import (
     water_stage_walls,
 )
 from outshine.water.water_surface import (
+    clipped_water,
     maximum_water_height,
+    unclaimed_channel_approaches,
 )
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import (
@@ -357,6 +359,7 @@ def fit_ground_contacts(
     terrain_lattice=None,
     water=(),
     water_plan=(),
+    pending_approaches=(),
     deck_limits=None,
     foundations=(),
     covered_walks=(),
@@ -1757,7 +1760,8 @@ def fit_ground_contacts(
     reserved_bridge_cuts = shapely.union_all(
         [bridge_cuts, *(area for _, area in profiled_bridge_cuts)]
     )
-    if any(
+    channel_approaches = ()
+    if pending_approaches or any(
         layer == "waterway" and tags.get("brunnel") == "tunnel"
         for layer, _, tags in source.features
     ):
@@ -1792,6 +1796,24 @@ def fit_ground_contacts(
             cuts = cuts.union(channels)
             openings = openings.union(channels)
             reserved_decks = reserved_decks.union(channels)
+        if pending_approaches:
+            claims = shapely.union_all(
+                [
+                    occupied,
+                    route_surface,
+                    *(item.footprint for item in architecture.covered_waterways),
+                ],
+                grid_size=1e-6,
+            )
+            channel_approaches = tuple(
+                unclaimed_channel_approaches(pending_approaches, claims)
+            )
+            restored_water = tuple(clipped_water(channel_approaches, extent))
+            water_plan = (*water_plan, *channel_approaches)
+            water = (*water, *restored_water)
+            bodies = shapely.union_all(
+                [bodies, *(footprint for _, footprint in restored_water)]
+            )
     rail_paths = [
         *rail_approaches.values(),
         *(formation for formation, _ in surface_rails),
@@ -2607,4 +2629,6 @@ def fit_ground_contacts(
         rail_head_replacements=rail_head_replacements,
         junctions=junctions,
         revised_viaducts=revised_viaducts,
+        channel_approaches=channel_approaches,
+        water_footprint=bodies,
     )

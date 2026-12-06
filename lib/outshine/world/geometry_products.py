@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
     from outshine.terrain.wall_ground import WallGround
+    from outshine.water.water_surface import WaterBody
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -21,6 +22,7 @@ class LocalGeometry(Mapping):
     geometry: MeshBuffers = field(default_factory=MeshBuffers)
     architecture: ArchitecturePlan = field(default_factory=ArchitecturePlan)
     support: SupportProducts = field(default_factory=SupportProducts)
+    channel_approaches: tuple[WaterBody, ...] = ()
 
     def __getitem__(self, name):
         return self.geometry[name]
@@ -48,3 +50,5 @@ class GroundContactFit:
     rail_head_replacements: Mapping
     junctions: Sequence
     revised_viaducts: Mapping
+    channel_approaches: tuple[WaterBody, ...]
+    water_footprint: BaseGeometry
