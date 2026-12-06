@@ -316,6 +316,27 @@ class RouteGraphTest(unittest.TestCase):
                 graph = route_graph({WEST: layer(first, other)})
                 self.assertEqual(graph.rail_layer_joins, ())
 
+    def test_mapped_tunnel_branch_joins_the_compatible_through_spoke(self):
+        track = RAIL | {"brunnel": "tunnel", "layer": -1, "gauge": "1435"}
+        through = way(71, [(2, 8), (8, 8), (14, 8)], track | {"oneway": 1})
+        branch = track | {"layer": -2, "oneway": 1}
+        for coordinate, tags, expected in (
+            ((14, 9), branch, True),
+            ((14, 9), branch | {"oneway": -1}, False),
+            ((14, 9), branch | {"gauge": "1000"}, False),
+            ((8, 14), branch, False),
+        ):
+            with self.subTest(coordinate=coordinate, tags=tags):
+                split = way(72, [(8, 8), coordinate], tags)
+                graph = route_graph({WEST: layer(through, split)})
+                self.assertEqual(len(graph.rail_layer_joins), int(expected))
+                if expected:
+                    (join,) = graph.rail_layer_joins
+                    self.assertTrue(join.to_lower)
+                    self.assertFalse(join.to_upper)
+                    self.assertEqual(join.upper, graph.paths[0].nodes[1])
+                    self.assertEqual(join.lower, graph.paths[1].nodes[0])
+
     def test_tunnel_context_follows_an_open_cut_across_a_tile_seam(self):
         cut = RAIL | {"layer": -1, "oneway": 1}
         bore = RAIL | {"layer": -2, "brunnel": "tunnel", "oneway": 1}

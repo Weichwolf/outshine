@@ -1099,16 +1099,24 @@ class RailTunnelTest(unittest.TestCase):
             )
         self.assertTrue(meshes["bridge metal"][1])
 
-    def _through_cut_scene(self, scale, origin=0, *, branch=False):
+    def _through_cut_scene(
+        self, scale, origin=0, *, branch=False, branch_end=(98, 49), branch_layer=-2
+    ):
         scene = self._open_cut_scene()
         project = scene.metric
-        scene.metric = lambda lon, lat: project(lon, lat) * [scale, 1] - [origin, 0]
+        scene.metric = lambda lon, lat: project(lon, lat) * scale - [origin, 0]
         scene.features = []
         rail = {"class": "rail", "subclass": "rail"}
         buried = rail | {"brunnel": "tunnel", "layer": -2}
         main = [(52, 64), (83, 64), (105, 64)] if branch else [(52, 64), (105, 64)]
         branches = (
-            (way(5, [(83, 64), (98, 49)], buried | {"service": "yard"}),)
+            (
+                way(
+                    5,
+                    [(83, 64), branch_end],
+                    buried | {"service": "yard", "layer": branch_layer},
+                ),
+            )
             if branch
             else ()
         )
@@ -1138,9 +1146,11 @@ class RailTunnelTest(unittest.TestCase):
         )
 
     def test_buried_turnout_connects_three_bores_with_aligned_port_sections(self):
-        scene = self._through_cut_scene(6, branch=True)
+        scene = self._through_cut_scene((6, 1), branch=True)
         scene.height = self._turnout_terrain
-        world = assemble(scene, 350)
+        self.assert_tunnel_turnout_contacts(assemble(scene, 350))
+
+    def assert_tunnel_turnout_contacts(self, world):
         tunnels = world.architecture.rail_tunnels
         [room] = [
             product.bore
@@ -1168,8 +1178,17 @@ class RailTunnelTest(unittest.TestCase):
                 roof(probes) - floor(probes), RAIL_BORE_CLEARANCE_M, atol=1e-6, rtol=0
             )
 
+    def test_buried_turnout_fits_the_branch_tagged_at_a_different_layer(self):
+        scene = self._through_cut_scene(
+            (6, 2), branch=True, branch_end=(98, 60), branch_layer=-3
+        )
+        scene.height = self._turnout_terrain
+        (join,) = scene.transport_graph.rail_layer_joins
+        self.assertEqual((join.lower.domain[1], join.upper.domain[1]), (-3, -2))
+        self.assert_tunnel_turnout_contacts(assemble(scene, 350))
+
     def test_buried_turnout_preserves_the_entry_cut_if_an_arm_lacks_cover(self):
-        scene = self._through_cut_scene(6, branch=True)
+        scene = self._through_cut_scene((6, 1), branch=True)
         scene.height = lambda xy: (
             self._turnout_terrain(xy)
             - 15 * ((xy[:, 0] > 165) & (xy[:, 0] < 185) & (xy[:, 1] > 6))
@@ -1239,7 +1258,7 @@ class RailTunnelTest(unittest.TestCase):
         np.testing.assert_allclose(profiles[1], profiles[3], atol=1e-6, rtol=0)
 
     def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
-        scene = self._through_cut_scene(6)
+        scene = self._through_cut_scene((6, 1))
         scene.height = self._turnout_terrain
         world = assemble(scene, 350)
         near, far = world.architecture.rail_tunnels
@@ -1265,7 +1284,7 @@ class RailTunnelTest(unittest.TestCase):
             )
 
     def test_buried_reach_survives_a_blocked_far_portal(self):
-        scene = self._through_cut_scene(12, origin=460)
+        scene = self._through_cut_scene((12, 1), origin=460)
         scene.height = lambda xy: (
             10
             * np.minimum(
