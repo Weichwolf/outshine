@@ -27,6 +27,7 @@ from outshine.architecture.transport.stairs import (
     draw_suspended_stair,
     fit_counted_stairway,
     fit_stairway,
+    fit_stairway_with_rest,
 )
 from outshine.architecture.transport.underdeck_paths import (
     join_underdeck_stairs,
@@ -55,6 +56,25 @@ def chicago_indoor_fixture():
 
 
 class StairwayTest(unittest.TestCase):
+    def test_high_stair_has_two_landings_and_bounded_flights(self):
+        axis = LineString([(0, 0), (19, 0)])
+        stair = fit_stairway_with_rest(
+            axis, 1.8, 0.4, 8.7, "sidewalk", rest_depth=1.5, max_risers=17
+        )
+        self.assertIsNotNone(stair)
+        levels = np.unique(stair.heights)
+        self.assertGreater(len(levels) - 1, 34)
+        self.assertLessEqual(np.diff(levels).max(), 0.20 + 1e-8)
+        for station in (19 / 3, 38 / 3):
+            points = np.c_[np.linspace(station - 0.7, station + 0.7, 9), np.zeros(9)]
+            probe, owners = shapely.STRtree(stair.treads).query(
+                shapely.points(points), "intersects"
+            )
+            self.assertEqual(len(np.unique(probe)), 9)
+            self.assertEqual(len(np.unique(stair.heights[owners])), 1)
+        self.assertAlmostEqual(stair.ports[0].elevation, 0.4)
+        self.assertAlmostEqual(stair.ports[-1].elevation, 8.7)
+
     def test_stair_guards_keep_an_adjacent_walking_corridor_clear(self):
         axis = LineString([(0, 0), (8, 0)])
         stair = fit_counted_stairway(axis, 1.8, (0.0, 1.8), 10)

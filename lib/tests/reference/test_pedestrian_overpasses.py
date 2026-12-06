@@ -3,13 +3,35 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.pedestrian_overpasses import DECK_DEPTH_M
+from outshine.architecture.transport.pedestrian_overpasses import (
+    DECK_DEPTH_M,
+    MAX_SUPPORT_SPAN_M,
+    walking_deck_supports,
+)
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_long_walkway_seats_intermediate_piers_outside_the_running_corridors(self):
+        path = shapely.LineString([(0, 0), (93, 0)])
+        deck = shapely.box(0, -1, 93, 1)
+        corridors = shapely.union_all(
+            [
+                shapely.box(a, -4, b, 4)
+                for a, b in ((10, 24), (29, 46), (52, 70), (77, 87))
+            ]
+        )
+        supports = walking_deck_supports(path, deck, corridors)
+        self.assertEqual(len(supports), 5)
+        stations = [point[0] for point, _ in supports]
+        self.assertLessEqual(max(np.diff(stations)), MAX_SUPPORT_SPAN_M)
+        self.assertTrue(
+            all(deck.covers(pier) and pier.disjoint(corridors) for _, pier in supports)
+        )
+        self.assertFalse(walking_deck_supports(path, deck, shapely.box(4, -4, 38, 4)))
+
     def test_station_concourse_connects_both_ends_of_each_platform(self):
         rail = {"class": "rail", "subclass": "rail"}
         covered = rail | {"brunnel": "tunnel", "layer": -1}

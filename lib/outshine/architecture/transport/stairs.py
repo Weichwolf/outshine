@@ -65,8 +65,13 @@ def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
         return None
     fewest = int(np.ceil(rise / 0.20))
     preferred = max(round(rise / 0.16), fewest)
+    landings = (
+        np.flatnonzero(rest & ~np.r_[False, rest[:-1]])
+        if rest is not None
+        else np.empty(0, dtype=int)
+    )
     if max_risers is not None:
-        preferred = min(preferred, max_risers * (1 if rest is None else 2))
+        preferred = min(preferred, max_risers * (len(landings) + 1))
     for count in range(preferred, fewest - 1, -1):
         depth = np.clip(0.63 - 2 * rise / count, 0.27, 0.40)
         capacities = (np.maximum(0, run) / depth).astype(int)
@@ -74,10 +79,10 @@ def riser_layout(heights, run, ceilings, rest=None, max_risers=None):
             capacities[rest] = 0
         fit = fit_riser_counts(heights, capacities, count, ceilings)
         if fit is not None:
-            if rest is not None:
-                before = fit[0][np.flatnonzero(rest)[0]]
-                if max(before, count - before) > max_risers:
-                    continue
+            if max_risers is not None and np.any(
+                np.diff(np.r_[0, fit[0][landings], count]) > max_risers
+            ):
+                continue
             return *fit, depth
     return None
 
@@ -181,20 +186,27 @@ def fit_stairway_with_rest(
 ):
     points = np.asarray(line.coords)
     lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
-    if not len(lengths) or np.any(lengths <= 1e-6):
+    if not len(lengths) or np.any(lengths <= 1e-6) or max_risers <= 0:
         return None
     stations = np.r_[0.0, lengths.cumsum()]
     rest = None
-    if top - bottom > 0.16 * max_risers:
-        if rest_depth >= stations[-1]:
+    rise = abs(top - bottom)
+    flights = max(
+        1 + int(rise > 0.16 * max_risers),
+        int(np.ceil(rise / (0.20 * max_risers))),
+    )
+    if flights > 1:
+        run = stations[-1] / flights
+        if rest_depth >= stations[-1] or (flights > 2 and rest_depth >= run):
             return None
-        lo, hi = (stations[-1] + np.array([-rest_depth, rest_depth])) / 2
+        centres = run * np.arange(1, flights)
+        lo, hi = centres - rest_depth / 2, centres + rest_depth / 2
         stations = np.unique(np.r_[stations, lo, hi])
         lengths = np.diff(stations)
         if np.any(lengths <= 1e-6):
             return None
         points = shapely.get_coordinates(shapely.line_interpolate_point(line, stations))
-        rest = (stations[:-1] >= lo) & (stations[1:] <= hi)
+        rest = np.any((stations[:-1, None] >= lo) & (stations[1:, None] <= hi), axis=1)
     heights = np.interp(stations, [0, stations[-1]], [bottom, top])
     result = flight_sections(
         points, lengths, width, heights, rest=rest, max_risers=max_risers

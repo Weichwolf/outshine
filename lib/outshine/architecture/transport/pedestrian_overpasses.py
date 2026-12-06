@@ -19,6 +19,8 @@ from .stairs import Stairway, draw_suspended_stair, fit_stairway
 DECK_DEPTH_M = 0.45
 CORRIDOR_MARGIN_M = 0.15
 MAX_SUPPORT_SPAN_M = 30.0
+PIER_RADIUS_M = 0.24
+PIER_POSITION_TOLERANCE_M = 1e-5
 WIDTH_M = ROAD_WIDTH["path"]
 CORRIDOR_RISE = dict.fromkeys(("rail", "transit"), BALLAST_DEPTH + RAIL_TOP_ABOVE_BED)
 
@@ -34,6 +36,7 @@ class PedestrianOverpass:
     stairs: tuple[Stairway, ...]
     lower_routes: shapely.Geometry
     supports: tuple[tuple[np.ndarray, shapely.Polygon], ...]
+    replaced_walk: shapely.LineString | None = None
 
     def height(self, xy):
         return np.full(len(xy), self.elevation)
@@ -137,13 +140,44 @@ def walking_deck_supports(path, footprint, forbidden):
         for reach in np.linspace(0.65, min(3.5, path.length / 3), 7):
             mark = reach if endpoint == 0 else endpoint - reach
             point = path.interpolate(mark)
-            pier = point.buffer(0.24, quad_segs=2)
+            pier = point.buffer(PIER_RADIUS_M, quad_segs=2)
             if footprint.covers(pier) and not forbidden.intersects(pier):
                 support.append((mark, (shapely.get_coordinates(point)[0], pier)))
                 break
-    if len(support) != 2 or support[1][0] - support[0][0] > MAX_SUPPORT_SPAN_M:
+    if len(support) != 2:
         return ()
-    return tuple(item for _, item in support)
+    (first, left), (last, right) = support
+    if last - first <= MAX_SUPPORT_SPAN_M:
+        return left, right
+
+    margin = PIER_RADIUS_M + PIER_POSITION_TOLERANCE_M
+    available = path.intersection(footprint.buffer(-margin)).difference(
+        forbidden.buffer(margin)
+    )
+    intervals = sorted(
+        sorted(path.project(shapely.get_point(part, end)) for end in (0, -1))
+        for part in shapely.get_parts(available)
+        if part.geom_type == "LineString" and not part.is_empty
+    )
+    if not intervals:
+        return ()
+    starts, ends = np.asarray(intervals).T
+    result = [left]
+    while last - first > MAX_SUPPORT_SPAN_M:
+        reach = first + MAX_SUPPORT_SPAN_M
+        index = int(np.searchsorted(starts, reach, side="right")) - 1
+        if index < 0:
+            return ()
+        mark = min(reach, ends[index])
+        if mark - first <= 2 * PIER_RADIUS_M:
+            return ()
+        point = path.interpolate(mark)
+        pier = point.buffer(PIER_RADIUS_M, quad_segs=2)
+        if not footprint.covers(pier) or forbidden.intersects(pier):
+            return ()
+        result.append((shapely.get_coordinates(point)[0], pier))
+        first = mark
+    return (*result, right)
 
 
 def _fit(path, layer, material, flights, ground, lower, occupied):
