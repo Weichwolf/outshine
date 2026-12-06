@@ -17,7 +17,7 @@ def exposed_ground(values, valid, affine, stage):
     from rasterio.features import shapes
 
     # Samples sit at pixel centres. Each mesh cell requires all four corners.
-    lattice = affine @ Affine.translation(0.5, 0.5)
+    lattice = affine * Affine.translation(0.5, 0.5)
     dry = values > stage
     cells = valid[:-1, :-1] & valid[:-1, 1:] & valid[1:, 1:] & valid[1:, :-1]
     corners = np.stack((dry[:-1, :-1], dry[:-1, 1:], dry[1:, 1:], dry[1:, :-1]), axis=-1)
@@ -30,7 +30,7 @@ def exposed_ground(values, valid, affine, stage):
     if len(rows):
         rows = rows[:, None] + [0, 0, 1, 1]
         columns = columns[:, None] + [0, 1, 1, 0]
-        x, y = lattice @ (columns.ravel(), rows.ravel())
+        x, y = lattice * (columns.ravel(), rows.ravel())
         points = np.column_stack((x, y, values[rows, columns].ravel()))
         faces = (4 * np.arange(len(rows))[:, None, None] + [[0, 1, 2], [0, 2, 3]]).reshape(-1, 3)
         faces = faces[(points[faces, 2] > stage).any(axis=1)]
