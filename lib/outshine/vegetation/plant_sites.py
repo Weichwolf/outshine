@@ -3,11 +3,25 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.geodesy import ecef
 from outshine.sources.tiles import tile_geography
 from outshine.vegetation.ground_cover import GroundCoverPlan
 from outshine.water.shore_grade import smoothstep
 
 EARTH_CELL_CORNERS = np.array([(x, y, z) for x in (0, 1) for y in (0, 1) for z in (0, 1)])
+
+
+def _uniform_bits(bits):
+    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
+    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
+    return (bits ^ (bits >> 16)) / 2**32
+
+
+def _earth_cell_rank(x, y, z, seed):
+    return _uniform_bits(
+        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
+        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
+    )
 
 
 def earth_pattern(points, seed, spacing):
@@ -16,14 +30,17 @@ def earth_pattern(points, seed, spacing):
     lower = np.floor(cells).astype(np.int64)
     fraction = smoothstep(cells - lower)
     x, y, z = (lower[:, None, :] + EARTH_CELL_CORNERS).astype(np.uint32).transpose(2, 0, 1)
-    bits = (
-        x * np.uint32(0x9E3779B9) ^ y * np.uint32(0x85EBCA6B)
-        ^ z * np.uint32(0xC2B2AE35) ^ np.uint32(seed & 0xFFFFFFFF)
-    )
-    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
-    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
     weight = np.where(EARTH_CELL_CORNERS, fraction[:, None, :], 1 - fraction[:, None, :]).prod(axis=-1)
-    return np.sum(weight * ((bits ^ (bits >> 16)) / 2**32), axis=1)
+    return np.sum(weight * _earth_cell_rank(x, y, z, seed), axis=1)
+
+
+def site_rank(source, xy, seed):
+    """Assign a uniform rank to a fixed root in quarter-metre Earth-centred cells."""
+    lon, lat = (np.array([source.lon, source.lat]) + xy / source.metres).T
+    lon = (lon + 180) % 360 - 180
+    cells = np.rint(4 * ecef(lat, lon, 0)).astype(np.int64).astype(np.uint32)
+    x, y, z = cells.T
+    return _earth_cell_rank(x, y, z, seed)
 
 
 def patch_density(source, xy, seed, *, scale=1.0):
@@ -42,9 +59,7 @@ def patch_density(source, xy, seed, *, scale=1.0):
         ^ y * np.uint32(0x85EBCA6B)
         ^ np.uint32(seed & 0xFFFFFFFF)
     )
-    bits = (bits ^ (bits >> 16)) * np.uint32(0x7FEB352D)
-    bits = (bits ^ (bits >> 15)) * np.uint32(0x846CA68B)
-    a, b, c, d = ((bits ^ (bits >> 16)) / 2**32).T
+    a, b, c, d = _uniform_bits(bits).T
     u, v = weight.T
     return ((1 - u) * a + u * b) * (1 - v) + ((1 - u) * c + u * d) * v
 

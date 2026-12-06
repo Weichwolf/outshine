@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.vegetation import NeedledPlant
 from outshine.vegetation.coastal_conifer import vertical_height
 from outshine.vegetation.forest_inventory import (
@@ -17,6 +18,7 @@ from outshine.vegetation.forest_inventory import (
 )
 from outshine.vegetation.guinean_forest import BARK as GUINEAN_BARK
 from outshine.vegetation.guinean_forest import GUINEAN_TREE
+from outshine.vegetation.plant_sites import site_rank
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.chamaecyparis import obtusa
 from outshine.vegetation.plants.juniperus.virginiana import REDCEDAR, redcedar_plan
@@ -29,6 +31,7 @@ from outshine.vegetation.plants.thuja import plicata
 from outshine.vegetation.plants.tsuga import heterophylla, sieboldii
 from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
+    WOODLAND_WIDTH_M,
     CrownView,
     broadleaf_crown,
     compact_woodland_crown,
@@ -36,6 +39,7 @@ from outshine.vegetation.regional_canopy import (
     crown_template,
     hull_mesh,
     rooted_crowns,
+    woodland_visibility,
 )
 from outshine.vegetation.sparse_canopy import WIDTH_STEPS, _width_variant
 from outshine.vegetation.woodland import (
@@ -111,7 +115,7 @@ class RegionalCanopyTest(unittest.TestCase):
                         np.testing.assert_array_equal(a, b)
 
     def test_crown_anchors_and_templates_stay_fixed_during_an_approach(self):
-        source = SimpleNamespace(lat=0.0, lon=0.0, metric_features=lambda *_: ())
+        source = SimpleNamespace(lat=0.0, lon=0.0, metres=metres_at(0.0), metric_features=lambda *_: ())
         xy = np.array([[2200., 0.], [3500., 0.]])
         marks = np.tile([0.25, 0.4, 1.0], (len(xy), 1))
         vertices = np.array([[1900., -30., 0.], [3800., -30., 0.], [2800., 500., 0.]])
@@ -124,9 +128,8 @@ class RegionalCanopyTest(unittest.TestCase):
                 distant_woodland=True, crown_view=view,
             ))
 
-        with patch("outshine.vegetation.regional_canopy.patch_density", return_value=np.full(2, 0.2)):
-            far = crowns(0.)
-            near = crowns(1300.)
+        far = crowns(0.)
+        near = crowns(1300.)
 
         key = ("oak", 1, "compact")
         self.assertEqual(far.keys(), {key})
@@ -332,6 +335,36 @@ class RegionalCanopyTest(unittest.TestCase):
         _, meshes, _ = next(crown_batches([compact]))
         self.assertEqual(tuple(meshes), ("foliage",))
         self.assertLessEqual(len(meshes["foliage"][1]), 24)
+
+    def test_woodland_retention_matches_the_share_given_to_the_renderer(self):
+        latitude = 48.6
+        source = SimpleNamespace(
+            lat=latitude, lon=8.2, metres=metres_at(latitude), datum=100,
+            features=(), metric_features=lambda *_: (),
+        )
+        low, high = np.array([[2950., -700.], [3420., 700.]])
+        rng = np.random.default_rng(7392)
+        xy = rng.uniform(low, high, (24_000, 2))
+        marks = np.column_stack((rng.random((len(xy), 2)), np.full(len(xy), 1.2)))
+        terrain = [(np.array([[2950, -700, 3], [3420, -700, 3],
+                              [3420, 700, 3], [2950, 700, 3]]), np.array([[0, 1, 2, 3]]))]
+        focal = 760
+        expected = woodland_visibility(WOODLAND_WIDTH_M * marks[:, 2], np.linalg.norm(xy, axis=1), focal)
+        crowns = rooted_crowns(source, {}, {}, terrain, focal, 12, (xy, marks), (low, high), distant_woodland=True)
+        retained = sum(len(anchors) for _, anchors in crowns)
+        self.assertAlmostEqual(retained / len(xy), expected.mean(), delta=0.012)
+
+    def test_tree_retention_rank_is_stable_across_the_date_line(self):
+        lat = np.array([73.604, 73.602, 73.599, 73.601])
+        lon = np.array([179.996, -179.997, -179.995, 179.992])
+        ranks = []
+        for frame_lat, frame_lon in ((73.60, 179.99), (73.61, -179.99)):
+            metres = metres_at(frame_lat)
+            source = SimpleNamespace(lat=frame_lat, lon=frame_lon, metres=metres)
+            xy = local_metric(lon, lat, (frame_lon, frame_lat), metres)
+            ranks.append(site_rank(source, xy, 12))
+        np.testing.assert_array_equal(ranks[0], ranks[1])
+        self.assertEqual(len(np.unique(ranks[0])), len(lat))
 
     def test_rocky_mountain_stands_keep_their_anchors_across_aspen_leaf_drop(self):
         source = SimpleNamespace(

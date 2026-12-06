@@ -52,7 +52,7 @@ from outshine.vegetation.mangroves import (
 from outshine.vegetation.montane_trees import conifer_sites, needle_sprays
 from outshine.vegetation.mountain_birch import ROOT_SINK_M
 from outshine.vegetation.needle_sprays import coastal_crown_sprays, tiered_conifer_crown
-from outshine.vegetation.plant_sites import patch_density
+from outshine.vegetation.plant_sites import patch_density, site_rank
 from outshine.vegetation.plants.abies import kawakamii
 from outshine.vegetation.plants.betula.pubescens import (
     BIRCH_HEIGHT,
@@ -503,7 +503,12 @@ def rooted_crowns(
         )
         rank = patch_density(source, xy[ordinary], seed ^ 0x20FA, scale=0.125)
         compact[ordinary] = projected[ordinary] < 10 + 4 * rank
-    keep = patch_density(source, xy, seed ^ 0x397C, scale=0.125) < visibility
+    # The replacement material assumes that a visible share retains the
+    # same fraction of roots. Interpolated patch noise biases that fraction.
+    keep = np.empty(len(xy), dtype=bool)
+    keep[ordinary] = site_rank(source, xy[ordinary], seed ^ 0x397C) < visibility[ordinary]
+    special = ~ordinary
+    keep[special] = patch_density(source, xy[special], seed ^ 0x397C, scale=0.125) < visibility[special]
     if not keep.any():
         return
     cedars = cedars[keep]
