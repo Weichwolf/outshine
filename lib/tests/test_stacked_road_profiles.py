@@ -183,12 +183,46 @@ class StackedRoadProfilesTest(unittest.TestCase):
             gap = face_height(high, a, points) - face_height(low, b, points)
             self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
 
-    def test_shared_deck_keeps_both_openings_in_the_same_solver_job(self):
+    def test_verified_shared_deck_splits_nine_crossings(self):
         def height(xy):
             return np.zeros(len(xy))
 
         (upper, lower), opening = _crossing(height)
-        roads = (upper, _shift_road(lower, -26), _shift_road(lower, 26))
+        stations = range(-64, 65, 16)
+        roads = (upper, *(_shift_road(lower, east) for east in stations))
+        openings = tuple(
+            replace(opening, lower=i, footprint=translate(opening.footprint, xoff=east))
+            for i, east in enumerate(stations, 1)
+        )
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 101.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+        with patch.object(
+            clarabel, "DefaultSolver", wraps=clarabel.DefaultSolver
+        ) as solver:
+            fitted = fit_stacked_road_profiles(roads, openings[::-1], ground, source)
+        self.assertIsNotNone(fitted)
+        self.assertIs(fitted[0], upper.pavement)
+        self.assertEqual(
+            [call.args[2].shape[1] for call in solver.call_args_list],
+            [len(lower.pavement.vertices)] * len(openings),
+        )
+        for contact in openings:
+            low = fitted[contact.lower]
+            xy, a, b = surface_overlay(fitted[0], low, contact.footprint)
+            gap = face_height(fitted[0], a, xy) - face_height(low, b, xy)
+            self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
+
+    def test_shared_deck_moves_when_a_crossing_cannot_fit_under_its_seed(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        (upper, lower), opening = _crossing(height)
+        roads = (
+            replace(upper, grade_limits=np.array([0.12])),
+            replace(_shift_road(lower, -26), ground_relief_m=0.0),
+            _shift_road(lower, 26),
+        )
         openings = tuple(
             replace(opening, lower=i, footprint=translate(opening.footprint, xoff=east))
             for i, east in enumerate((-26, 26), 1)
@@ -200,9 +234,20 @@ class StackedRoadProfilesTest(unittest.TestCase):
             clarabel, "DefaultSolver", wraps=clarabel.DefaultSolver
         ) as solver:
             fitted = fit_stacked_road_profiles(roads, openings, ground, source)
-        self.assertEqual(solver.call_count, 1)
         self.assertIsNotNone(fitted)
+        self.assertEqual(
+            solver.call_args.args[2].shape[1],
+            sum(len(road.pavement.vertices) for road in roads),
+        )
         high = fitted[0]
+        self.assertGreater(
+            high.vertices[:, 2].max(), upper.pavement.vertices[:, 2].max()
+        )
+        ties = np.isin(high.vertices[:, 0], [-90, 90])
+        self.assertTrue(ties.any())
+        np.testing.assert_allclose(
+            high.vertices[ties, 2], upper.pavement.vertices[ties, 2], atol=2e-6, rtol=0
+        )
         for contact in openings:
             low = fitted[contact.lower]
             xy, a, b = surface_overlay(high, low, contact.footprint)
