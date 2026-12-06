@@ -7,6 +7,11 @@ import shapely
 
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.terrain.bedrock_face import (
+    ROCK_FACE_CONTACT_M,
+    rock_face_exposure,
+    rock_face_recess,
+)
 from outshine.terrain.exposure import TerrainExposure, land_cell_window
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.lattice import axes, terrain_grid, terrain_height
@@ -141,6 +146,10 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
             native_limit = min(2.5, max(SOURCE_RELIEF_LIMIT_M, 0.3 * stride))
     roughness = terrain_roughness(source, radius)
     bedrock = bedrock_exposure(source, radius, substrate) if substrate is not None else None
+    face = (
+        rock_face_exposure(source, (-radius, -radius, radius, radius), substrate)
+        if bedrock is not None else None
+    )
     synthetic_rise = SOURCE_RELIEF_LIMIT_M + MAX_MICRORELIEF_M
     if bedrock is not None:
         synthetic_rise += BEDROCK_SURFACE_RISE_M
@@ -165,7 +174,9 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
 
     def displacement(points, contact_distance, _sample):
         xy = points[:, :2]
-        height = source.covered_height(xy) - terrain_height(lattice, xy)
+        clearance = contact_distance(xy, ROCK_FACE_CONTACT_M if face is not None else SOURCE_RELIEF_CONTACT_M)
+        elevation = source.covered_height(xy)
+        height = elevation - terrain_height(lattice, xy)
         height = np.where(np.isfinite(height), height, 0.0)
         coarse_relief = np.clip(height, -SOURCE_RELIEF_LIMIT_M, SOURCE_RELIEF_LIMIT_M)
         relief = coarse_relief + terrain_microrelief(source, xy)
@@ -173,6 +184,14 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
             weights = bedrock.sample(xy)
             active = weights > 0
             relief[active] += weights[active] * exposed_bedrock_relief(source, xy[active])
+        if face is not None:
+            edge = radius - np.max(abs(xy), axis=1)
+            setback = np.minimum(edge, clearance)
+            fade = smoothstep(np.clip(setback / ROCK_FACE_CONTACT_M, 0, 1))
+            active = fade > 0
+            relief[active] += fade[active] * rock_face_recess(
+                source, xy[active], elevation[active], face,
+            )
         if granite is not None:
             weights = granite.sample(xy)
             active = weights > 0
@@ -189,7 +208,6 @@ def resample_fitted_ground(local, source, radius, *, granite=None, substrate=Non
             weights = roughness.sample(xy)
             active = weights > 0
             relief[active] += weights[active] * fractured_terrain_relief(source, xy[active])
-        clearance = contact_distance(xy, SOURCE_RELIEF_CONTACT_M)
         contact = smoothstep(np.clip(clearance / SOURCE_RELIEF_CONTACT_M, 0, 1))
         return contact * relief
 

@@ -35,6 +35,11 @@ from outshine.sources.tiles import (
     tile_geography,
     tile_source,
 )
+from outshine.terrain.bedrock_face import (
+    ROCK_FACE_CONTACT_M,
+    rock_face_exposure,
+    rock_face_recess,
+)
 from outshine.terrain.coastal_granite import COASTAL_GRANITE_SURFACES
 from outshine.terrain.forest_roadside import (
     SHOULDER_WIDTH_M,
@@ -642,6 +647,7 @@ def tile_surface(
     coastal_granite=None,
     regional_incision=None,
     natural_terrain_relief=False,
+    natural_substrate=None,
     terrain_projection=None,
     roadside_edges=None,
     salt_area=None,
@@ -730,14 +736,19 @@ def tile_surface(
     protected = shapely.Polygon()
     has_incision = regional_incision is not None and regional_incision.intersects(tile.bounds)
     has_hillslope_relief = natural_terrain_relief and detail
-    tessellate = has_hillslope_relief and terrain_projection is not None
-    neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if detail or has_incision else tile
+    rock_face = (
+        rock_face_exposure(source, tile.bounds, natural_substrate)
+        if natural_terrain_relief and natural_substrate is not None else None
+    )
+    tessellate = (has_hillslope_relief or rock_face is not None) and terrain_projection is not None
+    needs_reservations = detail or has_incision or rock_face is not None
+    neighborhood = tile.buffer(SHORE_REACH_M, quad_segs=2) if needs_reservations else tile
     routes = route_footprints(
         data.get("transportation", {}), nw, se, neighborhood, focal, sand_area=sand_area,
-    ) if detail or has_incision else {}
+    ) if needs_reservations else {}
     shore_contacts = detail and any(body.footprint.intersects(neighborhood) for body in water_plan)
     buildings = ()
-    if shore_contacts or has_incision or has_hillslope_relief or granite_relief:
+    if shore_contacts or has_incision or has_hillslope_relief or granite_relief or rock_face is not None:
         buildings, _ = metric_polygons(data.get("building", {}), nw, se, lambda _: 1)
     if detail:
         adjoining = [a for a in approaches if tile.intersects(a.footprint)]
@@ -779,7 +790,7 @@ def tile_surface(
                 ],
                 grid_size=1e-6,
             )
-    if has_incision or has_hillslope_relief:
+    if has_incision or has_hillslope_relief or rock_face is not None:
         # A parent triangle crossing a reservation must keep the entire
         # fitted plane, even if the feature falls between its grid vertices.
         diagonal = np.hypot(np.diff(xx).max(), np.abs(np.diff(yy)).max())
@@ -793,6 +804,17 @@ def tile_surface(
                 points, relief, tile.bounds, radius, reserve, max(24.0, 2.0 * spacing),
             )
 
+        def face_displacement(points, height):
+            elevation = height + (points * points).sum(axis=1) / (2 * 6371000.0)
+            recess = rock_face_recess(source, points, elevation, rock_face)
+            if getattr(source, "terrain_detail", None) is not None:
+                recess *= 1 - source.raster_coverage(points)
+            return protect_regional_relief(
+                points, recess, tile.bounds, radius, reserve, ROCK_FACE_CONTACT_M,
+            )
+
+        if rock_face is not None:
+            ground[:, 2] += face_displacement(ground[:, :2], ground[:, 2])
         if has_hillslope_relief:
             north, east = np.gradient(z, yy, xx)
             gradient = np.stack((east, north), axis=-1)
@@ -841,12 +863,14 @@ def tile_surface(
     elif use_triangles:
         cells, labels = terrain_triangles(cells), np.repeat(labels, 2)
     if tessellate:
-        gradients_at = RegularGridInterpolator((yy, xx), gradient)
+        gradients_at = RegularGridInterpolator((yy, xx), gradient) if has_hillslope_relief else None
 
         def refined_height(points):
-            height = terrain_height_at(points) + hillslope_displacement(
-                points, gradients_at(points[:, ::-1]),
-            )
+            height = terrain_height_at(points)
+            if rock_face is not None:
+                height += face_displacement(points, height)
+            if gradients_at is not None:
+                height += hillslope_displacement(points, gradients_at(points[:, ::-1]))
             if has_incision:
                 height += regional_incision.displacement(points, tile.bounds, radius, reserve)
             return height
@@ -1275,6 +1299,7 @@ def regional_meshes(
     coastal_granite=None,
     regional_incision=None,
     natural_terrain_relief=False,
+    natural_substrate=None,
     terrain_projection=None,
     roadside_edges=None,
     salt_area=None,
@@ -1337,6 +1362,7 @@ def regional_meshes(
                 coastal_granite=coastal_granite,
                 regional_incision=regional_incision,
                 natural_terrain_relief=natural_terrain_relief,
+                natural_substrate=natural_substrate,
                 terrain_projection=terrain_projection,
                 roadside_edges=roadside_edges,
                 salt_area=salt_area,

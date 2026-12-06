@@ -4,8 +4,13 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.geodesy import metres_at
+from outshine.geometry.geodesy import local_metric, metres_at
 from outshine.materials.detail_coordinates import DetailFrame
+from outshine.terrain.bedrock_face import (
+    MAX_ROCK_RECESS_M,
+    rock_face_exposure,
+    rock_face_recess,
+)
 from outshine.terrain.coastal_granite_relief import (
     coastal_granite_relief,
     granite_displacement,
@@ -29,6 +34,85 @@ from outshine.world.view import Projection, direction
 
 
 class RegionalTessellationTest(unittest.TestCase):
+    def test_rock_face_field_matches_between_geographic_windows(self):
+        points = np.random.default_rng(2699).uniform(-60, 60, (768, 2))
+        origin = np.array([179.9998, 59.1])
+        geographic = origin + points / metres_at(origin[1])
+        absolute_height = 800.0 + points[:, 0] * 0.92 + points[:, 1] * 0.15
+
+        def cover(lat, lon):
+            east = local_metric(lon, lat, origin, metres_at(origin[1]))[:, 0]
+            return np.column_stack((np.clip(east / 85 + 0.75, 0, 1), np.zeros(len(lat))))
+
+        fields = []
+        for lon, lat, datum, reach in ((179.9996, 59.1, 0., 100.), (-179.9994, 59.1002, 14., 150.)):
+            source = SimpleNamespace(lon=lon, lat=lat, metres=metres_at(lat), datum=datum)
+            xy = local_metric(*geographic.T, [lon, lat], source.metres)
+            face = rock_face_exposure(source, (-reach, -reach, reach, reach), SimpleNamespace(sample=cover))
+            fields.append(rock_face_recess(source, xy, absolute_height - datum, face))
+        np.testing.assert_allclose(fields[0], fields[1], atol=1e-8, rtol=0)
+        self.assertLess(fields[0].min(), -0.55)
+        self.assertGreaterEqual(fields[0].min(), -MAX_ROCK_RECESS_M)
+        self.assertEqual(fields[0].max(), 0)
+        np.testing.assert_array_equal(fields[0][points[:, 0] < -45], 0)
+
+    def test_rock_faces_refine_across_regional_tiles_without_opening_contacts(self):
+        source = SimpleNamespace(lat=44., lon=11., datum=0., metres=metres_at(44.))
+
+        def height(lat, lon):
+            points = local_metric(lon, lat, [source.lon, source.lat], source.metres)
+            return 190.0 + 0.84 * points[:, 0] + 0.12 * points[:, 1]
+
+        dem = SimpleNamespace(sample=height)
+        exposed = SimpleNamespace(sample=lambda lat, lon: np.column_stack((
+            np.ones(len(lat)), np.zeros(len(lat)),
+        )))
+        bounds = (
+            np.array([[180., 95.], [356., -95.]]),
+            np.array([[356., 95.], [548., -95.]]),
+        )
+        road = {"transportation": {"extent": 1000, "features": [{
+            "geometry": {"type": "LineString", "coordinates": [(500, 0), (500, 1000)]},
+            "properties": {"class": "tertiary"},
+        }]}}
+        samples = []
+        for index, corners in enumerate(bounds):
+            with (
+                patch("outshine.world.regional.tile_rect", return_value=corners),
+                patch("outshine.world.regional.regional_tile_grid", return_value=(32 * (index + 1), ())),
+            ):
+                samples.append([
+                    tile_surface(
+                        source, {"tile": (14, index, 0)}, dem, 300, 24, road, (), (),
+                        water_plan=(), natural_terrain_relief=True, natural_substrate=substrate,
+                    )[0]
+                    for substrate in (None, exposed)
+                ])
+
+        def sample(products, material, xy):
+            return np.maximum.reduce([
+                indexed_surface_elevations((vertices, cells))(xy)
+                for role, vertices, cells in products if role == material
+            ])
+
+        y = np.linspace(-70, 70, 113)
+        edge = np.column_stack((np.full(len(y), 356.0), y))
+        seam = [sample(tile[1], "regional soil", edge) for tile in samples]
+        self.assertTrue(np.isfinite(seam).all())
+        np.testing.assert_allclose(*seam, atol=3e-5, rtol=0)
+        for index, (before, after) in enumerate(samples):
+            x0, x1 = bounds[index][:, 0]
+            yy, xx = np.meshgrid(y, np.linspace(x0 + 28, x1 - 28, 80))
+            xyz = np.column_stack((xx.ravel(), yy.ravel()))
+            a, b = (sample(parts, "regional soil", xyz) for parts in (before, after))
+            np.testing.assert_array_equal(np.isfinite(a), np.isfinite(b))
+            covered = np.isfinite(a)
+            self.assertGreater(np.count_nonzero(b[covered] < a[covered] - 0.30), 60)
+            on_road = np.column_stack((np.full(len(y), (x0 + x1) / 2), y))
+            route = [sample(parts, "road", on_road) for parts in (before, after)]
+            self.assertTrue(np.isfinite(route).all())
+            np.testing.assert_allclose(*route, atol=1e-9, rtol=0)
+
     def test_coastal_granite_joints_follow_world_coordinates(self):
         origin = np.array([146.3, -39.0])
         metres = metres_at(origin[1])

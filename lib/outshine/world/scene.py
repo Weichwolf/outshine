@@ -2284,6 +2284,7 @@ class SceneView:
             coastal_granite=self.coastal_granite_relief,
             coastal_stacks=self.coastal_stacks,
             natural_terrain_relief=self.natural_terrain_relief,
+            natural_substrate=self.natural_substrate,
             terrain_projection=self.regional_terrain_projection,
             roadside_edges=roadside_edges,
             salt_area=self.salt_footprint,

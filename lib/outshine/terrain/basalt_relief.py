@@ -13,7 +13,7 @@ from outshine.terrain.natural_relief import (
     natural_surface_reliefs,
     relief_contacts,
 )
-from outshine.terrain.sandstone_relief import cliff_marks
+from outshine.terrain.rock_fracture import cliff_marks
 from outshine.terrain.surface_relief import (
     indexed_boundary_distance,
     refine_surface_reliefs,

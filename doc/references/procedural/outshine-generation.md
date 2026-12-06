@@ -1271,6 +1271,14 @@ fractions to the surface detail on the fitted ground and to rooting
 tolerances. Strong bedrock exposure adds shallow, metre-scale shelves
 and recesses where source elevation leaves the face unresolved. Preserve
 the fitted contacts and taper inferred relief into measured fine terrain.
+Use a broader recessed profile to break strongly exposed faces into
+weathered shoulders at scales of tens of metres. Vary the altitude of
+each recess with geographic fields. Local and regional meshes use the
+same exposure lattice and recess profile. The fitted road and water
+geometry takes precedence, and the correction returns smoothly to the
+shared seam profile at the retained mesh boundaries.
+[Bedrock fracture density and relief](../terrain/2018-dibiase-bedrock-relief.md)
+
 Use neutral rock reflectance with coherent wear, irregular joints and
 finer grain. Retain broad weathering after the smaller features filter out.
 Keep fitted uses, water and explicit materials authoritative.
