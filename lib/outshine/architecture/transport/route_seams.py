@@ -126,7 +126,7 @@ def _candidates(side, other, axis, one_way, buffered, *, same_source):
                     yield end, peer
 
 
-def match_seams(fragments):
+def match_seams(fragments, *, directed=False):
     source_ids = defaultdict(lambda: ([], []))
     common_segments = defaultdict(lambda: ([], []))
     buffered_segments = defaultdict(lambda: ([], []))
@@ -158,9 +158,11 @@ def match_seams(fragments):
                     buffered_segments[seam, None, fragment.tags][side > 0].append(end)
 
     matches = {}
-    reserved = _resolve(common_segments, matches)
-    reserved.update(_resolve(source_ids, matches, same_source=True))
-    _resolve(buffered_segments, matches, buffered=True, excluded=reserved)
+    reserved = _resolve(common_segments, matches, directed=directed)
+    reserved.update(_resolve(source_ids, matches, same_source=True, directed=directed))
+    _resolve(
+        buffered_segments, matches, buffered=True, excluded=reserved, directed=directed
+    )
     open_ends = {
         end.key: tuple(sorted(peers))
         for end, peers in boundary.items()
@@ -169,7 +171,9 @@ def match_seams(fragments):
     return matches, open_ends
 
 
-def _resolve(groups, matches, *, buffered=False, same_source=False, excluded=()):
+def _resolve(
+    groups, matches, *, buffered=False, same_source=False, excluded=(), directed=False
+):
     proposals = defaultdict(set)
     for ((axis, _position, _line), _evidence, tags), (
         negative,
@@ -188,7 +192,7 @@ def _resolve(groups, matches, *, buffered=False, same_source=False, excluded=())
         if not negative or not positive:
             continue
         attributes = dict(tags)
-        oneway = attributes.get("oneway", attributes.get("class") == "motorway") in (
+        oneway = directed or attributes.get("oneway", attributes.get("class") == "motorway") in (
             1,
             -1,
             "1",

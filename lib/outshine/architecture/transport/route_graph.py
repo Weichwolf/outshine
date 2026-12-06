@@ -24,7 +24,7 @@ from .route_portals import (
     shared_bridge_approaches,
 )
 from .route_seams import match_seams
-from .route_tiles import WORLD_CELLS, tile_fragments
+from .route_tiles import WORLD_CELLS, ordered_fragments
 
 ROADS = {
     "motorway",
@@ -297,18 +297,7 @@ def route_graph(tiles, *, bounds=None):
     """Resolve topology from one provider snapshot and zoom, independent of load order."""
     if len({key[0] for key in tiles}) > 1:
         raise ValueError("transport fragments must use one zoom")
-    fragments = tuple(
-        fragment
-        for tile, layer in sorted(tiles.items())
-        for fragment in sorted(
-            tile_fragments(tile, layer, bounds),
-            key=lambda f: (
-                f.feature,
-                tuple((v.point, v.support or ()) for v in f.vertices),
-                repr(f.tags),
-            ),
-        )
-    )
+    fragments = ordered_fragments(tiles, bounds)
     seams, unresolved = match_seams(fragments)
     attributes_for = cache(_attributes)
     paths = []
