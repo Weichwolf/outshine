@@ -1,9 +1,16 @@
 """Emit the exposed finish between fitted shores and water levels."""
 
+from itertools import pairwise
+
 import numpy as np
 import shapely
 
-from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
+from outshine.geometry.mesh_buffers import (
+    boundary_edge_mask,
+    boundary_edges,
+    vertical_faces,
+)
+from outshine.geometry.surface_overlay import triangle_weights
 from outshine.geometry.triangulation import TRIANGLE_EDGES, split_boundary_edges
 from outshine.water.optics import BED_MATERIAL
 from outshine.water.shore_grade import CONTACT_TOLERANCE_M
@@ -51,6 +58,100 @@ def water_stage_walls(meshes, source, cap, contacts):
         top, level = clip_wall_to_water(top[exposed], level[exposed])
         # Put the foot just under the lower cap to cover its chord error.
         vertical_faces(meshes, BED_MATERIAL, top, level - 0.005)
+
+
+def _snap_rim_vertices(vertices, rim, stations):
+    xy, owner = np.unique(vertices[:, :2], axis=0, return_inverse=True)
+    rim_vertices = np.unique(owner[rim])
+    (station, corner), distance = shapely.STRtree(
+        shapely.points(xy[rim_vertices])
+    ).query_nearest(
+        stations,
+        max_distance=CONTACT_TOLERANCE_M,
+        all_matches=False,
+        return_distance=True,
+    )
+    if not len(corner):
+        return vertices
+    order = np.argsort(distance, kind="stable")
+    chosen, nearest = np.unique(corner[order], return_index=True)
+    xy[rim_vertices[chosen]] = shapely.get_coordinates(
+        stations[station[order[nearest]]]
+    )
+    return np.c_[xy[owner], vertices[:, 2]]
+
+
+def _split_water_facets(vertices, faces, split):
+    if not split:
+        return vertices, faces
+    parents = np.fromiter(split, dtype=int)
+    triangles = vertices[faces[parents]]
+    outlines = []
+    for corners, stations in zip(triangles[:, :, :2], split.values(), strict=True):
+        rim = []
+        for slot, corner in enumerate(corners):
+            rim.append(corner[None])
+            if slot in stations:
+                rim.append(stations[slot])
+        outlines.append(shapely.Polygon(np.concatenate(rim)))
+    parts = shapely.make_valid(outlines)
+    panels, owners = shapely.get_parts(
+        shapely.constrained_delaunay_triangles(parts), return_index=True
+    )
+    xy = shapely.get_coordinates(shapely.orient_polygons(panels)).reshape(-1, 4, 2)
+    xy = xy[:, :3].reshape(-1, 2)
+    base = triangles[np.repeat(owners, 3)]
+    z = (triangle_weights(base[:, :, :2], xy) * base[:, :, 2]).sum(axis=1)
+    keep = np.ones(len(faces), dtype=bool)
+    keep[parents] = False
+    new_faces = len(vertices) + np.arange(len(xy)).reshape(-1, 3)
+    return np.vstack((vertices, np.c_[xy, z])), np.vstack((faces[keep], new_faces))
+
+
+def refine_water_rim(vertices, faces, boundary, stations):
+    if not len(faces) or stations is None or stations.is_empty:
+        return vertices, faces
+    low, high = np.asarray(boundary.bounds).reshape(2, 2)
+    coordinates = shapely.get_coordinates(stations)
+    nearby = np.all(
+        (coordinates >= low - CONTACT_TOLERANCE_M)
+        & (coordinates <= high + CONTACT_TOLERANCE_M),
+        axis=1,
+    )
+    coordinates = np.unique(coordinates[nearby], axis=0)
+    if not len(coordinates):
+        return vertices, faces
+    edge_indices = faces[:, TRIANGLE_EDGES].reshape(-1, 2)
+    edges = vertices[edge_indices]
+    rim = np.flatnonzero(boundary_edge_mask(edges, boundary))
+    lines = shapely.linestrings(edges[rim, :, :2])
+    stations = shapely.points(coordinates)
+    points, owners = shapely.STRtree(lines).query_nearest(
+        stations,
+        max_distance=CONTACT_TOLERANCE_M,
+        all_matches=False,
+    )
+    xy = coordinates[points]
+    edges_for_points = edges[rim[owners], :, :2]
+    start, end = edges_for_points.transpose(1, 0, 2)
+    direction = end - start
+    length = np.linalg.norm(direction, axis=1)
+    distance = ((xy - start) * direction).sum(axis=1) / length
+    interior = (distance > CONTACT_TOLERANCE_M) & (
+        length - distance > CONTACT_TOLERANCE_M
+    )
+    owners, distance, xy = rim[owners[interior]], distance[interior], xy[interior]
+    order = np.lexsort((distance, owners))
+    owners, xy = owners[order], xy[order]
+    snapped = _snap_rim_vertices(vertices, edge_indices[rim], stations)
+    if not len(owners):
+        return snapped, faces
+    offsets = np.r_[0, np.flatnonzero(owners[1:] != owners[:-1]) + 1, len(owners)]
+    split = {}
+    for lo, hi in pairwise(offsets):
+        row, slot = divmod(owners[lo], 3)
+        split.setdefault(row, {})[slot] = xy[lo:hi]
+    return _split_water_facets(snapped, faces, split)
 
 
 def join_water_window(draws, water_plan, radius):

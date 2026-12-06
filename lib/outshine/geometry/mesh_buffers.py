@@ -38,14 +38,19 @@ def add_polygon_cap(meshes, name, polygon, elevation, *, underside=False):
     meshes.add(name, np.column_stack((xy, z)), faces[:, ::-1] if underside else faces)
 
 
-def boundary_edges(edges, boundary):
+def boundary_edge_mask(edges, boundary):
     xy = edges[:, :, :2]
     shapely.prepare(boundary)
     midpoint = shapely.dwithin(boundary, shapely.points(xy.mean(axis=1)), 1e-6)
     endpoints = shapely.dwithin(
         boundary, shapely.points(xy[midpoint].reshape(-1, 2)), 1e-6
     ).reshape(-1, 2)
-    return edges[midpoint][endpoints.all(axis=1)]
+    midpoint[midpoint] = endpoints.all(axis=1)
+    return midpoint
+
+
+def boundary_edges(edges, boundary):
+    return edges[boundary_edge_mask(edges, boundary)]
 
 
 def vertical_faces(meshes, name, edges, heights):

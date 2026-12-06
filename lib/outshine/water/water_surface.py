@@ -24,7 +24,7 @@ from outshine.water.connected_water import (
 )
 from outshine.water.geodetic import local_points
 from outshine.water.river_control import RiverControl, RiverProfile
-from outshine.water.shore_grade import CONTACT_TOLERANCE_M
+from outshine.water.shore_mesh import refine_water_rim
 
 if TYPE_CHECKING:
     from outshine.water.bed_soundings import BedSoundings, PointBedSoundings
@@ -72,14 +72,17 @@ class WaterBody:
 
     def mesh(self, source, footprint, *, bank_stations=None):
         outline = shapely.segmentize(footprint, 24.0)
+        sections = (
+            self.profile.sections(outline)
+            if isinstance(self.profile, ChannelProfile)
+            else None
+        )
+        vertices, faces = cap_mesh(
+            outline, lambda xy: self.heights(source, xy), sections
+        )
         if bank_stations is not None:
-            # Terrain partitioning nodes the bank on a micron grid. Use its
-            # stations on the water rim as well to avoid open T-junctions.
-            fitted = shapely.snap(outline, bank_stations, CONTACT_TOLERANCE_M)
-            if fitted.is_valid:
-                outline = fitted
-        sections = self.profile.sections(outline) if isinstance(self.profile, ChannelProfile) else None
-        return cap_mesh(outline, lambda xy: self.heights(source, xy), sections)
+            return refine_water_rim(vertices, faces, outline.boundary, bank_stations)
+        return vertices, faces
 
 
 def with_still_water_beds(bodies, records):
@@ -90,10 +93,13 @@ def with_still_water_beds(bodies, records):
         key = row["water_class"], str(row["source_id"])
         if key in profiles or key[0] not in STILL_WATER or not key[1]:
             raise ValueError("one still-water bed profile per mapped basin required")
-        profiles[key] = StillWaterBed(float(row["shore_grade"]), float(row["max_depth_m"]))
+        profiles[key] = StillWaterBed(
+            float(row["shore_grade"]), float(row["max_depth_m"])
+        )
     return tuple(
         replace(body, bed_profile=profile)
-        if body.control is None and (profile := profiles.get((body.water_class, body.source_id)))
+        if body.control is None
+        and (profile := profiles.get((body.water_class, body.source_id)))
         else body
         for body in bodies
     )

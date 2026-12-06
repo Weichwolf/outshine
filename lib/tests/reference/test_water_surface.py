@@ -1267,6 +1267,32 @@ class WaterSurfaceTests(TestCase):
             there = support_height(b, (250.02, y)).max()
             self.assertLess(abs(here - there), 0.0001)
 
+    def test_bank_stations_refine_the_same_water_surface_used_for_clearance(self):
+        source = SimpleNamespace(
+            lon=16.4, lat=48.2, metres=np.array([74300, 111180]), datum=160
+        )
+        footprint = box(-65, -51, 65, 51)
+        body = WaterBody(footprint, 2.0)
+        rim = np.array([[-65, -4], [-65 - 5e-7, 2], [-4, 51], [4, 51 - 5e-7]])
+        stations = shapely.MultiPoint([*rim, (0, 0)])
+        base = Mesh(*body.mesh(source, footprint))
+        refined = Mesh(*body.mesh(source, footprint, bank_stations=stations))
+
+        for point in rim:
+            self.assertTrue(np.any(np.all(refined.vertices[:, :2] == point, axis=1)))
+        self.assertGreater(len(refined.triangles), len(base.triangles))
+        self.assertFalse(np.any(np.all(refined.vertices[:, :2] == 0, axis=1)))
+        a, b, c = refined.vertices[refined.triangles, :2].transpose(1, 0, 2)
+        u, v = b - a, c - a
+        self.assertGreater((u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]).min(), 0)
+        xyz, first, second = surface_overlay(base, refined, footprint)
+        np.testing.assert_allclose(
+            face_height(base, first, xyz),
+            face_height(refined, second, xyz),
+            atol=1e-9,
+            rtol=0,
+        )
+
     def test_still_water_level_uses_the_mapped_footprint_across_crops(self):
         basin = box(-40, -25, 40, 25)
         features = [("water", basin, {"class": "lake", "id": 1})]
