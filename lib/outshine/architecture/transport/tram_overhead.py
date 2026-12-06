@@ -66,12 +66,8 @@ def draw_tram_overhead(meshes, bore, tracks, contact):
     ceiling = bore.clearance
     if not tracks or ceiling - PLATE_UNDERSIDE_M <= contact + BEAM_DEPTH_M:
         return
-    first, last = bore.lining or bore.covered
-    width = bore.points.shape[1]
-    lined = (bore.faces.min(axis=1) // width >= first) & (
-        bore.faces.max(axis=1) // width <= last
-    )
-    floor = bore.points.reshape(-1, 3)[bore.faces[lined]]
+    vertices, faces = bore.lining_floor()
+    floor = vertices[faces]
     facets = shapely.polygons(floor[..., :2])
     usable = shapely.area(facets) > 1e-12
     floor, facets = floor[usable], facets[usable]

@@ -1,6 +1,6 @@
 """Fit covered tram routes and their street contacts on one terrain lattice."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 import numpy as np
@@ -31,6 +31,7 @@ from .tram_rails import (
 )
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .tunnel_guards import draw_tunnel_approach_guards
+from .tunnel_lighting import TunnelLuminaire, draw_tunnel_luminaires, tram_luminaires
 from .tunnel_pair_height import fit_shared_terrain
 from .tunnel_pair_layout import approach_lengths, upper_routes
 
@@ -55,10 +56,19 @@ class TramTunnel:
     tracks: tuple[shapely.LineString, ...]
     guard_exclusion: shapely.Geometry
     overhead_tracks: tuple[shapely.LineString, ...]
+    luminaires: tuple[TunnelLuminaire, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class TramCourse:
+    axis: shapely.LineString
+    leads: tuple[shapely.LineString, shapely.LineString]
+    overhead: bool
+    lit: bool
 
 
 def _groups(courses):
-    axes = [axis for axis, _, _ in courses]
+    axes = [course.axis for course in courses]
     neighbours = [[] for _ in axes]
     index = shapely.STRtree(axes)
     for i, j in zip(*index.query(axes, "dwithin", 2 * TRACK_ENVELOPE_M), strict=True):
@@ -72,27 +82,33 @@ def _groups(courses):
             neighbours[i].append(j)
             neighbours[j].append(i)
     used = set()
-    for i, (axis, leads, overhead) in enumerate(courses):
+    for i, course in enumerate(courses):
         if i in used:
             continue
-        group = [(axis, leads, overhead)]
+        group = [course]
         if len(neighbours[i]) == 1:
             [peer] = neighbours[i]
             if neighbours[peer] == [i]:
-                other, approaches, overhead = courses[peer]
-                ends = np.asarray(axis.coords)[[0, -1]]
-                matches = np.asarray(other.coords)[[0, -1]]
+                other = courses[peer]
+                ends = np.asarray(course.axis.coords)[[0, -1]]
+                matches = np.asarray(other.axis.coords)[[0, -1]]
                 if np.sum((ends - matches[::-1]) ** 2) < np.sum((ends - matches) ** 2):
-                    other, approaches = shapely.reverse(other), approaches[::-1]
-                group.append((other, approaches, overhead))
+                    other = replace(
+                        other, axis=shapely.reverse(other.axis), leads=other.leads[::-1]
+                    )
+                group.append(other)
                 used.add(peer)
         yield tuple(group)
 
 
 def _shared_section(group, lengths):
     legs = [
-        (substring(a, 0, lengths[0]), axis, substring(b, 0, lengths[1]))
-        for axis, (a, b), _ in group
+        (
+            substring(course.leads[0], 0, lengths[0]),
+            course.axis,
+            substring(course.leads[1], 0, lengths[1]),
+        )
+        for course in group
     ]
     routes = [(shapely.reverse(a), axis, b) for a, axis, b in legs]
     matched = []
@@ -119,7 +135,9 @@ def _shared_section(group, lengths):
     start = len(matched[0]) - 1
     end = start + len(matched[1]) - 1
     tracks = []
-    for axis, (a, b), _ in group:
+    for course in group:
+        axis = course.axis
+        a, b = course.leads
         start_lead = substring(a, min(a.length, lengths[0] + TRACK_ENVELOPE_M), 0)
         end_lead = substring(b, 0, min(b.length, lengths[1] + TRACK_ENVELOPE_M))
         tracks.append(
@@ -141,7 +159,7 @@ def _shared_section(group, lengths):
 
 def _ramp_trials(group, protected, extent):
     limits = []
-    for leads in zip(*(leads for _, leads, _ in group), strict=True):
+    for leads in zip(*(course.leads for course in group), strict=True):
         lengths = [
             approach_lengths(lead, TRACK_ENVELOPE_M, RAMP_REACH_M, protected, extent)
             for lead in leads
@@ -217,14 +235,17 @@ def plan_tram_tunnels(
     ):
         return ()
     surface = tuple(surface_rail_courses(graph, project, kind="transit", mode="tram"))
-    excluded = {
-        path.source[1]
-        for path in graph.paths
-        if path.attributes.domain[0] == "tram"
-        and not permits_overhead(dict(path.attributes.tags).get("electrified"))
-    }
+    excluded, unlit = set(), set()
+    for path in graph.paths:
+        if path.attributes.domain[0] != "tram":
+            continue
+        tags = dict(path.attributes.tags)
+        if not permits_overhead(tags.get("electrified")):
+            excluded.add(path.source[1])
+        if tags.get("lit") == "no":
+            unlit.add(path.source[1])
     courses = [
-        (axis, leads, ways.isdisjoint(excluded))
+        TramCourse(axis, leads, ways.isdisjoint(excluded), ways.isdisjoint(unlit))
         for axis, leads, ways in tunnel_rail_courses(
             graph, project, surface, mode="tram"
         )
@@ -245,7 +266,7 @@ def plan_tram_tunnels(
     products = []
     for group in _groups(courses):
         owned = shapely.union_all(
-            [lead for _, leads, _ in group for lead in leads]
+            [lead for course in group for lead in course.leads]
         ).buffer(1e-6)
         nearby = [
             axis.intersection(extent).difference(owned)
@@ -300,18 +321,23 @@ def plan_tram_tunnels(
                 continue
             if not all(
                 bore.footprint.covers(
-                    mapped.buffer(TRACK_ENVELOPE_M / 2, cap_style="flat")
+                    course.axis.buffer(TRACK_ENVELOPE_M / 2, cap_style="flat")
                 )
-                for mapped, _, _ in group
+                for course in group
             ) or not _fits_running_rails(bore, tracks):
                 continue
             overhead = tuple(
                 track
-                for track, (_, _, allowed) in zip(tracks, group, strict=True)
-                if allowed
+                for track, course in zip(tracks, group, strict=True)
+                if course.overhead
+            )
+            fixtures = (
+                tram_luminaires(bore, len(tracks) == 1)
+                if all(course.lit for course in group)
+                else ()
             )
             products.append(
-                TramTunnel(bore, tracks, kept_cover.union(frozen), overhead)
+                TramTunnel(bore, tracks, kept_cover.union(frozen), overhead, fixtures)
             )
             vertices[lift.vertices, 2] += lift.displacement
             occupied = occupied.union(bore.footprint)
@@ -324,6 +350,7 @@ def draw_tram_tunnel(meshes, tunnel, height):
     bore = tunnel.bore
     draw_terrain_tunnel(meshes, bore, height, floor_material=None)
     draw_tunnel_approach_guards(meshes, bore, height, tunnel.guard_exclusion)
+    draw_tunnel_luminaires(meshes, tunnel.luminaires)
     draw_tram_overhead(
         meshes,
         bore,

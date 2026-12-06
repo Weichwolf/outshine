@@ -21,10 +21,12 @@ class GlslShadowTest(unittest.TestCase):
         with context as ctx:
             vertex = glsl.SCREEN.replace(
                 "out vec2 ndc;",
-                "out vec2 ndc; out vec3 point,smoothNormal; uniform vec3 suppliedNormal;",
+                "out vec2 ndc; out vec3 point,smoothNormal; out float blendWeight; "
+                "uniform vec3 suppliedNormal;",
             ).replace(
                 "gl_Position=vec4(ndc,0.,1.);",
-                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); smoothNormal=suppliedNormal;",
+                "gl_Position=vec4(ndc,0.,1.); point=vec3(ndc,0.); "
+                "smoothNormal=suppliedNormal; blendWeight=0.;",
             )
             fragment = glsl.shader(glsl.HERE / "reference.frag").replace(
                 "  float unresolvedWater = 0.;",

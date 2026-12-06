@@ -226,6 +226,9 @@ from outshine.water.surveyed_reef import (
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
 WATER_MATERIALS = ("water", "regional water")
+TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
+TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
+SURFACE_EMISSION = {TUNNEL_LIGHT_LENS: tuple(0.7 * value for value in TUNNEL_LIGHT_RGB)}
 PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 
 # Linear reflectance, perceptual roughness.
@@ -247,6 +250,7 @@ SURFACES = {
     "work zone white": ((0.76, 0.758, 0.72), 0.54),
     "tunnel concrete": ((0.265, 0.243, 0.211), 0.9),
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
+    TUNNEL_LIGHT_LENS: ((0.72, 0.69, 0.63), 0.46),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
     "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
     "station wall panel": ((0.61, 0.649, 0.649), 0.54),

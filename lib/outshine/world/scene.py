@@ -11,6 +11,12 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.transport.tunnel_lighting import (
+    LUMINAIRE_BEAM_DEG,
+    LUMINAIRE_BLEND,
+    LUMINAIRE_CD,
+    LUMINAIRE_REACH_M,
+)
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
@@ -41,7 +47,7 @@ from outshine.materials.mangrove_floor import (
     MangroveFloor,
 )
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
-from outshine.materials.palette import SECONDARY_GROUND_BLENDS
+from outshine.materials.palette import SECONDARY_GROUND_BLENDS, TUNNEL_LIGHT_RGB
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.materials.salt_crust import SALT_CRUST
@@ -1160,6 +1166,22 @@ class SceneView:
             substrate_breaks=substrate_breaks,
             woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings,
+        )
+        self.spotlights += tuple(
+            Spotlight.from_local(
+                self.frame,
+                light.position,
+                heading_deg=0,
+                pitch_deg=-90,
+                beam_deg=LUMINAIRE_BEAM_DEG,
+                intensity_cd=LUMINAIRE_CD,
+                reach_m=LUMINAIRE_REACH_M,
+                linear_rgb=TUNNEL_LIGHT_RGB,
+                blend=LUMINAIRE_BLEND,
+                radius_m=0.045,
+            )
+            for tunnel in self.local.architecture.tram_tunnels
+            for light in tunnel.luminaires
         )
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None

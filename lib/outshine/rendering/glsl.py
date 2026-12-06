@@ -76,6 +76,7 @@ from outshine.materials.palette import (
     SECONDARY_GROUND_BLENDS,
     SPECULAR_WEIGHT,
     STONE_MOSS_RGB,
+    SURFACE_EMISSION,
     SURFACES,
     WATER_IOR,
     WATER_MATERIALS,
@@ -1099,6 +1100,7 @@ def draw_surfaces(
         prog["hasShoreDampness"].value = dampness is not None and base in dampness[2]
         prog["hasDistantVegetation"].value = vegetation is not None and base in vegetation[2]
         prog["surface"].value = (*rgb, rough)
+        prog["surfaceEmission"].value = SURFACE_EMISSION.get(name, (0.0, 0.0, 0.0))
         prog["surfaceMoisture"].value = (
             (SOIL_WET_ALBEDO_FACTOR, 1, SOIL_WET_ROUGHNESS, 1)
             if name == CHANNEL_BANK

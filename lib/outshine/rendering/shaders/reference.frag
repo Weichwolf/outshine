@@ -185,6 +185,7 @@ uniform vec2 moonReflectionEdge;
 uniform vec3 moonReflectionRadiance;
 uniform float solarIrradianceScale = 1.;
 uniform vec4 surface;
+uniform vec3 surfaceEmission;
 uniform float metalness;
 uniform float diffuseTransmission;
 uniform float specularWeight = 1.;
@@ -1047,7 +1048,7 @@ void main(){
     airlight += surfaceMapLevel(SURFACE_MAP_LUNAR_SKY, vec2(lunarUv.U, lunarUv.V), 0).rgb *
                 (2.5 / 1.2) * lunarSkyScale;
   }
-  light = mix(airlight, light, transmission);
+  light = mix(airlight, light + surfaceEmission, transmission);
   if (visibilityLayers[0].z > 0.)
     light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
   colour = vec4(light, 1.0);
