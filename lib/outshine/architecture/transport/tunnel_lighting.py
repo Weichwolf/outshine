@@ -34,9 +34,14 @@ def tram_luminaires(bore, single_track):
     rows = bore.points[first : last + 1, :, :2]
     offset = 0.73 if single_track else 0.5
     axis = shapely.LineString(rows[:, 0] * (1 - offset) + rows[:, -1] * offset)
+    floor = indexed_surface_elevations(bore.lining_floor())
+    return ceiling_luminaires(axis, lambda xy: floor(xy) + bore.clearance)
+
+
+def ceiling_luminaires(axis, height, spacing=MAX_SPACING_M):
     if axis.length < 2 * LUMINAIRE_LENGTH_M:
         return ()
-    count = int(np.ceil(axis.length / MAX_SPACING_M))
+    count = int(np.ceil(axis.length / spacing))
     stations = (np.arange(count) + 0.5) * axis.length / count
     samples = shapely.get_coordinates(
         shapely.line_interpolate_point(
@@ -44,8 +49,7 @@ def tram_luminaires(bore, single_track):
             (stations[:, None] + np.array([-0.5, 0, 0.5]) * LUMINAIRE_LENGTH_M).ravel(),
         )
     ).reshape(-1, 3, 2)
-    roof = indexed_surface_elevations(bore.lining_floor())(samples.reshape(-1, 2))
-    roof = roof.reshape(-1, 3) + bore.clearance
+    roof = height(samples.reshape(-1, 2)).reshape(-1, 3)
     fixtures = []
     for points, levels in zip(samples, roof, strict=True):
         if not np.isfinite(levels).all():
