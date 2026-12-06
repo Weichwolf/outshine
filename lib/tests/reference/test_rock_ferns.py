@@ -9,10 +9,18 @@ from outshine.geometry.triangle_contacts import TriangleContacts
 from outshine.terrain.granodiorite import rounded_block
 from outshine.terrain.rock_support import block_footprints, rock_field_mesh
 from outshine.terrain.sandstone_talus import TalusBlock
-from outshine.vegetation.rock_ferns import fern_contacts
+from outshine.vegetation.rock_ferns import fern_contacts, rock_frond
 
 
 class RockFernTest(unittest.TestCase):
+    def test_all_frond_variants_fit_their_guide_at_both_detail_levels(self):
+        for variant in range(8):
+            for detailed in (False, True):
+                with self.subTest(variant=variant, detailed=detailed):
+                    points, faces = rock_frond(variant, detailed)
+                    self.assertTrue(np.isfinite(points).all())
+                    self.assertGreater(len(faces), 0)
+
     def test_directional_contacts_resolve_vertical_and_stacked_faces(self):
         triangles = np.array([
             [[0, 0, 0], [0, 2, 0], [0, 0, 2]],

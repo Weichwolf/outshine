@@ -86,6 +86,7 @@ class RailTunnel:
     gallery_portals: tuple[tuple[int, shapely.Polygon], ...] = ()
     road_crossing: CuttingCrossing | None = None
     closed_end: bool = False
+    portal_enclosures: tuple[shapely.Polygon, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -943,6 +944,7 @@ def _fit_context_layout(
         clip_bounds=extent.bounds,
         covered_footprint=covered,
         enclosures=hosts,
+        portal_enclosures=hosts,
     )
 
 

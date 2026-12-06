@@ -218,7 +218,10 @@ class PinnatePattern:
                 scaled = current["vertices"] * organ["length"]
             else:
                 scaled = current["vertices"] * (organ["width"], organ["length"], 1)
-            vertices.append(scaled @ organ["frame"].T + organ["origin"])
+            placed = scaled @ organ["frame"].T + organ["origin"]
+            if shape is None and organ["id"] == 2 * self.pairs:
+                placed[current["parameters"][:, 0] == 1, 1] = self.length
+            vertices.append(placed)
             faces.append(current["faces"] + offset)
             offset += len(scaled)
             normals.append(current["normals"] @ organ["frame"].T)
