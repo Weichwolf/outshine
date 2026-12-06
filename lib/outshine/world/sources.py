@@ -1,5 +1,6 @@
 """Local metric source layers and elevation for a pedestrian reference scene."""
 
+from collections import Counter
 from functools import cached_property
 from pathlib import Path
 
@@ -7,7 +8,10 @@ import numpy as np
 import shapely
 from shapely.geometry import box, shape
 
-from outshine.architecture.buildings.building_footprints import building_footprints
+from outshine.architecture.buildings.building_footprints import (
+    building_footprints,
+    canonical_building_footprints,
+)
 from outshine.architecture.transport.access_selection import select_transport_access
 from outshine.architecture.transport.bridge_approaches import (
     bridge_contact_kind,
@@ -323,20 +327,62 @@ class LocalScene:
             else:
                 self.features.append((name, geometry, properties))
 
-    def buildings_in(self, extent, *, select=None):
+    def _tile_building_rows(self, tile, data, *, select, ids=None):
+        for _, geometry, tags in self.metric_features(
+            {"tile": tile}, ("building",), data, select=select, ids=ids
+        ):
+            footprints, _ = building_footprints(geometry)
+            yield from ((footprint, tags) for footprint in footprints)
+
+    def building_observations(self, extent, *, select=None):
         radius = max(abs(bound) for bound in extent.bounds)
-        tiles = covering_tiles(self.lat, self.lon, radius, VECTOR_ZOOM)
+        vectors = self.road_terrain.vectors
         shapely.prepare(extent)
-        for tile in tiles:
-            data = self.road_terrain.vectors.get(tile)
-            if not data:
-                continue
-            for _, geometry, _ in self.metric_features(
-                {"tile": tile}, ("building",), data, select=select
-            ):
-                if extent.intersects(geometry):
-                    footprints, _ = building_footprints(geometry)
-                    yield from footprints[shapely.intersects(extent, footprints)]
+        if radius <= self._radius:
+            seeds = [
+                (footprint, tags)
+                for name, footprint, tags in self.features
+                if name == "building"
+                and (select is None or select(name, tags))
+                and extent.intersects(footprint)
+            ]
+        else:
+            seeds = [
+                (footprint, tags)
+                for tile in covering_tiles(self.lat, self.lon, radius, VECTOR_ZOOM)
+                if tile in vectors
+                for footprint, tags in self._tile_building_rows(
+                    tile, vectors[tile], select=select
+                )
+                if extent.intersects(footprint)
+            ]
+        ids = {tags["id"] for _, tags in seeds if tags.get("id")}
+        if not ids or len(vectors) < 2:
+            return tuple(seeds)
+        occurrences = Counter(
+            feature_id
+            for data in vectors.values()
+            for feature in data.get("building", {}).get("features", ())
+            if (feature_id := feature["properties"].get("id", feature.get("id"))) in ids
+        )
+        repeated = {
+            feature_id for feature_id, count in occurrences.items() if count > 1
+        }
+        if not repeated:
+            return tuple(seeds)
+        copies = [
+            row
+            for tile, data in sorted(vectors.items())
+            for row in self._tile_building_rows(tile, data, select=select, ids=repeated)
+        ]
+        recovered = {tags["id"] for _, tags in copies}
+        return (*copies, *(row for row in seeds if row[1].get("id") not in recovered))
+
+    def buildings_in(self, extent, *, select=None):
+        outlines, _ = canonical_building_footprints(
+            self.building_observations(extent, select=select)
+        )
+        yield from (outline for outline, _ in outlines if extent.intersects(outline))
 
     @cached_property
     def road_tunnel_approaches(self):
@@ -678,6 +724,7 @@ class LocalScene:
         *,
         project=None,
         select=None,
+        ids=None,
         preserve_ids=False,
         include_dry=False,
     ):
@@ -703,6 +750,8 @@ class LocalScene:
 
             for feature in layer["features"]:
                 tags = feature["properties"]
+                if ids is not None and tags.get("id", feature.get("id")) not in ids:
+                    continue
                 if (
                     not mapped_land_cover
                     and name == "landuse"

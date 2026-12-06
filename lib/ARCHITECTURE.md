@@ -483,6 +483,12 @@ Keep watercourses, wet connections and evidenced hydraulic barriers. Validate
 required approaches and crossings against the generated plan. Retain the
 source references and reasons for layout decisions.
 
+Before fitting foundations, recover overlapping building fragments with the
+same source ID and attributes from the loaded vector tiles. Use one envelope
+per connected overlap and retain the input outlines as provenance. Keep
+courtyards and separate parts where the observations leave the space open.
+Use the same footprints when reserving depth for buried infrastructure.
+
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine
 compatible uses on one level and consider nearby placements for an independent

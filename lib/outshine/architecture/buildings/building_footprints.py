@@ -32,22 +32,63 @@ def canonical_building_footprints(footprints):
         if identifier := tags.get("id"):
             groups[identifier].append(index)
 
-    aliases = {}
+    aliases, replacements = [], {}
     for identifier, indices in groups.items():
         if len(indices) < 2:
             continue
         indices.sort(key=lambda i: (-footprints[i][0].area, footprints[i][0].wkb))
         shapes = [footprints[i][0] for i in indices]
-        candidates, covering = shapely.STRtree(shapes).query(shapes, "covered_by")
-        for a, b in sorted(zip(candidates, covering, strict=True)):
-            if b >= a or indices[a] in aliases:
-                continue
-            original, tags = footprints[indices[a]]
-            if tags == footprints[indices[b]][1]:
-                aliases[indices[a]] = BuildingFootprintAlias(
-                    SourceFeature(f"building:{identifier}", original, tags), shapes[b]
+        for members in _overlapping_fragments(
+            shapes, [footprints[i][1] for i in indices]
+        ):
+            selected = members[0]
+            outline = shapes[selected]
+            contained = all(outline.covers(shapes[i]) for i in members[1:])
+            if not contained:
+                outline = shapely.orient_polygons(
+                    shapely.normalize(shapely.union_all([shapes[i] for i in members]))
                 )
+                if outline.geom_type != "Polygon" or not outline.is_valid:
+                    continue
+            for i in members:
+                original, tags = footprints[indices[i]]
+                replacements[indices[i]] = (outline, tags) if i == selected else None
+                if i != selected or not contained:
+                    aliases.append(
+                        BuildingFootprintAlias(
+                            SourceFeature(f"building:{identifier}", original, tags),
+                            outline,
+                        )
+                    )
     return (
-        tuple(row for index, row in enumerate(footprints) if index not in aliases),
-        tuple(aliases.values()),
+        tuple(
+            row
+            for index, initial in enumerate(footprints)
+            if (row := replacements.get(index, initial)) is not None
+        ),
+        tuple(aliases),
     )
+
+
+def _overlapping_fragments(shapes, properties):
+    links = [set() for _ in shapes]
+    left, right = shapely.STRtree(shapes).query(shapes, "intersects")
+    for a, b in zip(left, right, strict=True):
+        if (
+            a < b
+            and properties[a] == properties[b]
+            and shapely.relate_pattern(shapes[a], shapes[b], "2********")
+        ):
+            links[a].add(b)
+            links[b].add(a)
+    seen = set()
+    for i, neighbors in enumerate(links):
+        if i in seen or not neighbors:
+            continue
+        members = [i]
+        seen.add(i)
+        for member in members:
+            fresh = links[member] - seen
+            seen.update(fresh)
+            members.extend(fresh)
+        yield sorted(members)

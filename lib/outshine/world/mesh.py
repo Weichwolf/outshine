@@ -292,8 +292,12 @@ def assemble(
         ),
         {way for deck in bridges_fitted for way in deck.carriageways},
     )
+    building_observations = getattr(source, "building_observations", None)
     building_survey = survey_buildings(
-        source.features, radius, getattr(source, "surface_rail_lines", None)
+        source.features,
+        radius,
+        getattr(source, "surface_rail_lines", None),
+        observations=building_observations(extent) if building_observations else None,
     )
     architecture.building_footprint_aliases = building_survey.aliases
     architecture.pedestrian_overpasses = plan_pedestrian_overpasses(

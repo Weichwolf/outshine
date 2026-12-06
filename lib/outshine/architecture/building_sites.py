@@ -57,18 +57,21 @@ class BuildingSites:
     adjustments: tuple
 
 
-def survey_buildings(features, radius, rail_lines):
+def survey_buildings(features, radius, rail_lines, *, observations=None):
     centre = Point(0, 0)
-    footprints = [
-        (polygon, properties)
-        for name, geometry, properties in features
-        if name == "building"
-        for polygon in polygons(
-            geometry if geometry.is_valid else shapely.make_valid(geometry)
+    if observations is None:
+        observations = tuple(
+            (polygon, properties)
+            for name, geometry, properties in features
+            if name == "building"
+            for polygon in polygons(
+                geometry if geometry.is_valid else shapely.make_valid(geometry)
+            )
         )
-        if polygon.distance(centre) <= radius
-    ]
-    footprints, aliases = canonical_building_footprints(footprints)
+    footprints, aliases = canonical_building_footprints(observations)
+    footprints = tuple(row for row in footprints if row[0].distance(centre) <= radius)
+    outlines = {outline for outline, _ in footprints}
+    aliases = tuple(alias for alias in aliases if alias.covering in outlines)
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
     return BuildingSurvey(
