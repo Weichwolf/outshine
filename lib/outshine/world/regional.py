@@ -807,8 +807,6 @@ def tile_surface(
         def face_displacement(points, height):
             elevation = height + (points * points).sum(axis=1) / (2 * 6371000.0)
             recess = rock_face_recess(source, points, elevation, rock_face)
-            if getattr(source, "terrain_detail", None) is not None:
-                recess *= 1 - source.raster_coverage(points)
             return protect_regional_relief(
                 points, recess, tile.bounds, radius, reserve, ROCK_FACE_CONTACT_M,
             )

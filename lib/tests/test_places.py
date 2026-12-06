@@ -182,6 +182,10 @@ class PlaceHeightTests(unittest.TestCase):
             np.testing.assert_allclose(
                 elevation.sample(40, [-epsilon, epsilon]), [28, 28]
             )
+            np.testing.assert_allclose(
+                detail.coverage(longitude, 40), [0, 0, 0.5, 1, 1, 1, 0, 0],
+                atol=1e-8,
+            )
 
     def test_detail_preserves_coverage_when_no_parent_is_available(self):
         with tempfile.TemporaryDirectory(prefix="outshine-tests.places.") as root:

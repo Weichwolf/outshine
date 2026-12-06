@@ -55,6 +55,14 @@ class RegionalTessellationTest(unittest.TestCase):
         self.assertGreaterEqual(fields[0].min(), -MAX_ROCK_RECESS_M)
         self.assertEqual(fields[0].max(), 0)
         np.testing.assert_array_equal(fields[0][points[:, 0] < -45], 0)
+        coverage = np.linspace(0.0, 1.0, len(xy))
+        order = np.argsort(xy[:, 0])
+        source.terrain_detail = SimpleNamespace(coverage=lambda *_: coverage)
+        source.raster_coverage = lambda query: np.interp(query[:, 0], xy[order, 0], coverage[order])
+        np.testing.assert_allclose(
+            rock_face_recess(source, xy, absolute_height - datum, face),
+            (1.0 - coverage) * fields[1],
+        )
 
     def test_rock_faces_refine_across_regional_tiles_without_opening_contacts(self):
         source = SimpleNamespace(lat=44., lon=11., datum=0., metres=metres_at(44.))

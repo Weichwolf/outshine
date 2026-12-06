@@ -49,5 +49,8 @@ def rock_face_recess(source, xy, elevation, exposure):
     throat = 1 - smoothstep(np.clip(abs(weather - 0.37) / 0.17, 0, 1))
     hollow = smoothstep(np.clip((structure - 0.34) / 0.45, 0, 1))
     recess -= 0.85 * throat * hollow
+    detail = getattr(source, "terrain_detail", None)
+    if callable(getattr(detail, "coverage", None)):
+        weights[active] *= 1 - source.raster_coverage(xy[active])
     result[active] = weights[active] * np.maximum(recess, -MAX_ROCK_RECESS_M)
     return result
