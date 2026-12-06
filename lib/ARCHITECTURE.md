@@ -503,6 +503,9 @@ original way and layer on the fitted platform.
 Resolve local storeys and indoor routes through their own support and access
 fits. Keep them out of the surface route reservations and terrain caps so an
 underground flight cannot interrupt surface traffic.
+When compact access footprints conflict with running lines, trial a shared
+passage between clear boarding areas. Replace the footprints only after the
+rail beds, stair contacts and covered walking space fit together.
 
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine

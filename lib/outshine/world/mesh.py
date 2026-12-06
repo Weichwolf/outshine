@@ -30,6 +30,11 @@ from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.platform_canopies import (
     draw_platform_canopies,
 )
+from outshine.architecture.buildings.platform_underpass import (
+    draw_platform_underpass,
+    fit_platform_underpass,
+    obstructed_access_heads,
+)
 from outshine.architecture.buildings.rail_station import (
     MINIMUM_LINTEL,
     plan_station_halls,
@@ -131,7 +136,16 @@ from outshine.world.geometry_products import LocalGeometry
 from outshine.world.ground_contacts import fit_ground_contacts
 
 
-def assemble(
+def assemble(source, radius, viaducts=(), approaches=(), **options):
+    trial = _assemble(source, radius, viaducts, approaches, **options)
+    if trial is not None:
+        return trial
+    return _assemble(
+        source, radius, viaducts, approaches, try_platform_access=False, **options
+    )
+
+
+def _assemble(
     source,
     radius,
     viaducts=(),
@@ -153,6 +167,7 @@ def assemble(
     substrate_breaks=(),
     woodland_prior=None,
     woodland_openings=None,
+    try_platform_access=True,
 ):
     facade_view = facade_view or FacadeView()
     meshes = MeshBuffers()
@@ -299,6 +314,23 @@ def assemble(
         getattr(source, "surface_rail_lines", None),
         observations=building_observations(extent) if building_observations else None,
     )
+    access_heads = ()
+    if try_platform_access and not getattr(source, "buried_rails", ()):
+        access_heads = obstructed_access_heads(
+            source.features,
+            building_survey.footprints,
+            getattr(source, "surface_rail_lines", None),
+            extent,
+        )
+    if access_heads:
+        proposed_footprints = {head.footprint for head in access_heads}
+        building_survey = replace(
+            building_survey,
+            footprints=tuple(
+                (area, tags) for area, tags in building_survey.footprints
+                if area not in proposed_footprints
+            ),
+        )
     architecture.building_footprint_aliases = building_survey.aliases
     architecture.pedestrian_overpasses = plan_pedestrian_overpasses(
         source,
@@ -1132,6 +1164,35 @@ def assemble(
         draw_mounted_indoor_routes(
             meshes, architecture.indoor_routes, indoor_clearances
         )
+    if access_heads:
+        underpass = fit_platform_underpass(
+            access_heads,
+            architecture.surface_platforms,
+            meshes,
+            forms,
+            extent,
+            (
+                bodies,
+                fitted.openings,
+                *(
+                    tunnel.bore.footprint
+                    for tunnel in (
+                        *architecture.rail_tunnels,
+                        *architecture.pedestrian_tunnels,
+                        *architecture.tram_tunnels,
+                    )
+                ),
+                *(area for cut in indoor_clearances for area in cut.index.geometries),
+            ),
+        )
+        if underpass is None:
+            return None
+        architecture.platform_underpass = underpass
+        draw_platform_underpass(meshes, underpass)
+        support.transport_openings = shapely.union_all(
+            [support.transport_openings, *(stair.footprint for stair in underpass.stairs)]
+        )
+        indoor_clearances = (*indoor_clearances, *underpass.cuts())
 
     @cache
     def buried_ground():
