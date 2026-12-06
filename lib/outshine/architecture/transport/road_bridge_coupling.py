@@ -1,6 +1,7 @@
 """Joint deck profiles and terrain for bridges with adjacent approaches."""
 
 from dataclasses import dataclass
+from time import monotonic
 
 import clarabel
 import numpy as np
@@ -10,7 +11,12 @@ from scipy.sparse import block_diag, coo_matrix, csc_matrix, diags, vstack
 from outshine.contracts import Mesh
 
 from .bridge_junctions import BridgeJunction, patch_mesh
-from .heights import _face_gradients, _gradient_matrix, _gradient_weights
+from .heights import (
+    _face_gradients,
+    _gradient_matrix,
+    _gradient_weights,
+    solve_profile_heights,
+)
 from .road_bridge_terrain import (
     BRIDGEHEAD_CROSSFALL,
     BRIDGEHEAD_GRADE_M,
@@ -20,6 +26,7 @@ from .road_bridge_terrain import (
 
 TERRAIN_BLEND_M = 2 * BRIDGEHEAD_GRADE_M
 BACK_BLEND_M = TERRAIN_BLEND_M / 3
+BRIDGEHEAD_TIME_LIMIT_S = 10.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -201,7 +208,7 @@ def _contacts(group, terrain, deck_offsets, terrain_offset):
         )
 
 
-def _solve(blocks, links, validation):
+def _solve(blocks, links, validation, seed, deadline, optimize):
     terrain, left, right, mix = links.T
     count = len(links)
     columns = np.r_[terrain, left, right].astype(int)
@@ -210,30 +217,32 @@ def _solve(blocks, links, validation):
         (np.r_[np.ones(count), mix - 1, -mix], (np.tile(np.arange(count), 3), columns)),
         shape=(count, matrix.shape[1]),
     ).tocsc()
-    objective = block_diag([block[0] for block in blocks], format="csc")
-    linear = np.concatenate([block[1] for block in blocks])
     bounds = np.r_[np.concatenate([block[3] for block in blocks]), np.zeros(count)]
     cones = [cone for block in blocks for cone in block[4]]
     cones.append(clarabel.ZeroConeT(count))
-    options = clarabel.DefaultSettings()
-    options.verbose = False
-    options.time_limit = 10.0
-    options.max_threads = 1
-    options.tol_feas = 1e-9
-    result = clarabel.DefaultSolver(
-        objective, linear, vstack((matrix, joins), format="csc"), bounds, cones, options
-    ).solve()
-    heights = np.asarray(result.x)
-    if heights.shape != linear.shape or not np.isfinite(heights).all():
-        return None
-    if abs(joins @ heights).max() > 1e-7:
-        return None
-    parts = np.split(heights, np.cumsum([len(block[1]) for block in blocks[:-1]]))
-    return (
-        parts
-        if all(check(z) for check, z in zip(validation, parts, strict=True))
-        else None
+    offsets = np.cumsum([len(block[1]) for block in blocks[:-1]])
+
+    def valid(heights):
+        return abs(joins @ heights).max() <= 1e-7 and all(
+            check(z)
+            for check, z in zip(validation, np.split(heights, offsets), strict=True)
+        )
+
+    objective = None
+    if optimize:
+        cost = block_diag([block[0] for block in blocks], format="csc")
+        linear = np.concatenate([block[1] for block in blocks])
+        objective = (cost, linear)
+    heights = solve_profile_heights(
+        vstack((matrix, joins), format="csc"),
+        bounds,
+        cones,
+        np.concatenate(seed),
+        valid,
+        deadline,
+        objective,
     )
+    return None if heights is None else np.split(heights, offsets)
 
 
 def _at_heights(surface, heights):
@@ -241,7 +250,8 @@ def _at_heights(surface, heights):
 
 
 def fit_coupled_bridgeheads(bridges, ground, protected):
-    heads, blocks, validation = [], [], []
+    deadline = monotonic() + BRIDGEHEAD_TIME_LIMIT_S
+    heads, blocks, validation, seed = [], [], [], []
     for index, (problem, anchors, extensions, grade) in enumerate(bridges):
         for edge, extension in zip(anchors, extensions, strict=True):
             heads.append(_bridgehead(index, problem.surface, edge, extension, grade))
@@ -249,6 +259,7 @@ def fit_coupled_bridgeheads(bridges, ground, protected):
         blocks.append(
             (problem.objective, problem.linear, *problem.constraints(adjustment))
         )
+        seed.append(problem.surface.vertices[:, 2])
         validation.append(lambda z, p=problem, delta=adjustment: p.validate(z, delta))
     groups = tuple(_groups(heads))
     if not groups or (
@@ -270,8 +281,16 @@ def fit_coupled_bridgeheads(bridges, ground, protected):
         blocks.append(
             (diags(terrain.weights), -terrain.weights * z, *terrain.constraints())
         )
+        seed.append(z)
         validation.append(terrain.validate)
-    heights = _solve(blocks, np.concatenate(links), validation)
+    heights = _solve(
+        blocks,
+        np.concatenate(links),
+        validation,
+        seed,
+        deadline,
+        getattr(ground.source, "optimize_bridge_surfaces", True),
+    )
     if heights is None:
         return None
     decks = tuple(

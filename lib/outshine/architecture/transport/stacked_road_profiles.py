@@ -1,13 +1,13 @@
 """Fit smooth, vertically separated road surfaces with fixed ground and deck ties."""
 
 from dataclasses import dataclass
+from time import monotonic
 
 import clarabel
 import numpy as np
 import shapely
 from scipy.sparse import block_diag, csc_matrix, hstack, vstack
 
-from outshine.contracts import Mesh
 from outshine.architecture.transport.road_bridge_networks import (
     APPROACH_SLOPE_SAMPLE_M,
     CONTACT_TOLERANCE_M,
@@ -16,6 +16,11 @@ from outshine.architecture.transport.road_bridge_networks import (
     _longitudinal_profile,
     surface_overlay,
 )
+from outshine.contracts import Mesh
+
+from .heights import solve_profile_heights
+
+STACKED_ROAD_TIME_LIMIT_S = 12.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -96,6 +101,7 @@ def _opening_constraints(roads, openings):
 
 
 def fit_stacked_road_profiles(roads, openings, ground, source):
+    deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
     if not openings:
         raise ValueError("at least one required opening")
     problems = [_road_problem(road, ground, source) for road in roads]
@@ -105,33 +111,34 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
     openings, maximum = clearances
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
     matrix = vstack((block_diag(systems), openings), format="csc")
-    scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
-    settings = clarabel.DefaultSettings()
-    settings.verbose = False
-    settings.tol_feas = 1e-9
-    settings.max_threads = 1
-    settings.time_limit = 12.0
-    objective = block_diag([problem.objective for problem in problems], format="csc")
-    linear = np.concatenate([problem.linear for problem in problems])
-    objective_scale = 1 / max(1, np.percentile(objective.diagonal(), 95))
-    result = clarabel.DefaultSolver(
-        objective * objective_scale,
-        linear * objective_scale,
-        matrix.multiply(scale[:, None]).tocsc(),
-        np.r_[np.concatenate(bounds), maximum] * scale,
+    row_scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
+    offsets = np.cumsum([len(p.linear) for p in problems[:-1]])
+
+    def valid(heights):
+        return np.max(openings @ heights - maximum) <= 2e-6 and all(
+            p.validate(z, 0.0)
+            for p, z in zip(problems, np.split(heights, offsets), strict=True)
+        )
+
+    objective = None
+    if getattr(source, "optimize_bridge_surfaces", True):
+        cost = block_diag([p.objective for p in problems], format="csc")
+        linear = np.concatenate([p.linear for p in problems])
+        scale = 1 / max(1, np.percentile(cost.diagonal(), 95))
+        objective = (cost * scale, linear * scale)
+    heights = solve_profile_heights(
+        matrix.multiply(row_scale[:, None]).tocsc(),
+        np.r_[np.concatenate(bounds), maximum] * row_scale,
         [cone for group in cones for cone in group]
         + [clarabel.NonnegativeConeT(len(maximum))],
-        settings,
-    ).solve()
-    heights = np.asarray(result.x)
-    if heights.shape != linear.shape or not np.isfinite(heights).all():
-        return None
-    parts = np.split(heights, np.cumsum([len(p.linear) for p in problems[:-1]]))
-    if np.max(openings @ heights - maximum) > 2e-6 or any(
-        not p.validate(z, 0.0) for p, z in zip(problems, parts, strict=True)
-    ):
+        np.concatenate([p.surface.vertices[:, 2] for p in problems]),
+        valid,
+        deadline,
+        objective,
+    )
+    if heights is None:
         return None
     return tuple(
         Mesh(np.c_[p.surface.vertices[:, :2], z], p.surface.triangles)
-        for p, z in zip(problems, parts, strict=True)
+        for p, z in zip(problems, np.split(heights, offsets), strict=True)
     )

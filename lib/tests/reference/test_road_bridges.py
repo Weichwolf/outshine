@@ -604,7 +604,7 @@ class RoadBridgeTest(unittest.TestCase):
 
     def test_adjacent_bridgeheads_share_terrain_with_both_deck_profiles(self):
         height = lambda xy: np.zeros(len(xy))
-        source = SimpleNamespace(height=height)
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
         axis = np.arange(-70.0, 16.0, 5.0)
         vertices, quads = lattice(axis, np.arange(-10.0, 11.0, 5.0), height)
         ground = BridgeGround(source, vertices, quads)

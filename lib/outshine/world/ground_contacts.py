@@ -180,7 +180,7 @@ from outshine.geometry.mesh_buffers import (
     vertical_faces,
 )
 from outshine.geometry.mesh_crop import crop_triangles
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.materials.aeolian_sand import SAND_TRAIL_SHOULDER_M
 from outshine.terrain.bank_cover import draw_bank_cover
 from outshine.terrain.contact_surface import compound_ground
@@ -592,8 +592,10 @@ def fit_ground_contacts(
         transport, crossings, junctions, joined_spans, roads
     )
     if routes:
-        pavement = track_paving.intersection(junction_area, grid_size=1e-6)
-        roads["road"] = roads["road"].union(pavement, grid_size=1e-6)
+        pavement = polygonal_area(
+            track_paving.intersection(junction_area, grid_size=1e-6)
+        )
+        roads["road"] = polygonal_area(roads["road"].union(pavement, grid_size=1e-6))
         roads["unpaved road"] = roads["unpaved road"].difference(pavement)
     bank_grades = []
     if passages:
@@ -712,7 +714,9 @@ def fit_ground_contacts(
                 paved, extent, replaced_paths=replaced_paths, road_widths=road_widths
             )
             if routes:
-                roads["road"] = roads["road"].union(pavement, grid_size=1e-6)
+                roads["road"] = polygonal_area(
+                    roads["road"].union(pavement, grid_size=1e-6)
+                )
                 roads["unpaved road"] = roads["unpaved road"].difference(pavement)
         for tunnel in tunnels:
             if tunnel.lift is not None:
