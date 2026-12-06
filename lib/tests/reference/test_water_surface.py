@@ -81,6 +81,75 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_axis_junction_matches_mesh_rims_and_preserves_distinct_reaches(self):
+        trunk = LineString([(-20, 0), (0, 0), (20, 0)])
+        inlet = LineString([(-6, 15), (0, 0)])
+        crossing = LineString([(-10, -10), (-10, 10)])
+        features = [
+            ("waterway", axis, {"class": "stream", "id": index, "width": 2})
+            for index, axis in enumerate((trunk, inlet, crossing), 1)
+        ]
+        frame = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+
+        def terrain(xy):
+            return np.where((xy[:, 1] > 2) & (xy[:, 0] > -8), 2.0, 4.0) - xy[:, 0] / 10
+
+        def build(rows, extent):
+            return {
+                body.source_id: body
+                for body in water_bodies(
+                    rows,
+                    extent,
+                    np.empty((0, 2)),
+                    terrain,
+                    source=frame,
+                )
+            }
+
+        wet = build(features, box(-25, -18, 25, 18))
+        for source_id in ("1", "2"):
+            body = wet[source_id]
+            self.assertTrue((np.diff(body.profile.drops_m) <= 0).all())
+            self.assertGreater(body.footprint.area, 0)
+        probe = np.array([[0, 0], [0.3, 0.99], [0, 1]])
+        np.testing.assert_allclose(
+            wet["1"].heights(frame, probe), wet["2"].heights(frame, probe), atol=1e-9
+        )
+        independent = build(features[2:], box(-25, -18, 25, 18))
+        np.testing.assert_array_equal(
+            wet["3"].profile.drops_m, independent["3"].profile.drops_m
+        )
+
+        # The mesh is checked on shared rim vertices, including any subdivisions introduced by its panels.
+        first, second = wet["1"], wet["2"]
+        seam = first.footprint.intersection(second.footprint, grid_size=1e-6)
+        self.assertGreater(seam.length, 0.5)
+        for body in (first, second):
+            vertices, _ = body.mesh(frame, body.footprint)
+            on_seam = shapely.dwithin(shapely.points(vertices[:, :2]), seam, 2e-6)
+            self.assertGreaterEqual(np.count_nonzero(on_seam), 2)
+            np.testing.assert_allclose(
+                vertices[on_seam, 2], first.heights(frame, probe[:1])[0], atol=1e-6
+            )
+
+        reordered = build(features[::-1], box(-15, -8, 17, 16))
+        for source_id in wet:
+            np.testing.assert_array_equal(
+                wet[source_id].profile.drops_m, reordered[source_id].profile.drops_m
+            )
+
+        blocked = build(
+            [*features, ("waterway", Point(0, 0), {"class": "weir"})],
+            box(-25, -18, 25, 18),
+        )
+        self.assertGreater(
+            max(body.heights(frame, probe[:1])[0] for body in blocked.values())
+            - blocked["2"].heights(frame, probe[:1])[0],
+            0.5,
+        )
+
     def test_axis_only_stream_uses_coarse_profile_and_joins_the_mapped_lake(self):
         axis = LineString([(-40, 0), (-15, 0), (10, 0)])
         lake = box(0, -8, 20, 8)

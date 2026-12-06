@@ -16,6 +16,7 @@ from outshine.architecture.transport.bridge_passages import (
 )
 from outshine.geometry.polygons import polygonal_area, polygons
 
+from .axis_junctions import match_open_junctions
 from .connected_water import (
     CONTACT_GRID_M,
     is_intermittent,
@@ -58,6 +59,7 @@ class AxisChannel:
     source_id: str
     intermittent: bool
     pending_culvert: bool
+    pinned_ends: tuple[bool, bool]
 
 
 def _width(tags, kind):
@@ -110,7 +112,7 @@ def _profile(source, reach, width, height, upstream, downstream):
     if upstream is not None:
         floor[0] = upstream
     stage = np.minimum.accumulate(floor)
-    if downstream is not None and (upstream is None or upstream >= downstream):
+    if downstream is not None:
         stage = np.maximum(stage, downstream)
         stage[-1] = downstream
     level = float(stage[0])
@@ -201,12 +203,22 @@ def fit_axis_channels(
                 upstream, downstream = (
                     contact(shapely.get_point(reach, end)) for end in (0, -1)
                 )
+                if (
+                    upstream is not None
+                    and downstream is not None
+                    and upstream < downstream
+                ):
+                    downstream = None
                 fit = _profile(source, reach, width, height, upstream, downstream)
                 if fit is not None:
+                    pinned = upstream is not None, downstream is not None
                     channels.append(
-                        AxisChannel(*fit, kind, source_id, intermittent, pending)
+                        AxisChannel(
+                            *fit, kind, source_id, intermittent, pending, pinned
+                        )
                     )
     channels.sort(key=lambda channel: channel.pending_culvert)
+    match_open_junctions(channels, controls)
     index = shapely.STRtree([*existing, *(channel.footprint for channel in channels)])
     for i, channel in enumerate(channels, start=len(existing)):
         footprint = channel.footprint
