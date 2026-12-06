@@ -1,12 +1,14 @@
 """Fit smooth, vertically separated road surfaces with fixed ground and deck ties."""
 
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 from time import monotonic
 
 import clarabel
 import numpy as np
 import shapely
-from scipy.sparse import block_diag, csc_matrix, hstack, vstack
+from scipy.sparse import block_diag, coo_matrix, csc_matrix, vstack
+from scipy.sparse.csgraph import connected_components
 
 from outshine.architecture.transport.road_bridge_networks import (
     APPROACH_SLOPE_SAMPLE_M,
@@ -65,22 +67,19 @@ def _road_problem(road, ground, source):
 
 
 def _opening_constraints(roads, openings):
+    if not openings:
+        return csc_matrix((0, len(roads[0].pavement.vertices))), np.empty(0)
     surfaces = [road.pavement for road in roads]
+    offsets = np.r_[0, np.cumsum([len(mesh.vertices) for mesh in surfaces])]
     outlines = [
         shapely.union_all(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
         for mesh in surfaces
     ]
-    rows, limits = [], []
+    rows, columns, values, limits = [], [], [], []
+    count = 0
     for opening in openings:
         high, low = opening.upper, opening.lower
         area, distance = opening.footprint, opening.pavement_separation_m
-        if (
-            high == low
-            or not 0 <= min(high, low) <= max(high, low) < len(roads)
-            or not np.isfinite(distance)
-            or distance <= 0
-        ):
-            raise ValueError("opening requires two distinct roads and a positive gap")
         tolerance = area.length * CONTACT_TOLERANCE_M
         if any(
             area.difference(outlines[index]).area > tolerance for index in (high, low)
@@ -89,21 +88,70 @@ def _opening_constraints(roads, openings):
         points, above, below = surface_overlay(surfaces[high], surfaces[low], area)
         if not len(points):
             return None
-        contacts = [csc_matrix((len(points), len(mesh.vertices))) for mesh in surfaces]
         for index, faces, sign in ((high, above, -1), (low, below, 1)):
             mesh = surfaces[index]
-            contacts[index] = sign * _contact_matrix(
+            contact = _contact_matrix(
                 mesh.vertices[:, :2], mesh.triangles, faces, points
-            )
-        rows.append(hstack(contacts, format="csc"))
+            ).tocoo()
+            rows.append(contact.row + count)
+            columns.append(contact.col + offsets[index])
+            values.append(sign * contact.data)
         limits.append(np.full(len(points), -distance))
-    return vstack(rows, format="csc"), np.concatenate(limits)
+        count += len(points)
+    matrix = coo_matrix(
+        (np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
+        shape=(count, offsets[-1]),
+    )
+    return matrix.tocsc(), np.concatenate(limits)
 
 
 def fit_stacked_road_profiles(roads, openings, ground, source):
-    deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
     if not openings:
         raise ValueError("at least one required opening")
+    for opening in openings:
+        high, low = opening.upper, opening.lower
+        separation = opening.pavement_separation_m
+        if (
+            high == low
+            or not 0 <= min(high, low) <= max(high, low) < len(roads)
+            or not np.isfinite(separation)
+            or separation <= 0
+        ):
+            raise ValueError("opening requires two distinct roads and a positive gap")
+
+    indices = tuple(zip(*((o.upper, o.lower) for o in openings), strict=True))
+    graph = coo_matrix(
+        (np.ones(len(openings)), indices), shape=(len(roads), len(roads))
+    )
+    count, owners = connected_components(graph, directed=False)
+    if count == 1:
+        return _fit_opening_group(roads, openings, ground, source)
+    parts, contacts = defaultdict(list), defaultdict(list)
+    for index, owner in enumerate(owners):
+        parts[owner].append(index)
+    for opening in openings:
+        contacts[owners[opening.upper]].append(opening)
+    result = [None] * len(roads)
+    for owner, members in parts.items():
+        local = {index: i for i, index in enumerate(members)}
+        fitted = _fit_opening_group(
+            tuple(roads[index] for index in members),
+            tuple(
+                replace(o, upper=local[o.upper], lower=local[o.lower])
+                for o in contacts[owner]
+            ),
+            ground,
+            source,
+        )
+        if fitted is None:
+            return None
+        for index, mesh in zip(members, fitted, strict=True):
+            result[index] = mesh
+    return tuple(result)
+
+
+def _fit_opening_group(roads, openings, ground, source):
+    deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
     problems = [_road_problem(road, ground, source) for road in roads]
     clearances = _opening_constraints(roads, openings)
     if any(problem is None for problem in problems) or clearances is None:
@@ -115,7 +163,7 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
     offsets = np.cumsum([len(p.linear) for p in problems[:-1]])
 
     def valid(heights):
-        return np.max(openings @ heights - maximum) <= 2e-6 and all(
+        return np.max(openings @ heights - maximum, initial=0.0) <= 2e-6 and all(
             p.validate(z, 0.0)
             for p, z in zip(problems, np.split(heights, offsets), strict=True)
         )
@@ -130,7 +178,7 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
         matrix.multiply(row_scale[:, None]).tocsc(),
         np.r_[np.concatenate(bounds), maximum] * row_scale,
         [cone for group in cones for cone in group]
-        + [clarabel.NonnegativeConeT(len(maximum))],
+        + ([clarabel.NonnegativeConeT(len(maximum))] if len(maximum) else []),
         np.concatenate([p.surface.vertices[:, 2] for p in problems]),
         valid,
         deadline,
