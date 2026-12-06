@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.geometry.geodesy import local_metric, metres_at
+from outshine.geometry.geodesy import axes, ecef, local_metric, metres_at
 from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_ray_path,
@@ -38,10 +38,9 @@ from outshine.terrain.horizon_cover import (
 from outshine.terrain.land_cover import cover_material
 from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.canopy_footprint import (
+    CROWN_ENVELOPE_RADIUS_M,
     CROWN_ENVELOPE_TEXEL_M,
-    CROWN_FOOTPRINT_TEXEL_M,
-    rooted_crown_cover,
-    rooted_crown_envelope,
+    CrownPlan,
 )
 from outshine.vegetation.canopy_light import (
     CanopyLight,
@@ -349,10 +348,12 @@ class HorizonCoverTest(unittest.TestCase):
         coverage = shapely.box(-600, -600, 600, 600)
         roots = np.array([[11., 8.], [35., -17.], [54., 0.]])
         areas = np.array([14., 12., 27.])
-        field = rooted_crown_cover(roots, areas, coverage)
+        field = CrownPlan(roots, areas).cover(coverage)
+        step = 0.5
+        x, y = np.meshgrid(np.arange(-30, 90, step), np.arange(-55, 45, step))
+        depth, _ = field.samples(np.stack((x, y), axis=-1))
         self.assertAlmostEqual(
-            field.depth.sum(dtype=float) * CROWN_FOOTPRINT_TEXEL_M**2,
-            areas.sum(), places=5,
+            depth.sum() * step**2, areas.sum(), places=4,
         )
         depth, support = field.samples(np.array([[11., 8.], [250., 0.], [450., 0.], [630., 0.]]))
         self.assertGreater(depth[0], 0)
@@ -383,7 +384,7 @@ class HorizonCoverTest(unittest.TestCase):
         ))
         coverage = shapely.box(6800, -680, 8050, 680)
         xy = np.array([[x, y] for x in range(7150, 7320, 7) for y in range(-90, 90, 7)], dtype=float)
-        field = rooted_crown_cover(xy, np.full(len(xy), 38.), coverage)
+        field = CrownPlan(xy, np.full(len(xy), 38.)).cover(coverage)
         cover = rasterize_cover(
             [], bounds, size=100, source=source, vegetation_prior=prior, focal=650,
             woodland_habitat=woodland, rooted_cover=field,
@@ -836,7 +837,7 @@ class HorizonCoverTest(unittest.TestCase):
         crown = np.array([[3., 3.]])
         area, height = np.array([86.]), np.array([14.])
         bounds = shapely.box(-540, -540, 540, 540)
-        envelope = rooted_crown_envelope(crown, area, height, bounds)
+        envelope = CrownPlan(crown, area).envelope(height, bounds)
         peak_y, peak_x = np.unravel_index(np.argmax(envelope.height), envelope.height.shape)
         positions = np.array((peak_x, peak_y)) + 0.5
         np.testing.assert_array_equal(np.array(envelope.transform[:2]) + positions * CROWN_ENVELOPE_TEXEL_M, crown[0])
@@ -852,10 +853,44 @@ class HorizonCoverTest(unittest.TestCase):
     def test_rooted_envelope_keeps_metric_grid_alignment_across_coherent_crops(self):
         crown = np.array([[3., 3.]])
         area, height = np.array([86.]), np.array([14.])
-        first = rooted_crown_envelope(crown, area, height, shapely.box(-540, -540, 540, 540))
-        second = rooted_crown_envelope(crown, area, height, shapely.box(-480, -540, 540, 540))
+        plan = CrownPlan(crown, area)
+        first = plan.envelope(height, shapely.box(-540, -540, 540, 540))
+        second = plan.envelope(height, shapely.box(-480, -540, 540, 540))
         cells = int(60. / CROWN_ENVELOPE_TEXEL_M)
         np.testing.assert_array_equal(first.height[:, cells:], second.height)
+
+    def test_crown_field_keeps_the_same_gaps_when_the_geographic_origin_moves(self):
+        area = np.array([65., 32., 83.])
+        height = np.array([11., 8., 17.])
+        roots = np.array([[3., 2.], [19., -5.], [32., 14.]])
+        points = np.array([[3., 2.], [12., 1.], [23., 8.], [32., 14.], [90., 90.]])
+        boundary = np.asarray(shapely.box(-550., -550., 550., 550.).exterior.coords)
+
+        def earth(xy, lat, lon):
+            longitude, latitude = (xy / metres_at(lat) + (lon, lat)).T
+            longitude = (longitude + 180) % 360 - 180
+            return ecef(latitude, longitude, 0)
+
+        def sample(latitude, longitude, earth_roots, earth_points, earth_boundary):
+            anchor = ecef(latitude, longitude, 0)
+            horizontal = axes(latitude, longitude)[:2].T
+            xy = (earth_points - anchor) @ horizontal
+            coverage = shapely.Polygon((earth_boundary - anchor) @ horizontal)
+            plan = CrownPlan((earth_roots - anchor) @ horizontal, area)
+            cover, weight = plan.cover(coverage).samples(xy)
+            depth, area_height = plan.moments(xy, CROWN_ENVELOPE_RADIUS_M, height)
+            return np.stack((cover, weight, depth, area_height))
+
+        origins = [(7.7, -8.3), (78.0, 179.9999)]
+        for lat, lon in origins:
+            with self.subTest(lat=lat, lon=lon):
+                patch = tuple(earth(xy, lat, lon) for xy in (roots, points, boundary))
+                moved_lon, moved_lat = np.array([637.35, -917.9]) / metres_at(lat) + (lon, lat)
+                moved_lon = (moved_lon + 180) % 360 - 180
+                original = sample(lat, lon, *patch)
+                shifted = sample(moved_lat, moved_lon, *patch)
+                np.testing.assert_allclose(original, shifted, rtol=4e-8, atol=2e-7)
+                np.testing.assert_array_equal(shifted[[0, 2, 3], -1], 0.)
 
     def test_thinned_geometry_and_material_have_the_same_expected_closure(self):
         closure = np.array([0, 0.15, 0.5, 0.85, 1])[:, None]
