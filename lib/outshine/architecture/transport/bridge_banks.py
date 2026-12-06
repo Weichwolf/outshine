@@ -14,7 +14,12 @@ from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.surface import _sorted_boundary
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import weld_triangle_corners
-from outshine.geometry.polygons import polygons
+from outshine.geometry.polygons import (
+    FootprintIndex,
+    occupied_in,
+    polygonal_area,
+    polygons,
+)
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.triangulation import split_edges, triangle_edge_index
 from outshine.terrain.ground_surface import (
@@ -28,6 +33,7 @@ if TYPE_CHECKING:
 
 BANK_REACH_M = 8.0
 RAIL_BANK_REACH_M = 2 * BANK_REACH_M
+BANK_OVERLAY_GRID_M = 1e-6
 MOUTH_REACH_M = 12.0
 END_TAPER_M = 3.0
 TRANSPORT_MARGIN_M = 0.2
@@ -384,11 +390,27 @@ def _rail_bed_pockets(path, occupied):
 def approach_banks(
     paths, ground, protected, extent, *, rail=False, allow_fill=False, abutments=None
 ):
-    occupied = protected
+    if not paths:
+        return
+    reservations = FootprintIndex((protected,))
+    accepted = []
+    reach = (RAIL_BANK_REACH_M if rail else BANK_REACH_M) + 4 * BANK_OVERLAY_GRID_M
     support = (
         abutments.buffer(2e-6, cap_style="flat") if abutments is not None else None
     )
     for path in paths:
+        if rail:
+            left, bottom, right, top = path.footprint.bounds
+        else:
+            sections = path.route.sections.reshape(-1, 2)
+            left, bottom = sections.min(axis=0)
+            right, top = sections.max(axis=0)
+        scope = shapely.box(left - reach, bottom - reach, right + reach, top + reach)
+        local_extent = extent.intersection(scope, grid_size=BANK_OVERLAY_GRID_M)
+        if local_extent.area == 0:
+            continue
+        nearby = [area for area in accepted if scope.intersects(area)]
+        occupied = polygonal_area(occupied_in(scope, reservations.occupied, nearby))
         bands = (
             chain(
                 _rail_bed_pockets(path, occupied),
@@ -398,8 +420,8 @@ def approach_banks(
             else approach_bands(path, ground, occupied, support)
         )
         for edge, strip in bands:
-            available = extent.difference(occupied, grid_size=1e-6)
-            free = strip.intersection(available, grid_size=1e-6)
+            available = local_extent.difference(occupied, grid_size=BANK_OVERLAY_GRID_M)
+            free = strip.intersection(available, grid_size=BANK_OVERLAY_GRID_M)
             for area in polygons(free):
                 if area.area < 1:
                     continue
@@ -428,7 +450,8 @@ def approach_banks(
                     abutment=support,
                 )
                 if slope is not None:
-                    occupied = occupied.union(area, grid_size=1e-6)
+                    occupied = occupied.union(area, grid_size=BANK_OVERLAY_GRID_M)
+                    accepted.append(area)
                     yield slope
 
 
