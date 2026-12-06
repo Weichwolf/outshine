@@ -4,6 +4,7 @@ from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import cached_property
 from itertools import chain
+from time import monotonic
 from types import SimpleNamespace
 from typing import NamedTuple
 
@@ -88,6 +89,7 @@ BRIDGE_CLEARANCE_MARGIN_M = 0.15
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 SMOOTHING_LENGTH_M = 12.0
+BRIDGE_SURFACE_TIME_LIMIT_S = 5.0
 EDGE_PAINT_WIDTH_M = 0.12
 EDGE_PAINT_INSET_M = 3 * EDGE_PAINT_WIDTH_M
 MARKED_ROAD_CLASSES = frozenset({"motorway", "trunk", "primary"})
@@ -541,6 +543,37 @@ class _BridgeSurfaceProblem:
         return rows, bounds, cones
 
 
+@dataclass(frozen=True, slots=True)
+class _PreparedBridgeSurface:
+    problem: _BridgeSurfaceProblem
+    tie_adjustment_m: float
+    baseline: Mesh
+
+
+def _prepare_bridge_surface(problem, tie_adjustment_m, deadline):
+    baseline = problem.surface
+    if not problem.validate(baseline.vertices[:, 2], tie_adjustment_m):
+        baseline = _solve_bridge_surface(
+            problem,
+            tie_adjustment_m,
+            time_limit_s=deadline - monotonic(),
+            optimize=False,
+        )
+    if baseline is None:
+        return None
+    return _PreparedBridgeSurface(problem, tie_adjustment_m, baseline)
+
+
+def _run_bridge_surface(job, deadline, optimize):
+    if optimize:
+        fitted = _solve_bridge_surface(
+            job.problem, job.tie_adjustment_m, time_limit_s=deadline - monotonic()
+        )
+        if fitted is not None:
+            return fitted
+    return job.baseline
+
+
 def _bridge_surface_problem(
     surface,
     axes,
@@ -627,7 +660,10 @@ def fit_bridge_surface(
     limit_grade_change=False,
     profile_axes=None,
     join_curvature=(),
+    optimize=None,
 ):
+    if optimize is None:
+        optimize = getattr(source, "optimize_bridge_surfaces", True)
     problem = _bridge_surface_problem(
         surface,
         axes,
@@ -648,9 +684,17 @@ def fit_bridge_surface(
         problem = _longitudinal_profile(
             problem, axes if profile_axes is None else profile_axes
         )
+    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    job = _prepare_bridge_surface(problem, tie_adjustment_m, deadline)
+    if job is None:
+        return None
+    if not optimize:
+        return job.baseline
     if join_curvature:
         bounded, rows, bias = _with_join_curvature(problem, join_curvature)
-        fitted = _solve_bridge_surface(bounded, tie_adjustment_m)
+        fitted = _solve_bridge_surface(
+            bounded, tie_adjustment_m, time_limit_s=deadline - monotonic()
+        )
         if fitted is not None:
             return fitted
         weight = SMOOTHING_LENGTH_M**4 / rows.shape[0]
@@ -659,22 +703,36 @@ def fit_bridge_surface(
             objective=triu(problem.objective + weight * (rows.T @ rows), format="csc"),
             linear=problem.linear + weight * (rows.T @ bias),
         )
-    return _solve_bridge_surface(problem, tie_adjustment_m)
+        job = replace(job, problem=problem)
+    return _run_bridge_surface(job, deadline, optimize)
 
 
-def _solve_bridge_surface(problem, tie_adjustment_m):
+def _solve_bridge_surface(
+    problem,
+    tie_adjustment_m,
+    *,
+    time_limit_s=BRIDGE_SURFACE_TIME_LIMIT_S,
+    optimize=True,
+):
+    if time_limit_s <= 0:
+        return None
     surface = problem.surface
     rows, bound, cones = problem.constraints(tie_adjustment_m)
     options = clarabel.DefaultSettings()
     options.verbose = False
-    options.time_limit = 5.0
+    options.time_limit = time_limit_s
     options.max_threads = 1
     options.tol_feas = 1e-9
     row_scale = 1 / np.maximum(abs(rows).max(axis=1).toarray().ravel(), 1)
-    objective_scale = 1 / max(1, np.percentile(problem.objective.diagonal(), 95))
+    if optimize:
+        scale = 1 / max(1, np.percentile(problem.objective.diagonal(), 95))
+        objective, linear = problem.objective * scale, problem.linear * scale
+    else:
+        objective = csc_matrix(problem.objective.shape)
+        linear = np.zeros_like(problem.linear)
     solution = clarabel.DefaultSolver(
-        problem.objective * objective_scale,
-        problem.linear * objective_scale,
+        objective,
+        linear,
         rows.multiply(row_scale[:, None]).tocsc(),
         bound * row_scale,
         cones,
@@ -1559,13 +1617,17 @@ def _fit_bridge_deck_link(
         source,
         clearance_floors=clearance_floors,
     )
-    top = _solve_bridge_surface(problem, 0.0) if problem is not None else None
-    if top is None:
+    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    job = _prepare_bridge_surface(problem, 0.0, deadline) if problem is not None else None
+    if job is None:
         return None
-    try:
-        top, problem = _fit_parent_join(link, deck, problem, top)
-    except (ValueError, shapely.GEOSException):
-        pass
+    optimize = getattr(source, "optimize_bridge_surfaces", True)
+    top = _run_bridge_surface(job, deadline, optimize)
+    if optimize:
+        try:
+            top, problem = _fit_parent_join(link, deck, problem, top)
+        except (ValueError, shapely.GEOSException):
+            pass
     lower_routes = shapely.union_all([area for area, _, _ in lower])
     exclusions = shapely.union_all(
         [*(area for _, _, area in lower), *(area for _, area, _ in clearance_floors)]

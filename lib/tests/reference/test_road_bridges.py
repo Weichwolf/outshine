@@ -22,6 +22,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     _axis_grade_change,
     _bridge_edge_paint,
     _bridge_surface_problem,
+    _solve_bridge_surface,
     draw_road_bridge_network,
     face_height,
     fit_bridge_surface,
@@ -565,21 +566,46 @@ class RoadBridgeTest(unittest.TestCase):
         ramp = patch_mesh(crossing, lambda xy: 0.5 + 0.1 * xy[:, 1], np.zeros(2), 4)
         axes = [shapely.LineString([(0, 0), (120, 0)])]
         ports = [shapely.LineString([(x, -3), (x, 3)]) for x in (0, 120)]
-        deck = fit_bridge_surface(
-            surface,
-            axes,
-            np.array([0.16]),
-            ports,
-            (),
-            (),
-            ground,
-            source,
-            clearance_floors=((ramp, crossing, 4.95),),
-        )
-        self.assertIsNotNone(deck)
-        xy, upper, lower = surface_overlay(deck, ramp, crossing)
-        difference = face_height(deck, upper, xy) - face_height(ramp, lower, xy)
-        self.assertGreaterEqual(difference.min() - SLAB_DEPTH, 4.95 - 2e-6)
+
+        def unavailable_objective(*args, **kwargs):
+            if kwargs.get("optimize", True):
+                return None
+            return _solve_bridge_surface(*args, **kwargs)
+
+        for optimize, solve in (
+            (False, _solve_bridge_surface),
+            (True, _solve_bridge_surface),
+            (True, unavailable_objective),
+        ):
+            with (
+                self.subTest(optimize=optimize, solve=solve.__name__),
+                patch(
+                    "outshine.architecture.transport.road_bridge_networks._solve_bridge_surface",
+                    side_effect=solve,
+                ) as solver,
+            ):
+                deck = fit_bridge_surface(
+                    surface,
+                    axes,
+                    np.array([0.16]),
+                    ports,
+                    (),
+                    (),
+                    ground,
+                    source,
+                    clearance_floors=((ramp, crossing, 4.95),),
+                    optimize=optimize,
+                )
+                self.assertEqual(
+                    [call.kwargs.get("optimize", True) for call in solver.call_args_list],
+                    [False, True] if optimize else [False],
+                )
+                self.assertIsNotNone(deck)
+                xy, upper, lower = surface_overlay(deck, ramp, crossing)
+                difference = face_height(deck, upper, xy) - face_height(ramp, lower, xy)
+                self.assertGreaterEqual(difference.min() - SLAB_DEPTH, 4.95 - 2e-6)
+                contacts = np.isin(deck.vertices[:, 0], [0.0, 120.0])
+                np.testing.assert_allclose(deck.vertices[contacts, 2], 0.0, atol=2e-6)
 
     def test_bridge_opening_includes_ground_grade_breaks_inside_crossing(self):
         def height(xy):

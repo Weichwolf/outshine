@@ -98,12 +98,14 @@ class LocalScene:
         masonry_vaults=(),
         dry_intermittent_ids=(),
         development_land_cover=True,
+        optimize_bridge_surfaces=True,
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
         self.development_land_cover = development_land_cover
+        self.optimize_bridge_surfaces = optimize_bridge_surfaces
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
@@ -115,6 +117,7 @@ class LocalScene:
             "transport_attributes": transport_attributes,
             "dry_intermittent_ids": dry_intermittent_ids,
             "development_land_cover": development_land_cover,
+            "optimize_bridge_surfaces": optimize_bridge_surfaces,
         }
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
