@@ -27,10 +27,12 @@ from .buildings.building_passages import PORTAL_WIDTH_M
 from .buildings.structures import classify_structure_marker
 from .transport.bridges import cap_mesh
 from .transport.deck_clearance import DeckClearance, support_reservation
-from .transport.rail_parameters import BALLAST_WIDTH
+from .transport.elevated_rail import TRACK_HALF_WIDTH
+from .transport.rail_hardware import RAIL_TOP_ABOVE_BED
+from .transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from .transport.road_bridge_networks import RoadBridgeNetwork, network_dry_supports
 from .transport.road_bridges import RoadBridge, road_bridge_supports
-from .transport.route_class import route_class
+from .transport.route_class import route_class, route_storey
 from .transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     LOWER_CLEARANCE,
@@ -69,6 +71,17 @@ def _through_axis(axis, outline):
         axis.crosses(outline)
         and not outline.covers(shapely.get_point(axis, 0))
         and not outline.covers(shapely.get_point(axis, -1))
+    )
+
+
+def _ground_rail(tags):
+    return (
+        tags.get("class") == "rail"
+        and tags.get("subclass", "rail") in {"rail", "narrow_gauge", "light_rail"}
+        and tags.get("service") not in {"siding", "spur", "yard"}
+        and tags.get("layer", 0) in (0, "0")
+        and not tags.get("brunnel")
+        and not any(route_storey(tags))
     )
 
 
@@ -187,6 +200,7 @@ class BuildingClearances:
         self.source = source
         self.ground_bounds = ground_bounds
         self.roads = []
+        self.rails = []
         retained = ground_route_parts(
             carried_routes=(
                 part
@@ -195,6 +209,22 @@ class BuildingClearances:
             ),
         )
         for geometry, tags in transport:
+            if _ground_rail(tags):
+                self.rails.extend(
+                    (
+                        axis,
+                        tags.get("id"),
+                        axis.buffer(
+                            TRACK_HALF_WIDTH, cap_style="square", join_style="mitre"
+                        ),
+                    )
+                    for axis in shapely.get_parts(geometry)
+                    if axis.geom_type == "LineString"
+                    and axis.is_simple
+                    and not axis.is_ring
+                    and axis.length >= 2 * TRACK_HALF_WIDTH
+                )
+                continue
             kind = route_class(tags)
             if (
                 kind not in ROAD_WIDTH
@@ -212,6 +242,7 @@ class BuildingClearances:
                         for piece in retained(axis, tags, carriageway=True)
                     )
         self.road_index = shapely.STRtree([row[3] for row in self.roads])
+        self.rail_index = shapely.STRtree([row[2] for row in self.rails])
         self.water = tuple(
             body for body in water if body.water_class in OPEN_WATER_COVER
         )
@@ -239,6 +270,31 @@ class BuildingClearances:
                     yield replace(support, geometry=occupied)
 
     def _reservations(self, outline, heights):
+        for index in self.rail_index.query(outline, "intersects"):
+            axis, identifier, sweep = self.rails[index]
+            if not axis.relate_pattern(outline, "F********") or any(
+                outline.covers(shapely.get_point(axis, i)) for i in (0, -1)
+            ):
+                continue
+            occupied = polygonal_area(
+                outline.intersection(sweep, grid_size=OVERLAY_GRID_M)
+            )
+            if occupied.is_empty:
+                continue
+            low, high = self.ground_bounds(occupied)
+            if np.isfinite([low, high]).all():
+                yield Reservation(
+                    _source_key("route", identifier, axis, self.source),
+                    occupied,
+                    HeightInterval(
+                        low - SINK_M,
+                        high
+                        + BALLAST_DEPTH
+                        + RAIL_TOP_ABOVE_BED
+                        + LOWER_CLEARANCE["rail"],
+                    ),
+                    "surface rail clearance",
+                )
         for index in self.road_index.query(outline, predicate="intersects"):
             axis, identifier, kind, pavement = self.roads[index]
             if not _through_axis(axis, outline):

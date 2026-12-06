@@ -37,6 +37,35 @@ def site(features, water=(), viaducts=()):
 
 
 class BuildingClearanceTests(unittest.TestCase):
+    def test_footprint_without_solid_height_leaves_surface_rail_clear(self):
+        _, outline, tags = building(90, box(-8, -6, 8, 6))
+        rail = LineString([(-35, 0), (35, 0)])
+        local = site(
+            [
+                ("building", outline, tags | {"render_height": 0}),
+                ("transportation", rail, {"class": "rail", "id": 91}),
+            ]
+        )
+        for x in (-12, 0, 12):
+            self.assertGreater(len(support_height(local["rail ballast"], (x, 0))), 0)
+        self.assertEqual(local.architecture.building_adjustments, ())
+
+    def test_building_beside_surface_rail_preserves_the_terminal_clearance(self):
+        rail = LineString([(-35, 0), (12, 0)])
+        outline = box(-5, 0.8, 20, 9)
+        local = site(
+            [
+                building(90, outline),
+                ("transportation", rail, {"class": "rail", "id": 91}),
+            ]
+        )
+        (change,) = local.architecture.building_adjustments
+        (kept,) = change.adjusted
+        self.assertEqual(change.reason, "surface rail clearance route:91")
+        self.assertTrue(kept.geometry.covers(shapely.Point(0, 5)))
+        self.assertFalse(kept.geometry.covers(shapely.Point(12, 1.4)))
+        self.assertGreater(len(support_height(local["rail ballast"], (11.99, 0))), 0)
+
     def test_overlapping_source_fragments_form_one_outline_with_a_courtyard(self):
         courtyard = box(-13, -3, -8, 3)
         west = box(-17, -7, 0, 7).difference(courtyard)

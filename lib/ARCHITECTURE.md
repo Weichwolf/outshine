@@ -498,13 +498,17 @@ Before fitting foundations, recover overlapping building fragments with the
 same source ID and attributes from the loaded vector tiles. Use one envelope
 per connected overlap and retain the input outlines as provenance. Keep
 courtyards and separate parts where the observations leave the space open.
-Use the same footprints when reserving depth for buried infrastructure.
+Reserve solid occupancy and depth from fitted volumes. Where an ordinary
+building stands alongside a ground railway, fit its edge outside the
+rail clearance and retain the source outline with the adjustment.
 
 Recover closed platform boundaries as areas before fitting boarding edges.
 A roof may span adjoining platform observations. Measure their combined
 coverage and verify the surrounding rail level before fitting open supports.
 A platform perimeter reserves its interior. Ordinary path strips along the
 outline would reserve space on the rail side of the boarding edge.
+Set back a provisional platform edge beside a track if a continuous walking
+core still fits. Fit the final boarding surface against the constructed bed.
 A platform with a positive source layer and no explicit structure can join
 the surface rail level when the fitted boarding edge meets the running rail
 and no elevated rail or reserved structure competes for the space. Keep the

@@ -17,7 +17,10 @@ from outshine.architecture.buildings.rail_station import (
 )
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_walks import plan_station_walks
-from outshine.architecture.buildings.surface_platforms import fit_platform_layout
+from outshine.architecture.buildings.surface_platforms import (
+    fit_platform_layout,
+    platform_track_clearances,
+)
 from outshine.architecture.transport.bridge_approach import earthwork_meshes
 from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
@@ -1053,6 +1056,9 @@ def fit_ground_contacts(
         rail_road_reservations = (
             *(roads[name] for name in CARRIAGEWAY_MATERIALS),
             walks.difference(platforms.union(station_rails), grid_size=1e-6),
+        )
+        platforms = platform_track_clearances(
+            platforms, tuple(axis for _, axis in rail_courses)
         )
     covered_tunnels = (*tunnels, *(p.bore for p in architecture.pedestrian_tunnels))
     rail_overpasses = (
