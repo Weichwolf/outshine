@@ -1006,6 +1006,24 @@ class RouteGraphTest(unittest.TestCase):
         graph = route_graph({WEST: layer(stem, first, second, other)})
         self.assertEqual(graph.road_bridge_forks, ())
 
+    def test_shared_bridge_mouth_requires_two_compatible_motor_arms(self):
+        road = ROAD | {"oneway": 1}
+        bridge = road | {"brunnel": "bridge", "layer": 1}
+        stem = way(1, [(2, 8), (7, 8)], road)
+        first = way(2, [(7, 8), (14, 7)], bridge)
+        second = [(7, 8), (14, 11)]
+        two_way = way(3, second, bridge | {"oneway": 0})
+        wrong_way = way(3, second, bridge | {"oneway": -1})
+        other_level = way(4, [(7, 8), (14, 13)], bridge | {"layer": 2})
+        forward = way(3, second, bridge)
+        for ways in (
+            (stem, first, two_way),
+            (stem, first, wrong_way),
+            (stem, first, forward, other_level),
+        ):
+            graph = route_graph({WEST: layer(*ways)})
+            self.assertFalse(any(p.second_structure_next for p in graph.portals))
+
     def test_one_way_bridge_continues_into_two_branches_of_its_road_class(self):
         road = ROAD | {"oneway": 1}
         stem = way(1, [(14, 8), (7, 8)], road | {"brunnel": "bridge", "layer": 1})

@@ -20,6 +20,7 @@ class RoutePortal:
     structure_next: tuple[int, int]
     enter_modes: frozenset[str]
     exit_modes: frozenset[str]
+    second_structure_next: tuple[int, int] | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -131,6 +132,41 @@ def _road_fork(land, structure, structure_next, choices, roads):
     return RouteRoadBridgeFork(land, structure, structure_next, (a, b), bool(leave))
 
 
+def _shared_bridge_mouth(land, structure, ground_spokes, bridge_spokes):
+    motor = "motor"
+    ground = [
+        (point, arrive, leave)
+        for point, (arrive, leave) in ground_spokes.items()
+        if motor in arrive or motor in leave
+    ]
+    if len(ground) != 1 or len(bridge_spokes) != 2:
+        return None
+    ground_next, inbound, outbound = ground[0]
+    arms = sorted(bridge_spokes.items())
+    if any((motor in arrive) == (motor in leave) for _, (arrive, leave) in arms):
+        return None
+    flows = [
+        (inbound & leave, arrive & outbound)
+        for point, (arrive, leave) in arms
+        if opposing_spokes(land.point, ground_next, point)
+    ]
+    if len(flows) != 2:
+        return None
+    directions = {(motor in enter, motor in exit) for enter, exit in flows}
+    if directions not in ({(True, False)}, {(False, True)}):
+        return None
+    enter, exit = zip(*flows, strict=True)
+    return RoutePortal(
+        land,
+        structure,
+        ground_next,
+        arms[0][0],
+        frozenset().union(*enter),
+        frozenset().union(*exit),
+        second_structure_next=arms[1][0],
+    )
+
+
 def route_mouths(paths, *, modes_in=_public_modes_in):
     """Link the source topology at clear mouths. Grade and clearance belong to the surface fit."""
     ends = {
@@ -162,7 +198,18 @@ def route_mouths(paths, *, modes_in=_public_modes_in):
     for structure in sorted(ends, key=lambda node: (node.point, node.domain)):
         approaches = spokes[structure]
         land = ground.get((structure.point, structure.domain[0]))
-        if land is None or len(approaches) != 1:
+        if land is None:
+            continue
+        if len(approaches) == 2 and (
+            structure.domain[0] == "land"
+            and structure.domain[1] > 0
+            and structure.domain[2] == "bridge"
+            and competing[structure.point, "land"] == 1
+        ):
+            mouth = _shared_bridge_mouth(land, structure, spokes[land], approaches)
+            if mouth is not None:
+                candidates.append(mouth)
+        if len(approaches) != 1:
             continue
         ((structure_next, (arrive, depart)),) = approaches.items()
         choices = []
