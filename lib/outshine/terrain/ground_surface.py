@@ -8,7 +8,11 @@ import numpy as np
 import shapely
 from shapely.geometry import shape
 
-from outshine.architecture.transport.route_class import route_class, route_directions
+from outshine.architecture.transport.route_class import (
+    route_class,
+    route_directions,
+    route_storey,
+)
 from outshine.materials.channel_bank import CHANNEL_BANK
 
 BUS_LANE_WIDTH_M = 3.4
@@ -127,7 +131,7 @@ def marked_ground_carriageway_width(props):
 def at_grade_width(props):
     structure = props.get("brunnel")
     if (
-        props.get("subclass") != "corridor"
+        not any(route_storey(props))
         and (not structure or structure == "ford")
         and props.get("layer", 0) == 0
     ):

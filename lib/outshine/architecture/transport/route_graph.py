@@ -7,7 +7,7 @@ from functools import cache
 from .rail_route_contacts import RailGeometry, recover_rail_geometry
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
 from .road_bridge_relays import RoadBridgeRelay, road_bridge_relays
-from .route_class import route_class, route_directions
+from .route_class import route_class, route_directions, route_storey
 from .route_portals import (
     RouteBridgeJoint,
     RoutePortal,
@@ -216,16 +216,7 @@ def _attributes(tags):
         mode = raw_kind
     structure = properties.get("brunnel", "")
     brunnel = structure if structure in {"bridge", "tunnel"} else ""
-    indoor = subclass == "corridor" or properties.get("indoor") in (
-        1,
-        "1",
-        "yes",
-        "true",
-    )
-    raw_floor = properties.get("level")
-    floor = "" if raw_floor is None else str(raw_floor).strip()
-    if floor in {"0", "0.0"} and not indoor:
-        floor = ""
+    floor, indoor = route_storey(properties)
     raw_layer = str(properties.get("layer", 0))
     level = int(raw_layer) if raw_layer.removeprefix("-").isdecimal() else None
     domain = mode, level, brunnel, floor, indoor
