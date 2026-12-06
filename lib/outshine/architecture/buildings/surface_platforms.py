@@ -8,14 +8,19 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, vstack
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH
+from outshine.architecture.transport.elevated_rail import BALLAST_WIDTH, deck_rail_mode
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.mesh_buffers import boundary_edges, vertical_faces
 from outshine.geometry.polygons import polygons
 
-from .rail_station import BOARDING_EDGE_TOLERANCE_M, BOARDING_HEIGHT_M, PLATFORM_REACH_M
+from .rail_station import (
+    BOARDING_EDGE_TOLERANCE_M,
+    BOARDING_HEIGHT_M,
+    PLATFORM_REACH_M,
+    platform_outlines,
+)
 
 PROFILE_SPACING_M = 5.0
 BOARDING_SAMPLE_M = 0.5
@@ -48,6 +53,8 @@ class SurfacePlatform:
     landings: tuple[PlatformLanding, ...] = ()
     open_boundary: shapely.Geometry | None = None
     boarding_edges: tuple[shapely.LineString, ...] = ()
+    source_way: int | None = None
+    source_layer: int = 0
 
     @property
     def retaining_edge(self):
@@ -298,6 +305,49 @@ def plan_surface_platforms(
     return tuple(result)
 
 
+def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, excluded):
+    resolved = list(plan_surface_platforms(mapped, halls, occupied, rails, extent))
+    if not rails:
+        return tuple(resolved)
+    elevated = shapely.STRtree(
+        [
+            axis
+            for axis, tags in transport
+            if deck_rail_mode(tags)
+            and ((tags.get("layer") or 0) > 0 or tags.get("brunnel") == "bridge")
+            and axis.geom_type.endswith("LineString")
+        ]
+    )
+    reserved = [*occupied, *excluded, *(item.footprint for item in resolved)]
+    candidates = sorted(
+        (
+            (tags["layer"], tags["id"], geometry)
+            for geometry, tags in transport
+            if tags.get("id")
+            and tags.get("subclass") == "platform"
+            and (tags.get("layer") or 0) > 0
+            and not tags.get("brunnel")
+            and not tags.get("level")
+            and not tags.get("indoor")
+        ),
+        key=lambda row: (row[0], row[1], row[2].wkb),
+    )
+    for layer, way, geometry in candidates:
+        for outline in platform_outlines(geometry):
+            local = outline.intersection(extent)
+            if local.is_empty:
+                continue
+            reach = local.buffer(BALLAST_WIDTH / 2 + BOARDING_EDGE_TOLERANCE_M)
+            if len(elevated.query(reach, "intersects")):
+                continue
+            fitted = plan_surface_platforms(outline, halls, reserved, rails, extent)
+            resolved.extend(
+                replace(item, source_way=way, source_layer=layer) for item in fitted
+            )
+            reserved.extend(item.footprint for item in fitted)
+    return tuple(resolved)
+
+
 def draw_elevated_platform(meshes, platform, floor):
     edge = shapely.union_all(platform.boarding_edges)
     outline = platform.footprint
@@ -305,7 +355,9 @@ def draw_elevated_platform(meshes, platform, floor):
         edge.buffer(PLATFORM_NOSING_WIDTH_M, cap_style="flat"), grid_size=1e-6
     )
     warning = outline.intersection(
-        edge.buffer(PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M, cap_style="flat"),
+        edge.buffer(
+            PLATFORM_NOSING_WIDTH_M + PLATFORM_WARNING_WIDTH_M, cap_style="flat"
+        ),
         grid_size=1e-6,
     )
     finishes = (

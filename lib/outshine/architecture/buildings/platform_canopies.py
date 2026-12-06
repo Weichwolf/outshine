@@ -14,6 +14,8 @@ from outshine.architecture.transport.rail_approaches import rail_neighbors
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.geometry.polygons import polygons
 
+from .rail_station import platform_outlines
+
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
 CLIPPED_EDGE_TOLERANCE_M = 0.20
@@ -65,7 +67,7 @@ def platform_canopies(features, footprints, routes=None):
         and tags.get("layer", 0) >= 0
         and not tags.get("brunnel")
         and not tags.get("level")
-        for p in polygons(shapely.make_valid(geom))
+        for p in platform_outlines(geom)
     ]
     platforms = shapely.STRtree([p for p, _ in boarding])
     if not len(platforms.geometries):

@@ -3,10 +3,12 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.rail_station import platform_outlines
 from outshine.architecture.buildings.station_rail_links import plan_station_rail_links
 from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     draw_elevated_platform,
+    fit_platform_layout,
 )
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
@@ -25,6 +27,41 @@ from outshine.terrain.lattice import terrain_grid
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_platform_ring_uses_fitted_surface_rail_despite_source_layer(self):
+        rail = shapely.LineString([(-32, 0), (32, 0)])
+        formation = SimpleNamespace(
+            footprint=rail.buffer(BALLAST_WIDTH / 2, cap_style="flat"),
+            running_axes=(rail,),
+            surface=SimpleNamespace(partition_heights=lambda xy: np.full(len(xy), 0.4)),
+        )
+        outline = shapely.box(-25, 1.72, 25, 6)
+        boundary = shapely.LineString(outline.exterior)
+        tags = {"class": "path", "subclass": "platform", "layer": 1, "id": 85}
+        extent = shapely.box(-35, -10, 35, 10)
+        args = (shapely.Polygon(), (), (), (formation,), extent)
+        [fitted] = fit_platform_layout(((boundary, tags),), *args, excluded=())
+        self.assertEqual((fitted.source_way, fitted.source_layer), (85, 1))
+        self.assertAlmostEqual(fitted.footprint.symmetric_difference(outline).area, 0.0)
+        self.assertGreater(sum(edge.length for edge in fitted.boarding_edges), 45)
+        xy = shapely.get_coordinates(fitted.boarding_edges)
+        np.testing.assert_allclose(fitted.heights(xy), 0.4 + RAIL_TOP_ABOVE_BED + 0.8)
+        upper = (rail, {"class": "rail", "layer": 2, "brunnel": "bridge"})
+        self.assertFalse(
+            fit_platform_layout(((boundary, tags), upper), *args, excluded=())
+        )
+        self.assertFalse(
+            fit_platform_layout(((boundary, tags),), *args, excluded=(outline,))
+        )
+
+    def test_closed_platform_boundaries_keep_voids_without_closing_open_paths(self):
+        outline = shapely.box(0, 0, 20, 6)
+        void = shapely.box(5, 2, 7, 4)
+        path = shapely.LineString([(0, 0), (-2, -5), (-4, -2)])
+        [area] = platform_outlines(
+            shapely.MultiLineString([outline.exterior, void.exterior, path])
+        )
+        self.assertTrue(area.equals(outline.difference(void)))
+
     def setUp(self):
         self.rows = (-2.0, 2.0)
         before = tuple(shapely.LineString([(-35, y), (0, y)]) for y in self.rows)
