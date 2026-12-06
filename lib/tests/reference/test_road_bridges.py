@@ -17,6 +17,7 @@ from outshine.architecture.transport.bridge_approaches import (
     mapped_carriageway_approaches,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.bridge_lane_alignment import separate_bridge_lane
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
@@ -24,6 +25,7 @@ from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
+    _approach_contacts,
     _axis_grade_change,
     _bridge_edge_paint,
     _bridge_surface_problem,
@@ -84,6 +86,45 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_lane_alignment_preserves_ports_and_explicit_width(self):
+        span = shapely.LineString([(0, 0), (100, 0)])
+        neighbor = shapely.LineString([(65, 5.0), (88, 2.8), (100, 3.4), (110, 4.0)])
+        crossing = shapely.LineString([(30, -10), (30, 10)])
+        tags = {"class": "secondary", "oneway": 1}
+        lower = {"class": "primary", "oneway": 1}
+        routes = ((neighbor, lower), (crossing, lower))
+        alignment = separate_bridge_lane(span, tags, routes)
+        self.assertIsNotNone(alignment)
+        self.assertEqual(alignment.lower_width, 3.25)
+        self.assertEqual(alignment.axis.boundary, span.boundary)
+        self.assertTrue(alignment.axis.crosses(crossing))
+        self.assertFalse(
+            alignment.axis.buffer(3.25 / 2, cap_style="flat")
+            .intersection(neighbor.buffer(3.25 / 2, cap_style="flat"))
+            .area
+        )
+        self.assertIsNone(separate_bridge_lane(span, tags | {"width": 3.25}, routes))
+        self.assertIsNone(
+            separate_bridge_lane(span, tags, ((neighbor, lower | {"lanes": 2}),))
+        )
+        reverse = separate_bridge_lane(span.reverse(), tags | {"oneway": -1}, routes)
+        self.assertIsNotNone(reverse)
+        self.assertTrue(reverse.axis.reverse().equals_exact(alignment.axis, 2e-6))
+
+    def test_ground_contact_excludes_tangencies_at_the_pavement_edge(self):
+        apron = shapely.box(0, 0, 10, 4)
+        inside = shapely.LineString([(1, 1), (5, 1)])
+        tangent = shapely.LineString([(6, 5), (9, 5)])
+        routes = (
+            (inside, {"class": "minor", "width": 2}),
+            (tangent, {"class": "minor", "width": 2}),
+        )
+        contact = _approach_contacts(apron, routes, ())
+        self.assertEqual(contact.geom_type, "Polygon")
+        self.assertAlmostEqual(contact.area, 8.0)
+        self.assertTrue(contact.covers(inside))
+        self.assertFalse(contact.covers(shapely.Point(8, 4)))
+
     def test_clearance_index_keeps_pavement_hits_in_source_order(self):
         footprint = shapely.box(0, 0, 10, 10)
         wide = shapely.LineString([(2, 12), (8, 12)])
