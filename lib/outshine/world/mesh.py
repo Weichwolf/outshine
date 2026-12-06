@@ -320,7 +320,10 @@ def assemble(
         grade,
         lambda: GroundSections(vertices, quads, grade, ()),
         lambda area: station_ground().maximum(area),
+        water=water_plan,
+        ground_bounds=lambda area: station_ground().elevation_range(area),
     )
+    architecture.building_adjustments = sites.adjustments
     architecture.covered_walks = sites.covered_walks
     forms = list(sites.forms)
     form_tags = sites.form_tags
@@ -347,7 +350,7 @@ def assemble(
         covered_walks=architecture.covered_walks,
         bridge_walks=bridge_walks,
         track_wall_ground=sites.has_buildings,
-        structures=building_survey.geometries,
+        structures=sites.structures,
         building_volumes=[
             *(volume for form in forms for volume in form.volumes(form.top)),
             *(volume for tower in towers.values() for volume in tower.volumes()),

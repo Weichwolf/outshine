@@ -2161,9 +2161,7 @@ def fit_ground_contacts(
                     if key != 1 and margin.intersects(geom)
                 ),
                 *(
-                    shapely.make_valid(geom)
-                    for name, geom, _ in source.features
-                    if name == "building" and margin.intersects(geom)
+                    geom for geom in structures if margin.intersects(geom)
                 ),
             ],
             grid_size=1e-6,

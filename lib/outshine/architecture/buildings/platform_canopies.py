@@ -182,7 +182,7 @@ def fit_platform_annexes(features, footprints, canopies, routes):
         (
             _annex_outline(footprint, edges, tracks)
             if footprint.area <= (2 * TRACK_HALF_WIDTH) ** 2
-            and tags.keys() <= {"render_height", "render_min_height"}
+            and tags.keys() <= {"id", "render_height", "render_min_height"}
             and not tags.get("render_min_height")
             else footprint,
             tags,

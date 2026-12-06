@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 @dataclass(slots=True)
 class ArchitecturePlan:
+    building_adjustments: tuple = ()
     covered_walks: tuple = ()
     indoor_routes: tuple = ()
     pedestrian_tunnels: tuple = ()
