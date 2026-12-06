@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.sources.tiles import acquire
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -22,6 +23,7 @@ from .catalog import CONTINENTS, family
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
 SAMPLE_SPACING_M = 0.5
+EMBEDDED_RAIL_HEIGHT_TOLERANCE_M = 0.05
 MATERIALS = {
     "road": ("road", "unpaved road"),
     "rail": ("rail ballast",),
@@ -131,6 +133,27 @@ def _support(trace, sampler):
     }
 
 
+def _tram_support(support, xy):
+    slab = support(MATERIALS["tram"], xy)
+    pavement = support(("road", "unpaved road", "paving", "station terrazzo"), xy)
+    needs_paving = ~np.isfinite(slab) & np.isfinite(pavement)
+    if not needs_paving.any():
+        return slab
+    tangent = np.gradient(xy, axis=0)[needs_paving]
+    normal = tangent[:, ::-1] * [-1, 1]
+    normal *= RAIL_HEAD_SPACING_M / (2 * np.linalg.norm(normal, axis=1)[:, None])
+    axis = xy[needs_paving]
+    left = support(("rail head",), axis - normal)
+    right = support(("rail head",), axis + normal)
+    level = pavement[needs_paving]
+    supported = (
+        np.maximum(abs(left - level), abs(right - level))
+        <= EMBEDDED_RAIL_HEIGHT_TOLERANCE_M
+    )
+    slab[needs_paving] = np.where(supported, level, -np.inf)
+    return slab
+
+
 def replay(case, *, snapshot, pins, cache):
     row = {"id": case["id"], "family": case["family"]}
     try:
@@ -159,7 +182,12 @@ def replay(case, *, snapshot, pins, cache):
         start, stop = shapely.points(source.metric(*np.asarray((a, b)).T[::-1]))
         traces = [
             {"source_way": way, "surface": surface}
-            | _support(trace, partial(support, MATERIALS[surface]))
+            | _support(
+                trace,
+                partial(_tram_support, support)
+                if surface == "tram"
+                else partial(support, MATERIALS[surface]),
+            )
             for surface, way, trace in _observed_traces(axes, mode, layer, start, stop)
         ]
         status = "probed" if traces else "no observed trace"
