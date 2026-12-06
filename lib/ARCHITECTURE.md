@@ -15,8 +15,11 @@ to the Python and native pipelines and to any generated cache, atlas or
 precomputed asset they consume. Scenario parameters and authored procedural
 recipes are part of the generation contract.
 
-Normalize OSM buildings, infrastructure, water bodies, waterways and
-coastlines. Publish built supports and reservations for placement and use.
+Use OSM as a design input for buildings, infrastructure and hydrography.
+Derive a functional layout before building geometry. Recipes may simplify,
+combine, relocate, omit or add features to fit the terrain, preserve necessary
+connections and produce a coherent place. Publish the resulting supports and
+reservations for placement and use.
 Derive natural substrate, habitat, stand density and openings procedurally
 from elevation, weather and fitted contacts. OSM land cover and general
 land use are outside this generation interface. The same generated fields
