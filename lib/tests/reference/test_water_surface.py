@@ -961,6 +961,52 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(pz[0], z[0])
         self.assertTrue((pz[east >= 7] == 3.0).all())
 
+    def test_connected_channels_grade_the_divide_without_a_height_seam(self):
+        source = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        extent = box(-15, -20, 15, 20)
+        axes = (
+            LineString([(-6, 20), (0, 0)]),
+            LineString([(6, 20), (0, 0)]),
+            LineString([(0, 0), (0, -20)]),
+        )
+        features = [
+            ("waterway", axis, {"class": "stream", "id": i})
+            for i, axis in enumerate(axes, 1)
+        ]
+
+        def terrain(xy):
+            return xy[:, 0] * 0.3 + xy[:, 1] * 0.2
+
+        wet = tuple(
+            water_bodies(features, extent, np.empty((0, 2)), terrain, source=source)
+        )
+        probe = np.array([[-0.0001, 15], [0.0001, 15]])
+        ground = np.c_[probe, terrain(probe)]
+        fitted = shore_grade(wet, extent, Polygon())
+        z = fitted.heights(source, ground)
+        self.assertLess(abs(z[0] - z[1]), 0.001)
+
+        separate = tuple(
+            replace(body, profile=replace(body.profile, junction_group=None))
+            for body in wet
+        )
+        z = shore_grade(separate, extent, Polygon()).heights(source, ground)
+        self.assertGreater(abs(z[0] - z[1]), 1)
+
+        for body, contact in zip(fitted.bodies, fitted.contacts, strict=True):
+            rim = shapely.get_coordinates(
+                shapely.line_interpolate_point(contact, 0.5, normalized=True)
+            )
+            np.testing.assert_allclose(
+                fitted.heights(source, np.c_[rim, terrain(rim)]),
+                body.heights(source, rim),
+                atol=1e-6,
+            )
+        paved = shore_grade(wet, extent, box(-0.5, 14, 0.5, 16))
+        np.testing.assert_array_equal(paved.heights(source, ground), ground[:, 2])
+
     def test_shore_wall_meets_the_emitted_quay_even_with_different_water_vertices(self):
         source = SimpleNamespace(
             lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0

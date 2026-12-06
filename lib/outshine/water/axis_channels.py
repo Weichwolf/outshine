@@ -39,6 +39,7 @@ WATER_RECESS_M = 0.12
 @dataclass(frozen=True)
 class ChannelProfile(RiverProfile):
     panels: np.ndarray | None
+    junction_group: int | None = None
 
     @cached_property
     def panel_index(self):
