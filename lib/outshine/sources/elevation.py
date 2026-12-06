@@ -241,12 +241,12 @@ class ElevationDetail:
                 ]
             ).reshape(-1, 2)
 
-    def blend(self, world, heights, zooms):
+    def _weighted_tiles(self, world, eligible):
         coordinates = world * self.side
         for (x, y), exposed in self.edges.items():
             local = coordinates - (x, y)
             indices = np.flatnonzero(
-                ((local >= 0) & (local < 1)).all(axis=1) & (zooms < self.zoom)
+                ((local >= 0) & (local < 1)).all(axis=1) & eligible
             )
             if not len(indices):
                 continue
@@ -259,6 +259,19 @@ class ElevationDetail:
                 weight = t * t * (3 - 2 * t)
             else:
                 weight = 1.0
+            yield indices, detail, weight
+
+    def coverage(self, longitude, latitude):
+        """Return the same fine-tile weights used to blend the elevation."""
+        latitude, longitude = np.broadcast_arrays(latitude, longitude)
+        world = mercator_samples(latitude.ravel(), longitude.ravel())
+        coverage = np.zeros(len(world))
+        for indices, heights, weight in self._weighted_tiles(world, np.ones(len(world), dtype=bool)):
+            coverage[indices] = weight * np.isfinite(heights)
+        return coverage.reshape(latitude.shape)
+
+    def blend(self, world, heights, zooms):
+        for indices, detail, weight in self._weighted_tiles(world, zooms < self.zoom):
             base = heights[indices]
             sampled = np.isfinite(detail)
             blended = np.where(
