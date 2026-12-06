@@ -160,8 +160,10 @@ def fit_axis_channels(
         waterways, domain
     ):
         mapped = wet.geometries[wet.query(axis, predicate="intersects")]
-        exclusions = shapely.union_all([covered, *mapped], grid_size=CONTACT_GRID_M)
-        centers = axis.difference(exclusions, grid_size=CONTACT_GRID_M)
+        mapped_area = shapely.union_all(mapped, grid_size=CONTACT_GRID_M)
+        centers = axis.difference(covered, grid_size=CONTACT_GRID_M).difference(
+            mapped_area, grid_size=CONTACT_GRID_M
+        )
         for exposed in shapely.get_parts(centers):
             if exposed.geom_type != "LineString":
                 continue

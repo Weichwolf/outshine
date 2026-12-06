@@ -131,6 +131,35 @@ class WaterSurfaceTests(TestCase):
         self.assertAlmostEqual(upstream.footprint.bounds[2], -1)
         self.assertAlmostEqual(downstream.footprint.bounds[0], 1)
 
+    def test_axis_exclusions_keep_lake_areas_separate_from_culvert_axes(self):
+        axis = LineString([(-30, 0), (30, 0)])
+        lake = box(-5, -4, 5, 4)
+        reserved = LineString([(-21, 0), (-17, 0)])
+        frame = SimpleNamespace(
+            lon=0.0, lat=0.0, metres=np.full(2, 111000.0), datum=0.0
+        )
+        features = (
+            ("waterway", axis, {"class": "stream", "id": 42}),
+            ("water", lake, {"class": "lake", "id": 43}),
+        )
+        with patch(
+            "outshine.water.water_surface.covered_channel_approaches",
+            return_value=(reserved,),
+        ):
+            bodies = tuple(
+                water_bodies(
+                    features,
+                    box(-32, -8, 32, 8),
+                    np.empty((0, 2)),
+                    lambda xy: np.full(len(xy), 1.0),
+                    source=frame,
+                )
+            )
+        wet = shapely.union_all([body.footprint for body in bodies])
+        self.assertTrue(wet.covers(lake))
+        self.assertAlmostEqual(axis.difference(wet).length, reserved.length)
+        self.assertTrue(reserved.difference(wet).equals(axis.difference(wet)))
+
     def test_intermittent_axis_keeps_its_profile_and_source_identity(self):
         tags = {"class": "stream", "intermittent": 1}
         exposed = LineString([(-30, 0), (-10, 0), (0, 0)])
