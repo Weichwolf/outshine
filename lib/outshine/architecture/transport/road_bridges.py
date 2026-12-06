@@ -270,7 +270,7 @@ def _lower_routes(
     *,
     rise=None,
     landings=(),
-    path_joins=None,
+    ground_joins=None,
     carried_routes=(),
 ):
     approaches = tuple(zip(mouths, approaches, strict=True))
@@ -279,7 +279,7 @@ def _lower_routes(
     if isinstance(features, LowerRouteIndex):
         features = features.query(footprint)
     selected = (
-        (piece, tags, piece is not axis)
+        (piece, axis, tags)
         for axis, tags in features
         for piece in (
             retained(axis, tags, carriageway=True)
@@ -287,20 +287,20 @@ def _lower_routes(
             else (axis,)
         )
     )
-    for axis, tags, transferred in selected:
+    for axis, original, tags in selected:
         kind = tags.get("class")
         width = _clearance_width(tags)
         if width is None or not shapely.dwithin(footprint, axis, width / 2):
             continue
         overlap = route_area(axis, width).intersection(footprint)
-        if transferred and not overlap.is_empty:
+        if axis is not original and not overlap.is_empty:
             overlap = overlap.difference(footprint.boundary.buffer(ROAD_AXIS_SNAP_M))
             # Traffic at a tie is on the same carriageway and shares its pavement.
             for toe in toes:
                 if axis.dwithin(toe, ROAD_AXIS_SNAP_M):
                     overlap = overlap.difference(toe.buffer(width))
-        if path_joins is not None and axis in path_joins:
-            overlap = overlap.difference(path_joins[axis])
+        if ground_joins is not None and original in ground_joins:
+            overlap = overlap.difference(ground_joins[original])
         if kind in ROAD_WIDTH and (not carried_routes or kind not in GRADE_LIMITS):
             for mouth, approach in approaches:
                 if axis.distance(mouth) < 1e-6:
