@@ -29,6 +29,7 @@ from outshine.architecture.transport.rail_tunnel_context import (
     rail_layer,
 )
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import geography, grid_point
 from outshine.architecture.transport.source_attributes import (
@@ -296,6 +297,18 @@ class LocalScene:
                 nearby = footprints[shapely.intersects(extent, footprints)]
                 self.features.extend(
                     (name, footprint, properties) for footprint in nearby
+                )
+            elif (
+                name == "transportation"
+                and geometry.geom_type == "MultiLineString"
+                and properties.get("brunnel") == "bridge"
+                and properties.get("class") in GRADE_LIMITS
+                and properties.get("layer", 0) > 0
+            ):
+                axes = shapely.get_parts(shapely.line_merge(geometry, directed=True))
+                self.features.extend(
+                    (name, axis, properties)
+                    for axis in axes[shapely.intersects(extent, axes)]
                 )
             else:
                 self.features.append((name, geometry, properties))

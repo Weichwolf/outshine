@@ -444,6 +444,9 @@ def _fit(
     station, sections, cells, footprint = prepared
     if footprint.intersection(occupied).area > 1e-7:
         return None
+    ground = ground.covering(footprint)
+    if ground is None:
+        return None
     replacements = transfers.replacements(
         extensions,
         tuple(source for approach in approaches for source in approach.sources),

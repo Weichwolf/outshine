@@ -11,7 +11,7 @@ from outshine.vegetation.open_ground import OpenGroundHabitat
 from outshine.world import regional
 from outshine.world.rail_tunnel_elevation import load_elevation_samples
 from outshine.world.sources import LocalScene
-from shapely.geometry import LineString, Polygon, box
+from shapely.geometry import LineString, MultiLineString, Polygon, box
 
 
 class RegionalSourcesTest(unittest.TestCase):
@@ -159,6 +159,33 @@ class RegionalSourcesTest(unittest.TestCase):
         self.assertEqual(
             [name for name, _, _ in scene.features],
             ["landcover", "building", "transportation"],
+        )
+
+    def test_road_bridge_parts_keep_directed_ends_and_shared_source_id(self):
+        scene = LocalScene.__new__(LocalScene)
+        scene.features = []
+        bridge = MultiLineString(
+            [
+                [(-15, 0), (0, 0)],
+                [(0, 0), (15, 0)],
+                [(6, 4), (-6, 4)],
+                [(20, 3), (24, 3)],
+            ]
+        )
+        tags = {
+            "id": 19,
+            "class": "secondary",
+            "brunnel": "bridge",
+            "layer": 1,
+            "oneway": 1,
+        }
+        with patch.object(
+            scene, "metric_features", return_value=[("transportation", bridge, tags)]
+        ):
+            scene.add_features({}, box(-10, -10, 10, 10))
+        self.assertCountEqual(
+            [(tuple(axis.coords), props) for _, axis, props in scene.features],
+            [(((-15, 0), (0, 0), (15, 0)), tags), (((6, 4), (-6, 4)), tags)],
         )
 
     def test_skyline_uses_distinct_tiles_and_requires_their_pins(self):

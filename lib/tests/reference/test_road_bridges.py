@@ -39,6 +39,7 @@ from outshine.architecture.transport.road_bridge_networks import (
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
     _lower_routes,
+    plan_road_bridges,
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
@@ -82,6 +83,43 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_standalone_bridge_checks_ground_beyond_the_view_crop(self):
+        bridge = shapely.LineString([(-100, 0), (100, 0)])
+        lower = shapely.LineString([(0, -20), (0, 20)])
+        tags = {"class": "secondary"}
+        contacts = {
+            (1, (x, 0.0)): BridgeApproach(
+                np.array([[x, 0.0], [1.6 * x, 0.0]]), True, True
+            )
+            for x in (-100.0, 100.0)
+        }
+
+        def grid(radius, *, ridge=False):
+            edge = int(np.ceil(radius / 2)) * 2
+            axis = np.arange(-edge, edge + 1, 2.0)
+            return lattice(
+                axis,
+                axis,
+                lambda xy: np.maximum(0.0, 12.0 - abs(xy[:, 0] - 80)) * ridge,
+            )
+
+        source = SimpleNamespace(
+            features=(
+                ("transportation", bridge, tags | {"brunnel": "bridge", "layer": 1}),
+            ),
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=(contacts, ((lower, tags),)),
+            road_terrain=SimpleNamespace(grid=grid),
+        )
+        (uncropped,) = plan_road_bridges(source, *grid(125), shapely.Polygon(), set())
+        (cropped,) = plan_road_bridges(source, *grid(30), shapely.Polygon(), set())
+        np.testing.assert_array_equal(cropped.top.vertices, uncropped.top.vertices)
+        source.road_terrain.grid = lambda radius: grid(radius, ridge=True)
+        self.assertFalse(
+            plan_road_bridges(source, *grid(125, ridge=True), shapely.Polygon(), set())
+        )
+        self.assertFalse(plan_road_bridges(source, *grid(30), shapely.Polygon(), set()))
+
     def test_remaining_bridge_keeps_clearance_off_its_ground_approach(self):
         bridge = shapely.LineString([(-80, 0), (80, 0)])
         entry = shapely.LineString([(-80, 0), (-150, 0)])
