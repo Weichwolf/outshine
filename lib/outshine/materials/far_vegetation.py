@@ -4,6 +4,7 @@ from typing import NamedTuple
 
 import numpy as np
 
+from outshine.materials.canopy_material import toksvig_alpha_squared
 from outshine.materials.palette import SURFACES
 from outshine.vegetation.bryophytes import MOSS_MAT
 from outshine.vegetation.canopy_light import grass_light_response
@@ -115,23 +116,28 @@ def filtered_vegetation_surface(name, substrate, prior, straw, latitude, *, wood
     return optical[:3], optical[3]**0.25
 
 
-def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0):
+def woodland_optics(prior, straw, latitude, species, *, deciduous_leaf_area=1.0, crown_normal_lengths=None):
     weights = vegetation_fractions("wood", prior, wood_species=species)
     layers = vegetation_layers("wood", SURFACES["forest floor"], straw, latitude, species)
     ground = (weights[1:] @ layers[1:]) / (1 - weights[0])
-    if deciduous_leaf_area == 1 or species not in (None, "broadleaf", "oak", "beech"):
-        return WoodlandOptics(weights[0], layers[0], ground, 1.0)
-    needle = needle_fraction(latitude, species)
-    wood = (1 - needle) * (1 - deciduous_leaf_area) * BARE_BRANCH_AREA_RATIO
-    leaf = (1 - needle) * deciduous_leaf_area
-    evergreen_rgb, evergreen_r = SURFACES[abies.CROWN]
-    leaf_rgb, leaf_r = SURFACES["foliage"]
-    bark_rgb, bark_r = SURFACES[f"{species} bark" if species in ("oak", "beech") else "shrub wood"]
-    evergreen = np.array((*evergreen_rgb, evergreen_r**4))
-    broadleaf = np.array((*np.multiply(leaf_rgb, 0.56), leaf_r**4))
-    bark = np.array((*bark_rgb, bark_r**4))
-    area = needle + leaf + wood
-    crown = (needle * evergreen + leaf * broadleaf + wood * bark) / area
+    crown, area = layers[0], 1.0
+    if deciduous_leaf_area != 1.0 and species in (None, "broadleaf", "oak", "beech"):
+        needle = needle_fraction(latitude, species)
+        wood = (1 - needle) * (1 - deciduous_leaf_area) * BARE_BRANCH_AREA_RATIO
+        leaf = (1 - needle) * deciduous_leaf_area
+        evergreen_rgb, evergreen_r = SURFACES[abies.CROWN]
+        leaf_rgb, leaf_r = SURFACES["foliage"]
+        bark_rgb, bark_r = SURFACES[f"{species} bark" if species in ("oak", "beech") else "shrub wood"]
+        evergreen = np.array((*evergreen_rgb, evergreen_r**4))
+        broadleaf = np.array((*np.multiply(leaf_rgb, 0.56), leaf_r**4))
+        bark = np.array((*bark_rgb, bark_r**4))
+        area = needle + leaf + wood
+        crown = (needle * evergreen + leaf * broadleaf + wood * bark) / area
+    if crown_normal_lengths is not None:
+        needle = needle_fraction(latitude, species)
+        broadleaf_length, needle_length = crown_normal_lengths
+        mean_length = (1 - needle) * broadleaf_length + needle * needle_length
+        crown[3] = toksvig_alpha_squared(crown[3], mean_length)
     return WoodlandOptics(weights[0], crown, ground, area)
 
 

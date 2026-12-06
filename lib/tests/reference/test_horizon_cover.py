@@ -9,6 +9,7 @@ from outshine.materials.canopy_material import (
     canopy_lighting_tile,
     canopy_ray_path,
     canopy_transfer_texture,
+    toksvig_alpha_squared,
 )
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
@@ -52,6 +53,7 @@ from outshine.vegetation.plants.picea import abies
 from outshine.vegetation.regional_canopy import (
     CrownView,
     ordinary_crown_depth,
+    ordinary_crown_normal_lengths,
     ordinary_crown_projection,
     unresolved_woodland_share,
     woodland_visibility,
@@ -780,6 +782,37 @@ class HorizonCoverTest(unittest.TestCase):
             self.assertLess(b[35, 55, 2], a[35, 55, 2])
             np.testing.assert_array_equal(a[35, 25], 0)
             np.testing.assert_array_equal(a[35, 25], b[35, 25])
+
+    def test_crown_normal_filter_broadens_gloss_in_both_maps_without_changing_cover(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), source.metres)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        habitat = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
+            score=np.full(lat.shape, 0.9), conifer_share=np.zeros(lat.shape),
+        ))
+        view = CrownView(np.array([0., 0., 2200.]), lambda xy: np.zeros(len(xy)))
+
+        def materials():
+            return rasterize_cover(
+                [], (8500., -700., 9900., 700.), size=70, source=source,
+                vegetation_prior=prior, focal=650, woodland_habitat=habitat, crown_view=view,
+            )
+
+        broadleaf, needles = ordinary_crown_normal_lengths()
+        self.assertTrue(0 < broadleaf < needles < 1)
+        alpha_squared = SURFACES["foliage"][1]**4
+        self.assertEqual(toksvig_alpha_squared(alpha_squared, 1.0), alpha_squared)
+        self.assertEqual(toksvig_alpha_squared(1.0, 0.0), 1.0)
+        self.assertGreater(toksvig_alpha_squared(alpha_squared, broadleaf), alpha_squared)
+        with patch("outshine.terrain.horizon_cover.ordinary_crown_normal_lengths", return_value=(1., 1.)):
+            unfiltered = materials()
+        filtered = materials()
+        for before, after in ((unfiltered, filtered), (unfiltered.regional, filtered.regional)):
+            np.testing.assert_array_equal(before.pixels[..., :3], after.pixels[..., :3])
+            np.testing.assert_array_equal(before.woodland_profile, after.woodland_profile)
+        self.assertGreater(filtered.pixels[35, 55, 3], unfiltered.pixels[35, 55, 3])
+        self.assertGreater(filtered.regional.roughness[35, 55], unfiltered.regional.roughness[35, 55])
+        np.testing.assert_array_equal(filtered.regional.pixels[..., 3], unfiltered.regional.pixels[..., 3])
 
     def test_crown_light_moves_the_direct_shadow_independently_of_the_sky(self):
         height = np.full((64, 64), 0.25, dtype=np.float32)

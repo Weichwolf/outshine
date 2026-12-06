@@ -54,6 +54,7 @@ from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     ordinary_crown_area,
     ordinary_crown_depth,
+    ordinary_crown_normal_lengths,
     ordinary_crown_projection,
     unresolved_woodland_share,
     woodland_crown_reach,
@@ -871,37 +872,38 @@ def rasterize_cover(
     codes, stocking = rasterize_samples(footprints, lower, upper, (size, size), **raster_options)
     stocked_depth = ordinary_crown_depth() if stocking is not None else None
     crown_side_ratio = 1.0
+    crown_normal_lengths = None
     if stocking is not None and forest_structure is None:
         overhead, side = ordinary_crown_projection()
         crown_side_ratio = side / overhead
+        crown_normal_lengths = ordinary_crown_normal_lengths()
     values = Image.fromarray(codes)
     palette = np.zeros((256, 4), dtype=np.uint8)
     woodland = {}
     if vegetation_prior is not None:
         vegetation_straw = vegetation_prior.straw if straw is None else straw
         for name in FAR_LAYER_COVER:
-            substrate = SURFACES["forest floor"] if name in ("wood", "mangrove") else surfaces[name]
+            if name == "wood":
+                continue
+            substrate = SURFACES["forest floor"] if name == "mangrove" else surfaces[name]
             surfaces[name] = filtered_vegetation_surface(
                 name, substrate, vegetation_prior, vegetation_straw, source.lat,
-            )
-        for name, species in WOODLAND_STANDS.items():
-            surfaces[name] = filtered_vegetation_surface(
-                "wood", SURFACES["forest floor"], vegetation_prior, vegetation_straw, source.lat,
-                wood_species=species,
             )
         woodland = {
             COVER_CODES[name]: woodland_optics(
                 vegetation_prior, vegetation_straw, source.lat, species,
                 deciduous_leaf_area=deciduous_leaf_area,
+                crown_normal_lengths=(
+                    crown_normal_lengths if species in (None, "broadleaf", "evergreen conifer") else None
+                ),
             )
             for name, species in {"wood": None, **WOODLAND_STANDS}.items()
         }
         for name in ("wood", *WOODLAND_STANDS):
             optics = woodland[COVER_CODES[name]]
-            if optics.area_ratio < 1:
-                closure = optics.effective_closure(optics.closure)
-                material = (1 - closure) * optics.ground + closure * optics.crown
-                surfaces[name] = material[:3], material[3]**0.25
+            closure = optics.effective_closure(optics.closure)
+            material = (1 - closure) * optics.ground + closure * optics.crown
+            surfaces[name] = material[:3], material[3]**0.25
     for code, (colour, roughness) in enumerate(surfaces.values()):
         palette[code] = np.rint(np.asarray((*colour, roughness)) * 255)
     # Filter material channels independently. The fourth channel is roughness.
