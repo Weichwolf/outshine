@@ -1168,6 +1168,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.water_plan += self.local.channel_approaches
+        underpass = self.local.architecture.platform_underpass
         self.spotlights += tuple(
             Spotlight.from_local(
                 self.frame,
@@ -1175,14 +1176,20 @@ class SceneView:
                 heading_deg=0,
                 pitch_deg=-90,
                 beam_deg=LUMINAIRE_BEAM_DEG,
-                intensity_cd=LUMINAIRE_CD,
+                intensity_cd=intensity,
                 reach_m=LUMINAIRE_REACH_M,
                 linear_rgb=TUNNEL_LIGHT_RGB,
                 blend=LUMINAIRE_BLEND,
                 radius_m=0.045,
             )
-            for tunnel in self.local.architecture.tram_tunnels
-            for light in tunnel.luminaires
+            for lights, intensity in (
+                *(
+                    (tunnel.luminaires, LUMINAIRE_CD)
+                    for tunnel in self.local.architecture.tram_tunnels
+                ),
+                (underpass.luminaires if underpass else (), LUMINAIRE_CD / 2),
+            )
+            for light in lights
         )
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None

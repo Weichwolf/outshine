@@ -15,6 +15,7 @@ class ArchitecturePlan:
     pedestrian_tunnels: tuple = ()
     pedestrian_overpasses: tuple = ()
     surface_platforms: tuple = ()
+    platform_underpass: object | None = None
     road_bridges: tuple = ()
     bridge_networks: tuple = ()
     deck_landings: tuple[tuple, dict] = field(default_factory=lambda: ((), {}))
