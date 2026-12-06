@@ -378,6 +378,15 @@ class BridgePassageTest(unittest.TestCase):
             np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1).max(), 0.750001
         )
 
+        edge_view = box(-20, -20, 20, 2.75)
+        barriers = footprint.union(road)
+        [clipped] = approach_banks([path], ground, barriers, edge_view)
+        self.assertLessEqual(clipped.footprint.bounds[3], edge_view.bounds[3])
+        beyond_view = box(-20, 2.8, 20, 2.9)
+        self.assertFalse(
+            list(approach_banks([path], ground, barriers.union(beyond_view), edge_view))
+        )
+
     def test_excavated_bank_continues_to_a_masonry_abutment(self):
         domain = box(-20, -20, 20, 20)
         terrain = lambda xy: np.ones(len(xy))
