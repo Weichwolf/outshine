@@ -16,15 +16,17 @@ from outshine.materials.far_vegetation import (
     unresolved_canopy_cover,
     vegetation_fractions,
     visible_fractions,
+    woodland_floor_optics,
 )
 from outshine.materials.palette import SURFACES
 from outshine.materials.salt_crust import SALT_CRUST
 from outshine.terrain.horizon_cover import (
     COVER_CODES,
     COVER_MATERIALS,
+    TerrainField,
     WoodlandSupport,
     fill_atlas_cover,
-    filtered_open_ground,
+    open_ground_field,
     rasterize_cover,
     rasterize_samples,
     regional_vegetation,
@@ -77,11 +79,11 @@ class HorizonCoverTest(unittest.TestCase):
             return OpenGroundSample(cover, empty, empty, cover, empty)
 
         habitat = SimpleNamespace(source=source, sample=sample)
-        optics = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4)
+        optics = open_ground_field(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4).filtered()
         expected = open_ground_optics(sample(np.ones((1, 2))))[0] / 4
         np.testing.assert_allclose(optics, np.broadcast_to(expected, optics.shape), atol=1e-7)
         evaluated.clear()
-        fine = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 2)
+        fine = open_ground_field(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 2).filtered()
         np.testing.assert_allclose(fine[0, 0], expected, atol=1e-7)
         np.testing.assert_array_equal(fine[1, :], 0)
         np.testing.assert_array_equal(fine[:, 1], 0)
@@ -102,7 +104,7 @@ class HorizonCoverTest(unittest.TestCase):
         soil = np.array((*SURFACES["ground"][0], SURFACES["ground"][1]))
         rock = np.array((*SURFACES["bare rock"][0], SURFACES["bare rock"][1]))
         closed = open_ground_optics(sample(np.ones((1, 2))))[0]
-        field = filtered_open_ground(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4, soil=soil)
+        field = open_ground_field(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4, soil=soil).filtered()
         expected = np.r_[closed / 2, ((1 - closed[3]) * soil + rock) / 2]
         np.testing.assert_allclose(field, np.broadcast_to(expected, field.shape), rtol=1e-6)
 
@@ -319,17 +321,87 @@ class HorizonCoverTest(unittest.TestCase):
         clustered = np.array([[[255, 255], [0, 0]]], dtype=np.uint8)
         uniform = np.full_like(clustered, 128)
         stand = np.ones_like(clustered, dtype=bool)
-        canopy, floor = sampled_woodland(clustered, stand, 0.8, 1.0)
-        continuous, _ = sampled_woodland(uniform, stand, 0.8, 1.0)
+        material = np.array([0.1, 0.2, 0.05, 0.8**4])
+        optics = WoodlandOptics(0.8, material, material, 1.0)
+        canopy, _ = sampled_woodland(clustered, stand, optics, 1.0)
+        continuous, _ = sampled_woodland(uniform, stand, optics, 1.0)
         np.testing.assert_allclose(canopy, [0.4])
-        np.testing.assert_allclose(floor, [1 / 6])
         self.assertGreater(continuous[0], canopy[0])
-        partial, _ = sampled_woodland(clustered, stand, 0.8, 0.5)
+        partial, _ = sampled_woodland(clustered, stand, optics, 0.5)
         np.testing.assert_allclose(partial, [0.5 * (1 - np.sqrt(0.2))])
         stand[:, 1] = False
-        occupied, floor = sampled_woodland(clustered, stand, 0.8, 1.0)
+        occupied, _ = sampled_woodland(clustered, stand, optics, 1.0)
         np.testing.assert_allclose(occupied, [0.8])
-        np.testing.assert_allclose(floor, [1.0])
+
+    def test_woodland_floors_keep_grass_and_minerals_in_their_own_canopy_gaps(self):
+        soil = np.array([0.16, 0.10, 0.06, 0.8])
+        rock = np.array([0.34, 0.30, 0.27, 0.9])
+        grass = np.array([0.05, 0.42, 0.04, 1.0])
+        optics = WoodlandOptics(0.8, soil, soil, 0.9)
+        empty = np.zeros(4)
+        nodes = np.array([[np.r_[grass, empty], np.r_[empty, rock]]] * 2)
+        field = TerrainField(nodes, (1, 1))
+        stocking = np.array([[[0, 255], [0, 255]]], dtype=np.uint8)
+        mask = np.ones_like(stocking, dtype=bool)
+        transfer = 0.6
+        gap = (1 - optics.closure)**(transfer * optics.area_ratio)
+        density = np.array([0., 1.])
+
+        def project(field):
+            canopy, floor = sampled_woodland(
+                stocking, mask, optics, transfer, ground=field, pixels=(np.array([0]), np.array([0])),
+                soil=soil,
+            )
+            np.testing.assert_allclose(canopy, [(1 - gap) / 2])
+            return floor[0]
+
+        retained_grass = project(field)
+        sward = np.array([0.75, 0.25])[:, None] * grass
+        expected = woodland_floor_optics(sward, density, np.tile(rock, (2, 1)), 0.)
+        np.testing.assert_allclose(retained_grass, (expected[0] + gap * expected[1]) / (1 + gap))
+
+        flipped = TerrainField(nodes[:, ::-1], (1, 1))
+        np.testing.assert_array_equal(field.filtered(), flipped.filtered())
+        self.assertGreater(retained_grass[1], project(flipped)[1])
+
+    def test_regional_and_horizon_material_show_grass_in_the_same_gaps(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), source.metres)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        size = 5
+        bounds = (8000, -1000, 10000, 1000)
+        wood = COVER_CODES["wood with broadleaf"]
+
+        def cover(code, grass_in_west):
+            codes = np.full((2 * size, 2 * size), code, dtype=np.uint8)
+            codes[:, :size] = wood if code == wood else 0
+            stocking = np.zeros_like(codes)
+            stocking[:, size:] = 255
+
+            def sample(xy):
+                cover = ((xy[:, 0] < 9000) == grass_in_west).astype(float)
+                empty = np.zeros_like(cover)
+                return OpenGroundSample(cover, empty, empty, cover, empty)
+
+            with patch("outshine.terrain.horizon_cover.rasterize_samples", return_value=(codes, stocking)):
+                return rasterize_cover(
+                    [], bounds, size=size, source=source, vegetation_prior=prior, focal=780,
+                    open_ground=SimpleNamespace(source=source, sample=sample),
+                )
+
+        def greenness(product):
+            red, green = product.pixels[2, 2, :2].astype(int)
+            return green - red
+
+        for code in (wood, COVER_CODES["water"]):
+            with self.subTest(code=code):
+                meadow, covered = (cover(code, west) for west in (True, False))
+                self.assertGreater(greenness(meadow), greenness(covered))
+                self.assertGreater(greenness(meadow.regional), greenness(covered.regional))
+                if code == wood:
+                    np.testing.assert_array_equal(
+                        meadow.woodland_profile[2, 2, (0, 1, 3)], covered.woodland_profile[2, 2, (0, 1, 3)],
+                    )
 
     def test_procedural_open_cover_reaches_the_horizon_without_mapped_parcels(self):
         source = SimpleNamespace(lat=46, lon=20, datum=100, metres=np.array([77200, 111000]))
