@@ -53,6 +53,7 @@ from .regional import (
 )
 from .road_terrain import dem_longitude
 from .sources import LocalScene
+from .waterway_sources import waterway_features
 
 LOCAL_RADIUS_M = 250
 # Fine and intermediate ground cover need full crown context around every
@@ -121,24 +122,30 @@ def reference_water(
     receipts = {
         row["url"]: row
         for row in [*source.receipts, *transport.receipts]
-        if row["kind"] == "vector"
+        if row["kind"] == "vector" and not row.get("missing")
     }
 
     def features():
-        mapped = []
-        for url, row in receipts.items():
+        mapped, waterway_tiles = [], {}
+        layers = ("water", "waterway", *WATER_CONTROL_LAYERS)
+        for url, row in sorted(receipts.items()):
+            data = transport.nearby.get(url)
+            if data is None:
+                data = source.vector_layers(row, layers=layers)
+            if "waterway" in data:
+                waterway_tiles[tuple(row["tile"])] = data["waterway"]
             nw, se = tile_rect(source, row["tile"])
             bounds = shapely.box(*np.minimum(nw, se), *np.maximum(nw, se))
             for name, shape, tags in source.metric_features(
-                row,
-                ("water", "waterway", *WATER_CONTROL_LAYERS),
-                transport.nearby.get(url),
-                select=is_water_feature,
+                row, layers, data, select=is_water_feature,
             ):
+                if name == "waterway" and shape.geom_type in ("LineString", "MultiLineString"):
+                    continue
                 local = shapely.make_valid(shape).intersection(bounds)
                 if inventory and name == "water" and local.area:
                     mapped.append(local)
                 yield name, local, tags
+        yield from waterway_features(waterway_tiles, source.metric)
         if inventory:
             yield from inventory_water_features(source, inventory, domain, mapped)
 
@@ -197,6 +204,7 @@ def prepare_region(place, config, fov, focal):
             "dry_intermittent_ids", config.get("dry_intermittent_ids", ())
         ),
         development_land_cover=config.get("vegetation_atlas") is not None,
+        optimize_bridge_surfaces=config.get("optimize_bridge_surfaces", True),
     )
     canopy_survey = None
     canopy = place.get("canopy_surface_raster", config.get("canopy_surface_raster"))

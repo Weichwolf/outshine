@@ -68,6 +68,7 @@ from outshine.world.mesh import assemble
 from outshine.world.regional import RegionalTransport
 from outshine.world.sources import LocalScene
 from outshine.world.view import support_height
+from outshine.world.waterway_sources import waterway_features
 from shapely.geometry import (
     GeometryCollection,
     LineString,
@@ -80,6 +81,41 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_mapped_channel_keeps_its_directed_connection_across_tile_quantization(self):
+        west, east = (14, 8942, 5683), (14, 8943, 5683)
+        tags = {"class": "canal"}
+
+        def layer(points, properties):
+            return {
+                "extent": 16,
+                "features": [{
+                    "id": 72,
+                    "properties": properties,
+                    "geometry": {"type": "LineString", "coordinates": points},
+                }],
+            }
+
+        first = layer([(4, 4), (14, 4), (20, 5)], tags)
+        points = [(-5, 4), (5, 5), (10, 5)]
+        second = layer(points, tags)
+
+        def project(lon, lat):
+            return np.column_stack((lon, lat)) * 100_000
+
+        rows = tuple(waterway_features({west: first, east: second}, project))
+        self.assertEqual(rows, tuple(waterway_features({east: second, west: first}, project)))
+        (_, left, observed), (_, right, _) = rows
+        self.assertEqual(observed, tags | {"id": 72})
+        self.assertEqual(left.coords[-1], right.coords[0])
+        self.assertLess(left.coords[0][0], left.coords[-1][0])
+        self.assertLess(right.coords[0][0], right.coords[-1][0])
+
+        for separate in (layer(points[::-1], tags), layer(points, tags | {"layer": -1})):
+            (_, left, _), (_, right, _) = waterway_features(
+                {west: first, east: separate}, project
+            )
+            self.assertFalse(left.intersects(right))
+
     def test_evidenced_open_canal_joins_mapped_reaches_at_one_stage(self):
         domain = box(-1, -1, 51, 7)
         boundaries = (0, 10, 30, 40, 50)

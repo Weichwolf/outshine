@@ -73,6 +73,7 @@ from .road_terrain import (
     terrain_halo,
     terrain_tiles,
 )
+from .waterway_sources import waterway_features
 
 LOCAL_LAYERS = (*ROAD_LAYERS, "landcover", "waterway", *WATER_CONTROL_LAYERS)
 
@@ -98,12 +99,14 @@ class LocalScene:
         masonry_vaults=(),
         dry_intermittent_ids=(),
         development_land_cover=True,
+        optimize_bridge_surfaces=True,
     ):
         self.lat, self.lon = place["latitude"], place["longitude"]
         self.metres = metres_at(self.lat)
         self.receipts = []
         self.features = []
         self.development_land_cover = development_land_cover
+        self.optimize_bridge_surfaces = optimize_bridge_surfaces
         self.dry_intermittent_ids = frozenset(map(str, dry_intermittent_ids))
         self._radius = radius
         self._snapshot, self._cache, self._pins = snapshot, Path(cache), pins
@@ -115,6 +118,7 @@ class LocalScene:
             "transport_attributes": transport_attributes,
             "dry_intermittent_ids": dry_intermittent_ids,
             "development_land_cover": development_land_cover,
+            "optimize_bridge_surfaces": optimize_bridge_surfaces,
         }
         self._rail_designs = rail_designs_by_way(rail_designs)
         self.indoor_routes = tuple(indoor_routes)
@@ -148,7 +152,7 @@ class LocalScene:
             self.detail_receipts.extend(self.terrain_detail.receipts)
             if detail_raster.get("preserve_surveyed_banks", False):
                 self.surveyed_bank_weight = self.raster_coverage
-        transport_tiles = {}
+        transport_tiles, waterway_tiles = {}, {}
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
         support = {
@@ -186,6 +190,8 @@ class LocalScene:
                     if tile in local:
                         if "transportation" in data:
                             transport_tiles[tile] = data["transportation"]
+                        if "waterway" in data:
+                            waterway_tiles[tile] = data["waterway"]
                         self.add_features(receipt, extent, data)
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
@@ -205,6 +211,11 @@ class LocalScene:
                 footprint, **detail_raster["route_protection"]
             )
         self.datum = float(self.dem.sample(self.lat, self.lon))
+        self.features.extend(
+            row
+            for row in waterway_features(waterway_tiles, self.metric)
+            if extent.intersects(row[1])
+        )
         east, north = (radius + max(ROAD_WIDTH.values()) / 2) / self.metres
         bounds = (
             *grid_point(self.lon - east, self.lat + north),
@@ -266,6 +277,10 @@ class LocalScene:
                 name not in WATER_CONTROL_LAYERS or is_water_control(tags)
             ),
         ):
+            if name == "waterway" and geometry.geom_type in (
+                "LineString", "MultiLineString"
+            ):
+                continue
             if not extent.intersects(geometry):
                 continue
             if name == "building":
@@ -571,7 +586,16 @@ class LocalScene:
     def vector_layers(self, receipt, *, layers=None):
         data = decode_vector(receipt, layers=layers)
         if not getattr(self, "development_land_cover", True):
-            data = {name: layer for name, layer in data.items() if name not in ("landcover", "landuse")}
+            data = {name: layer for name, layer in data.items() if name != "landcover"}
+            landuse = data.pop("landuse", None)
+            if landuse is not None:
+                controls = [
+                    feature
+                    for feature in landuse["features"]
+                    if is_water_control(feature["properties"])
+                ]
+                if controls:
+                    data["landuse"] = landuse | {"features": controls}
         if self.dry_intermittent_ids and "water" in data:
             water = data["water"]
             water["features"] = [
@@ -629,8 +653,9 @@ class LocalScene:
                 if include_dry
                 else self.vector_layers(receipt, layers=names)
             )
+        mapped_land_cover = getattr(self, "development_land_cover", True)
         for name in names:
-            if not getattr(self, "development_land_cover", True) and name in ("landcover", "landuse"):
+            if not mapped_land_cover and name == "landcover":
                 continue
             if name not in data:
                 continue
@@ -643,6 +668,12 @@ class LocalScene:
             for feature in layer["features"]:
                 tags = feature["properties"]
                 if (
+                    not mapped_land_cover
+                    and name == "landuse"
+                    and not is_water_control(tags)
+                ):
+                    continue
+                if (
                     name == "water"
                     and not include_dry
                     and self.dry_intermittent_ids
@@ -652,7 +683,9 @@ class LocalScene:
                 if select is not None and not select(name, tags):
                     continue
                 geom = shapely.transform(shape(feature["geometry"]), local)
-                preserves_id = name in {"transportation", "water", "waterway"}
+                preserves_id = name in {"transportation", "water", "waterway"} or (
+                    name in WATER_CONTROL_LAYERS and is_water_control(tags)
+                )
                 if (
                     (preserve_ids or preserves_id)
                     and "id" not in tags

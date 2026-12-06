@@ -35,6 +35,7 @@ from outshine.terrain.forest_roadside import (
     PAVEMENT_MARGIN_M,
     ROADSIDE_AGGREGATE,
     SHOULDER_WIDTH_M,
+    roadside_contacts,
 )
 from outshine.terrain.ground_surface import (
     DIRT_ROAD_SHOULDER_M,
@@ -786,6 +787,17 @@ class GroundSurfaceTest(unittest.TestCase):
             np.stack((depth, turf, confidence))[:, :3],
             atol=1e-8,
         )
+
+    def test_clipped_roadside_uses_only_pavement_areas(self):
+        pavement = shapely.box(-2, -1, 2, 1)
+        trace = shapely.LineString([(4, 0), (6, 0)])
+        ground = shapely.box(-10, -10, 10, 10)
+        reserved = shapely.Polygon()
+        mixed = shapely.GeometryCollection((pavement, trace))
+        self.assertTrue(
+            roadside_contacts(mixed, ground, reserved).equals(pavement.boundary)
+        )
+        self.assertTrue(roadside_contacts(trace, ground, reserved).is_empty)
 
     def test_paved_forest_margin_reuses_solved_terrain_and_respects_sidewalk(self):
         road = LineString([(-23, 0), (23, 0)])

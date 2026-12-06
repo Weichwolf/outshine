@@ -150,3 +150,18 @@ def tile_fragments(tile, layer, bounds=None):
                 if len({v.point for v in vertices}) < 2:
                     continue
                 yield RouteFragment(tile, feature.get("id") or 0, cell, tags, vertices)
+
+
+def ordered_fragments(tiles, bounds=None):
+    return tuple(
+        fragment
+        for tile, layer in sorted(tiles.items())
+        for fragment in sorted(
+            tile_fragments(tile, layer, bounds),
+            key=lambda f: (
+                f.feature,
+                tuple((v.point, v.support or ()) for v in f.vertices),
+                repr(f.tags),
+            ),
+        )
+    )

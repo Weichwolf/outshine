@@ -86,10 +86,28 @@ class RegionalSourcesTest(unittest.TestCase):
         water = {"features": []}
         building = {"features": []}
         ordinary = {"water": water, "building": building}
-        classified = ordinary | {"landcover": {"features": []}, "landuse": {"features": []}}
+        dam = {"id": 7, "properties": {"class": "dam"}}
+        farm = {"properties": {"class": "farmland"}}
+        for index, feature in enumerate((dam, farm)):
+            feature["geometry"] = {
+                "type": "LineString", "coordinates": [(7, index), (12, index)]
+            }
+        landuse = {"extent": 4096, "features": [dam, farm]}
+        classified = ordinary | {"landcover": {"features": []}, "landuse": landuse}
         with patch("outshine.world.sources.decode_vector", return_value=classified):
-            self.assertEqual(scene.vector_layers({}), ordinary)
+            self.assertEqual(
+                scene.vector_layers({}), ordinary | {"landuse": landuse | {"features": [dam]}}
+            )
         self.assertIn("landcover", classified)
+        self.assertEqual(classified["landuse"]["features"], [dam, farm])
+        receipt = {"tile": (14, 8192, 8192)}
+        records = list(
+            scene.metric_features(
+                receipt, ("landuse",), classified,
+                project=lambda lon, lat: np.column_stack((lon, lat)),
+            )
+        )
+        self.assertEqual([tags for _, _, tags in records], [{"class": "dam", "id": 7}])
 
     def test_rail_corridor_loads_only_its_dem_tiles_and_used_bilinear_neighbours(self):
         core = (12, 120, 150)

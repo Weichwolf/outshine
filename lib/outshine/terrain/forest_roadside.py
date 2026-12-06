@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from outshine.geometry.polygons import polygonal_area
 from outshine.terrain.ground_surface import shared_edges
 
 FOREST_ROADSIDE = "forest roadside"
@@ -15,6 +16,9 @@ PAVEMENT_MARGIN_M = 0.52
 
 
 def roadside_contacts(road, ground, reserved):
+    road = polygonal_area(road)
+    if road.is_empty:
+        return road
     natural = ground.difference(road.union(reserved))
     return shared_edges(road, natural, reserved.buffer(SHOULDER_WIDTH_M, quad_segs=4))
 
