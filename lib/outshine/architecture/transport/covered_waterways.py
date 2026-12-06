@@ -265,10 +265,14 @@ def _cover_rows(top, roof, ground, terrain_index, roads):
     return roof_id[owner], xy, z - cover
 
 
-def _level_barrel(t, maximum, ground_at_ports, span):
+def _level_barrel(t, maximum, ground_at_ports, span, inlet_limit):
     cover = np.c_[1 - t, t, np.zeros((len(t), 2))]
     depth = HEADROOM_M + ROOF_M
     target = ground_at_ports - depth - SHOULDER_M
+    upper = np.minimum(target, [inlet_limit, np.inf])
+    lower = target - 2 * HEADROOM_M
+    if np.any(upper < lower):
+        return None
     # A barrel has two invert levels. The other variables measure their deviation.
     eye = np.eye(2)
     rise = np.array([[-1, 1, 0, 0], [1, -1, 0, 0]])
@@ -276,7 +280,7 @@ def _level_barrel(t, maximum, ground_at_ports, span):
         [0, 0, 1, 1],
         A_ub=np.vstack((cover, rise, np.c_[eye, -eye], np.c_[-eye, -eye])),
         b_ub=np.r_[maximum - depth, -FALL * span, HEADROOM_M, target, -target],
-        bounds=[(z - 2 * HEADROOM_M, z) for z in target] + [(0, None)] * 2,
+        bounds=[*zip(lower, upper, strict=True), (0, None), (0, None)],
         method="highs",
     )
     if not result.success or np.max(cover @ result.x + depth - maximum) > 1e-6:
@@ -284,7 +288,7 @@ def _level_barrel(t, maximum, ground_at_ports, span):
     return result.x[:2], 1.0
 
 
-def _chute_barrel(rim, roof, fraction, t, maximum, ground_at_ports, span):
+def _chute_barrel(rim, roof, fraction, t, maximum, ground_at_ports, span, inlet_limit):
     drop = ground_at_ports[0] - ground_at_ports[1]
     if not HEADROOM_M < drop <= MAX_CHUTE_GRADE * span:
         return None
@@ -295,13 +299,15 @@ def _chute_barrel(rim, roof, fraction, t, maximum, ground_at_ports, span):
         return None
     depth = scale * (HEADROOM_M + ROOF_M)
     ends = ground_at_ports - depth - SHOULDER_M
-    lowering = max(0.0, np.max(ends[0] - t * drop + depth - maximum))
+    lowering = max(
+        0.0, ends[0] - inlet_limit, np.max(ends[0] - t * drop + depth - maximum)
+    )
     if lowering > 2 * HEADROOM_M:
         return None
     return ends - lowering, float(scale)
 
 
-def _fit_barrel(station, sections, ports, ground, terrain_index, roads):
+def _fit_barrel(station, sections, ports, ground, terrain_index, roads, inlet_limit):
     span = station[-1] - station[0]
     roof = profile_triangles(len(station), width=2)
     rim = sections.reshape(-1, 2)
@@ -310,9 +316,11 @@ def _fit_barrel(station, sections, ports, ground, terrain_index, roads):
         return None
     fraction = np.repeat((station - station[0]) / span, 2)
     t = (triangle_weights(rim[roof[face]], xy) * fraction[roof[face]]).sum(axis=1)
-    barrel = _level_barrel(t, maximum, ports, span)
+    barrel = _level_barrel(t, maximum, ports, span, inlet_limit)
     if barrel is None:
-        barrel = _chute_barrel(rim, roof, fraction, t, maximum, ports, span)
+        barrel = _chute_barrel(
+            rim, roof, fraction, t, maximum, ports, span, inlet_limit
+        )
     return barrel
 
 
@@ -344,9 +352,10 @@ def _lower_open_bed(z, limits):
         if not above.any():
             continue
         free = np.array([i > 0, i + 2 < len(z)])
-        if not free.any():
+        movable = weight[above] @ free
+        if not np.all(movable > 0):
             return False
-        pair[free] -= np.max(excess[above] / (weight[above] @ free))
+        pair[free] -= np.max(excess[above] / movable)
     return True
 
 
@@ -377,35 +386,91 @@ def _raise_open_bed(z, distance, target, limits):
     z[1:-1] = np.maximum(z[1:-1], np.minimum(upstream, downstream)[1:-1])
 
 
+@dataclass(frozen=True, slots=True)
+class _OpenBed:
+    distance: np.ndarray
+    bank: np.ndarray
+    target: np.ndarray
+    limits: tuple[tuple[int, np.ndarray, np.ndarray], ...]
+
+    def outlet_limit(self, inlet):
+        # All interior stations must lie above the minimum-fall line to the outlet.
+        rise = FALL * (self.distance[-1] - self.distance)
+        maximum = min(inlet - rise[0], np.min(self.bank - rise[1:-1], initial=np.inf))
+        for i, weight, ceiling in self.limits:
+            if i == 0:
+                bound = (ceiling - weight[:, 0] * inlet) / weight[:, 1] - rise[1]
+            else:
+                bound = ceiling - weight @ rise[i : i + 2]
+            maximum = min(maximum, bound.min())
+        return float(maximum)
+
+    def valid(self, z):
+        return (
+            np.isfinite(z).all()
+            and np.all(np.diff(z) <= -FALL * np.diff(self.distance) + 1e-6)
+            and np.all(z[1:-1] <= self.bank + 1e-6)
+            and all(
+                (weight @ z[i : i + 2] <= ceiling + 1e-6).all()
+                for i, weight, ceiling in self.limits
+            )
+        )
+
+    def fit(self, z):
+        stations = self.distance[1:-1]
+        z[1:-1] = np.minimum(
+            np.interp(stations, self.distance[[0, -1]], z[[0, -1]]), self.bank
+        )
+        if _lower_open_bed(z, self.limits):
+            z[1:-1] = np.minimum.accumulate(z[1:-1] + FALL * stations) - FALL * stations
+        if not self.valid(z):
+            z[1:-1] = z[-1] + FALL * (self.distance[-1] - stations)
+            if not self.valid(z):
+                return False
+        _raise_open_bed(z, self.distance, self.target, self.limits)
+        return self.valid(z)
+
+
+def _open_bed(station, sections, ground):
+    interior = sections[1:-1]
+    sides = ground.heights(interior.reshape(-1, 2)).reshape(-1, 2)
+    bank = sides.min(axis=1) - WATER_DEPTH_M - 1e-6
+    terrain = ground.heights(interior.mean(axis=1)) - CHANNEL_DEPTH_M
+    return _OpenBed(
+        station - station[0],
+        bank,
+        np.minimum(terrain, bank),
+        tuple(_open_bed_limits(sections, ground)),
+    )
+
+
 def _fit_open_reaches(z, station, sections, reaches, ground):
-    sides = ground.heights(sections.reshape(-1, 2)).reshape(-1, 2)
-    terrain = ground.heights(sections.mean(axis=1))
     for first, last in reaches:
-        if first == last:
-            continue
-        run = slice(first + 1, last)
-        stations = station[run]
-        z[run] = np.interp(stations, station[[first, last]], z[[first, last]])
-        cap = sides[run].min(axis=1) - WATER_DEPTH_M - 1e-6
-        z[run] = np.minimum(z[run], cap)
-        reach = slice(first, last + 1)
-        limits = tuple(_open_bed_limits(sections[reach], ground))
-        if not _lower_open_bed(z[reach], limits):
-            return False
-        adjusted = np.minimum.accumulate(z[run] + FALL * stations) - FALL * stations
-        z[run] = np.minimum(z[run], adjusted)
-        if np.any(np.diff(z[reach]) > -FALL * np.diff(station[reach]) + 1e-6):
-            return False
-        target = np.minimum(terrain[run] - CHANNEL_DEPTH_M, cap)
-        _raise_open_bed(z[reach], station[reach] - station[first], target, limits)
+        if first != last:
+            reach = slice(first, last + 1)
+            if not _open_bed(station[reach], sections[reach], ground).fit(z[reach]):
+                return False
     return True
 
 
 def _invert(station, sections, covered, faces, terrain_index, roads, ground):
     soil = ground.heights(sections.mean(axis=1))
+    if not np.isfinite(soil).all():
+        return None
     z = np.empty(len(station))
     scales = []
+    z[0] = soil[0] - CHANNEL_DEPTH_M
+    upstream = 0
     for first, last in covered:
+        reach = slice(upstream, first + 1)
+        approach = (
+            _open_bed(station[reach], sections[reach], ground)
+            if upstream != first
+            else None
+        )
+        inlet_limit = (
+            approach.outlet_limit(z[upstream]) if approach is not None else np.inf
+        )
         fitted = _fit_barrel(
             station[first : last + 1],
             sections[first : last + 1],
@@ -413,6 +478,7 @@ def _invert(station, sections, covered, faces, terrain_index, roads, ground):
             faces,
             terrain_index,
             roads,
+            inlet_limit,
         )
         if fitted is None:
             return None
@@ -421,14 +487,15 @@ def _invert(station, sections, covered, faces, terrain_index, roads, ground):
             station[first : last + 1], station[[first, last]], ends
         )
         scales.append(scale)
-    z[0] = soil[0] - CHANNEL_DEPTH_M
-    z[-1] = min(
-        soil[-1] - CHANNEL_DEPTH_M,
-        z[covered[-1][1]] - FALL * (station[-1] - station[covered[-1][1]]),
-    )
-    reaches = _open_reaches(covered, len(station) - 1)
-    if not _fit_open_reaches(z, station, sections, reaches, ground):
-        return None
+        if approach is not None and not approach.fit(z[reach]):
+            return None
+        upstream = last
+    if upstream != len(station) - 1:
+        reach = slice(upstream, None)
+        outlet = _open_bed(station[reach], sections[reach], ground)
+        z[-1] = min(soil[-1] - CHANNEL_DEPTH_M, outlet.outlet_limit(z[upstream]))
+        if not outlet.fit(z[reach]):
+            return None
     return z, tuple(scales)
 
 

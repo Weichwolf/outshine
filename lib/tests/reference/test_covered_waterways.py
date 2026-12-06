@@ -132,6 +132,48 @@ class CoveredWaterwayTest(unittest.TestCase):
             crossing(before, bore, after, grade=-0.7).architecture.covered_waterways, ()
         )
 
+    def test_upstream_depression_lowers_a_chute_without_moving_the_road(self):
+        before = stream((-18, 0), (-3, 0))
+        bore = stream((-3, 0), (3, 0), brunnel="tunnel", id=7)
+        after = stream((3, 0), (19, 0))
+
+        def terrain(xy):
+            x = xy[:, 0]
+            return -0.5 * x - 2.7 * np.maximum(0, 1 - abs(x + 5) / 0.7)
+
+        world = crossing(before, bore, after, height=terrain)
+        without_bore = crossing(before, after, height=terrain)
+        undipped = crossing(before, bore, after, grade=0.5)
+        (waterway,) = world.architecture.covered_waterways
+        (barrel,) = waterway.barrels
+        self.assertEqual(barrel.source_id, 7)
+        (reference,) = undipped.architecture.covered_waterways
+        centre = waterway.bed.mean(axis=1)
+        self.assertLess(
+            centre[barrel.first, 2],
+            reference.bed[reference.barrels[0].first, :, 2].mean(),
+        )
+        stations = np.linalg.norm(np.diff(centre[:, :2], axis=0), axis=1)
+        self.assertTrue(np.all(-np.diff(centre[:, 2]) >= FALL * stations - 1e-6))
+        road_xy = np.stack(
+            np.meshgrid(np.linspace(-1.5, 1.5, 13), np.linspace(-8, 8, 33)), axis=-1
+        ).reshape(-1, 2)
+        actual, expected = (
+            indexed_surface_elevations(roads["road"])(road_xy)
+            for roads in (world, without_bore)
+        )
+        self.assertTrue(np.isfinite(actual).all())
+        np.testing.assert_allclose(actual, expected, atol=1e-6, rtol=0)
+        pavement, roof = (
+            Mesh(*map(np.asarray, world[name])) for name in ("road", "bridge deck")
+        )
+        xy, road_faces, roof_faces = surface_overlay(pavement, roof, waterway.footprint)
+        self.assertGreater(len(xy), 0)
+        depth = face_height(pavement, road_faces, xy) - face_height(
+            roof, roof_faces, xy
+        )
+        self.assertGreaterEqual(depth.min(), ROAD_COVER_M - 1e-6)
+
     def test_neighboring_road_crossings_share_one_downhill_open_reach(self):
         streams = [
             stream((-18, 0), (-3, 0)),
