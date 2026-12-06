@@ -1412,8 +1412,11 @@ projected area and area-weighted crown height from neighbouring roots
 using normalized radial kernels in metres. This keeps the cover and
 height query independent of the raster phase and preserves projected
 area. Multiply mean crown height by the occupied fraction to filter
-small openings. Sample the envelope for the renderer and evaluate direct
-and sky visibility in geographic directions. Blend filtered relief and
+small openings. Evaluate direct and sky visibility at four positions per
+output texel. Follow the beam at its actual azimuth and average the
+weighted visibility and relief over the texel. Include the full shadow
+reach outside each processing tile so this filter is consistent across
+tile edges. Blend filtered relief and
 visibility into the procedural crown texture across the remote edge of
 the root plan. Use the unresolved gap fraction to derive layer optical
 depth. Estimate crown scattering for the direct beam by conditioning the
