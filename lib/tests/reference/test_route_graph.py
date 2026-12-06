@@ -1081,6 +1081,43 @@ class RouteGraphTest(unittest.TestCase):
             graph = route_graph({WEST: layer(*ways)})
             self.assertFalse(graph.road_bridge_relays)
 
+    def test_lower_layer_connector_requires_a_unique_bridge_and_ground_receiver(self):
+        one_way = ROAD | {"oneway": 1}
+        bridge = way(1, [(1, 8), (5, 8)], one_way | {"layer": 1, "brunnel": "bridge"})
+        connector = way(2, [(5, 8), (9, 8)], one_way | {"layer": -1})
+        receiving = way(3, [(9, 8), (14, 7)], one_way)
+        graph = route_graph({WEST: layer(bridge, connector, receiving)})
+        (relay,) = graph.road_bridge_relays
+        self.assertEqual(relay.course[0].domain[1], -1)
+        self.assertEqual(relay.ground_next, graph.paths[2].nodes[-1].point)
+        edges = set(graph.connections("motor"))
+        self.assertIn((relay.bridge, relay.course[0]), edges)
+        self.assertIn((relay.course[-1], relay.ground), edges)
+        self.assertNotIn((relay.course[0], relay.bridge), edges)
+        reflected = tuple(
+            row
+            | {
+                "geometry": row["geometry"]
+                | {
+                    "coordinates": [
+                        (16 - x, y) for x, y in row["geometry"]["coordinates"]
+                    ]
+                }
+            }
+            for row in (bridge, connector, receiving)
+        )
+        self.assertEqual(
+            len(route_graph({WEST: layer(*reflected)}).road_bridge_relays), 1
+        )
+        other = way(4, [(1, 10), (5, 8)], one_way | {"layer": 2, "brunnel": "bridge"})
+        spur = way(5, [(9, 8), (14, 9)], one_way)
+        for ways in (
+            (bridge, connector),
+            (bridge, connector, receiving, other),
+            (bridge, connector, receiving, spur),
+        ):
+            self.assertFalse(route_graph({WEST: layer(*ways)}).road_bridge_relays)
+
     def test_layered_cycleway_connects_only_in_its_mapped_direction(self):
         cycleway = {"class": "path", "subclass": "cycleway", "foot": "no", "oneway": 1}
         bridge = cycleway | {"brunnel": "bridge"}

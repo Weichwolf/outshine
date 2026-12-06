@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING
@@ -22,6 +22,7 @@ class RoadBridgeRelay:
     tags: tuple
     inbound: frozenset[str]
     outbound: frozenset[str]
+    ground_next: tuple[int, int] | None = None
 
     def connections(self, mode):
         if mode in self.inbound:
@@ -39,7 +40,7 @@ def _layered_roads(paths):
         family, layer, structure, floor, indoor = attributes.domain
         if (
             layer is None
-            or layer <= 0
+            or layer == 0
             or (family, structure, floor, indoor) != ("land", "", "", False)
         ):
             continue
@@ -93,13 +94,23 @@ def road_bridge_relays(paths):
         if node.cut is None and node.domain[2] == "bridge" and node.point in positions
     }
     deck = {(node.point, node.domain[1]): node for node in bridge_ends}
+    decks_at_point = defaultdict(list)
+    for node in bridge_ends:
+        decks_at_point[node.point].append(node)
     spokes = _spokes(roads, tips | bridge_ends)
     ground = {
         node.point: node for node in spokes if node.domain == ("land", 0, "", "", False)
     }
     relays = []
     for start in sorted(tips, key=lambda node: (node.point, node.domain)):
-        bridge = deck.get((start.point, start.domain[1]))
+        level = start.domain[1]
+        if level < 0:
+            candidates = decks_at_point.get(start.point, ())
+            if len(candidates) != 1 or candidates[0].domain[1] <= 0:
+                continue
+            (bridge,) = candidates
+        else:
+            bridge = deck.get((start.point, level))
         if bridge is None or len(spokes[bridge]) != 1 or start.point in ground:
             continue
         traced = _follow_layered_road(graph, start)
@@ -108,20 +119,43 @@ def road_bridge_relays(paths):
         course, tags, incoming, outgoing = traced
         end = course[-1]
         land = ground.get(end.point)
-        if land is None or end.cut is not None or (end.point, end.domain[1]) in deck:
+        competing_deck = (
+            end.point in decks_at_point
+            if level < 0
+            else (end.point, end.domain[1]) in deck
+        )
+        if land is None or end.cut is not None or competing_deck:
             continue
         ((bridge_next, (arrive, depart)),) = spokes[bridge].items()
         if not opposing_spokes(start.point, course[1].point, bridge_next):
             continue
         into, out = set(), set()
+        motor_receivers = []
         for peer, (land_arrive, land_depart) in spokes[land].items():
             if opposing_spokes(end.point, course[-2].point, peer):
-                into.update(land_arrive & incoming & depart)
-                out.update(land_depart & outgoing & arrive)
-        if "motor" in into | out:
+                entry = land_arrive & incoming & depart
+                exit = land_depart & outgoing & arrive
+                into.update(entry)
+                out.update(exit)
+                if "motor" in entry | exit:
+                    motor_receivers.append(peer)
+        if motor_receivers and (level > 0 or len(motor_receivers) == 1):
             relays.append(
                 RoadBridgeRelay(
-                    bridge, course, land, tags, frozenset(into), frozenset(out)
+                    bridge,
+                    course,
+                    land,
+                    tags,
+                    frozenset(into),
+                    frozenset(out),
+                    ground_next=motor_receivers[0] if level < 0 else None,
                 )
             )
-    return tuple(relays)
+    receiving = Counter(
+        relay.ground for relay in relays if relay.ground_next is not None
+    )
+    return tuple(
+        relay
+        for relay in relays
+        if relay.ground_next is None or receiving[relay.ground] == 1
+    )

@@ -9,12 +9,13 @@ from shapely.ops import substring
 
 from outshine.terrain.ground_surface import route_area
 
+from .bridge_approaches import DESIGN_TIE_IN_M, road_tie_in
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridges import ROAD_GUARD_SHOULDER_M
 from .road_bridges import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_tiles import geography
-from .viaduct_ramp_layout import RampLayout, first_walking_crossing
+from .viaduct_ramp_layout import RampLayout, RampWidening, first_walking_crossing
 
 CONTACT_M = 3e-6
 
@@ -25,6 +26,9 @@ class _LayeredRoad:
     bridge: shapely.LineString
     road: shapely.LineString
     tags: dict
+    receiving_start_m: float = 0.0
+    receiver: tuple[int, shapely.LineString] | None = None
+    widening: RampWidening | None = None
 
 
 def _metric_line(nodes, project):
@@ -33,7 +37,7 @@ def _metric_line(nodes, project):
     )
 
 
-def layered_ramp_groups(source, deck, graph):
+def layered_ramp_groups(source, deck, graph, relay_landings):
     bridge_ends = defaultdict(list)
     for path in graph.bridge_road_paths:
         if path.attributes.kind not in GRADE_LIMITS or path.attributes.domain[1:3] != (
@@ -51,14 +55,39 @@ def layered_ramp_groups(source, deck, graph):
             continue
         (nodes,) = choices
         endpoint = shapely.Point(source.metric(*geography(relay.bridge.point)))
-        if not deck.footprint.dwithin(endpoint, carriageway_width(tags) / 2):
+        width = carriageway_width(tags)
+        if not deck.footprint.dwithin(endpoint, width / 2):
             continue
+        road = _metric_line(relay.course, source.metric)
+        receiving_start, receiver, widening = 0.0, None, None
+        if relay.ground_next is not None:
+            point = np.asarray(source.metric(*geography(relay.ground.point))).reshape(2)
+            contact = relay_landings.get(
+                (relay.bridge.domain[1], tuple(np.round(point, 6)))
+            )
+            ground = contact.road if contact is not None else None
+            if (
+                ground is None
+                or ground.width < width - CONTACT_M
+                or ground.grade < GRADE_LIMITS[tags["class"]]
+            ):
+                continue
+            tail = road_tie_in(ground.axis, ground.width, DESIGN_TIE_IN_M)
+            if tail is None:
+                continue
+            receiving_start, receiver = road.length, (relay.course[0].domain[1], road)
+            road = _join(road, tail)
+            if ground.width > width + CONTACT_M:
+                widening = RampWidening(road, tail, width, ground.width)
         roads.append(
             _LayeredRoad(
                 nodes,
                 _metric_line(nodes, source.metric),
-                _metric_line(relay.course, source.metric),
+                road,
                 tags,
+                receiving_start,
+                receiver,
+                widening,
             )
         )
 
@@ -100,7 +129,7 @@ def relay_layouts(source, deck, group):
         nearest = min(
             row.road.length - rim, crossing if crossing is not None else row.road.length
         )
-        if nearest <= 2 * band:
+        if nearest <= max(2 * band, row.receiving_start_m + band):
             return
         seats.append(nearest - band)
     toes = tuple(
@@ -165,4 +194,10 @@ def relay_layouts(source, deck, group):
                 junction,
                 0.0,
                 profiles,
+                relayered_axes=tuple(
+                    row.receiver for row in group if row.receiver is not None
+                ),
+                widenings=tuple(
+                    row.widening for row in group if row.widening is not None
+                ),
             )
