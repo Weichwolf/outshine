@@ -55,6 +55,7 @@ from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.polygons import FootprintIndex
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
@@ -220,6 +221,19 @@ class BridgePassageTest(unittest.TestCase):
 
         self.assertIsNotNone(approach)
         self.assertTrue(approach.joined_edge.equals(LineString(edge)))
+
+        first = box(2, -0.5, 2.002, -0.497)
+        second = box(3, -0.5, 3.002, -0.497)
+        distant = (box(40 + i * 2, -28, 41 + i * 2, -24) for i in range(32))
+        duplicate = FootprintIndex((outline, first, first, *distant))
+        unblocked = fit_cycleway(
+            line, edge, crossing, ground, domain, duplicate.occupied, 2, 26
+        )
+        self.assertTrue(unblocked.footprint.equals(approach.footprint))
+        blocked = FootprintIndex((outline, first, second))
+        self.assertIsNone(
+            fit_cycleway(line, edge, crossing, ground, domain, blocked.occupied, 2, 26)
+        )
 
     def test_cycleway_landing_replaces_only_the_carried_length_of_its_source(self):
         domain = box(-80, -80, 80, 80)

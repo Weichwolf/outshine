@@ -1,13 +1,13 @@
 """Fit a mapped lower path and its stair landing under a fixed bridge deck."""
 
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point
 from shapely.ops import substring
 
-from outshine.terrain.ground_surface import at_grade_width, path_material
 from outshine.architecture.transport.bridge_passages import (
     CLEARANCE_M,
     PROFILE_REACH_M,
@@ -18,8 +18,13 @@ from outshine.architecture.transport.bridge_passages import (
     route_sections,
     solve_profiles,
 )
-from outshine.architecture.transport.bridges import SOFFIT_EDGE_MARGIN, STAIR_SOFFIT_THICKNESS
+from outshine.architecture.transport.bridges import (
+    SOFFIT_EDGE_MARGIN,
+    STAIR_SOFFIT_THICKNESS,
+)
 from outshine.architecture.transport.passage_pavement import sample_profile
+from outshine.geometry.polygons import occupied_in
+from outshine.terrain.ground_surface import at_grade_width, path_material
 
 
 @dataclass(frozen=True)
@@ -77,7 +82,7 @@ def fit_underdeck_path(path, width, material, ports, crossing, ground, domain, b
         return None
     station, sections, cells, footprint = layout
     roof = crossing.footprint
-    if not domain.covers(footprint) or footprint.intersection(blocked).area > 1e-5:
+    if not domain.covers(footprint) or occupied_in(footprint, blocked).area > 1e-5:
         return None
     cover = covering_sections(shapely.area(shapely.intersection(cells, roof)) > 1e-8)
     if len(cover) < 2 or cover[0] == 0 or cover[-1] == len(station) - 1:
@@ -146,7 +151,7 @@ def plan_underdeck_path(route, ports, crossing, ground, domain, blocked, water):
         return None
     ends = shapely.get_point(covered[0], (0, -1))
     start, stop = np.sort(shapely.line_locate_point(line, ends))
-    bank = blocked.union(water)
+    bank = partial(occupied_in, occupied=blocked, extra=(water,))
     for reach in (12.0, 24.0, 36.0, 50.0, PROFILE_REACH_M):
         path = substring(line, max(0, start - reach), min(line.length, stop + reach))
         fit = fit_underdeck_path(
