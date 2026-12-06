@@ -67,7 +67,11 @@ from .road_bridge_ground_forks import (
 )
 from .road_bridge_piers import RoadBridgePier, draw_road_bridge_piers
 from .road_bridge_rail import fits_under_road_decks
-from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
+from .road_bridge_terrain import (
+    BRIDGEHEAD_CROSSFALL,
+    fit_bridgeheads,
+    fit_side_road_aprons,
+)
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     BridgeGround,
@@ -796,6 +800,7 @@ def _network_top(
     lattice_origin=(0.0, 0.0),
     ground_contact=None,
     ground_crossing=None,
+    release_side_roads=False,
     **fit,
 ):
     if footprint.is_empty or footprint.area < 1e-7:
@@ -810,10 +815,15 @@ def _network_top(
             anchors = (*anchors, ground_contact)
         seams = () if ground_crossing is None else ground_crossing.seams
         road_ends = () if ground_crossing is None else ground_crossing.road_ends
+        released = {end.seam for end in road_ends} if release_side_roads else set()
+        fixed_seams = tuple(seam for seam in seams if seam not in released)
         if road_ends:
             fit["bounded_corridors"] = (
                 *fit.get("bounded_corridors", ()),
-                *((axis, width, grade, BRIDGE_CROSSFALL) for axis, width, grade in road_ends),
+                *(
+                    (end.inside, end.width, end.grade, BRIDGE_CROSSFALL)
+                    for end in road_ends
+                ),
             )
             fit["crossfall_contacts"] = (*fit.get("crossfall_contacts", ()), *seams)
         if seams:
@@ -822,7 +832,7 @@ def _network_top(
                 *seams,
                 *ground.sections.breaks_in(ground_crossing.footprint),
             )
-            anchors = (*anchors, *seams)
+            anchors = (*anchors, *fixed_seams)
         surface = patch_mesh(
             footprint, ground.height, np.asarray(lattice_origin), 4.0, breaks=breaks
         )
@@ -835,7 +845,7 @@ def _network_top(
             water,
             ground,
             source,
-            locked_contacts=seams,
+            locked_contacts=fixed_seams,
             **fit,
         )
         if (
@@ -845,7 +855,7 @@ def _network_top(
                 or ground_contact.is_empty
                 or _matches_ground_contact(top, ground, ground_contact)
             )
-            and (not seams or _matches_ground_seams(top, ground, seams))
+            and (not fixed_seams or _matches_ground_seams(top, ground, fixed_seams))
         ):
             return top, close_surface(top, SLAB_DEPTH)
     except ValueError:
@@ -1028,6 +1038,8 @@ def _fit_network(
     limit_grade_change=False,
     ground_crossing=None,
     clearance_floors=(),
+    rail_foundations=None,
+    approach_routes=None,
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
@@ -1056,6 +1068,35 @@ def _fit_network(
         )
         if aprons is not None:
             return top, solid, aprons
+    if ground_crossing is not None and ground_crossing.road_ends:
+        fitted = _network_top(
+            footprint,
+            axes,
+            limits,
+            anchors,
+            lower,
+            water,
+            ground,
+            source,
+            limit_grade_change=limit_grade_change,
+            ground_crossing=ground_crossing,
+            clearance_floors=clearance_floors,
+            release_side_roads=True,
+        )
+        if fitted is not None:
+            top, solid = fitted
+            aprons = fit_side_road_aprons(
+                top,
+                footprint,
+                ground_crossing.road_ends,
+                ground,
+                protected,
+                BRIDGE_CROSSFALL,
+                rail_foundations,
+                approach_routes,
+            )
+            if aprons is not None:
+                return top, solid, aprons
     return None
 
 
@@ -1488,6 +1529,8 @@ def plan_road_bridge_networks(
                 or (from_context and (len(anchors) == 2 or len(axes) > len(paths))),
                 ground_crossing=crossing,
                 clearance_floors=clearance_floors,
+                rail_foundations=rail_foundations,
+                approach_routes=lower_context,
             )
         if (
             result is None
@@ -2196,13 +2239,10 @@ def draw_road_bridge_network(
     xy = ab[:, :, :2]
     openings = shapely.union_all((*deck.anchors, *deck.ground_seams)).buffer(0.25)
     segments = shapely.linestrings(xy)
-    useful = shapely.dwithin(segments, extent, 0.15) & ~shapely.intersects(
-        segments, openings
-    )
+    useful = shapely.dwithin(segments, extent, 0.15)
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
-    guards = segments[useful]
-    if not seats.is_empty:
-        guards = shapely.difference(guards, seats.buffer(CONTACT_TOLERANCE_M))
+    guard_cuts = openings.union(seats.buffer(CONTACT_TOLERANCE_M))
+    guards = shapely.difference(segments[useful], guard_cuts)
     guards, owner = shapely.get_parts(guards, return_index=True)
     for line, ends in zip(guards, ab[useful][owner], strict=True):
         if line.length < 0.05:

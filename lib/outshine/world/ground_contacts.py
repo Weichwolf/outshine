@@ -34,6 +34,7 @@ from outshine.architecture.transport.bridge_banks import (
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
+    clip_bank_junctions,
     crossing_features,
     junction_pavement,
 )
@@ -1582,6 +1583,16 @@ def fit_ground_contacts(
                 roads[name] = roads[name].difference(removed).union(added)
             architecture.bridge_networks += crossings_over_rail
             viaducts = (*viaducts, *crossings_over_rail)
+            aprons_over_rail = tuple(
+                clip_bank_junctions(
+                    (apron for deck in crossings_over_rail for apron in deck.aprons),
+                    extent,
+                )
+            )
+            junctions.extend(aprons_over_rail)
+            junction_area = shapely.union_all(
+                [junction_area, *(apron.footprint for apron in aprons_over_rail)]
+            )
             reserved_decks = shapely.union_all(
                 [reserved_decks, *(bridge.footprint for bridge in crossings_over_rail)]
             )
