@@ -96,6 +96,21 @@ class SkyEnvironment:
     cloud_moon: float = 1.0
     cloud_transmission: np.ndarray | None = None
     lunar_irradiance: float | None = None
+    airlight_radiance: np.ndarray | None = None
+
+
+def terrain_airlight(environment, eye_m):
+    """Read the atmospheric lookup or extend the sky side of a legacy archive."""
+    if environment.airlight_radiance is not None:
+        return environment.airlight_radiance
+    radiance = environment.radiance
+    height = len(radiance)
+    radius = EARTH_RADIUS_KM + max(10.0, eye_m) * 0.001
+    horizon = -np.arccos(EARTH_RADIUS_KM / radius)
+    first_sky = int(np.ceil((0.5 + horizon / np.pi) * height - 0.5))
+    airlight = radiance.copy()
+    airlight[:first_sky] = radiance[first_sky]
+    return airlight
 
 
 @dataclass(frozen=True)
@@ -124,6 +139,7 @@ def save_environment(
     cloud_moon=1.0,
     cloud_transmission=None,
     lunar_irradiance=None,
+    airlight_radiance=None,
 ):
     path.parent.mkdir(parents=True, exist_ok=True)
     np.savez(
@@ -146,6 +162,7 @@ def save_environment(
             if cloud_transmission is not None
             else {}
         ),
+        **({"airlight_radiance": airlight_radiance} if airlight_radiance is not None else {}),
     )
 
 
@@ -238,6 +255,14 @@ def load_environment(
             raise ValueError(
                 f"{path}: expected a finite angular cloud transmission map"
             )
+        airlight_radiance = sky.get("airlight_radiance")
+        if airlight_radiance is not None and (
+            airlight_radiance.shape != (*SKY_ENVIRONMENT_SIZE[::-1], 3)
+            or airlight_radiance.dtype != np.float32
+            or not np.isfinite(airlight_radiance).all()
+            or (airlight_radiance < 0).any()
+        ):
+            raise ValueError(f"{path}: expected finite scene-linear RGB airlight")
     size = CLOUD_ENVIRONMENT_SIZE if clouds else SKY_ENVIRONMENT_SIZE
     if (
         radiance.shape != (*size[::-1], 3)
@@ -253,6 +278,7 @@ def load_environment(
         saved_moon_fraction.item(),
         cloud_transmission,
         lunar_flux,
+        airlight_radiance,
     )
 
 

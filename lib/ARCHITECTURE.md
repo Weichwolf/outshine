@@ -536,6 +536,11 @@ equal optical depth. At grazing solar angles, use the image compositor
 for the same clamped projection as GLSL. The diffuse sky remains a separate
 light input.
 
+Export an atmospheric airlight lookup for the Blender surface compositor.
+Use the same sky-side LUT coordinates as GLSL so the planet limb in the
+visible sky cannot project onto distant terrain. For older sky archives,
+extend the first sky-side texel row below the geometric horizon.
+
 Separate seasonal light for plant establishment from the sky visibility of
 the current render. GLSL samples the sky in eight directions and estimates
 diffuse visibility from the prepared shadow casters. Each sample is weighted
