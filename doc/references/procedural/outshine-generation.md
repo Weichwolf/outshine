@@ -167,11 +167,12 @@ thin the spaced stand with stable ranks using the local stocking probability
 `p`. A stand with full-density crown gap fraction `T` has an estimated
 gap fraction `T**p` after thinning. Use that probability at each eligible
 subpixel before filtering crown area into the regional and horizon material.
-Weight the forest floor by visibility through the same gaps. Understory
-light in the rooted stand responds to the retained crowns and uses the
-same stocking field beyond them. Blend to the coarser suitability field near
-the edge of the resolved footprint. Use one
-climate response for the broadleaf and needleleaf mixture at all distances.
+Weight the forest floor by visibility through the same gaps. For the shared
+stand plan, derive growing-season light and litter from the planned crowns
+and aggregate them over geographic footprints. Growing-season light
+stays fixed as the renderer changes the representation of crowns.
+Use one climate response for the broadleaf and needleleaf mixture at all
+distances.
 Favor needles in cool summers and in cool-to-mild dry temperate forests. Fitted water,
 building and transport contacts still reserve their supports. Historical mask
 and inventory replays use an explicitly selected development atlas.

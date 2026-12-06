@@ -88,30 +88,36 @@ broadleaf and needleleaf mix for near stems, regional crowns and the horizon.
 [Global treeline model](../doc/references/vegetation/forests/2014-paulsen-korner-treeline.pdf) ·
 [Climatic water deficit](https://pubs.usgs.gov/publication/1007897)
 
-Use the same suitability functions for each growth form worldwide. Seed
-spatial variation and plant candidates in Earth coordinates at metric
-scales. Resolve potential habitat from the site conditions, then apply
-patchiness from competition, stand structure and disturbance at their own
-scales. On favourable ground, bound the effect of landscape noise on
-establishment. Regional recipes supply transferable species mixtures, stature and
-parameter ranges. Blend applicable recipes by their suitability so a recipe
-boundary leaves no seam. When a recipe is absent, resolve the same fields
-with the growth-form defaults. A generated atlas caches these results with
-the input and recipe revisions and world seed. Sample overlapping windows
-with the context needed by the widest filter or spacing rule.
+Use the same suitability functions for each growth form worldwide. Resolve
+potential from site conditions, then use competition, stand structure and
+plausible disturbance to model gaps at their own scales. Bound random
+variation on favourable supports. Regional recipes can refine trait ranges,
+species mixtures and response parameters within their evidenced conditions.
+Blend applicable recipes by suitability and use a growth-form default when
+none applies. An inference carries its confidence. For example, a rocky
+support of unknown lithology uses a neutral family with plausible joint
+spacing, weathering and crevice retention. Its physical field informs
+mesh relief, material detail and recruitment. Put detail that changes
+contacts, silhouettes or resolved shadows on the support. Represent
+unresolved grain and relief in the material.
 
-Estimate the potential woody canopy on the fitted support before solving
-the forest floor. The camera-independent stand plan stores stable anchors and
-traits for resolved stands and compatible density, size and gap statistics
-for coarser samples. Derive growing-season light and litter from this plan.
-Evaluate them before choosing render detail so canopy simplification and
-camera extent cannot cause grass to grow or disappear. Apply the ground-layer
-rules on both sides of each woodland edge. Grass and herbs can fill light,
-moist and rootable margins or gaps.
-Ferns, moss, litter and exposed substrate contribute according to the same
-site conditions. Water depth, exposure and available light limit submerged
-growth. Snow, leaf state and wetness vary with the scenario while eligible
-plant anchors keep their identity.
+Publish the support, persistent habitat and stand plan in geographically
+anchored windows before selecting a view. A cache key includes the world
+seed, input revisions, recipe revision and window identity. Include a
+halo for spacing, drainage and crown influence. A camera can select which
+windows to fetch. Within the shared valid area, changing its pose, field
+of view, resolution or backend must preserve the generated support,
+anchors and habitat. Scenario time can change visible leaves, snow and
+wetness while surviving plants keep their anchors.
+
+Plan the potential woody canopy on fitted support before solving the
+forest floor. Derive growing-season light, litter and gap statistics from
+the same canopy realization as the stable stems and their traits. A
+coarser query aggregates this field over a specified geographic footprint.
+It must preserve its mean and the association of gaps with the floor
+below them. Grass and herbs can fill light, moist and rootable margins or
+gaps. Ferns, moss and litter respond to the same site conditions. Water
+depth, exposure and available light limit submerged growth.
 
 Keep establishment, community composition and plant form as separate inputs
 to cover. Estimate the amount of foliage a support can carry from habitat and
@@ -168,31 +174,39 @@ through the transfer. Compare simplified crowns and material against
 resolved geometry in Cycles with the same camera and light. Compare GLSL
 against that result. [Bruneton and Neyret on forest rendering](https://doi.org/10.1111/j.1467-8659.2012.03016.x)
 
-Migrate the meadow, woodland edge and closed stand together through the
-normal camera entry point. Existing survey-fed fixtures can supply calibration
-and comparison targets. Verify that attaching reference assets never changes
-the generated supports, cover values or anchors. Check dense and sparse
-controls and tile overlaps with different camera origins and render extents.
-Record exposed substrate, plant cover by layer, and the size and continuity
-of gaps in fixed footprints. Repeat near, simplified and material-only views
-at matched projection before reviewing ground views and aerial motion.
-Confirm that a recipe tuned in one geography also improves held-out sites
-where the same conditions occur. Keep calibration and held-out transects
-separate. In each set include wet and dry supports, shaded and open
-rootable ground, and an elevation or shore gradient. Vary a single input
-at fixed seed in synthetic fixtures to verify which layer responds. Use
-fixed-camera Cycles passes to isolate cover and replacement errors before
-changing pigment or lighting. [Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
-[Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228)
+Verify the shared model through the normal camera entry point.
 
-Verify each boundary of the model separately. First compare terrain,
-substrate and habitat at identical geographic points in overlapping windows.
-Repeat at high latitude and across the date line. Then compare geometry and
-material against a fixed fully resolved footprint, measuring cover by layer
-and the distribution of gaps. Use that comparison to isolate a cover or
-material transfer error from a habitat error. Finish with ground, low oblique
-and high aerial views of a calibration site and an independent site. Review
-transitions in motion under matched lighting.
+1. **World invariance.** Query the same surface at the same geographic
+   samples under overlapping window origins, view extents and detail
+   levels. Require matching support roles and anchor identities. Compare
+   heights, mineral fractions, growing-season light, litter and cover at
+   equal geographic scale to the numerical precision of those queries.
+   Repeat at high latitude and across the date line. Adding calibration
+   imagery or surveys to the comparison run must leave the world product
+   identical.
+2. **Response to conditions.** At fixed seed, vary one input at a time.
+   Use an open meadow, its woodland margin and a closed stand to check
+   ground-layer response to light and litter. Include naturally open dry
+   or exposed ground, wet and dry banks, and an equivalent natural and
+   built support where low colonizers can grow. Observe species mix,
+   cover, stature and gap sizes as separate quantities.
+3. **Representation handoff.** Render one fixed footprint with resolved
+   geometry, simplified geometry and material only. Hold projection,
+   season and lighting constant. Compare visible layer area, gap size
+   distribution, scene-linear colour and the spatial structure of shadow.
+   Use Cycles to diagnose differences before adjusting GLSL. Then inspect
+   eye-level, low oblique and high aerial views and the transition in motion.
+4. **Transfer.** Set tolerances using independent source quality and
+   repeatability on development cases before opening holdouts. Match
+   environmental conditions across regions and include contrasting
+   controls. Calibrate on dated habitat and appearance evidence for each
+   class and scale. A recipe change needs a result on an independent
+   footprint with comparable conditions. Acceptance covers the common
+   method and the rendered Place.
+
+[Habitat atlas #2227](https://github.com/Weichwolf/outshine/issues/2227) ·
+[Placement and cover #2228](https://github.com/Weichwolf/outshine/issues/2228) ·
+[Mixture materials #2229](https://github.com/Weichwolf/outshine/issues/2229)
 
 ## Dependencies and ownership
 
@@ -206,9 +220,12 @@ flowchart LR
     Base --> Built
     Base --> Support[Finished support surfaces]
     Built --> Support
+    Support --> SubstratePrior[Inferred physical substrate]
+    Snapshot --> SubstratePrior
     Support --> Relief[Natural terrain and bed refinement]
-    Snapshot --> Relief
+    SubstratePrior --> Relief
     Relief --> Rocks[Discrete rock placement]
+    SubstratePrior --> Rocks
     Rocks --> Substrate[Natural material assignment]
     Substrate --> Plants[Vegetation placement]
     Snapshot --> Habitat[Procedural habitat]
@@ -360,9 +377,10 @@ read_sources(coverage, snapshot)  → RegionalInputs, SourceCoverage
 prepare_base(RegionalInputs)     → GroundSupport, WaterSupport
 fit_architecture(inputs, base)   → BuiltPlan, Contacts, Reservations
 fit_surfaces(base, Contacts)      → FittedSupport
-refine_natural_terrain(FittedSupport, SubstrateEvidence, Reservations) → RefinedSupport
-place_rocks(RefinedSupport, Geology, Reservations) → RockGeometry
-assign_ground_materials(RefinedSupport, RockGeometry, SubstrateEvidence) → SurfaceMaterials
+infer_substrate(RegionalInputs, FittedSupport, Recipes) → SubstratePrior
+refine_natural_terrain(FittedSupport, SubstratePrior, Reservations) → RefinedSupport
+place_rocks(RefinedSupport, SubstratePrior, Reservations) → RockGeometry
+assign_ground_materials(RefinedSupport, RockGeometry, SubstratePrior) → SurfaceMaterials
 resolve_habitat(RegionalInputs, RefinedSupport, SurfaceMaterials, Reservations) → Habitat
 plan_canopy(Habitat, RefinedSupport) → CanopyPlan, Shade, Litter
 place_vegetation(Habitat, RefinedSupport, RockGeometry, CanopyPlan, Shade, Litter) → StandPlan
