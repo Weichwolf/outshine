@@ -1092,6 +1092,66 @@ class RailTunnelTest(unittest.TestCase):
         self.assertTrue(entry.bore.openings.covers(shapely.Point(-200, 0)))
         self.assertTrue(entry.bore.buried_end)
 
+    def test_turnout_opens_where_the_two_mapped_portals_share_a_cut(self):
+        rail = {"class": "rail", "subclass": "rail"}
+        tunnel = rail | {"brunnel": "tunnel", "layer": -2}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(5, 64), (22, 64)], rail),
+                    way(2, [(22, 64), (49, 64)], rail | {"layer": -1}),
+                    way(3, [(49, 64), (80, 64)], tunnel),
+                    way(4, [(80, 64), (85, 64)], tunnel),
+                    way(5, [(80, 64), (84, 65)], tunnel),
+                    way(6, [(85, 64), (123, 64)], rail),
+                    way(7, [(84, 65), (116, 73)], rail),
+                    extent=128,
+                ),
+            }
+        )
+
+        def project(lon, lat):
+            return metric(lon, lat) * [4, 2]
+
+        def height(xy):
+            x = xy[:, 0]
+            return 5 * np.minimum(
+                np.clip((x + 85) / 33, 0, 1), np.clip((155 - x) / 75, 0, 1)
+            )
+
+        courses = tuple(surface_rail_courses(graph, project))
+        scene = SimpleNamespace(
+            features=[],
+            height=height,
+            metric=project,
+            transport_graph=graph,
+            surface_rail_courses=courses,
+            surface_rail_lines=tuple(line for _, line in courses),
+            optimize_bridge_surfaces=False,
+        )
+        profiles = []
+        for radius in (245, 130):
+            world = assemble(scene, radius)
+            (room, entry, *exits) = world.architecture.rail_tunnels
+            self.assertIsNotNone(room.bore.partial_roof)
+            self.assertEqual(len(exits), 2)
+            self.assertLess(room.bore.openings.area, room.bore.footprint.area)
+            self.assertGreater(room.bore.openings.area, 0)
+            roof = indexed_surface_elevations(world["bridge deck"])
+            for port, departure in zip(room.bore.ports[1:], exits, strict=True):
+                arc = departure.bore.points
+                edge = shapely.LineString(arc[0, [0, -1], :2])
+                self.assertLess(port.hausdorff_distance(edge), 2e-6)
+                np.testing.assert_allclose(
+                    arc[0, :, 2], room.bore.points[0, 2], atol=1e-7
+                )
+                self.assertTrue(np.isneginf(roof([port.centroid.coords[0]])[0]))
+                profiles.append(arc.copy())
+            seam = shapely.LineString(entry.bore.points[-1, [0, -1], :2])
+            self.assertLess(room.bore.ports[0].hausdorff_distance(seam), 2e-6)
+        np.testing.assert_allclose(profiles[0], profiles[2], atol=1e-6, rtol=0)
+        np.testing.assert_allclose(profiles[1], profiles[3], atol=1e-6, rtol=0)
+
     def test_buried_handoff_joins_a_mapped_cut_to_the_far_surface_portal(self):
         scene = self._through_cut_scene(6)
         scene.height = self._turnout_terrain

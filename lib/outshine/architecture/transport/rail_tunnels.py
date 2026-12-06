@@ -1262,7 +1262,7 @@ def plan_rail_tunnels(
 
 def draw_rail_tunnel(meshes, tunnel, height, crossing_openings=None):
     if isinstance(tunnel.bore, RailJunctionBore):
-        draw_rail_junction(meshes, tunnel.bore)
+        draw_rail_junction(meshes, tunnel.bore, height)
         for material, points, triangles in tunnel.hardware:
             meshes.add(material, points, triangles)
         return
