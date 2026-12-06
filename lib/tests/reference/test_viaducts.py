@@ -80,6 +80,7 @@ from outshine.architecture.transport.viaducts import (
     _guard_openings,
     carried_clearance,
     draw_viaduct,
+    fit_viaduct,
     local_viaducts,
     viaduct_columns,
 )
@@ -2329,6 +2330,52 @@ class ViaductTest(unittest.TestCase):
         self.assertFalse(
             local_viaducts(features, outline.buffer(10), lambda xy: np.zeros(len(xy)))
         )
+
+    def test_short_carriageway_connector_seats_a_mapped_landing(self):
+        outline = shapely.box(-30, -6, 30, 6)
+        main = shapely.LineString([(-30, 0), (25, 0)])
+        connector = shapely.MultiLineString([[(25, 0), (28, 0)], [(24, 8), (27, 8)]])
+        landing = shapely.LineString([(28, 0), (48, 0)])
+        separate = shapely.LineString([(27, 8), (45, 8)])
+        crossing = shapely.LineString([(0, -12), (0, 12)])
+        tags = {"class": "secondary", "oneway": 1}
+        bridge = tags | {"layer": 1, "brunnel": "bridge"}
+        lower = [
+            (landing, tags),
+            (separate, tags),
+            (crossing, {"class": "minor"}),
+        ]
+
+        def height(xy):
+            x, y = xy.T
+            return np.where(
+                (x > 29) & (abs(y) < 2), 20, np.where((x > 27) & (y > 4), 2, 0)
+            )
+
+        deck = fit_viaduct(
+            outline,
+            1,
+            [(main, bridge), (connector, bridge)],
+            lower,
+            shapely.Polygon(),
+            height,
+        )
+        self.assertEqual(deck.carriageways, {id(main), id(connector)})
+        self.assertTrue(deck.pavement.covers(shapely.Point(27, 0)))
+        self.assertTrue(deck.lower_routes.covers(shapely.Point(29, 0)))
+        self.assertAlmostEqual(deck.soffit(np.array([[29, 5]]))[0], 2 + 4.8 + 0.15)
+
+        reverse = shapely.reverse(connector)
+        deck = fit_viaduct(
+            outline,
+            1,
+            [(main, bridge), (reverse, bridge)],
+            lower,
+            shapely.Polygon(),
+            height,
+        )
+        self.assertEqual(deck.carriageways, {id(main)})
+        self.assertTrue(deck.soffit(np.array([[29, 0]]))[0] > 24)
 
     def test_shared_road_deck_carries_rail_without_narrowing_the_lanes(self):
         outline = shapely.box(-44, -8, 44, 8)

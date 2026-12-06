@@ -43,6 +43,11 @@ from outshine.architecture.transport.suspension_bridges import (
     ConcreteApproach,
     suspension_deck_plane,
 )
+from outshine.architecture.transport.viaduct_road_contacts import (
+    carried_road_ends,
+    connected_road_pieces,
+    is_road_landing,
+)
 from outshine.architecture.transport.viaduct_tracks import (
     ViaductTrack,
     _track_parts,
@@ -168,7 +173,7 @@ def footprint_axis(footprint):
     return along, positions.min(), positions.max()
 
 
-def carried_routes(footprint, along, candidates):
+def _aligned_routes(footprint, along, candidates):
     for geom, tags in candidates:
         kind = tags["class"]
         width = (
@@ -179,11 +184,18 @@ def carried_routes(footprint, along, candidates):
         if not width:
             continue
         for line in shapely.get_parts(geom.intersection(footprint)):
-            if line.geom_type != "LineString" or line.length < 2 * width:
+            if line.geom_type != "LineString" or not line.length:
                 continue
             start, end = shapely.get_coordinates(line)[[0, -1]]
             if abs((end - start) @ along) >= 0.9 * line.length:
                 yield line, id(geom), tags, width
+
+
+def carried_routes(footprint, along, candidates):
+    for row in _aligned_routes(footprint, along, candidates):
+        line, _, _, width = row
+        if line.length >= 2 * width:
+            yield row
 
 
 def _deck_path_material(tags):
@@ -205,21 +217,18 @@ def _carried_walks(footprint, direction, routes, layer, occupied):
     return tuple(walks), tuple(materials.items())
 
 
-def clearance_surfaces(footprint, along, ends, lower, road_classes):
+def clearance_surfaces(footprint, lower, mouths=None):
     for geom, tags in lower:
         kind = tags["class"]
         width = mapped_carriageway_width(tags) or ROAD_WIDTH.get(kind, 4.0)
         overlap = clip_route_areas((route_area(geom, width),), footprint)
         if overlap.area == 0:
             continue
-        points = shapely.get_coordinates(shapely.segmentize(overlap, 2.0))
-        stations = points @ along
-        near_mouth = (
-            stations.max() <= ends[0] + width or stations.min() >= ends[1] - width
-        )
-        if kind in road_classes and near_mouth:
-            continue
-        yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
+        if mouths and is_road_landing(geom, tags, footprint, width, mouths):
+            yield overlap, None, None
+        else:
+            points = shapely.get_coordinates(shapely.segmentize(overlap, 2.0))
+            yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
 
 
 def _closed_service_aliases(track, upper, footprint):
@@ -274,22 +283,24 @@ def fit_viaduct(
     along, start, stop = footprint_axis(footprint)
     length = stop - start
     by_layer = defaultdict(list)
-    for route in carried_routes(
+    road_axes = _aligned_routes(
         footprint,
         along,
         ((geom, tags) for geom, tags in upper if tags["class"] != "path"),
-    ):
+    )
+    for route in connected_road_pieces(road_axes):
         by_layer[route[2].get("layer", 1)].append(route)
     carried = by_layer.get(layer, ())
     if not carried and len(by_layer) == 1:
         (carried,) = by_layer.values()
     if not carried:
         return None
-    road_classes = {tags["class"] for _, _, tags, _ in carried}
-    nearby = list(
-        clearance_surfaces(footprint, along, (start, stop), lower, road_classes)
-    )
-    if not nearby:
+    mouths = carried_road_ends(upper, carried)
+    nearby = list(clearance_surfaces(footprint, lower, mouths))
+    obstacles = [
+        (xy, clearance) for _, xy, clearance in nearby if clearance is not None
+    ]
+    if not obstacles:
         return None
     # Anchor the slope at the extremities of the mapped carriageways.
     points = np.concatenate(
@@ -310,7 +321,7 @@ def fit_viaduct(
     origin = centre + (start - centre @ along) * along
     requirements = [
         height(xy) + clearance - ((xy - origin) @ along) * grade
-        for _, xy, clearance in nearby
+        for xy, clearance in obstacles
     ]
     wet = clip_route_areas((water,), footprint)
     if wet.area:
@@ -452,7 +463,7 @@ def _fit_rail_cover(footprint, layer, upper, lower, blocked, height, rail_course
     ):
         return None
     along, start, stop = footprint_axis(footprint)
-    corridors = list(clearance_surfaces(footprint, along, (start, stop), lower, ()))
+    corridors = list(clearance_surfaces(footprint, lower))
     lower_routes = shapely.union_all([area for area, _, _ in corridors])
     supports = _cover_piers(footprint, along, lower_routes.union(blocked))
     if supports is None:
@@ -587,7 +598,7 @@ def _fit_stacked_crossing(
         for part in shapely.get_parts(route.intersection(waterway))
         if part.geom_type == "LineString" and not part.is_empty
     )
-    obstacles = clearance_surfaces(fit_area, direction, (first, last), lower, ())
+    obstacles = clearance_surfaces(fit_area, lower)
     base = _stacked_deck_base(
         origin,
         wet,
