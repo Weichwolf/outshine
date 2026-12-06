@@ -12,6 +12,10 @@ from .building_clearances import BuildingClearances, bridge_clearances
 from .buildings.bridge_towers import bridge_towers
 from .buildings.building_colours import facade_colours, facade_material
 from .buildings.building_envelope import building_groups
+from .buildings.building_footprints import (
+    BuildingFootprintAlias,
+    canonical_building_footprints,
+)
 from .buildings.building_form import building_form
 from .buildings.building_foundations import building_foundations
 from .buildings.building_passages import building_passages
@@ -30,6 +34,7 @@ from .buildings.structures import suppressed
 class BuildingSurvey:
     footprints: tuple
     canopies: tuple
+    aliases: tuple[BuildingFootprintAlias, ...] = ()
 
     @property
     def geometries(self):
@@ -63,6 +68,7 @@ def survey_buildings(features, radius, rail_lines):
         )
         if polygon.distance(centre) <= radius
     ]
+    footprints, aliases = canonical_building_footprints(footprints)
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
     return BuildingSurvey(
@@ -73,6 +79,7 @@ def survey_buildings(features, radius, rail_lines):
             rail_lines,
         ),
         canopy_plans,
+        aliases,
     )
 
 

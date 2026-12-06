@@ -2,9 +2,12 @@
 
 from dataclasses import dataclass, field
 
+from .buildings.building_footprints import BuildingFootprintAlias
+
 
 @dataclass(slots=True)
 class ArchitecturePlan:
+    building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
     building_adjustments: tuple = ()
     covered_walks: tuple = ()
     indoor_routes: tuple = ()

@@ -286,6 +286,7 @@ def assemble(
     building_survey = survey_buildings(
         source.features, radius, getattr(source, "surface_rail_lines", None)
     )
+    architecture.building_footprint_aliases = building_survey.aliases
     architecture.pedestrian_overpasses = plan_pedestrian_overpasses(
         source,
         extent,
