@@ -2050,6 +2050,17 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertTrue(surfaces["road"].covers(Point(10, 0)))
         self.assertFalse(surfaces["road"].covers(Point(10, 8)))
 
+    def test_road_width_is_continuous_across_a_split_bend(self):
+        road = {"class": "minor"}
+        domain = box(-15, -10, 15, 12)
+        before, bend, after = (-12, 0), (0, 0), (10, 8)
+        whole = at_grade_routes([(LineString((before, bend, after)), road)], domain)
+        split = at_grade_routes(
+            [(LineString((after, bend)), road), (LineString((before, bend)), road)],
+            domain,
+        )
+        self.assertLess(split["road"].symmetric_difference(whole["road"]).area, 1e-8)
+
     def test_untagged_footway_leaves_mapped_sand_on_the_ground_support(self):
         sand = box(-8, -5, 2, 5)
         footway = {"class": "path", "subclass": "footway"}
