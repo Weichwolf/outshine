@@ -711,11 +711,15 @@ def overlaps_tunnel_lead(outline, tunnel_leads):
     )
 
 
-def _recovered_turnouts(courses, geometry):
-    if geometry is None:
+def _recovered_turnouts(courses, geometry, designed=()):
+    ends = {node: set() for node in designed}
+    if geometry is not None:
+        ends.update(
+            (node, set()) for route in geometry.crossovers for node in route.turnouts
+        )
+        ends.update((node, set()) for node in geometry.terminal_joins)
+    if not ends:
         return set()
-    ends = {node: set() for route in geometry.crossovers for node in route.turnouts}
-    ends.update((node, set()) for node in geometry.terminal_joins)
     for i, (nodes, _) in enumerate(courses):
         for node in (nodes[0], nodes[-1]):
             if node in ends:
@@ -828,10 +832,13 @@ def ground_junction_rails(
     reserved_deck_tracks=(),
     joint_deck_layout=None,
     network=None,
+    designed_turnouts=(),
 ):
     if network is None:
         network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
-    recovered_turnouts = _recovered_turnouts(courses, graph.rail_geometry)
+    recovered_turnouts = _recovered_turnouts(
+        courses, graph.rail_geometry, designed_turnouts
+    )
     if not decks and not _is_track_junction(network, recovered_turnouts):
         return ()
     tracks = shapely.STRtree([line for _, line in courses])
