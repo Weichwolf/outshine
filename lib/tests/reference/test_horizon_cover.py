@@ -878,11 +878,12 @@ class HorizonCoverTest(unittest.TestCase):
         # The older nearest-cell ray switched samples at this azimuth.
         angles = np.arccos(.75) + np.deg2rad(np.array([-.001, .001]))
         before, after = (
-            rooted_canopy_lighting(envelope, (np.cos(angle), np.sin(angle), .23))[..., 0]
+            rooted_canopy_lighting(envelope, (np.cos(angle), np.sin(angle), .23))
             for angle in angles
         )
-        self.assertLess(before.min(), .5)
-        np.testing.assert_allclose(before, after, atol=.001, rtol=0)
+        supported = before[..., 3] == 1.
+        self.assertLess(before[..., 0][supported].min(), .5)
+        np.testing.assert_allclose(before[..., 0], after[..., 0], atol=.001, rtol=0)
 
     def test_rooted_light_limits_shadow_variation_across_subpixel_origins(self):
         rng = np.random.default_rng(5309)
