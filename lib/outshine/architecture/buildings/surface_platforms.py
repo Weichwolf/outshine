@@ -348,6 +348,37 @@ def fit_platform_layout(transport, mapped, halls, occupied, rails, extent, *, ex
     return tuple(resolved)
 
 
+def platform_track_clearances(mapped, tracks):
+    if mapped.is_empty or not tracks:
+        return mapped
+    index = shapely.STRtree(tracks)
+    half = BALLAST_WIDTH / 2
+    result = []
+    for platform in polygons(mapped):
+        approaches = index.geometries[index.query(platform, "dwithin", half)]
+        alongside = approaches[
+            shapely.relate_pattern(approaches, platform, "F********")
+        ]
+        if not len(alongside):
+            result.append(platform)
+            continue
+        railbeds = shapely.union_all(
+            shapely.buffer(alongside, half, cap_style="square", join_style="mitre"),
+            grid_size=1e-6,
+        )
+        revised = platform.difference(railbeds, grid_size=1e-6)
+        core = revised.buffer(-0.5)
+        result.append(
+            revised
+            if revised.geom_type == "Polygon"
+            and not core.is_empty
+            and shapely.get_num_geometries(core)
+            <= shapely.get_num_geometries(platform.buffer(-0.5))
+            else platform
+        )
+    return shapely.union_all(result, grid_size=1e-6)
+
+
 def draw_elevated_platform(meshes, platform, floor):
     edge = shapely.union_all(platform.boarding_edges)
     outline = platform.footprint

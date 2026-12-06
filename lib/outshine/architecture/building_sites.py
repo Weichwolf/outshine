@@ -227,7 +227,7 @@ def fit_building_sites(
             else form
             for form in forms
         ]
-    structures = geometries
+    structures = (*towers, *(form.polygon for form in forms))
     adjustments = ()
     if forms and ground_bounds is not None:
         decks, supports, attachments = bridge_clearances(

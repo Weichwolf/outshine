@@ -9,6 +9,7 @@ from outshine.architecture.buildings.surface_platforms import (
     MAXIMUM_BOARDING_ERROR_M,
     draw_elevated_platform,
     fit_platform_layout,
+    platform_track_clearances,
 )
 from outshine.architecture.transport.elevated_rail import (
     ElevatedRailDeck,
@@ -20,6 +21,7 @@ from outshine.architecture.transport.rail_hardware import (
     RailRecipe,
 )
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.surface_rail import plan_surface_rail
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -29,6 +31,38 @@ from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_platform_edge_makes_room_for_an_adjacent_track(self):
+        rail = shapely.LineString([(-12, 0), (12, 0)])
+        platform = shapely.box(-15, 0.8, 15, 5)
+        fitted = platform_track_clearances(platform, (rail,))
+        self.assertTrue(fitted.is_valid)
+        self.assertAlmostEqual(fitted.distance(rail), BALLAST_WIDTH / 2)
+        self.assertTrue(fitted.covers(shapely.Point(0, 3)))
+
+    def test_platform_core_survives_a_track_clearance_proposal(self):
+        rail = shapely.LineString([(-12, 0), (12, 0)])
+        platform = shapely.box(-15, 0.8, 15, 2.5)
+        self.assertTrue(platform_track_clearances(platform, (rail,)).equals(platform))
+
+    def test_rail_bed_handles_area_overlap_and_edge_contact_at_platforms(self):
+        rail = shapely.LineString([(-12, 0), (12, 0)])
+        platform = shapely.MultiPolygon(
+            [
+                shapely.box(-8, BALLAST_WIDTH / 2, -2, 3),
+                shapely.box(0, 1.5, 8, 3),
+            ]
+        )
+        [(bed, _)] = plan_surface_rail(
+            (),
+            shapely.box(-18, -5, 18, 8),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(),
+            platforms=platform,
+            routes=(rail,),
+        )
+        self.assertTrue(bed.footprint.covers(rail))
+        self.assertLess(bed.footprint.intersection(platform).area, 1e-6)
+
     def test_surface_tracks_continue_past_platform_rings_and_other_storeys(self):
         rail = shapely.LineString([(-39, 0), (39, 0)])
         boundary = shapely.LineString(shapely.box(-29, 1.75, 29, 7).exterior)
