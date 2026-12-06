@@ -10,10 +10,13 @@ import numpy as np
 import shapely
 
 from outshine.architecture.transport.bridges import cap_mesh
-from outshine.architecture.transport.covered_waterways import covered_channel_approaches
-from outshine.geometry.polygons import polygons
+from outshine.architecture.transport.covered_waterways import (
+    candidate_culvert_approaches,
+)
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.water.axis_channels import ChannelProfile, fit_axis_channels
 from outshine.water.connected_water import (
+    CONTACT_GRID_M,
     STILL_WATER,
     InletProfile,
     fit_open_canals,
@@ -57,6 +60,7 @@ class WaterBody:
     bed_soundings: "BedSoundings | PointBedSoundings | None" = None
     bed_profile: StillWaterBed | None = None
     intermittent: bool = False
+    pending_culvert: bool = False
 
     def level_at(self, lonlat):
         if self.profile is None:
@@ -240,7 +244,7 @@ def water_bodies(
     if axes and hasattr(source, "metres"):
         for channel in fit_axis_channels(
             source, axes, fitted, barriers,
-            covered_channel_approaches(getattr(source, "features", ())),
+            candidate_culvert_approaches(getattr(source, "features", ())),
             domain, coarse_height or regional_height or local_height,
         ):
             yield WaterBody(
@@ -250,6 +254,7 @@ def water_bodies(
                 water_class=channel.kind,
                 source_id=channel.source_id,
                 intermittent=channel.intermittent,
+                pending_culvert=channel.pending_culvert,
             )
 
 
@@ -258,6 +263,16 @@ def clipped_water(bodies, domain):
         if body.footprint.intersects(domain):
             for part in polygons(body.footprint.intersection(domain)):
                 yield body, part
+
+
+def unclaimed_channel_approaches(pending, occupied):
+    """Keep the fitted stage on each open reach the structures leave available."""
+    occupied = polygonal_area(occupied)
+    for body in pending:
+        free = body.footprint.difference(occupied, grid_size=CONTACT_GRID_M)
+        for part in polygons(free):
+            if part.intersection(body.profile.axis).length > CONTACT_GRID_M:
+                yield replace(body, footprint=part, pending_culvert=False)
 
 
 def maximum_water_height(source, bodies, area):

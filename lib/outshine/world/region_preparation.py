@@ -89,6 +89,7 @@ class PreparedRegion:
     gravel_trails: Sequence
     rocky_trails: Sequence
     water_plan: tuple[WaterBody, ...]
+    pending_channel_approaches: tuple[WaterBody, ...]
     shoreline_changes: tuple[ShorelineChange, ...]
     mapped_lagoons: dict
     coastal_survey: CoastalSurvey | None
@@ -366,10 +367,15 @@ def prepare_region(place, config, fov, focal):
         inventory=config.get("water_inventory_footprints", ()),
         still_water_levels=still_water_levels,
     )
+    pending_channel_approaches = tuple(
+        body for body in water_plan if body.pending_culvert
+    )
+    water_plan = tuple(body for body in water_plan if not body.pending_culvert)
     shorelines = tuple(config.get("coastal_shorelines", ()))
     if config.get("natural_terrain_relief", True):
         terrain_shorelines = tuple(
-            row | {"terrain_relief": True} for row in config.get("terrain_shorelines", ())
+            row | {"terrain_relief": True}
+            for row in config.get("terrain_shorelines", ())
         )
         shorelines = terrain_shorelines + shorelines
     water_plan, shoreline_changes = refine_coastal_shorelines(
@@ -427,9 +433,12 @@ def prepare_region(place, config, fov, focal):
             ),
         )
         shoreline_changes += inferred
-    water_plan = with_dry_channel_footprints(
-        source, water_plan,
-        place.get("dry_channel_footprints", config.get("dry_channel_footprints", ())),
+    dry_channel_footprints = place.get(
+        "dry_channel_footprints", config.get("dry_channel_footprints", ())
+    )
+    water_plan = with_dry_channel_footprints(source, water_plan, dry_channel_footprints)
+    pending_channel_approaches = with_dry_channel_footprints(
+        source, pending_channel_approaches, dry_channel_footprints
     )
     water_plan = with_still_water_beds(water_plan, config.get("still_water_beds", ()))
     water_plan = with_bed_soundings(source, water_plan, config.get("bed_soundings", ()))
@@ -454,6 +463,7 @@ def prepare_region(place, config, fov, focal):
         gravel_trails=gravel_trails,
         rocky_trails=rocky_trails,
         water_plan=water_plan,
+        pending_channel_approaches=pending_channel_approaches,
         shoreline_changes=shoreline_changes,
         mapped_lagoons=lagoon_profiles(
             source, water_plan, config.get("mapped_lagoons", ()), cache

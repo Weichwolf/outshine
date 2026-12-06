@@ -143,7 +143,7 @@ class WaterSurfaceTests(TestCase):
             ("water", lake, {"class": "lake", "id": 43}),
         )
         with patch(
-            "outshine.water.water_surface.covered_channel_approaches",
+            "outshine.water.water_surface.candidate_culvert_approaches",
             return_value=(reserved,),
         ):
             bodies = tuple(
@@ -155,10 +155,15 @@ class WaterSurfaceTests(TestCase):
                     source=frame,
                 )
             )
-        wet = shapely.union_all([body.footprint for body in bodies])
+        wet = shapely.union_all(
+            [body.footprint for body in bodies if not body.pending_culvert]
+        )
         self.assertTrue(wet.covers(lake))
         self.assertAlmostEqual(axis.difference(wet).length, reserved.length)
         self.assertTrue(reserved.difference(wet).equals(axis.difference(wet)))
+        (pending,) = (body for body in bodies if body.pending_culvert)
+        self.assertEqual(pending.source_id, "42")
+        self.assertTrue(pending.footprint.covers(reserved))
 
     def test_intermittent_axis_keeps_its_profile_and_source_identity(self):
         tags = {"class": "stream", "intermittent": 1}

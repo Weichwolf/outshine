@@ -57,6 +57,7 @@ class AxisChannel:
     kind: str
     source_id: str
     intermittent: bool
+    pending_culvert: bool
 
 
 def _width(tags, kind):
@@ -140,6 +141,17 @@ def _mapped_channels(waterways, domain):
                 yield kind, source_id, width, axis, intermittent
 
 
+def _directed_parts(axis, centers):
+    for exposed in shapely.get_parts(centers):
+        if exposed.geom_type != "LineString":
+            continue
+        if axis.project(shapely.get_point(exposed, 0)) > axis.project(
+            shapely.get_point(exposed, -1)
+        ):
+            exposed = shapely.reverse(exposed)
+        yield exposed
+
+
 def fit_axis_channels(
     source, waterways, bodies, barriers, culvert_approaches, domain, height
 ):
@@ -161,25 +173,40 @@ def fit_axis_channels(
     ):
         mapped = wet.geometries[wet.query(axis, predicate="intersects")]
         mapped_area = shapely.union_all(mapped, grid_size=CONTACT_GRID_M)
-        centers = axis.difference(covered, grid_size=CONTACT_GRID_M).difference(
-            mapped_area, grid_size=CONTACT_GRID_M
-        )
-        for exposed in shapely.get_parts(centers):
-            if exposed.geom_type != "LineString":
-                continue
-            if axis.project(shapely.get_point(exposed, 0)) > axis.project(
-                shapely.get_point(exposed, -1)
+        groups = [(False, axis)]
+        if not covered.is_empty:
+            groups = [
+                (False, axis.difference(covered, grid_size=CONTACT_GRID_M)),
+                (True, axis.intersection(covered, grid_size=CONTACT_GRID_M)),
+            ]
+        for pending, geometry in groups:
+            lines = [
+                line
+                for line in shapely.get_parts(geometry)
+                if line.geom_type == "LineString"
+            ]
+            centers = shapely.difference(lines, mapped_area, grid_size=CONTACT_GRID_M)
+            exposed = tuple(_directed_parts(axis, centers))
+            if pending and len(exposed) > 1:
+                joined = shapely.line_merge(
+                    shapely.multilinestrings(exposed), directed=True
+                )
+                exposed = tuple(shapely.get_parts(joined))
+            for reach in (
+                reach
+                for line in exposed
+                for reach in _reaches(line, controls)
+                if reach.intersects(domain)
             ):
-                exposed = shapely.reverse(exposed)
-            for reach in _reaches(exposed, controls):
-                if not reach.intersects(domain):
-                    continue
                 upstream, downstream = (
                     contact(shapely.get_point(reach, end)) for end in (0, -1)
                 )
                 fit = _profile(source, reach, width, height, upstream, downstream)
                 if fit is not None:
-                    channels.append(AxisChannel(*fit, kind, source_id, intermittent))
+                    channels.append(
+                        AxisChannel(*fit, kind, source_id, intermittent, pending)
+                    )
+    channels.sort(key=lambda channel: channel.pending_culvert)
     index = shapely.STRtree([*existing, *(channel.footprint for channel in channels)])
     for i, channel in enumerate(channels, start=len(existing)):
         footprint = channel.footprint

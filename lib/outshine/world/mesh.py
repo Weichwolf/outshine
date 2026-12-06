@@ -176,6 +176,8 @@ def assemble(
             coarse_height=getattr(source, "coarse_height", None),
         )
     water_plan = tuple(water_plan)
+    pending_approaches = tuple(body for body in water_plan if body.pending_culvert)
+    water_plan = tuple(body for body in water_plan if not body.pending_culvert)
     water = tuple(clipped_water(water_plan, extent))
     bodies = shapely.union_all([footprint for _, footprint in water])
     bridge_height = getattr(source, "covered_height", source.height)
@@ -348,6 +350,7 @@ def assemble(
         terrain_lattice=vertices if ground is not None else None,
         water=water,
         water_plan=water_plan,
+        pending_approaches=pending_approaches,
         deck_limits=deck_limits,
         foundations=foundations,
         covered_walks=architecture.covered_walks,
@@ -385,6 +388,8 @@ def assemble(
         woodland_openings=woodland_openings,
     )
     architecture, support = fitted.architecture, fitted.support
+    water_plan += fitted.channel_approaches
+    bodies = fitted.water_footprint
     crossings = fitted.crossings
     original_viaducts = viaducts
     viaducts = tuple(
@@ -1054,4 +1059,4 @@ def assemble(
                     meshes.add(material, points, faces)
     draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
-    return LocalGeometry(meshes, architecture, support)
+    return LocalGeometry(meshes, architecture, support, fitted.channel_approaches)

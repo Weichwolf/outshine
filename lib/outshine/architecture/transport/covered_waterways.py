@@ -125,7 +125,7 @@ def _mapped_crossings(features):
             )
 
 
-def covered_channel_approaches(features):
+def candidate_culvert_approaches(features):
     crossings = tuple(_mapped_crossings(features))
     if not crossings:
         return ()

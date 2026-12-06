@@ -1125,7 +1125,7 @@ class SceneView:
             self.viaducts,
             approaches,
             crossings=crossings,
-            water_plan=self.water_plan,
+            water_plan=(*self.water_plan, *region.pending_channel_approaches),
             facade_view=FacadeView(xy, self.focal, anchor.provisional_height),
             blend_mineral_trails=(
                 palette.mineral_trails
@@ -1167,6 +1167,7 @@ class SceneView:
             woodland_prior=self.woodland_prior,
             woodland_openings=self.woodland_openings,
         )
+        self.water_plan += self.local.channel_approaches
         self.spotlights += tuple(
             Spotlight.from_local(
                 self.frame,
