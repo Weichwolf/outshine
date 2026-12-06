@@ -42,6 +42,11 @@ from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
     plan_mounted_indoor_routes,
 )
+from outshine.architecture.service_access import (
+    draw_service_access,
+    plan_service_access,
+    service_opening_bands,
+)
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
@@ -325,7 +330,11 @@ def assemble(
         lambda area: station_ground().maximum(area),
         water=water_plan,
         ground_bounds=lambda area: station_ground().elevation_range(area),
-        road_decks=(*planar_decks, *architecture.road_bridges, *architecture.bridge_networks),
+        road_decks=(
+            *planar_decks,
+            *architecture.road_bridges,
+            *architecture.bridge_networks,
+        ),
         bridgeheads=architecture.water_bridgeheads,
         wet_footprint=bodies,
     )
@@ -670,6 +679,46 @@ def assemble(
     )
     building_meshes = meshes
     clearances = list(stacked_approach_clearances(viaducts)) if forms else []
+    architecture.service_access = plan_service_access(
+        source,
+        extent,
+        transport,
+        forms,
+        rail_enclosures,
+        {
+            way
+            for deck in (
+                *viaducts,
+                *architecture.road_bridges,
+                *architecture.bridge_networks,
+            )
+            for way in deck.carriageways
+        },
+        meshes,
+        support.road_footprint,
+        [
+            bodies,
+            fitted.track_paving,
+            fitted.openings,
+            *bridges.values(),
+            *building_survey.geometries,
+        ],
+    )
+    wall_ground = fitted.wall_ground
+    relocated = {id(plan.original) for plan in architecture.service_access}
+    building_service = defaultdict(list)
+    if relocated:
+        draw_service_access(meshes, architecture.service_access)
+        support.road_footprint = shapely.union_all(
+            [
+                support.road_footprint,
+                *(plan.approach for plan in architecture.service_access),
+            ]
+        )
+        wall_ground = WallGround(meshes)
+        clearances.extend(plan.opening() for plan in architecture.service_access)
+        for plan in architecture.service_access:
+            building_service[plan.building].append(plan)
     architecture.indoor_routes = plan_mounted_indoor_routes(
         meshes, source, extent, forms
     )
@@ -709,14 +758,20 @@ def assemble(
         footprints,
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
-    fronts = frontages(
-        forms, neighbours, source.features, bodies, meshes, fitted.wall_ground
-    )
+    fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
     for index, footprint in enumerate(footprints):
-        if footprint in rail_enclosures:
+        front = fronts.get(index)
+        if footprint in rail_enclosures or (
+            front is not None
+            and any(
+                front.approach.intersects(plan.approach)
+                for plan in building_service.get(footprint, ())
+            )
+        ):
             fronts.pop(index, None)
     pave_entrances(meshes, fronts)
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
+        service = building_service.get(form.polygon)
         draw_building(
             building_meshes,
             form,
@@ -725,8 +780,11 @@ def assemble(
             facade_view,
             adjacent,
             fronts.get(index),
-            fitted.wall_ground,
+            wall_ground,
             rail_enclosure=rail_enclosures.get(form.polygon),
+            blocked_openings=partial(service_opening_bands, service)
+            if service
+            else None,
         )
     for tower in towers.values():
         if extent.intersects(tower.outline):
@@ -805,7 +863,17 @@ def assemble(
             for deck in (*architecture.road_bridges, *architecture.bridge_networks)
         ),
     )
-    road_gaps = unresolved_road_crossings(transport, road_levels, extent)
+    road_gaps = unresolved_road_crossings(
+        [
+            (geometry, tags)
+            for geometry, tags in transport
+            if id(geometry) not in relocated
+        ]
+        if relocated
+        else transport,
+        road_levels,
+        extent,
+    )
     architecture.road_crossing_gaps = tuple(
         gap for group in road_gaps.values() for gap in group
     )
@@ -877,7 +945,11 @@ def assemble(
             and prop.get("class") != "ferry"
             and prop.get("subclass") != "corridor"
         ):
-            if at_grade_width(prop) is not None or id(geom) in profiled_roads:
+            if (
+                at_grade_width(prop) is not None
+                or id(geom) in profiled_roads
+                or id(geom) in relocated
+            ):
                 continue
             kind = route_class(prop)
             if kind == "bridge" and any(geom.equals(outline) for outline in replaced):
