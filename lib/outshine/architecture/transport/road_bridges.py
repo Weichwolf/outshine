@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
+from time import monotonic
 from types import SimpleNamespace
 
 import numpy as np
@@ -36,6 +37,7 @@ from .passage_pavement import (
     profile_triangles,
     sample_profile,
 )
+from .profile_floor import pack_profile_floor
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
@@ -46,6 +48,9 @@ ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
 PIER_INTERVAL_M = 24.0
 DECK_END_SNAP_M = 2e-6
 DECK_END_STEP_M = 0.15
+ROAD_PROFILE_TIME_LIMIT_S = 2.0
+PROFILE_CONTACT_TOLERANCE = 2e-6
+LINPROG_INFEASIBLE = 2
 
 
 @dataclass(frozen=True)
@@ -376,7 +381,7 @@ def _supported_over_decks(station, sections, footprint, exclusions, covered):
     )
 
 
-def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
+def _solve(guide, pavement, minimum, ground_floor, grade, end_grade, *, optimize):
     prior = pavement.prior
     count = len(prior)
     if count < 3 or prior[0] < minimum[0] or prior[-1] < minimum[-1]:
@@ -392,55 +397,102 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
     ).tocsr()
     gradient = road[panel].multiply(gain[:, None])
     smooth = GRADE_CHANGE_PER_M * (distance[:-1] + distance[1:]) / 2
-    unit = eye(count, format="csr")
-    bends = eye(count - 2, format="csr")
     floor, surface = ground_floor
     portal_slope = slope[[0, -1]]
     portal_bend = GRADE_CHANGE_PER_M * (distance[[0, -1]] + APPROACH_SLOPE_SAMPLE_M)
-
-    def relief(matrix):
-        return hstack((matrix, csr_matrix((matrix.shape[0], 2 * count - 2))))
-
-    matrix = vstack(
-        (
-            hstack((unit, -unit, csr_matrix((count, count - 2)))),
-            hstack((-unit, -unit, csr_matrix((count, count - 2)))),
-            relief(gradient),
-            relief(-gradient),
-            relief(curvature),
-            relief(-curvature),
-            relief(portal_slope),
-            relief(-portal_slope),
-            relief(-floor),
-            hstack((curvature, csr_matrix((count - 2, count)), -bends)),
-            hstack((-curvature, csr_matrix((count - 2, count)), -bends)),
-        ),
-        format="csc",
+    base = vstack(
+        (gradient, -gradient, curvature, -curvature, portal_slope, -portal_slope)
     )
     bound = np.r_[
-        prior,
-        -prior,
         grade - bias,
         grade + bias,
         smooth,
         smooth,
         end_grade + portal_bend,
         -end_grade + portal_bend,
-        -surface,
-        np.zeros(2 * (count - 2)),
     ]
     limits = [(height if np.isfinite(height) else None, None) for height in minimum]
     limits[0] = (prior[0], prior[0])
     limits[-1] = (prior[-1], prior[-1])
-    fit = linprog(
-        np.r_[np.zeros(count), np.full(count, 1 / count), np.full(count - 2, 24.0)],
-        A_ub=matrix,
-        b_ub=bound,
-        bounds=limits + [(0, None)] * (2 * count - 2),
-        method="highs",
-        options={"time_limit": 2.0},
+
+    def valid(z):
+        return (
+            z.shape == prior.shape
+            and np.isfinite(z).all()
+            and np.max(abs(z[[0, -1]] - prior[[0, -1]])) <= PROFILE_CONTACT_TOLERANCE
+            and np.max(minimum - z) <= PROFILE_CONTACT_TOLERANCE
+            and np.max(base @ z - bound) <= PROFILE_CONTACT_TOLERANCE
+            and np.max(surface - floor @ z, initial=0.0) <= PROFILE_CONTACT_TOLERANCE
+        )
+
+    deadline = monotonic() + ROAD_PROFILE_TIME_LIMIT_S
+    baseline = prior if valid(prior) else None
+    if baseline is not None and not optimize:
+        return baseline
+    packed_floor, packed_surface = pack_profile_floor(floor, surface)
+    constraints = vstack((base, -packed_floor), format="csc")
+    maximum = np.r_[bound, -packed_surface]
+
+    def fit(cost, matrix, upper, bounds):
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        return linprog(
+            cost,
+            A_ub=matrix,
+            b_ub=upper,
+            bounds=bounds,
+            method="highs",
+            options={"time_limit": remaining},
+        )
+
+    def verified(result):
+        if result is None or result.x is None:
+            return None
+        elevations = np.asarray(result.x)[:count]
+        return elevations if valid(elevations) else None
+
+    if baseline is None:
+        attempt = fit(np.zeros(count), constraints, maximum, limits)
+        baseline = verified(attempt)
+        if (
+            baseline is None
+            and attempt is not None
+            and attempt.status != LINPROG_INFEASIBLE
+            and len(packed_surface) < len(surface)
+        ):
+            baseline = verified(
+                fit(
+                    np.zeros(count),
+                    vstack((base, -floor), format="csc"),
+                    np.r_[bound, -surface],
+                    limits,
+                )
+            )
+    if baseline is None or not optimize:
+        return baseline
+
+    unit = eye(count, format="csr")
+    bends = eye(count - 2, format="csr")
+    matrix = vstack(
+        (
+            hstack((unit, -unit, csr_matrix((count, count - 2)))),
+            hstack((-unit, -unit, csr_matrix((count, count - 2)))),
+            hstack((constraints, csr_matrix((constraints.shape[0], 2 * count - 2)))),
+            hstack((curvature, csr_matrix((count - 2, count)), -bends)),
+            hstack((-curvature, csr_matrix((count - 2, count)), -bends)),
+        ),
+        format="csc",
     )
-    return fit.x[:count] if fit.success else None
+    smoothed = verified(
+        fit(
+            np.r_[np.zeros(count), np.full(count, 1 / count), np.full(count - 2, 24.0)],
+            matrix,
+            np.r_[prior, -prior, maximum, np.zeros(2 * (count - 2))],
+            limits + [(0, None)] * (2 * count - 2),
+        )
+    )
+    return baseline if smoothed is None else smoothed
 
 
 def _fit(
@@ -508,7 +560,13 @@ def _fit(
     except ValueError:
         return None
     height = _solve(
-        guide, pavement, minimum, floor, GRADE_LIMITS[tags["class"]], end_grade
+        guide,
+        pavement,
+        minimum,
+        floor,
+        GRADE_LIMITS[tags["class"]],
+        end_grade,
+        optimize=getattr(ground.source, "optimize_bridge_surfaces", True),
     )
     if height is None:
         return None

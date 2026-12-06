@@ -22,6 +22,7 @@ from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITC
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.passage_pavement import triangle_weights
+from outshine.architecture.transport.profile_floor import pack_profile_floor
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
@@ -80,6 +81,8 @@ from outshine.water.water_bed import bed_contact_height
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
+from scipy.optimize import linprog
+from scipy.sparse import csr_matrix
 from shapely.affinity import translate
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -172,11 +175,46 @@ class RoadBridgeTest(unittest.TestCase):
         (uncropped,) = plan_road_bridges(source, *grid(125), shapely.Polygon(), set())
         (cropped,) = plan_road_bridges(source, *grid(30), shapely.Polygon(), set())
         np.testing.assert_array_equal(cropped.top.vertices, uncropped.top.vertices)
+        source.optimize_bridge_surfaces = False
+        with patch(
+            "outshine.architecture.transport.road_bridges.linprog", wraps=linprog
+        ) as fit:
+            (baseline,) = plan_road_bridges(source, *grid(30), shapely.Polygon(), set())
+        self.assertEqual(len(fit.call_args_list), 1)
+        np.testing.assert_array_equal(
+            fit.call_args.args[0], np.zeros(len(baseline.station))
+        )
+        self.assertGreaterEqual(baseline.height([[0, 0]])[0] - SLAB_DEPTH, 4.8)
+        np.testing.assert_allclose(
+            baseline.height(baseline.sections[[0, -1]].mean(axis=1)), 0, atol=1e-7
+        )
         source.road_terrain.grid = lambda radius: grid(radius, ridge=True)
         self.assertFalse(
             plan_road_bridges(source, *grid(125, ridge=True), shapely.Polygon(), set())
         )
         self.assertFalse(plan_road_bridges(source, *grid(30), shapely.Polygon(), set()))
+
+    def test_profile_floor_envelope_retains_the_worst_clearance_witness(self):
+        samples = np.linspace(0, 1, 65)
+        panels = np.repeat(np.arange(4), len(samples))
+        fractions = np.tile(samples, 4)
+        rows = np.arange(len(panels))
+        clearance = np.interp(fractions, [0, 0.5, 1], [2, 4, 1]) + panels
+        floor = csr_matrix(
+            (
+                np.r_[1 - fractions, fractions],
+                (np.tile(rows, 2), np.r_[panels, panels + 1]),
+            ),
+            shape=(len(rows), 5),
+        )
+        packed, limits = pack_profile_floor(floor, clearance)
+        self.assertLessEqual(len(limits), 4 * 6)
+        elevations = np.random.default_rng(42).uniform(0, 9, size=(5, 300))
+        np.testing.assert_allclose(
+            np.max(clearance[:, None] - floor @ elevations, axis=0),
+            np.max(limits[:, None] - packed @ elevations, axis=0),
+            atol=1e-10,
+        )
 
     def test_remaining_bridge_keeps_clearance_off_its_ground_approach(self):
         bridge = shapely.LineString([(-80, 0), (80, 0)])
