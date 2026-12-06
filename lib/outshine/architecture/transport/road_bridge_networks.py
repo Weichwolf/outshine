@@ -48,6 +48,7 @@ from .heights import (
     _gradient_matrix,
     _gradient_weights,
     fit_height_adjustment,
+    pack_height_constraints,
     surface_bends,
 )
 from .paired_road_bridges import paired_road_bridges
@@ -724,6 +725,9 @@ def _solve_bridge_surface(
     options.max_threads = 1
     options.tol_feas = 1e-9
     row_scale = 1 / np.maximum(abs(rows).max(axis=1).toarray().ravel(), 1)
+    rows, bound, cones = pack_height_constraints(
+        rows.multiply(row_scale[:, None]).tocsc(), bound * row_scale, cones
+    )
     if optimize:
         scale = 1 / max(1, np.percentile(problem.objective.diagonal(), 95))
         objective, linear = problem.objective * scale, problem.linear * scale
@@ -733,8 +737,8 @@ def _solve_bridge_surface(
     solution = clarabel.DefaultSolver(
         objective,
         linear,
-        rows.multiply(row_scale[:, None]).tocsc(),
-        bound * row_scale,
+        rows,
+        bound,
         cones,
         options,
     ).solve()

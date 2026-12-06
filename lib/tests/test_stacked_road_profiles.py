@@ -7,6 +7,7 @@ import clarabel
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.heights import pack_height_constraints
 from outshine.architecture.transport.road_bridge_networks import (
     face_height,
     surface_overlay,
@@ -19,9 +20,69 @@ from outshine.architecture.transport.stacked_road_profiles import (
 )
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.terrain.lattice import lattice
+from scipy.sparse import csc_matrix
+from shapely.affinity import translate
+
+
+def _crossing(height):
+    upper = RoadSurface(
+        patch_mesh(
+            shapely.box(-90, -3, 90, 3), lambda xy: height(xy) + 3, np.zeros(2), 5
+        ),
+        (shapely.LineString([(-90, 0), (90, 0)]),),
+        tuple(shapely.LineString([(x, -3), (x, 3)]) for x in (-90, 90)),
+        np.array([0.005]),
+        0.0,
+    )
+    lower = RoadSurface(
+        patch_mesh(shapely.box(-3, -90, 3, 90), height, np.zeros(2), 5),
+        (shapely.LineString([(0, -90), (0, 90)]),),
+        tuple(shapely.LineString([(-3, y), (3, y)]) for y in (-90, 90)),
+        np.array([0.12]),
+        4.0,
+    )
+    opening = RoadOpening(0, 1, shapely.box(-3, -3, 3, 3), 4.95 + SLAB_DEPTH)
+    return (upper, lower), opening
+
+
+def _shift_road(road, east):
+    return replace(
+        road,
+        pavement=replace(road.pavement, vertices=road.pavement.vertices + [east, 0, 0]),
+        axes=tuple(translate(axis, xoff=east) for axis in road.axes),
+        anchors=tuple(translate(anchor, xoff=east) for anchor in road.anchors),
+    )
 
 
 class StackedRoadProfilesTest(unittest.TestCase):
+    def test_constraint_packing_keeps_the_tightest_bound_and_whole_cones(self):
+        matrix = csc_matrix(
+            [
+                (-1, 0),
+                (-1, 0),
+                (1, 0),
+                (0, 0),
+                (0, 0),
+                (0, 1),
+                (0, 0),
+                (1, 0),
+                (1, 0),
+            ]
+        )
+        bounds = np.array([-1.0, -2.0, 3.0, 0.0, -0.1, 4.0, 5.0, 0.0, 0.0])
+        cones = [
+            clarabel.NonnegativeConeT(5),
+            clarabel.ZeroConeT(1),
+            clarabel.SecondOrderConeT(3),
+        ]
+        packed, limits, groups = pack_height_constraints(matrix, bounds, cones)
+        keep = [1, 2, 4, 5, 6, 7, 8]
+        np.testing.assert_array_equal(packed.toarray(), matrix[keep].toarray())
+        np.testing.assert_array_equal(limits, bounds[keep])
+        self.assertEqual([group.dim for group in groups], [3, 1, 3])
+        self.assertIs(groups[1], cones[1])
+        self.assertIs(groups[2], cones[2])
+
     def test_levels_share_clearance_without_changing_road_ties(self):
         def height(xy):
             return np.zeros(len(xy))
@@ -29,23 +90,8 @@ class StackedRoadProfilesTest(unittest.TestCase):
         source = SimpleNamespace(height=height)
         grid = np.arange(-100.0, 101.0, 5.0)
         ground = BridgeGround(source, *lattice(grid, grid, height))
-        upper = RoadSurface(
-            patch_mesh(
-                shapely.box(-90, -3, 90, 3), lambda xy: height(xy) + 3, np.zeros(2), 5
-            ),
-            (shapely.LineString([(-90, 0), (90, 0)]),),
-            tuple(shapely.LineString([(x, -3), (x, 3)]) for x in (-90, 90)),
-            np.array([0.005]),
-            0.0,
-        )
-        lower = RoadSurface(
-            patch_mesh(shapely.box(-3, -90, 3, 90), height, np.zeros(2), 5),
-            (shapely.LineString([(0, -90), (0, 90)]),),
-            tuple(shapely.LineString([(-3, y), (3, y)]) for y in (-90, 90)),
-            np.array([0.12]),
-            4.0,
-        )
-        opening = RoadOpening(0, 1, shapely.box(-3, -3, 3, 3), 4.95 + SLAB_DEPTH)
+        roads, opening = _crossing(height)
+        upper, lower = roads
         fitted = fit_stacked_road_profiles((upper, lower), (opening,), ground, source)
         self.assertIsNotNone(fitted)
         original = clarabel.DefaultSolver
@@ -57,7 +103,7 @@ class StackedRoadProfilesTest(unittest.TestCase):
                 return SimpleNamespace(solve=lambda: SimpleNamespace(x=[]))
             return original(cost, *args)
 
-        roads, openings = (upper, lower), (opening,)
+        openings = (opening,)
         with patch.object(clarabel, "DefaultSolver", side_effect=without_smoother):
             fallback = fit_stacked_road_profiles(roads, openings, ground, source)
             self.assertEqual(attempted, [False, True])
@@ -95,3 +141,70 @@ class StackedRoadProfilesTest(unittest.TestCase):
         self.assertIsNone(
             fit_stacked_road_profiles((upper, lower), (partial,), ground, source)
         )
+
+    def test_independent_crossings_keep_separate_solver_jobs_and_clearances(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        roads, opening = _crossing(height)
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 501.0, 5.0)
+        regional = BridgeGround(source, *lattice(grid, np.arange(-100, 101, 5), height))
+        independent = [roads]
+        crossings = [opening]
+        for index in (1, 2):
+            spacing = 200 * index
+            independent.append(tuple(_shift_road(road, spacing) for road in roads))
+            crossings.append(
+                replace(
+                    opening,
+                    upper=2 * index,
+                    lower=2 * index + 1,
+                    footprint=translate(opening.footprint, xoff=spacing),
+                )
+            )
+        all_roads = sum(independent, ())
+        jobs = []
+        original = clarabel.DefaultSolver
+
+        def measure(cost, linear, constraints, *args):
+            jobs.append(constraints.shape[1])
+            return original(cost, linear, constraints, *args)
+
+        with patch.object(clarabel, "DefaultSolver", side_effect=measure):
+            whole = fit_stacked_road_profiles(
+                all_roads, tuple(crossings[::-1]), regional, source
+            )
+        self.assertIsNotNone(whole)
+        self.assertEqual(jobs, [sum(len(r.pavement.vertices) for r in roads)] * 3)
+        for group, contact in enumerate(crossings):
+            high, low = whole[group * 2 : group * 2 + 2]
+            points, a, b = surface_overlay(high, low, contact.footprint)
+            gap = face_height(high, a, points) - face_height(low, b, points)
+            self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
+
+    def test_shared_deck_keeps_both_openings_in_the_same_solver_job(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        (upper, lower), opening = _crossing(height)
+        roads = (upper, _shift_road(lower, -26), _shift_road(lower, 26))
+        openings = tuple(
+            replace(opening, lower=i, footprint=translate(opening.footprint, xoff=east))
+            for i, east in enumerate((-26, 26), 1)
+        )
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 101.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+        with patch.object(
+            clarabel, "DefaultSolver", wraps=clarabel.DefaultSolver
+        ) as solver:
+            fitted = fit_stacked_road_profiles(roads, openings, ground, source)
+        self.assertEqual(solver.call_count, 1)
+        self.assertIsNotNone(fitted)
+        high = fitted[0]
+        for contact in openings:
+            low = fitted[contact.lower]
+            xy, a, b = surface_overlay(high, low, contact.footprint)
+            gap = face_height(high, a, xy) - face_height(low, b, xy)
+            self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)

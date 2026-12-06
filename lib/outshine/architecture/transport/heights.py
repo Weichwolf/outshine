@@ -65,6 +65,44 @@ def _face_gradients(xy, faces, heights):
     return np.einsum("fij,fj->fi", _gradient_weights(xy, faces), z)
 
 
+def _keep_tightest_rows(matrix, bounds, rows, keep):
+    sizes = np.diff(matrix.indptr)[rows]
+    empty = rows[sizes == 0]
+    keep[empty[bounds[empty] >= 0]] = False
+    for size in np.unique(sizes[sizes > 0]):
+        same_size = rows[sizes == size]
+        positions = matrix.indptr[same_size, None] + np.arange(size)
+        indices, values = matrix.indices[positions], matrix.data[positions]
+        order = np.lexsort((bounds[same_size], *values.T, *indices.T))
+        previous, current = order[:-1], order[1:]
+        duplicates = np.all(indices[current] == indices[previous], axis=1) & np.all(
+            values[current] == values[previous], axis=1
+        )
+        keep[same_size[current[duplicates]]] = False
+
+
+def pack_height_constraints(matrix, bounds, cones):
+    """Keep the tightest identical half-space and retain whole coupled cones."""
+    from clarabel import NonnegativeConeT
+
+    rows = matrix.tocsr(copy=True)
+    rows.sum_duplicates()
+    rows.eliminate_zeros()
+    rows.sort_indices()
+    keep = np.ones(len(bounds), dtype=bool)
+    start, packed = 0, []
+    for cone in cones:
+        end = start + cone.dim
+        if isinstance(cone, NonnegativeConeT):
+            _keep_tightest_rows(rows, bounds, np.arange(start, end), keep)
+            if count := int(np.count_nonzero(keep[start:end])):
+                packed.append(NonnegativeConeT(count))
+        else:
+            packed.append(cone)
+        start = end
+    return rows[keep].tocsc(), bounds[keep], packed
+
+
 def solve_profile_heights(
     matrix, bounds, cones, initial, validate, deadline, objective
 ):
@@ -74,6 +112,7 @@ def solve_profile_heights(
     baseline = initial if validate(initial) else None
     if baseline is not None and objective is None:
         return baseline
+    matrix, bounds, cones = pack_height_constraints(matrix, bounds, cones)
     settings = clarabel.DefaultSettings()
     settings.verbose = False
     settings.max_threads = 1
