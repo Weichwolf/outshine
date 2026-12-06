@@ -59,21 +59,28 @@ class TerrainTunnel:
     openings: shapely.Geometry
     points: np.ndarray
     faces: np.ndarray
-    covered: tuple[int, int]
+    covered: tuple[int, int] | None
     clearance: float
     lift: CoverLift | None = None
     road_widths: tuple = ()
     lining: tuple[int, int] | None = None
     buried_end: bool = False
     buried_start: bool = False
+    covered_spans: tuple[tuple[int, int], ...] = ()
+
+    @property
+    def cover(self):
+        return self.covered_spans or (self.covered,)
+
+    @property
+    def roof(self):
+        return (self.lining,) if self.lining is not None else self.cover
 
     def lining_floor(self):
-        start, end = self.lining or self.covered
         width = self.points.shape[1]
         faces = self.faces
-        lined = (faces.min(axis=1) // width >= start) & (
-            faces.max(axis=1) // width <= end
-        )
+        first, last = faces.min(axis=1) // width, faces.max(axis=1) // width
+        lined = _span_mask(first, last, self.roof)
         return self.points.reshape(-1, 3), faces[lined]
 
 
@@ -444,6 +451,7 @@ def prepare_tunnel(
     buried_end=False,
     require_midpoint_cover=True,
     start_height=None,
+    covered_intervals=(),
 ):
     bore_start, bore_end = bore_stations
     if approach_width is not None:
@@ -500,7 +508,7 @@ def prepare_tunnel(
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
     must_cover = shapely.intersects(cells, protected)
-    if require_midpoint_cover or not buried_end:
+    if not covered_intervals and (require_midpoint_cover or not buried_end):
         middle = (bore_start + bore_end) / 2
         cover_start = max(bore_start, middle - width)
         cover_end = min(bore_end, middle + width)
@@ -509,13 +517,18 @@ def prepare_tunnel(
         must_cover |= station[1:] > line.length - 2 * width
     if buried_start:
         must_cover[0] = True
+    for first, last in covered_intervals:
+        must_cover |= (station[1:] > first + 1e-7) & (station[:-1] < last - 1e-7)
     indices = np.flatnonzero(must_cover)
-    if (not buried_start and indices[0] == 0) or (
-        not buried_end and indices[-1] == len(cells) - 1
+    if (
+        not len(indices)
+        or (not buried_start and indices[0] == 0)
+        or (not buried_end and indices[-1] == len(cells) - 1)
     ):
         return None
-    required = np.zeros(len(cells), dtype=bool)
-    required[indices[0] : indices[-1] + 1] = True
+    required = must_cover
+    if not covered_intervals:
+        required[indices[0] : indices[-1] + 1] = True
     coverable = None
     if approach_width is not None:
         full_width = np.interp(station, *width_profile) >= width - 1e-6
@@ -582,7 +595,9 @@ def fit_tunnel(
     return tunnel_surface(section, z, clearance, displacement, lift)
 
 
-def tunnel_surface(section, z, clearance, displacement=None, lift=None):
+def tunnel_surface(
+    section, z, clearance, displacement=None, lift=None, *, preserve_openings=False
+):
     cover = section.overlap
     air = cover.height - (z[cover.sections] * cover.road_weights).sum(axis=1)
     if displacement is not None:
@@ -595,13 +610,28 @@ def tunnel_surface(section, z, clearance, displacement=None, lift=None):
         covered &= section.coverable
     if not np.all(covered[section.required]):
         return None
-    first, last = np.flatnonzero(section.required)[[0, -1]]
-    last += 1
-    while first > 0 and covered[first - 1]:
-        first -= 1
-    while last < len(cells) and covered[last]:
+    if preserve_openings:
+        spans = tuple(
+            map(
+                tuple,
+                np.flatnonzero(np.diff(np.r_[False, section.required, False])).reshape(
+                    -1, 2
+                ),
+            )
+        )
+        opening_panels = ~section.required
+    else:
+        first, last = np.flatnonzero(section.required)[[0, -1]]
         last += 1
-    openings = shapely.union_all(np.r_[cells[:first], cells[last:]])
+        while first > 0 and covered[first - 1]:
+            first -= 1
+        while last < len(cells) and covered[last]:
+            last += 1
+        spans = ((first, last),)
+        opening_panels = (np.arange(len(cells)) < first) | (
+            np.arange(len(cells)) >= last
+        )
+    openings = shapely.union_all(cells[opening_panels])
     pavement = section.pavement
     points = np.c_[pavement.points, z[pavement.sections] + pavement.offsets]
     return TerrainTunnel(
@@ -609,9 +639,10 @@ def tunnel_surface(section, z, clearance, displacement=None, lift=None):
         openings,
         points.reshape(len(section.station), -1, 3),
         pavement.triangles,
-        (first, last),
+        spans[0] if len(spans) == 1 else None,
         clearance,
         lift,
+        covered_spans=spans if len(spans) > 1 else (),
     )
 
 
@@ -957,11 +988,17 @@ def wall_panels(meshes, low, high, *, reverse=False):
     meshes.add("retaining wall", points, faces[:, ::-1] if reverse else faces)
 
 
+def _span_mask(first, last, spans):
+    mask = np.zeros(first.shape, dtype=bool)
+    for start, end in spans:
+        mask |= (first >= start) & (last <= end)
+    return mask
+
+
 def draw_terrain_tunnel(
     meshes, tunnel, height, *, floor_material="road", covered_meshes=None
 ):
     points = tunnel.points
-    first, last = tunnel.covered
     width = points.shape[1]
     first_row = tunnel.faces.min(axis=1) // width
     last_row = tunnel.faces.max(axis=1) // width
@@ -971,20 +1008,23 @@ def draw_terrain_tunnel(
             meshes.add(floor_material, floor, tunnel.faces[:, ::-1])
         covered_meshes = meshes
     elif floor_material is not None:
-        covered_faces = (first_row >= first) & (last_row <= last)
-        covered_floor = points[first : last + 1].reshape(-1, 3)
-        covered_mesh_faces = tunnel.faces[covered_faces, ::-1] - first * width
+        covered_faces = _span_mask(first_row, last_row, tunnel.cover)
         meshes.add(floor_material, floor, tunnel.faces[~covered_faces, ::-1])
-        covered_meshes.add(floor_material, covered_floor, covered_mesh_faces)
+        for first, last in tunnel.cover:
+            span = (first_row >= first) & (last_row <= last)
+            covered_floor = points[first : last + 1].reshape(-1, 3)
+            covered_meshes.add(
+                floor_material, covered_floor, tunnel.faces[span, ::-1] - first * width
+            )
 
-    start, end = tunnel.lining or tunnel.covered
-    lined = (first_row >= start) & (last_row <= end)
     ceiling = np.array([0, 0, tunnel.clearance])
-    lining = points[start : end + 1].reshape(-1, 3)
-    lining_faces = tunnel.faces[lined] - start * width
-    covered_meshes.add("bridge deck", lining + ceiling, lining_faces)
+    for start, end in tunnel.roof:
+        lined = (first_row >= start) & (last_row <= end)
+        lining = points[start : end + 1].reshape(-1, 3)
+        lining_faces = tunnel.faces[lined] - start * width
+        covered_meshes.add("bridge deck", lining + ceiling, lining_faces)
     adjacent = np.arange(len(points) - 1)[:, None] + [0, 1]
-    lined_panels = (adjacent[:, 0] >= start) & (adjacent[:, 0] < end)
+    lined_panels = _span_mask(adjacent[:, 0], adjacent[:, 1], tunnel.roof)
     for side in (0, -1):
         low = points[adjacent, side]
         open_wall = low[~lined_panels].copy()
@@ -992,13 +1032,14 @@ def draw_terrain_tunnel(
         wall_panels(meshes, low[~lined_panels], open_wall, reverse=side == 0)
         roof_wall = low[lined_panels] + ceiling
         wall_panels(covered_meshes, low[lined_panels], roof_wall, reverse=side == 0)
-    rims = (
-        station
-        for station, buried in ((first, tunnel.buried_start), (last, tunnel.buried_end))
-        if not buried
-    )
-    for station in rims:
-        rim = points[station, np.arange(width - 1)[:, None] + [0, 1]] + ceiling
-        bank = rim.copy()
-        bank[:, :, 2] = height(rim[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
-        wall_panels(meshes, rim, bank, reverse=station == last)
+    for first, last in tunnel.cover:
+        for station, reverse, buried in (
+            (first, False, first == 0 and tunnel.buried_start),
+            (last, True, last == len(points) - 1 and tunnel.buried_end),
+        ):
+            if buried:
+                continue
+            rim = points[station, np.arange(width - 1)[:, None] + [0, 1]] + ceiling
+            bank = rim.copy()
+            bank[:, :, 2] = height(rim[:, :, :2].reshape(-1, 2)).reshape(-1, 2)
+            wall_panels(meshes, rim, bank, reverse=reverse)
