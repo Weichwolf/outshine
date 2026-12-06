@@ -5,8 +5,10 @@ from dataclasses import dataclass, replace
 import shapely
 from shapely.geometry import Point
 
+from outshine.contracts import HeightInterval
 from outshine.geometry.polygons import polygons
 
+from .building_clearances import BuildingClearances
 from .buildings.bridge_towers import bridge_towers
 from .buildings.building_colours import facade_colours, facade_material
 from .buildings.building_envelope import building_groups
@@ -46,6 +48,8 @@ class BuildingSites:
     surface_stations: dict
     surface_rail_routes: object | None
     has_buildings: bool
+    structures: tuple
+    adjustments: tuple
 
 
 def survey_buildings(features, radius, rail_lines):
@@ -82,6 +86,9 @@ def fit_building_sites(
     grade,
     sections,
     ground_maximum,
+    *,
+    water=(),
+    ground_bounds=None,
 ):
     footprints = survey.footprints
     geometries = survey.geometries
@@ -186,7 +193,7 @@ def fit_building_sites(
                 form
                 for form, tags in zip(forms, form_tags, strict=True)
                 if form.polygon not in surface_stations
-                and tags.keys() <= {"render_height", "render_min_height"}
+                and tags.keys() <= {"id", "render_height", "render_min_height"}
             ],
             extent,
             base_rail_axes,
@@ -212,6 +219,18 @@ def fit_building_sites(
             else form
             for form in forms
         ]
+    structures = geometries
+    adjustments = ()
+    if forms and ground_bounds is not None:
+        clearances = BuildingClearances(source, transport, water, ground_bounds)
+        forms, form_tags, foundations, structures, adjustments = _fit_clearances(
+            forms,
+            form_tags,
+            foundations,
+            structures,
+            clearances,
+            getattr(source, "coarse_height", bridge_height),
+        )
     return BuildingSites(
         tuple(forms),
         tuple(form_tags),
@@ -222,5 +241,78 @@ def fit_building_sites(
         covered_walks,
         surface_stations,
         surface_rail_routes,
-        bool(buildings),
+        bool(forms or towers),
+        structures,
+        adjustments,
+    )
+
+
+def _fit_clearances(
+    forms, tags, foundations, structures, clearances, foundation_height
+):
+    fitted, attributes, changes = [], [], []
+    pads, replacements, unchanged = [], {}, set()
+    for form, properties in zip(forms, tags, strict=True):
+        change = clearances.adjustment(form, properties)
+        if change is None:
+            fitted.append(form)
+            attributes.append(properties)
+            unchanged.add(form.polygon)
+            continue
+        pad = form.foundation
+        parts = [part.geometry for part in change.adjusted]
+        new_pads = {
+            foundation.footprint: foundation
+            for foundation in (
+                building_foundations(parts, foundation_height) if pad else ()
+            )
+        }
+        products = []
+        for part in change.adjusted:
+            outline = part.geometry
+            if pad and outline not in new_pads:
+                continue
+            if pad:
+                foundation = new_pads[outline]
+                shift = foundation.seat_m - pad.seat_m
+                product = replace(
+                    form,
+                    polygon=outline,
+                    foundation=foundation,
+                    bottom=form.bottom + shift,
+                    top=form.top + shift,
+                    soffit=form.soffit + shift,
+                )
+                bottom = foundation.sole_m
+            else:
+                product, bottom = replace(form, polygon=outline), form.bottom
+            fitted.append(product)
+            attributes.append(properties)
+            products.append(replace(part, heights=HeightInterval(bottom, product.top)))
+        pads.extend(new_pads.values())
+        replacements[form.polygon] = tuple(part.geometry for part in products)
+        reason = change.reason
+        if len(products) != len(parts):
+            reason += "; uncovered foundation"
+        changes.append(replace(change, adjusted=tuple(products), reason=reason))
+    retained = tuple(
+        part
+        for outline in structures
+        for part in (
+            (outline,)
+            if outline in unchanged
+            else replacements.get(outline, (outline,))
+        )
+    )
+    pads.extend(
+        pad
+        for pad in foundations
+        if pad.footprint in unchanged or pad.footprint not in replacements
+    )
+    return (
+        fitted,
+        attributes,
+        pads,
+        retained,
+        tuple(sorted(changes, key=lambda change: change.original.key)),
     )

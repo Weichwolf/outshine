@@ -181,6 +181,10 @@ class BridgeGround:
     def minimum(self, area):
         return float(self._area_heights(area).min(initial=np.inf))
 
+    def elevation_range(self, area):
+        heights = self._area_heights(area)
+        return float(heights.min(initial=np.inf)), float(heights.max(initial=-np.inf))
+
     def deck_floor(self, pavement, station):
         # Both surfaces are affine over each overlap polygon.
         road, _, points, weights = pavement_ground_overlay(pavement, self.index)

@@ -691,7 +691,7 @@ class LocalScene:
                 if select is not None and not select(name, tags):
                     continue
                 geom = shapely.transform(shape(feature["geometry"]), local)
-                preserves_id = name in {"transportation", "water", "waterway"} or (
+                preserves_id = name in {"building", "transportation", "water", "waterway"} or (
                     name in WATER_CONTROL_LAYERS and is_water_control(tags)
                 )
                 if (

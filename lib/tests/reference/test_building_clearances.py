@@ -1,0 +1,95 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+from outshine.terrain.ground_surface import at_grade_width, route_area
+from outshine.water.water_surface import WaterBody
+from outshine.world.mesh import assemble
+from outshine.world.view import support_height
+from shapely.geometry import LineString, box
+
+
+def building(ident, footprint, minimum=0):
+    return (
+        "building",
+        footprint,
+        {
+            "id": ident,
+            "render_min_height": minimum,
+            "render_height": 10,
+            "roof:shape": "flat",
+        },
+    )
+
+
+def site(features, water=()):
+    source = SimpleNamespace(
+        lon=0.0,
+        lat=0.0,
+        metres=np.full(2, 111000.0),
+        datum=0.0,
+        height=lambda xy: np.zeros(len(xy)),
+        features=features,
+    )
+    return assemble(source, 40, water_plan=water)
+
+
+class BuildingClearanceTests(unittest.TestCase):
+    def test_through_road_splits_at_grade_mass_and_keeps_high_roof(self):
+        road = LineString([(-35, 0), (35, 0)])
+        tags = {"id": 81, "class": "minor"}
+        subject = box(-16, -6, -6, 6)
+        raised = box(6, -6, 16, 6)
+        thin = box(21, -3, 27, 3)
+        features = [
+            building(71, subject),
+            building(72, raised, 6),
+            building(73, thin),
+            ("transportation", road, tags),
+        ]
+        pavement = route_area(road, at_grade_width(tags))
+        for ordered in (features, features[::-1]):
+            meshes = site(ordered)
+            adjustments = {
+                a.original.source_id: a
+                for a in meshes.architecture.building_adjustments
+            }
+            self.assertEqual(set(adjustments), {"building:71", "building:73"})
+            cut = adjustments["building:71"]
+            self.assertEqual(cut.reason, "through carriageway route:81")
+            self.assertEqual(len(cut.adjusted), 2)
+            self.assertEqual(adjustments["building:73"].adjusted, ())
+            for piece in cut.adjusted:
+                self.assertEqual(piece.geometry.intersection(pavement).area, 0)
+            for x in (-12, 10, 24):
+                self.assertEqual(support_height(meshes["road"], (x, 0)).max(), 0)
+            self.assertGreater(support_height(meshes["roof"], (10, 0)).max(), 6)
+
+    def test_grounded_house_keeps_its_dry_wing_and_the_wet_area_keeps_its_shore(self):
+        mixed = box(-8, -5, 6, 5)
+        lake = box(-5, -12, 25, 12)
+        surfaces = site(
+            [building(90, mixed)],
+            (WaterBody(lake, 0, water_class="lake", source_id="17"),),
+        )
+        (change,) = surfaces.architecture.building_adjustments
+        (wing,) = change.adjusted
+        self.assertTrue(wing.geometry.equals(box(-8, -5, -5, 5)))
+        self.assertEqual(change.reason, "open water water:17")
+        self.assertGreater(len(support_height(surfaces["roof"], (-6, 0))), 0)
+        self.assertEqual(len(support_height(surfaces["roof"], (0, 0))), 0)
+        self.assertGreater(len(support_height(surfaces["water"], (0, 0))), 0)
+
+    def test_driveway_ending_inside_a_building_preserves_the_mapped_outline(self):
+        roof = box(-8, -5, 6, 5)
+        drive = LineString([(-29, 0), (0, 0)])
+        scene = site(
+            [building(25, roof), ("transportation", drive, {"class": "service"})]
+        )
+        self.assertEqual(scene.architecture.building_adjustments, ())
+        self.assertGreater(len(support_height(scene["roof"], (0, 0))), 0)
+
+    def test_swimming_pool_is_not_hydrographic_evidence_for_a_building_cut(self):
+        pool = WaterBody(box(-2, -1, 4, 1), 3, water_class="swimming_pool")
+        scene = site([building(19, box(-8, -6, 8, 6))], (pool,))
+        self.assertEqual(scene.architecture.building_adjustments, ())
