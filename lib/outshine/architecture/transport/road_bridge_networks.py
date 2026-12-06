@@ -22,6 +22,7 @@ from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     at_grade_width,
     carriageway_material,
+    ground_route_parts,
     indexed_surface_elevations,
     route_area,
     terrain_triangles,
@@ -38,6 +39,7 @@ from .bridge_approaches import (
 )
 from .bridge_deck_links import bridge_deck_links
 from .bridge_junctions import patch_mesh
+from .bridge_lane_alignment import separate_bridge_lane
 from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
@@ -66,6 +68,7 @@ from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL, fit_bridgeheads
 from .road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     BridgeGround,
+    LowerRouteIndex,
     _lower_routes,
     unresolved_road_crossings,
 )
@@ -133,6 +136,7 @@ class RoadBridgeNetwork:
     piers: tuple[RoadBridgePier, ...] | None = None
     ground_replacements: tuple[GroundRouteReplacement, ...] = ()
     ground_seats: tuple[BridgeSeat, ...] = ()
+    road_widths: tuple[tuple[shapely.LineString, float], ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -759,20 +763,41 @@ def _network_top(
     source,
     *,
     lattice_origin=(0.0, 0.0),
+    ground_contact=None,
     **fit,
 ):
     if footprint.is_empty or footprint.area < 1e-7:
         return None
     try:
-        surface = patch_mesh(footprint, ground.height, np.asarray(lattice_origin), 4.0)
+        breaks = ()
+        if ground_contact is not None and not ground_contact.is_empty:
+            breaks = (
+                ground_contact.boundary,
+                *ground.sections.breaks_in(ground_contact),
+            )
+            anchors = (*anchors, ground_contact)
+        surface = patch_mesh(
+            footprint, ground.height, np.asarray(lattice_origin), 4.0, breaks=breaks
+        )
         top = fit_bridge_surface(
             surface, axes, limits, anchors, lower, water, ground, source, **fit
         )
-        if top is not None:
+        if top is not None and (
+            not breaks or _matches_ground_contact(top, ground, ground_contact)
+        ):
             return top, close_surface(top, SLAB_DEPTH)
     except ValueError:
         return None
     return None
+
+
+def _matches_ground_contact(top, ground, area):
+    candidates = ground.index.query(area, "intersects")
+    native = Mesh(ground.vertices, terrain_triangles(ground.quads)[candidates])
+    xy, fitted, before = surface_overlay(top, native, area)
+    return bool(len(xy)) and np.max(
+        abs(face_height(top, fitted, xy) - face_height(native, before, xy))
+    ) <= CONTACT_TOLERANCE_M
 
 
 def _network_inputs(roads, outlines, approaches, buildings, *, tie_reaches=None):
@@ -1427,6 +1452,152 @@ def plan_road_bridge_networks(
     return tuple(decks)
 
 
+def _approach_contacts(apron, routes, carried):
+    retained = ground_route_parts(carried_routes=carried)
+    contacts = (
+        apron.intersection(route_area(part, width))
+        for axis, tags in routes
+        if (width := at_grade_width(tags)) is not None
+        and axis.dwithin(apron, width / 2)
+        for part in retained(axis, tags, carriageway=tags.get("class") in GRADE_LIMITS)
+    )
+    return shapely.union_all(
+        [
+            polygon
+            for contact in contacts
+            for polygon in shapely.get_parts(contact)
+            if polygon.area > 1e-8
+        ]
+    )
+
+
+def _fit_isolated_road_bridge(
+    axis, tags, approaches, local, occupied, context, transfers, *, alignment=None
+):
+    source = local.source
+    layer, grade = tags["layer"], GRADE_LIMITS[tags["class"]]
+    keys = tuple(map(tuple, np.round(np.asarray(axis.coords)[[0, -1]], 6)))
+    contacts = source.road_bridge_context[0]
+    width = carriageway_width(tags)
+    course = axis if alignment is None else alignment.axis
+    span = route_area(course, width)
+    reach = DESIGN_TIE_IN_M + grade / GRADE_CHANGE_PER_M
+    tested_paths = set()
+    # Adjacent tie sections can straddle different terrain breaks.
+    shifts = (0.0, -APPROACH_SLOPE_SAMPLE_M, APPROACH_SLOPE_SAMPLE_M)
+    for shift in shifts if alignment is None else shifts[:1]:
+        extended = extend_carriageway(
+            course, width, approaches, tie_reaches=dict.fromkeys(keys, reach + shift)
+        )
+        if extended is None:
+            continue
+        path, anchors, mouths, extensions = extended
+        if (key := path.wkb) in tested_paths:
+            continue
+        tested_paths.add(key)
+        footprint = route_area(path, width)
+        if (
+            footprint.geom_type != "Polygon"
+            or footprint.intersection(occupied).area > 1e-6
+        ):
+            continue
+        ground = local.covering(footprint)
+        if ground is None:
+            continue
+        replacements = transfers.replacements(
+            extensions, approach_evidence(layer, mouths, contacts)
+        )
+        lower = tuple(
+            _lower_routes(
+                span, mouths, extensions, context, carried_routes=replacements
+            )
+        )
+        if not lower:
+            continue
+        apron = footprint.difference(span)
+        ground_contact = (
+            None
+            if alignment is None
+            else _approach_contacts(apron, context, replacements)
+        )
+        result = _network_top(
+            footprint,
+            (path,),
+            np.array([grade]),
+            anchors,
+            lower,
+            (),
+            ground,
+            source,
+            lattice_origin=axis.coords[0],
+            ground_contact=ground_contact,
+            limit_grade_change=True,
+        )
+        if result is None:
+            continue
+        top, solid = result
+        exclusion = shapely.union_all([reservation for _, _, reservation in lower])
+        owned = frozenset({id(axis)})
+        material, edge_markings = _carriageway_appearance(owned, {id(axis): tags}, ())
+        road_widths = (
+            ()
+            if alignment is None
+            else ((shapely.normalize(alignment.lower_axis), alignment.lower_width),)
+        )
+        return RoadBridgeNetwork(
+            footprint,
+            exclusion,
+            exclusion,
+            layer,
+            owned,
+            None,
+            top,
+            solid,
+            anchors,
+            (path,),
+            road_material=material,
+            edge_markings=edge_markings,
+            lane_dividers=network_lane_paint([(path, tags, width)], footprint),
+            ground_pavement=apron,
+            ground_replacements=replacements,
+            road_widths=road_widths,
+        )
+    return None
+
+
+def _remaining_lane_alignment(axis, tags, context, ground_axes):
+    span = route_area(axis, carriageway_width(tags))
+    nearby = context.query(span) if isinstance(context, LowerRouteIndex) else context
+    return separate_bridge_lane(
+        axis,
+        tags,
+        (
+            (lower, props)
+            for lower, props in nearby
+            if shapely.normalize(lower) in ground_axes
+        ),
+    )
+
+
+def _lane_clearance_context(context, alignment):
+    chosen = shapely.normalize(alignment.lower_axis)
+    return tuple(
+        (
+            lower,
+            tags
+            | {
+                "width": alignment.lower_width
+                if shapely.normalize(lower) == chosen
+                else width
+            },
+        )
+        if tags.get("class") in GRADE_LIMITS
+        and (width := at_grade_width(tags)) is not None
+        else (lower, tags)
+        for lower, tags in context
+    )
+
+
 def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, claimed):
     transport = tuple(
         (axis, tags) for name, axis, tags in source.features if name == "transportation"
@@ -1454,9 +1625,16 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     )
     occupied = occupied.union(buildings)
     local = BridgeGround(source, vertices, quads)
+    ground_axes = {
+        shapely.normalize(part)
+        for route, tags in transport
+        if tags.get("class") in GRADE_LIMITS and at_grade_width(tags) is not None
+        for part in shapely.get_parts(route)
+        if part.geom_type == "LineString"
+    }
     decks = []
     for axis, tags in roads:
-        layer, grade = tags["layer"], GRADE_LIMITS[tags["class"]]
+        layer = tags["layer"]
         keys = tuple(map(tuple, np.round(np.asarray(axis.coords)[[0, -1]], 6)))
         approaches = [contacts.get((layer, key)) for key in keys]
         directions = route_directions(tags)
@@ -1466,82 +1644,29 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
             or (-1 in directions and not (approaches[1].entry and approaches[0].exit))
         ):
             continue
-        width = carriageway_width(tags)
-        span = route_area(axis, width)
-        reach = DESIGN_TIE_IN_M + grade / GRADE_CHANGE_PER_M
-        tested_paths = set()
-        # Adjacent tie sections can straddle different terrain breaks.
-        for shift in (0.0, -APPROACH_SLOPE_SAMPLE_M, APPROACH_SLOPE_SAMPLE_M):
-            extended = extend_carriageway(
-                axis, width, approaches, tie_reaches=dict.fromkeys(keys, reach + shift)
+        deck = _fit_isolated_road_bridge(
+            axis, tags, approaches, local, occupied, lower_context, transfers
+        )
+        alignment = (
+            _remaining_lane_alignment(axis, tags, lower_context, ground_axes)
+            if deck is None
+            else None
+        )
+        if alignment is not None:
+            deck = _fit_isolated_road_bridge(
+                axis,
+                tags,
+                approaches,
+                local,
+                occupied,
+                _lane_clearance_context(context, alignment),
+                transfers,
+                alignment=alignment,
             )
-            if extended is None:
-                continue
-            path, anchors, mouths, extensions = extended
-            key = path.wkb
-            if key in tested_paths:
-                continue
-            tested_paths.add(key)
-            footprint = route_area(path, width)
-            if (
-                footprint.geom_type != "Polygon"
-                or footprint.intersection(occupied).area > 1e-6
-            ):
-                continue
-            ground = local.covering(footprint)
-            if ground is None:
-                continue
-            replacements = transfers.replacements(
-                extensions, approach_evidence(layer, mouths, contacts)
-            )
-            lower = tuple(
-                _lower_routes(
-                    span, mouths, extensions, lower_context, carried_routes=replacements
-                )
-            )
-            if not lower:
-                continue
-            result = _network_top(
-                footprint,
-                (path,),
-                np.array([grade]),
-                anchors,
-                lower,
-                (),
-                ground,
-                source,
-                lattice_origin=axis.coords[0],
-                limit_grade_change=True,
-            )
-            if result is None:
-                continue
-            top, solid = result
-            exclusion = shapely.union_all([reservation for _, _, reservation in lower])
-            owned = frozenset({id(axis)})
-            material, edge_markings = _carriageway_appearance(
-                owned, {id(axis): tags}, ()
-            )
-            decks.append(
-                RoadBridgeNetwork(
-                    footprint,
-                    exclusion,
-                    exclusion,
-                    layer,
-                    owned,
-                    None,
-                    top,
-                    solid,
-                    anchors,
-                    (path,),
-                    road_material=material,
-                    edge_markings=edge_markings,
-                    lane_dividers=network_lane_paint([(path, tags, width)], footprint),
-                    ground_pavement=footprint.difference(span),
-                    ground_replacements=replacements,
-                )
-            )
-            occupied = occupied.union(footprint)
-            break
+        if deck is not None:
+            decks.append(deck)
+            occupied = occupied.union(deck.footprint)
+            ground_axes.difference_update(axis for axis, _ in deck.road_widths)
     return tuple(decks)
 
 

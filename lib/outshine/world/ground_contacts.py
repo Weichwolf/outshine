@@ -400,11 +400,18 @@ def fit_ground_contacts(
         for deck in (*architecture.bridge_networks, *architecture.road_bridges)
         for part in deck.ground_replacements
     )
+    bridge_widths = {
+        axis: width
+        for deck in architecture.bridge_networks
+        for axis, width in deck.road_widths
+    }
+    road_widths = bridge_widths
     pending_seats = any(deck.ground_seats for deck in architecture.bridge_networks)
     ground_routes = partial(
         at_grade_routes,
         sand_area=sand_area,
         carried_routes=ground_replacements,
+        road_widths=bridge_widths,
         walk_cuts=None
         if pending_seats
         else pedestrian_bridge_clearance(
@@ -707,12 +714,12 @@ def fit_ground_contacts(
         height,
         portal_approaches=getattr(source, "road_tunnel_approaches", None),
     )
-    road_widths = {}
     if tunnels:
-        road_widths = {
+        tunnel_widths = {
             line: width for tunnel in tunnels for line, width in tunnel.road_widths
         }
-        if road_widths:
+        if tunnel_widths:
+            road_widths = tunnel_widths | bridge_widths
             roads = ground_routes(
                 paved, extent, replaced_paths=replaced_paths, road_widths=road_widths
             )

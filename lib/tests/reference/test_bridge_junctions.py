@@ -261,6 +261,8 @@ class BridgeJunctionTest(unittest.TestCase):
         self.assertAlmostEqual(touching.area, 10 / 3, places=6)
         self.assertTrue(touching.covers(box(-0.5, -1, 0, 1)))
         self.assertTrue(touching.disjoint(box(-1, -1, -0.75, 1)))
+        mixed = shapely.GeometryCollection([contact, LineString([(1.5, -1), (1.5, 1)])])
+        self.assertTrue(pavement_excavation(road, terrain, ground, mixed).equals(cut))
 
     def test_deck_link_seats_both_ends_and_preserves_crossing_rail_clearance(self):
         parent = LineString([(-50, 0), (0, 0)])
