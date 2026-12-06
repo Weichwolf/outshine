@@ -1183,8 +1183,19 @@ nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
   --vegetation-atlas build/vegetation-atlas/holdout-artery --backend glsl
 ```
 
-Mount Nimba uses field stations for montane grassland, gallery forest
-and regenerating woodland. The Gouéla walk samples a mapped footpath.
+Mount Bintumani in the Loma Mountains reserves the West African montane
+grassland and gallery-forest comparison. The south saddle uses one ground
+station and two oblique heights. The dated grass-ridge photograph supports
+appearance comparisons at massif scale. Keep the Loma capture for final
+evaluation. Mount Nimba remains a development replay because the Gouan
+Edge comparison informed inferred bedrock material and relief. Its field
+stations and mapped Gouéla walk retain their pinned inputs.
+
+```sh
+nice -n 10 build/blender-python/bin/python -m lib.tests.render_places \
+  --vegetation-holdout kba-6832 --backend glsl
+```
+
 The Okavango capture follows a mapped sand track and brackets one water
 station at Third Bridge. The geotagged Xakanaxa comparison uses the
 overcast preset.

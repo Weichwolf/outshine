@@ -510,7 +510,7 @@ class VegetationCorpusTest(unittest.TestCase):
             "whc-774": 7,
             "whc-889": 5,
             "nps-voya": 5,
-            "whc-155": 5,
+            "kba-6832": 4,
             "whc-1432": 7,
             "whc-289": 5,
             "whc-682": 4,
@@ -625,6 +625,24 @@ class VegetationCorpusTest(unittest.TestCase):
             self.assertEqual(above[key], below[key])
         self.assertGreater(above["water_eye_offset_m"], 0)
         self.assertLess(below["water_eye_offset_m"], 0)
+
+    def test_bintumani_reserves_a_new_anchor_and_keeps_the_nimba_replay(self):
+        independent = {site["id"] for site in load_holdout_anchors()}
+        self.assertIn("kba-6832", independent)
+        self.assertNotIn("whc-155", independent)
+        captures = load_holdout_captures()
+        replacement = captures["kba-6832"]
+        replay = captures[replacement["independence"]["replaces"]]
+        self.assertEqual(replay["id"], "whc-155")
+        self.assertEqual(replay["partition"], "replay")
+        self.assertEqual(replay["independence"]["status"], "exposed")
+        self.assertEqual(replay["capture"], "holdout/nimba.json")
+        self.assertEqual(len(site_views(replay, {})), 5)
+        views = {view["id"]: view for view, _ in site_views(replacement, {})}
+        saddle = [views[f"Bintumani-SouthSaddle{suffix}"] for suffix in ("", "-LowOblique", "-HighOblique")]
+        for key in ("latitude", "longitude", "heading_deg", "support"):
+            self.assertEqual(len({view[key] for view in saddle}), 1)
+        self.assertEqual([view.get("eye_height_m") for view in saddle], [None, 60, 280])
 
     def test_otter_point_replay_preserves_the_development_recipe(self):
         site_id = "mw-otter-point-replay"
