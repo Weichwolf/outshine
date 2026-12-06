@@ -1,10 +1,12 @@
-"""Map-evidenced open inlets into still water."""
+"""Water stages at mapped open canal connections and lake inlets."""
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import connected_components
 
 WATER_CONTROL_LAYERS = ("landuse", "poi")
 WATER_CONTROLS = frozenset(
@@ -91,6 +93,94 @@ def enters_lake(axis, channel, lake):
     return channel.covers(shapely.get_point(axis, 0)) and lake.covers(
         shapely.get_point(axis, -1)
     )
+
+
+def fit_open_canals(bodies, waterways, controls, measure_stage=None):
+    axes = open_axes(
+        [
+            (geometry, tags)
+            for geometry, tags in waterways
+            if tags.get("class") == "canal"
+        ]
+    )
+    if not len(axes):
+        return bodies
+    obstructions = shapely.STRtree(controls)
+    channels = np.array(
+        [
+            body.water_class in {"canal", "river"}
+            and body.control is None
+            and body.profile is None
+            and not body.intermittent
+            and not len(obstructions.query(body.footprint, predicate="intersects"))
+            for body in bodies
+        ],
+        dtype=bool,
+    )
+    if channels.sum() < 2:
+        return bodies
+    index = shapely.STRtree([body.footprint.boundary for body in bodies])
+    first, second = index.query(
+        index.geometries, predicate="dwithin", distance=CONTACT_GRID_M
+    )
+    ordered = first < second
+    first, second = first[ordered], second[ordered]
+    seams = shapely.intersection(
+        index.geometries[first], index.geometries[second], grid_size=CONTACT_GRID_M
+    )
+    wet = shapely.length(seams) > CONTACT_GRID_M
+    candidate = np.flatnonzero(wet & channels[first] & channels[second])
+    matched, _ = axes.query(seams[candidate], predicate="crosses")
+    links = candidate[np.unique(matched)]
+    if not len(links):
+        return bodies
+    graph = coo_matrix(
+        (np.ones(len(links)), (first[links], second[links])),
+        shape=(len(bodies), len(bodies)),
+    )
+    _, labels = connected_components(graph, directed=False)
+    groups = defaultdict(list)
+    for member, label in enumerate(labels):
+        groups[label].append(member)
+    _attach_terminal_reaches(
+        bodies, waterways, first[wet], second[wet], channels, labels, groups
+    )
+    for group in groups.values():
+        if len(group) < 2:
+            continue
+        estimates = [(bodies[i].level, bodies[i].footprint.area) for i in group]
+        if measure_stage is not None:
+            observed = [
+                (stage, bodies[i].footprint.area)
+                for i in group
+                if (stage := measure_stage(bodies[i].footprint)) is not None
+            ]
+            if observed:
+                estimates = observed
+        heights, areas = np.asarray(sorted(estimates)).T
+        total = np.cumsum(areas)
+        stage = heights[np.searchsorted(total, total[-1] / 2)]
+        for i in group:
+            if bodies[i].level != stage:
+                bodies[i] = replace(bodies[i], level=stage)
+    return bodies
+
+
+def _attach_terminal_reaches(
+    bodies, waterways, first, second, channels, labels, groups
+):
+    mapped = open_axes(waterways)
+    connected = np.bincount(labels)[labels] > 1
+    degree = np.bincount(np.r_[first, second], minlength=len(bodies))
+    ends = channels & (degree == 1) & ~connected
+    for a, b in zip(np.r_[first, second], np.r_[second, first], strict=True):
+        if not ends[a] or not connected[b]:
+            continue
+        wet = bodies[a].footprint
+        candidates = mapped.geometries[mapped.query(wet, predicate="intersects")]
+        if not shapely.relate_pattern(wet, candidates, "T********").any():
+            groups[labels[b]].append(a)
+            groups[labels[a]].clear()
 
 
 def fit_open_inlets(bodies, waterways, controls, source):

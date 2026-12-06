@@ -1,4 +1,5 @@
 from dataclasses import replace
+from itertools import pairwise
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import patch
@@ -79,6 +80,40 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_evidenced_open_canal_joins_mapped_reaches_at_one_stage(self):
+        domain = box(-1, -1, 51, 7)
+        boundaries = (0, 10, 30, 40, 50)
+        polygons = [box(left, 0, right, 6) for left, right in pairwise(boundaries)]
+        source = [("water", body, {"class": "river", "id": i}) for i, body in enumerate(polygons)]
+        axis = LineString([(1, 3), (39, 3)])
+        samples = np.array([[5.0, 3], [20, 3], [35, 3], [45, 3]])
+
+        def height(xy):
+            return np.searchsorted(boundaries[1:-1], xy[:, 0]).astype(float)
+
+        canal = ("waterway", axis, {"class": "canal"})
+        terminal = tuple(water_bodies([*source, canal], domain, samples, height))
+        self.assertEqual([body.level for body in terminal], [1.0, 1.0, 1.0, 1.0])
+        regional = tuple(water_bodies(
+            [*source, canal], domain, samples, height, lambda xy: height(xy) + 0.5,
+        ))
+        self.assertEqual([body.level for body in regional], [1.5, 1.5, 1.5, 1.5])
+        tributary = ("waterway", LineString([(41, 3), (49, 3)]), {"class": "river"})
+        bodies = tuple(water_bodies([*source, canal, tributary], domain, samples, height))
+        self.assertEqual([body.level for body in bodies], [1.0, 1.0, 1.0, 3.0])
+        self.assertTrue(all(
+            body.footprint.equals(area) for body, area in zip(bodies, polygons, strict=True)
+        ))
+        self.assertNotIn(id(bodies[0]), water_stage_contacts(bodies))
+        self.assertNotIn(id(bodies[1]), water_stage_contacts(bodies))
+        locked = ("waterway", LineString([(30, 0), (30, 6)]), {"class": "lock_gate"})
+        river = ("waterway", axis, {"class": "river"})
+        for features in ([*source, canal, locked], [*source, river]):
+            self.assertEqual(
+                [body.level for body in water_bodies(features, domain, samples, height)],
+                [0.0, 1.0, 2.0, 3.0],
+            )
+
     def test_independent_water_stages_close_the_shared_cap_edge(self):
         source = SimpleNamespace(lon=16., lat=48., datum=150., metres=metres_at(48.))
         upper = WaterBody(box(0, 0, 40, 72), 0.3, water_class="ocean")
