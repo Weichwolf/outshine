@@ -227,8 +227,12 @@ def _attributes(tags):
         modes.clear()
     if mode == "land" and properties.get("motor_vehicle") in NON_PUBLIC:
         modes.difference_update(("motor", "bus"))
-    for tag, mode in (("foot", "walk"), ("bicycle", "bicycle"), ("horse", "horse")):
-        access = properties.get(tag)
+    for access, mode in (
+        (properties.get("foot"), "walk"),
+        (properties.get("bicycle"), "bicycle"),
+        (properties.get("horse"), "horse"),
+        (properties.get("bus", properties.get("psv")), "bus"),
+    ):
         if access in NON_PUBLIC:
             modes.discard(mode)
         if (

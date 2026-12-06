@@ -1289,6 +1289,25 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(graph.paths[1].attributes.kind, "secondary_construction")
         self.assertFalse(graph.paths[1].attributes.public_modes)
 
+    def test_bus_access_preserves_a_restricted_approach_direction(self):
+        tags = {"class": "busway", "access": "no", "oneway": 1}
+        for permissions, allowed in (
+            ({"psv": "yes"}, True),
+            ({"psv": "yes", "bus": "no"}, False),
+            ({"psv": "no", "bus": "designated"}, True),
+            ({}, False),
+        ):
+            with self.subTest(permissions=permissions):
+                graph = route_graph(
+                    {WEST: layer(way(1, [(2, 8), (8, 8)], tags | permissions))}
+                )
+                (approach,) = graph.paths
+                self.assertEqual(
+                    tuple(graph.connections("bus")),
+                    (tuple(approach.nodes),) if allowed else (),
+                )
+                self.assertFalse(tuple(graph.connections("motor")))
+
 
 if __name__ == "__main__":
     unittest.main()
