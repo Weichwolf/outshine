@@ -60,7 +60,7 @@ def water_stage_walls(meshes, source, cap, contacts):
         vertical_faces(meshes, BED_MATERIAL, top, level - 0.005)
 
 
-def _snap_rim_vertices(vertices, rim, stations):
+def _snap_rim_vertices(vertices, faces, rim, stations):
     xy, owner = np.unique(vertices[:, :2], axis=0, return_inverse=True)
     rim_vertices = np.unique(owner[rim])
     (station, corner), distance = shapely.STRtree(
@@ -78,6 +78,10 @@ def _snap_rim_vertices(vertices, rim, stations):
     xy[rim_vertices[chosen]] = shapely.get_coordinates(
         stations[station[order[nearest]]]
     )
+    a, b, c = xy[owner[faces]].transpose(1, 0, 2)
+    u, v = b - a, c - a
+    if np.any(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0] <= 0):
+        return vertices
     return np.c_[xy[owner], vertices[:, 2]]
 
 
@@ -143,7 +147,7 @@ def refine_water_rim(vertices, faces, boundary, stations):
     owners, distance, xy = rim[owners[interior]], distance[interior], xy[interior]
     order = np.lexsort((distance, owners))
     owners, xy = owners[order], xy[order]
-    snapped = _snap_rim_vertices(vertices, edge_indices[rim], stations)
+    snapped = _snap_rim_vertices(vertices, faces, edge_indices[rim], stations)
     if not len(owners):
         return snapped, faces
     offsets = np.r_[0, np.flatnonzero(owners[1:] != owners[:-1]) + 1, len(owners)]

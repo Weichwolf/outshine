@@ -177,7 +177,7 @@ def reference_water(
         source=source,
         controls=tuple(RiverControl.from_recipe(control) for control in controls),
         still_water_levels=still_water_levels,
-        channel_height=lambda points: height(coarse_dem, points, allow_missing=True),
+        coarse_height=lambda points: height(coarse_dem, points, allow_missing=True),
     )
     return tuple(
         terrain_supported_channel_stages(

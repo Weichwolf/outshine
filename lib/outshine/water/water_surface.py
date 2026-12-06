@@ -159,7 +159,7 @@ def water_bodies(
     source=None,
     controls=(),
     still_water_levels=(),
-    channel_height=None,
+    coarse_height=None,
 ):
     surfaces, waterways, axes, barriers = [], [], [], []
     inventory = set()
@@ -220,6 +220,8 @@ def water_bodies(
             key in inventory or key[0] in STILL_WATER or not in_scene
         ):
             level = footprint_water_level(footprint, regional_height, complete=in_scene)
+        if level is None and in_scene and coarse_height is not None:
+            level = footprint_water_level(footprint, coarse_height, complete=True)
         if level is None and in_scene:
             level = water_level(local, samples, local_height)
         if level is not None:
@@ -239,7 +241,7 @@ def water_bodies(
         for channel in fit_axis_channels(
             source, axes, fitted, barriers,
             covered_channel_approaches(getattr(source, "features", ())),
-            domain, channel_height or regional_height or local_height,
+            domain, coarse_height or regional_height or local_height,
         ):
             yield WaterBody(
                 channel.footprint, channel.level, channel.profile,

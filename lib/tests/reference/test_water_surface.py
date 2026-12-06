@@ -98,7 +98,7 @@ class WaterSurfaceTests(TestCase):
         for extent in (box(-30, -10, 5, 10), box(-10, -10, 15, 10)):
             basin, stream = water_bodies(
                 features, extent, np.array([[4, 0]]), terrain, source=frame,
-                channel_height=coarse,
+                coarse_height=coarse,
             )
             self.assertEqual(stream.source_id, "42")
             self.assertAlmostEqual(stream.footprint.area, 80.0)
@@ -1310,6 +1310,24 @@ class WaterSurfaceTests(TestCase):
 
         (local,) = water_bodies(features, east, east_samples, height, missing_east)
         self.assertEqual(local.level, 7.0)
+
+    def test_uniform_river_stage_uses_complete_coarse_coverage_across_crops(self):
+        river = box(-40, -25, 40, 25)
+        features = [("water", river, {"class": "river", "id": 1})]
+        west = box(-60, -30, 0, 30)
+        east = box(0, -30, 60, 30)
+        terrain = lambda xy: np.where(xy[:, 0] < 0, 3.0, 7.0)
+        missing_west = lambda xy: np.where(xy[:, 0] < 0, np.nan, 7.0)
+        for view, sample in ((west, [-20, 0]), (east, [20, 0])):
+            (body,) = water_bodies(
+                features, view, np.array([sample]), terrain, coarse_height=terrain
+            )
+            self.assertEqual(body.level, 5.0)
+            self.assertTrue(body.footprint.equals(river))
+        (partial_body,) = water_bodies(
+            features, east, np.array([[20, 0]]), terrain, coarse_height=missing_west
+        )
+        self.assertEqual(partial_body.level, 7.0)
 
     def test_fixed_lake_level_precedes_inlet_fit_and_replays_across_crops(self):
         basin = box(0, -30, 60, 30)
