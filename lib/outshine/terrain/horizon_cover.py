@@ -35,11 +35,7 @@ from outshine.terrain.land_cover import (
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
-from outshine.vegetation.canopy_footprint import (
-    CrownEnvelope,
-    rooted_crown_cover,
-    rooted_crown_envelope,
-)
+from outshine.vegetation.canopy_footprint import CrownEnvelope, CrownPlan
 from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
@@ -258,13 +254,13 @@ def distant_cover(
             coverage = shapely.make_valid(shapely.transform(woodland_support.coverage, project))
             if not coverage.is_empty:
                 roots, scale = project(xy), marks[:, 2]
-                area = ordinary_crown_area() * scale**2
-                rooted_cover = rooted_crown_cover(roots, area, coverage)
+                plan = CrownPlan(roots, ordinary_crown_area() * scale**2)
+                rooted_cover = plan.cover(coverage)
                 lit_area = coverage.intersection(
                     view_sector(place, focal, regional_reach(focal)).buffer(STAND_LIGHT_BLEND_M),
                 )
                 if len(roots) and lit_area.area > 0:
-                    crown_envelope = rooted_crown_envelope(roots, area, ordinary_crown_height() * scale, lit_area)
+                    crown_envelope = plan.envelope(ordinary_crown_height() * scale, lit_area)
         woodland_support = replace(woodland_support, footprint=footprint)
     cover = rasterize_cover(
         footprints,
