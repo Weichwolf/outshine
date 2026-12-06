@@ -58,6 +58,23 @@ def _parallel_offsets(tracks, footprint, width, span, centre, axis):
                 yield float(np.median((points - centre) @ across))
 
 
+def _covered_platform(footprint, boarding, candidates):
+    areas, layers = zip(*(boarding[index] for index in candidates), strict=True)
+    covered = shapely.intersection(footprint, areas)
+    sizes = shapely.area(covered)
+    minimum = MINIMUM_PLATFORM_OVERLAP * footprint.area
+    best = sizes.argmax()
+    if sizes[best] >= minimum:
+        return areas[best], layers[best]
+    used = {layer for layer, size in zip(layers, sizes, strict=True) if size > 1e-6}
+    if sizes.sum() < minimum or (len(used) > 1 and used != {0, 1}):
+        return None
+    combined = shapely.union_all(covered[sizes > 1e-6], grid_size=1e-6)
+    if combined.geom_type == "Polygon" and combined.area >= minimum:
+        return combined, max(used)
+    return None
+
+
 def platform_canopies(features, footprints, routes=None):
     boarding = [
         (p, tags.get("layer", 0))
@@ -104,12 +121,10 @@ def platform_canopies(features, footprints, routes=None):
         if existing is not None:
             canopies[footprint] = existing
             continue
-        cover = shapely.area(
-            shapely.intersection(footprint, platforms.geometries[candidates])
-        )
-        match, layer = boarding[candidates[cover.argmax()]]
-        if cover.max() < MINIMUM_PLATFORM_OVERLAP * footprint.area:
+        covered = _covered_platform(footprint, boarding, candidates)
+        if covered is None:
             continue
+        match, layer = covered
         if layer and tags.get("building") not in (None, "yes", "roof", "train_station"):
             continue
         box = np.asarray(footprint.minimum_rotated_rectangle.exterior.coords)[:4]

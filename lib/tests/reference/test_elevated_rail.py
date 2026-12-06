@@ -1986,3 +1986,40 @@ class ElevatedRailTest(unittest.TestCase):
             {"class": "rail", "subclass": "rail", "brunnel": "bridge", "layer": 1},
         )
         self.assertFalse(platform_canopies([*source.features, elevated], buildings))
+
+    def test_split_platform_canopy_joins_only_compatible_boarding_surfaces(self):
+        roof = shapely.box(-16, -5, 16, 5)
+        lower = shapely.box(-17, -3.7, 17, 0)
+        upper = shapely.box(-17, 0, 17, 3.7)
+        buildings = [(roof, {"render_height": 5})]
+        rail = {"class": "rail", "subclass": "rail"}
+        platform = {"class": "path", "subclass": "platform"}
+        sources = [
+            ("transportation", shapely.LineString([(-40, y), (40, y)]), rail)
+            for y in (-4.4, 4.4)
+        ]
+        first = ("transportation", lower, platform)
+        second = ("transportation", upper, platform | {"layer": 1})
+        self.assertFalse(platform_canopies([*sources, first], buildings))
+        self.assertFalse(platform_canopies([*sources, first, first], buildings))
+        for pair in ((first, second), (second, first)):
+            recovered = platform_canopies([*sources, *pair], buildings)[roof]
+            self.assertTrue(
+                recovered.platform.equals(roof.intersection(lower.union(upper)))
+            )
+        elevated = ("transportation", sources[-1][1], rail | {"layer": 1})
+        self.assertFalse(
+            platform_canopies([*sources, first, second, elevated], buildings)
+        )
+
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[("building", *buildings[0]), *sources, first, second],
+        )
+        world = assemble(source, 48)
+        self.assertNotIn("roof", world)
+        for y in (-4.4, 4.4):
+            head = y - np.sign(y) * RAIL_HEAD_SPACING_M / 2
+            rail_z = support_height(world["rail head"], (0, head)).max()
+            roof_z = support_height(world["bridge deck"], (0, head)).min()
+            self.assertGreaterEqual(roof_z - rail_z, 5.4 - 1e-6)

@@ -491,6 +491,8 @@ courtyards and separate parts where the observations leave the space open.
 Use the same footprints when reserving depth for buried infrastructure.
 
 Recover closed platform boundaries as areas before fitting boarding edges.
+A roof may span adjoining platform observations. Measure their combined
+coverage and verify the surrounding rail level before fitting open supports.
 A platform perimeter reserves its interior. Ordinary path strips along the
 outline would reserve space on the rail side of the boarding edge.
 A platform with a positive source layer and no explicit structure can join
