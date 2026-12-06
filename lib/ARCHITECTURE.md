@@ -483,6 +483,9 @@ mapped access layout conflicts with a required route, fit an access layout
 that serves the generated site and keeps the route usable. Keep watercourses,
 wet connections and evidenced hydraulic barriers. Validate the resulting
 plan and retain source references and reasons for layout decisions.
+Use source-alignment probes to locate cases for review. Accept a redesigned
+route by the destinations and connections it serves, its grades, clearances
+and supports, and how it looks in the fitted scene.
 
 Before fitting foundations, recover overlapping building fragments with the
 same source ID and attributes from the loaded vector tiles. Use one envelope

@@ -144,19 +144,27 @@ class BridgeGround:
         self.extent = shapely.box(*vertices[0, :2], *vertices[-1, :2])
         self.quads = quads
         self.patch = patch
-        ground, faces = vertices, terrain_triangles(quads)
         self._patch_height = None
         if patch is not None:
             surface = patch.mesh
-            ground, faces = replace_terrain_patch(
-                ground, faces, surface.vertices, surface.triangles
-            )
             self._patch_height = indexed_surface_elevations(
                 (surface.vertices, surface.triangles)
             )
-        self.index = shapely.STRtree(shapely.polygons(ground[faces, :2]))
-        patches = () if patch is None else (patch,)
-        self.sections = GroundSections(vertices, quads, self._base_height, patches)
+
+    @cached_property
+    def index(self):
+        ground, faces = self.vertices, terrain_triangles(self.quads)
+        if self.patch is not None:
+            surface = self.patch.mesh
+            ground, faces = replace_terrain_patch(
+                ground, faces, surface.vertices, surface.triangles
+            )
+        return shapely.STRtree(shapely.polygons(ground[faces, :2]))
+
+    @cached_property
+    def sections(self):
+        patches = () if self.patch is None else (self.patch,)
+        return GroundSections(self.vertices, self.quads, self._base_height, patches)
 
     def covering(self, area, margin=APPROACH_SLOPE_SAMPLE_M):
         if self.extent.covers(area):

@@ -22,7 +22,9 @@ followed by the delivered one-way, access and layer values. Endpoints for
 compound junctions are on the source approaches. An at-grade rail crossing
 requires a shared source vertex with two railside legs and two roadside legs.
 Separate modes keep separate connectivity. Links are acceptance requirements
-for the generator, with restrictions carried by the source tags.
+where the fixture selects them as essential. Their source coordinates locate
+the approaches for review. The generated plan can move an approach or replace
+its alignment if it still serves the required connection and access.
 
 Regenerate and compare the pinned manifest from the repository root.
 
