@@ -187,14 +187,8 @@ class BuildingClearances:
         self.source = source
         self.ground_bounds = ground_bounds
         self.roads = []
-        carried = [
-            axis
-            for deck in road_decks
-            for axis in getattr(deck, "carried_ground_axes", ())
-        ]
         retained = ground_route_parts(
-            shapely.union_all(carried) if carried else None,
-            (
+            carried_routes=(
                 part
                 for deck in road_decks
                 for part in getattr(deck, "ground_replacements", ())

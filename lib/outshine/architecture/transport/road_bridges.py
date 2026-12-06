@@ -13,8 +13,11 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
+    ROAD_AXIS_SNAP_M,
     ROAD_WIDTH,
+    GroundRouteReplacement,
     at_grade_width,
+    ground_route_parts,
     indexed_surface_elevations,
     replace_terrain_patch,
     route_area,
@@ -25,6 +28,7 @@ from outshine.terrain.lattice import terrain_height
 from .bridge_approaches import bridge_approach_sets, bridge_contact_kind
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import slab
+from .ground_road_transfers import GroundRoadTransfers
 from .horizontal import plan_horizontal_axis
 from .passage_pavement import (
     GroundSections,
@@ -57,6 +61,7 @@ class RoadBridge:
     sections: np.ndarray
     deck_range: slice
     underlying_decks: shapely.Geometry | None = None
+    ground_replacements: tuple[GroundRouteReplacement, ...] = ()
 
     @property
     def lower_reservation(self):
@@ -202,10 +207,29 @@ class BridgeGround:
 
 
 def _lower_routes(
-    footprint, mouths, approaches, features, *, rise=None, landings=(), path_joins=None
+    footprint,
+    mouths,
+    approaches,
+    features,
+    *,
+    rise=None,
+    landings=(),
+    path_joins=None,
+    carried_routes=(),
 ):
     approaches = tuple(zip(mouths, approaches, strict=True))
-    for axis, tags in features:
+    toes = tuple(shapely.get_point(approach, -1) for _, approach in approaches)
+    retained = ground_route_parts(carried_routes=carried_routes)
+    selected = (
+        (piece, tags, piece is not axis)
+        for axis, tags in features
+        for piece in (
+            retained(axis, tags, carriageway=True)
+            if carried_routes and tags.get("class") in GRADE_LIMITS
+            else (axis,)
+        )
+    )
+    for axis, tags, transferred in selected:
         kind = tags.get("class")
         if kind in ROAD_WIDTH:
             width = carriageway_width(tags)
@@ -216,9 +240,15 @@ def _lower_routes(
         if not shapely.dwithin(footprint, axis, width / 2):
             continue
         overlap = route_area(axis, width).intersection(footprint)
+        if transferred and not overlap.is_empty:
+            overlap = overlap.difference(footprint.boundary.buffer(ROAD_AXIS_SNAP_M))
+            # Traffic at a tie is on the same carriageway and shares its pavement.
+            for toe in toes:
+                if axis.dwithin(toe, ROAD_AXIS_SNAP_M):
+                    overlap = overlap.difference(toe.buffer(width))
         if path_joins is not None and axis in path_joins:
             overlap = overlap.difference(path_joins[axis])
-        if kind in ROAD_WIDTH:
+        if kind in ROAD_WIDTH and (not carried_routes or kind not in GRADE_LIMITS):
             for mouth, approach in approaches:
                 if axis.distance(mouth) < 1e-6:
                     overlap = overlap.difference(approach.buffer(width))
@@ -373,9 +403,21 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade):
     return fit.x[:count] if fit.success else None
 
 
-def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=()):
+def _fit(
+    line,
+    tags,
+    keys,
+    approaches,
+    features,
+    occupied,
+    ground,
+    claimed,
+    transfers,
+    decks=(),
+):
     width = carriageway_width(tags)
-    mouths, leads = np.asarray(keys), np.asarray(leads)
+    mouths = np.asarray(keys)
+    leads = np.asarray([approach.points[1] for approach in approaches])
     vectors = leads - mouths
     lengths = np.linalg.norm(vectors, axis=1)
     direction = vectors / lengths[:, None]
@@ -391,8 +433,18 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=())
     station, sections, cells, footprint = prepared
     if footprint.intersection(occupied).area > 1e-7:
         return None
+    replacements = transfers.replacements(
+        extensions,
+        tuple(source for approach in approaches for source in approach.sources),
+    )
     lower = tuple(
-        _lower_routes(footprint, shapely.points(mouths), extensions, features)
+        _lower_routes(
+            footprint,
+            shapely.points(mouths),
+            extensions,
+            features,
+            carried_routes=replacements,
+        )
     )
     overlapping = [
         deck for deck in decks if deck.footprint.intersection(footprint).area > 1e-7
@@ -444,6 +496,7 @@ def _fit(line, tags, keys, leads, features, occupied, ground, claimed, decks=())
         sections,
         slice(start, finish + 1),
         underlying,
+        replacements,
     )
 
 
@@ -466,6 +519,16 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
         return ()
     ground = None
     bridges = []
+    transfers = GroundRoadTransfers(
+        [
+            *context,
+            *(
+                (g, tags)
+                for name, g, tags in source.features
+                if name == "transportation"
+            ),
+        ]
+    )
     for line, tags in candidates:
         keys = tuple(map(tuple, np.round(np.asarray(line.coords)[[0, -1]], 6)))
         portals = contacts[bridge_contact_kind(tags)]
@@ -477,11 +540,12 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 line,
                 tags,
                 keys,
-                tuple(approach.points[1] for approach in approaches),
+                approaches,
                 context,
                 occupied,
                 ground,
                 frozenset({id(line)}),
+                transfers,
                 decks,
             )
             if bridge is not None:
