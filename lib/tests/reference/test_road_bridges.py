@@ -444,6 +444,23 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertTrue(np.any(np.isclose(high, low[:, :, 2], atol=2e-6)))
         self.assertIsNone(fit_service_underpass(*args, shapely.box(0, -12, 2, -8)))
 
+        crop = np.arange(-32, 33, 4)
+        cropped = BridgeGround(source, *lattice(crop, crop, source.height))
+        cropped_args = (*args[:3], cropped, source)
+        self.assertIsNone(fit_service_underpass(*cropped_args, shapely.Polygon()))
+        requested = []
+
+        def support(radius):
+            requested.append(radius)
+            return ground.vertices, ground.quads
+
+        source.road_terrain = SimpleNamespace(grid=support)
+        restored = fit_service_underpass(*cropped_args, shapely.Polygon())
+        self.assertIsNotNone(restored)
+        self.assertEqual(requested, [73.5])
+        np.testing.assert_allclose(restored.deck.vertices, result.deck.vertices)
+        np.testing.assert_allclose(restored.pavement.mesh.vertices, pavement.vertices)
+
     def test_loop_crossing_reports_the_underpass_without_its_shared_endpoint(self):
         upper = shapely.LineString([(0, 0), (10, 0)])
         lower = shapely.LineString([(10, 0), (7, 1), (5, -1), (3, -2)])
