@@ -964,13 +964,9 @@ def _fit_ground_approaches(plan, lower, ground, source, protected):
     layout = plan.layout
     footprint, axes, grades, anchors, _, _ = layout
     needed = footprint.buffer(TERRAIN_BLEND_M) if plan.coupled else footprint
-    if not ground.extent.covers(needed):
-        terrain = getattr(source, "road_terrain", None)
-        reach = float(np.max(np.abs(needed.bounds))) + APPROACH_SLOPE_SAMPLE_M
-        support = terrain.grid(reach) if terrain is not None else None
-        if support is None:
-            return None
-        ground = BridgeGround(source, *support)
+    ground = ground.covering(needed)
+    if ground is None:
+        return None
     bands = tuple(anchor.buffer(1.25).intersection(footprint) for anchor in anchors)
     try:
         surface = patch_mesh(
@@ -1452,7 +1448,6 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     )
     occupied = occupied.union(buildings)
     local = BridgeGround(source, vertices, quads)
-    extended_ground = getattr(source, "road_terrain", None)
     decks = []
     for axis, tags in roads:
         layer, grade = tags["layer"], GRADE_LIMITS[tags["class"]]
@@ -1481,20 +1476,9 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
                 or footprint.intersection(occupied).area > 1e-6
             ):
                 continue
-            ground = local
-            if not ground.extent.covers(footprint):
-                radius = (
-                    max(abs(value) for value in footprint.bounds)
-                    + APPROACH_SLOPE_SAMPLE_M
-                )
-                grid = (
-                    extended_ground.grid(radius)
-                    if extended_ground is not None
-                    else None
-                )
-                if grid is None:
-                    continue
-                ground = BridgeGround(source, *grid)
+            ground = local.covering(footprint)
+            if ground is None:
+                continue
             replacements = transfers.replacements(
                 extensions, approach_evidence(layer, mouths, contacts)
             )

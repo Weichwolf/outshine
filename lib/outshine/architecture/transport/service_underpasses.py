@@ -84,12 +84,15 @@ def fit_service_underpass(layout, lower, features, ground, source, protected):
         return None
     axis = substring(lower_axis, station - reach, station + reach)
     area = route_area(axis, width)
-    if not ground.extent.covers(area) or not protected.disjoint(area):
+    if not protected.disjoint(area):
         return None
     if any(
         area.intersection(other).area > 1e-6
         for other in _reserved_transport(area, geometry, features)
     ):
+        return None
+    ground = ground.covering(area.union(layout.footprint), PAVEMENT_SPACING_M)
+    if ground is None:
         return None
 
     try:

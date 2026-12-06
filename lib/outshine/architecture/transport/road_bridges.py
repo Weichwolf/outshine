@@ -153,6 +153,17 @@ class BridgeGround:
         patches = () if patch is None else (patch,)
         self.sections = GroundSections(vertices, quads, self._base_height, patches)
 
+    def covering(self, area, margin=APPROACH_SLOPE_SAMPLE_M):
+        if self.extent.covers(area):
+            return self
+        terrain = getattr(self.source, "road_terrain", None)
+        reach = max(map(abs, area.bounds)) + margin
+        grid = terrain.grid(reach) if terrain is not None else None
+        if grid is None:
+            return None
+        ground = BridgeGround(self.source, *grid, patch=self.patch)
+        return ground if ground.extent.covers(area) else None
+
     def _base_height(self, points):
         local = shapely.intersects_xy(self.extent, points[:, 0], points[:, 1])
         heights = np.empty(len(points))
