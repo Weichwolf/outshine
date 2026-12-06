@@ -12,6 +12,7 @@ CANOPY_WARP_STRETCH = 192.0
 CANOPY_LIGHT_HEIGHT_M = 19.0
 WOODLAND_LUMA_SCALE = 4.0
 CANOPY_SHARED_PATH_COS = 0.96
+CANOPY_VIEW_MIN_COSINE = 0.12
 
 
 def bake_canopy(rng, size, noise):
@@ -84,11 +85,13 @@ def canopy_lighting_tile(packed_height, beam):
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
-def canopy_ray_path(cosine, side_ratio, minimum_cosine):
+def canopy_ray_path(cosine, side_ratio, minimum_cosine, *, ground_projection=None):
     """Relative interception of an ellipsoidal crown above a ground footprint."""
     cosine = np.clip(cosine, 0, 1)
     projected_area = np.sqrt(cosine**2 + side_ratio**2 * (1 - cosine**2))
-    return projected_area / np.maximum(cosine, minimum_cosine)
+    if ground_projection is None:
+        ground_projection = cosine
+    return projected_area / np.maximum(ground_projection, minimum_cosine)
 
 
 def canopy_transfer_texture(beam_cosine, size=128, *, side_ratio=1.0):
@@ -101,7 +104,7 @@ def canopy_transfer_texture(beam_cosine, size=128, *, side_ratio=1.0):
     # Texel centres match normalized texture coordinates in both renderers.
     axis = (np.arange(size) + 0.5) / size
     tau = -np.log1p(-axis[None, :])
-    view_path = canopy_ray_path(axis[:, None], side_ratio, 0.12)
+    view_path = canopy_ray_path(axis[:, None], side_ratio, CANOPY_VIEW_MIN_COSINE)
     visible = -np.expm1(-view_path * tau)
 
     light_path = canopy_ray_path(beam_cosine, side_ratio, 0.04)

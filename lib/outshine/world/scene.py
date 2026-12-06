@@ -3212,7 +3212,11 @@ class SceneView:
 
     @cached_property
     def crown_view(self):
-        return CrownView(self.eye, partial(regional_ground_height, self.source, self.transport.dem))
+        return CrownView(
+            self.eye,
+            partial(regional_ground_height, self.source, self.transport.dem),
+            lambda xy: regional_ground_height(self.source, self.habitat_elevation, xy),
+        )
 
     @cached_property
     def terrain_cover(self):
