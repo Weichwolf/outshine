@@ -111,6 +111,15 @@ class TramTunnelTest(unittest.TestCase):
             above_head.min(), TRAM_BODY_HEIGHT_M + TRAM_COLLECTOR_ENVELOPE_M
         )
         self.assertTrue(np.all(conductor[:, 2] < soffit(conductor[:, :2])))
+        wire = np.asarray(scene["contact wire"][0])
+        self.assertTrue(np.allclose(wire[:, 1], overhead.coords[0][1], atol=0.01))
+        self.assertLess(wire[:, 0].min(), portal_x[0] - 1)
+        self.assertGreater(wire[:, 0].max(), portal_x[1] + 1)
+        wire_above_head = wire[:, 2] - floor(wire[:, :2]) - RAIL_HEAD_RISE_M
+        self.assertGreaterEqual(
+            wire_above_head.min(),
+            TRAM_BODY_HEIGHT_M + TRAM_COLLECTOR_ENVELOPE_M - 0.008,
+        )
         for track in tunnel.tracks:
             y = track.coords[0][1]
             for sign in (-1, 1):

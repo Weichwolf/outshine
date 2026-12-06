@@ -252,6 +252,7 @@ SURFACES = {
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
     TUNNEL_LIGHT_LENS: ((0.72, 0.69, 0.63), 0.46),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
+    "contact wire": ((0.32, 0.23, 0.13), 0.42),
     "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
     "station wall panel": ((0.61, 0.649, 0.649), 0.54),
     "station passage ceiling": ((0.48, 0.51, 0.53), 0.81),
@@ -537,7 +538,7 @@ SURFACES[GRASS_BANK] = SURFACES["grass"]
 SURFACES[CHANNEL_BANK] = SURFACES["ground"]
 SURFACES[EVAPORITE_ROAD] = SURFACES[EVAPORITE_PATH] = SURFACES[EVAPORITE_GROUND]
 
-METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "stainless steel": 1.0}
+METALLIC = {"rail head": 1.0, "conductor rail": 1.0, "contact wire": 1.0, "stainless steel": 1.0}
 SPECULAR_WEIGHT = {
     name: recipe.specular for name, recipe in PLANT_MATERIALS.items() if recipe.specular != 1.0
 }
