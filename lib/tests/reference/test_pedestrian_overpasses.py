@@ -14,6 +14,36 @@ from outshine.world.mesh import assemble
 
 
 class PedestrianOverpassTest(unittest.TestCase):
+    def test_rail_footbridge_joins_fragmented_guides_to_public_paths(self):
+        def route(points, tags):
+            return "transportation", shapely.LineString(points), tags
+
+        foot = {"class": "path", "subclass": "footway"}
+        bridge = foot | {"brunnel": "bridge", "layer": 1}
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                route([(0, -48), (0, 48)], {"class": "rail", "subclass": "rail"}),
+                route([(-18, 0), (18, 0)], bridge),
+                route([(18, 0), (25, 0)], bridge),
+                route([(-44, 0), (-18, 0)], foot),
+                route([(25, 0), (44, 0)], foot),
+            ],
+        )
+        world = assemble(source, 45)
+        (deck,) = world.architecture.pedestrian_overpasses
+        self.assertEqual(len(deck.stairs), 2)
+        sidewalk = indexed_surface_elevations(world["sidewalk"])
+        tops = np.array([s.ports[-1].edge.mean(axis=0) for s in deck.stairs])
+        np.testing.assert_allclose(sidewalk(tops), deck.elevation, atol=2e-6)
+        bottoms = np.array([s.ports[0].edge.mean(axis=0) for s in deck.stairs])
+        np.testing.assert_allclose(sidewalk(bottoms), 0.0, atol=2e-6)
+        self.assertTrue(deck.replaced_walk.covers(shapely.Point(22, 0)))
+        heads = indexed_surface_elevations(world["rail head"])([[0.75, 0]])
+        self.assertGreaterEqual(
+            deck.elevation - DECK_DEPTH_M - heads[0], LOWER_CLEARANCE["rail"]
+        )
+
     def test_long_walkway_seats_intermediate_piers_outside_the_running_corridors(self):
         path = shapely.LineString([(0, 0), (93, 0)])
         deck = shapely.box(0, -1, 93, 1)

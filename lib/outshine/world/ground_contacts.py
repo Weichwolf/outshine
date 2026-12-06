@@ -108,6 +108,9 @@ from outshine.architecture.transport.rail_crossing_approaches import (
 )
 from outshine.architecture.transport.rail_cut_bores import plan_rail_cut_bores
 from outshine.architecture.transport.rail_design import default_rail_design
+from outshine.architecture.transport.rail_footbridges import (
+    plan_connected_rail_footbridges,
+)
 from outshine.architecture.transport.rail_gallery import draw_gallery
 from outshine.architecture.transport.rail_linked_diamonds import join_linked_diamonds
 from outshine.architecture.transport.rail_plaza_tracks import (
@@ -1773,6 +1776,16 @@ def fit_ground_contacts(
         )
     )
     station_decks += concourses
+    station_decks += plan_connected_rail_footbridges(
+        source.features,
+        extent,
+        station_formations,
+        building_volumes,
+        height,
+        station_reservations,
+        platforms=architecture.surface_platforms,
+        fixed=(*architecture.pedestrian_overpasses, *station_decks),
+    )
     aprons.extend(concourse_aprons)
     earthworks.extend((apron, apron.material) for apron in concourse_aprons)
     station_stairs = tuple(stair for deck in station_decks for stair in deck.stairs)
