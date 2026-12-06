@@ -90,7 +90,7 @@ from outshine.architecture.transport.road_bridges import (
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
-from outshine.architecture.transport.route_class import route_class
+from outshine.architecture.transport.route_class import route_class, route_storey
 from outshine.architecture.transport.stacked_bridge_approaches import (
     stacked_approach_clearances,
 )
@@ -967,7 +967,7 @@ def assemble(
             name == "transportation"
             and prop.get("brunnel") != "tunnel"
             and prop.get("class") != "ferry"
-            and prop.get("subclass") != "corridor"
+            and not any(route_storey(prop))
         ):
             if (
                 at_grade_width(prop) is not None

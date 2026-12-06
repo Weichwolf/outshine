@@ -11,7 +11,10 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
-from outshine.architecture.buildings.rail_station import platform_outlines
+from outshine.architecture.buildings.rail_station import (
+    platform_ground_parts,
+    platform_outlines,
+)
 from outshine.architecture.buildings.station_concourses import plan_station_concourses
 from outshine.architecture.buildings.station_walks import plan_station_walks
 from outshine.architecture.buildings.surface_platforms import fit_platform_layout
@@ -394,7 +397,15 @@ def fit_ground_contacts(
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
     paved = [
-        *transport,
+        *(
+            (part, tags)
+            for geometry, tags in transport
+            for part in (
+                platform_ground_parts(geometry)
+                if tags.get("subclass") == "platform" and at_grade_width(tags) is not None
+                else (geometry,)
+            )
+        ),
         *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
     ]

@@ -145,6 +145,16 @@ def platform_outlines(geometry):
             yield from polygons(shapely.build_area(shapely.union_all(rings)))
 
 
+def platform_ground_parts(geometry):
+    if geometry.geom_type.endswith("LineString") and (
+        areas := tuple(platform_outlines(geometry))
+    ):
+        yield from areas
+        yield from (line for line in shapely.get_parts(geometry) if not line.is_ring)
+    else:
+        yield geometry
+
+
 def surface_platform_index(features):
     return shapely.STRtree(
         [

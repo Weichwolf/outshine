@@ -23,10 +23,40 @@ from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLA
 from outshine.architecture.transport.viaduct_tracks import ViaductTrack
 from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
+from outshine.world.mesh import assemble
 
 
 class StationRailLinkTest(unittest.TestCase):
+    def test_surface_tracks_continue_past_platform_rings_and_other_storeys(self):
+        rail = shapely.LineString([(-39, 0), (39, 0)])
+        boundary = shapely.LineString(shapely.box(-29, 1.75, 29, 7).exterior)
+        stairs = shapely.LineString([(0, -6), (0, 7)])
+        source = SimpleNamespace(
+            datum=0.0,
+            height=lambda xy: np.zeros(len(xy)),
+            features=(
+                ("transportation", rail, {"class": "rail"}),
+                ("transportation", boundary, {"class": "path", "subclass": "platform"}),
+                (
+                    "transportation",
+                    stairs,
+                    {"class": "path", "subclass": "steps", "level": -1},
+                ),
+            ),
+        )
+        world = assemble(source, 40)
+        rail_head = indexed_surface_elevations(world["rail head"])
+        x = np.linspace(-27, 27, 217)
+        for side in (-1, 1):
+            points = np.c_[x, np.full_like(x, side * 0.73)]
+            np.testing.assert_allclose(
+                rail_head(points), BALLAST_DEPTH + RAIL_TOP_ABOVE_BED
+            )
+        [platform] = world.architecture.surface_platforms
+        self.assertGreater(sum(line.length for line in platform.boarding_edges), 52.0)
+
     def test_platform_ring_uses_fitted_surface_rail_despite_source_layer(self):
         rail = shapely.LineString([(-32, 0), (32, 0)])
         formation = SimpleNamespace(
