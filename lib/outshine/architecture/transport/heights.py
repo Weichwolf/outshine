@@ -65,6 +65,44 @@ def _face_gradients(xy, faces, heights):
     return np.einsum("fij,fj->fi", _gradient_weights(xy, faces), z)
 
 
+def solve_profile_heights(
+    matrix, bounds, cones, initial, validate, deadline, objective
+):
+    import clarabel
+    from scipy.sparse import csc_matrix
+
+    baseline = initial if validate(initial) else None
+    if baseline is not None and objective is None:
+        return baseline
+    settings = clarabel.DefaultSettings()
+    settings.verbose = False
+    settings.max_threads = 1
+    settings.tol_feas = 1e-9
+
+    def fit(cost, linear):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return None
+        settings.time_limit = remaining
+        result = clarabel.DefaultSolver(cost, linear, matrix, bounds, cones, settings)
+        heights = np.asarray(result.solve().x)
+        if (
+            heights.shape == initial.shape
+            and np.isfinite(heights).all()
+            and validate(heights)
+        ):
+            return heights
+        return None
+
+    if baseline is None:
+        baseline = fit(csc_matrix((len(initial), len(initial))), np.zeros(len(initial)))
+    if baseline is None or objective is None:
+        return baseline
+    cost, linear = objective
+    fitted = fit(cost, linear)
+    return baseline if fitted is None else fitted
+
+
 def _error_rows(target):
     from scipy import sparse
 
