@@ -38,6 +38,7 @@ from .bridge_approaches import (
     road_tie_in,
 )
 from .bridge_deck_links import bridge_deck_links
+from .bridge_ground_crossings import ground_crossings
 from .bridge_junctions import patch_mesh
 from .bridge_lane_alignment import separate_bridge_lane
 from .bridge_lane_layout import bridge_link_paint, network_lane_paint
@@ -137,6 +138,7 @@ class RoadBridgeNetwork:
     ground_replacements: tuple[GroundRouteReplacement, ...] = ()
     ground_seats: tuple[BridgeSeat, ...] = ()
     road_widths: tuple[tuple[shapely.LineString, float], ...] = ()
+    ground_walk_seams: tuple[shapely.LineString, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -690,6 +692,7 @@ def fit_bridge_surface(
     limit_grade_change=False,
     profile_axes=None,
     join_curvature=(),
+    locked_contacts=(),
     optimize=None,
 ):
     if optimize is None:
@@ -707,6 +710,7 @@ def fit_bridge_surface(
         clearance_floors=clearance_floors,
         bounded_corridors=bounded_corridors,
         crossfall_contacts=crossfall_contacts,
+        locked_contacts=locked_contacts,
     )
     if problem is None:
         return None
@@ -789,6 +793,7 @@ def _network_top(
     *,
     lattice_origin=(0.0, 0.0),
     ground_contact=None,
+    ground_crossing=None,
     **fit,
 ):
     if footprint.is_empty or footprint.area < 1e-7:
@@ -801,14 +806,37 @@ def _network_top(
                 *ground.sections.breaks_in(ground_contact),
             )
             anchors = (*anchors, ground_contact)
+        seams = () if ground_crossing is None else ground_crossing.seams
+        if seams:
+            breaks = (
+                *breaks,
+                *seams,
+                *ground.sections.breaks_in(ground_crossing.footprint),
+            )
+            anchors = (*anchors, *seams)
         surface = patch_mesh(
             footprint, ground.height, np.asarray(lattice_origin), 4.0, breaks=breaks
         )
         top = fit_bridge_surface(
-            surface, axes, limits, anchors, lower, water, ground, source, **fit
+            surface,
+            axes,
+            limits,
+            anchors,
+            lower,
+            water,
+            ground,
+            source,
+            locked_contacts=seams,
+            **fit,
         )
-        if top is not None and (
-            not breaks or _matches_ground_contact(top, ground, ground_contact)
+        if (
+            top is not None
+            and (
+                ground_contact is None
+                or ground_contact.is_empty
+                or _matches_ground_contact(top, ground, ground_contact)
+            )
+            and (not seams or _matches_ground_seams(top, ground, seams))
         ):
             return top, close_surface(top, SLAB_DEPTH)
     except ValueError:
@@ -816,13 +844,29 @@ def _network_top(
     return None
 
 
-def _matches_ground_contact(top, ground, area):
+def _matches_ground_contact(top, ground, area, *, boundary=False):
     candidates = ground.index.query(area, "intersects")
     native = Mesh(ground.vertices, terrain_triangles(ground.quads)[candidates])
-    xy, fitted, before = surface_overlay(top, native, area)
-    return bool(len(xy)) and np.max(
-        abs(face_height(top, fitted, xy) - face_height(native, before, xy))
-    ) <= CONTACT_TOLERANCE_M
+    xy, fitted, before = surface_overlay(top, native, area, boundary=boundary)
+    return (
+        bool(len(xy))
+        and np.max(abs(face_height(top, fitted, xy) - face_height(native, before, xy)))
+        <= CONTACT_TOLERANCE_M
+    )
+
+
+def _matches_ground_seams(top, ground, seams):
+    ends = top.vertices[_sorted_boundary(top.triangles), :2]
+    points = shapely.points(ends)
+    edges = shapely.linestrings(ends)
+    for seam in seams:
+        nearby = shapely.dwithin(points, seam, CONTACT_TOLERANCE_M).all(axis=1)
+        contact = shapely.union_all(edges[nearby])
+        if not contact.buffer(CONTACT_TOLERANCE_M).covers(seam):
+            return False
+        if not _matches_ground_contact(top, ground, contact, boundary=True):
+            return False
+    return True
 
 
 def _network_inputs(roads, outlines, approaches, buildings, *, tie_reaches=None):
@@ -985,6 +1029,7 @@ def _fit_network(
     *,
     contextual,
     limit_grade_change=False,
+    ground_crossing=None,
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (0.0, BRIDGEHEAD_TIE_ADJUSTMENT_M) if contextual else (0.0,)
@@ -1000,6 +1045,7 @@ def _fit_network(
             source,
             tie_adjustment_m=adjustment,
             limit_grade_change=limit_grade_change,
+            ground_crossing=ground_crossing,
         )
         if fitted is None:
             continue
@@ -1250,6 +1296,16 @@ def plan_road_bridge_networks(
     fixed = occupied
     road_properties = {id(line): tags for line, tags in mapped}
     lower_context = getattr(source, "road_clearance_index", context)
+    mapped_spans = shapely.STRtree(
+        [
+            shape
+            for name, shape, tags in source.features
+            if name == "transportation"
+            and tags.get("class") == "bridge"
+            and shape.geom_type.endswith("Polygon")
+        ]
+        + [body.footprint for body in water_bodies]
+    )
     regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
     contextual = (
         tuple(_context_network_inputs(source, mapped, extent, all_contacts))
@@ -1309,6 +1365,19 @@ def plan_road_bridge_networks(
             extensions = ground_approaches.approaches
             mouths = tuple(shapely.Point(axis.coords[0]) for axis in extensions)
         replacements = transfers.replacements(extensions, evidence)
+        crossing = None
+        if from_context and replacements and ground_approaches is None:
+            nearby = (
+                lower_context.query(footprint)
+                if isinstance(lower_context, LowerRouteIndex)
+                else lower_context
+            )
+            separated = shapely.union_all(
+                (structures, *mapped_spans.geometries[mapped_spans.query(footprint)])
+            )
+            shared_ground = ground_crossings(footprint, replacements, nearby, separated)
+            if shared_ground.seams:
+                crossing = shared_ground
         lower = tuple(
             _lower_routes(
                 elevated,
@@ -1316,6 +1385,7 @@ def plan_road_bridge_networks(
                 extensions,
                 lower_context,
                 landings=landings,
+                path_joins=None if crossing is None else crossing.paths,
                 carried_routes=replacements,
             )
         )
@@ -1341,8 +1411,14 @@ def plan_road_bridge_networks(
         existing_aprons = shapely.union_all(
             [apron.footprint for deck in decks for apron in deck.aprons]
         )
+        ground_pavement = None
+        if ground_approaches is not None:
+            ground_pavement = ground_approaches.ground_pavement
+        elif crossing is not None:
+            ground_pavement = crossing.footprint
         protected = shapely.union_all(
             [fixed_terrain, structures, lower_areas, existing_aprons]
+            + ([] if crossing is None else [ground_pavement])
         )
         result, underpass = None, None
         if ground_approaches is not None:
@@ -1370,8 +1446,9 @@ def plan_road_bridge_networks(
                 contextual=from_context,
                 limit_grade_change=kind != "motor"
                 or (from_context and (len(anchors) == 2 or len(axes) > len(paths))),
+                ground_crossing=crossing,
             )
-        if result is None and kind == "service" and not water:
+        if result is None and kind == "service" and not water and crossing is None:
             from .service_underpasses import fit_service_underpass
 
             underpass = fit_service_underpass(
@@ -1389,7 +1466,7 @@ def plan_road_bridge_networks(
                     close_surface(underpass.deck, SLAB_DEPTH),
                     (underpass.pavement,),
                 )
-        if from_context and underpass is None:
+        if from_context and underpass is None and crossing is None:
             data = _BridgeApproaches(layout, lower, tuple(water))
             if result is None:
                 result = _couple_networks(
@@ -1406,6 +1483,8 @@ def plan_road_bridge_networks(
             else ()
         )
         pier_reservations = [area for _, _, area in lower]
+        if crossing is not None:
+            pier_reservations.append(ground_pavement)
         if underpass is not None:
             pier_reservations.append(underpass.pavement.footprint)
         material, mark_edges = _carriageway_appearance(owned, road_properties, bays)
@@ -1466,11 +1545,10 @@ def plan_road_bridge_networks(
                 retaining_edges=underpass.retaining_edges
                 if underpass is not None
                 else None,
-                ground_pavement=ground_approaches.ground_pavement
-                if ground_approaches is not None
-                else None,
+                ground_pavement=ground_pavement,
                 ground_replacements=replacements,
                 ground_seats=seats,
+                ground_walk_seams=() if crossing is None else crossing.seams,
             )
         )
         claimed.update(owned)
@@ -2064,7 +2142,7 @@ def draw_road_bridge_network(
     edges = _sorted_boundary(deck.solid.triangles[:top_count])
     ab = deck.solid.vertices[edges]
     xy = ab[:, :, :2]
-    openings = shapely.union_all(deck.anchors).buffer(0.25)
+    openings = shapely.union_all((*deck.anchors, *deck.ground_walk_seams)).buffer(0.25)
     segments = shapely.linestrings(xy)
     useful = shapely.dwithin(segments, extent, 0.15) & ~shapely.intersects(
         segments, openings

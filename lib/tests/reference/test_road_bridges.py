@@ -1295,6 +1295,7 @@ class RoadBridgeTest(unittest.TestCase):
             way(4, [(20, 16), (30, 16)], road),
             way(5, [(20, 21), (30, 25)], road | {"class": "tertiary"}),
             way(6, [(13, 7), (13, 25)], {"class": "minor"}),
+            way(7, [(3, 12), (3, 20)], {"class": "path", "subclass": "footway"}),
             extent=32,
         )
         graph = route_graph({WEST: tile})
@@ -1335,6 +1336,17 @@ class RoadBridgeTest(unittest.TestCase):
         for i in (2, 3):
             point = features[i][0].intersection(features[6][0])
             self.assertGreaterEqual(deck.height(point.coords)[0] - SLAB_DEPTH, 4.8)
+        self.assertEqual(len(deck.ground_walk_seams), 2)
+        for seam in deck.ground_walk_seams:
+            np.testing.assert_allclose(
+                deck.height(shapely.get_coordinates(shapely.segmentize(seam, 0.2))),
+                0,
+                atol=2e-6,
+            )
+        crossing = features[1][0].intersection(features[7][0])
+        self.assertTrue(deck.ground_pavement.covers(crossing))
+        self.assertFalse(deck.lower_routes.covers(crossing))
+        self.assertTrue(deck.pier_exclusions.covers(crossing))
         for anchor in deck.anchors:
             np.testing.assert_allclose(
                 deck.height(anchor.centroid.coords), 0, atol=1e-7
