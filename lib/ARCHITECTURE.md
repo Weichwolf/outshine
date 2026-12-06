@@ -516,10 +516,14 @@ deck once where it provides the shared support.
 
 Closely overlapping subway alignments can share a depth while running in
 separate bores. Fit a common horizontal spine and retain each approach's
-source interval and direction. Confirm cover, bore separation and rail
-support before emitting the pair. Defer sites with competing alignments,
-water, foundations or other structures in the required space. Connecting
-the ends to stations and adjoining alignments requires a separate fit.
+source interval and direction. Extend each track along its own supported
+continuation, either along the source path or through a shared terminal.
+Require unambiguous approaches with compatible gauge, direction and heading.
+Derive the common depth from coarse support and foundation reservations
+over the whole alignment, including the approaches. Confirm cover, bore
+separation and rail support against the fitted site before emitting the pair.
+Defer conflicts with water, foundations and other structures.
+Station layouts and branching junctions require separate fits.
 
 ## Recipes at scale
 

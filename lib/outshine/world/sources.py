@@ -323,7 +323,7 @@ class LocalScene:
             else:
                 self.features.append((name, geometry, properties))
 
-    def buildings_in(self, extent):
+    def buildings_in(self, extent, *, select=None):
         radius = max(abs(bound) for bound in extent.bounds)
         tiles = covering_tiles(self.lat, self.lon, radius, VECTOR_ZOOM)
         shapely.prepare(extent)
@@ -332,7 +332,7 @@ class LocalScene:
             if not data:
                 continue
             for _, geometry, _ in self.metric_features(
-                {"tile": tile}, ("building",), data
+                {"tile": tile}, ("building",), data, select=select
             ):
                 if extent.intersects(geometry):
                     footprints, _ = building_footprints(geometry)

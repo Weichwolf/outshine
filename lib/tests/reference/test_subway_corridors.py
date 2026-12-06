@@ -99,3 +99,57 @@ class SubwayCorridorTest(unittest.TestCase):
                         lambda *args, blocked=obstruction: blocked,
                     )
                 )
+
+    def test_tracks_cross_the_source_ports_with_a_single_bed_under_lower_ground(self):
+        guide = subway(2, -3, [(246, 0), (-72, 0)])
+        left = subway(3, -2, [(-162, 2), (-72, 2)])
+        companion = subway(4, -2, [(-72, 0), (-162, 0)])
+        right = subway(5, -2, [(72, 2), (162, 2)])
+        scene = source(self.short, guide, left, companion, right)
+        scene.coarse_height = lambda xy: np.where(xy[:, 0] < -100, -9.0, 0.0)
+        [corridor] = plan_subway_corridors(
+            scene, self.area, ground, lambda *args: False
+        )
+        [approach_only] = plan_subway_corridors(
+            scene,
+            shapely.box(-150, -10, -90, 10),
+            lambda: SimpleNamespace(minimum=lambda area: -9.0),
+            lambda *args: False,
+        )
+        self.assertEqual(corridor.crown, -11.0)
+        self.assertEqual(approach_only.bed, corridor.bed)
+        a, b = corridor.tracks
+        self.assertEqual(tuple(item.path for item in a.approaches), (left, right))
+        self.assertEqual(tuple(item.path for item in b.approaches), (companion, guide))
+        self.assertEqual(a.approaches[0].source_fractions[0], 1.0)
+        self.assertAlmostEqual(a.approaches[0].source_fractions[1], 0.0, places=5)
+        self.assertGreater(a.axis.length, 320.0)
+        for track, start in zip(approach_only.tracks, (0, 4), strict=True):
+            _, vertices, faces = approach_only.products[start]
+            pavement = indexed_surface_elevations((vertices, faces))
+            x = np.linspace(-145, -95, 17)
+            y = track.axis.coords[0][1]
+            np.testing.assert_allclose(
+                pavement(np.c_[x, np.full_like(x, y)]), corridor.bed
+            )
+
+    def test_reserves_foundation_depth_beyond_a_small_camera_crop(self):
+        scene = source(self.short, self.guide)
+        buildings = (
+            (shapely.box(59, 3, 69, 11), {"render_height": 12}),
+            (shapely.box(59, 3, 69, 31), {"render_height": 60, "hide_3d": True}),
+        )
+        scene.coarse_height = lambda xy: np.select(
+            [xy[:, 1] > 20, xy[:, 1] > 9], [-30.0, -5.0], default=0.0
+        )
+        scene.buildings_in = lambda area, select: (
+            polygon
+            for polygon, tags in buildings
+            if area.intersects(polygon) and select("building", tags)
+        )
+        [near] = plan_subway_corridors(scene, self.area, ground, lambda *args: False)
+        [wide] = plan_subway_corridors(
+            scene, shapely.box(-89, -12, 89, 12), ground, lambda *args: False
+        )
+        self.assertEqual((near.crown, wide.crown), (-16.0, -16.0))
+        self.assertEqual(near.bed, wide.bed)
