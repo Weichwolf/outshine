@@ -491,10 +491,13 @@ connections, grades, clearances and supports for each candidate recipe. Measure
 input size and work per recipe. Refine terrain and architectural expression
 after accepting the functional layout.
 
-The transport source window already selects parking branches before building
-the route graph and ground products. It peels redundant terminal aisles while
-preserving through routes and approaches to buildings and distinct structures.
-The two-level selection and the common recipe admission remain integration work.
+The transport source window selects parking branches before building the route
+graph and ground products. It peels redundant terminal aisles while preserving
+through routes and approaches to buildings and distinct structures. For an
+isolated or single-entry parking stack, compare the nominal swept plan areas
+with and without the structure. Omit the optional stack when this resolves a
+three-level overlap within the tile. Conflicts between required routes still
+need layout selection and checked construction recipes.
 
 ## Recipes at scale
 

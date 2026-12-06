@@ -41,6 +41,7 @@ from outshine.architecture.transport.source_attributes import (
 from outshine.architecture.transport.suspension_bridges import (
     suspension_designs_by_outline,
 )
+from outshine.architecture.transport.transport_levels import select_parking_levels
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
@@ -156,7 +157,7 @@ class LocalScene:
             if detail_raster.get("preserve_surveyed_banks", False):
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
-        access_omissions = []
+        access_omissions, level_reductions = [], []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
         support = {
@@ -190,6 +191,8 @@ class LocalScene:
                     )
                     data, omitted = select_transport_access(data, tile)
                     access_omissions.extend(omitted)
+                    data, reductions = select_parking_levels(data, tile)
+                    level_reductions.extend(reductions)
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
                     }
@@ -202,6 +205,7 @@ class LocalScene:
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
         self.access_omissions = tuple(access_omissions)
+        self.level_reductions = tuple(level_reductions)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(
                 [
