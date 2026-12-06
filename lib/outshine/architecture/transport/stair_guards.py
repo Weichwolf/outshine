@@ -11,6 +11,7 @@ from outshine.geometry.mesh_members import rectangular_member
 
 END_INSET_M = 0.13
 MIN_RUN_M = 0.42
+COMPACT_POST_WIDTH_M = 0.08
 
 
 def exposed_runs(side, exterior, stations):
@@ -45,7 +46,7 @@ def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=Fal
         [np.interp(station, stations, coord) for coord in position.T]
     )
     post_material = "painted iron" if compact else "stair limestone"
-    post_size = 0.08 if compact else 0.20
+    post_size = COMPACT_POST_WIDTH_M if compact else 0.20
     for a, b in pairwise(knots):
         transverse_at = normal((a + b) / 2)
         for z, width, depth, material in (
@@ -79,7 +80,7 @@ def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=Fal
             p + [0, 0, 1.02],
             transverse_at,
             post_size,
-            0.08 if compact else 0.22,
+            COMPACT_POST_WIDTH_M if compact else 0.22,
             post_material,
         )
         if not compact:

@@ -1554,6 +1554,8 @@ def fit_ground_contacts(
         cuts = cuts.union(road_cuts)
         openings = openings.union(road_cuts)
         reserved_decks = reserved_decks.union(road_cuts)
+    if not cuts.is_empty:
+        support.transport_openings = cuts
     architecture.deck_landings = _fit_deck_landings(
         architecture,
         source,

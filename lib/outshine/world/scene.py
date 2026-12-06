@@ -1424,6 +1424,7 @@ class SceneView:
         exclusions = [
             footprint
             for footprint in (
+                self.local.support.transport_openings,
                 self.bare_shore,
                 self.rocks.footprints if self.rocks is not None else None,
                 self.talus.field.footprints if self.talus is not None else None,
@@ -3558,10 +3559,13 @@ class SceneView:
         if not self.sparse_tree_profiles:
             return ()
         sources = self.stand_sources
-        reserved = shapely.union_all((
-            stem_reservations(sources.features, sources.extent, margin=0.2),
-            *(body.footprint for body in self.water_plan),
-        ))
+        reserved = shapely.union_all(
+            (
+                stem_reservations(sources.features, sources.extent, margin=0.2),
+                self.local.support.transport_openings,
+                *(body.footprint for body in self.water_plan),
+            )
+        )
         return tuple(procedural_sparse_sites(
             self.source, self.transport.dem, climate_normals(), self.canopy_seed,
             self.sparse_tree_profiles, reserved,
@@ -3737,6 +3741,8 @@ class SceneView:
 
     def woodland_exclusion(self, xy, *, regional=False):
         exclude = self.exposed_sandstone(xy)
+        if (openings := self.local.support.transport_openings) is not None:
+            exclude |= shapely.intersects_xy(openings, *xy.T)
         if self.upland_heath_area is not None:
             exclude |= shapely.intersects_xy(self.upland_heath_area, *xy.T)
         if self.salt_footprint is not None:
