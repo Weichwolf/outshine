@@ -1379,6 +1379,14 @@ Compute that estimate from the same mean projected crown area and size
 distribution, the proposal density after approximate spacing competition,
 and the local establishment and stocking. Both sides of the source
 boundary then describe the same expected stand.
+For beam transmission, use an ellipsoidal projection fitted to the side
+and overhead silhouette areas of the same crowns. If their area ratio is
+`q`, their interception at zenith cosine `mu` is proportional to
+`sqrt(mu^2 + q^2 * (1 - mu^2))`. Use this for the viewing and incident
+paths in the shared crown and floor scattering table.
+Integrate transmission to the floor over cosine-weighted sky directions.
+Apply that loss to the floor contribution separately from the local
+sky visibility of the crown envelope.
 For ordinary broadleaf stands, choose shared leaf groups by projected leaf
 size and a stable rank per tree across the fitted ground boundary. Group
 leaves with similar orientations in the coarser templates so a cluster still

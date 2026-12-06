@@ -84,22 +84,32 @@ def canopy_lighting_tile(packed_height, beam):
     return np.stack((sun, sky, packed_height, np.ones_like(height)), axis=-1, dtype=np.float32)
 
 
-def canopy_transfer_texture(beam_cosine, size=128):
+def canopy_ray_path(cosine, side_ratio, minimum_cosine):
+    """Relative interception of an ellipsoidal crown above a ground footprint."""
+    cosine = np.clip(cosine, 0, 1)
+    projected_area = np.sqrt(cosine**2 + side_ratio**2 * (1 - cosine**2))
+    return projected_area / np.maximum(cosine, minimum_cosine)
+
+
+def canopy_transfer_texture(beam_cosine, size=128, *, side_ratio=1.0):
     """Single scattering of the first visible leaf and transmission to the floor.
 
     The axes are projected closure and the cosine of the viewing angle. The
     first two channels are crown and ground response to the incident beam.
+    The third is the forest floor's transmission from an isotropic sky.
     """
     # Texel centres match normalized texture coordinates in both renderers.
     axis = (np.arange(size) + 0.5) / size
     tau = -np.log1p(-axis[None, :])
-    view_path = 1 / np.maximum(axis[:, None], 0.12)
+    view_path = canopy_ray_path(axis[:, None], side_ratio, 0.12)
     visible = -np.expm1(-view_path * tau)
 
-    light_path = 1 / max(beam_cosine, 0.04)
+    light_path = canopy_ray_path(beam_cosine, side_ratio, 0.04)
     combined = view_path + light_path
     crown = view_path * -np.expm1(-combined * tau) / (combined * visible)
     ground = np.broadcast_to(np.exp(-light_path * tau), crown.shape)
+    sky_path = canopy_ray_path(axis[:, None], side_ratio, 0.04)
+    sky = np.mean(2 * axis[:, None] * np.exp(-sky_path * tau), axis=0)
     return np.stack((
-        crown, ground, np.zeros_like(crown), np.ones_like(crown),
+        crown, ground, np.broadcast_to(sky, crown.shape), np.ones_like(crown),
     ), axis=-1, dtype=np.float32)

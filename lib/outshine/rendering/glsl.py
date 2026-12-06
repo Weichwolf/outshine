@@ -1767,7 +1767,7 @@ def render(
         texture = ctx.texture(light.shape[1::-1], 4, light.tobytes(), dtype="f4")
         texture.build_mipmaps()
         detail_maps[SurfaceMap.CANOPY_LIGHT] = texture
-        transfer = canopy_transfer_texture(forest_beam[2])
+        transfer = canopy_transfer_texture(forest_beam[2], side_ratio=horizon_cover.crown_side_ratio)
         cover_maps[SurfaceMap.CANOPY_TRANSFER] = ctx.texture(
             transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
         )

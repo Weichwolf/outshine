@@ -927,7 +927,10 @@ def woodland_shading(material, colour, profile, lighting):
     luma = vector(tree, "DOT_PRODUCT", colour, tuple(WOODLAND_LUMA_SCALE * V_LUMA))
     total = math_node(tree, "MAXIMUM", luma, scalar(tree, "ADD", crown, ground))
     beam_loss = math_node(tree, "DIVIDE", loss, total)
-    sky_loss = scalar(tree, "MULTIPLY", weight, math_node(tree, "SUBTRACT", 1, channels.outputs["Green"]))
+    sky_loss = math_node(tree, "MULTIPLY_ADD", crown,
+                         math_node(tree, "SUBTRACT", 1, channels.outputs["Green"]),
+                         scalar(tree, "MULTIPLY", ground, math_node(tree, "SUBTRACT", 1, scatter.outputs["Blue"])))
+    sky_loss = math_node(tree, "DIVIDE", sky_loss, total)
     combined_loss = math_node(tree, "MULTIPLY_ADD", beam_loss, beam_share,
                               scalar(tree, "MULTIPLY", sky_loss, 1 - beam_share))
     gain = math_node(tree, "SUBTRACT", 1, combined_loss)
@@ -1708,7 +1711,7 @@ def render(world, place, config, args):
     ):
         height = ground_detail(CANOPY_DETAIL)[..., 2]
         tile = canopy_lighting_tile(height, beam)
-        transfer = canopy_transfer_texture(beam.z)
+        transfer = canopy_transfer_texture(beam.z, side_ratio=horizon.crown_side_ratio)
         crown_lighting = (
             cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)),
             cover_image("Crown and floor transport", SimpleNamespace(pixels=transfer)),
