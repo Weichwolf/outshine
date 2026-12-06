@@ -24,7 +24,10 @@ from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.rail_approaches import MAXIMUM_RAIL_GRADE
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
-from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
+from outshine.architecture.transport.road_bridge_relays import (
+    RoadBridgeRelay,
+    road_bridge_relays,
+)
 from outshine.architecture.transport.road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     _lower_routes,
@@ -32,6 +35,7 @@ from outshine.architecture.transport.road_bridges import (
 from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
+    RouteGraph,
     RouteNode,
     RoutePath,
 )
@@ -179,6 +183,90 @@ class ViaductTest(unittest.TestCase):
                 )
             )
             self.assertTrue(np.isfinite(ramp.heights(points)).all())
+
+    def test_viaduct_uses_ground_beyond_the_layered_receiving_road(self):
+        bridge = ("land", 1, "bridge", "", False)
+        lowered = ("land", -1, "", "", False)
+        ground = ("land", 0, "", "", False)
+        tags = {"class": "secondary", "oneway": 1}
+        modes = frozenset({"motor"})
+        scale = 100_000
+
+        def project(lon, lat):
+            return scale * np.column_stack((lon, lat))
+
+        def way(i, domain, start, stop, props):
+            return RoutePath(
+                ((14, 0, 0), i),
+                RouteAttributes("secondary", domain, (1,), modes, tuple(props.items())),
+                tuple(
+                    RouteNode(grid_point(x / scale, 0), domain) for x in (start, stop)
+                ),
+            )
+
+        paths = (
+            way(1, bridge, -105, 0, tags | {"brunnel": "bridge", "layer": 1}),
+            way(2, lowered, 0, 22, tags | {"layer": -1}),
+            way(3, ground, 22, 132, tags),
+        )
+        relays = road_bridge_relays(paths)
+        self.assertEqual(len(relays), 1)
+        graph = RouteGraph(paths, (), (), (), (), road_bridge_relays=relays)
+        features = tuple(
+            (
+                "transportation",
+                shapely.LineString(
+                    project(
+                        *np.asarray([geography(node.point) for node in path.nodes]).T
+                    )
+                ),
+                dict(path.attributes.tags),
+            )
+            for path in paths
+        )
+        outline = shapely.box(-110, -5, 0.001, 5)
+        deck = Viaduct(
+            outline,
+            route_area(features[0][1], 3.25),
+            1,
+            frozenset({id(features[0][1])}),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            110,
+            5.0,
+            0,
+            supports=(),
+        )
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            lat=0.0,
+            lon=0.0,
+            datum=0.0,
+            metres=metres_at(0.0),
+            metric=project,
+            road_bridge_graph=graph,
+            features=features,
+            viaduct_context=features,
+            optimize_bridge_surfaces=False,
+        )
+        world = assemble(source, 145, (deck,))
+        road = indexed_surface_elevations(world["road"])
+        stations = np.arange(-3.0, 96.25, 0.25)
+        samples = np.c_[stations, np.zeros_like(stations)]
+        heights = road(samples)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertLessEqual(abs(np.diff(heights)).max() / 0.25, 0.12001)
+        self.assertGreater(road(np.array([[22, 0]]))[0], 0.1)
+        self.assertAlmostEqual(heights[-1], 0.0, delta=1e-6)
+        for x in (1, 10, 18):
+            levels = support_height(world["road"], (x, 0))
+            self.assertAlmostEqual(levels.min(), levels.max(), delta=1e-6)
+        for x in (23, 30, 45):
+            for y in (-2.8, 2.8):
+                levels = support_height(world["road"], (x, y))
+                self.assertGreater(levels.min(), 0.1)
+                self.assertAlmostEqual(levels.min(), levels.max(), delta=1e-6)
 
     def test_off_ramp_reaches_ground_before_a_mapped_footway(self):
         axis = shapely.LineString([(-98, 0), (0.2, 0)])

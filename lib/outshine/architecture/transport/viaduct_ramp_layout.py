@@ -8,6 +8,14 @@ from outshine.terrain.ground_surface import path_width, route_area
 
 
 @dataclass(frozen=True, slots=True)
+class RampWidening:
+    course: shapely.LineString
+    ground: shapely.LineString
+    width_m: float
+    ground_width_m: float
+
+
+@dataclass(frozen=True, slots=True)
 class RampLayout:
     courses: tuple
     ground: tuple
@@ -17,6 +25,8 @@ class RampLayout:
     junction: shapely.Point
     rise_m: float
     profile_axes: tuple[shapely.LineString, ...] | None = None
+    relayered_axes: tuple[tuple[int, shapely.LineString], ...] = ()
+    widenings: tuple[RampWidening, ...] = ()
 
 
 def walking_crossings(source, axis, width):

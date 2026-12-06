@@ -941,7 +941,9 @@ def assemble(
                 continue
             if level in ramp_links and geometry.geom_type.endswith("LineString"):
                 owned = geometry.intersection(ramp_links[level])
-                if owned.length > 3.0:
+                if owned.length > 3.0 or (
+                    level < 0 and ramp_links[level].covers(geometry)
+                ):
                     geometry = geometry.difference(ramp_links[level])
             deck = road_decks.get(id(geom))
             if deck is not None and geom.geom_type == "LineString":
