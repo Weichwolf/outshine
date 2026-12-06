@@ -19,9 +19,9 @@ from outshine.architecture.transport.rail_routes import (
     surface_rail_chains,
     surface_rail_courses,
     surface_rail_lines,
+    tunnel_rail_courses,
 )
 from outshine.architecture.transport.rail_tunnel_context import extend_tunnel_graph
-from outshine.architecture.transport.rail_tunnels import tunnel_alignments
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, geography
@@ -295,9 +295,7 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(graph.frontiers, ())
         project = lambda lon, lat: np.column_stack((lon * 1e5, lat * 1e5))
         courses = tuple(surface_rail_courses(graph, project))
-        [(axis, leads, ways)] = tunnel_alignments(
-            graph, project, courses, include_ways=True
-        )
+        [(axis, leads, ways)] = tunnel_rail_courses(graph, project, courses)
         self.assertEqual(ways, {71, 72})
         self.assertEqual(
             [lead.coords[0] for lead in leads], [axis.coords[0], axis.coords[-1]]
@@ -894,6 +892,45 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(len({n.point for n in nodes}), 1)
         without_vertex = way(2, [(8, 2), (8, 14)], RAIL)
         self.assertEqual(route_graph({WEST: layer(road, without_vertex)}).contacts, ())
+
+    def test_parallel_tram_tunnel_courses_use_their_own_surface_tracks(self):
+        tram = {"class": "transit", "subclass": "tram"}
+        buried = {"layer": -1, "brunnel": "tunnel"}
+        graph = route_graph(
+            {
+                WEST: layer(
+                    way(1, [(1, 6), (4, 6)], tram),
+                    way(2, [(4, 6), (8, 6)], tram | buried),
+                    way(3, [(8, 6), (12, 6)], tram | buried),
+                    way(4, [(12, 6), (15, 6)], tram),
+                    way(5, [(1, 9), (4, 9)], tram),
+                    way(6, [(4, 9), (12, 9)], tram | buried),
+                    way(7, [(12, 9), (15, 9)], tram),
+                    way(8, [(8, 2), (8, 6), (8, 9), (8, 14)], RAIL),
+                    way(9, [(1, 12), (4, 12)], tram),
+                    way(10, [(4, 12), (12, 12)], tram | buried),
+                )
+            }
+        )
+
+        def project(lon, lat):
+            return np.column_stack((lon * 1e5, lat * 1e5))
+
+        surface = tuple(
+            surface_rail_courses(graph, project, kind="transit", mode="tram")
+        )
+        courses = tuple(tunnel_rail_courses(graph, project, surface, mode="tram"))
+        self.assertEqual(len(courses), 2)
+        self.assertEqual(
+            {frozenset(ids) for _, _, ids in courses},
+            {frozenset({2, 3}), frozenset({6})},
+        )
+        for axis, (entry, exit), _ in courses:
+            self.assertEqual(entry.coords[0], axis.coords[0])
+            self.assertEqual(exit.coords[0], axis.coords[-1])
+            self.assertTrue(entry.touches(axis))
+            self.assertTrue(exit.touches(axis))
+        self.assertFalse(tuple(tunnel_rail_courses(graph, project, surface)))
 
     def test_tunnel_portals_keep_direction_and_leave_the_overhead_road_separate(self):
         one_way = ROAD | {"oneway": 1}
