@@ -46,7 +46,7 @@ class CrownPlan:
     def cover(self, coverage):
         return RootedCrownCover(self, CrownSupport(coverage))
 
-    def envelope(self, height, coverage):
+    def envelope(self, height, coverage, *, floor=None):
         spacing = CROWN_ENVELOPE_TEXEL_M
         low, high = np.asarray(coverage.bounds).reshape(2, 2)
         first = np.floor(low / spacing).astype(int) - 4
@@ -55,7 +55,7 @@ class CrownPlan:
         size = stop - first
         return CrownEnvelope(
             self, np.asarray(height), CrownSupport(coverage),
-            tuple(size[::-1]), (*lower, *(1 / (spacing * size))),
+            tuple(size[::-1]), (*lower, *(1 / (spacing * size))), floor,
         )
 
 
@@ -106,6 +106,7 @@ class CrownEnvelope:
     support: CrownSupport
     shape: tuple[int, int]
     transform: tuple[float, float, float, float]
+    floor: "CrownFloor | None" = None
 
     def points(self, rows, cols, subdivisions):
         """Texel-centred metric points, including offsets into the halo."""
@@ -123,3 +124,11 @@ class CrownEnvelope:
 
     def weights(self, points):
         return self.support.weights(points.reshape(-1, 2)).reshape(points.shape[:-1])
+
+
+@dataclass(frozen=True)
+class CrownFloor:
+    """Optical area left to the material and the grade at each crown root."""
+
+    unresolved_area: np.ndarray
+    grade: np.ndarray

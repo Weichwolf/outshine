@@ -1420,11 +1420,14 @@ tile edges. Blend filtered relief and
 visibility into the procedural crown texture across the remote edge of
 the root plan. Use the unresolved gap fraction to derive layer optical
 depth. Estimate crown scattering for the direct beam by conditioning the
-extinction integral on the first visible leaf. Use the height field for
-diffuse visibility on crown surfaces and Beer transmittance for the beam
-below the crown. Evaluate diffuse ground light together with the resolved
-stand response before adding another attenuation term at the handoff.
-Reduce the additional beam loss as light and view paths align. Apply
+extinction integral on the first visible leaf. Project the unresolved
+seasonal crown area along the beam onto the estimated slope at its
+root. Accumulate its optical depth and filter the transmittance across
+each texel. Apply the result to visible ground and understory, including
+openings next to a stand, and blend to the statistical floor response
+where the stand data lose support. Reserve the resolved share for
+geometry and its shadows. Reduce additional beam loss as light and
+view paths align. Apply
 the crown and floor losses only to their contributions to the mixture.
 GLSL shades the beam and sky terms separately. The Blender material combines
 them using horizontal incident flux as an approximation.

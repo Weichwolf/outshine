@@ -10,6 +10,7 @@ from outshine.materials.canopy_material import (
     canopy_ray_path,
     canopy_transfer_texture,
     rooted_canopy_lighting,
+    rooted_floor_light,
     toksvig_alpha_squared,
 )
 from outshine.materials.far_vegetation import (
@@ -28,6 +29,7 @@ from outshine.terrain.horizon_cover import (
     COVER_MATERIALS,
     TerrainField,
     WoodlandSupport,
+    crown_floor,
     fill_atlas_cover,
     open_ground_field,
     rasterize_cover,
@@ -40,6 +42,7 @@ from outshine.terrain.mineral_surfaces import WEATHERED_GRANITE
 from outshine.vegetation.canopy_footprint import (
     CROWN_ENVELOPE_RADIUS_M,
     CROWN_ENVELOPE_TEXEL_M,
+    CrownFloor,
     CrownPlan,
 )
 from outshine.vegetation.canopy_light import (
@@ -904,6 +907,38 @@ class HorizonCoverTest(unittest.TestCase):
         for shifted in results[1:]:
             self.assertLess(np.sqrt(np.mean((shifted - results[0])**2)), .087)
         self.assertGreater(np.std(results[0]), .18)
+
+    def test_rooted_floor_shadow_moves_along_the_beam_and_follows_ground_grade(self):
+        roots = np.array([[3., 3.]])
+        area = np.array([60.])
+        plan = CrownPlan(roots, area)
+        bounds = shapely.box(-440, -440, 440, 440)
+        beam = (0.8, 0., 0.6)
+
+        def project(grade, direction):
+            floor = CrownFloor(area, np.array([grade]))
+            envelope = plan.envelope(np.array([15.]), bounds, floor=floor)
+            loss = rooted_floor_light(envelope, direction, 1.4)
+            self.assertTrue(np.all(loss[..., 0] <= loss[..., 3]))
+            np.testing.assert_array_equal(loss[0], 0.)
+            x = envelope.transform[0] + (np.arange(envelope.shape[1]) + 0.5) * CROWN_ENVELOPE_TEXEL_M
+            profile = loss[..., 0].sum(axis=0)
+            return np.dot(x, profile) / profile.sum()
+
+        east = project((0., 0.), beam)
+        west = project((0., 0.), (-beam[0], 0., beam[2]))
+        self.assertAlmostEqual(east, 3 - 0.60 * 15 * 0.8 / 0.6, places=5)
+        self.assertAlmostEqual(west, 3 + 0.60 * 15 * 0.8 / 0.6, places=5)
+        self.assertLess(project((0.3, 0.), beam), east)
+
+    def test_rooted_floor_shadow_uses_unresolved_seasonal_crown_area(self):
+        roots = np.array([[0., 3.], [9000., 3.]])
+        view = CrownView(np.zeros(3), lambda xy: 0.18 * xy[:, 0] + 0.25 * xy[:, 1])
+        summer = crown_floor(roots, np.ones(2), np.full(2, 48.), view, 900., 42., 1.)
+        winter = crown_floor(roots, np.ones(2), np.full(2, 48.), view, 900., 42., 0.)
+        np.testing.assert_array_equal(summer.unresolved_area, [0., 48.])
+        self.assertLess(winter.unresolved_area[1], summer.unresolved_area[1])
+        np.testing.assert_allclose(summer.grade[1], [0.18, 0.25])
 
     def test_crown_field_keeps_the_same_gaps_when_the_geographic_origin_moves(self):
         area = np.array([65., 32., 83.])

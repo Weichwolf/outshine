@@ -5,6 +5,9 @@ from functools import partial
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
+from outshine.vegetation.canopy_footprint import CrownPlan
+from outshine.water.shore_grade import smoothstep
+
 CANOPY_DETAIL = "regional canopy"
 CANOPY_TILE_M = 768.0
 CANOPY_MACRO_M = 1937.0
@@ -169,6 +172,44 @@ def canopy_ray_path(cosine, side_ratio, minimum_cosine, *, ground_projection=Non
     if ground_projection is None:
         ground_projection = cosine
     return projected_area / np.maximum(ground_projection, minimum_cosine)
+
+
+def rooted_floor_light(envelope, beam, side_ratio):
+    """Bake the beam loss from unresolved crowns onto their sloping ground."""
+    beam = np.asarray(beam)
+    floor = envelope.floor
+    cosine = beam[2]
+    if floor is None or cosine <= 0.04 or not floor.unresolved_area.any():
+        return None
+    horizontal = np.linalg.norm(beam[:2])
+    direction = beam[:2] / max(horizontal, 1.e-6)
+    stretch = canopy_ray_path(cosine, side_ratio, 0.10)
+    metric = np.eye(2) + (1 / stretch - 1) * np.outer(direction, direction)
+    incidence = cosine - floor.grade @ beam[:2]
+    effective = np.maximum(incidence, 0.10)
+    # Use the middle of the crown as the occluder and intersect its ray
+    # with the local plane. Blend grazing cases before the plane degenerates.
+    cast = envelope.plan.roots.data - np.outer(0.60 * envelope.crown_height / effective, beam[:2])
+    area = floor.unresolved_area * (max(cosine, 0.10) / effective)
+    area *= smoothstep(np.clip((incidence - 0.04) / 0.08, 0, 1))
+    used = area > 0
+    shadows = CrownPlan(cast[used] @ metric, area[used])
+    radius = np.sqrt(4 * envelope.plan.area.mean() / np.pi)
+    support = smoothstep(np.clip((cosine - 0.04) / 0.06, 0, 1))
+    rows, cols = envelope.shape
+    subdivisions = ROOTED_SHADOW_SUBDIVISIONS
+    result = np.zeros((rows, cols, 4), dtype=np.float32)
+    for row in range(0, rows, 128):
+        bottom = min(row + 128, rows)
+        points = envelope.points(slice(row, bottom), slice(0, cols), subdivisions)
+        weight = envelope.weights(points) * support
+        valid = weight > 0
+        depth, _ = shadows.moments(points[valid] @ metric, radius)
+        loss = np.zeros_like(weight)
+        loss[valid] = -np.expm1(-depth) * weight[valid]
+        result[row:bottom, :, 0] = loss.reshape(bottom - row, subdivisions, cols, subdivisions).mean(axis=(1, 3))
+        result[row:bottom, :, 3] = weight.reshape(bottom - row, subdivisions, cols, subdivisions).mean(axis=(1, 3))
+    return result
 
 
 def canopy_transfer_texture(beam_cosine, size=128, *, side_ratio=1.0):
