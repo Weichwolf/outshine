@@ -17,6 +17,7 @@ SUBSTRATE_SURFACES = {
 }
 SUBSTRATE_PARENTS = {surface: parent for parent, surface in SUBSTRATE_SURFACES.items()}
 SUBSTRATE_MINERALS = ("bare rock", "scree")
+BEDROCK_DETAIL = "exposed bedrock"
 
 
 @dataclass(frozen=True, slots=True)

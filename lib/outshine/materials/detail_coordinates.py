@@ -24,6 +24,7 @@ from outshine.terrain.evaporite import EVAPORITE_GROUND
 from outshine.terrain.limestone_glade import LIMESTONE_GLADES
 from outshine.terrain.mapped_scree import SCREE_DETAIL
 from outshine.terrain.mineral_roads import SALT_ROAD
+from outshine.terrain.natural_substrate import BEDROCK_DETAIL
 from outshine.terrain.open_trails import FINE_GRAVEL, ROCKY_FOOTPATH
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
@@ -95,6 +96,7 @@ VARIED_DETAILS = frozenset(
         "sidewalk concrete",
         EVAPORITE_GROUND,
         "granodiorite",
+        BEDROCK_DETAIL,
         GLACIATED_GRANITE_SURFACE,
         LIMESTONE_GLADES,
         *BEDDED_SANDSTONE_DETAILS,
