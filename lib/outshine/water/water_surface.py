@@ -21,6 +21,7 @@ from outshine.water.connected_water import (
     is_water_control,
 )
 from outshine.water.geodetic import local_points
+from outshine.water.open_streams import StreamProfile, fit_open_streams
 from outshine.water.river_control import RiverControl, RiverProfile
 from outshine.water.shore_grade import CONTACT_TOLERANCE_M
 
@@ -76,7 +77,8 @@ class WaterBody:
             fitted = shapely.snap(outline, bank_stations, CONTACT_TOLERANCE_M)
             if fitted.is_valid:
                 outline = fitted
-        return cap_mesh(outline, lambda xy: self.heights(source, xy))
+        sections = self.profile.sections if isinstance(self.profile, StreamProfile) else None
+        return cap_mesh(outline, lambda xy: self.heights(source, xy), sections)
 
 
 def with_still_water_beds(bodies, records):
@@ -221,7 +223,12 @@ def water_bodies(
     measure_canal = None
     if regional_height is not None:
         measure_canal = partial(footprint_water_level, height=regional_height, complete=True)
-    yield from fit_open_canals(inlets, waterways, barriers, measure_canal)
+    fitted = fit_open_canals(inlets, waterways, barriers, measure_canal)
+    yield from fitted
+    for footprint, level, profile, source_id in fit_open_streams(
+        source, waterways, fitted, domain, regional_height or local_height,
+    ):
+        yield WaterBody(footprint, level, profile, water_class="stream", source_id=source_id)
 
 
 def clipped_water(bodies, domain):

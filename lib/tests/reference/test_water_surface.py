@@ -80,6 +80,37 @@ from shapely.geometry import (
 
 
 class WaterSurfaceTests(TestCase):
+    def test_permanent_stream_axis_emits_a_descending_channel_around_reserved_routes(self):
+        axis = LineString([(0, 0), (40, 0)])
+        road = LineString([(15, -4), (15, 4)])
+        covered_approach = LineString([(0, 7), (20, 7)])
+        tunnel = LineString([(20, 7), (25, 7)])
+        features = [
+            ("waterway", axis, {"class": "stream", "width": "2 m", "id": 1}),
+            ("transportation", road, {"class": "service"}),
+            ("waterway", covered_approach, {"class": "stream", "id": 2}),
+            ("waterway", tunnel, {"class": "stream", "brunnel": "tunnel", "id": 3}),
+            ("waterway", LineString([(0, -8), (40, -8)]), {"class": "stream", "intermittent": 1, "id": 4}),
+        ]
+        frame = SimpleNamespace(lon=0.0, lat=0.0, metres=np.array([111000.0, 111000.0]), datum=0.0, features=features)
+
+        def ground(xy):
+            return 4.0 - 0.12 * xy[:, 0] + 0.15 * abs(xy[:, 1])
+
+        water = tuple(water_bodies(features, box(-5, -12, 45, 12), np.empty((0, 2)), ground, source=frame))
+        self.assertEqual([body.source_id for body in water], ["1", "1"])
+        fitted = shapely.union_all([body.footprint for body in water])
+        self.assertEqual(fitted.bounds, (0.0, -1.0, 40.0, 1.0))
+        self.assertFalse(fitted.intersects(road))
+        merged = []
+        for body in sorted(water, key=lambda reach: reach.footprint.bounds[0]):
+            points, faces = body.mesh(frame, body.footprint)
+            stations = np.linspace(*body.footprint.bounds[::2], 61)[1:-1]
+            sample = indexed_surface_elevations((points, faces))(np.c_[stations, stations * 0])
+            self.assertTrue(np.isfinite(sample).all())
+            merged.extend(sample)
+        self.assertTrue(np.all(np.diff(merged) <= 1e-7))
+
     def test_evidenced_open_canal_joins_mapped_reaches_at_one_stage(self):
         domain = box(-1, -1, 51, 7)
         boundaries = (0, 10, 30, 40, 50)
