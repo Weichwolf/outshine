@@ -166,6 +166,9 @@ REGIONAL_GROUND = set(REGIONAL_LAND) - {"regional water", "regional deck"}
 
 def tile_rect(source, tile):
     lat, lon = tile_geography([[0, 0], [1, 1]], 1, tile)
+    span = 360 / (1 << tile[0])
+    west = lon[0] + 360 * np.floor((source.lon - lon[0] - span / 2 + 180) / 360)
+    lon = west + span * np.arange(2)
     return (np.column_stack((lon, lat)) - [source.lon, source.lat]) * source.metres
 
 
@@ -322,11 +325,13 @@ def regional_marsh_features(source, transport, reach):
 
 
 def regional_dem_sources(vector_tiles):
+    side = 1 << 14
     tiles = {
-        (12, (x + i) >> 2, (y + j) >> 2)
+        (12, ((x + i) % side) >> 2, (y + j) >> 2)
         for _, x, y in vector_tiles
         for i in (-1, 0, 1)
         for j in (-1, 0, 1)
+        if 0 <= y + j < side
     }
     return [tile_source("elevation", tile) for tile in sorted(tiles)]
 
@@ -343,24 +348,31 @@ def view_sector(place, focal, reach):
 
 
 def regional_sources(
-    source, place, snapshot, cache, fov, *, transport_domain=None, pins=None
+    source, place, snapshot, cache, fov, *, transport_domain=None, canopy_context_m=0.0, pins=None
 ):
     focal = 360 / np.tan(np.deg2rad(fov) / 2)
     reach = np.clip(12 * focal, 6000, 15000)
     sector = view_sector(place, focal, reach)
+    canopy_context = box(-canopy_context_m, -canopy_context_m, canopy_context_m, canopy_context_m)
     tiles = []
+    canopy_tiles = []
     for t in covering_tiles(source.lat, source.lon, reach, 14):
         bounds = tile_rect(source, t)
         tile = box(*bounds.min(axis=0), *bounds.max(axis=0))
         url = tile_source("vector", t, snapshot)[2]
-        if sector.intersects(tile) or (
-            transport_domain is not None
-            and (pins is None or url in pins)
-            and transport_domain.intersects(tile)
-        ):
+        eligible = pins is None or url in pins
+        needs_transport = transport_domain is not None and transport_domain.intersects(tile)
+        if sector.intersects(tile) or (eligible and needs_transport):
             tiles.append(t)
-    sources = [tile_source("vector", t, snapshot) for t in tiles]
+        elif eligible and canopy_context_m > 0 and canopy_context.intersects(tile):
+            canopy_tiles.append(t)
+    sources = [tile_source("vector", t, snapshot) for t in (*tiles, *canopy_tiles)]
     sources.extend(regional_dem_sources(tiles))
+    sources.extend(
+        spec for spec in regional_dem_sources(canopy_tiles)
+        if pins is None or spec[2] in pins
+    )
+    sources = list(dict.fromkeys(sources))
     with ThreadPoolExecutor(max_workers=6) as workers:
         return list(workers.map(lambda s: acquire(s, cache, fetch=True), sources))
 
@@ -1091,7 +1103,7 @@ def regional_transport(
     )
 
 
-def stand_sources(source, transport, reach, dry_pan=None):
+def stand_sources(source, transport, reach, dry_pan=None, *, complete_tiles=False):
     extent = box(-reach, -reach, reach, reach)
     if dry_pan is not None and dry_pan.standing_dead:
         extent = extent.union(dry_pan.footprint)
@@ -1103,10 +1115,13 @@ def stand_sources(source, transport, reach, dry_pan=None):
     }
     layers = (*COVER_LAYERS, "building", "water", "waterway", "transportation")
     receipts, features = [], []
+    coverage = []
     for tile, receipt in sources.items():
         nw, se = tile_rect(source, tile)
-        if not extent.intersects(box(nw[0], se[1], se[0], nw[1])):
+        footprint = box(nw[0], se[1], se[0], nw[1])
+        if not complete_tiles and not extent.intersects(footprint):
             continue
+        coverage.append(footprint)
         receipts.append(receipt)
         data = transport.nearby.get(receipt["url"])
         if data is None:
@@ -1114,8 +1129,14 @@ def stand_sources(source, transport, reach, dry_pan=None):
         features.extend(
             (layer, geometry, tags)
             for layer, geometry, tags in source.metric_features(receipt, layers, data)
-            if extent.intersects(geometry)
+            if complete_tiles or extent.intersects(geometry)
         )
+    if complete_tiles and coverage:
+        # Match the generation boundary to complete input tiles. The draw
+        # reach can fall anywhere inside a tile, including across gaps.
+        extent = shapely.union_all(coverage)
+        reach = np.max(np.abs(extent.bounds))
+        shapely.prepare(extent)
     return StandSources(reach, extent, receipts, features)
 
 

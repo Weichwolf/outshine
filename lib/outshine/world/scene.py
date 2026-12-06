@@ -595,7 +595,6 @@ from outshine.world.regional import (
     regional_stands,
     skyline_meshes,
     stand_sources,
-    tile_rect,
     view_sector,
 )
 from outshine.world.road_terrain import dem_longitude
@@ -1100,7 +1099,7 @@ class SceneView:
                 self.habitat_elevation, climate_normals(), self.canopy_seed, water_at=water_at,
                 substrate=self.natural_substrate,
             )
-            self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_reach)
+            self.woodland_prior = self.woodland_habitat.footprint(self.source, self.stand_sources.reach)
         self.woodland_openings = None if openings.is_empty else openings
         if self.woodland_openings is not None:
             shapely.prepare(self.woodland_openings)
@@ -3242,7 +3241,7 @@ class SceneView:
             crown_view=self.crown_view,
             sparse_woodland=sparse_woodland,
             woodland_support=(
-                WoodlandSupport(self.woodland_prior, self.stand_reach)
+                WoodlandSupport(self.woodland_prior, self.stand_sources.reach)
                 if self.woodland_habitat is not None else None
             ),
         )
@@ -3524,7 +3523,8 @@ class SceneView:
     @cached_property
     def stand_sources(self):
         return stand_sources(
-            self.source, self.transport, self.stand_reach, self.dry_pan
+            self.source, self.transport, self.stand_reach, self.dry_pan,
+            complete_tiles=self.woodland_habitat is not None,
         )
 
     @cached_property
@@ -4335,14 +4335,10 @@ class SceneView:
             variant, scale = redwood_forms(marks), marks[:, 2]
             height = REDWOOD_HEIGHT * (1 + np.asarray(REDWOOD_CROWN_BASE)) / 2
             crowns.append((xy, np.asarray(REDWOOD_CROWN_REACH)[variant] * scale, height[variant] * scale, 2.4))
-        resolved = CanopyLight(crowns)
+        resolved = CanopyLight(crowns, frame=self.source if self.woodland_habitat is not None else None)
         if self.woodland_habitat is None:
             return resolved
-        context = []
-        for receipt in self.stand_sources.receipts:
-            nw, se = tile_rect(self.source, receipt["tile"])
-            context.append(shapely.box(nw[0], se[1], se[0], nw[1]))
-        coverage = shapely.union_all(context).intersection(self.stand_sources.extent)
+        coverage = self.stand_sources.extent if self.stand_sources.receipts else shapely.Polygon()
         # Expected retained density after minimum-distance thinning. Use the
         # same crown kernel, averaged over the stand's uniform squared scale.
         spacing_area = np.pi * MIN_STEM_SPACING_M**2

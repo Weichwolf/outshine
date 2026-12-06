@@ -206,6 +206,7 @@ def distant_cover(
         # Ring closure needs bit-identical coordinates even across vectorized tails.
         points, inverse = np.unique(xy, axis=0, return_inverse=True)
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
+        lon = np.where(lon > 180, lon - 360, np.where(lon < -180, lon + 360, lon))
         projected = (ecef(lat, lon, source.datum) - anchor) @ horizontal
         return projected[inverse]
 
