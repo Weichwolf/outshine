@@ -17,6 +17,7 @@ from outshine.architecture.transport.bridges import plan_water_crossings
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.geometry.geodesy import LocalMetricFrame
 from outshine.sources.coverage import check_source_pins
+from outshine.sources.elevation import Elevation
 from outshine.sources.raster_elevation import RasterSamples
 from outshine.terrain.horizon import terrain_horizon
 from outshine.terrain.lattice import terrain_grid
@@ -154,6 +155,10 @@ def reference_water(
     regional_dem = source.elevation(
         [*source.receipts, *transport.receipts], for_water_level=True
     )
+    coarse_dem = (
+        regional_dem if regional_dem.detail is None
+        else Elevation([*source.receipts, *transport.receipts])
+    )
 
     def height(dem, points, *, allow_missing=False):
         lon, lat = (points / source.metres + [source.lon, source.lat]).T
@@ -172,6 +177,7 @@ def reference_water(
         source=source,
         controls=tuple(RiverControl.from_recipe(control) for control in controls),
         still_water_levels=still_water_levels,
+        channel_height=lambda points: height(coarse_dem, points, allow_missing=True),
     )
     return tuple(
         terrain_supported_channel_stages(

@@ -261,9 +261,17 @@ class LocalScene:
     def covered_height(self, xy):
         return self._height(xy, allow_missing=True)
 
-    def _height(self, xy, *, allow_missing):
+    @cached_property
+    def coarse_elevation(self):
+        return self.dem if self.dem.detail is None else Elevation(self.receipts)
+
+    def coarse_height(self, xy):
+        return self._height(xy, allow_missing=True, dem=self.coarse_elevation)
+
+    def _height(self, xy, *, allow_missing, dem=None):
         lon, lat = (np.asarray(xy) / self.metres + [self.lon, self.lat]).T
-        height, _ = self.dem.sample_with_zoom(
+        dem = self.dem if dem is None else dem
+        height, _ = dem.sample_with_zoom(
             lat, dem_longitude(lon), allow_missing=allow_missing
         )
         return height - self.datum
