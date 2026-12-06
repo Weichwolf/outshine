@@ -8,9 +8,10 @@ set in thriving, predominantly intact nature. The same world includes dense
 vegetation, naturally open habitats and usable routes and buildings.
 
 The only external inputs to world generation are elevation data,
-OpenStreetMap (OSM) and weather. OSM supplies buildings, infrastructure,
-water bodies, waterways and coastlines. Shared procedural rules infer natural
-cover from terrain, weather and the fitted water and built contacts.
+OpenStreetMap (OSM) and weather. OSM suggests building uses, infrastructure
+and layouts, and informs the shape and connectivity of water. Outshine selects
+and designs the resulting places with shared procedural rules. It infers
+natural cover from terrain, weather and the fitted water and built contacts.
 Photos, imagery and other datasets are development references for recipes,
 distributions, materials and visual comparisons.
 
