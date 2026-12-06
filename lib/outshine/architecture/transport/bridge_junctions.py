@@ -36,7 +36,7 @@ from outshine.terrain.ground_surface import (
     path_width,
     route_area,
 )
-from outshine.terrain.lattice import terrain_height
+from outshine.terrain.lattice import corridor_lattice, terrain_height
 
 BANK_SHOULDER_M = 20.0
 
@@ -751,16 +751,16 @@ def patch_mesh(footprint, terrain, lattice, spacing, *, breaks=()):
     minimum, maximum = np.asarray(footprint.bounds).reshape(2, 2)
     first = np.floor((minimum - lattice) / spacing).astype(int)
     last = np.ceil((maximum - lattice) / spacing).astype(int)
-    axes = [
+    east, north = (
         start + spacing * np.arange(lo, hi + 1)
         for start, lo, hi in zip(lattice, first, last, strict=True)
-    ]
-    xy = np.stack(np.meshgrid(*axes), axis=-1).reshape(-1, 2)
-    width, height = map(len, axes)
-    corners = np.arange(len(xy)).reshape(height, width)[:-1, :-1].ravel()
-    quads = corners[:, None] + [0, 1, width + 1, width]
+    )
+    # The planar cuts determine the final terrain sample positions.
+    vertices, quads, _ = corridor_lattice(
+        east, north, footprint, lambda xy: np.zeros(len(xy))
+    )
     parts = partition_ground(
-        np.c_[xy, terrain(xy)],
+        vertices,
         quads,
         np.zeros(len(quads), dtype=int),
         {0: "outside", 1: "head"},

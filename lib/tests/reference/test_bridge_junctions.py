@@ -1,6 +1,7 @@
 import unittest
 from dataclasses import asdict, replace
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -16,6 +17,7 @@ from outshine.architecture.transport.bridge_junctions import (
     BridgeJunction,
     deck_bank_contacts,
     junction_pavement,
+    patch_mesh,
 )
 from outshine.architecture.transport.bridges import (
     STAIR_SOFFIT_THICKNESS,
@@ -51,6 +53,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     cut_terrain,
     indexed_surface_elevations,
+    partition_ground,
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice
@@ -92,6 +95,39 @@ def stepped_bridge_source():
 
 
 class BridgeJunctionTest(unittest.TestCase):
+    def test_diagonal_patch_preserves_the_dense_mesh_with_fewer_ground_samples(self):
+        centre = LineString([(0, 0), (170, 159)])
+        footprint = centre.buffer(5, cap_style="flat").difference(box(71, 66, 72, 67))
+        breaks = (centre, LineString([(0, 0.2), (220, 88.2)]))
+        references = []
+
+        def height(xy):
+            references.append(len(xy))
+            return 0.01 * xy[:, 0] + 0.025 * np.maximum(
+                0.0, xy[:, 1] - 0.4 * xy[:, 0] - 0.2
+            )
+
+        def rectangular_lattice(east, north, _footprint, elevation):
+            vertices, quads = lattice(east, north, elevation)
+            return vertices, quads, None
+
+        args = (footprint, height, [0.75, -1.25], 4.0)
+        with patch(
+            "outshine.architecture.transport.bridge_junctions.partition_ground",
+            wraps=partition_ground,
+        ) as partitions:
+            with patch(
+                "outshine.architecture.transport.bridge_junctions.corridor_lattice",
+                side_effect=rectangular_lattice,
+            ):
+                full = patch_mesh(*args, breaks=breaks)
+            selected = patch_mesh(*args, breaks=breaks)
+        rectangular, corridor = (call.args[1] for call in partitions.call_args_list)
+        self.assertLess(len(corridor), len(rectangular) / 4)
+        self.assertEqual(references, [len(full.vertices), len(selected.vertices)])
+        np.testing.assert_array_equal(full.vertices, selected.vertices)
+        np.testing.assert_array_equal(full.triangles, selected.triangles)
+
     def test_layered_walk_area_joins_the_fitted_bank_at_its_ground_exit(self):
         outline = box(-10, -6, 10, 6)
         span = WaterSpan(np.array([-10.0, 0.0]), np.array([1.0, 0.0]), 20, 2.0, 0.0)
