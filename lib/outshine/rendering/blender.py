@@ -24,6 +24,7 @@ from outshine.materials.canopy_material import (
     WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
     canopy_transfer_texture,
+    rooted_canopy_lighting,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -891,12 +892,18 @@ def cover_texture(material, transform, image, *, extension="EXTEND"):
 
 def woodland_shading(material, colour, profile, lighting):
     """Use the shared crown proxy with Blender's combined light response."""
-    image, transfer_image, beam_share, beam = lighting
+    image, transfer_image, beam_share, beam, rooted_light = lighting
     tree = material.node_tree
     texel, = detail_texels(material, CANOPY_DETAIL, bands=("Fine",))
     texel.image = image
+    optics = texel.outputs["Color"]
+    if rooted_light is not None:
+        transform, rooted_image = rooted_light
+        rooted = cover_texture(material, transform, rooted_image, extension="CLIP")
+        fallback = math_node(tree, "SUBTRACT", 1, rooted["Alpha"])
+        optics = vector(tree, "ADD", vector(tree, "SCALE", optics, scale=fallback), rooted["Color"])
     channels = tree.nodes.new("ShaderNodeSeparateColor")
-    tree.links.new(texel.outputs["Color"], channels.inputs["Color"])
+    tree.links.new(optics, channels.inputs["Color"])
     parts = tree.nodes.new("ShaderNodeSeparateColor")
     tree.links.new(profile["Color"], parts.inputs["Color"])
     weight, crown, ground = (parts.outputs[name] for name in ("Red", "Green", "Blue"))
@@ -1712,10 +1719,14 @@ def render(world, place, config, args):
         height = ground_detail(CANOPY_DETAIL)[..., 2]
         tile = canopy_lighting_tile(height, beam)
         transfer = canopy_transfer_texture(beam.z, side_ratio=horizon.crown_side_ratio)
+        rooted_light = None
+        if (envelope := horizon.crown_envelope) is not None:
+            pixels = rooted_canopy_lighting(envelope, beam)
+            rooted_light = envelope.transform, cover_image("Rooted crown light", SimpleNamespace(pixels=pixels))
         crown_lighting = (
             cover_image("Unresolved crown light", SimpleNamespace(pixels=tile)),
             cover_image("Crown and floor transport", SimpleNamespace(pixels=transfer)),
-            sun_share, tuple(beam),
+            sun_share, tuple(beam), rooted_light,
         )
     if material := bpy.data.materials.get("distant terrain"):
         apply_distant_cover(material, horizon, crown_lighting)

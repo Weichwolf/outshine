@@ -1323,15 +1323,14 @@ support queries used for placement.
 [Shared habitat and cover](../../../lib/ARCHITECTURE.md#shared-habitat-and-cover)
 
 Reuse the plant recipes' physical reflectance and roughness response in
-the filtered mixture. For a class with visible fraction `c_i` and
-geometric share `g_i`, the material carries `c_i * (1 - g_i)` and retained
-geometry carries `c_i * g_i`. Transfer the shares through one compatible
-transition to avoid double coverage. Normalize a material sample by the
-total residual visible weight after transferring the geometry shares.
-Filter the weighted scene-linear responses before exposure and retain the
-class weights for each scale.
-Use the same physical inputs in Cycles and GLSL. Keep spatially anchored
-patterns and simulate illumination in the renderer.
+the filtered mixture. Estimate each layer's contribution at its depth
+conditional on rays reaching it through the retained geometry. Accumulate
+scene-linear response weighted by visible area and preserve the weights
+through filtering. A closed green sward has little exposed soil at any
+detail level. Through a dry sward's gaps, the same mineral surface still
+shows. At a woodland edge, the crown gaps retain the locally established
+grass, litter and other floor cover. Cycles and GLSL use the same physical
+inputs and spatial patterns.
 
 Calibrate each vegetation and substrate mixture from the corresponding
 plant geometry and ground finish. Parameterize projected leaf area and
@@ -1408,7 +1407,13 @@ camera can bring crowns into geometry with a stable silhouette.
 For unresolved crowns, filter their projected coverage separately from the
 ground mixture and retain their separate luminance contributions. Use
 coverage to weight relief and visibility from a world-anchored procedural
-crown height field. Use the unresolved gap fraction to derive layer optical
+crown height field. In the available ordinary stand plan, deposit each
+root's projected area and area-weighted crown height on a finer metric
+lattice. Multiply its mean crown height by the occupied fraction to
+filter height across small openings. Evaluate direct and sky visibility
+along the envelope in geographic directions. Blend filtered relief and
+visibility into the procedural crown texture across the remote edge of
+the root plan. Use the unresolved gap fraction to derive layer optical
 depth. Estimate crown scattering for the direct beam by conditioning the
 extinction integral on the first visible leaf. Use the height field for
 diffuse visibility on crown surfaces and Beer transmittance for the beam

@@ -56,6 +56,8 @@ uniform bool hasShoreDampness;
 uniform bool hasDistantVegetation;
 uniform vec4 distantVegetationTransform;
 uniform bool hasCanopyLight;
+uniform bool hasRootedCanopyLight;
+uniform vec4 rootedCanopyTransform;
 uniform vec3 canopyLightOffset;
 uniform vec2 canopyLightSpan;
 uniform vec2 canopyTransferParams;
@@ -847,6 +849,13 @@ void main(){
     vec3 domain=variedDetailPosition(canopyWaveStretch,canopyWavePhase,canopyLightOffset);
     vec2 uv=vec2(-domain.y,domain.x)/canopyLightSpan.x;
     vec3 optics=surfaceMapSample(SURFACE_MAP_CANOPY_LIGHT,fract(uv),dFdx(uv),dFdy(uv)).rgb;
+    if (hasRootedCanopyLight) {
+      vec2 rootedUV=(point.xy-rootedCanopyTransform.xy)*rootedCanopyTransform.zw;
+      if (all(greaterThanEqual(rootedUV,vec2(0.))) && all(lessThanEqual(rootedUV,vec2(1.)))) {
+        vec4 rooted=sampleSurfaceMap(SURFACE_MAP_ROOTED_CANOPY_LIGHT,rootedUV,rootedCanopyTransform,dx.xy,dy.xy);
+        optics=optics*(1.-rooted.a)+rooted.rgb;
+      }
+    }
     float closure=woodland.r/max(woodland.a,1.e-5);
     vec3 transfer=surfaceMapLevel(SURFACE_MAP_CANOPY_TRANSFER,vec2(closure,view.z),0).rgb;
     vec3 beamDirection=shadowMoon ? moonDirection : sun;

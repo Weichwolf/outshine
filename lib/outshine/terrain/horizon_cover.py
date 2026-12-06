@@ -35,7 +35,12 @@ from outshine.terrain.land_cover import (
 )
 from outshine.terrain.native_tracks import NATIVE_ROAD
 from outshine.terrain.natural_substrate import SUBSTRATE_MINERALS
-from outshine.vegetation.canopy_footprint import rooted_crown_cover
+from outshine.vegetation.canopy_footprint import (
+    CrownEnvelope,
+    rooted_crown_cover,
+    rooted_crown_envelope,
+)
+from outshine.vegetation.canopy_light import STAND_LIGHT_BLEND_M
 from outshine.vegetation.default_cover import ground_geometry_share
 from outshine.vegetation.forest_inventory import (
     DLR_FORMS,
@@ -54,6 +59,7 @@ from outshine.vegetation.regional_canopy import (
     CROWN_HEIGHT_M,
     ordinary_crown_area,
     ordinary_crown_depth,
+    ordinary_crown_height,
     ordinary_crown_normal_lengths,
     ordinary_crown_projection,
     unresolved_woodland_share,
@@ -128,6 +134,7 @@ class HorizonCover:
     regional: LandscapeCover | None = None
     woodland_profile: np.ndarray | None = None
     crown_side_ratio: float = 1.0
+    crown_envelope: CrownEnvelope | None = None
 
 
 @dataclass(frozen=True)
@@ -243,14 +250,21 @@ def distant_cover(
     )
     if woodland_openings is not None:
         woodland_openings = shapely.make_valid(shapely.transform(woodland_openings, project))
-    rooted_cover = None
+    rooted_cover = crown_envelope = None
     if woodland_support is not None:
         footprint = shapely.make_valid(shapely.transform(woodland_support.footprint, project))
         if woodland_support.stand is not None and woodland_support.coverage is not None:
             xy, marks = woodland_support.stand
             coverage = shapely.make_valid(shapely.transform(woodland_support.coverage, project))
             if not coverage.is_empty:
-                rooted_cover = rooted_crown_cover(project(xy), ordinary_crown_area() * marks[:, 2]**2, coverage)
+                roots, scale = project(xy), marks[:, 2]
+                area = ordinary_crown_area() * scale**2
+                rooted_cover = rooted_crown_cover(roots, area, coverage)
+                lit_area = coverage.intersection(
+                    view_sector(place, focal, regional_reach(focal)).buffer(STAND_LIGHT_BLEND_M),
+                )
+                if len(roots) and lit_area.area > 0:
+                    crown_envelope = rooted_crown_envelope(roots, area, ordinary_crown_height() * scale, lit_area)
         woodland_support = replace(woodland_support, footprint=footprint)
     cover = rasterize_cover(
         footprints,
@@ -271,7 +285,7 @@ def distant_cover(
         rooted_cover=rooted_cover,
         sparse_woodland=sparse_woodland,
     )
-    return replace(cover, receipts=tuple(receipts))
+    return replace(cover, receipts=tuple(receipts), crown_envelope=crown_envelope)
 
 
 def atlas_cells(mask, source, lower, upper):

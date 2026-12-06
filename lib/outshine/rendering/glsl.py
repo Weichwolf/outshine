@@ -25,6 +25,7 @@ from outshine.materials.canopy_material import (
     WOODLAND_LUMA_SCALE,
     canopy_lighting_tile,
     canopy_transfer_texture,
+    rooted_canopy_lighting,
 )
 from outshine.materials.channel_bank import (
     CHANNEL_BANK,
@@ -1759,6 +1760,8 @@ def render(
         role in cover_maps for role in (SurfaceMap.HORIZON_WOODLAND, SurfaceMap.REGIONAL_WOODLAND)
     )
     prog["hasCanopyLight"].value = has_canopy_light
+    envelope = horizon_cover.crown_envelope
+    prog["hasRootedCanopyLight"].value = has_canopy_light and envelope is not None
     prog["canopyTransferParams"].value = (WOODLAND_LUMA_SCALE, CANOPY_SHARED_PATH_COS)
     if has_canopy_light:
         packed_height = ground_detail(CANOPY_DETAIL)[..., 2]
@@ -1771,6 +1774,12 @@ def render(
         cover_maps[SurfaceMap.CANOPY_TRANSFER] = ctx.texture(
             transfer.shape[1::-1], 4, transfer.tobytes(), dtype="f4"
         )
+        if envelope is not None:
+            rooted = rooted_canopy_lighting(envelope, forest_beam)
+            texture = ctx.texture(rooted.shape[1::-1], 4, rooted.tobytes(), dtype="f4")
+            texture.build_mipmaps()
+            cover_maps[SurfaceMap.ROOTED_CANOPY_LIGHT] = texture
+            prog["rootedCanopyTransform"].value = envelope.transform
     if prog["hasBasalSward"].value:
         detail_maps[SurfaceMap.SWARD_DETAIL] = detail_texture(ctx, textures, MEADOW_DETAIL)
     repeat = (*detail_maps, *(role for role in sward_shadow_maps if role == SurfaceMap.SWARD_SHADOW_TILE))

@@ -127,12 +127,15 @@ unresolved grain and relief in the material.
 
 Publish the support, persistent habitat and stand plan in geographically
 anchored windows before selecting a view. A cache key includes the world
-seed, input revisions, recipe revision and window identity. Include a
-halo for spacing, drainage and crown influence. A camera can select which
-windows to fetch. Within the shared valid area, changing its pose, field
-of view, resolution or backend must preserve the generated support,
-anchors and habitat. Scenario time can change visible leaves, snow and
-wetness while surviving plants keep their anchors.
+seed, input revisions, recipe revision, window identity and sample scale.
+Include a halo for spacing, drainage and crown influence. A camera can
+select which windows to fetch. Within the shared valid area, changing its
+pose, field of view, resolution or backend must preserve the generated
+support, anchors and habitat. Coarse windows aggregate the same plan. Where
+explicit aggregation is impractical, estimate the same joint cover, gap
+and height statistics from the shared rules and verify agreement on
+overlapping footprints. Scenario time can change visible leaves, snow
+and wetness while surviving plants keep their anchors.
 
 Prepare ordinary woodland from complete vector tiles. Request nearby
 tiles for ground cover and its crown-light halo in every direction.
@@ -172,23 +175,27 @@ optical depth of these tufts when transferring grass cover to the material.
 Store substrate response independently of plant colour. For each sample
 and view direction, evaluate a layer's visible fraction as its conditional
 projected cover times the fraction of rays that reached the layer. The final
-gap exposes the substrate. Estimate growing-season light and rendered
-illumination separately from view coverage. Transfer only the unresolved
-part of each layer to the replacement material. Use the same visibility
-estimate to avoid counting resolved geometry again. The optical-depth split
-assumes random overlap. Check it against rendered coverage for clustered
-mixtures and use sampled gap fractions where it fails.
+gap exposes the substrate. Keep foliage above its support when its elevation
+affects the visible edge, parallax or shadows on other surfaces. Select
+geometry or a proxy by projected error in these cues, using the pixel
+footprint and local terrain orientation. Use distance limits for residency.
+Estimate growing-season light separately from view coverage and rendered
+illumination.
 
 For ordered layers, let `p_i` be the projected hit rate among rays that
 reach layer `i`. Starting with `T_0 = 1`, the visible weights are
 `w_i = T_(i-1) * p_i` and `T_i = T_(i-1) * (1 - p_i)`. The remaining
 `T_n` is the exposed substrate weight. Check conservation at matched
-projection. For the subset rendered as geometry, measure its transmittance
-`T_g`. The residual material behind it must transmit `T_n / T_g` where
-`T_g > 0`. Apply the same accounting per layer to carry the corresponding
-pigments and roughness. Use conditional gap estimates when geometry and
-replacement share clustered patches. Keep sun and viewing transmittance
-separate.
+projection. Sample the coverage of retained geometry and the full layer
+stack along the same rays. For each ordered layer, accumulate the visible
+class weights and responses of the omitted detail on rays that reach it.
+For a whole stack with target transmittance `T_n` and retained transmittance
+`T_g > 0`, a replacement behind that geometry needs conditional
+transmittance `T_n / T_g`. If retained geometry already blocks too many rays,
+or omitted foliage must occlude a retained layer, change the representation
+or carry the missing cover at its proper depth. Partition optical depth
+when overlap is approximately independent and use joint samples for
+clustered cover. Keep sun and viewing transmittance separate.
 
 Estimate the portion carried by resolved grasses and forbs from the
 projected silhouettes of their current mesh forms. Average over their yaw
@@ -230,11 +237,13 @@ Verify the shared model through the normal camera entry point.
    built support where low colonizers can grow. Observe species mix,
    cover, stature and gap sizes as separate quantities.
 3. **Representation handoff.** Render one fixed footprint with resolved
-   geometry, simplified geometry and material only. Hold projection,
-   season and lighting constant. Compare visible layer area, gap size
-   distribution, scene-linear colour and the spatial structure of shadow.
-   Use Cycles to diagnose differences before adjusting GLSL. Then inspect
-   eye-level, low oblique and high aerial views and the transition in motion.
+   geometry, simplified geometry and material only through the same camera
+   path. Hold support, plant anchors, projection, season and lighting
+   constant. Compare visible layer area and gap size distribution before
+   comparing scene-linear colour and the spatial structure of shadows,
+   including shadows on exposed ground. Use Cycles to diagnose differences
+   before adjusting GLSL. Then inspect eye-level, low oblique and high aerial
+   views and the transition in motion, including changes in window residency.
 4. **Transfer.** Set tolerances using independent source quality and
    repeatability on development cases before opening holdouts. Match
    environmental conditions across regions and include contrasting

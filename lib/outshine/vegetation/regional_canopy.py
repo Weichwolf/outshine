@@ -442,6 +442,16 @@ def ordinary_crown_area():
 
 
 @cache
+def ordinary_crown_height():
+    """Mean top height of the same compact templates used for crown area."""
+    return np.mean([
+        compact_woodland_crown(species, form)[0][:, 2].max()
+        for species in ("oak", "beech", abies.SPECIES)
+        for form in (0, 1)
+    ])
+
+
+@cache
 def ordinary_crown_depth():
     """Expected overhead crown area per square metre of fully stocked woodland."""
     low, high = CANOPY_SCALE
