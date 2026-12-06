@@ -6,6 +6,10 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.building_clearances import (
+    BuildingClearances,
+    bridge_clearances,
+)
 from outshine.architecture.transport.bridge_approaches import (
     BridgeApproach,
     GroundRoadArm,
@@ -15,6 +19,7 @@ from outshine.architecture.transport.bridge_approaches import (
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
+from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
@@ -26,11 +31,13 @@ from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
     face_height,
     fit_bridge_surface,
+    network_dry_supports,
     plan_road_bridge_networks,
     surface_overlay,
 )
 from outshine.architecture.transport.road_bridges import (
     BridgeGround,
+    _lower_routes,
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
@@ -59,6 +66,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
+    GroundRouteReplacement,
     indexed_surface_elevations,
     terrain_triangles,
 )
@@ -154,6 +162,16 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(
             support_height(world["road"], (0, 0)).min(), 0, atol=1e-7
         )
+        np.testing.assert_allclose(
+            np.unique(support_height(world["road"], (-25, 0)).round(8)),
+            bridge.height([[-25, 0]]),
+            atol=1e-7,
+        )
+        self.assertEqual(support_height(world["road"], (-105, 0)).max(), 0)
+        self.assertEqual(
+            {r.source for r in bridge.ground_replacements},
+            {shapely.normalize(entry), shapely.normalize(exit_road)},
+        )
         path = bridge.axes[0]
         xy = shapely.get_coordinates(shapely.segmentize(path, 0.2))
         z = bridge.height(xy)
@@ -181,6 +199,97 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(
             translated.height(xy[1:-1] + shift), z[1:-1], atol=1e-5
         )
+
+        extent = shapely.box(-120, -120, 120, 120)
+        pier, lower, upper = next(
+            (pier, bottom, top)
+            for pier, bottom, top in network_dry_supports(
+                bridge,
+                source.height,
+                source.height,
+                extent,
+                shapely.Polygon(),
+            )
+            if top > 3
+        )
+        x, y = pier.centroid.coords[0]
+        house = shapely.box(x - 3, y - 3, x + 3, y + 3)
+        decks, supports, attachments = bridge_clearances(
+            source,
+            roads,
+            (bridge,),
+            (),
+            extent,
+            source.height,
+            source.height,
+            shapely.Polygon(),
+        )
+        clearances = BuildingClearances(
+            source,
+            roads,
+            (),
+            lambda _: (0, 0),
+            decks,
+            supports,
+            attachments,
+            road_decks=(bridge,),
+        )
+        form = SimpleNamespace(
+            polygon=house,
+            foundation=None,
+            bottom=-0.3,
+            top=2.6,
+            passages=(),
+            station=None,
+        )
+        adjustment = clearances.adjustment(form, {"id": 77})
+        (part,) = adjustment.adjusted
+        self.assertTrue(adjustment.reason.startswith("bridge support"))
+        self.assertAlmostEqual(house.area - part.geometry.area, pier.area, places=5)
+        self.assertFalse(part.geometry.covers(shapely.Point(x, y)))
+        self.assertTrue(part.geometry.covers(shapely.Point(x, y + 2)))
+        heights = support_height(world["bridge deck"], (x, y))
+        self.assertTrue(np.isclose(heights, upper).any())
+        self.assertTrue(np.isclose(heights, lower).any())
+
+    def test_approach_transfer_uses_source_evidence_where_road_axes_coincide(self):
+        source = shapely.LineString([(-14, 0), (14, 0)])
+        independent = shapely.LineString([(0, 0), (10, 0)])
+        transverse = shapely.LineString([(2, -10), (2, 10)])
+        extension = shapely.LineString([(-8, 0), (8, 0)])
+        roads = [
+            (axis, {"class": "service", "id": identifier})
+            for identifier, axis in enumerate((source, independent, transverse), 71)
+        ]
+        for records in (roads, roads[::-1]):
+            transfers = GroundRoadTransfers(records)
+            (inferred,) = transfers.replacements((extension,))
+            self.assertEqual(inferred.source, 71)
+            np.testing.assert_allclose(inferred.axis.bounds, [-8, 0, 0, 0], atol=1e-5)
+            (identified,) = transfers.replacements(
+                (extension,), (GroundRouteReplacement(71, source),)
+            )
+            self.assertEqual(identified.source, 71)
+            self.assertTrue(identified.axis.equals(extension))
+
+    def test_tie_overlap_keeps_the_independent_road_clearance(self):
+        extension = shapely.LineString([(0, 0), (20, 0)])
+        approach = shapely.LineString([(0, 0), (50, 0)])
+        below = shapely.LineString([(17, -12), (17, 12)])
+        footprint = shapely.box(0, -3, 20.5, 3)
+        roads = (
+            (approach, {"class": "service", "id": 81}),
+            (below, {"class": "service", "id": 82}),
+        )
+        (reservation,) = _lower_routes(
+            footprint,
+            (shapely.Point(0, 0),),
+            (extension,),
+            roads,
+            carried_routes=(GroundRouteReplacement(81, extension),),
+        )
+        self.assertTrue(reservation[0].covers(shapely.Point(17, 0)))
+        self.assertFalse(reservation[0].covers(shapely.Point(20.25, 0)))
 
     def test_motorway_crossing_keeps_clearance_through_a_ground_fork(self):
         bridge = shapely.LineString([(0, 0), (120, 0)])

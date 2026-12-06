@@ -11,6 +11,7 @@ from shapely.ops import substring
 
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
+    GroundRouteReplacement,
     carriageway_material,
     mapped_lane_count,
     marked_ground_carriageway_width,
@@ -33,6 +34,7 @@ class BridgeApproach:
     junction: tuple["GroundRoadArm", ...] = ()
     marked_road: "GroundRoadArm | None" = None
     road: "GroundRoadArm | None" = None
+    sources: tuple[GroundRouteReplacement, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -116,7 +118,13 @@ def extend_carriageway(line, width, approaches, *, tie_reaches=None):
 
 
 def _mode_spokes(
-    paths, on_domain, mode="motor", *, road_tags=None, modes_in=_public_modes_in
+    paths,
+    on_domain,
+    mode="motor",
+    *,
+    road_tags=None,
+    road_sources=None,
+    modes_in=_public_modes_in,
 ):
     outward = defaultdict(dict)
     kinds = ROADS if mode == "motor" else {"busway"} if mode == "bus" else {"path"}
@@ -128,6 +136,10 @@ def _mode_spokes(
         for a, b in pairwise(path.nodes):
             if road_tags is not None and tags.kind in GRADE_LIMITS:
                 road_tags[a, b] = road_tags[b, a] = properties
+                if road_sources is not None:
+                    identifier = properties.get("id") or path.source[1]
+                    road_sources[a, b].add(identifier)
+                    road_sources[b, a].add(identifier)
             for terminal, peer, direction in ((a, b, 1), (b, a, -1)):
                 modes = outward[terminal].setdefault(peer, set())
                 if mode in modes_in(tags, direction):
@@ -204,11 +216,13 @@ def bridge_approach_sets(source, motor, roads):
 
 def _mapped_approaches(paths, portals, project, mode, modes_in):
     road_tags = {} if mode in {"motor", "bus"} else None
+    road_sources = defaultdict(set)
     outward = _mode_spokes(
         paths,
         lambda domain: domain == ("land", 0, "", "", False),
         mode,
         road_tags=road_tags,
+        road_sources=road_sources,
         modes_in=modes_in,
     )
     result = {}
@@ -254,7 +268,22 @@ def _mapped_approaches(paths, portals, project, mode, modes_in):
             xy = project(*np.asarray([geography(p.point) for p in points]).T)
             road = _ground_road(points, xy, road_tags)
             result[layer, tuple(np.round(xy[0], 6))] = BridgeApproach(
-                xy, enter, exit, arms, _marked_ground_arm(points, xy, road_tags), road
+                xy,
+                enter,
+                exit,
+                arms,
+                _marked_ground_arm(points, xy, road_tags),
+                road,
+                tuple(
+                    GroundRouteReplacement(
+                        next(iter(owners)), shapely.LineString(segment)
+                    )
+                    for edge, segment in zip(
+                        pairwise(points), pairwise(xy), strict=True
+                    )
+                    if len(owners := road_sources.get(edge, ())) == 1
+                    and 0 not in owners
+                ),
             )
     return result
 

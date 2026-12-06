@@ -398,7 +398,8 @@ class LocalScene:
                 shapely.LineString(
                     self.metric(*np.asarray([geography(n.point) for n in path.nodes]).T)
                 ),
-                dict(path.attributes.tags),
+                dict(path.attributes.tags)
+                | ({"id": path.source[1]} if path.source[1] else {}),
             )
             for path in graph.paths
             if path.attributes.domain == ("land", 0, "", "", False)

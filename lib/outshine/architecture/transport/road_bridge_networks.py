@@ -43,6 +43,7 @@ from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
 from .bridges import draw_pier, slab
 from .elevated_rail import TRACK_HALF_WIDTH
+from .ground_road_transfers import GroundRoadTransfers, approach_evidence
 from .heights import (
     _gradient_matrix,
     _gradient_weights,
@@ -128,7 +129,6 @@ class RoadBridgeNetwork:
     ground_paint: shapely.Geometry | None = None
     retaining_edges: tuple[np.ndarray, np.ndarray] | None = None
     ground_pavement: shapely.Geometry | None = None
-    carried_ground_axes: tuple[shapely.LineString, ...] = ()
     piers: tuple[RoadBridgePier, ...] | None = None
     ground_replacements: tuple[GroundRouteReplacement, ...] = ()
     ground_seats: tuple[BridgeSeat, ...] = ()
@@ -1186,6 +1186,16 @@ def plan_road_bridge_networks(
         ]
     )
     ground, decks, claimed, contextual_inputs = None, [], set(), {}
+    transfers = GroundRoadTransfers(
+        [
+            *context,
+            *(
+                (g, tags)
+                for name, g, tags in source.features
+                if name == "transportation"
+            ),
+        ]
+    )
     walkways = None
     fixed = occupied
     road_properties = {id(line): tags for line, tags in mapped}
@@ -1243,11 +1253,20 @@ def plan_road_bridge_networks(
             if ground_approaches is None
             else ground_approaches.landings
         )
+        evidence = approach_evidence(layer, mouths, contacts)
         if ground_approaches is not None:
             extensions = ground_approaches.approaches
             mouths = tuple(shapely.Point(axis.coords[0]) for axis in extensions)
+        replacements = transfers.replacements(extensions, evidence)
         lower = tuple(
-            _lower_routes(elevated, mouths, extensions, context, landings=landings)
+            _lower_routes(
+                elevated,
+                mouths,
+                extensions,
+                context,
+                landings=landings,
+                carried_routes=replacements,
+            )
         )
         water = [
             (body, body.footprint.intersection(footprint)) for body in water_bodies
@@ -1399,9 +1418,7 @@ def plan_road_bridge_networks(
                 ground_pavement=ground_approaches.ground_pavement
                 if ground_approaches is not None
                 else None,
-                carried_ground_axes=ground_approaches.approaches
-                if ground_approaches is not None
-                else (),
+                ground_replacements=replacements,
                 ground_seats=seats,
             )
         )
@@ -1425,6 +1442,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     if not roads:
         return ()
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
+    transfers = GroundRoadTransfers([*context, *transport])
     buildings = shapely.union_all(
         [
             axis
@@ -1477,7 +1495,14 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
                 if grid is None:
                     continue
                 ground = BridgeGround(source, *grid)
-            lower = tuple(_lower_routes(footprint, mouths, extensions, context))
+            replacements = transfers.replacements(
+                extensions, approach_evidence(layer, mouths, contacts)
+            )
+            lower = tuple(
+                _lower_routes(
+                    footprint, mouths, extensions, context, carried_routes=replacements
+                )
+            )
             if not lower:
                 continue
             result = _network_top(
@@ -1515,6 +1540,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
                     road_material=material,
                     edge_markings=edge_markings,
                     lane_dividers=network_lane_paint([(path, tags, width)], footprint),
+                    ground_replacements=replacements,
                 )
             )
             occupied = occupied.union(footprint)

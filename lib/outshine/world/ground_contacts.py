@@ -392,21 +392,15 @@ def fit_ground_contacts(
         *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
     ]
-    carried_ground = [
-        axis
-        for deck in architecture.bridge_networks
-        for axis in deck.carried_ground_axes
-    ]
     ground_replacements = tuple(
         part
-        for deck in architecture.bridge_networks
+        for deck in (*architecture.bridge_networks, *architecture.road_bridges)
         for part in deck.ground_replacements
     )
     pending_seats = any(deck.ground_seats for deck in architecture.bridge_networks)
     ground_routes = partial(
         at_grade_routes,
         sand_area=sand_area,
-        carried_road_axes=shapely.union_all(carried_ground) if carried_ground else None,
         carried_routes=ground_replacements,
         walk_cuts=None
         if pending_seats
