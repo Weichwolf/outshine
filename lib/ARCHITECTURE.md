@@ -476,12 +476,13 @@ render(SceneView)                 → PNG, RenderMetrics
 
 ### Civil site planning
 
-Treat OSM observations as suggestions. Select the uses, destinations and
-connections the generated site needs. Omit optional branches, consolidate
-redundant ramps, relocate crossings and reshape buildings before fitting.
-Keep watercourses, wet connections and evidenced hydraulic barriers. Validate
-required approaches and crossings against the generated plan. Retain the
-source references and reasons for layout decisions.
+Use OSM observations as design suggestions. Outshine defines the site's uses,
+destinations and required connections before fitting. Omit optional branches,
+consolidate redundant ramps, relocate crossings and reshape buildings. When a
+mapped access layout conflicts with a required route, fit an access layout
+that serves the generated site and keeps the route usable. Keep watercourses,
+wet connections and evidenced hydraulic barriers. Validate the resulting
+plan and retain source references and reasons for layout decisions.
 
 Before fitting foundations, recover overlapping building fragments with the
 same source ID and attributes from the loaded vector tiles. Use one envelope
