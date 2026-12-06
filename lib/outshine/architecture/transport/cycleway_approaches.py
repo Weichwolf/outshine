@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from functools import partial
 
 import numpy as np
 import shapely
@@ -46,6 +47,7 @@ from outshine.architecture.transport.underdeck_paths import (
     walkable_paths,
 )
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.polygons import FootprintIndex, occupied_in
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     at_grade_width,
@@ -112,7 +114,7 @@ def fit_cycleway(line, edge, crossing, ground, domain, blocked, width, length):
     outline = Polygon(np.vstack((sections[:, 0], sections[::-1, 1])))
     if not outline.is_valid or not domain.covers(outline):
         return None
-    if outline.intersection(blocked).area > 1e-5:
+    if occupied_in(outline, blocked).area > 1e-5:
         return None
     route = PassageRoute(
         path, station, sections, outline, (), np.empty(0), "paving", ()
@@ -253,7 +255,7 @@ def stair_transition(stair, line, path, crossing, ground, domain, occupied, wate
         cut = line.length - setback
         flight = substring(line, 0, cut)
         trimmed = fit_stairway(flight, width, terrain, stair.material)
-        if trimmed is None or trimmed.footprint.intersection(occupied).area > 1e-5:
+        if trimmed is None or occupied_in(trimmed.footprint, occupied).area > 1e-5:
             continue
         port = trimmed.ports[-1]
         stair_edge = LineString(port.edge)
@@ -269,7 +271,7 @@ def stair_transition(stair, line, path, crossing, ground, domain, occupied, wate
                 continue
             if not part.boundary.buffer(2e-6).covers(stair_edge):
                 continue
-            if part.intersection(occupied.union(crossing.footprint)).area > 1e-5:
+            if occupied_in(part, occupied, (crossing.footprint,)).area > 1e-5:
                 continue
             contact = part.boundary.intersection(
                 path.footprint.boundary, grid_size=1e-6
@@ -286,7 +288,7 @@ def stair_transition(stair, line, path, crossing, ground, domain, occupied, wate
             trimmed, recess = covered_stairway(
                 flight, width, terrain, trimmed, crossing, water
             )
-            if trimmed is None or trimmed.footprint.intersection(occupied).area > 1e-5:
+            if trimmed is None or occupied_in(trimmed.footprint, occupied).area > 1e-5:
                 continue
             port = trimmed.ports[-1]
             fitted = fit_deck_link(
@@ -337,13 +339,14 @@ def join_stair_flights(
         line = next(iter(sources.values()))
         if line.coords[0] == matches[0]:
             line = shapely.reverse(line)
-        blocked = shapely.union_all(
-            [
-                occupied,
+        blocked = partial(
+            occupied_in,
+            occupied=occupied,
+            extra=(
                 path.footprint,
                 *stair_footprints[:i],
                 *stair_footprints[i + 1 :],
-            ]
+            ),
         )
         result = stair_transition(
             stair, line, path, crossing, ground, domain, blocked, water
@@ -410,15 +413,16 @@ def fit_shared_lower_path(
             if route is None:
                 continue
             group = [index] + [i for i in axes if i != index and routes[i] is route]
-            blocked = shapely.union_all(
-                [
-                    occupied,
+            blocked = partial(
+                occupied_in,
+                occupied=occupied,
+                extra=(
                     *(
                         stair.footprint
                         for i, stair in enumerate(stairs)
                         if i not in group
                     ),
-                ]
+                ),
             )
             lower = plan_underdeck_path(
                 route,
@@ -446,6 +450,14 @@ def cycleway_approaches(
         for c in crossings
     ):
         return
+    base = FootprintIndex(
+        (occupied,) if isinstance(occupied, shapely.Geometry) else occupied
+    )
+    reserved = []
+
+    def blocked_at(scope, extra=()):
+        return occupied_in(scope, base.occupied, (*reserved, *extra))
+
     banks, decks = mapped_cycleway_landings(features)
     ground = None
     footways = None
@@ -456,9 +468,11 @@ def cycleway_approaches(
         carried = crossing.pedestrian_paving
         if carried is None or carried.is_empty:
             continue
-        other_decks = shapely.union_all(
-            [item.footprint for item in crossings if item is not crossing]
+        other_decks = tuple(
+            item.footprint for item in crossings if item is not crossing
         )
+        blocked = partial(blocked_at, extra=other_decks)
+        deck_blocked = partial(blocked_at, extra=(*other_decks, crossing.footprint))
         landings, axes = [], {}
         contacts = decks[crossing.layer] & banks.keys()
         for end in sorted(contacts):
@@ -487,8 +501,6 @@ def cycleway_approaches(
             reach = min(guide.length - 0.51, APPROACH_REACH)
             if ground is None:
                 ground = ground_factory()
-            blocked = occupied.union(other_decks)
-            deck_blocked = blocked.union(crossing.footprint)
             for length in np.arange(12.0, reach, 2.0):
                 fit = fit_cycleway(
                     guide, edge, crossing, ground, domain, deck_blocked, width, length
@@ -511,12 +523,8 @@ def cycleway_approaches(
                 axes.update(flight_axes)
                 for i, trimmed, _ in attached:
                     stairs[i] = trimmed
-                occupied = shapely.union_all(
-                    [
-                        occupied,
-                        fit.footprint,
-                        *(link.footprint for _, _, link in attached),
-                    ]
+                reserved.extend(
+                    (fit.footprint, *(link.footprint for _, _, link in attached))
                 )
                 fit = replace(
                     fit, side_openings=tuple(link.deck_edge for _, _, link in attached)
@@ -540,14 +548,14 @@ def cycleway_approaches(
                 crossing,
                 ground,
                 domain,
-                occupied.union(other_decks),
+                blocked,
                 water,
             )
             if shared is not None:
                 fitted, passage, recess = shared
                 for index, stair in fitted.items():
                     stairs[index] = stair
-                occupied = occupied.union(passage.footprint)
+                reserved.append(passage.footprint)
                 landings = [
                     replace(
                         landing,
@@ -566,21 +574,21 @@ def cycleway_approaches(
         if landings and footways is None:
             footways = mapped_footways(features)
         for landing in landings:
-            blocked = shapely.union_all(
-                [
-                    occupied,
+            footway_blocked = partial(
+                blocked_at,
+                extra=(
+                    *other_decks,
                     crossing.footprint,
-                    other_decks,
                     *(stair.footprint for stair in stairs),
-                ]
+                ),
             )
             branches = tuple(
-                footway_connections(footways, landing.path, ground, domain, blocked)
+                footway_connections(
+                    footways, landing.path, ground, domain, footway_blocked
+                )
             )
             if branches:
-                occupied = shapely.union_all(
-                    [occupied, *(branch.footprint for branch in branches)]
-                )
+                reserved.extend(branch.footprint for branch in branches)
                 path = replace(
                     landing.path,
                     side_openings=(

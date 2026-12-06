@@ -554,17 +554,12 @@ def fit_ground_contacts(
             crossings,
             bridge_ground,
             extent,
-            shapely.union_all(
-                [
-                    bodies,
-                    openings,
-                    carriageway_footprint(roads),
-                    *structures,
-                    *(
-                        item.footprint
-                        for item in [*approaches, *links, *landings, *aprons]
-                    ),
-                ]
+            (
+                bodies,
+                openings,
+                *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+                *structures,
+                *(item.footprint for item in (*approaches, *links, *landings, *aprons)),
             ),
             stairs,
             water=bodies,

@@ -8,15 +8,19 @@ import shapely
 from shapely.geometry import LineString
 from shapely.ops import substring
 
+from outshine.architecture.transport.bridge_approach import APPROACH_REACH
+from outshine.architecture.transport.bridge_passages import route_sections
+from outshine.architecture.transport.deck_walk_links import (
+    DeckWalkLink,
+    fit_walk_surface,
+)
+from outshine.architecture.transport.stairs import Stairway, fit_stairway
+from outshine.geometry.polygons import occupied_in
 from outshine.terrain.ground_surface import (
     at_grade_width,
     boundary_contact,
     path_material,
 )
-from outshine.architecture.transport.bridge_approach import APPROACH_REACH
-from outshine.architecture.transport.bridge_passages import route_sections
-from outshine.architecture.transport.deck_walk_links import DeckWalkLink, fit_walk_surface
-from outshine.architecture.transport.stairs import Stairway, fit_stairway
 
 
 @dataclass(frozen=True)
@@ -63,9 +67,11 @@ def mapped_footways(features):
 
 
 def branch_footprint(line, width, path, domain, occupied):
-    obstacle = occupied.difference(path.footprint)
+    guide = substring(line, 0, min(line.length, APPROACH_REACH))
+    scope = guide.envelope.buffer(width, quad_segs=1)
+    obstacle = occupied_in(scope, occupied).difference(path.footprint)
     hits = shapely.line_locate_point(
-        line, shapely.points(shapely.get_coordinates(line.intersection(obstacle)))
+        line, shapely.points(shapely.get_coordinates(guide.intersection(obstacle)))
     )
     stop = min(line.length, APPROACH_REACH, hits.min(initial=np.inf))
     for length in stop - np.arange(17) * (width / 12):
@@ -79,7 +85,7 @@ def branch_footprint(line, width, path, domain, occupied):
         if (
             area.geom_type != "Polygon"
             or not domain.covers(area)
-            or area.intersection(obstacle).area > 1e-5
+            or occupied_in(area, occupied).difference(path.footprint).area > 1e-5
         ):
             continue
         start = boundary_contact(area, path.footprint.boundary)
@@ -194,10 +200,15 @@ def fit_footway(line, width, material, allow_steps, path, ground, domain, occupi
 
 
 def footway_connections(mapped, path, ground, domain, occupied):
+    reserved = []
+
+    def blocked_at(scope):
+        return occupied_in(scope, occupied, reserved)
+
     for point in path.route.line.coords:
         choices = mapped.get(point, {})
         for key in sorted(choices):
-            link = fit_footway(*choices[key], path, ground, domain, occupied)
+            link = fit_footway(*choices[key], path, ground, domain, blocked_at)
             if link is not None:
-                occupied = occupied.union(link.footprint)
+                reserved.append(link.footprint)
                 yield link
