@@ -2,14 +2,21 @@
 
 import numpy as np
 import shapely
+from shapely.ops import substring
+
+from outshine.terrain.ground_surface import ROAD_AXIS_SNAP_M, at_grade_width, route_area
 
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, fit_surface_heights
+from .tram_routes import TRAM_BED_WIDTH_M
 
 BRIDGEHEAD_GRADE_M = 12.0
 BRIDGEHEAD_CROSSFALL = 0.14
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_SOIL_GRADE = 0.55
+SIDE_ROAD_APRON_BUDGET = HeightBudget(
+    time_limit_s=0.25, max_vertices=2500, max_faces=5000
+)
 
 
 def _bridgehead(deck, anchor, extension, ground, protected, grade):
@@ -74,3 +81,190 @@ def fit_bridgeheads(top, anchors, extensions, ground, protected, grade):
         protected = protected.union(apron.footprint)
         result.append(apron)
     return tuple(result)
+
+
+def _side_road_surface(
+    ground, footprint, pavement, deck, end, toe, profile, shoulder, crossfall
+):
+    seam = end.seam
+    origin = np.asarray(seam.centroid.coords[0])
+    extent_breaks = ground.sections.breaks_in(
+        footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+    )
+    seed = patch_mesh(
+        footprint,
+        ground.height,
+        origin,
+        min(1.25, end.width / 3),
+        breaks=(shapely.LineString(profile[:, :2]), pavement.boundary, *extent_breaks),
+    )
+    vertices = seed.vertices
+    xy = vertices[:, :2]
+    points = shapely.points(xy)
+    outer = shapely.dwithin(points, footprint.boundary, CONTACT_TOLERANCE_M)
+    joined = shapely.dwithin(points, seam, CONTACT_TOLERANCE_M)
+    if joined.sum() < 2:
+        return None
+    deck_side = outer & shapely.dwithin(points, deck.boundary, CONTACT_TOLERANCE_M)
+    target = vertices[:, 2].copy()
+    profile_stations = shapely.line_locate_point(seam, shapely.points(profile[:, :2]))
+    adopted = np.interp(
+        shapely.line_locate_point(seam, points[deck_side]),
+        profile_stations,
+        profile[:, 2],
+    )
+    blend = np.maximum(0, 1 - shapely.distance(points[deck_side], seam) / shoulder)
+    target[deck_side] += blend * (adopted - target[deck_side])
+    target[joined] = np.interp(
+        shapely.line_locate_point(seam, points[joined]), profile_stations, profile[:, 2]
+    )
+    pins = np.flatnonzero(outer | joined)
+    panels = shapely.polygons(xy[seed.triangles])
+    paved = shapely.area(shapely.intersection(panels, pavement)) > 1e-8
+    frames = np.repeat((np.eye(2) / BRIDGEHEAD_SOIL_GRADE)[None], len(panels), axis=0)
+    forward = np.asarray(toe.coords[-1]) - np.asarray(toe.coords[0])
+    forward /= np.linalg.norm(forward)
+    across = forward[::-1] * [-1, 1]
+    station = (
+        xy[seed.triangles[paved]].mean(axis=1) - np.asarray(toe.coords[0])
+    ) @ forward
+    blend = abs(2 * np.clip(station / toe.length, 0, 1) - 1)
+    crossfall = crossfall + (BRIDGEHEAD_CROSSFALL - crossfall) * blend
+    frames[paved] = (
+        np.stack((forward, across))
+        / np.column_stack((np.full(len(crossfall), end.grade), crossfall))[:, :, None]
+    )
+    fitted = fit_surface_heights(
+        seed,
+        frames,
+        fixed=dict(zip(pins, target[pins], strict=True)),
+        budget=SIDE_ROAD_APRON_BUDGET,
+    ).mesh
+    if fitted is None:
+        return None
+    positions = shapely.line_locate_point(seam, points[joined])
+    order = np.argsort(positions)
+    positions = positions[order]
+    if (
+        positions[0] > CONTACT_TOLERANCE_M
+        or positions[-1] < seam.length - CONTACT_TOLERANCE_M
+        or np.max(
+            abs(
+                np.interp(
+                    profile_stations, positions, fitted.vertices[joined][order, 2]
+                )
+                - profile[:, 2]
+            )
+        )
+        > CONTACT_TOLERANCE_M
+    ):
+        return None
+    return BridgeJunction(footprint, fitted)
+
+
+def _side_road_routes_clear(footprint, lead, routes):
+    if hasattr(routes, "query"):
+        routes = routes.query(footprint)
+    stem = lead.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+    for axis, tags in routes or ():
+        width = at_grade_width(tags)
+        rail = tags.get("class") in {"rail", "transit"}
+        if rail and not tags.get("brunnel") and not tags.get("layer"):
+            width = 2 * TRAM_BED_WIDTH_M
+        if width is None or not axis.dwithin(footprint, width / 2):
+            continue
+        for part in shapely.get_parts(axis):
+            if part.geom_type != "LineString" or (
+                not rail and part.intersection(stem).length > width / 2
+            ):
+                continue
+            if footprint.intersection(route_area(part, width)).area > 1e-6:
+                return False
+    return True
+
+
+def _fit_side_road(
+    top, deck, end, ground, protected, crossfall, rail_foundations, approach_routes
+):
+    if end.outside is None:
+        return None
+    seam = end.seam
+    vertices = top.vertices
+    profile = vertices[
+        shapely.dwithin(shapely.points(vertices[:, :2]), seam, CONTACT_TOLERANCE_M)
+    ]
+    if len(profile) < 2:
+        return None
+    profile = profile[
+        np.argsort(shapely.line_locate_point(seam, shapely.points(profile[:, :2])))
+    ]
+    rise = float(np.max(abs(profile[:, 2] - ground.height(profile[:, :2]))))
+    shoulder = max(end.width / 2, np.sqrt(2) * rise / BRIDGEHEAD_SOIL_GRADE)
+    a, b = np.asarray(end.outside.coords)[:2]
+    length = np.linalg.norm(b - a)
+    if length < end.width:
+        return None
+    forward = (b - a) / length
+    reach = max(end.width, rise / end.grade)
+    lengths = np.minimum(reach + end.width * np.arange(3), length * (1 - 1e-6))
+    for run in np.unique(lengths):
+        toe = substring(end.outside, 0, run)
+        axis = shapely.LineString([a - end.width * forward, *toe.coords])
+        pavement = route_area(axis, end.width).difference(deck, grid_size=1e-7)
+        footprint = route_area(axis, end.width + 2 * shoulder).difference(
+            deck, grid_size=1e-7
+        )
+        if (
+            footprint.geom_type != "Polygon"
+            or not ground.extent.covers(footprint)
+            or not footprint.boundary.buffer(CONTACT_TOLERANCE_M).covers(seam)
+            or footprint.intersection(protected).area > 1e-6
+            or (
+                rail_foundations is not None
+                and any(
+                    footprint.intersection(track).area > 1e-6
+                    for track in rail_foundations.query(footprint)
+                )
+            )
+            or not _side_road_routes_clear(footprint, toe, approach_routes)
+        ):
+            continue
+        try:
+            apron = _side_road_surface(
+                ground,
+                footprint,
+                pavement,
+                deck,
+                end,
+                toe,
+                profile,
+                shoulder,
+                crossfall,
+            )
+        except (ValueError, shapely.GEOSException):
+            continue
+        if apron is not None:
+            return apron
+    return None
+
+
+def fit_side_road_aprons(
+    top, deck, ends, ground, protected, crossfall, rail_foundations, approach_routes
+):
+    aprons = []
+    for end in ends:
+        apron = _fit_side_road(
+            top,
+            deck,
+            end,
+            ground,
+            protected,
+            crossfall,
+            rail_foundations,
+            approach_routes,
+        )
+        if apron is None:
+            return None
+        aprons.append(apron)
+        protected = protected.union(apron.footprint)
+    return tuple(aprons)

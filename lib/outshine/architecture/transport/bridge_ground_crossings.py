@@ -16,10 +16,19 @@ from .route_graph import NON_PUBLIC, _attributes
 
 
 @dataclass(frozen=True, slots=True)
+class GroundRoadContact:
+    inside: shapely.LineString
+    outside: shapely.LineString | None
+    seam: shapely.LineString
+    width: float
+    grade: float
+
+
+@dataclass(frozen=True, slots=True)
 class GroundCrossings:
     joins: dict[shapely.Geometry, shapely.Geometry]
     seams: tuple[shapely.LineString, ...]
-    road_ends: tuple[tuple[shapely.LineString, float, float], ...] = ()
+    road_ends: tuple[GroundRoadContact, ...] = ()
 
     @property
     def footprint(self):
@@ -98,5 +107,12 @@ def ground_crossings(footprint, replacements, paths, separated, *, vehicle_mode)
             shared[axis] = shared[axis].union(area) if axis in shared else area
             seams.extend(edges)
             if driving:
-                road_ends.append((centre, width, GRADE_LIMITS[kind]))
+                lead = part.difference(footprint)
+                if lead.geom_type != "LineString":
+                    lead = None
+                elif not shapely.get_point(lead, 0).dwithin(edges[0], ROAD_AXIS_SNAP_M):
+                    lead = shapely.reverse(lead)
+                road_ends.append(
+                    GroundRoadContact(centre, lead, edges[0], width, GRADE_LIMITS[kind])
+                )
     return GroundCrossings(shared, tuple(seams), tuple(road_ends))
