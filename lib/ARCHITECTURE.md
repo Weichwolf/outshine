@@ -487,6 +487,13 @@ Use source-alignment probes to locate cases for review. Accept a redesigned
 route by the destinations and connections it serves, its grades, clearances
 and supports, and how it looks in the fitted scene.
 
+In ground siding yards, closely converging approaches may share a stem
+between two turnouts. Preserve the outer approaches and confirmed contacts.
+Choose the new fork where the leads have room for separate track beds.
+An unprotected terminal siding can give way to the selected connection.
+Adopt the changed layout where the in-crop turnouts fit their rail hardware
+and ballast.
+
 Before fitting foundations, recover overlapping building fragments with the
 same source ID and attributes from the loaded vector tiles. Use one envelope
 per connected overlap and retain the input outlines as provenance. Keep

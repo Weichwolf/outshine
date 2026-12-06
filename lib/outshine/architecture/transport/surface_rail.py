@@ -36,6 +36,7 @@ from outshine.architecture.transport.rail_turnouts import (
     TrackLayout,
     track_layout,
 )
+from outshine.architecture.transport.rail_yards import plan_yard_throats
 from outshine.architecture.transport.shared_rail import (
     fit_rail_bed,
     ground_junction_rails,
@@ -551,10 +552,10 @@ def plan_surface_rail(
                 )
             )
             occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
-        network = track_layout(courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths)
-        found.extend(
-            ground_junction_rails(
-                courses,
+
+        def fit_junctions(selected, layout, designed=()):
+            return ground_junction_rails(
+                selected,
                 graph,
                 centre_space,
                 rail_blockers,
@@ -565,9 +566,37 @@ def plan_surface_rail(
                 decks=decks,
                 deck_contact_required=len(candidates) <= 1,
                 extent=extent,
-                network=network,
+                network=layout,
+                designed_turnouts=designed,
+            )
+
+        yard = (
+            None
+            if decks or tunnels or overpasses
+            else plan_yard_throats(
+                courses, lines, graph, rail_blockers.union(beds), design_for
             )
         )
+        if yard is not None:
+            yard_layout = track_layout(
+                yard.courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
+            )
+            yard_beds = fit_junctions(yard.courses, yard_layout, yard.turnouts)
+            fitted_turnouts = {
+                frozenset(turnout.members)
+                for formation, _ in yard_beds
+                if formation.layout is not None
+                for turnout in formation.layout.turnouts
+            }
+            if yard.turnout_members_in(extent.buffer(-half)) <= fitted_turnouts:
+                courses, network = yard.courses, yard_layout
+                candidates = _parts_in_clearance(yard.lines, centre_space)
+                found.extend(yard_beds)
+        if network is None:
+            network = track_layout(
+                courses, ALIGNMENT_ALLOWANCE_M, paths=graph.rail_paths
+            )
+            found.extend(fit_junctions(courses, network))
         occupied = shapely.union_all([beds, *(f.footprint for f, _ in found)])
     fitted, rejected, occupied = _fit_independent_tracks(
         candidates,
