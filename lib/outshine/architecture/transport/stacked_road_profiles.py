@@ -16,9 +16,9 @@ from outshine.architecture.transport.road_bridge_networks import (
     _bridge_surface_problem,
     _contact_matrix,
     _longitudinal_profile,
-    surface_overlay,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import surface_overlay
 
 from .heights import solve_profile_heights
 
@@ -66,11 +66,10 @@ def _road_problem(road, ground, source):
     return profiled
 
 
-def _opening_constraints(roads, openings):
+def _opening_constraints(roads, openings, road_columns):
     if not openings:
-        return csc_matrix((0, len(roads[0].pavement.vertices))), np.empty(0)
+        return csc_matrix((0, road_columns[-1])), np.empty(0), np.zeros(1, dtype=int)
     surfaces = [road.pavement for road in roads]
-    offsets = np.r_[0, np.cumsum([len(mesh.vertices) for mesh in surfaces])]
     outlines = [
         shapely.union_all(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
         for mesh in surfaces
@@ -94,15 +93,34 @@ def _opening_constraints(roads, openings):
                 mesh.vertices[:, :2], mesh.triangles, faces, points
             ).tocoo()
             rows.append(contact.row + count)
-            columns.append(contact.col + offsets[index])
+            columns.append(contact.col + road_columns[index])
             values.append(sign * contact.data)
-        limits.append(np.full(len(points), -distance))
+        limits.append(np.full(len(points), -distance, dtype=float))
         count += len(points)
     matrix = coo_matrix(
         (np.concatenate(values), (np.concatenate(rows), np.concatenate(columns))),
-        shape=(count, offsets[-1]),
+        shape=(count, road_columns[-1]),
     )
-    return matrix.tocsc(), np.concatenate(limits)
+    return (
+        matrix.tocsc(),
+        np.concatenate(limits),
+        np.r_[0, np.cumsum(list(map(len, limits)))],
+    )
+
+
+def _opening_graph(roads, openings):
+    indices = tuple(zip(*((o.upper, o.lower) for o in openings), strict=True))
+    graph = coo_matrix(
+        (np.ones(len(openings)), indices), shape=(len(roads), len(roads))
+    )
+    return (graph + graph.T).tocsr()
+
+
+def _local_openings(openings, members):
+    local = {index: i for i, index in enumerate(members)}
+    return tuple(
+        replace(o, upper=local[o.upper], lower=local[o.lower]) for o in openings
+    )
 
 
 def fit_stacked_road_profiles(roads, openings, ground, source):
@@ -119,13 +137,10 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
         ):
             raise ValueError("opening requires two distinct roads and a positive gap")
 
-    indices = tuple(zip(*((o.upper, o.lower) for o in openings), strict=True))
-    graph = coo_matrix(
-        (np.ones(len(openings)), indices), shape=(len(roads), len(roads))
-    )
+    graph = _opening_graph(roads, openings)
     count, owners = connected_components(graph, directed=False)
     if count == 1:
-        return _fit_opening_group(roads, openings, ground, source)
+        return _fit_opening_component(roads, openings, ground, source, graph)
     parts, contacts = defaultdict(list), defaultdict(list)
     for index, owner in enumerate(owners):
         parts[owner].append(index)
@@ -133,15 +148,12 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
         contacts[owners[opening.upper]].append(opening)
     result = [None] * len(roads)
     for owner, members in parts.items():
-        local = {index: i for i, index in enumerate(members)}
-        fitted = _fit_opening_group(
+        fitted = _fit_opening_component(
             tuple(roads[index] for index in members),
-            tuple(
-                replace(o, upper=local[o.upper], lower=local[o.lower])
-                for o in contacts[owner]
-            ),
+            _local_openings(contacts[owner], members),
             ground,
             source,
+            graph[members][:, members],
         )
         if fitted is None:
             return None
@@ -150,13 +162,71 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
     return tuple(result)
 
 
-def _fit_opening_group(roads, openings, ground, source):
+def _fit_opening_component(roads, openings, ground, source, graph):
     deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
     problems = [_road_problem(road, ground, source) for road in roads]
-    clearances = _opening_constraints(roads, openings)
-    if any(problem is None for problem in problems) or clearances is None:
+    if any(problem is None for problem in problems):
         return None
-    openings, maximum = clearances
+    columns = np.r_[0, np.cumsum([len(road.pavement.vertices) for road in roads])]
+    clearances = _opening_constraints(roads, openings, columns)
+    if clearances is None:
+        return None
+    constraints, limits, _opening_rows = clearances
+    optimize = getattr(source, "optimize_bridge_surfaces", True)
+    if len(roads) > 2 and not optimize:
+        separated = _fit_fixed_road_branches(
+            problems, openings, graph, clearances, columns, deadline
+        )
+        if separated is not None:
+            return separated
+    return _fit_opening_group(
+        problems, constraints, limits, deadline, optimize=optimize
+    )
+
+
+def _fit_fixed_road_branches(problems, openings, graph, clearances, columns, deadline):
+    fixed = int(np.argmax(graph.getnnz(axis=1)))
+    free = np.delete(np.arange(len(problems)), fixed)
+    count, branches = connected_components(graph[free][:, free], directed=False)
+    if count <= 1:
+        return None
+    problem = problems[fixed]
+    deck = problem.surface
+    if not problem.validate(deck.vertices[:, 2], 0.0):
+        return None
+
+    matrix, maximum, rows = clearances
+    fixed_columns = slice(columns[fixed], columns[fixed + 1])
+    limits = maximum - matrix[:, fixed_columns] @ deck.vertices[:, 2]
+    parts, contacts = defaultdict(list), defaultdict(list)
+    branch = dict(zip(free, branches, strict=True))
+    for index in free:
+        parts[branch[index]].append(index)
+    for index, opening in enumerate(openings):
+        neighbor = opening.lower if opening.upper == fixed else opening.upper
+        contacts[branch[neighbor]].append(np.arange(rows[index], rows[index + 1]))
+    result = [None] * len(problems)
+    result[fixed] = deck
+    for owner, indices in parts.items():
+        local_rows = np.concatenate(contacts[owner])
+        local_columns = np.concatenate(
+            [np.arange(columns[index], columns[index + 1]) for index in indices]
+        )
+        fitted = _fit_opening_group(
+            [problems[index] for index in indices],
+            matrix[:, local_columns][local_rows],
+            limits[local_rows],
+            deadline,
+            optimize=False,
+        )
+        if fitted is None:
+            return None
+        for index, mesh in zip(indices, fitted, strict=True):
+            result[index] = mesh
+    return tuple(result)
+
+
+def _fit_opening_group(problems, openings, maximum, deadline, *, optimize):
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
     matrix = vstack((block_diag(systems), openings), format="csc")
     row_scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
@@ -169,7 +239,7 @@ def _fit_opening_group(roads, openings, ground, source):
         )
 
     objective = None
-    if getattr(source, "optimize_bridge_surfaces", True):
+    if optimize:
         cost = block_diag([p.objective for p in problems], format="csc")
         linear = np.concatenate([p.linear for p in problems])
         scale = 1 / max(1, np.percentile(cost.diagonal(), 95))
