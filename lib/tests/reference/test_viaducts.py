@@ -2303,6 +2303,33 @@ class ViaductTest(unittest.TestCase):
         openings = np.array([[-14.92, 0], [14.92, 0], [-4, 4.92]])
         self.assertTrue(np.isneginf(guard(openings)).all())
 
+    def test_dry_deck_only_assigns_carriageways_on_its_mapped_layer(self):
+        outline = shapely.box(-28, -8, 28, 8)
+        main = shapely.LineString([(-30, -3), (30, -3)])
+        stacked = shapely.LineString([(-30, 3), (30, 3)])
+        crossing = shapely.LineString([(0, -14), (0, 14)])
+        bridge = {"brunnel": "bridge"}
+        features = [
+            ("transportation", outline, bridge | {"class": "bridge", "layer": 2}),
+            ("transportation", main, bridge | {"class": "secondary", "layer": 2}),
+            ("transportation", stacked, bridge | {"class": "secondary", "layer": 1}),
+            ("transportation", crossing, {"class": "minor"}),
+        ]
+        [deck] = local_viaducts(
+            features, outline.buffer(10), lambda xy: np.zeros(len(xy))
+        )
+        self.assertEqual(deck.carriageways, {id(main)})
+        self.assertTrue(deck.pavement.covers(shapely.Point(3, -3)))
+        self.assertFalse(deck.pavement.covers(shapely.Point(3, 3)))
+        features[0] = (
+            "transportation",
+            outline,
+            bridge | {"class": "bridge", "layer": 3},
+        )
+        self.assertFalse(
+            local_viaducts(features, outline.buffer(10), lambda xy: np.zeros(len(xy)))
+        )
+
     def test_shared_road_deck_carries_rail_without_narrowing_the_lanes(self):
         outline = shapely.box(-44, -8, 44, 8)
         bridge = {"brunnel": "bridge", "layer": 1}
