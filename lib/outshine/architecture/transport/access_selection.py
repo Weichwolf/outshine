@@ -20,23 +20,23 @@ class AccessOmission:
     reason: str = "parking branch without a required destination"
 
 
-def _parking_detail(feature):
+def auxiliary_parking_aisle(feature):
     tags = feature["properties"]
     return (
         feature.get("id")
         and tags.get("class") == "service"
         and tags.get("service") == "parking_aisle"
-        and not any(tags.get(key) for key in ("brunnel", "layer", "level", "indoor"))
+        and tags.get("subclass") != "corridor"
+        and not any(tags.get(key) for key in ("level", "indoor"))
         and all(
             tags.get(mode) in (None, "no", "private")
             for mode in ("foot", "bicycle", "horse", "wheelchair")
         )
         and feature["geometry"]["type"] == "LineString"
-        and at_grade_width(tags) is not None
     )
 
 
-def _line_vertices(feature):
+def line_vertices(feature):
     geometry = feature["geometry"]
     if geometry["type"] == "LineString":
         yield from map(tuple, geometry["coordinates"])
@@ -45,7 +45,19 @@ def _line_vertices(feature):
             yield from map(tuple, line)
 
 
-def _building_access(data, tile, extent, candidates, features):
+def tile_cell_metres(tile, extent):
+    lat, _ = tile_geography([(0, 0), (extent, extent)], extent, tile)
+    longitude_span = 360 / (1 << tile[0])
+    return float(
+        (
+            np.min(metres_at(lat), axis=1)
+            * [longitude_span, abs(lat[1] - lat[0])]
+            / extent
+        ).min()
+    )
+
+
+def building_access(data, tile, extent, candidates, features):
     buildings = data.get("building")
     if not buildings or not buildings["features"]:
         return ()
@@ -54,18 +66,17 @@ def _building_access(data, tile, extent, candidates, features):
         [shape(f["geometry"]) for f in buildings["features"]], lambda xy: xy * scale
     )
     index = shapely.STRtree(footprints)
-    lat, _ = tile_geography([(0, 0), (extent, extent)], extent, tile)
-    longitude_span = 360 / (1 << tile[0])
-    metres_per_cell = (
-        np.min(metres_at(lat), axis=1) * [longitude_span, abs(lat[1] - lat[0])] / extent
-    ).min()
+    metres_per_cell = tile_cell_metres(tile, extent)
     return tuple(
         i
         for i in candidates
         if index.query(
             shape(features[i]["geometry"]),
             "dwithin",
-            distance=at_grade_width(features[i]["properties"]) / metres_per_cell,
+            distance=at_grade_width(
+                features[i]["properties"] | {"layer": 0, "brunnel": None}
+            )
+            / metres_per_cell,
         ).size
     )
 
@@ -77,19 +88,27 @@ def select_transport_access(data, tile):
     features, extent = layer["features"], layer["extent"]
     candidates, buffer_copies = {}, set()
     for i, feature in enumerate(features):
-        if not _parking_detail(feature):
+        tags = feature["properties"]
+        if not auxiliary_parking_aisle(feature):
             continue
-        vertices = tuple(_line_vertices(feature))
+        vertices = tuple(line_vertices(feature))
         if len(vertices) < 2:
             continue
         x, y = zip(*vertices, strict=True)
         if max(x) < 0 or max(y) < 0 or min(x) > extent or min(y) > extent:
             buffer_copies.add(i)
-        elif min(x) > 0 and min(y) > 0 and max(x) < extent and max(y) < extent:
+        elif (
+            not tags.get("brunnel")
+            and at_grade_width(tags) is not None
+            and min(x) > 0
+            and min(y) > 0
+            and max(x) < extent
+            and max(y) < extent
+        ):
             candidates[i] = vertices
 
     if candidates:
-        for i in _building_access(data, tile, extent, candidates, features):
+        for i in building_access(data, tile, extent, candidates, features):
             del candidates[i]
     omitted = (
         _unused_branches(candidates, features, buffer_copies) if candidates else set()
@@ -116,7 +135,7 @@ def _unused_branches(candidates, features, buffer_copies):
     for i, feature in enumerate(features):
         if i in candidates or i in buffer_copies:
             continue
-        anchors = {point for point in _line_vertices(feature) if point in incident}
+        anchors = {point for point in line_vertices(feature) if point in incident}
         fixed.update(anchors)
         tags = feature["properties"]
         if (

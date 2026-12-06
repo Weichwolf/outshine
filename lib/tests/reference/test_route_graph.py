@@ -31,6 +31,7 @@ from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
+from outshine.architecture.transport.transport_levels import select_parking_levels
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
 
@@ -53,6 +54,48 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_parking_structure_yields_only_at_a_local_three_level_conflict(self):
+        parking = {
+            "class": "service",
+            "service": "parking_aisle",
+            "brunnel": "tunnel",
+            "layer": -1,
+        }
+        upper = ROAD | {"brunnel": "bridge", "layer": 1}
+        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
+        bridge = way(2, [(2000, 1900), (2000, 2100)], upper)
+        stub = way(3, [(1950, 1950), (2050, 2050)], parking)
+        port = way(4, [(1850, 1950), (1950, 1950)], {"class": "service"})
+        other_port = way(5, [(2050, 2050), (2080, 2080)], {"class": "service"})
+        displaced = way(2, [(2030, 1900), (2030, 2100)], upper)
+        water = layer(
+            way(99, [(1900, 2020), (2100, 2020)], {"class": "stream"}), extent=4096
+        )
+        for kept, expected_ids in (
+            ((ground, bridge, stub, port), {1, 2, 4}),
+            ((ground, bridge, stub, port, other_port), {1, 2, 3, 4, 5}),
+            ((ground, displaced, stub, port), {1, 2, 3, 4}),
+        ):
+            for ordered in (kept, kept[::-1]):
+                data = {
+                    "transportation": layer(*ordered, extent=4096),
+                    "waterway": water,
+                }
+                planned, reductions = select_parking_levels(data, WEST)
+                self.assertEqual(
+                    {row["id"] for row in planned["transportation"]["features"]},
+                    expected_ids,
+                )
+                self.assertIs(planned["waterway"], water)
+                if 3 not in expected_ids:
+                    (reduction,) = reductions
+                    self.assertEqual(
+                        [record.source_id for record in reduction.omitted], [3]
+                    )
+                    self.assertGreater(reduction.conflict_area_m2, 0)
+                else:
+                    self.assertFalse(reductions)
+
     def test_optional_parking_arms_are_pruned_before_preparing_the_route_graph(self):
         aisle = {"class": "service", "service": "parking_aisle"}
         routes = (
