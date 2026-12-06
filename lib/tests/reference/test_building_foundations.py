@@ -47,6 +47,19 @@ class BuildingFoundationTest(unittest.TestCase):
         self.assertAlmostEqual(np.max(np.array(meshes["foundation"][0])[:, 2]), 0.9)
         self.assertAlmostEqual(np.min(np.array(meshes["roof"][0])[:, 2]), 5.9)
 
+    def test_apron_respects_local_transport_even_with_distant_reservations(self):
+        footprint = shapely.box(0, 0, 6, 8)
+        (foundation,) = building_foundations([footprint], lambda xy: xy[:, 0] / 8)
+        near = shapely.box(-2, -2, 1, 6).difference(shapely.box(-1, 1, 0, 5))
+        far = [shapely.box(60 + 5 * x, -5, 62 + 5 * x, 8) for x in range(100)]
+        x, y = np.meshgrid(np.linspace(-3, 4, 43), np.linspace(-1, 6, 37))
+        ground = np.c_[x.ravel(), y.ravel(), x.ravel() / 8]
+        expected = BuildingStamps([foundation], near).heights(ground)
+        placed = BuildingStamps(
+            [foundation], shapely.MultiPolygon([near, *far])
+        ).heights(ground)
+        np.testing.assert_array_equal(placed, expected)
+
     def test_foundation_stays_at_the_same_height_when_the_crop_cuts_the_lot(self):
         footprint = shapely.box(5, -2, 13, 2)
         source = SimpleNamespace(

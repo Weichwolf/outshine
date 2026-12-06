@@ -1,6 +1,30 @@
 """Iterate oriented polygon parts of mixed geometries."""
 
+import numpy as np
 import shapely
+
+
+class FootprintIndex:
+    def __init__(self, shapes):
+        self.sources = tuple(shapes)
+        parts, owners = shapely.get_parts(self.sources, return_index=True)
+        self.index = shapely.STRtree(parts)
+        self.owners = owners
+
+    def clipped(self, scope):
+        hits = self.index.query(scope, predicate="intersects")
+        hits.sort()
+        return shapely.intersection(scope, self.index.geometries[hits]), self.owners[
+            hits
+        ]
+
+    def capped_distance(self, points, limit):
+        (samples, _), measured = self.index.query_nearest(
+            points, max_distance=limit, all_matches=False, return_distance=True
+        )
+        distance = np.full(len(points), limit, dtype=float)
+        distance[samples] = np.minimum(measured, limit)
+        return distance
 
 
 def polygons(geometry):

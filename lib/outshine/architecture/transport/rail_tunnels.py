@@ -12,6 +12,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.polygons import FootprintIndex
 from outshine.geometry.sampling import (
     SURFACE_FACE_LIMIT,
     SURFACE_QUERY_LIMIT,
@@ -831,6 +832,7 @@ def _lining_at_portals(cells, covered, enclosures):
 def _fit_context_layout(
     route,
     layout,
+    corridor,
     extent,
     contacts,
     covers,
@@ -840,11 +842,6 @@ def _fit_context_layout(
     enclosures,
 ):
     design_cover, protected_cover = covers
-    corridor = layout[0].buffer(
-        RAIL_BORE_WIDTH_M + CONTACT_TOLERANCE_M,
-        cap_style="square",
-        join_style="mitre",
-    )
     ground, quads, height = _context_terrain(corridor, vertices, outside_height)
     if not np.isfinite(ground).all():
         return None
@@ -913,28 +910,47 @@ def _fit_context_bore(
     extent,
     formations,
     protected,
+    formation_index,
     occupied,
     vertices,
     outside_height,
     portal_enclosures,
 ):
-    peers = {
-        j: f.footprint for j, f in enumerate(formations) if j not in route.replaced
-    }
-    contacts = tuple(peers[j] for j in sorted(route.retained))
+    contacts = tuple(formations[j].footprint for j in sorted(route.retained))
     layout = _bore_route(route)
     for trial in chain((layout,), _portal_adjustments(layout, occupied)):
+        corridor = trial[0].buffer(
+            RAIL_BORE_WIDTH_M + CONTACT_TOLERANCE_M,
+            cap_style="square",
+            join_style="mitre",
+        )
+        scope = corridor.envelope
         enclosures = _portal_enclosures(trial, portal_enclosures)
+        pieces, owners = protected.clipped(scope)
         solid = shapely.union_all(
-            [shape for shape in protected if shape not in enclosures]
+            [
+                shape
+                for shape, owner in zip(pieces, owners, strict=True)
+                if protected.sources[owner] not in enclosures
+            ]
         )
+        pieces, owners = formation_index.clipped(scope)
+        peers = [
+            (j, shape)
+            for j, shape in zip(owners, pieces, strict=True)
+            if j not in route.replaced
+        ]
         design_cover = shapely.union_all(
-            [solid, *(shape for j, shape in peers.items() if j not in route.retained)]
+            [solid, *(shape for j, shape in peers if j not in route.retained)]
         )
-        covers = design_cover, shapely.union_all([solid, *peers.values()])
+        covers = (
+            design_cover,
+            shapely.union_all([solid, *(shape for _, shape in peers)]),
+        )
         product = _fit_context_layout(
             route,
             trial,
+            corridor,
             extent,
             contacts,
             covers,
@@ -998,6 +1014,8 @@ def _context_bores(
     courses = tuple(surface_rail_courses(graph, project))
     extend = ground_rail_extensions(graph, project)
     connections = _deck_connections(graph, project) if outside_deck is not None else {}
+    protected = FootprintIndex(protected)
+    formation_index = FootprintIndex(f.footprint for f in formations)
 
     def bridge_tie(lead, design):
         point = lead.coords[-1]
@@ -1057,6 +1075,7 @@ def _context_bores(
                 extent,
                 formations,
                 protected,
+                formation_index,
                 occupied,
                 vertices,
                 outside_height,
