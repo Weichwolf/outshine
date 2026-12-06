@@ -281,6 +281,41 @@ void main() { colour = vec4(cloudVeilDepth(veil, eyeRadius, vertical, start, rea
             with self.assertRaisesRegex(ValueError, "RGB airlight"):
                 load_environment(path, sun, eye)
 
+    def test_export_uses_only_the_sky_side_of_the_horizon_for_airlight(self):
+        try:
+            from outshine.rendering import glsl
+            from outshine.rendering.image import gl_context
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"OpenGL reference unavailable: {error}")
+
+        world = SimpleNamespace(
+            submerged=None, clouds=None, aerosol_extinction=0.0,
+            frame=SimpleNamespace(datum=0.0), eye=(0, 0, 2622.0), look=(1, 0, 0), sun=(0, 0.6, 0.8),
+            celestial=SimpleNamespace(
+                sun=SimpleNamespace(angular_radius_rad=0.00465), solar_irradiance_scale=1.0,
+            ),
+        )
+        with context as ctx:
+            sky_target = ctx.simple_framebuffer((64, 256), components=4, dtype="f4")
+            air_target = ctx.simple_framebuffer(sky_target.size, components=4, dtype="f4")
+            atmosphere, sky, *_ = glsl.atmosphere(
+                ctx, sky_target, world, (0, 1, 0), (0, 0, 1), environment=True, airlight_target=air_target,
+            )
+
+            def blue_below_horizon(target):
+                rgb = np.frombuffer(target.read(components=3, dtype="f4"), dtype="f4").reshape(256, 64, 3)
+                return rgb[[111, 123], 32, 2]
+
+            visible = blue_below_horizon(sky_target)
+            airlight = blue_below_horizon(air_target)
+            self.assertGreater(abs(float(visible[0] - visible[1])), 0.005)
+            np.testing.assert_allclose(airlight, airlight[0], atol=1e-6)
+            self.assertGreater(float(airlight[0]), 0.05)
+            for resource in (atmosphere, sky, sky_target, air_target):
+                resource.release()
+
     def test_legacy_clear_and_current_hazy_archives_are_distinct(self):
         radiance = np.full((*SKY_ENVIRONMENT_SIZE[::-1], 3), 0.125, dtype="f4")
         sun, eye = (0.0, 0.6, 0.8), 477.25
