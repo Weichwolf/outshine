@@ -13,127 +13,185 @@
   },
   "sites": [
     {
-      "id": "whc-155",
+      "id": "kba-6832",
       "continent": "Africa",
       "partition": "holdout",
-      "stratum": "Coastal West African montane forest and grassland ecotone",
-      "name": "Mount Nimba Strict Nature Reserve",
+      "stratum": "West African montane grassland, rocky upper slopes and gallery-forest transition",
+      "name": "Loma Mountains National Park, Mount Bintumani",
       "countries": [
-        "GN",
-        "CI"
+        "SL"
       ],
-      "latitude": 7.60318,
-      "longitude": -8.39097,
-      "source_id": "155",
-      "capture": "holdout/nimba.json",
+      "latitude": 9.1667,
+      "longitude": -11.1667,
+      "anchor_source": "kba",
+      "source_id": "6832",
+      "source_url": "https://www.keybiodiversityareas.org/en/site/factsheet/6832",
+      "independence": {
+        "status": "replacement",
+        "replaces": "whc-155"
+      },
+      "capture": "holdout/loma-bintumani.json",
       "views": [
-        "Nimba-HighRidge",
-        "Nimba-ZieGrassland",
-        "Nimba-GouanEdge",
-        "Nimba-Seringbara",
-        "Nimba-GouelaPath"
+        "Bintumani-GrassRidge",
+        "Bintumani-SouthSaddle",
+        "Bintumani-SouthSaddle-LowOblique",
+        "Bintumani-SouthSaddle-HighOblique"
       ],
-      "walk": "Nimba-GouelaWalk",
       "reference_photos": [
         {
-          "date": "2016-11-23",
-          "url": "https://commons.wikimedia.org/wiki/File:Nimba_montanegrassland.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Nimba_montanegrassland.jpg",
-          "sha256": "109f0a4ce9b077092bff7394d3a872814f25a9c549cd49a157752f24baacc27b",
-          "author": "Yakoo1986",
+          "date": "2018-05-09",
+          "url": "https://commons.wikimedia.org/wiki/File:Mountain_Bintunami.jpg",
+          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d0/Mountain_Bintunami.jpg",
+          "sha256": "d9c55db649e89f43a357f96bedc12016059c6ed4e0876dd2b9195445ed834441",
+          "author": "Rokaso",
           "license": "CC BY-SA 4.0",
-          "use": "Compare the density of tall grass on the upper slopes and the sharp change into closed forest."
-        },
-        {
-          "date": "2016-11-20",
-          "url": "https://commons.wikimedia.org/wiki/File:Nimba_mountainridge.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Nimba_mountainridge.jpg",
-          "sha256": "ee2f5257274e8a340b11aba6d9486206098d5a32cfb55230c88ef30461b8c0af",
-          "author": "Yakoo1986",
-          "license": "CC BY-SA 4.0",
-          "use": "Compare exposed reddish footpath, tall grasses, scattered woodland groups and the wooded valley below the ridge."
-        },
-        {
-          "date": "2016-11-23",
-          "url": "https://commons.wikimedia.org/wiki/File:Nimba_proteabush.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Nimba_proteabush.jpg",
-          "sha256": "b31a47e4d70705a822ff1e3a4338e925241cacae2b529f78dd6a3f851e965a02",
-          "author": "Yakoo1986",
-          "license": "CC BY-SA 4.0",
-          "use": "Compare the discontinuous low woody cover and open grass between shrubs in the submontane transition."
-        },
-        {
-          "date": "2006-11-28",
-          "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
-          "sha256": "d134e1f0f4b9c8b5ced67bb7d680f591d590d287258d91d42d8fc93eb7244e77",
-          "author": "Manfred Schweda (credited photographer)",
-          "license": "CC BY-SA 4.0 on Commons",
-          "use": "Compare near-camera straw-colored grass panicles above closed slope forest."
-        },
-        {
-          "date": "2006-11-28",
-          "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_rainforest.jpg",
-          "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Mount_Nimba_rainforest.jpg",
-          "sha256": "91e1b56d8c0f8389344407d149334e1fb4843a6cc4b022f49c8be7941baef5a3",
-          "author": "Manfred Schweda (credited photographer)",
-          "license": "CC BY-SA 4.0 on Commons",
-          "use": "Regional forest structure reference for the dense understory, layered canopy and fallen wood."
+          "use": "Use the early wet-season photograph to compare the structure of open grass, scattered exposed rocks and the upper ridge silhouette under a cloudy sky."
         }
       ],
       "habitat_references": [
-        "https://whc.unesco.org/en/list/155/",
-        "https://doi.org/10.32475/bsef_2200",
-        "https://www.herbierguinee.org/uploads/2/6/3/0/26303479/16._tipas_report_nimba_en_new_final.pdf",
-        "https://doi.org/10.1038/s41597-023-02236-6",
-        "https://www.keybiodiversityareas.org/en/site/factsheet/6376",
-        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:705934-1",
-        "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:407613-1"
+        "https://www.keybiodiversityareas.org/en/site/factsheet/6832",
+        "https://doi.org/10.32475/bsef_2125",
+        "https://www.tacugama.com/wp-content/uploads/2023/12/2023-USFWS-Progress-Report-LMNP-Conservation-Project-F22AP01501-NARRATIVE-ONLY.pdf"
       ],
-      "habitat_observations": {
-        "source": "Boireau, Lagnel and Pierre (2022), Methods, pages 37–38 and Figure 1",
-        "url": "https://doi.org/10.32475/bsef_2200",
-        "stations": [
-          {
-            "name": "Forage 120",
-            "view": "Nimba-ZieGrassland",
-            "published_height_m": 1600,
-            "cover": "Loudetia grassland above an upper-montane forest drainage"
-          },
-          {
-            "name": "Camp Gouan",
-            "view": "Nimba-GouanEdge",
-            "published_height_m": 1200,
-            "cover": "Montane gallery-forest margin"
-          },
-          {
-            "name": "Séringbara",
-            "view": "Nimba-Seringbara",
-            "published_height_m": 651,
-            "cover": "Regenerating secondary forest"
-          },
-          {
-            "name": "Savane de Gouéla",
-            "view": "Nimba-GouelaPath",
-            "published_height_m": 629,
-            "cover": "Tall grass savanna enclosed by foothill forest"
-          }
-        ]
-      },
       "checks": [
-        "Compare tall, pale grass panicles and discontinuous Protea shrub cover across the upper slopes.",
-        "Compare the landscape transition into forest at the field station near camp Gouan and the lower secondary woodland near Séringbara.",
-        "Replay the 8 m mapped footpath near the Gouéla field station and check substrate and vegetation continuity."
+        "Compare upper-ridge rock and tall grass against the dated photograph at the scale of individual tufts and exposed faces.",
+        "Check whether inferred woody cover follows the protected lower gullies and yields to open grass on the upper slopes across the south saddle.",
+        "Follow the same saddle footprint from ground level through the 60 m and 280 m oblique views. Compare grass and canopy cover, exposed rock and crown gaps across those scales."
       ],
       "evidence_gaps": [
-        "Dated photos describe grassland, forest structure and trails at the mountain-range scale. Their exact camera positions and directions are unresolved. Render times approximate the local camera clocks.",
-        "The four field stations report vegetation and estimated elevations. Séringbara has a large elevation discrepancy between the published station and Mapterhorn at the cited coordinates. Its view uses ground support at the reported horizontal position.",
-        "The forest and upland field records describe structure. Plot-level photographed cover by plant taxon is unresolved."
+        "The KBA anchor represents the reserve. The summit coordinate is the mapped OpenStreetMap peak node 495859693. The ground and flight poses are inferred from topography. The photograph gives a date and approximate local time but no camera coordinates or bearing.",
+        "Use 16:08 UTC as the scenario time and the overcast preset as an approximation of the photographed sky. There is no colocated weather observation for the frame.",
+        "The available overview elevation tile puts the grass-ridge and south-saddle stations near 1,781 m and 1,670 m. The mapped summit samples near 1,909 m in that DEM, below the published 1,945 m height. The rock type, patch-scale vegetation coverage and registered aerial photography for the saddle remain unresolved."
       ],
-      "assessment": {
-        "status": "open",
-        "summary": "The Zié and Gouan views show the mapped woodland edge. The grass is shorter and greener than the photographed tall, pale swards, and the forest margin is too even. Séringbara shows a shaded understory. The Gouéla footpath blends into the adjacent soil along the walk, with little of the photographed tall verge and patchy foothill cover."
-      }
+      "replays": [
+        {
+          "id": "whc-155",
+          "continent": "Africa",
+          "partition": "replay",
+          "stratum": "Coastal West African montane forest and grassland ecotone",
+          "name": "Mount Nimba Strict Nature Reserve",
+          "countries": [
+            "GN",
+            "CI"
+          ],
+          "latitude": 7.60318,
+          "longitude": -8.39097,
+          "source_id": "155",
+          "capture": "holdout/nimba.json",
+          "views": [
+            "Nimba-HighRidge",
+            "Nimba-ZieGrassland",
+            "Nimba-GouanEdge",
+            "Nimba-Seringbara",
+            "Nimba-GouelaPath"
+          ],
+          "walk": "Nimba-GouelaWalk",
+          "reference_photos": [
+            {
+              "date": "2016-11-23",
+              "url": "https://commons.wikimedia.org/wiki/File:Nimba_montanegrassland.jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/3/3e/Nimba_montanegrassland.jpg",
+              "sha256": "109f0a4ce9b077092bff7394d3a872814f25a9c549cd49a157752f24baacc27b",
+              "author": "Yakoo1986",
+              "license": "CC BY-SA 4.0",
+              "use": "Compare the density of tall grass on the upper slopes and the sharp change into closed forest."
+            },
+            {
+              "date": "2016-11-20",
+              "url": "https://commons.wikimedia.org/wiki/File:Nimba_mountainridge.jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/d/d5/Nimba_mountainridge.jpg",
+              "sha256": "ee2f5257274e8a340b11aba6d9486206098d5a32cfb55230c88ef30461b8c0af",
+              "author": "Yakoo1986",
+              "license": "CC BY-SA 4.0",
+              "use": "Compare exposed reddish footpath, tall grasses, scattered woodland groups and the wooded valley below the ridge."
+            },
+            {
+              "date": "2016-11-23",
+              "url": "https://commons.wikimedia.org/wiki/File:Nimba_proteabush.jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/4/4b/Nimba_proteabush.jpg",
+              "sha256": "b31a47e4d70705a822ff1e3a4338e925241cacae2b529f78dd6a3f851e965a02",
+              "author": "Yakoo1986",
+              "license": "CC BY-SA 4.0",
+              "use": "Compare the discontinuous low woody cover and open grass between shrubs in the submontane transition."
+            },
+            {
+              "date": "2006-11-28",
+              "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/7/71/Mount_Nimba_high-altidtude_grasslands_above_forest_zone.jpg",
+              "sha256": "d134e1f0f4b9c8b5ced67bb7d680f591d590d287258d91d42d8fc93eb7244e77",
+              "author": "Manfred Schweda (credited photographer)",
+              "license": "CC BY-SA 4.0 on Commons",
+              "use": "Compare near-camera straw-colored grass panicles above closed slope forest."
+            },
+            {
+              "date": "2006-11-28",
+              "url": "https://commons.wikimedia.org/wiki/File:Mount_Nimba_rainforest.jpg",
+              "image_url": "https://upload.wikimedia.org/wikipedia/commons/f/f9/Mount_Nimba_rainforest.jpg",
+              "sha256": "91e1b56d8c0f8389344407d149334e1fb4843a6cc4b022f49c8be7941baef5a3",
+              "author": "Manfred Schweda (credited photographer)",
+              "license": "CC BY-SA 4.0 on Commons",
+              "use": "Regional forest structure reference for the dense understory, layered canopy and fallen wood."
+            }
+          ],
+          "habitat_references": [
+            "https://whc.unesco.org/en/list/155/",
+            "https://doi.org/10.32475/bsef_2200",
+            "https://www.herbierguinee.org/uploads/2/6/3/0/26303479/16._tipas_report_nimba_en_new_final.pdf",
+            "https://doi.org/10.1038/s41597-023-02236-6",
+            "https://www.keybiodiversityareas.org/en/site/factsheet/6376",
+            "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:705934-1",
+            "https://powo.science.kew.org/taxon/urn:lsid:ipni.org:names:407613-1"
+          ],
+          "habitat_observations": {
+            "source": "Boireau, Lagnel and Pierre (2022), Methods, pages 37–38 and Figure 1",
+            "url": "https://doi.org/10.32475/bsef_2200",
+            "stations": [
+              {
+                "name": "Forage 120",
+                "view": "Nimba-ZieGrassland",
+                "published_height_m": 1600,
+                "cover": "Loudetia grassland above an upper-montane forest drainage"
+              },
+              {
+                "name": "Camp Gouan",
+                "view": "Nimba-GouanEdge",
+                "published_height_m": 1200,
+                "cover": "Montane gallery-forest margin"
+              },
+              {
+                "name": "Séringbara",
+                "view": "Nimba-Seringbara",
+                "published_height_m": 651,
+                "cover": "Regenerating secondary forest"
+              },
+              {
+                "name": "Savane de Gouéla",
+                "view": "Nimba-GouelaPath",
+                "published_height_m": 629,
+                "cover": "Tall grass savanna enclosed by foothill forest"
+              }
+            ]
+          },
+          "checks": [
+            "Compare tall, pale grass panicles and discontinuous Protea shrub cover across the upper slopes.",
+            "Compare the landscape transition into forest at the field station near camp Gouan and the lower secondary woodland near Séringbara.",
+            "Replay the 8 m mapped footpath near the Gouéla field station and check substrate and vegetation continuity."
+          ],
+          "evidence_gaps": [
+            "Dated photos describe grassland, forest structure and trails at the mountain-range scale. Their exact camera positions and directions are unresolved. Render times approximate the local camera clocks.",
+            "The four field stations report vegetation and estimated elevations. Séringbara has a large elevation discrepancy between the published station and Mapterhorn at the cited coordinates. Its view uses ground support at the reported horizontal position.",
+            "The forest and upland field records describe structure. Plot-level photographed cover by plant taxon is unresolved."
+          ],
+          "assessment": {
+            "status": "open",
+            "summary": "The Zié and Gouan views show the mapped woodland edge. The grass is shorter and greener than the photographed tall, pale swards, and the forest margin is too even. Séringbara shows a shaded understory. The Gouéla footpath blends into the adjacent soil along the walk, with little of the photographed tall verge and patchy foothill cover."
+          },
+          "independence": {
+            "status": "exposed",
+            "reason": "Gouan Edge informed the inferred bedrock material and relief in #3236 and #3237. The same stand was inspected during the distance-material work in #3240."
+          }
+        }
+      ]
     },
     {
       "id": "whc-8",

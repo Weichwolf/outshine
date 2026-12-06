@@ -1,0 +1,41 @@
+{
+  "seed": 2083,
+  "utc": "2018-05-09T16:08:00Z",
+  "weather": "overcast",
+  "eye_height_m": 1.7,
+  "vertical_fov_deg": 54,
+  "source_snapshot": "20260927_080001_pt",
+  "source_pins": "loma-bintumani-sources.json",
+  "places": [
+    {
+      "id": "Bintumani-GrassRidge",
+      "latitude": 9.227102,
+      "longitude": -11.11715,
+      "heading_deg": 90,
+      "pitch_deg": 9,
+      "support": "ground"
+    },
+    {
+      "id": "Bintumani-SouthSaddle",
+      "latitude": 9.219,
+      "longitude": -11.1156897,
+      "heading_deg": 355,
+      "pitch_deg": 1,
+      "support": "ground"
+    }
+  ],
+  "comparison_views": [
+    {
+      "id": "Bintumani-SouthSaddle-LowOblique",
+      "origin": "Bintumani-SouthSaddle",
+      "eye_height_m": 60,
+      "pitch_deg": -12
+    },
+    {
+      "id": "Bintumani-SouthSaddle-HighOblique",
+      "origin": "Bintumani-SouthSaddle",
+      "eye_height_m": 280,
+      "pitch_deg": -22
+    }
+  ]
+}
