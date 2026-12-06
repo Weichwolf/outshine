@@ -656,7 +656,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
     return tuple(bridges)
 
 
-def unresolved_road_crossings(transport, carried, extent):
+def unresolved_road_crossings(transport, carried, extent, *, shared_decks=None):
     upper, lower = [], []
     light_rail = defaultdict(list)
     for geometry, tags in transport:
@@ -692,6 +692,8 @@ def unresolved_road_crossings(transport, carried, extent):
                 shapely.difference(shapely.intersection(local, crossings), contacts)
             )
             missing = joints.difference(areas[layer])
+            if shared_decks and (deck := shared_decks.get(id(geometry))) is not None:
+                missing = missing.difference(deck)
             if not missing.is_empty:
                 shared = False
                 if contact == "service" and (rail := light_rail.get(layer)) is not None:

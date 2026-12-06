@@ -508,6 +508,12 @@ Keep nearby footways, platforms and track surfaces. Cut the bay and driveway
 from the terrain and building after the replacement passes. Keep both source
 references.
 
+One bridge outline can carry complementary one-way lanes under different
+source layers. A shared deck requires a common longitudinal span and enough
+width for each lane, the retained walkways and the track beds. Keep each lane's
+source layer and travel direction for joining its approaches. Count the fitted
+deck once where it provides the shared support.
+
 ## Recipes at scale
 
 Scale to tens or hundreds of thousands of **data records** with reusable

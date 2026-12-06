@@ -31,6 +31,7 @@ from outshine.architecture.transport.road_bridge_relays import (
 from outshine.architecture.transport.road_bridges import (
     APPROACH_SLOPE_SAMPLE_M,
     _lower_routes,
+    unresolved_road_crossings,
 )
 from outshine.architecture.transport.road_landing_profiles import fixed_join_curvature
 from outshine.architecture.transport.route_graph import (
@@ -99,6 +100,68 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_complementary_lanes_share_one_deck_without_using_track_or_walk_space(self):
+        outline = shapely.box(-50, -7, 50, 7)
+        tags = {"class": "minor", "brunnel": "bridge", "oneway": 1, "width": "1"}
+        westbound = shapely.LineString([(50, -3), (-50, -3)])
+        eastbound = shapely.LineString([(-50, 3), (50, 3)])
+        track = shapely.LineString([(-50, 0), (50, 0)])
+        walk = shapely.LineString([(-50, 5), (50, 5)])
+        crossing = shapely.LineString([(0, -18), (0, 18)])
+        primary = (westbound, tags | {"id": 1, "layer": 1})
+        candidate = (eastbound, tags | {"id": 2, "layer": 2})
+        other = [
+            (track, {"class": "rail", "layer": 1, "brunnel": "bridge"}),
+            (walk, {"class": "path", "subclass": "footway", "layer": 1}),
+        ]
+        lower = [(crossing, {"class": "secondary"})]
+
+        def deck_for(road):
+            return fit_viaduct(
+                outline,
+                1,
+                [primary, road, *other],
+                lower,
+                shapely.Polygon(),
+                lambda xy: np.zeros(len(xy)),
+            )
+
+        deck = deck_for(candidate)
+        self.assertEqual(deck.shared_road_sources, {2})
+        self.assertTrue(deck.pavement.covers(eastbound))
+        self.assertTrue(deck.pavement.covers(westbound))
+        self.assertEqual(len(deck.walks), 1)
+        self.assertEqual(len(deck.tracks), 1)
+        self.assertGreaterEqual(deck.soffit(np.array([[0.0, 3.0]]))[0], 4.8)
+        self.assertEqual(
+            unresolved_road_crossings(
+                [candidate, *lower],
+                [(1, deck.pavement)],
+                outline,
+                shared_decks={id(eastbound): deck.pavement},
+            ),
+            {},
+        )
+        self.assertTrue(
+            unresolved_road_crossings(
+                [candidate, *lower], [(1, deck.pavement)], outline
+            )
+        )
+        approach = shapely.LineString([(-50, 3), (60, 3)])
+        extra_crossing = shapely.LineString([(55, -18), (55, 18)])
+        (outside,) = unresolved_road_crossings(
+            [(approach, candidate[1]), *lower, (extra_crossing, lower[0][1])],
+            [(1, deck.pavement)],
+            outline.buffer(20),
+            shared_decks={id(approach): deck.pavement},
+        )[id(approach)]
+        self.assertTrue(outside.crossings.equals(shapely.Point(55, 3)))
+
+        for y, oneway in [(0.5, 1), (5.0, 1), (-3.0, 1), (3.0, -1)]:
+            axis = shapely.LineString([(-50, y), (50, y)])
+            rejected = deck_for((axis, candidate[1] | {"oneway": oneway}))
+            self.assertFalse(rejected.shared_road_sources)
+
     def test_layered_ramps_share_a_deck_seat_and_fitted_ground_crossing(self):
         bridge = ("land", 1, "bridge", "", False)
         raised = ("land", 1, "", "", False)

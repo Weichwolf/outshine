@@ -863,6 +863,18 @@ def assemble(
             for deck in (*architecture.road_bridges, *architecture.bridge_networks)
         ),
     )
+    road_decks = {
+        way: deck
+        for deck in viaducts
+        if isinstance(deck, Viaduct)
+        for way in deck.carriageways
+    }
+    shared_decks = {
+        id(axis): deck.pavement
+        for axis, tags in transport
+        if (deck := road_decks.get(id(axis))) is not None
+        and tags.get("id") in deck.shared_road_sources
+    }
     road_gaps = unresolved_road_crossings(
         [
             (geometry, tags)
@@ -873,6 +885,7 @@ def assemble(
         else transport,
         road_levels,
         extent,
+        shared_decks=shared_decks,
     )
     architecture.road_crossing_gaps = tuple(
         gap for group in road_gaps.values() for gap in group
@@ -931,12 +944,6 @@ def assemble(
         layer: shapely.union_all(areas) for layer, areas in bridgehead_claims.items()
     }
     replaced.update(funicular_outlines)
-    road_decks = {
-        way: deck
-        for deck in viaducts
-        if isinstance(deck, Viaduct)
-        for way in deck.carriageways
-    }
     deck_end_gaps = []
     for name, geom, prop in source.features:
         if (

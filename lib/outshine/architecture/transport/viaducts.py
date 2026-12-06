@@ -39,6 +39,7 @@ from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.road_grades import carriageway_width
+from outshine.architecture.transport.shared_deck_roads import shared_deck_carriageways
 from outshine.architecture.transport.suspension_bridges import (
     ConcreteApproach,
     suspension_deck_plane,
@@ -122,6 +123,7 @@ class Viaduct:
     deck_grade: DeckGrade | None = None
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
+    shared_road_sources: frozenset[int] = frozenset()
 
     @cached_property
     def gradient(self):
@@ -295,7 +297,20 @@ def fit_viaduct(
         (carried,) = by_layer.values()
     if not carried:
         return None
-    mouths = carried_road_ends(upper, carried)
+    tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
+    shared = ()
+    if layer in by_layer and by_layer.get(layer + 1):
+        walks = _carried_walks(footprint, along, upper, layer, shapely.Polygon())[0]
+        reserved = shapely.union_all(
+            [
+                *(area for _, area in walks),
+                *(route_area(track.axis, BALLAST_WIDTH) for track in tracks),
+            ]
+        )
+        shared = shared_deck_carriageways(
+            footprint, along, length, carried, by_layer[layer + 1], reserved
+        )
+    mouths = carried_road_ends(upper, (*carried, *shared))
     nearby = list(clearance_surfaces(footprint, lower, mouths))
     obstacles = [
         (xy, clearance) for _, xy, clearance in nearby if clearance is not None
@@ -331,10 +346,10 @@ def fit_viaduct(
     if not np.isfinite(required).all():
         return None
     lift = float(required.max())
+    carried = (*carried, *shared)
     pavement = shapely.union_all(
         [route_area(line, width) for line, _, _, width in carried]
     ).intersection(footprint)
-    tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
     lane_space = (
         shapely.union_all(
             [route_area(line, carriageway_width(tags)) for line, _, tags, _ in carried]
@@ -362,6 +377,7 @@ def fit_viaduct(
         lane_space=lane_space,
         road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
         walk_materials=walk_materials,
+        shared_road_sources=frozenset(tags["id"] for _, _, tags, _ in shared),
     )
     return _seat_light_rail(deck, upper, carried)
 
@@ -1099,11 +1115,22 @@ def local_viaducts(
                     footprint, layer, upper, covers, blocked, height, tracks
                 )
             if deck is not None:
+                aliases = (
+                    {
+                        id(axis)
+                        for axis, tags in local_routes[0]
+                        if tags.get("id") in deck.shared_road_sources
+                        and axis.intersects(deck.pavement)
+                    }
+                    if deck.shared_road_sources
+                    else frozenset()
+                )
                 candidate_decks.append(
                     replace(
                         deck,
                         outline_id=identifier,
                         steel_truss=steel_truss,
+                        carriageways=deck.carriageways | aliases,
                     )
                 )
     return candidate_decks
