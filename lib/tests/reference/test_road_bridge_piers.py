@@ -1,7 +1,13 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.building_clearances import (
+    BuildingClearances,
+    bridge_clearances,
+)
+from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
@@ -90,6 +96,21 @@ class RoadBridgePierTest(unittest.TestCase):
                 for part in (pier.contact.body, pier.foundation)
             ),
         )
+        source = SimpleNamespace(height=relief)
+        decks, supports, attachments = bridge_clearances(
+            source, (), (network,), (), footprint.buffer(2).envelope, relief, relief, empty,
+        )
+        pier = piers[0].footprint
+        x, y = pier.centroid.coords[0]
+        house = shapely.box(x - 3, y - 3, x + 3, y + 3)
+        form = building_form(house, 0, 2.1, source, None, (), "wall", None)
+        clearances = BuildingClearances(
+            source, (), (), lambda _: (0, 0), decks, supports, attachments,
+        )
+        change = clearances.adjustment(form, {"id": 77})
+        (part,) = change.adjusted
+        self.assertTrue(change.reason.startswith("bridge support"))
+        self.assertAlmostEqual(house.area - part.geometry.area, pier.area, places=5)
         self.assertIsNone(
             fit_road_bridge_piers(
                 deck, (axis,), ground, shapely.box(3, -4, 37, 4), **recipe

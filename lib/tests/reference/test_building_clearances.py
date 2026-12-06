@@ -2,6 +2,8 @@ import unittest
 from types import SimpleNamespace
 
 import numpy as np
+import shapely
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -22,7 +24,7 @@ def building(ident, footprint, minimum=0):
     )
 
 
-def site(features, water=()):
+def site(features, water=(), viaducts=()):
     source = SimpleNamespace(
         lon=0.0,
         lat=0.0,
@@ -31,10 +33,39 @@ def site(features, water=()):
         height=lambda xy: np.zeros(len(xy)),
         features=features,
     )
-    return assemble(source, 40, water_plan=water)
+    return assemble(source, 40, water_plan=water, viaducts=viaducts)
 
 
 class BuildingClearanceTests(unittest.TestCase):
+    def test_sloping_deck_clears_only_the_conflicting_part_of_a_building(self):
+        deck = box(-20, -3, 20, 3)
+        bridge = Viaduct(
+            deck,
+            deck,
+            1,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([-20.0, 0.0]),
+            np.array([1.0, 0.0]),
+            40.0,
+            8.7,
+            0.06,
+            supports=(),
+        )
+        _, outline, tags = building(91, box(-12, -7, 12, 7))
+        scene = site(
+            [("building", outline, tags | {"render_height": 8.5})], viaducts=(bridge,)
+        )
+        (change,) = scene.architecture.building_adjustments
+        (kept,) = change.adjusted
+        self.assertIn("bridge clearance", change.reason)
+        # The 9 m roof first clears the 1 m slab where the wearing course reaches 10 m.
+        expected = outline.difference(box(-20, -3, -20 + (10 - 8.7) / 0.06, 3))
+        self.assertLess(kept.geometry.symmetric_difference(expected).area, 1e-5)
+        self.assertLess(support_height(scene["roof"], (-8, 5)).max(), 9.01)
+        self.assertEqual(len(support_height(scene["roof"], (-8, 0))), 0)
+        self.assertAlmostEqual(support_height(scene["roof"], (8, 0)).max(), 9)
+
     def test_through_road_splits_at_grade_mass_and_keeps_high_roof(self):
         road = LineString([(-35, 0), (35, 0)])
         tags = {"id": 81, "class": "minor"}

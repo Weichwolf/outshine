@@ -310,6 +310,24 @@ def _unreplaced_route_axes(axis, tags, strips):
     return _ground_route_parts(axis, strip)
 
 
+def ground_route_parts(carried_road_axes=None, carried_routes=()):
+    carried_strips = (
+        carried_road_axes.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+        if carried_road_axes is not None else None
+    )
+    replacements = _carried_axis_strips(carried_routes)
+
+    def retained(axis, tags, *, carriageway):
+        axes = _unreplaced_route_axes(axis, tags, replacements)
+        if not carriageway:
+            return axes
+        return tuple(
+            piece for axis in axes for piece in _ground_route_parts(axis, carried_strips)
+        )
+
+    return retained
+
+
 def at_grade_routes(
     features,
     domain,
@@ -324,12 +342,7 @@ def at_grade_routes(
 ):
     footprints = {name: [] for name in ROUTE_MATERIALS}
     carriageways, paths = [], []
-    carried_axis_strips = (
-        carried_road_axes.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
-        if carried_road_axes is not None
-        else None
-    )
-    source_strips = _carried_axis_strips(carried_routes)
+    retained_routes = ground_route_parts(carried_road_axes, carried_routes)
     for geom, props in features:
         kind = route_class(props)
         width = at_grade_width(props)
@@ -382,18 +395,14 @@ def at_grade_routes(
             for part in shapely.get_parts(geom):
                 if part.is_empty:
                     continue
-                axes = _unreplaced_route_axes(part, props, source_strips)
+                axes = retained_routes(part, props, carriageway=material in CARRIAGEWAY_MATERIALS)
                 if material in CARRIAGEWAY_MATERIALS:
                     adjusted = (
                         road_widths.get(shapely.normalize(part), width)
                         if road_widths
                         else width
                     )
-                    for kept in (
-                        piece
-                        for axis in axes
-                        for piece in _ground_route_parts(axis, carried_axis_strips)
-                    ):
+                    for kept in axes:
                         area = route_area(kept, adjusted)
                         carriageways.append((kept, area))
                         footprints[material].append(area)

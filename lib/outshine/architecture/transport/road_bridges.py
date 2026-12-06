@@ -540,6 +540,18 @@ def unresolved_road_crossings(transport, carried, extent):
     return unresolved
 
 
+def road_bridge_supports(bridge, height, extent):
+    for _, xy, post in _pier_candidates(
+        bridge.station, bridge.sections, bridge.footprint, bridge.pier_exclusions
+    ):
+        if not extent.covers(post):
+            continue
+        upper = bridge.height(xy[None, :])[0] - SLAB_DEPTH
+        ground = float(height(xy[None, :])[0])
+        if upper - ground > 0.05:
+            yield post, ground - 0.05, upper
+
+
 def draw_road_bridge(meshes, bridge, height, extent):
     body = close_surface(bridge.top, SLAB_DEPTH)
     count = len(bridge.top.triangles)
@@ -570,18 +582,11 @@ def draw_road_bridge(meshes, bridge, height, extent):
         meshes.add(
             default_surface(ROAD_BRIDGE_TYPE, "parapet"), rail.vertices, rail.triangles
         )
-    for _, xy, post in _pier_candidates(
-        bridge.station, bridge.sections, bridge.footprint, bridge.pier_exclusions
-    ):
-        if not extent.covers(post):
-            continue
-        underside = bridge.height(xy[None, :])[0] - SLAB_DEPTH
-        depth = underside - float(height(xy[None, :])[0])
-        if depth > 0.05:
-            slab(
-                meshes,
-                default_surface(ROAD_BRIDGE_TYPE, "pier"),
-                post,
-                lambda xy, top=underside: np.full(len(xy), top),
-                depth + 0.05,
-            )
+    for post, lower, upper in road_bridge_supports(bridge, height, extent):
+        slab(
+            meshes,
+            default_surface(ROAD_BRIDGE_TYPE, "pier"),
+            post,
+            lambda xy, top=upper: np.full(len(xy), top),
+            upper - lower,
+        )
