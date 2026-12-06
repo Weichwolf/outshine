@@ -620,6 +620,30 @@ class BridgeJunctionTest(unittest.TestCase):
         guard = indexed_surface_elevations((points, faces))
         self.assertAlmostEqual(guard([[0, 6.515]])[0], 5.05)
 
+    def test_bank_extension_requires_wet_and_dry_area_beyond_snap_uncertainty(self):
+        outline = box(-10, -2, 10, 2)
+        span = WaterSpan(np.array([-10, 0]), np.array([1, 0]), 20, 4, 0)
+        crossing = WaterCrossing(outline, span, Polygon(), 1)
+        walk = {"class": "path", "subclass": "footway"}
+        transport = [
+            ("transportation", LineString([(a, 0), (b, 0)]), walk | status)
+            for a, b, status in (
+                (-25, -10, {}),
+                (-10, 10, {"brunnel": "bridge", "layer": 1}),
+                (10, 25, {}),
+            )
+        ]
+
+        [dry] = deck_bank_contacts(transport, (crossing,), box(-8, -6, 10 + 0.2e-6, 6))
+        self.assertIs(dry, crossing)
+        [wet] = deck_bank_contacts(transport, (crossing,), box(-8, -6, 10.25, 6))
+        self.assertTrue(wet.footprint.covers(shapely.Point(10.5, 0)))
+        edge = wet.footprint.bounds[2]
+        [covered] = deck_bank_contacts(
+            transport, (crossing,), box(-8, -6, edge - 0.2e-6, 6)
+        )
+        self.assertIs(covered, crossing)
+
     def test_cantilever_keeps_circulation_clear_of_the_steel_and_piers(self):
         deck = box(-150, -9, 150, 9)
         river = box(-125, -100, 125, 100)

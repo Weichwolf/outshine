@@ -39,6 +39,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import corridor_lattice, terrain_height
 
 BANK_SHOULDER_M = 20.0
+BANK_OVERLAY_GRID_M = 1e-6
 
 
 @dataclass(frozen=True)
@@ -497,6 +498,7 @@ def bridge_path_materials(features):
 def deck_bank_contacts(features, crossings, water):
     if water.is_empty or not crossings:
         return crossings
+    shapely.prepare(water)
     endpoints, routes = bridge_routes(features)
     path_materials = bridge_path_materials(features)
     planned = []
@@ -519,16 +521,19 @@ def deck_bank_contacts(features, crossings, water):
             terminals = shapely.MultiPoint((route.coords[0], route.coords[-1]))
             at_bank = terminals.buffer(width, quad_segs=2)
             for extension in shapely.get_parts(
-                contact.difference(deck, grid_size=1e-6)
+                contact.difference(deck, grid_size=BANK_OVERLAY_GRID_M)
             ):
-                if not extension.intersects(water):
+                if not water.intersects(extension):
                     continue
-                joined = deck.union(extension, grid_size=1e-6)
-                if (
-                    extension.intersection(water).area > 0
-                    and extension.difference(water).area > 0
-                    and joined.geom_type == "Polygon"
-                ):
+                wet = extension.intersection(water)
+                # A strip within the snap uncertainty cannot certify a bank crossing.
+                if wet.area <= wet.length * BANK_OVERLAY_GRID_M:
+                    continue
+                dry = extension.difference(water)
+                if dry.area <= dry.length * BANK_OVERLAY_GRID_M:
+                    continue
+                joined = deck.union(extension, grid_size=BANK_OVERLAY_GRID_M)
+                if joined.geom_type == "Polygon":
                     deck = joined
                     mouths.append(extension.intersection(at_bank))
                     if mode == "road":
