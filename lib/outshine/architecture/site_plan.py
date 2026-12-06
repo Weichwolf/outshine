@@ -9,6 +9,7 @@ from .buildings.building_footprints import BuildingFootprintAlias
 class ArchitecturePlan:
     building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
     building_adjustments: tuple = ()
+    service_access: tuple = ()
     covered_walks: tuple = ()
     indoor_routes: tuple = ()
     pedestrian_tunnels: tuple = ()

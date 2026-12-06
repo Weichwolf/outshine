@@ -104,6 +104,7 @@ def draw_building(
     wall_ground=None,
     *,
     rail_enclosure: Literal["portal", "crossing"] | None = None,
+    blocked_openings=None,
 ):
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
@@ -170,6 +171,7 @@ def draw_building(
             and has_street_storey(form)
             and wall_top - form.bottom > STREET_STOREY_M,
             wall_ground=wall_ground,
+            blocked_openings=blocked_openings,
         )
 
 
@@ -310,6 +312,7 @@ def building_walls(
     front=None,
     street=False,
     wall_ground=None,
+    blocked_openings=None,
 ):
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
@@ -342,6 +345,10 @@ def building_walls(
                 if bays and wall_ground is not None
                 else None
             )
+            if blocked_openings is not None and ring_index == 0:
+                reserved = blocked_openings(a, b)
+                if reserved is not None:
+                    buried = reserved if buried is None else buried.union(reserved)
             if entry is not None and entry.low:
                 draw_low_front(meshes, a, b, bottom, top, wall, view, entry, buried)
                 continue

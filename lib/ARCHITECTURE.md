@@ -500,6 +500,14 @@ with and without the structure. Omit the optional stack when this resolves a
 three-level overlap within the tile. Conflicts between required routes still
 need layout selection and checked construction recipes.
 
+An unfitted terminal service ramp can yield to a bay on the same building.
+Select a two-way ground feeder reachable in both directions from the original
+approach. Fit the new driveway to the emitted street edge and check grade and
+the compact delivery vehicle's swept footprint and level parking position.
+Keep nearby footways, platforms and track surfaces. Cut the bay and driveway
+from the terrain and building after the replacement passes. Keep both source
+references.
+
 ## Recipes at scale
 
 Scale to tens or hundreds of thousands of **data records** with reusable
