@@ -11,6 +11,8 @@ from outshine.architecture.transport.tram_rails import (
 )
 from outshine.architecture.transport.tram_tunnels import (
     SHELL_CLEARANCE_M,
+    TRAM_BODY_HEIGHT_M,
+    TRAM_COLLECTOR_ENVELOPE_M,
     _fits_running_rails,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -36,7 +38,13 @@ class TramTunnelTest(unittest.TestCase):
         tram = {"class": "transit", "subclass": "tram"}
         buried = {"layer": -1, "brunnel": "tunnel"}
         ways = [
-            way(i * 3 + j + 1, [(a, y), (b, y)], tram | (buried if j == 1 else {}))
+            way(
+                i * 3 + j + 1,
+                [(a, y), (b, y)],
+                tram
+                | ({"electrified": "rail"} if i else {})
+                | (buried if j == 1 else {}),
+            )
             for i, y in enumerate((63, 64))
             for j, (a, b) in enumerate(zip((1, 50, 78), (50, 78, 127), strict=True))
         ]
@@ -73,9 +81,27 @@ class TramTunnelTest(unittest.TestCase):
         self.assertFalse(
             bore.openings.intersects(shapely.LineString([(0, -100), (0, 100)]))
         )
+        guards = np.asarray(scene["painted iron"][0])
+        portal_x = bore.points[list(bore.covered), :, 0].mean(axis=1)
+        self.assertTrue(np.any(guards[:, 0] < portal_x[0]))
+        self.assertTrue(np.any(guards[:, 0] > portal_x[1]))
+        self.assertFalse(shapely.intersects_xy(bore.footprint, *guards[:, :2].T).any())
         heads = indexed_surface_elevations(scene["rail head"])
         floor = indexed_surface_elevations((bore.points.reshape(-1, 3), bore.faces))
         soffit = indexed_surface_elevations(scene["bridge deck"])
+        self.assertEqual(len(tunnel.overhead_tracks), 1)
+        [overhead] = tunnel.overhead_tracks
+        conductor, _ = scene["conductor rail"]
+        conductor = np.asarray(conductor)
+        self.assertTrue(np.allclose(conductor[:, 1], overhead.coords[0][1], atol=0.04))
+        self.assertFalse(
+            shapely.intersects_xy(bore.openings, *conductor[:, :2].T).any()
+        )
+        above_head = conductor[:, 2] - floor(conductor[:, :2]) - RAIL_HEAD_RISE_M
+        self.assertAlmostEqual(
+            above_head.min(), TRAM_BODY_HEIGHT_M + TRAM_COLLECTOR_ENVELOPE_M
+        )
+        self.assertTrue(np.all(conductor[:, 2] < soffit(conductor[:, :2])))
         for track in tunnel.tracks:
             y = track.coords[0][1]
             for sign in (-1, 1):
