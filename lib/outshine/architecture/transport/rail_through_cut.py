@@ -25,6 +25,19 @@ CONTACT_TOLERANCE_M = 2e-6
 MAXIMUM_PROFILE_STATIONS = RailBudget().maximum_stations
 
 
+def rail_profile_terrain(domain, anchor, outside_height):
+    anchor = np.asarray(anchor)
+    step = RAIL_BORE_WIDTH_M / 2
+    low, high = (np.asarray(domain.bounds).reshape(2, 2) - anchor) / step
+    east, north = (
+        origin + step * np.arange(lo, hi + 1)
+        for origin, lo, hi in zip(
+            anchor, np.floor(low).astype(int), np.ceil(high).astype(int), strict=True
+        )
+    )
+    return corridor_lattice(east, north, domain, outside_height)
+
+
 def _layout(cut, bores, ties):
     left, right = bores
     a, b = (tie.approach for tie in ties)
@@ -63,16 +76,7 @@ def fit_through_rail_cut(
     domain = course.buffer(width, cap_style="square", join_style="mitre")
     if not domain.intersects(extent):
         return None
-    anchor = np.asarray(cut.coords[0])
-    step = width / 2
-    low, high = (np.asarray(domain.bounds).reshape(2, 2) - anchor) / step
-    east, north = (
-        origin + step * np.arange(lo, hi + 1)
-        for origin, lo, hi in zip(
-            anchor, np.floor(low).astype(int), np.ceil(high).astype(int), strict=True
-        )
-    )
-    ground, quads, height = corridor_lattice(east, north, domain, outside_height)
+    ground, quads, height = rail_profile_terrain(domain, cut.coords[0], outside_height)
     if not np.isfinite(ground).all():
         return None
     faces = terrain_triangles(quads)

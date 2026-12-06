@@ -70,7 +70,9 @@ class TerrainTunnel:
 
     @property
     def cover(self):
-        return self.covered_spans or (self.covered,)
+        if self.covered is None:
+            return self.covered_spans
+        return (self.covered,)
 
     @property
     def roof(self):
@@ -452,6 +454,7 @@ def prepare_tunnel(
     require_midpoint_cover=True,
     start_height=None,
     covered_intervals=(),
+    allow_open=False,
 ):
     bore_start, bore_end = bore_stations
     if approach_width is not None:
@@ -508,7 +511,11 @@ def prepare_tunnel(
     if not domain.covers(footprint) or footprint.intersects(occupied):
         return None
     must_cover = shapely.intersects(cells, protected)
-    if not covered_intervals and (require_midpoint_cover or not buried_end):
+    if (
+        not allow_open
+        and not covered_intervals
+        and (require_midpoint_cover or not buried_end)
+    ):
         middle = (bore_start + bore_end) / 2
         cover_start = max(bore_start, middle - width)
         cover_end = min(bore_end, middle + width)
@@ -521,13 +528,13 @@ def prepare_tunnel(
         must_cover |= (station[1:] > first + 1e-7) & (station[:-1] < last - 1e-7)
     indices = np.flatnonzero(must_cover)
     if (
-        not len(indices)
-        or (not buried_start and indices[0] == 0)
-        or (not buried_end and indices[-1] == len(cells) - 1)
+        (not allow_open and not len(indices))
+        or (len(indices) and not buried_start and indices[0] == 0)
+        or (len(indices) and not buried_end and indices[-1] == len(cells) - 1)
     ):
         return None
     required = must_cover
-    if not covered_intervals:
+    if len(indices) and not covered_intervals:
         required[indices[0] : indices[-1] + 1] = True
     coverable = None
     if approach_width is not None:
