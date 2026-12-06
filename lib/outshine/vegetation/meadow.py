@@ -78,6 +78,14 @@ def flowering_stalk():
     return upright_products(meshes)
 
 
+@cache
+def tall_flowering_stalk():
+    return {
+        name: (vertices * (0.87, 0.87, 1.53), faces)
+        for name, (vertices, faces) in flowering_stalk().items()
+    }
+
+
 def upright_products(meshes):
     return {
         name: (np.asarray(vertices)[:, [0, 2, 1]] * [1, -1, 1], np.asarray(faces))

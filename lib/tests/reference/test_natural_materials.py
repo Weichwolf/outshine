@@ -1252,6 +1252,42 @@ class NaturalMaterialsTest(unittest.TestCase):
         combined = 1 - (1 - material[0, 3]) * np.exp(-depth)
         self.assertAlmostEqual(combined, full[0, 3])
 
+    def test_tall_grass_uses_the_same_roots_and_its_own_material_cover(self):
+        xy = np.array([[5.0, 0.0], [55.0, 1.0]])
+        marks = np.tile([0.21, 0.42, 0.02], (len(xy), 1))
+        zero = np.zeros(len(xy))
+        sample = OpenGroundSample(np.ones(len(xy)), zero, zero, zero, zero)
+        domain = box(-90, -30, 90, 30)
+        heights = lambda points: np.zeros(len(points))
+        fitted = heights, domain
+        eye = np.array([0., 0., 1.7])
+        allow = lambda points: np.zeros(len(points), dtype=bool)
+
+        def draw(field):
+            habitat = SimpleNamespace(source=None, seed=7, sample=lambda points: field)
+            with (
+                patch.object(default_cover, "rock_support", return_value=fitted),
+                patch.object(default_cover, "open_ground_sites", return_value=(xy, marks)),
+                patch.object(default_cover, "scatter_mesh", wraps=default_cover.scatter_mesh) as scatter,
+            ):
+                batches = list(default_cover.grass_batches(
+                    habitat, {}, eye, shapely.Polygon(), allow, basal_turf=False,
+                ))
+            roots = np.concatenate([call.args[1] for call in scatter.call_args_list])
+            vertices = np.concatenate([vertices for name, vertices, _ in batches if name == "grass blades"])
+            return np.unique(roots, axis=0), vertices[:, 2].max()
+
+        tall = sample._replace(tall_grass=np.ones(len(xy)))
+        short_roots, short_height = draw(sample)
+        tall_roots, tall_height = draw(tall)
+        np.testing.assert_array_equal(short_roots, tall_roots)
+        self.assertGreater(tall_height, 1.5 * short_height)
+        self.assertTrue(np.all(open_ground_optics(tall)[:, 3] > open_ground_optics(sample)[:, 3]))
+        distance, cosine = np.array([31.]), np.array([0.54])
+        short_remaining, _ = unresolved_stem_fractions(distance, cosine)
+        tall_remaining, _ = unresolved_stem_fractions(distance, cosine, 1.0)
+        self.assertLess(tall_remaining[0], short_remaining[0])
+
     def test_low_woodland_herbs_root_on_sheltered_soil_clear_of_reservations(self):
         source = SimpleNamespace(
             lon=-124.0, lat=43.0, datum=200.0, metres=np.array([80_000.0, 111_132.0]),
