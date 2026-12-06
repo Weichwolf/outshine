@@ -26,6 +26,7 @@ class SuspendedRouteDeck:
 class SupportProducts:
     shore: ShoreGrade | None = None
     terrain_lattice: np.ndarray | None = None
+    transport_openings: BaseGeometry | None = None
     suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
     bank_boundary: tuple = ()
     trail_litter_edges: BaseGeometry | None = None

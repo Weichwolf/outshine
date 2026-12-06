@@ -318,6 +318,9 @@ class PedestrianTunnelTest(unittest.TestCase):
         [passage] = meshes.architecture.pedestrian_tunnels
         self.assertFalse(passage.stairs)
         self.assertEqual(len(shapely.get_parts(passage.openings)), 2)
+        cuts = meshes.support.transport_openings
+        self.assertTrue(cuts.covers(passage.openings))
+        self.assertFalse(cuts.intersects(shapely.Point(0, -4)))
         lining = MeshBuffers()
         draw_pedestrian_tunnel(lining, passage, source.height)
         guards = np.asarray(lining["painted iron"][0])
