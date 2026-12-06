@@ -459,7 +459,8 @@ The stage sequence is explicit. These names describe the target boundaries.
 ```text
 read_sources(coverage, snapshot)  → RegionalInputs, SourceCoverage
 prepare_base(RegionalInputs)     → GroundSupport, WaterSupport
-fit_architecture(inputs, base)   → BuiltPlan, Contacts, Reservations
+select_site_uses(RegionalInputs, GroundSupport, WaterSupport) → SitePlans, Decisions
+fit_architecture(SitePlans, base) → BuiltPlan, Contacts, Reservations
 fit_surfaces(base, Contacts)      → FittedSupport
 infer_substrate(RegionalInputs, FittedSupport, Recipes) → SubstratePrior
 refine_natural_terrain(FittedSupport, SubstratePrior, Reservations) → RefinedSupport
@@ -472,6 +473,28 @@ prepare_region(stage products)   → PreparedRegion
 select_view(region, camera, time) → SceneView
 render(SceneView)                 → PNG, RenderMetrics
 ```
+
+### Civil site planning
+
+Use OSM observations to select plausible uses and layouts. Keep watercourses,
+wet connections and evidenced hydraulic barriers. Preserve destinations,
+required approaches and continuous crossings in the selected network. Omit
+optional branches, reduce redundant ramps and simplify building outlines before
+fitting. Retain the source references and reasons for these decisions.
+
+Allow two traffic levels in a local conflict area. Rank the levels from the
+actual road, rail and path conflicts, with OSM layer tags as evidence. Combine
+compatible uses on one level and consider nearby placements for an independent
+crossing. The terrain and water surface do not consume a traffic level unless
+they carry a route. Partition work at explicit ports and check the retained
+connections, grades, clearances and supports for each candidate recipe. Measure
+input size and work per recipe. Refine terrain and architectural expression
+after accepting the functional layout.
+
+The transport source window already selects parking branches before building
+the route graph and ground products. It peels redundant terminal aisles while
+preserving through routes and approaches to buildings and distinct structures.
+The two-level selection and the common recipe admission remain integration work.
 
 ## Recipes at scale
 

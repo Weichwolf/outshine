@@ -8,6 +8,7 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import building_footprints
+from outshine.architecture.transport.access_selection import select_transport_access
 from outshine.architecture.transport.bridge_approaches import (
     bridge_contact_kind,
     mapped_approaches,
@@ -155,6 +156,7 @@ class LocalScene:
             if detail_raster.get("preserve_surveyed_banks", False):
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
+        access_omissions = []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
         support = {
@@ -186,6 +188,8 @@ class LocalScene:
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs
                     )
+                    data, omitted = select_transport_access(data, tile)
+                    access_omissions.extend(omitted)
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
                     }
@@ -197,6 +201,7 @@ class LocalScene:
                         self.add_features(receipt, extent, data)
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
+        self.access_omissions = tuple(access_omissions)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(
                 [
