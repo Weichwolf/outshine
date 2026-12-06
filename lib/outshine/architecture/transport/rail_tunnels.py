@@ -34,6 +34,7 @@ from .rail_approaches import (
 from .rail_ballast import RailBoreConnection
 from .rail_bore_junctions import RailJunctionBore, draw_rail_junction
 from .rail_cut_crossings import CuttingCrossing, draw_cut_crossing
+from .rail_cutting_sites import RailCuttingFloor
 from .rail_design import DEFAULT_RAIL_DESIGN, RailDesign, default_rail_design
 from .rail_hardware import RailRecipe, build_rail_hardware, rail_hardware_sections
 from .rail_parameters import RAIL_BORE_CLEARANCE_M, RAIL_BORE_WIDTH_M
@@ -85,6 +86,7 @@ class RailTunnel:
     road_crossing: CuttingCrossing | None = None
     closed_end: bool = False
     portal_enclosures: tuple[shapely.Polygon, ...] = ()
+    cutting_floor: RailCuttingFloor | None = None
 
 
 @dataclass(frozen=True, slots=True)

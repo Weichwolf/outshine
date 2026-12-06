@@ -1,6 +1,7 @@
 """Fit exposed rail cuttings from a surface formation into a mapped bore."""
 
 from collections import defaultdict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from itertools import chain, pairwise
 
@@ -21,7 +22,8 @@ from .rail_bore_junctions import (
 )
 from .rail_buffer_stops import buffer_stop
 from .rail_cut_crossings import fit_cut_crossing, fit_under_cut_crossings, service_spurs
-from .rail_cutting_sites import rail_cutting_sites
+from .rail_cutting_sites import RailCuttingFloor, RailCuttingSite, rail_cutting_sites
+from .rail_design import RailDesign
 from .rail_parameters import (
     BALLAST_DEPTH,
     BALLAST_WIDTH,
@@ -38,7 +40,7 @@ from .rail_routes import (
     surface_rail_courses,
     trace_rail_chains,
 )
-from .rail_through_cut import fit_through_rail_cut, rail_profile_terrain
+from .rail_through_cut import RailBoreTie, fit_through_rail_cut, rail_profile_terrain
 from .rail_tunnel_floor import (
     fit_bore_floor,
     fit_covered_suffix,
@@ -47,6 +49,7 @@ from .rail_tunnel_floor import (
 from .rail_tunnels import (
     AREA_TOLERANCE_M2,
     RAIL_APPROACH_REACH_M,
+    RailTie,
     RailTunnel,
     _context_terrain,
     _context_tie,
@@ -86,15 +89,40 @@ class TunnelCourse:
 
 @dataclass(frozen=True, slots=True)
 class ThroughCutting:
-    axis: shapely.LineString
+    site: RailCuttingSite
     bores: tuple[TunnelCourse, TunnelCourse]
-    ways: frozenset[int]
+    junctions: tuple[tuple[TunnelCourse, ...], tuple[TunnelCourse, ...]]
+
+
+@dataclass(frozen=True, slots=True)
+class ThroughCutContext:
+    extent: shapely.Polygon
+    formations: Sequence
+    ports: dict
+    protected: tuple
+    occupied: shapely.Geometry
+    rail: tuple[RailTunnel, ...]
+    vertices: np.ndarray
+    height: Callable[[np.ndarray], np.ndarray]
+    design_for: Callable[..., RailDesign | None]
+    extend: Callable[[shapely.LineString, float], shapely.LineString]
 
 
 def _reverse_course(course):
     return replace(
         course, nodes=course.nodes[::-1], axis=shapely.reverse(course.axis), lead=None
     )
+
+
+def _outlet_junction(course, heads):
+    if course.lead is not None:
+        return ()
+    branches = tuple(
+        branch
+        for branch in heads[course.nodes[-1]]
+        if branch.nodes[1] != course.nodes[-2]
+    )
+    return (_reverse_course(course), *branches) if len(branches) == 2 else ()
 
 
 def _terminal_turnouts(junction, heads, through_nodes):
@@ -178,8 +206,12 @@ def _cut_routes(graph, project):
                 for port in (entry, exit_)
             ]
             if all(len(end) == 1 for end in ends):
-                ways = frozenset(way for row in site.sources for _, way in row)
-                yield ThroughCutting(axis, (ends[0][0], ends[1][0]), ways)
+                first, last = ends[0][0], ends[1][0]
+                yield ThroughCutting(
+                    site,
+                    (first, last),
+                    (_outlet_junction(first, heads), _outlet_junction(last, heads)),
+                )
             continue
         if exit_ in surface:
             axis = shapely.reverse(axis)
@@ -194,18 +226,11 @@ def _cut_routes(graph, project):
         ]
         if len(leads) == len(tunnels) == 1:
             [tunnel] = tunnels
-            node = tunnel.nodes[-1]
-            others = tuple(
-                course for course in heads[node] if course.nodes[1] != tunnel.nodes[-2]
-            )
-            junction = (
-                (_reverse_course(tunnel), *others)
-                if tunnel.lead is None and len(others) == 2
-                else ()
-            )
+            junction = _outlet_junction(tunnel, heads)
             yield (
                 next(iter(leads)),
                 axis,
+                site,
                 tunnel.axis,
                 tunnel.ways,
                 tunnel.lead,
@@ -786,6 +811,7 @@ def _fit_reaches(
     solved,
     crossings,
     overhead,
+    cutting_site,
 ):
     products = []
     terminal_space = shapely.Polygon()
@@ -889,6 +915,24 @@ def _fit_reaches(
             footprint=clip_route_areas((bore.footprint,), extent),
             openings=clip_route_areas((bore.openings,), extent),
         )
+        cutting_floor = None
+        if reach.cutting_length > 0:
+            edges = bore.points[:, [0, -1], :2]
+            stations = shapely.line_locate_point(
+                line, shapely.points(edges.mean(axis=1))
+            )
+            start = mouth - reach.cutting_length
+            rows = (stations[:-1] >= start - RAIL_CONTACT_TOLERANCE_M) & (
+                stations[1:] <= mouth + RAIL_CONTACT_TOLERANCE_M
+            )
+            panels = shapely.polygons(
+                np.concatenate((edges[:-1][rows], edges[1:, ::-1][rows]), axis=1)
+            )
+            clear = shapely.union_all(panels, grid_size=1e-6).intersection(
+                bore.openings
+            )
+            if not clear.is_empty:
+                cutting_floor = RailCuttingFloor(cutting_site, clear)
         products.append(
             RailTunnel(
                 local,
@@ -900,6 +944,7 @@ def _fit_reaches(
                 enclosures=enclosures,
                 road_crossing=crossing,
                 closed_end=reach.closed_end,
+                cutting_floor=cutting_floor,
             )
         )
         finished += underpass
@@ -992,76 +1037,167 @@ def _portal_departures(
     return products, space
 
 
-def _fit_through_cutting(
-    cutting,
-    design_for,
-    extent,
-    formations,
-    ports,
-    protected,
-    blocked,
-    outside_height,
-    claimed,
-    retained,
-):
-    first, last = cutting.bores
-    if first.lead is None or last.lead is None:
-        return None
-    if not any(
-        extent.intersects(axis)
-        for axis in (cutting.axis, first.axis, last.axis, first.lead, last.lead)
-    ):
-        return None
-    design = design_for(cutting.axis, ways=cutting.ways)
-    designs = (
+def _through_rail_occupancy(context, higher=()):
+    authorized = {id(product) for product in higher}
+    footprints = [context.occupied]
+    for product in context.rail:
+        area = product.bore.footprint
+        if id(product) in authorized:
+            area = area.difference(product.cutting_floor.footprint)
+        footprints.append(area)
+        if product.covered_footprint is not None:
+            footprints.append(product.covered_footprint)
+    return shapely.union_all(footprints)
+
+
+def _through_rail_junction(arms, context, design, blocked, claimed, retained):
+    room = _junction_for(
+        arms,
         design,
-        design_for(first.axis, ways=first.ways),
-        design_for(last.axis, ways=last.ways),
-        design_for(first.lead),
-        design_for(last.lead),
+        context.design_for,
+        blocked,
+        context.vertices,
+        context.height,
+        extend=context.extend,
     )
-    if design is None or any(
-        other is None or other.track != design.track for other in designs
+    if room is None or room[0].roof is None:
+        return None
+    junction, seat, room_product, recipe = room
+    fitted = _portal_departures(
+        junction,
+        seat,
+        tuple(
+            context.extend(course.lead, RAIL_APPROACH_REACH_M) for course in arms[1:]
+        ),
+        recipe,
+        context.extent,
+        context.formations,
+        context.ports,
+        context.protected,
+        blocked,
+        context.height,
+        claimed,
+        retained,
+    )
+    if fitted is None:
+        return None
+    products, space = fitted
+    tie = RailBoreTie(seat.elevation, junction.ports[0])
+    return (
+        shapely.reverse(junction.reaches[0]),
+        tie,
+        room_product,
+        products,
+        space,
+        recipe,
+    )
+
+
+def _fit_through_cutting(cutting, context, claimed, retained):
+    site = cutting.site
+    if not any(
+        context.extent.intersects(axis)
+        for axis in (site.axis, *(course.axis for course in cutting.bores))
     ):
         return None
-    design = replace(
-        design, maximum_bore_grade=min(other.maximum_bore_grade for other in designs)
-    )
-    ties = tuple(
-        _cut_tie(lead, extent, formations, ports, outside_height, design)
-        for lead in (first.lead, last.lead)
-    )
-    if any(tie is None for tie in ties):
+    ways = frozenset(way for edge in site.sources for _, way in edge)
+    design = context.design_for(site.axis, ways=ways)
+    if design is None:
         return None
-    owners = {tie.formation for tie in ties if tie.formation is not None}
-    if len(owners) < sum(tie.formation is not None for tie in ties) or owners & (
-        claimed | retained
-    ):
+    blocked = _through_rail_occupancy(context)
+    ties, bores, footprints, products = [], [], [], []
+    for course, arms in zip(cutting.bores, cutting.junctions, strict=True):
+        bore_design = context.design_for(course.axis, ways=course.ways)
+        if bore_design is None or bore_design.track != design.track:
+            return None
+        grade = min(design.maximum_bore_grade, bore_design.maximum_bore_grade)
+        axis = course.axis
+        if course.lead is None:
+            fitted = _through_rail_junction(
+                arms, context, design, blocked, claimed, retained
+            )
+            if fitted is None:
+                return None
+            axis, tie, room, exits, space, recipe = fitted
+            grade = min(grade, recipe.maximum_bore_grade)
+            if any(
+                space.intersection(area).area > AREA_TOLERANCE_M2 for area in footprints
+            ):
+                return None
+            footprints.append(space)
+            if context.extent.intersects(room.bore.footprint):
+                products.append(room)
+            products.extend(tail for tail in exits if not tail.bore.footprint.is_empty)
+        else:
+            surface = context.design_for(course.lead)
+            if surface is None or surface.track != design.track:
+                return None
+            grade = min(grade, surface.maximum_bore_grade)
+            tie = _cut_tie(
+                course.lead,
+                context.extent,
+                context.formations,
+                context.ports,
+                context.height,
+                design,
+            )
+            if tie is None or tie.formation in claimed | retained:
+                return None
+        design = replace(design, maximum_bore_grade=grade)
+        ties.append(tie)
+        bores.append(axis)
+
+    direct = [tie for tie in ties if isinstance(tie, RailTie)]
+    formation_ids = [tie.formation for tie in direct if tie.formation is not None]
+    owners = set(formation_ids)
+    if len(owners) != len(formation_ids) or owners & (claimed | retained):
         return None
+    replaced = owners | claimed
     protected = shapely.union_all(
         [
             *(
                 area
-                for area in protected
-                if all(area is not tie.support for tie in ties)
+                for area in context.protected
+                if all(area is not tie.support for tie in direct)
             ),
             *(
                 item.footprint
-                for i, item in enumerate(formations)
-                if i not in owners | claimed
+                for i, item in enumerate(context.formations)
+                if i not in replaced
             ),
         ]
     )
-    return fit_through_rail_cut(
-        cutting.axis,
-        (first.axis, last.axis),
+    junction_space = shapely.union_all(footprints)
+    nodes = {node.point for node in site.nodes}
+    higher = tuple(
+        product
+        for product in context.rail
+        if product.cutting_floor is not None
+        and product.cutting_floor.site.layer > site.layer
+        and nodes.isdisjoint(node.point for node in product.cutting_floor.site.nodes)
+        and site.axis.dwithin(
+            product.cutting_floor.footprint,
+            RAIL_BORE_WIDTH_M / 2 + RAIL_CONTACT_TOLERANCE_M,
+        )
+    )
+    blocked = _through_rail_occupancy(context, higher).union(
+        junction_space.buffer(-PORT_TOLERANCE_M)
+    )
+    product = fit_through_rail_cut(
+        site,
+        bores,
         ties,
-        extent,
+        context.extent,
         protected,
         blocked,
-        outside_height,
+        context.height,
         design,
+        overhead=higher,
     )
+    if product is None:
+        return None
+    products.append(product)
+    return products, junction_space
 
 
 def plan_rail_cut_bores(
@@ -1112,7 +1248,7 @@ def plan_rail_cut_bores(
         if isinstance(route, ThroughCutting):
             through.append(route)
             continue
-        lead, cut, tunnel, ways, far, courses, turnouts = route
+        lead, cut, cutting_site, tunnel, ways, far, courses, turnouts = route
         design = design_for(tunnel, ways=ways)
         if (
             design is None
@@ -1226,6 +1362,7 @@ def plan_rail_cut_bores(
                     if p.road_crossing is not None
                 ),
                 overhead,
+                cutting_site,
             )
             if fit is None:
                 return plan_rail_cut_bores(
@@ -1265,24 +1402,36 @@ def plan_rail_cut_bores(
             claimed, retained, obstacles = next_claimed, next_retained, next_obstacles
             blocked = blocked.union(solved)
             break
-    for cutting in through:
-        product = _fit_through_cutting(
-            cutting,
-            design_for,
-            extent,
-            formations,
-            ports,
-            protected,
-            blocked,
-            outside_height,
-            claimed,
-            retained,
-        )
-        if product is not None:
-            results.append(product)
-            claimed.update(product.replaced_formations)
-            retained.update(index for index, _ in product.retained_ends)
+    if through:
+        if extend is None:
+            extend = ground_rail_extensions(graph, project)
+        land = shapely.union_all(occupied)
+        for cutting in sorted(through, key=lambda item: -item.site.layer):
+            context = ThroughCutContext(
+                extent,
+                formations,
+                ports,
+                protected,
+                land,
+                (*existing, *results),
+                vertices,
+                outside_height,
+                design_for,
+                extend,
+            )
+            unmodelled = blocked.difference(_through_rail_occupancy(context))
+            context = replace(context, occupied=land.union(unmodelled))
+            next_claimed, next_retained = claimed.copy(), retained.copy()
+            fitted = _fit_through_cutting(cutting, context, next_claimed, next_retained)
+            if fitted is None:
+                continue
+            products, room_space = fitted
+            results.extend(products)
+            claimed, retained = next_claimed, next_retained
+            for product in products:
+                claimed.update(product.replaced_formations)
+                retained.update(index for index, _ in product.retained_ends)
             blocked = shapely.union_all(
-                (blocked, product.bore.footprint, product.covered_footprint)
+                [blocked, room_space, *(product.bore.footprint for product in products)]
             )
     return tuple(results)
