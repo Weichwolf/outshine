@@ -39,7 +39,9 @@ uniform vec3 secondaryBroadOffset;
 uniform bool surfaceColonization;
 uniform sampler2D overlayMap;
 uniform bool hasWallRunoff;
-uniform sampler2D wallRunoffMap;
+uniform bool hasWoodlandLitter;
+uniform sampler2D surfaceDepositMap;
+uniform vec3 litterScale, litterColour, litterTint, litterFineOffset, litterBroadOffset;
 uniform vec3 wallDepositColour;
 uniform vec2 wallRunoffSpan;
 uniform vec2 wallRunoffOffset;
@@ -167,7 +169,7 @@ in vec3 point;
 in vec3 smoothNormal;
 in float blendWeight;
 in float secondaryBlendWeight;
-in float wallDepositWeight;
+in float surfaceDepositWeight;
 in float wallDrop;
 flat in vec2 rotation;
 out vec4 colour;
@@ -666,18 +668,27 @@ void main(){
         canopyReflectance = detailReflectance;
       material.rgb*=detailReflectance*mix(vec3(1.),detailTint,fine.a);
       material.a=fine.g;
-      height = (fine.b-.5) * detailScale.z + woodlandHeight.x;
+      height = (fine.b-.5) * detailScale.z + (hasWoodlandLitter ? 0. : woodlandHeight.x);
+    }
+    if (hasWoodlandLitter) {
+      vec3 finePoint = variedDetailPosition(1.,fineWavePhase,litterFineOffset);
+      vec3 broadPoint = variedDetailPosition(broadWaveStretch,broadWavePhase,litterBroadOffset);
+      vec4 litter = texture(surfaceDepositMap,detailCoordinates(objectNormal,finePoint)/litterScale.x);
+      float broad = texture(surfaceDepositMap,detailCoordinates(objectNormal,broadPoint)/litterScale.y).a;
+      vec3 reflectance = litterColour * litter.r * (1.68 + .64 * broad) * mix(vec3(1.),litterTint,litter.a);
+      material = mix(material,vec4(reflectance,litter.g),surfaceDepositWeight);
+      height = mix(height,(litter.b-.5) * litterScale.z + woodlandHeight.x,surfaceDepositWeight);
     }
     if (hasWallRunoff && abs(geometricNormal.z) < .25 && wallDrop < wallRunoffSpan.y) {
       vec2 metric = point.xy * detailFrameScale.xy;
       vec2 warp = wallRunoffWave.y * sin(metric / wallRunoffWave.x + wallRunoffPhase);
       vec2 anchor = (metric + wallRunoffOffset + warp) / wallRunoffSpan.x;
       vec3 section = vec3(anchor, clamp(wallDrop / wallRunoffSpan.y, .001, .999));
-      float stain = texture(wallRunoffMap, detailCoordinates(geometricNormal, section)).r;
+      float stain = texture(surfaceDepositMap, detailCoordinates(geometricNormal, section)).r;
       material.rgb *= 1. - .70 * stain;
     }
     if (hasWallRunoff)
-      material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,wallDepositWeight));
+      material.rgb = mix(material.rgb, wallDepositColour, smoothstep(0.,1.,surfaceDepositWeight));
     if (hasGroundBlend) {
       vec3 overlayPoint=overlayVaried ? variedDetailPosition(1.,fineWavePhase,overlayFineOffset) : point;
       vec3 overlayBroad=overlayVaried ? variedDetailPosition(broadWaveStretch,broadWavePhase,overlayBroadOffset) : point;

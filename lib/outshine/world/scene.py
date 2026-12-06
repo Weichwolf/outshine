@@ -318,6 +318,7 @@ from outshine.vegetation.camelthorn import camelthorn_batches
 from outshine.vegetation.canopy_light import (
     CanopyLight,
     StandGroundLight,
+    canopy_litter_cover,
     mean_canopy_transmission,
 )
 from outshine.vegetation.canopy_survey import surveyed_regrowth
@@ -2133,15 +2134,20 @@ class SceneView:
             fitted.discard("distant terrain")
             draws = join_ground_window(finished, fitted, LOCAL_RADIUS_M)
         substrate = getattr(self, "natural_substrate", None)
+        shared_floor = procedural_open and getattr(self, "woodland_habitat", None) is not None
         for draw in draws:
             if substrate is not None and draw.material in SUBSTRATE_SURFACES and draw.blend is None:
                 points = np.asarray(draw.vertices)[:, :2]
-                weights = np.empty((len(points), 2), dtype=np.float32)
+                weights = np.empty((len(points), 3 if shared_floor else 2), dtype=np.float32)
                 for start in range(0, len(points), 16_384):
                     batch = slice(start, start + 16_384)
                     lon, lat = (points[batch] / self.source.metres + [self.source.lon, self.source.lat]).T
-                    weights[batch] = substrate.sample(lat, lon)
-                if weights.any():
+                    weights[batch, :2] = substrate.sample(lat, lon)
+                    if shared_floor:
+                        weights[batch, 2] = canopy_litter_cover(self.canopy_ground_light(points[batch]))
+                if shared_floor:
+                    draw = draw._replace(material=SUBSTRATE_SURFACES["ground"], blend=weights)
+                elif weights.any():
                     draw = draw._replace(material=SUBSTRATE_SURFACES[draw.material], blend=weights)
             yield draw
 

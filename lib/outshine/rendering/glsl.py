@@ -152,6 +152,7 @@ from outshine.rendering.water_transmission import (
 )
 from outshine.terrain.ground_surface import terrain_triangles
 from outshine.terrain.native_tracks import NATIVE_SOIL_ROADS
+from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES
 from outshine.terrain.sandstone import (
     BEDDED_SANDSTONE_DETAILS,
     BEDDING_AMPLITUDE_M,
@@ -231,7 +232,7 @@ WOODLAND_RELIEF_TEXTURE_UNIT = 19
 SPOTLIGHT_TEXTURE_UNIT = 20
 SPOTLIGHT_DEPTH_UNIT = 21
 REFLECTION_TEXTURE_UNIT = 22
-WALL_RUNOFF_TEXTURE_UNIT = 27
+SURFACE_DEPOSIT_TEXTURE_UNIT = 27
 SPOTLIGHT_SHADOW_SIZE = 512
 HORIZON_COVER = 1
 LANDSCAPE_COVER = 2
@@ -1147,6 +1148,7 @@ def draw_surfaces(
                 datum % fine, datum % broad, *bedding_phase(datum)
             )
         runoff = name == RETAINING_RUNOFF_SURFACE
+        litter = name == SUBSTRATE_SURFACES["ground"]
         shore = (
             not runoff
             and secondary is None
@@ -1157,11 +1159,15 @@ def draw_surfaces(
         prog["hasGroundBlend"].value = target is not None
         prog["surfaceColonization"].value = target in COLONIZATION_MATERIALS
         prog["hasWallRunoff"].value = runoff
+        prog["hasWoodlandLitter"].value = litter
         if runoff:
-            detail_texture(ctx, textures, WALL_RUNOFF).use(WALL_RUNOFF_TEXTURE_UNIT)
-        woodland_relief = tuple(
-            float(recipe == LEAF_LITTER_DETAIL)
-            for recipe in (detail, overlay, secondary_detail)
+            detail_texture(ctx, textures, WALL_RUNOFF).use(SURFACE_DEPOSIT_TEXTURE_UNIT)
+        if litter:
+            detail_texture(ctx, textures, LEAF_LITTER_DETAIL).use(SURFACE_DEPOSIT_TEXTURE_UNIT)
+        woodland_relief = (
+            float(litter or detail == LEAF_LITTER_DETAIL),
+            float(overlay == LEAF_LITTER_DETAIL),
+            float(secondary_detail == LEAF_LITTER_DETAIL),
         )
         if any(woodland_relief):
             detail_texture(ctx, textures, WOODLAND_RELIEF).use(WOODLAND_RELIEF_TEXTURE_UNIT)
@@ -1629,7 +1635,13 @@ def render(
     prog["woodlandReliefSpan"].value = WOODLAND_RELIEF_SPAN_M
     prog["woodlandReliefOffset"].value = tuple(frame.offset(WOODLAND_RELIEF_SPAN_M))
     prog["woodlandReliefMap"].value = WOODLAND_RELIEF_TEXTURE_UNIT
-    prog["wallRunoffMap"].value = WALL_RUNOFF_TEXTURE_UNIT
+    prog["surfaceDepositMap"].value = SURFACE_DEPOSIT_TEXTURE_UNIT
+    litter_scale = surface_detail_scale(LEAF_LITTER_DETAIL, "forest floor")
+    prog["litterScale"].value = litter_scale
+    prog["litterColour"].value = SURFACES["forest floor"][0]
+    prog["litterTint"].value = surface_detail_tint(LEAF_LITTER_DETAIL, "forest floor")
+    prog["litterFineOffset"].value = tuple(frame.offset(litter_scale[0]))
+    prog["litterBroadOffset"].value = tuple(frame.offset(litter_scale[1]))
     prog["wallDepositColour"].value = WALL_DEPOSIT_RGB
     prog["wallRunoffSpan"].value = (RUNOFF_WIDTH_M, RUNOFF_DROP_M)
     prog["wallRunoffOffset"].value = tuple(world.detail_frame.offset(RUNOFF_WIDTH_M)[:2])

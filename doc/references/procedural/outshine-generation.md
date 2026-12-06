@@ -1601,10 +1601,13 @@ the available stand context. Beyond that context, estimate transmission
 from the same crown kernel and the expected retained stem density. Smoothly
 transfer between the two estimates within their overlap. The coarse
 estimate uses the geographic establishment grid behind the stand footprint.
-Grade the substrate from local soil towards forest litter as the
-established woodland becomes denser. Composite moss, grass and herbs, and
-shrubs in that order above the substrate. Weight the resulting floor by the
-crown gaps.
+Use the growing-season transmission `L` to estimate retained litter over
+soil as `1 - L²`. This is the default deposition prior for the generated
+stand. Keep exposed bedrock and mobile fragments independent of that soil
+cover. Sample the same litter fraction for the detailed leaf-litter tile
+and the filtered substrate. Average the underlying soil and litter response
+with the exposed rock and fragments before compositing moss, grass, herbs
+and shrubs. Weight the resulting floor by the crown gaps.
 Store the resulting floor luminance in the woodland profile so that
 rendered sun and sky both use the new material.
 

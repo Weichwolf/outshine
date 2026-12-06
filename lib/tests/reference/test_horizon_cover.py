@@ -16,6 +16,7 @@ from outshine.materials.canopy_material import (
 from outshine.materials.far_vegetation import (
     SPARSE_VEGETATION,
     WoodlandOptics,
+    filtered_litter_optics,
     filtered_vegetation_surface,
     unresolved_canopy_cover,
     vegetation_fractions,
@@ -49,6 +50,7 @@ from outshine.vegetation.canopy_footprint import (
 from outshine.vegetation.canopy_light import (
     CanopyLight,
     StandGroundLight,
+    canopy_litter_cover,
     mean_canopy_transmission,
 )
 from outshine.vegetation.default_cover import GroundVegetationPrior
@@ -123,6 +125,39 @@ class HorizonCoverTest(unittest.TestCase):
         field = open_ground_field(habitat, np.zeros(2), np.full(2, 4.), (2, 2), 4, soil=soil).filtered()
         expected = np.r_[closed / 2, ((1 - closed[3]) * soil + rock) / 2]
         np.testing.assert_allclose(field, np.broadcast_to(expected, field.shape), rtol=1e-6)
+
+    def test_generated_litter_is_filtered_with_the_rock_and_soil_shares(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), source.metres)
+        soil = np.array((*SURFACES["ground"][0], SURFACES["ground"][1]**4))
+        rock = np.array((*SURFACES["bare rock"][0], SURFACES["bare rock"][1]**4))
+        litter = filtered_litter_optics()
+
+        def light(xy):
+            return np.where(xy[:, 0] > 2, 0.5, 1.0)
+
+        def sample(xy):
+            zero = np.zeros(len(xy))
+            minerals = np.column_stack((0.4 * (xy[:, 0] > 2), zero))
+            return OpenGroundSample(zero, zero, zero, zero, zero, minerals=minerals, litter=canopy_litter_cover(light(xy)))
+
+        habitat = SimpleNamespace(source=source, sample=sample, canopy_light=light)
+        soil_input = np.r_[soil[:3], soil[3]**0.25]
+        field = open_ground_field(habitat, np.zeros(2), np.full(2, 4.), (1, 1), 4, soil=soil_input)
+        self.assertTrue(field.sampled_litter)
+        shaded = 0.6 * (0.25 * soil + 0.75 * litter) + 0.4 * rock
+        np.testing.assert_allclose(field.nodes[0, 0, 4:], soil_input)
+        np.testing.assert_allclose(field.nodes[0, 1, 4:], np.r_[shaded[:3], shaded[3]**0.25])
+        # A fully stocked stand must not add a second litter layer over the
+        # mixture prepared from the lit gap and the shaded rocky ground.
+        stocking = np.full((1, 2, 2), 255, dtype=np.uint8)
+        _, floor, _ = sampled_woodland(
+            stocking, np.ones_like(stocking, dtype=bool), WoodlandOptics(0.8, soil, soil, 1.0), 1.0,
+            ground=field, pixels=(np.array([0]), np.array([0])), soil=soil_input,
+        )
+        sampled = (soil_input + np.r_[shaded[:3], shaded[3]**0.25]) / 2
+        expected = woodland_floor_optics(np.zeros((1, 4)), np.ones(1), sampled[None], 0., sampled_litter=True)
+        np.testing.assert_allclose(floor[:, :3], expected[:, :3])
 
     def test_both_cover_maps_preserve_openings_in_the_rooted_woodland_footprint(self):
         source = SimpleNamespace(lat=45, lon=-85)

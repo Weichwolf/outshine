@@ -17,6 +17,13 @@ def grass_light_response(openness):
     return shoots, turf
 
 
+def canopy_litter_cover(openness):
+    """Fraction of rootable soil covered by retained tree litter."""
+    # Use the persistent crown field as a deposition prior. A gap can collect
+    # litter from neighbouring crowns in proportion to their contribution.
+    return 1 - np.square(openness)
+
+
 def crown_light_depth(offset, overhead):
     edge = smoothstep(np.clip(2 * (CROWN_LIGHT_RADIUS - offset), 0, 1))
     return overhead * edge / (1 + offset**2)**2
