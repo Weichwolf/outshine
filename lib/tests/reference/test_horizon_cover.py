@@ -330,14 +330,14 @@ class HorizonCoverTest(unittest.TestCase):
         stand = np.ones_like(clustered, dtype=bool)
         material = np.array([0.1, 0.2, 0.05, 0.8**4])
         optics = WoodlandOptics(0.8, material, material, 1.0)
-        canopy, _ = sampled_woodland(clustered, stand, optics, 1.0)
-        continuous, _ = sampled_woodland(uniform, stand, optics, 1.0)
+        canopy, _, _ = sampled_woodland(clustered, stand, optics, 1.0)
+        continuous, _, _ = sampled_woodland(uniform, stand, optics, 1.0)
         np.testing.assert_allclose(canopy, [0.4])
         self.assertGreater(continuous[0], canopy[0])
-        partial, _ = sampled_woodland(clustered, stand, optics, 0.5)
+        partial, _, _ = sampled_woodland(clustered, stand, optics, 0.5)
         np.testing.assert_allclose(partial, [0.5 * (1 - np.sqrt(0.2))])
         stand[:, 1] = False
-        occupied, _ = sampled_woodland(clustered, stand, optics, 1.0)
+        occupied, _, _ = sampled_woodland(clustered, stand, optics, 1.0)
         np.testing.assert_allclose(occupied, [0.8])
 
     def test_rooted_crown_field_preserves_projected_area_and_feathers_its_support(self):
@@ -363,7 +363,7 @@ class HorizonCoverTest(unittest.TestCase):
         depth = np.full(stocking.shape, full_depth * 160 / 255)
         support = np.broadcast_to(np.array([0., 0.5, 1.])[:, None, None], stocking.shape)
         optics = WoodlandOptics(np.ones(4), np.zeros(4), 0.85, 0.65)
-        canopy, _ = sampled_woodland(
+        canopy, _, _ = sampled_woodland(
             stocking, stocking > 0, optics, 0.6, rooted=(depth, support), stocked_depth=full_depth,
         )
         np.testing.assert_allclose(canopy, -np.expm1(-depth[0, 0, 0] * 0.6 * optics.area_ratio))
@@ -404,7 +404,7 @@ class HorizonCoverTest(unittest.TestCase):
         density = np.array([0., 1.])
 
         def project(field):
-            canopy, floor = sampled_woodland(
+            canopy, floor, _ = sampled_woodland(
                 stocking, mask, optics, transfer, ground=field, pixels=(np.array([0]), np.array([0])),
                 soil=soil,
             )
@@ -744,6 +744,43 @@ class HorizonCoverTest(unittest.TestCase):
         self.assertGreater(shaped[8, 0, 2], shaped[8, 12, 2])
         self.assertLess(shaped[8, 12, 2], np.exp(-depth))
 
+    def test_upright_crowns_project_over_tilted_ground_by_the_area_of_the_slope(self):
+        top, side = ordinary_crown_projection()
+        ratio = side / top
+        point = np.zeros((1, 2))
+        eye = np.array([100., 0., 100.])
+        for slope in (-0.5, 0., 0.5):
+            view = CrownView(eye, lambda xy, slope=slope: slope * xy[:, 0])
+            expected = np.hypot(1, ratio) / (1 - slope)
+            np.testing.assert_allclose(view.ground_path(point, 20, ratio), expected)
+        overhead = CrownView(np.array([0., 0., 100.]), lambda xy: xy[:, 0])
+        np.testing.assert_allclose(overhead.ground_path(point, 20, ratio), 1.)
+
+    def test_both_material_maps_use_directional_cover_without_reprojecting_light_depth(self):
+        source = SimpleNamespace(lat=0., lon=0., metres=metres_at(0.))
+        source.metric = lambda lon, lat: local_metric(lon, lat, (0., 0.), source.metres)
+        prior = GroundVegetationPrior(0.88, 0.075, 0.26, 0.4, 0.84)
+        habitat = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
+            score=np.full(lat.shape, 0.9), conifer_share=np.zeros(lat.shape),
+        ))
+        bounds = (8500., -700., 9900., 700.)
+        water = (COVER_CODES["water"], shapely.box(8900, -180, 9200, 180))
+        view = CrownView(np.array([0., 0., 2200.]), lambda xy: np.zeros(len(xy)))
+        vertical, oblique = [
+            rasterize_cover(
+                [water], bounds, size=70, source=source, vegetation_prior=prior, focal=650,
+                woodland_habitat=habitat, crown_view=camera,
+            )
+            for camera in (None, view)
+        ]
+        for before, after in ((vertical, oblique), (vertical.regional, oblique.regional)):
+            a, b = before.woodland_profile, after.woodland_profile
+            np.testing.assert_array_equal(a[..., (0, 3)], b[..., (0, 3)])
+            self.assertGreater(b[35, 55, 1], a[35, 55, 1])
+            self.assertLess(b[35, 55, 2], a[35, 55, 2])
+            np.testing.assert_array_equal(a[35, 25], 0)
+            np.testing.assert_array_equal(a[35, 25], b[35, 25])
+
     def test_crown_light_moves_the_direct_shadow_independently_of_the_sky(self):
         height = np.full((64, 64), 0.25, dtype=np.float32)
         height[:, 32] = 0.8
@@ -766,6 +803,20 @@ class HorizonCoverTest(unittest.TestCase):
         material = unresolved_canopy_cover(closure, unresolved)
         combined = geometry + (1 - geometry) * material
         np.testing.assert_allclose(combined, np.broadcast_to(closure, combined.shape), atol=1e-12)
+
+        distance = np.linspace(1700., 7500., 21)
+        camera_path = canopy_ray_path(1000. / np.hypot(distance, 1000.), 1.62, 0.12)
+        unresolved = unresolved_woodland_share(np.hypot(distance, 1000.), 720, coverage_distance=distance)
+        depth = ordinary_crown_depth()
+        stocking = np.full((len(distance), 2, 2), 255, dtype=np.uint8)
+        optics = WoodlandOptics(np.ones(4), np.ones(4), 0.8, 0.75)
+        material, _, nadir = sampled_woodland(
+            stocking, stocking > 0, optics, unresolved, stocked_depth=depth,
+            view_path=camera_path[:, None, None],
+        )
+        geometry = -np.expm1(-depth * optics.area_ratio * camera_path * (1 - unresolved))
+        np.testing.assert_allclose(geometry + (1 - geometry) * material, -np.expm1(-depth * optics.area_ratio * camera_path))
+        np.testing.assert_allclose(nadir, -np.expm1(-depth * optics.area_ratio * unresolved))
 
     def test_leaf_loss_reaches_both_woodland_maps_without_changing_spruce(self):
         source = SimpleNamespace(lat=38.75, lon=-77.1, metres=np.array([87000, 111000]))

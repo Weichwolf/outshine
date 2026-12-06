@@ -1384,6 +1384,13 @@ and overhead silhouette areas of the same crowns. If their area ratio is
 `q`, their interception at zenith cosine `mu` is proportional to
 `sqrt(mu^2 + q^2 * (1 - mu^2))`. Use this for the viewing and incident
 paths in the shared crown and floor scattering table.
+In the ordinary regional and horizon materials, divide the projected
+crown area by the projected area of its ground footprint. Estimate that
+ground projection from the terrain grade along the line of sight, with
+the same grazing limit as crown light transfer. Apply the resulting path
+factor to residual optical depth before averaging the subpixels. Retain
+the vertical closure for the lighting lookup so the viewing path is
+applied only once there.
 Integrate transmission to the floor over cosine-weighted sky directions.
 Apply that loss to the floor contribution separately from the local
 sky visibility of the crown envelope.

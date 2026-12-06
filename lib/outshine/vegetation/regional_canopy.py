@@ -9,6 +9,7 @@ import shapely
 from scipy.spatial import ConvexHull
 
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.canopy_material import CANOPY_VIEW_MIN_COSINE, canopy_ray_path
 from outshine.materials.far_vegetation import CROWN_BY_WOOD_SPECIES
 from outshine.terrain.ground_surface import ground_heights
 from outshine.vegetation import floodplain_forest as floodplain
@@ -127,6 +128,7 @@ WOODLAND_SPECIES_WIDTH_M = {
 class CrownView:
     eye: np.ndarray
     ground_height: Callable[[np.ndarray], np.ndarray]
+    habitat_height: Callable[[np.ndarray], np.ndarray] | None = None
 
     def distance(self, xy):
         """Slant range to the representative crown centre in the local frame."""
@@ -134,6 +136,24 @@ class CrownView:
         crown_z = self.ground_height(xy) + 0.5 * CROWN_HEIGHT_M
         vertical = np.where(np.isfinite(crown_z), crown_z - self.eye[2], 0.)
         return np.hypot(horizontal, vertical)
+
+    def ground_path(self, xy, probe, side_ratio):
+        """Project each upright crown over the locally sloping ground."""
+        to_eye = self.eye[:2] - xy
+        horizontal = np.linalg.norm(to_eye, axis=1)
+        along = to_eye / np.maximum(horizontal[:, None], 1.e-9)
+        step = along * probe
+        height = self.habitat_height if self.habitat_height is not None else self.ground_height
+        middle, forward, back = height(np.concatenate((xy, xy + step, xy - step))).reshape(3, -1)
+        grade = np.where(np.isfinite(forward) & np.isfinite(back), (forward - back) / (2 * probe), 0.)
+        vertical = self.eye[2] - middle
+        length = np.maximum(1.e-9, np.hypot(horizontal, vertical))
+        cosine = vertical / length
+        projected_ground = np.abs(cosine - grade * horizontal / length)
+        path = canopy_ray_path(
+            np.abs(cosine), side_ratio, CANOPY_VIEW_MIN_COSINE, ground_projection=projected_ground,
+        )
+        return np.where(np.isfinite(middle) & ((horizontal > 0) | (vertical != 0)), path, 1.)
 
 
 def crown_reach(focal):
