@@ -15,6 +15,7 @@ from lib.tests.fixtures.infrastructure.route_review import (
     _observed_traces,
     _source_axes,
     _support,
+    _tram_support,
 )
 
 HERE = Path(__file__).resolve().parent.parent / "fixtures" / "infrastructure"
@@ -100,3 +101,17 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(report["supported_samples"], report["samples"])
         self.assertEqual(report["longest_support_gap_m"], 0)
         self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)
+
+    def test_tram_pavement_support_requires_two_heads_at_the_pavement_level(self):
+        xy = np.c_[np.arange(8), np.zeros(8)]
+
+        def surfaces(materials, points):
+            if "road" in materials:
+                return np.zeros(len(points))
+            if materials == ("rail head",):
+                left = points[:, 1] < 0
+                return np.where(left, 0.007, np.where(points[:, 0] < 4, 0.007, 4))
+            return np.full(len(points), -np.inf)
+
+        observed = _tram_support(surfaces, xy)
+        np.testing.assert_array_equal(np.isfinite(observed), np.arange(8) < 4)

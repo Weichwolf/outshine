@@ -55,7 +55,9 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
 ```
 
 The JSON lines retain alternative source traces, join their fragments and
-sample the generated surfaces along the actual curves. Use a support gap to
+sample the generated surfaces along the actual curves. Embedded tram support
+can come from shared paving where both rail heads sit within 5 cm of the
+sampled pavement level. Use a support gap to
 choose a candidate for inspection. A matching material in plan can belong
 to another level. A relocated but functional route can lie outside the
 observed alignment. Verify levels, direction, grades, physical clearances,
