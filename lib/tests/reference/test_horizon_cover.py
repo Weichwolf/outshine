@@ -362,8 +362,8 @@ class HorizonCoverTest(unittest.TestCase):
         source = SimpleNamespace(lat=46., lon=20., datum=100., metres=np.array([77200., 111132.]))
         source.metric = lambda lon, lat: local_metric(lon, lat, (source.lon, source.lat), source.metres)
         wet = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
-            water=SimpleNamespace(annual_supply=1.0, seasonal_supply=0.9),
-            warmest_temperature=25., seasonal_temperature=22.,
+            water=SimpleNamespace(annual_supply=1.0, seasonal_supply=0.9, growing_use_mm=640),
+            warmest_temperature=25., seasonal_temperature=22., growing_temperature=18.,
         ))
         woodland = SimpleNamespace(sample=lambda lat, lon: SimpleNamespace(
             score=np.full_like(lat, 0.7), conifer_share=np.zeros_like(lat),

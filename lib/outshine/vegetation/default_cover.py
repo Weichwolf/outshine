@@ -16,6 +16,7 @@ from outshine.vegetation.meadow import (
     meadow_forb,
     meadow_tuft,
     short_tuft,
+    tall_flowering_stalk,
 )
 from outshine.vegetation.observed_low import FORB_LEAVES, forb_clump
 from outshine.vegetation.open_ground import (
@@ -37,6 +38,7 @@ from outshine.vegetation.open_ground import (
     basal_turf_root_fraction,
     open_ground_geometry_share,
     open_ground_stature,
+    tall_grass_tuft,
     woodland_herb_geometry_share,
     woodland_herb_root_multipliers,
 )
@@ -305,21 +307,22 @@ def grass_batches(
         return
     sample = habitat.sample(xy)
     abundance, straw_share, herb_share = sample.abundance, sample.straw, sample.herbs
+    tall_grass = np.broadcast_to(sample.tall_grass, abundance.shape)
     distance = open_ground_distance(xy, sample.elevation, eye, route)
     kept = marks[:, 2] < abundance * open_ground_geometry_share(distance)
     kept[kept] = ~exclude(xy[kept])
     if not kept.any():
         return
-    xy, marks, distance, straw_share, herb_share, abundance = (
-        values[kept] for values in (xy, marks, distance, straw_share, herb_share, abundance)
+    xy, marks, distance, straw_share, herb_share, abundance, tall_grass = (
+        values[kept] for values in (xy, marks, distance, straw_share, herb_share, abundance, tall_grass)
     )
     height = heights_at(xy)
     room = shapely.distance(domain.boundary, shapely.points(xy))
     kept = np.isfinite(height) & (room > 0.10)
     if not kept.any():
         return
-    xy, marks, distance, height, room, straw_share, herb_share, abundance = (
-        values[kept] for values in (xy, marks, distance, height, room, straw_share, herb_share, abundance)
+    xy, marks, distance, height, room, straw_share, herb_share, abundance, tall_grass = (
+        values[kept] for values in (xy, marks, distance, height, room, straw_share, herb_share, abundance, tall_grass)
     )
     short = (marks[:, 0] < SHORT_TUFT_FRACTION) | (distance > FULL_GEOMETRY_REACH_M)
     variants = np.floor(marks[:, 1] * 3).astype(int)
@@ -330,26 +333,36 @@ def grass_batches(
     turn = marks[:, 0] * 2 * np.pi
     straw = np.mod(marks[:, 1] * 17, 1) < straw_share
     herbs = np.mod(marks[:, 0] * 31, 1) < herb_share
+    tall_grass = (np.mod(marks[:, 1] * 29, 1) < tall_grass) & ~herbs
     blooms = herbs & (distance < 17) & (np.mod(marks[:, 0] * 23, 1) < 0.22 * (1 - straw_share))
-    stalks = straw & ~herbs & ~short & (marks[:, 1] < 0.17)
+    stalks = straw & ~herbs & ~short & ~tall_grass & (marks[:, 1] < 0.17)
     start, end = GRASS_COARSE_REACH_M
     coarse = distance > start + (end - start) * marks[:, 1]
-    shape = coarse_tuft()
-    vertices, _ = shape
-    radius = np.linalg.norm(vertices[:, :2], axis=1).max()
-    coarse_fitted = coarse & (room > radius * scale) & (vertices[:, 2].max() * scale > snow_depth_m)
-    for name, tone in (("grass blades", ~straw & ~herbs), ("steppe straw blades", straw & ~herbs)):
-        group = coarse_fitted & tone
-        if group.any():
-            yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+    forms = (
+        (coarse & ~tall_grass & ~herbs, coarse_tuft),
+        (coarse & tall_grass, lambda: tall_grass_tuft(True)),
+        (~coarse & tall_grass, lambda: tall_grass_tuft(False)),
+    )
+    for selected, tuft in forms:
+        if not selected.any():
+            continue
+        shape = tuft()
+        vertices, _ = shape
+        radius = np.linalg.norm(vertices[:, :2], axis=1).max()
+        fitted = selected & (room > radius * scale) & (vertices[:, 2].max() * scale > snow_depth_m)
+        for name, tone in (("grass blades", ~straw), ("steppe straw blades", straw)):
+            group = fitted & tone
+            if group.any():
+                yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+    detailed_grass = ~(herbs | coarse | tall_grass)
     for short_form in (True, False):
         stature = short == short_form
         for variant in np.unique(variants[stature]):
             variant_sites = stature & (variants == variant)
             tuft = short_tuft(int(variant)) if short_form else meadow_tuft(True)[0]
             forms = (
-                ("grass blades", ~(straw | herbs | coarse), tuft),
-                ("steppe straw blades", straw & ~(herbs | coarse), tuft),
+                ("grass blades", detailed_grass & ~straw, tuft),
+                ("steppe straw blades", detailed_grass & straw, tuft),
                 (FORB_LEAVES, herbs & ~blooms, forb_clump(short_form, int(variant))),
             )
             for name, colour, shape in forms:
@@ -359,8 +372,10 @@ def grass_batches(
                 group &= vertices[:, 2].max() * scale > snow_depth_m
                 if group.any():
                     yield name, *scatter_mesh(shape, anchors[group], turn[group], scale[group])
+    tall_stalks = tall_grass & ~coarse & (np.mod(marks[:, 0] * 19, 1) < 0.16 + 0.26 * straw_share)
     seasonal_shapes = (
         (stalks, flowering_stalk),
+        (tall_stalks, tall_flowering_stalk),
         (blooms & (marks[:, 1] < 0.68), lambda: meadow_forb(False)),
         (blooms & (marks[:, 1] >= 0.68), lambda: meadow_forb(True)),
     )

@@ -32,6 +32,7 @@ OPEN_GROUND_SCALE = (0.62, 1.30)
 GRASS_COARSE_REACH_M = (40.0, 49.0)
 SHORT_TUFT_FRACTION = 0.38
 GRASS_OPTICAL_AREA_M2 = 0.045
+TALL_GRASS_OPTICAL_AREA_M2 = 0.057
 HERB_OPTICAL_AREA_M2 = 0.048
 PROJECTION_COSINES = np.array((0.15, 0.24, 0.37, 0.54, 0.75, 0.90, 1.0))
 BASAL_TURF_ROOTS_M2 = 104.0
@@ -56,6 +57,7 @@ class OpenGroundSample(NamedTuple):
     # Shares of projected foliage depth, with the generic form as the fallback.
     woodland_herb_mix: np.ndarray | None = None
     minerals: np.ndarray | None = None
+    tall_grass: np.ndarray | float = 0.0
 
 
 def open_ground_geometry_share(distance):
@@ -65,6 +67,20 @@ def open_ground_geometry_share(distance):
 
 def open_ground_stature(abundance):
     return 0.82 + 0.48 * abundance
+
+
+def grass_optical_area(tall_grass):
+    return GRASS_OPTICAL_AREA_M2 + (TALL_GRASS_OPTICAL_AREA_M2 - GRASS_OPTICAL_AREA_M2) * tall_grass
+
+
+@cache
+def tall_grass_tuft(coarse):
+    blades = graminoid_tuft_mesh(
+        0xD42C, 5 if coarse else 12, 2 if coarse else 3,
+        length_m=(0.43, 0.78), width_m=(0.010, 0.021) if coarse else (0.0055, 0.013),
+        lean_rad=(0.19, 0.56), bend_rad=(0.45, 1.26),
+    )
+    return blades["vertices"], blades["faces"]
 
 
 def projected_tuft_area(geometry):
@@ -92,18 +108,20 @@ def ground_tuft_areas():
         (coarse_tuft(),),
         tuple(forb_clump(True, i) for i in range(3)),
         tuple(forb_clump(False, i) for i in range(3)),
+        (tall_grass_tuft(False),),
+        (tall_grass_tuft(True),),
     )
     return tuple(np.mean([projected_tuft_area(form) for form in group], axis=0) for group in forms)
 
 
-def unresolved_stem_fractions(distance, view_cosine):
+def unresolved_stem_fractions(distance, view_cosine, tall_grass=0.0):
     """Keep the optical area the actual meshes do not cover at this angle."""
     remaining = np.ones(distance.shape + (2,))
     active = distance < OPEN_GROUND_REACH_M
     if not active.any():
         return remaining.T
     view = view_cosine[active]
-    short, tall, coarse, short_forb, tall_forb = (
+    short, tall, coarse, short_forb, tall_forb, bunch, coarse_bunch = (
         np.interp(view, PROJECTION_COSINES, area) for area in ground_tuft_areas()
     )
     distance = distance[active]
@@ -112,11 +130,14 @@ def unresolved_stem_fractions(distance, view_cosine):
     coarse_share = np.clip((distance - start) / (end - start), 0, 1)
     grass_area = short_share * short + (1 - short_share) * tall
     grass_area += coarse_share * (coarse - grass_area)
+    bunch_area = bunch + coarse_share * (coarse_bunch - bunch)
+    tall_grass = np.broadcast_to(tall_grass, active.shape)[active]
+    grass_area += tall_grass * (bunch_area - grass_area)
     forb_area = short_share * short_forb + (1 - short_share) * tall_forb
     lo, hi = OPEN_GROUND_SCALE
     mean_scale_squared = (lo**2 + lo * hi + hi**2) / 3
     retained = open_ground_geometry_share(distance) * mean_scale_squared
-    remaining[active, 0] -= np.minimum(1, retained * grass_area / GRASS_OPTICAL_AREA_M2)
+    remaining[active, 0] -= np.minimum(1, retained * grass_area / grass_optical_area(tall_grass))
     remaining[active, 1] -= np.minimum(1, retained * forb_area / HERB_OPTICAL_AREA_M2)
     return remaining.T
 
@@ -244,6 +265,7 @@ class OpenGroundHabitat:
             moisture += 0.09 * hollow + 0.12 * shelter
             moisture += 0.11 * retention - 0.08 * solar_exposure + 0.24 * bank
             growth = smoothstep(np.clip((moisture - 0.13) / 0.53, 0, 1))
+            tall_capacity = 0.0
         else:
             normals = self.climate.root_zone(
                 latitude, longitude, self.season_month,
@@ -257,6 +279,9 @@ class OpenGroundHabitat:
             dormant = 1 - smoothstep(np.clip((normals.seasonal_temperature - 1.5) / 13.5, 0, 1))
             seasonal_dryness = 1 - smoothstep(np.clip((normals.water.seasonal_supply - 0.22) / 0.68, 0, 1))
             growth = smoothstep(np.clip((normals.water.annual_supply - 0.15) / 0.47, 0, 1))
+            warmth_for_tall_grass = smoothstep(np.clip((normals.growing_temperature - 13) / 9, 0, 1))
+            water_for_tall_grass = smoothstep(np.clip((normals.water.growing_use_mm - 300) / 650, 0, 1))
+            tall_capacity = warmth_for_tall_grass * water_for_tall_grass
         growing_capacity = smoothstep(np.clip((warmth + 6) / 12, 0, 1))
         cure = 0.12 + 0.58 * (1 - growth) + 0.67 * dormant + 0.26 * seasonal_dryness
         cure = np.clip(cure + 0.25 * (0.60 - occupancy) + 0.10 * solar_exposure, 0, 1)
@@ -271,6 +296,8 @@ class OpenGroundHabitat:
         rooting = np.where(land, growing_capacity * rootable, 0.0)
         openness = self.canopy_light(xy) if self.canopy_light is not None else 1.0
         shoot_light, turf_light = grass_light_response(openness)
+        tall_light = smoothstep(np.clip((openness - 0.42) / 0.54, 0, 1))
+        tall_grass = rooting * tall_capacity * tall_light * (0.30 + 0.66 * patch)
         abundance = rooting * growth * shoot_light * np.minimum(sward * (0.20 + 1.47 * occupancy), 1)
         # Established low foliage can close over the soil before tall shoots fill in.
         turf = rooting * np.sqrt(growth) * turf_light * (0.22 + 0.78 * occupancy)
@@ -292,4 +319,6 @@ class OpenGroundHabitat:
             woodland_herb_mixture(earth, latitude, longitude, openness, self.seed)
             if woodland_herbs.any() else None
         )
-        return OpenGroundSample(abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix, minerals)
+        return OpenGroundSample(
+            abundance, straw, herbs, turf, height, woodland_herbs, woodland_mix, minerals, tall_grass,
+        )

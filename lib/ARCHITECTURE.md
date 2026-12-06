@@ -126,6 +126,12 @@ Measure abundance, visible cover, heights and gap sizes separately in
 development. A species substitution can change the density required for the
 same cover and a habitat refinement can change the cover itself.
 
+Mix taller bunchgrasses into open ground where recurring growing-season
+warmth, water uptake, rooting and canopy light support them. Use the same
+field and plant marks at all detail levels, with seasonal curing applied
+to their appearance. Account for the distinct leaf silhouette and target
+optical depth of these tufts when transferring grass cover to the material.
+
 Store substrate response independently of plant colour. For each sample
 and view direction, evaluate a layer's visible fraction as its conditional
 projected cover times the fraction of rays that reached the layer. The final

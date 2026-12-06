@@ -149,7 +149,27 @@ class ClimateNormalsTests(unittest.TestCase):
         ]
         np.testing.assert_array_equal(dormant.abundance, growing.abundance)
         np.testing.assert_array_equal(dormant.turf, growing.turf)
+        np.testing.assert_array_equal(dormant.tall_grass, growing.tall_grass)
         self.assertGreater(dormant.straw[0] - growing.straw[0], 0.3)
+
+    def test_tall_grass_uses_recurring_growth_and_canopy_light(self):
+        source = SimpleNamespace(
+            lat=12.0, lon=-9.0, datum=950, metres=np.array([108_000, 111_000]),
+        )
+        xy = np.zeros((1, 2))
+
+        def sample(elevation, openness, month):
+            height = lambda points: np.full(len(points), elevation - source.datum)
+            return OpenGroundHabitat(
+                source, height, shapely.Polygon(), 7, month, climate_normals(),
+                canopy_light=lambda points: np.full(len(points), openness),
+            ).sample(xy)
+
+        growing, dormant = (sample(source.datum, 0.96, month) for month in (8.5, 2.5))
+        self.assertGreater(growing.tall_grass[0], 0.35)
+        np.testing.assert_array_equal(growing.tall_grass, dormant.tall_grass)
+        self.assertEqual(sample(source.datum, 0.18, 8.5).tall_grass[0], 0)
+        self.assertEqual(sample(3400, 0.96, 8.5).tall_grass[0], 0)
 
     def test_montane_ground_cover_uses_the_growing_season_temperature(self):
         def sample(elevation, heat):
@@ -159,7 +179,8 @@ class ClimateNormalsTests(unittest.TestCase):
             climate = SimpleNamespace(root_zone=lambda *_, **__: SimpleNamespace(
                 warmest_temperature=np.array([heat]),
                 seasonal_temperature=np.array([heat]),
-                water=SimpleNamespace(annual_supply=0.42, seasonal_supply=0.2),
+                growing_temperature=np.array([heat]),
+                water=SimpleNamespace(annual_supply=0.42, seasonal_supply=0.2, growing_use_mm=220),
             ))
             return OpenGroundHabitat(
                 source, lambda xy: np.zeros(len(xy)), shapely.Polygon(), 7, 7, climate,
