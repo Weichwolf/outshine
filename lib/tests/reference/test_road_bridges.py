@@ -107,12 +107,12 @@ class RoadBridgeTest(unittest.TestCase):
         deck = shapely.box(0, -4, 80, 4)
         axis = shapely.LineString([(0, 0), (80, 0)])
         anchors = tuple(shapely.LineString([(x, -4), (x, 4)]) for x in (0, 80))
-        seam = shapely.LineString([(19.25, 4), (24.75, 4)])
+        seam = shapely.LineString([(17.5, 4), (26.5, 4)])
         inside = shapely.LineString([(22, 0), (22, 4)])
         outside = shapely.LineString([(22, 4), (22, 31)])
-        end = GroundRoadContact(inside, outside, seam, 5.5, 0.16)
+        end = GroundRoadContact(inside, outside, seam, 9.0, 0.16)
         crossings = GroundCrossings(
-            {inside: shapely.box(19.25, 0, 24.75, 4)}, (seam,), (end,)
+            {inside: shapely.box(17.5, 0, 26.5, 4)}, (seam,), (end,)
         )
         grades = np.array([0.12])
         layout = BridgeLayout(deck, (axis,), grades, anchors, (), ())
@@ -137,7 +137,7 @@ class RoadBridgeTest(unittest.TestCase):
             )
         )
 
-        def fit(protected):
+        def fit(protected, *, routes=(), replacements=()):
             return _fit_network(
                 layout,
                 (),
@@ -150,7 +150,9 @@ class RoadBridgeTest(unittest.TestCase):
                 clearance_floors=clearance,
                 approach_routes=(
                     (shapely.LineString([(22, 0), (22, 31)]), {"class": "minor"}),
+                    *routes,
                 ),
+                ground_replacements=replacements,
             )
 
         top, solid, (apron,) = fit(rail)
@@ -160,9 +162,24 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(
             deck_heights, face_height(apron.mesh, landing, xy), atol=2e-6
         )
-        self.assertGreater(float(min(deck_heights)), 1.4)
+        xy, span, bed = surface_overlay(top, rail_floor, rail)
+        self.assertGreater(len(xy), 0)
+        headroom = (
+            face_height(top, span, xy) - SLAB_DEPTH - face_height(rail_floor, bed, xy)
+        )
+        self.assertGreaterEqual(float(min(headroom)), LOWER_CLEARANCE["rail"] - 2e-6)
         self.assertFalse(apron.footprint.intersects(rail))
+        self.assertGreaterEqual(apron.footprint.bounds[1], 4)
+        neighbour = shapely.box(29.5, 6, 40, 27)
+        _, _, (trimmed,) = fit(rail.union(neighbour))
+        self.assertGreater(apron.footprint.intersection(neighbour).area, 0)
+        self.assertEqual(trimmed.footprint.intersection(neighbour).area, 0)
         self.assertIsNone(fit(rail.union(shapely.box(19, 6, 25, 30))))
+        receiving_lane = shapely.LineString([(10, 3.75), (39, 3.75)])
+        routes = ((receiving_lane, {"class": "primary", "id": 81}),)
+        self.assertIsNone(fit(rail, routes=routes))
+        carried = (GroundRouteReplacement(81, receiving_lane),)
+        self.assertIsNotNone(fit(rail, routes=routes, replacements=carried))
         network = RoadBridgeNetwork(
             deck,
             rail,
@@ -177,7 +194,7 @@ class RoadBridgeTest(unittest.TestCase):
             aprons=(apron,),
             ground_seams=(seam,),
         )
-        source.features = [("transportation", outside, {"class": "minor"})]
+        source.features = [("transportation", outside, {"class": "minor", "width": 9})]
         with patch(
             "outshine.world.mesh.plan_road_bridge_networks", return_value=(network,)
         ):
