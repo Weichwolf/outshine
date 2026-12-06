@@ -45,12 +45,16 @@ def _crossing(height):
     return (upper, lower), opening
 
 
-def _shift_road(road, east):
+def _shift_road(road, east, north=0.0):
     return replace(
         road,
-        pavement=replace(road.pavement, vertices=road.pavement.vertices + [east, 0, 0]),
-        axes=tuple(translate(axis, xoff=east) for axis in road.axes),
-        anchors=tuple(translate(anchor, xoff=east) for anchor in road.anchors),
+        pavement=replace(
+            road.pavement, vertices=road.pavement.vertices + [east, north, 0]
+        ),
+        axes=tuple(translate(axis, xoff=east, yoff=north) for axis in road.axes),
+        anchors=tuple(
+            translate(anchor, xoff=east, yoff=north) for anchor in road.anchors
+        ),
     )
 
 
@@ -211,6 +215,49 @@ class StackedRoadProfilesTest(unittest.TestCase):
             low = fitted[contact.lower]
             xy, a, b = surface_overlay(fitted[0], low, contact.footprint)
             gap = face_height(fitted[0], a, xy) - face_height(low, b, xy)
+            self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
+
+    def test_multiple_verified_decks_split_a_connected_crossing_grid(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        (upper, lower), opening = _crossing(height)
+        upper_stations = (-40, 0, 40)
+        lower_stations = range(-64, 65, 16)
+        decks = tuple(_shift_road(upper, 0, north) for north in upper_stations)
+        roads = (*decks, *(_shift_road(lower, east) for east in lower_stations))
+        openings = tuple(
+            RoadOpening(
+                i,
+                j,
+                translate(opening.footprint, xoff=east, yoff=north),
+                opening.pavement_separation_m,
+            )
+            for i, north in enumerate(upper_stations)
+            for j, east in enumerate(lower_stations, len(decks))
+        )
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 101.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+        with patch.object(
+            clarabel, "DefaultSolver", wraps=clarabel.DefaultSolver
+        ) as solver:
+            fitted = fit_stacked_road_profiles(roads, openings[::-1], ground, source)
+        self.assertIsNotNone(fitted)
+        self.assertEqual(
+            [call.args[2].shape[1] for call in solver.call_args_list],
+            [len(lower.pavement.vertices)] * len(lower_stations),
+        )
+        for deck, mesh in zip(decks, fitted[: len(decks)], strict=True):
+            self.assertIs(mesh, deck.pavement)
+        ordered = fit_stacked_road_profiles(roads, openings, ground, source)
+        self.assertIsNotNone(ordered)
+        for first, second in zip(fitted, ordered, strict=True):
+            np.testing.assert_array_equal(first.vertices, second.vertices)
+        for contact in openings:
+            high, low = fitted[contact.upper], fitted[contact.lower]
+            points, a, b = surface_overlay(high, low, contact.footprint)
+            gap = face_height(high, a, points) - face_height(low, b, points)
             self.assertGreaterEqual(gap.min(), contact.pavement_separation_m - 2e-6)
 
     def test_shared_deck_moves_when_a_crossing_cannot_fit_under_its_seed(self):

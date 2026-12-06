@@ -137,6 +137,17 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
         ):
             raise ValueError("opening requires two distinct roads and a positive gap")
 
+    openings = tuple(
+        sorted(
+            openings,
+            key=lambda entry: (
+                entry.upper,
+                entry.lower,
+                entry.pavement_separation_m,
+                entry.footprint.wkb,
+            ),
+        )
+    )
     graph = _opening_graph(roads, openings)
     count, owners = connected_components(graph, directed=False)
     if count == 1:
@@ -174,7 +185,7 @@ def _fit_opening_component(roads, openings, ground, source, graph):
     constraints, limits, _opening_rows = clearances
     optimize = getattr(source, "optimize_bridge_surfaces", True)
     if len(roads) > 2 and not optimize:
-        separated = _fit_fixed_road_branches(
+        separated = _fit_movable_road_groups(
             problems, openings, graph, clearances, columns, deadline
         )
         if separated is not None:
@@ -184,37 +195,64 @@ def _fit_opening_component(roads, openings, ground, source, graph):
     )
 
 
-def _fit_fixed_road_branches(problems, openings, graph, clearances, columns, deadline):
-    fixed = int(np.argmax(graph.getnnz(axis=1)))
-    free = np.delete(np.arange(len(problems)), fixed)
-    count, branches = connected_components(graph[free][:, free], directed=False)
-    if count <= 1:
-        return None
-    problem = problems[fixed]
-    deck = problem.surface
-    if not problem.validate(deck.vertices[:, 2], 0.0):
+def _fit_movable_road_groups(problems, openings, graph, clearances, columns, deadline):
+    matrix, maximum, rows = clearances
+    matrix = matrix.tocsr()
+    surfaces = [problem.surface for problem in problems]
+    heights = [surface.vertices[:, 2] for surface in surfaces]
+    individually_valid = np.array(
+        [problem.validate(z, 0.0) for problem, z in zip(problems, heights, strict=True)]
+    )
+    movable = ~individually_valid
+    initial = np.concatenate(heights)
+    failed = np.maximum.reduceat(matrix @ initial - maximum, rows[:-1]) > 2e-6
+    for violates_clearance, opening in zip(failed, openings, strict=True):
+        if (
+            violates_clearance
+            and individually_valid[opening.upper]
+            and individually_valid[opening.lower]
+        ):
+            movable[opening.lower] = True
+    if not movable.any():
+        return tuple(surfaces)
+    if movable.all():
         return None
 
-    matrix, maximum, rows = clearances
-    fixed_columns = slice(columns[fixed], columns[fixed + 1])
-    limits = maximum - matrix[:, fixed_columns] @ deck.vertices[:, 2]
-    parts, contacts = defaultdict(list), defaultdict(list)
-    branch = dict(zip(free, branches, strict=True))
+    free = np.flatnonzero(movable)
+    _, branches = connected_components(graph[free][:, free], directed=False)
+    fixed_heights = initial.copy()
     for index in free:
-        parts[branch[index]].append(index)
+        fixed_heights[columns[index] : columns[index + 1]] = 0
+    limits = maximum - matrix @ fixed_heights
+    parts, contacts = defaultdict(list), defaultdict(list)
+    local_columns = np.full(len(initial), -1, dtype=int)
+    branch = np.full(len(problems), -1, dtype=int)
+    branch[free] = branches
+    for index, owner in zip(free, branches, strict=True):
+        parts[owner].append(index)
     for index, opening in enumerate(openings):
-        neighbor = opening.lower if opening.upper == fixed else opening.upper
-        contacts[branch[neighbor]].append(np.arange(rows[index], rows[index + 1]))
-    result = [None] * len(problems)
-    result[fixed] = deck
+        # Both movable ends of an opening share the same component.
+        owner = max(branch[opening.upper], branch[opening.lower])
+        if owner >= 0:
+            contacts[owner].append(np.arange(rows[index], rows[index + 1]))
+    result = surfaces.copy()
     for owner, indices in parts.items():
         local_rows = np.concatenate(contacts[owner])
-        local_columns = np.concatenate(
-            [np.arange(columns[index], columns[index + 1]) for index in indices]
+        width = 0
+        for index in indices:
+            start, end = columns[index : index + 2]
+            local_columns[start:end] = np.arange(width, width + end - start)
+            width += end - start
+        local = matrix[local_rows].tocoo()
+        mapped = local_columns[local.col]
+        keep = mapped >= 0
+        constraints = csc_matrix(
+            (local.data[keep], (local.row[keep], mapped[keep])),
+            shape=(len(local_rows), width),
         )
         fitted = _fit_opening_group(
             [problems[index] for index in indices],
-            matrix[:, local_columns][local_rows],
+            constraints,
             limits[local_rows],
             deadline,
             optimize=False,
@@ -223,6 +261,9 @@ def _fit_fixed_road_branches(problems, openings, graph, clearances, columns, dea
             return None
         for index, mesh in zip(indices, fitted, strict=True):
             result[index] = mesh
+    combined = np.concatenate([mesh.vertices[:, 2] for mesh in result])
+    if np.max(matrix @ combined - maximum, initial=0.0) > 2e-6:
+        return None
     return tuple(result)
 
 
