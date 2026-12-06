@@ -16,7 +16,12 @@ from outshine.architecture.transport.bridge_passages import (
 )
 from outshine.geometry.polygons import polygonal_area, polygons
 
-from .connected_water import CONTACT_GRID_M, is_open_waterway, open_axes
+from .connected_water import (
+    CONTACT_GRID_M,
+    is_intermittent,
+    is_open_waterway,
+    open_axes,
+)
 from .river_control import RiverProfile
 
 CHANNEL_WIDTH_M = {
@@ -51,6 +56,7 @@ class AxisChannel:
     profile: ChannelProfile
     kind: str
     source_id: str
+    intermittent: bool
 
 
 def _width(tags, kind):
@@ -122,14 +128,16 @@ def _mapped_channels(waterways, domain):
     grouped = defaultdict(list)
     for axis, tags in waterways:
         kind = tags.get("class", tags.get("waterway"))
-        if not is_open_waterway(tags, classes=CHANNEL_WIDTH_M):
+        if not is_open_waterway(
+            tags, classes=CHANNEL_WIDTH_M, include_intermittent=True
+        ):
             continue
-        key = kind, str(tags.get("id", "")), _width(tags, kind)
+        key = is_intermittent(tags), kind, str(tags.get("id", "")), _width(tags, kind)
         grouped[key].append((axis, tags))
-    for (kind, source_id, width), records in sorted(grouped.items()):
+    for (intermittent, kind, source_id, width), records in sorted(grouped.items()):
         for axis in sorted(open_axes(records).geometries, key=lambda line: line.wkb):
             if axis.intersects(domain):
-                yield kind, source_id, width, axis
+                yield kind, source_id, width, axis, intermittent
 
 
 def fit_axis_channels(
@@ -148,7 +156,9 @@ def fit_axis_channels(
         lonlat = np.asarray(point.coords) / source.metres + [source.lon, source.lat]
         return float(bodies[neighbors[0]].level_at(lonlat)[0])
 
-    for kind, source_id, width, axis in _mapped_channels(waterways, domain):
+    for kind, source_id, width, axis, intermittent in _mapped_channels(
+        waterways, domain
+    ):
         mapped = wet.geometries[wet.query(axis, predicate="intersects")]
         exclusions = shapely.union_all([covered, *mapped], grid_size=CONTACT_GRID_M)
         centers = axis.difference(exclusions, grid_size=CONTACT_GRID_M)
@@ -167,7 +177,7 @@ def fit_axis_channels(
                 )
                 fit = _profile(source, reach, width, height, upstream, downstream)
                 if fit is not None:
-                    channels.append(AxisChannel(*fit, kind, source_id))
+                    channels.append(AxisChannel(*fit, kind, source_id, intermittent))
     index = shapely.STRtree([*existing, *(channel.footprint for channel in channels)])
     for i, channel in enumerate(channels, start=len(existing)):
         footprint = channel.footprint
