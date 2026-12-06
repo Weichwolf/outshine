@@ -872,6 +872,18 @@ class HorizonCoverTest(unittest.TestCase):
             tiled = rooted_canopy_lighting(envelope, beam)
         np.testing.assert_array_equal(tiled, whole)
 
+    def test_rooted_light_follows_small_changes_in_beam_azimuth(self):
+        plan = CrownPlan(np.array([[3., 3.]]), np.array([86.]))
+        envelope = plan.envelope(np.array([14.]), shapely.box(-420, -420, 420, 420))
+        # The older nearest-cell ray switched samples at this azimuth.
+        angles = np.arccos(.75) + np.deg2rad(np.array([-.001, .001]))
+        before, after = (
+            rooted_canopy_lighting(envelope, (np.cos(angle), np.sin(angle), .23))[..., 0]
+            for angle in angles
+        )
+        self.assertLess(before.min(), .5)
+        np.testing.assert_allclose(before, after, atol=.001, rtol=0)
+
     def test_rooted_light_limits_shadow_variation_across_subpixel_origins(self):
         rng = np.random.default_rng(5309)
         roots = rng.uniform(-80., 80., (260, 2))
