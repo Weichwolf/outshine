@@ -1419,7 +1419,10 @@ reach outside each processing tile so this filter is consistent across
 tile edges. Blend filtered relief and
 visibility into the procedural crown texture across the remote edge of
 the root plan. Use the unresolved gap fraction to derive layer optical
-depth. Estimate crown scattering for the direct beam by conditioning the
+depth. In the regional transition, use the roots left out of the
+rendered crown batches for both material cover and projected shadows.
+The local detailed-tree window retains its projected-size estimate.
+Estimate crown scattering for the direct beam by conditioning the
 extinction integral on the first visible leaf. Project the unresolved
 seasonal crown area along the beam onto the estimated slope at its
 root. Accumulate its optical depth and filter the transmittance across
