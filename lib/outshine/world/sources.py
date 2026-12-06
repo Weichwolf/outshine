@@ -29,6 +29,7 @@ from outshine.architecture.transport.rail_tunnel_context import (
     rail_layer,
 )
 from outshine.architecture.transport.road_bridge_components import canonical_width_roads
+from outshine.architecture.transport.road_bridges import LowerRouteIndex
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import geography, grid_point
@@ -420,6 +421,10 @@ class LocalScene:
         )
         features.extend((line, {"class": "transit"}) for line in self.street_tram_lines)
         return approaches, features
+
+    @cached_property
+    def road_clearance_index(self):
+        return LowerRouteIndex(self.road_bridge_context[1])
 
     @cached_property
     def busway_bridge_approaches(self):

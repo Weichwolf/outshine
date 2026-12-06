@@ -1199,6 +1199,7 @@ def plan_road_bridge_networks(
     walkways = None
     fixed = occupied
     road_properties = {id(line): tags for line, tags in mapped}
+    lower_context = getattr(source, "road_clearance_index", context)
     regular = tuple(_network_inputs(roads, outlines, approaches, buildings))
     contextual = (
         tuple(_context_network_inputs(source, mapped, extent, all_contacts))
@@ -1263,7 +1264,7 @@ def plan_road_bridge_networks(
                 elevated,
                 mouths,
                 extensions,
-                context,
+                lower_context,
                 landings=landings,
                 carried_routes=replacements,
             )
@@ -1442,6 +1443,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     if not roads:
         return ()
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
+    lower_context = getattr(source, "road_clearance_index", context)
     transfers = GroundRoadTransfers([*context, *transport])
     buildings = shapely.union_all(
         [
@@ -1494,7 +1496,7 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
             )
             lower = tuple(
                 _lower_routes(
-                    span, mouths, extensions, context, carried_routes=replacements
+                    span, mouths, extensions, lower_context, carried_routes=replacements
                 )
             )
             if not lower:
