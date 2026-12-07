@@ -28,7 +28,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import CARRIAGEWAY_MATERIALS, route_area
+from outshine.terrain.ground_surface import route_area
 
 from .returning_road_repairs import FORK_SEARCH_TIME_S, _connections, _fit_group
 from .road_connection_repairs import RoadConnectionRepair
@@ -67,24 +67,9 @@ class ReturningTerminalRepair:
 
     def _revise_repair(self, item):
         connection = self.revise_connection(item.connection)
-        if not self.ground_cuts.intersects(connection.road.footprint):
-            return (
-                replace(item, connection=connection)
-                if connection is not item.connection
-                else item
-            )
-        floors = []
-        for name, floor, domain, clearance in item.floors:
-            if name in CARRIAGEWAY_MATERIALS:
-                domain = domain.difference(self.ground_cuts)
-            if domain.area > CONTACT_TOLERANCE_M**2:
-                floors.append((name, floor, domain, clearance))
-        return replace(
-            item,
-            connection=connection,
-            cuts=item.cuts.union(self.ground_cuts),
-            floors=tuple(floors),
-        )
+        if connection is not item.connection:
+            item = replace(item, connection=connection)
+        return item.with_ground_replaced(self.ground_cuts)
 
 
 def _elevated_sections(run, axis):

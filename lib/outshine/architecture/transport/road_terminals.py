@@ -10,7 +10,7 @@ from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from .bridge_approaches import BridgeApproach
+from .bridge_approaches import DESIGN_TIE_IN_M, BridgeApproach
 from .road_forks import (
     ForkCourse,
     _at_grade,
@@ -37,6 +37,7 @@ class RoadTerminalRun:
     toward_deck: bool
     elevated_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
     return_crossing: shapely.Point | None = None
+    intervening_ground: tuple[tuple[int, int, shapely.LineString], ...] = ()
 
     @property
     def replaced_deck_sections(self):
@@ -56,7 +57,9 @@ class RoadTerminalJunction:
     trunk: ForkCourse
 
 
-def mapped_road_terminals(source, decks, extent, *, returning_only=False):
+def mapped_road_terminals(
+    source, decks, extent, *, returning_only=False, include_interrupted=False
+):
     carried = {
         id(axis): (axis, tags)
         for name, axis, tags in chain(source.features, source.viaduct_context)
@@ -146,6 +149,18 @@ def mapped_road_terminals(source, decks, extent, *, returning_only=False):
             extent,
             returning_only=returning_only,
         )
+        if include_interrupted:
+            yield from _extended_terminals(
+                direct,
+                portals,
+                graph,
+                source.metric,
+                pavements,
+                shared_decks,
+                extent,
+                returning_only=False,
+                interrupted=True,
+            )
 
 
 def _return_crossing(seat, ground, width):
@@ -161,7 +176,16 @@ def _return_crossing(seat, ground, width):
 
 
 def _extended_terminals(
-    direct, approaches, graph, project, pavements, shared, extent, *, returning_only
+    direct,
+    approaches,
+    graph,
+    project,
+    pavements,
+    shared,
+    extent,
+    *,
+    returning_only,
+    interrupted=False,
 ):
     resolved = {(id(run.approach), run.toward_deck) for run in direct}
     candidates = defaultdict(list)
@@ -174,12 +198,12 @@ def _extended_terminals(
         for key, group in candidates.items()
         if len(group) == 1 and group[0].shared
     }
-    if not returning_only and not missing:
+    if not (returning_only or missing or interrupted):
         return
     owners = _motorway_edges(graph)
     upstream, downstream = defaultdict(set), defaultdict(set)
     for a, b in graph.connections("motor"):
-        if _outdoor_deck(a) and _outdoor_deck(b):
+        if interrupted or (_outdoor_deck(a) and _outdoor_deck(b)):
             downstream[a].add(b)
             upstream[b].add(a)
     for portal in graph.portals:
@@ -194,10 +218,12 @@ def _extended_terminals(
         if not extent.covers(shapely.Point(mouth)):
             continue
         layer = node.domain[1]
+        if interrupted and layer <= 0:
+            continue
         approach = approaches.get((layer, tuple(mouth.round(6))))
         if approach is None or approach.road is None:
             continue
-        if returning_only:
+        if returning_only or interrupted:
             if (id(approach), entering) in resolved:
                 continue
         else:
@@ -215,7 +241,12 @@ def _extended_terminals(
         if len(peers) != 1:
             continue
         (peer,) = peers
-        belongs = lambda n, domain=node.domain: n.cut is None and n.domain == domain
+
+        def belongs(n, domain=node.domain):
+            return n.cut is None and (
+                n.domain == domain or (interrupted and _at_grade(n))
+            )
+
         nodes = _trace((node, peer), neighbors, belongs, owners, reverse=leaving)
         course = _course(nodes, owners, project)
         if course is None:
@@ -231,6 +262,11 @@ def _extended_terminals(
             )
         seat = _deck_exit(course, pavements, width)
         if seat is None:
+            continue
+        if interrupted and (
+            seat.axis.length > 2 * DESIGN_TIE_IN_M
+            or not _unbranched_seat(course, seat.axis, project, upstream, downstream)
+        ):
             continue
         crossing = None
         if returning_only:
@@ -254,7 +290,10 @@ def _extended_terminals(
             )
             if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
         )
-        if sections:
+        ground_sections = (
+            tuple(row for row in sections if row[1] == 0) if interrupted else ()
+        )
+        if sections and bool(ground_sections) == interrupted:
             yield RoadTerminalRun(
                 deck,
                 row,
@@ -263,9 +302,22 @@ def _extended_terminals(
                 approach,
                 id(deck) in shared,
                 entering,
-                sections,
+                tuple(row for row in sections if row[1] != 0)
+                if interrupted
+                else sections,
                 crossing,
+                ground_sections,
             )
+
+
+def _unbranched_seat(course, seat, project, upstream, downstream):
+    for node in course.nodes[1:]:
+        point = project(*geography(node.point))[0]
+        if not shapely.dwithin(seat, shapely.Point(point), CONTACT_TOLERANCE_M):
+            break
+        if len(upstream[node]) != 1 or len(downstream[node]) != 1:
+            return False
+    return True
 
 
 def mapped_terminal_junctions(runs, graph, project):

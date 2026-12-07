@@ -272,9 +272,22 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             valid = tuple(
                 item for item in terminals if accepts_road_connection(candidate, item)
             )
-            preserves_routes = all(
-                accepts_road_connection(candidate, item)
+            if len(valid) != len(terminals):
+                terminals = valid
+                continue
+            replaced_ground = shapely.union_all(
+                [
+                    item.cuts
+                    for item in valid
+                    if item.connection.road.ground_replacements
+                ]
+            )
+            forks = tuple(
+                item.with_ground_replaced(replaced_ground)
                 for item in scene.architecture.road_forks
+            )
+            preserves_routes = all(
+                accepts_road_connection(candidate, item) for item in forks
             ) and keeps_road_repairs(scene, candidate, accepted, transition)
             if not preserves_routes:
                 if not crossings:
@@ -282,15 +295,12 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 terminals = independent
                 crossings = ()
                 continue
-            if len(valid) != len(terminals):
-                terminals = valid
-                continue
             if transition is not None:
                 publish_deck_transition(candidate, transition)
             candidate.architecture.ground_deck_ramps = (
                 scene.architecture.ground_deck_ramps
             )
-            candidate.architecture.road_forks = scene.architecture.road_forks
+            candidate.architecture.road_forks = forks
             candidate.architecture.road_terminal_connections = terminals
             scene, arguments = candidate, proposed
             break

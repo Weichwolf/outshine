@@ -42,6 +42,17 @@ class RoadConnectionRepair:
     cuts: shapely.Geometry
     floors: tuple
 
+    def with_ground_replaced(self, cuts):
+        if not cuts.intersects(self.connection.road.footprint):
+            return self
+        floors = []
+        for name, floor, domain, clearance in self.floors:
+            if name in CARRIAGEWAY_MATERIALS:
+                domain = domain.difference(cuts)
+            if domain.area > CONTACT_TOLERANCE_M**2:
+                floors.append((name, floor, domain, clearance))
+        return replace(self, cuts=self.cuts.union(cuts), floors=tuple(floors))
+
 
 def replaced_bridge_outlines(features, sections, extent):
     if not sections:

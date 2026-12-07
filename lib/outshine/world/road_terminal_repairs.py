@@ -216,7 +216,14 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
     if crossings_only and not networks:
         return
     extent = shapely.box(-radius, -radius, radius, radius)
-    runs = tuple(mapped_road_terminals(source, world.architecture.viaducts, extent))
+    runs = tuple(
+        mapped_road_terminals(
+            source,
+            world.architecture.viaducts,
+            extent,
+            include_interrupted=crossings_only,
+        )
+    )
     if not runs:
         return
     pavement = Mesh(*world.ground_pavement("road"))
@@ -278,7 +285,8 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
             ),
         )
 
-    for tags, layout, sections in _paired_terminals(runs):
+    ordinary_runs = tuple(run for run in runs if not run.intervening_ground)
+    for tags, layout, sections in _paired_terminals(ordinary_runs):
         if all(
             _pavement_reaches_deck(layout.axes[0], deck, contact, visible)
             for deck, contact in layout.deck_joins
@@ -288,7 +296,7 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
             yield repair
     graph = getattr(source, "road_bridge_graph", None)
     if graph is not None:
-        for junction in mapped_terminal_junctions(runs, graph, source.metric):
+        for junction in mapped_terminal_junctions(ordinary_runs, graph, source.metric):
             for layout, sections in _junction_layouts(junction, pavement):
                 if all(
                     _pavement_reaches_deck(axis, deck, contact, visible)
@@ -303,7 +311,7 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
                     yield repair
                     break
     for run in sorted(
-        (run for run in runs if not run.elevated_sections),
+        (run for run in runs if not run.elevated_sections or run.intervening_ground),
         key=lambda run: (not run.shared, _terminal_priority(run, source)),
     ):
         for layout, sections in _terminal_layouts(
@@ -317,8 +325,18 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
             ((_, contact),) = layout.deck_joins
             if _pavement_reaches_deck(layout.axes[0], run.deck, contact, visible):
                 break
+            if run.intervening_ground:
+                sections = (*sections, *run.intervening_ground)
+                layout = replace(
+                    layout,
+                    cuts=layout.footprint,
+                    ground_sources=frozenset(way for way, _, _ in sections),
+                )
             if repair := fit(
-                layout, run.tags, (*sections, *run.replaced_deck_sections)
+                layout,
+                run.tags,
+                (*sections, *run.replaced_deck_sections),
+                retire_ground=bool(run.intervening_ground),
             ):
                 yield repair
                 break

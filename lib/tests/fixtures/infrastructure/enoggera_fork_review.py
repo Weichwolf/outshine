@@ -668,6 +668,27 @@ def _coupled_review(design, snapshot, pins, cache, upper_evidence):
         )
         for item in loop_repairs
     ]
+    interruption = design["interrupted_terminal"]
+    owners = {(interruption["ground"], 0), (interruption["elevated"], 1)}
+    recovery = [
+        item
+        for item in world.architecture.road_terminal_connections
+        if owners.issubset(
+            (way, level) for way, level, _ in item.connection.replaced_source_sections
+        )
+        and any(
+            contact.outline_id == interruption["destination"]
+            for contact in item.connection.contacts
+        )
+    ]
+    if len(recovery) != 1 or not accepts_road_connection(world, recovery[0]):
+        raise ValueError("An interrupted motorway terminal must connect both ports")
+    interrupted_pavement = _measure(
+        world,
+        recovery[0].connection,
+        tuple(row[1:] for row in recovery[0].floors),
+        GRADE_LIMITS["motorway"],
+    )
     group = tuple(_installed_fork(world, set(ids)) for ids in design["sections"])
     if not all(accepts_road_connection(world, item) for item in group):
         raise ValueError("Each member of the coupled fork must preserve its contacts")
@@ -714,6 +735,7 @@ def _coupled_review(design, snapshot, pins, cache, upper_evidence):
             "lower_approach": _coupled_approach_report(world, design),
             "returning_terminal_length_m": terminals[0].seat.length,
             "returning_pavement": loop_reports,
+            "interrupted_terminal": interrupted_pavement,
             "upper_transition": upper_report,
         },
         world,

@@ -42,7 +42,29 @@ from outshine.world.road_connection_repairs import (
 from outshine.world.road_overpass_replacements import _lower_roads
 
 
+def _assembly_repair(start):
+    road = SimpleNamespace(
+        footprint=shapely.box(start, 0, start + 10, 4), ground_replacements=()
+    )
+    return RoadConnectionRepair(FittedRoadConnection(road, ()), shapely.Polygon(), ())
+
+
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_ground_replacement_revises_only_carriageway_reservations(self):
+        repair = _assembly_repair(0)
+        domain = repair.connection.road.footprint
+        repair = replace(
+            repair,
+            floors=tuple(
+                (name, None, domain, 5) for name in ("road", "sidewalk", "water")
+            ),
+        )
+        replaced_ground = shapely.box(0, 0, 3, 4)
+        revised = repair.with_ground_replaced(replaced_ground)
+        self.assertTrue(revised.cuts.equals(replaced_ground))
+        self.assertTrue(revised.floors[0][2].equals(shapely.box(3, 0, 10, 4)))
+        self.assertEqual(revised.floors[1:], repair.floors[1:])
+
     def test_bridge_outline_retires_after_all_same_level_carriers_are_replaced(self):
         outline = shapely.box(0, -4, 20, 4)
         extent = shapely.box(-10, -10, 30, 10)
@@ -510,8 +532,7 @@ class RoadDeckRepairTest(unittest.TestCase):
         baseline, combined, retained = (
             SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
         )
-        first = SimpleNamespace(connection="first span")
-        second = SimpleNamespace(connection="second span")
+        first, second = _assembly_repair(0), _assembly_repair(10)
         with (
             patch.object(
                 mesh, "_assemble", side_effect=(baseline, combined, retained)
@@ -567,9 +588,7 @@ class RoadDeckRepairTest(unittest.TestCase):
         )
 
     def test_terminal_assembly_preserves_a_previously_accepted_crossing(self):
-        paired = SimpleNamespace(connection="crossing")
-        intact = SimpleNamespace(connection="independent span")
-        uncertain = SimpleNamespace(connection="new crossing")
+        paired, intact, uncertain = map(_assembly_repair, (0, 10, 20))
         baseline = SimpleNamespace(architecture=ArchitecturePlan(road_forks=(paired,)))
         combined, retained = (
             SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(2)
