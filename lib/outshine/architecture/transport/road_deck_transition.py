@@ -200,6 +200,7 @@ def plan_deck_transition(joint, width, extent, lower, occupied, pier_exclusions)
     seats = tuple(
         RoadDeckContact(
             terminal.deck.outline_id,
+            terminal.deck.outline_layer,
             polygonal_area(
                 terminal.deck.pavement.intersection(terminal.edge.buffer(0.05))
             ),

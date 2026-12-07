@@ -256,6 +256,7 @@ class RoadBridgeTest(unittest.TestCase):
         pavement = shapely.box(22, 12, 36, 24)
         deck = SimpleNamespace(
             outline_id=40,
+            outline_layer=2,
             pavement=pavement,
             footprint=pavement,
             height=lambda xy: np.ones(len(xy)),
@@ -458,7 +459,7 @@ class RoadBridgeTest(unittest.TestCase):
             )
 
         left = deck(40, 3, shapely.box(-10, -6, 10, 6), 6.0)
-        right = deck(41, 1, shapely.box(100, -6, 130, 6), 7.5)
+        right = deck(40, 1, shapely.box(100, -6, 130, 6), 7.5)
         axis = shapely.LineString([(0, 0), (120, 0)])
         crossing = shapely.box(50, -6, 54, 6)
         points = np.asarray(crossing.exterior.coords)[:4]
@@ -479,7 +480,10 @@ class RoadBridgeTest(unittest.TestCase):
         )
         self.assertIsNotNone(result)
         first, second = result.contacts
-        self.assertEqual((first.outline_id, second.outline_id), (40, 41))
+        self.assertEqual((first.outline_id, first.outline_layer), (40, 3))
+        self.assertEqual((second.outline_id, second.outline_layer), (40, 1))
+        self.assertTrue(second.matches_deck(right))
+        self.assertFalse(second.matches_deck(deck(40, 3, right.footprint, 12.0)))
         self.assertTrue(first.pavement.covers(shapely.Point(0, 0)))
         self.assertTrue(second.pavement.covers(shapely.Point(120, 0)))
         self.assertEqual(result.road.footprint.intersection(left.footprint).area, 0)
@@ -502,6 +506,35 @@ class RoadBridgeTest(unittest.TestCase):
                 lower=((mesh, crossing, 20),),
             )
         )
+
+    def test_ground_ramp_passes_under_one_deck_region_and_seats_at_the_other(self):
+        zero = lambda xy: np.zeros(len(xy))
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 141, 5), [-20, 20], zero),
+        )
+        overhead = shapely.box(-10, -5, 16, 5)
+        seat = shapely.box(100, -5, 135, 5)
+        deck = SimpleNamespace(
+            outline_id=50,
+            outline_layer=2,
+            footprint=shapely.union_all([overhead, seat]),
+            pavement=seat,
+            height=lambda xy: np.full(len(xy), 7.0),
+            soffit=lambda xy: np.full(len(xy), 6.0),
+        )
+        axis = shapely.LineString([(0, 0), (120, 0)])
+        args = (axis, {"class": "primary", "width": 3.5}, deck, ground, zero)
+        options = {"cut_length_m": 20, "cut_depth_m": 1, "occupied": shapely.Polygon()}
+        connection = fit_road_deck_connection(*args, **options)
+        self.assertIsNotNone(connection)
+        (contact,) = connection.contacts
+        self.assertTrue(contact.matches_deck(deck))
+        self.assertTrue(contact.pavement.disjoint(overhead))
+        self.assertTrue(connection.road.footprint.covers(shapely.Point(9, 0)))
+        self.assertLessEqual(connection.road.height([[9, 0]])[0], 1.2 + 1e-6)
+        deck.soffit = lambda xy: np.full(len(xy), 4.5)
+        self.assertIsNone(fit_road_deck_connection(*args, **options))
 
     def test_road_deck_connection_fits_between_independent_clearance_controls(self):
         zero = lambda xy: np.zeros(len(xy))

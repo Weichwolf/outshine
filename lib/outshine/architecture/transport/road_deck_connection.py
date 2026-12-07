@@ -7,7 +7,7 @@ import numpy as np
 import shapely
 from shapely.ops import split, substring
 
-from outshine.geometry.polygons import polygonal_area
+from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import route_area
 
@@ -22,7 +22,7 @@ from .road_grade_contacts import pavement_edge_profile, surface_index
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .surface import close_surface
-from .viaducts import SLAB_DEPTH, Viaduct, viaduct_columns
+from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH, Viaduct, viaduct_columns
 
 PAVEMENT_SEAM_M = 0.006
 
@@ -30,8 +30,16 @@ PAVEMENT_SEAM_M = 0.006
 @dataclass(frozen=True, slots=True)
 class RoadDeckContact:
     outline_id: int
+    outline_layer: int
     pavement: shapely.Polygon
     edge: shapely.Geometry
+
+    def matches_deck(self, deck):
+        return (
+            deck.outline_id == self.outline_id
+            and deck.outline_layer == self.outline_layer
+            and deck.footprint.buffer(CONTACT_TOLERANCE_M).covers(self.pavement)
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -156,7 +164,6 @@ def fit_road_deck_connection(
         and axis.is_simple
         and receiver.outline_id is not None
         and receiver.pavement.covers(shapely.Point(axis.coords[-1]))
-        and not receiver.footprint.intersects(shapely.Point(axis.coords[0]))
         and 0 < cut_length_m < axis.length
         and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
         and np.isfinite(cut_depth_m)
@@ -164,11 +171,20 @@ def fit_road_deck_connection(
     ):
         return None
     ribbon = route_area(axis, width)
-    fill = ribbon.intersection(receiver.footprint)
-    footprint = ribbon.difference(receiver.footprint)
-    course = axis.difference(receiver.footprint)
+    overlap = polygonal_area(ribbon.intersection(receiver.footprint))
+    end = shapely.Point(axis.coords[-1])
+    seats = [
+        part
+        for part in polygons(overlap)
+        if part.buffer(CONTACT_TOLERANCE_M).covers(end)
+    ]
+    if len(seats) != 1 or seats[0].intersects(shapely.Point(axis.coords[0])):
+        return None
+    fill = seats[0]
+    footprint = ribbon.difference(fill)
+    course = axis.difference(fill)
     toe = road_tie_edge(shapely.reverse(axis), width)
-    seam = ribbon.intersection(receiver.footprint.boundary)
+    seam = footprint.boundary.intersection(fill.boundary)
     if (
         footprint.geom_type != "Polygon"
         or fill.geom_type != "Polygon"
@@ -192,6 +208,11 @@ def fit_road_deck_connection(
 
     cut = route_area(substring(axis, 0, cut_length_m), 2 * width).difference(lower_area)
     try:
+        for crossing in polygons(polygonal_area(overlap.difference(fill))):
+            ceiling = patch_mesh(
+                crossing, receiver.soffit, np.asarray(axis.coords[0]), 2.0
+            )
+            upper += ((ceiling, crossing, DEFAULT_ROAD_CLEARANCE_M),)
         surface = patch_mesh(
             footprint,
             contact_height,
@@ -237,7 +258,8 @@ def fit_road_deck_connection(
         edge_markings=True,
     )
     return FittedRoadConnection(
-        road, (RoadDeckContact(receiver.outline_id, fill, seam),)
+        road,
+        (RoadDeckContact(receiver.outline_id, receiver.outline_layer, fill, seam),),
     )
 
 
@@ -246,14 +268,14 @@ def fit_road_between_decks(
 ):
     width = carriageway_width(tags)
     decks = departure, receiver
-    identifiers = tuple(deck.outline_id for deck in decks)
+    identifiers = tuple((deck.outline_id, deck.outline_layer) for deck in decks)
     if not (
         width is not None
         and axis.geom_type == "LineString"
         and not axis.is_empty
         and axis.is_simple
         and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
-        and None not in identifiers
+        and all(outline is not None for outline, _ in identifiers)
         and identifiers[0] != identifiers[1]
         and all(
             deck.pavement.covers(shapely.Point(point))
@@ -321,8 +343,8 @@ def fit_road_between_decks(
     return FittedRoadConnection(
         road,
         tuple(
-            RoadDeckContact(*item)
-            for item in zip(identifiers, fills, seams, strict=True)
+            RoadDeckContact(*identifier, fill, seam)
+            for identifier, fill, seam in zip(identifiers, fills, seams, strict=True)
         ),
     )
 
@@ -439,7 +461,9 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
                 or seam.length < width - CONTACT_TOLERANCE_M
             ):
                 return None
-            deck_joins.append((deck, RoadDeckContact(deck.outline_id, fill, seam)))
+            deck_joins.append(
+                (deck, RoadDeckContact(deck.outline_id, deck.outline_layer, fill, seam))
+            )
         axes.append(course)
         areas.append(ribbon)
     footprint = shapely.union_all(areas)

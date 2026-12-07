@@ -357,12 +357,7 @@ def _assemble(
     for connection in planned_road_connections:
         parents = []
         for contact in connection.contacts:
-            matches = [
-                deck
-                for deck in viaducts
-                if deck.outline_id == contact.outline_id
-                and deck.footprint.buffer(2e-6).covers(contact.pavement)
-            ]
+            matches = [deck for deck in viaducts if contact.matches_deck(deck)]
             if len(matches) != 1:
                 break
             parents.append((matches[0], contact))
