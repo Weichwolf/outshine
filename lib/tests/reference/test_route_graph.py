@@ -33,10 +33,7 @@ from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
-from outshine.architecture.transport.transport_levels import (
-    select_transport_levels,
-    transport_level_conflicts,
-)
+from outshine.architecture.transport.transport_levels import transport_level_overlaps
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
 
@@ -153,58 +150,48 @@ class RouteGraphTest(unittest.TestCase):
             data = extra | {"transportation": layer(*rows, extent=4096)}
             self.assertEqual(select_driveway_bypasses(data, WEST), (data, ()))
 
-    def test_parking_structure_yields_only_at_a_local_three_level_conflict(self):
-        parking = {
+    def test_stacked_routes_keep_distinct_layers_and_optional_fragments(self):
+        parking = ROAD | {
             "class": "service",
             "service": "parking_aisle",
             "brunnel": "tunnel",
             "layer": -1,
         }
-        upper = ROAD | {"brunnel": "bridge", "layer": 1}
-        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
-        bridge = way(2, [(2000, 1900), (2000, 2100)], upper)
-        stub = way(3, [(1950, 1950), (2050, 2050)], parking)
-        port = way(4, [(1850, 1950), (1950, 1950)], {"class": "service"})
-        other_port = way(5, [(2050, 2050), (2080, 2080)], {"class": "service"})
-        displaced = way(2, [(2030, 1900), (2030, 2100)], upper)
-        water = layer(
-            way(99, [(1900, 2020), (2100, 2020)], {"class": "stream"}), extent=4096
+        siding = {
+            "id": 4,
+            "properties": RAIL
+            | {"service": "siding", "brunnel": "tunnel", "layer": -2},
+            "geometry": {
+                "type": "MultiLineString",
+                "coordinates": [
+                    [(1930, 1930), (2070, 2070)],
+                    [(0, 1950), (100, 1850)],
+                ],
+            },
+        }
+        rows = (
+            way(1, [(1900, 2000), (2100, 2000)], ROAD),
+            way(
+                2,
+                [(2000, 1900), (2000, 2100)],
+                ROAD | {"brunnel": "bridge", "layer": 1},
+            ),
+            way(3, [(1900, 2100), (2100, 1900)], parking),
+            siding,
         )
-        for kept, expected_ids in (
-            ((ground, bridge, stub, port), {1, 2, 4}),
-            ((ground, bridge, stub, port, other_port), {1, 2, 3, 4, 5}),
-            ((ground, displaced, stub, port), {1, 2, 3, 4}),
-        ):
-            for ordered in (kept, kept[::-1]):
-                data = {
-                    "transportation": layer(*ordered, extent=4096),
-                    "waterway": water,
-                }
-                planned, reductions = select_transport_levels(data, WEST)
-                self.assertEqual(
-                    {row["id"] for row in planned["transportation"]["features"]},
-                    expected_ids,
-                )
-                self.assertIs(planned["waterway"], water)
-                if 3 not in expected_ids:
-                    (reduction,) = reductions
-                    self.assertEqual(
-                        [record.source_id for record in reduction.omitted], [3]
-                    )
-                    self.assertGreater(reduction.conflict_area_m2, 0)
-                else:
-                    self.assertFalse(reductions)
-                conflicts = transport_level_conflicts(planned["transportation"], WEST)
-                if 5 in expected_ids:
-                    (conflict,) = conflicts
-                    self.assertEqual(
-                        conflict.sources_by_level, ((-1, (3,)), (0, (1,)), (1, (2,)))
-                    )
-                    self.assertTrue(
-                        conflict.footprint.contains(shapely.Point(2000, 2000))
-                    )
-                else:
-                    self.assertFalse(conflicts)
+        for ordered in (rows, rows[::-1]):
+            transportation = layer(*ordered, extent=4096)
+            (overlap,) = transport_level_overlaps(transportation, WEST)
+            self.assertTrue(overlap.footprint.covers(shapely.Point(2000, 2000)))
+            self.assertEqual(
+                overlap.sources_by_level,
+                ((-2, (4,)), (-1, (3,)), (0, (1,)), (1, (2,))),
+            )
+            graph = route_graph({WEST: transportation})
+            self.assertEqual(
+                sorted((p.source[1], p.attributes.domain[1]) for p in graph.paths),
+                [(1, 0), (2, 1), (3, -1), (4, -2), (4, -2)],
+            )
 
     def test_fixed_three_level_crossings_report_local_overlap(self):
         ground = way(11, [(1900, 2000), (2200, 2000)], ROAD)
@@ -221,10 +208,7 @@ class RouteGraphTest(unittest.TestCase):
                 ground, same_level, bridge, tunnel, distant_tunnel, extent=4096
             )
         }
-        planned, reductions = select_transport_levels(data, WEST)
-        self.assertIs(planned, data)
-        self.assertFalse(reductions)
-        (conflict,) = transport_level_conflicts(data["transportation"], WEST)
+        (conflict,) = transport_level_overlaps(data["transportation"], WEST)
         self.assertEqual(
             conflict.sources_by_level, ((-1, (31,)), (0, (11,)), (1, (21,)))
         )
@@ -233,16 +217,14 @@ class RouteGraphTest(unittest.TestCase):
             conflict.footprint.intersection(shapely.box(2090, 1900, 2110, 2100)).area, 0
         )
         self.assertEqual(
-            transport_level_conflicts(
+            transport_level_overlaps(
                 layer(distant_tunnel, tunnel, bridge, same_level, ground, extent=4096),
                 WEST,
             ),
             (conflict,),
         )
         clipped = (2000, 1900, 2100, 2100)
-        (half,) = transport_level_conflicts(
-            data["transportation"], WEST, window=clipped
-        )
+        (half,) = transport_level_overlaps(data["transportation"], WEST, window=clipped)
         self.assertTrue(
             half.footprint.equals(
                 conflict.footprint.intersection(shapely.box(*clipped))
@@ -250,62 +232,10 @@ class RouteGraphTest(unittest.TestCase):
         )
         self.assertEqual(half.sources_by_level, conflict.sources_by_level)
         self.assertFalse(
-            transport_level_conflicts(
+            transport_level_overlaps(
                 data["transportation"], WEST, window=(2040, 1900, 2200, 2100)
             )
         )
-
-    def test_level_selection_removes_only_the_unneeded_siding_fragment(self):
-        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
-        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
-        bridge = way(
-            2, [(2000, 1900), (2000, 2100)], ROAD | {"brunnel": "bridge", "layer": 1}
-        )
-        branch = [(1950, 1950), (2050, 2050)]
-        open_end = [(0, 1900), (100, 1800)]
-        siding = {
-            "id": 3,
-            "properties": tunnel | {"service": "siding"},
-            "geometry": {"type": "MultiLineString", "coordinates": [branch, open_end]},
-        }
-        stock = way(4, [(1800, 1950), (1950, 1950), (2200, 1950)], tunnel)
-        exit_track = way(5, [(2050, 2050), (2100, 2050)], tunnel)
-        other_level = way(7, [(1950, 1950), (1950, 1800)], tunnel | {"layer": -2})
-        platform = way(
-            6, [(1975, 1978), (2025, 2028)], {"class": "path", "subclass": "platform"}
-        )
-        wide_platform = way(
-            6,
-            [(1975, 1993), (2025, 2043)],
-            {"class": "path", "subclass": "platform", "width": 12},
-        )
-        rows = (ground, bridge, siding, stock)
-        for order in (rows, rows[::-1]):
-            data = {"transportation": layer(*order, extent=4096)}
-            planned, (reduction,) = select_transport_levels(data, WEST)
-            (record,) = reduction.omitted
-            self.assertEqual((record.source_id, record.vertices), (3, tuple(branch)))
-            self.assertGreater(reduction.conflict_area_m2, 0)
-            other_tracks = route_graph({WEST: planned["transportation"]})
-            original = route_graph({WEST: data["transportation"]})
-            self.assertEqual(
-                tuple(path for path in original.paths if path.source[1] != 3),
-                tuple(path for path in other_tracks.paths if path.source[1] != 3),
-            )
-            kept = next(
-                row for row in planned["transportation"]["features"] if row["id"] == 3
-            )
-            self.assertEqual(kept["geometry"]["coordinates"], [open_end])
-            self.assertEqual(siding["geometry"]["coordinates"], [branch, open_end])
-        for kept in (
-            (*rows, exit_track),
-            (*rows, platform),
-            (*rows, wide_platform),
-            (*rows, other_level),
-            (ground, siding, stock),
-        ):
-            data = {"transportation": layer(*kept, extent=4096)}
-            self.assertEqual(select_transport_levels(data, WEST), (data, ()))
 
     def test_optional_parking_arms_are_pruned_before_preparing_the_route_graph(self):
         aisle = {"class": "service", "service": "parking_aisle"}
