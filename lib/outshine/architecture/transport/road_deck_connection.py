@@ -290,7 +290,8 @@ def _span_axis(axis):
         and not axis.is_empty
         and axis.is_simple
         and not axis.is_ring
-        and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
+        and len(axis.coords) <= MAXIMUM_SECTIONS
+        and axis.length <= PROFILE_SPACING_M * MAXIMUM_SECTIONS
     )
 
 

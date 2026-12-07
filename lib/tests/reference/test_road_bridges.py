@@ -201,6 +201,21 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_span_keeps_a_long_sampled_alignment(self):
+        east = np.linspace(0, 680, 206)
+        axis = shapely.LineString(np.c_[east, np.sin(east / 90)])
+        layout = plan_road_span(axis, 3.75, (26, 74))
+        self.assertIsNotNone(layout)
+        self.assertEqual(layout.axes, (axis,))
+        self.assertEqual(len(layout.ground_edges), 2)
+
+        too_long = shapely.LineString([(0, 0), (910, 0)])
+        too_many_vertices = shapely.LineString(
+            np.c_[np.linspace(0, 680, 513), np.zeros(513)]
+        )
+        for invalid in (too_long, too_many_vertices):
+            self.assertIsNone(plan_road_span(invalid, 3.75, (26, 74)))
+
     def test_grounded_ramp_accepts_duplicate_observations_of_one_directed_lane(self):
         axis = shapely.LineString([(30, 0), (-30, 0)])
         tags = {"id": 7, "class": "motorway", "ramp": 1, "oneway": -1}
