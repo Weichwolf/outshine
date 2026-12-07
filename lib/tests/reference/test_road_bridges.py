@@ -25,6 +25,7 @@ from outshine.architecture.transport.bridge_lane_alignment import separate_bridg
 from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITCH_M
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
+from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.profile_floor import pack_profile_floor
 from outshine.architecture.transport.rail_hardware import RailRecipe
@@ -627,7 +628,7 @@ class RoadBridgeTest(unittest.TestCase):
             )
         )
 
-        def fit(protected, *, routes=(), replacements=()):
+        def fit(protected, *, routes=(), replacements=(), contact=end):
             return _fit_network(
                 layout,
                 (),
@@ -636,16 +637,16 @@ class RoadBridgeTest(unittest.TestCase):
                 source,
                 protected,
                 contextual=False,
-                ground_crossing=crossings,
+                ground_crossing=replace(crossings, road_ends=(contact,)),
                 clearance_floors=clearance,
                 approach_routes=(
-                    (shapely.LineString([(22, 0), (22, 31)]), {"class": "minor"}),
+                    (contact.outside, {"class": "minor"}),
                     *routes,
                 ),
                 ground_replacements=replacements,
             )
 
-        top, solid, (apron,) = fit(rail)
+        top, _, (apron,) = fit(rail)
         xy, span, landing = surface_overlay(top, apron.mesh, seam, boundary=True)
         self.assertGreater(len(xy), 2)
         deck_heights = face_height(top, span, xy)
@@ -670,6 +671,23 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertIsNone(fit(rail, routes=routes))
         carried = (GroundRouteReplacement(81, receiving_lane),)
         self.assertIsNotNone(fit(rail, routes=routes, replacements=carried))
+        bent = shapely.LineString([(22, 4), (22, 6), (22.6, 14), (22.6, 31)])
+        bent_top, bent_solid, (bent_apron,) = fit(
+            rail, contact=replace(end, outside=bent)
+        )
+        self.assertGreater(bent_apron.footprint.bounds[3], 13)
+        points, faces = bent_apron.mesh.vertices, bent_apron.mesh.triangles
+        pavement = bent.buffer(end.width / 2, cap_style="flat")
+        paved = (
+            shapely.area(
+                shapely.intersection(shapely.polygons(points[faces, :2]), pavement)
+            )
+            > 1e-8
+        )
+        gradients = _face_gradients(points[:, :2], faces[paved], points[:, 2])
+        legs = np.diff(np.asarray(bent.coords), axis=0)
+        directions = legs / np.linalg.norm(legs, axis=1)[:, None]
+        self.assertLessEqual(abs(gradients @ directions.T).max(), end.grade + 2e-7)
         network = RoadBridgeNetwork(
             deck,
             rail,
@@ -677,21 +695,21 @@ class RoadBridgeTest(unittest.TestCase):
             1,
             frozenset(),
             None,
-            top,
-            solid,
+            bent_top,
+            bent_solid,
             anchors,
             (axis,),
-            aprons=(apron,),
+            aprons=(bent_apron,),
             ground_seams=(seam,),
         )
-        source.features = [("transportation", outside, {"class": "minor", "width": 9})]
+        source.features = [("transportation", bent, {"class": "minor", "width": 9})]
         with patch(
             "outshine.world.mesh.plan_road_bridge_networks", return_value=(network,)
         ):
             world = assemble(source, 90)
         road = indexed_surface_elevations(world["road"])
         preview = indexed_surface_elevations(
-            (apron.mesh.vertices, apron.mesh.triangles)
+            (bent_apron.mesh.vertices, bent_apron.mesh.triangles)
         )
         samples = np.array([[22.0, 4.1], [22.0, 7.0], [22.0, 10.0], [22.0, 25.0]])
         np.testing.assert_allclose(road(samples[:3]), preview(samples[:3]), atol=2e-6)

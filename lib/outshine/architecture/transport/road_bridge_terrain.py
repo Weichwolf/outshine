@@ -89,6 +89,23 @@ def fit_bridgeheads(top, anchors, extensions, ground, protected, grade):
     return tuple(result)
 
 
+def _apron_road_frames(toe, centres, grade, crossfall):
+    course = np.asarray(toe.coords)
+    forward = course[-1] - course[0]
+    forward /= np.linalg.norm(forward)
+    across = forward[::-1] * [-1, 1]
+    station = shapely.line_locate_point(toe, shapely.points(centres))
+    blend = abs(2 * station / toe.length - 1)
+    crossfall = crossfall + (BRIDGEHEAD_CROSSFALL - crossfall) * blend
+    legs = np.diff(course, axis=0)
+    sine = max(abs(legs @ across) / np.linalg.norm(legs, axis=1))
+    stretch = abs(grade / crossfall - crossfall / grade) * sine
+    # The normalized rotation has determinant one and squared Frobenius norm 2 + stretch².
+    factor = (np.hypot(2, stretch) + stretch) / 2
+    limits = np.column_stack((np.full(len(crossfall), grade), crossfall))
+    return np.stack((forward, across)) * (factor[:, None] / limits)[:, :, None]
+
+
 def _side_road_surface(
     ground, footprint, pavement, deck, end, toe, profile, shoulder, crossfall, reserved
 ):
@@ -132,17 +149,8 @@ def _side_road_surface(
     panels = shapely.polygons(xy[seed.triangles])
     paved = shapely.area(shapely.intersection(panels, pavement)) > 1e-8
     frames = np.repeat((np.eye(2) / BRIDGEHEAD_SOIL_GRADE)[None], len(panels), axis=0)
-    forward = np.asarray(toe.coords[-1]) - np.asarray(toe.coords[0])
-    forward /= np.linalg.norm(forward)
-    across = forward[::-1] * [-1, 1]
-    station = (
-        xy[seed.triangles[paved]].mean(axis=1) - np.asarray(toe.coords[0])
-    ) @ forward
-    blend = abs(2 * np.clip(station / toe.length, 0, 1) - 1)
-    crossfall = crossfall + (BRIDGEHEAD_CROSSFALL - crossfall) * blend
-    frames[paved] = (
-        np.stack((forward, across))
-        / np.column_stack((np.full(len(crossfall), end.grade), crossfall))[:, :, None]
+    frames[paved] = _apron_road_frames(
+        toe, xy[seed.triangles[paved]].mean(axis=1), end.grade, crossfall
     )
     fitted = fit_surface_heights(
         seed,
@@ -211,15 +219,22 @@ def _fit_side_road(
     ]
     rise = float(np.max(abs(profile[:, 2] - ground.height(profile[:, :2]))))
     shoulder = max(end.width / 2, np.sqrt(2) * rise / BRIDGEHEAD_SOIL_GRADE)
-    a, b = np.asarray(end.outside.coords)[:2]
-    length = np.linalg.norm(b - a)
+    course = shapely.remove_repeated_points(end.outside, CONTACT_TOLERANCE_M)
+    points = np.asarray(course.coords)
+    legs = np.diff(points, axis=0)
+    lengths = np.linalg.norm(legs, axis=1)
+    if not len(lengths) or lengths[0] <= CONTACT_TOLERANCE_M:
+        return None
+    forward = legs[0] / lengths[0]
+    turns_back = np.flatnonzero(legs @ forward <= 0)
+    length = float(lengths[: turns_back[0]].sum()) if len(turns_back) else course.length
     if length < end.width:
         return None
-    forward = (b - a) / length
+    a = points[0]
     reach = max(end.width, rise / end.grade)
-    lengths = np.minimum(reach + end.width * np.arange(3), length * (1 - 1e-6))
-    for run in np.unique(lengths):
-        toe = substring(end.outside, 0, run)
+    runs = np.minimum(reach + end.width * np.arange(3), length * (1 - 1e-6))
+    for run in np.unique(runs):
+        toe = substring(course, 0, run)
         axis = shapely.LineString([a - end.width * forward, *toe.coords])
         pavement = route_area(axis, end.width).difference(deck, grid_size=1e-7)
         outside = route_area(axis, end.width + 2 * shoulder).difference(
