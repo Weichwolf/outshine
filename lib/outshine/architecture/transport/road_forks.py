@@ -31,6 +31,13 @@ class RoadFork:
     tags: tuple
 
 
+@dataclass(frozen=True, slots=True)
+class RoadForkExit:
+    course: ForkCourse
+    axis: shapely.LineString
+    deck: Viaduct
+
+
 def _motorway_edges(graph):
     owners = defaultdict(set)
     for path in graph.bridge_road_paths:
@@ -198,7 +205,7 @@ def _deck_exit(course, pavements, width):
         for at, other, _ in seats
     ):
         return None
-    return substring(course.axis, 0, finish), deck
+    return RoadForkExit(course, substring(course.axis, 0, finish), deck)
 
 
 def road_fork_deck_exits(fork, decks, way_by_geometry, width):

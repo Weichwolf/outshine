@@ -132,6 +132,9 @@ supported width and permitted travel modes in each direction.
 Pass `--mount-paths` to require automatic access fitting in both the original
 and fork scenes. The replay reports installed pavement area, route length,
 supports and displaced unfitted caps. Use `--mesh` to export the fitted surfaces.
+Pass `--native-fork` to require the ordinary scene assembler to select and fit
+the split and both deck exits. The native replay leaves the pinned extra feeders
+out of the test plan.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

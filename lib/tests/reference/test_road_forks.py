@@ -16,6 +16,9 @@ from outshine.architecture.transport.route_graph import (
 from outshine.architecture.transport.route_portals import RouteBridgeJoint, RoutePortal
 from outshine.architecture.transport.route_tiles import grid_point
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
+from outshine.world.road_fork_repairs import _retained_floors
 
 
 def _path(way, coords, layer, direction=1):
@@ -119,11 +122,35 @@ class RoadForkTest(unittest.TestCase):
         wrong = replace(decks[1], carriageways=frozenset({13}), outline_id=13)
         ways = {11: 3, 12: 5, 13: 4}
         seats = road_fork_deck_exits(fork, (*decks, wrong), ways, 3.75)
-        self.assertEqual([deck.outline_id for _, deck in seats], [11, 12])
+        self.assertEqual([seat.deck.outline_id for seat in seats], [11, 12])
         self.assertTrue(
             all(
-                deck.pavement.covers(shapely.Point(axis.coords[-1]))
-                for axis, deck in seats
+                seat.deck.pavement.covers(shapely.Point(seat.axis.coords[-1]))
+                for seat in seats
             )
         )
         self.assertEqual(road_fork_deck_exits(fork, (decks[0], wrong), ways, 3.75), ())
+
+    def test_fork_clears_raw_caps_and_preserves_fitted_walkways(self):
+        built = shapely.Polygon([(0, 0), (2, 0), (0, 2)])
+        raw = shapely.Polygon([(4, 0), (6, 0), (4, 2)])
+        mesh = MeshBuffers()
+        for outline in (built, raw):
+            mesh.add(
+                "sidewalk",
+                np.c_[np.asarray(outline.exterior.coords)[:3], np.zeros(3)],
+                [[0, 1, 2]],
+            )
+        world = LocalGeometry(
+            geometry=mesh,
+            unfitted_routes=(UnfittedRouteSurface(13, raw, "sidewalk", slice(1, 2)),),
+        )
+        area = shapely.box(-1, -1, 7, 3)
+        ((kind, floor, retained, _),) = _retained_floors(world, area, shapely.Polygon())
+        self.assertEqual(kind, "sidewalk")
+        self.assertEqual(len(floor.triangles), 1)
+        self.assertTrue(retained.equals(built))
+        ((_, _, clearance, _),) = _retained_floors(
+            world, area, shapely.Polygon(), fitted_only=False
+        )
+        self.assertTrue(clearance.equals(built.union(raw)))

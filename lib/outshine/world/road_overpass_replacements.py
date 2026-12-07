@@ -50,7 +50,9 @@ RAIL_HEADROOM_M = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED
 PAVEMENT_STATION_M = 0.20
 
 
-def _surface(world, material, area, *, underside=False, at_grade=False):
+def _surface(
+    world, material, area, *, underside=False, at_grade=False, fitted_only=False
+):
     if material not in world or area.is_empty:
         return None, shapely.Polygon()
     vertices, faces = (
@@ -60,6 +62,14 @@ def _surface(world, material, area, *, underside=False, at_grade=False):
     )
     if not len(faces):
         return None, shapely.Polygon()
+    if fitted_only and not at_grade:
+        fitted = np.ones(len(faces), dtype=bool)
+        for cap in getattr(world, "unfitted_routes", ()):
+            if cap.material == material:
+                fitted[cap.faces] = False
+        faces = faces[fitted]
+        if not len(faces):
+            return None, shapely.Polygon()
     points = vertices[faces, :2]
     bounds = np.asarray(area.bounds).reshape(2, 2)
     a, b = (points[:, 1:] - points[:, :1]).transpose(1, 0, 2)

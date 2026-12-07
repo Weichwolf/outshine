@@ -73,8 +73,8 @@ def _source_fork(source, decks, design):
         if name == "transportation" and "id" in row
     }
     exits = {
-        deck.outline_id: (axis, deck)
-        for axis, deck in road_fork_deck_exits(fork, decks.values(), ways, width)
+        seat.deck.outline_id: seat
+        for seat in road_fork_deck_exits(fork, decks.values(), ways, width)
     }
     if exits.keys() != {
         design[name]["outline"] for name in ("east_exit", "south_exit")
@@ -99,16 +99,16 @@ def _plan(source, design, stations, observed):
     trunk, long_feeder, west_feeder = (
         substring(axis, s, axis.length) for axis, s in zip(axes, stations, strict=True)
     )
-    east, east_deck = exits[design["east_exit"]["outline"]]
-    south, south_deck = exits[design["south_exit"]["outline"]]
-    spine = shapely.LineString([*trunk.coords, *east.coords[1:]])
+    east = exits[design["east_exit"]["outline"]]
+    south = exits[design["south_exit"]["outline"]]
+    spine = shapely.LineString([*trunk.coords, *east.axis.coords[1:]])
     plan = plan_road_span(
         spine,
         width,
         (cut_lengths[0], 0),
-        deck_ends=(None, east_deck),
+        deck_ends=(None, east.deck),
         feeders=(
-            RoadFeeder(south.reverse(), deck=south_deck),
+            RoadFeeder(south.axis.reverse(), deck=south.deck),
             RoadFeeder(long_feeder, cut_lengths[1], receiving_axis=1),
             RoadFeeder(west_feeder, cut_lengths[2], receiving_axis=2),
         ),
@@ -357,7 +357,10 @@ def _review(
         decks.update((deck.outline_id, deck) for deck in observed if deck.outline_id)
         return observed, ()
 
-    with patch.object(mesh, "_assemble", record):
+    with (
+        patch.object(mesh, "_assemble", record),
+        patch.object(mesh, "road_fork_repairs", return_value=iter(())),
+    ):
         source, baseline = _assemble(
             case, snapshot, pins, cache, automatic_overpasses=True, revise_decks=retain
         )
@@ -414,6 +417,35 @@ def _review(
     )
 
 
+def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
+    window = design["window"]
+    source, world = _assemble(window, snapshot, pins, cache, automatic_overpasses=True)
+    expected = set(design["approach"]["ways"][1:])
+    matches = [
+        fork
+        for fork in world.architecture.road_forks
+        if expected.issubset(
+            {way for way, _, _ in fork.connection.replaced_source_sections}
+        )
+    ]
+    if len(matches) != 1:
+        raise ValueError("Ordinary assembly must mount the observed fork")
+    (fork,) = matches
+    exits = {contact.outline_id for contact in fork.connection.contacts}
+    if exits != {design[name]["outline"] for name in ("east_exit", "south_exit")}:
+        raise ValueError("Ordinary assembly must preserve both deck exits")
+    floors = tuple(terms[1:] for terms in fork.floors)
+    report = _measure(world, fork.connection, floors, GRADE_LIMITS["motorway"])
+    report["deck_exits"] = sorted(exits)
+    if mount_paths:
+        report["mounted_paths"] = _mounted_paths(world)
+    if path_contacts:
+        report["path_contacts"] = _path_contacts(
+            source, world, fork.connection.road, window["radius_m"]
+        )
+    return report, world, fork.connection.road
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
@@ -421,25 +453,32 @@ def main():
     parser.add_argument("--search", action="store_true")
     parser.add_argument("--path-contacts", action="store_true")
     parser.add_argument("--mount-paths", action="store_true")
+    parser.add_argument("--native-fork", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
     reference = None
-    if args.shifted:
+    if args.shifted and not args.native_fork:
         reference = _review(
             design, snapshot, pins, cache, search=args.search, prepare_only=True
         )
+    if args.shifted:
         design = design | {"window": design["shifted_window"]}
-    report, world, plan = _review(
-        design,
-        snapshot,
-        pins,
-        cache,
-        search=args.search,
-        reference=reference,
-        path_contacts=args.path_contacts,
-        mount_paths=args.mount_paths,
-    )
+    if args.native_fork:
+        report, world, plan = _native_review(
+            design, snapshot, pins, cache, args.path_contacts, args.mount_paths
+        )
+    else:
+        report, world, plan = _review(
+            design,
+            snapshot,
+            pins,
+            cache,
+            search=args.search,
+            reference=reference,
+            path_contacts=args.path_contacts,
+            mount_paths=args.mount_paths,
+        )
     print(json.dumps(report), flush=True)
     if args.mesh:
         paths = {}

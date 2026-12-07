@@ -36,7 +36,7 @@ from .road_overpass_replacements import RAIL_HEADROOM_M, _surface
 HEADROOM_ALLOWANCE_M = 0.03
 
 
-def _lower_surfaces(world, area):
+def _lower_surfaces(world, area, *, fitted_only=False):
     rows = [
         *(
             (name, DEFAULT_ROAD_CLEARANCE_M, True)
@@ -48,7 +48,9 @@ def _lower_surfaces(world, area):
         ("water", CHANNEL_CLEARANCE_M, False),
     ]
     for material, clearance, at_grade in rows:
-        floor, domain = _surface(world, material, area, at_grade=at_grade)
+        floor, domain = _surface(
+            world, material, area, at_grade=at_grade, fitted_only=fitted_only
+        )
         if floor is not None and not domain.is_empty:
             yield material, floor, domain, clearance
 

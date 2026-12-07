@@ -30,6 +30,7 @@ class ArchitecturePlan:
     viaducts: tuple = ()
     road_deck_transitions: tuple = ()
     ground_deck_ramps: tuple = ()
+    road_forks: tuple = ()
     deck_landings: tuple[tuple, dict] = field(default_factory=lambda: ((), {}))
     landing_ground: object | None = None
     water_bridgeheads: tuple = ()
