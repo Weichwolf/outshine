@@ -8,6 +8,9 @@ from outshine.architecture.transport.bridge_approaches import (
     mapped_bridge_feeders,
     mapped_bridge_ramps,
 )
+from outshine.architecture.transport.bridge_continuations import (
+    select_bridge_continuations,
+)
 from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
@@ -1351,6 +1354,37 @@ class RouteGraphTest(unittest.TestCase):
             for edge in outbound:
                 self.assertEqual(edge in edges, direction >= 0)
                 self.assertEqual(edge[::-1] in edges, direction <= 0)
+
+    def test_untyped_same_level_gap_extends_two_directed_bridge_carriageways(self):
+        road = ROAD | {"layer": 1, "oneway": 1}
+        bridge = road | {"brunnel": "bridge"}
+        start = way(1, [(1, 8), (4, 8)], bridge)
+        gap = way(2, [(4, 8), (6, 8), (10, 8)], road)
+        end = way(3, [(14, 8), (10, 8)], bridge | {"oneway": -1})
+        for rows in ((start, gap, end), (end, gap, start)):
+            source = {"transportation": layer(*rows)}
+            fitted, (report,) = select_bridge_continuations(source, WEST)
+            self.assertEqual(
+                (report.tile, report.source_id, report.between), (WEST, 2, (1, 3))
+            )
+            self.assertEqual(gap["properties"], road)
+            graph = route_graph({WEST: fitted["transportation"]})
+            paths = {path.source[1]: path for path in graph.paths}
+            self.assertEqual(paths[1].nodes[-1], paths[2].nodes[0])
+            self.assertEqual(paths[2].nodes[-1], paths[3].nodes[-1])
+            directed = set(graph.connections("motor"))
+            self.assertIn(tuple(paths[3].nodes[::-1]), directed)
+            self.assertNotIn(tuple(paths[3].nodes), directed)
+
+        for rows in (
+            (start, gap, end | {"properties": bridge}),
+            (start, gap, end | {"properties": bridge | {"layer": 2, "oneway": -1}}),
+            (start, gap, way(3, [(10, 8), (14, 8)], ROAD)),
+            (start, gap, end, way(4, [(6, 8), (8, 11)], bridge)),
+            (start, gap, end, way(4, [(4, 8), (7, 11)], bridge)),
+        ):
+            data = {"transportation": layer(*rows)}
+            self.assertEqual(select_bridge_continuations(data, WEST), (data, ()))
 
     def test_layered_road_requires_an_unbranched_relay_at_the_same_level(self):
         bridge = way(1, [(1, 8), (5, 8)], ROAD | {"layer": 1, "brunnel": "bridge"})
