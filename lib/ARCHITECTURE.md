@@ -586,6 +586,12 @@ After a shared crossing, a branch may connect two existing carriageway decks
 on the same level. Fit the whole exposed span to both cross-sections and check
 lower-route clearance. Join pavement and open the guards at both contacts
 only when the complete span and its supporting decks are present.
+Where a selected connection can use ground at both ends, fit one carriageway
+to both cross-sections. Reserve the channel independently of traffic levels.
+Keep earthworks and piers out of the reserved channel. A fitted span may
+claim an obsolete deck outline if the selected plan already serves its users.
+For shifted multi-port alignments, clamp the spline to the chosen approach
+directions. Check the radius at polynomial extrema before sampling the curve.
 
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine

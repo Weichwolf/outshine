@@ -64,6 +64,7 @@ from outshine.architecture.transport.road_bridges import (
 )
 from outshine.architecture.transport.road_deck_connection import (
     fit_road_between_decks,
+    fit_road_between_ground_ports,
     fit_road_deck_connection,
 )
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
@@ -196,6 +197,51 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_ground_ports_allow_a_channel_below_two_traffic_levels(self):
+        zero = lambda xy: np.zeros(len(xy))
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 131, 5), [-25, 25], zero),
+        )
+        axis = shapely.LineString([(0, 0), (120, 0)])
+        crossing = shapely.box(40, -6, 48, 6)
+        xy = np.asarray(crossing.exterior.coords)[:4]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        water = Mesh(np.c_[xy, np.full(4, -4.8)], faces)
+        soffit = Mesh(np.c_[xy, np.full(4, 6.8)], faces)
+        options = {
+            "cut_lengths_m": (48, 20),
+            "cut_depth_m": 0,
+            "occupied": shapely.Polygon(),
+            "upper": ((soffit, crossing, 4.8),),
+        }
+        tags = {"class": "motorway", "width": 3.75}
+        result = fit_road_between_ground_ports(
+            axis,
+            tags,
+            ground,
+            zero,
+            channel=((water, crossing, 5.0),),
+            **options,
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.contacts, ())
+        self.assertEqual(result.road.ground_pavement.intersection(crossing).area, 0)
+        self.assertEqual(
+            result.road.pier_exclusions.intersection(crossing).area, 8 * 3.75
+        )
+        self.assertGreaterEqual(result.road.height([[44, 0]])[0], 1.2 - 1e-6)
+        self.assertIsNone(
+            fit_road_between_ground_ports(
+                axis,
+                tags,
+                ground,
+                zero,
+                lower=((water, crossing, 5.0),),
+                **options,
+            )
+        )
+
     def test_road_between_decks_fits_both_contacts_and_lower_carriageway(self):
         zero = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=zero)

@@ -1,4 +1,4 @@
-"""Fit authored road connections to existing bridge carriageways."""
+"""Fit authored road connections with ground or bridge contacts."""
 
 from dataclasses import dataclass
 
@@ -28,7 +28,7 @@ class RoadDeckContact:
 
 
 @dataclass(frozen=True, slots=True)
-class RoadDeckConnection:
+class FittedRoadConnection:
     road: RoadBridgeNetwork
     contacts: tuple[RoadDeckContact, ...]
 
@@ -141,7 +141,9 @@ def fit_road_deck_connection(
         ground_pavement=cut.intersection(footprint),
         edge_markings=True,
     )
-    return RoadDeckConnection(road, (RoadDeckContact(receiver.outline_id, fill, seam),))
+    return FittedRoadConnection(
+        road, (RoadDeckContact(receiver.outline_id, fill, seam),)
+    )
 
 
 def fit_road_between_decks(
@@ -223,10 +225,111 @@ def fit_road_between_decks(
         (course,),
         edge_markings=True,
     )
-    return RoadDeckConnection(
+    return FittedRoadConnection(
         road,
         tuple(
             RoadDeckContact(*item)
             for item in zip(identifiers, fills, seams, strict=True)
         ),
     )
+
+
+def fit_road_between_ground_ports(
+    axis,
+    tags,
+    ground,
+    road_height,
+    *,
+    cut_lengths_m,
+    cut_depth_m,
+    occupied,
+    channel=(),
+    lower=(),
+    upper=(),
+    replaces=None,
+):
+    width = carriageway_width(tags)
+    if not (
+        width is not None
+        and axis.geom_type == "LineString"
+        and not axis.is_empty
+        and axis.is_simple
+        and not axis.is_ring
+        and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
+        and len(cut_lengths_m) == 2
+        and np.isfinite((*cut_lengths_m, cut_depth_m)).all()
+        and min(cut_lengths_m) > 0
+        and sum(cut_lengths_m) < axis.length
+        and cut_depth_m >= 0
+    ):
+        return None
+    footprint = route_area(axis, width)
+    if footprint.geom_type != "Polygon" or footprint.intersection(occupied).area > 1e-6:
+        return None
+
+    lower_area = _clearance_area(footprint, lower)
+    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
+        return None
+    protected = lower_area.union(_clearance_area(footprint, channel))
+    start, stop = cut_lengths_m
+    cut = route_area(substring(axis, 0, start), 2 * width).union(
+        route_area(substring(axis, axis.length - stop, axis.length), 2 * width)
+    )
+    cut = cut.difference(protected.union(occupied))
+    ends = road_tie_edge(shapely.reverse(axis), width), road_tie_edge(axis, width)
+    if min(edge.length for edge in ends) < width - CONTACT_TOLERANCE_M:
+        return None
+    contacts = shapely.union_all(ends)
+
+    def contact_height(xy):
+        anchors = shapely.dwithin(shapely.points(xy), contacts, CONTACT_TOLERANCE_M)
+        z = ground.height(xy)
+        z[anchors] = road_height(xy[anchors])
+        return z
+
+    try:
+        surface = patch_mesh(
+            footprint,
+            contact_height,
+            np.asarray(axis.coords[0]),
+            2.0,
+            breaks=(cut.boundary.intersection(footprint),),
+        )
+        if not np.isfinite(surface.vertices).all():
+            return None
+        top = fit_bridge_surface(
+            surface,
+            (axis,),
+            np.array([GRADE_LIMITS[tags["class"]]]),
+            ends,
+            (),
+            (),
+            ground,
+            ground.source,
+            clearance_floors=(*lower, *channel),
+            clearance_ceilings=upper,
+            terrain_relief_m=cut_depth_m,
+            terrain_relief_area=cut,
+            limit_grade_change=True,
+            optimize=False,
+        )
+        if top is None:
+            return None
+        solid = close_surface(top, SLAB_DEPTH)
+    except (ValueError, shapely.GEOSException):
+        return None
+    road = RoadBridgeNetwork(
+        footprint,
+        lower_area,
+        protected,
+        tags.get("layer", 1),
+        frozenset({id(axis)}),
+        replaces,
+        top,
+        solid,
+        ends,
+        (axis,),
+        edge_markings=True,
+        ground_pavement=polygonal_area(cut.intersection(footprint)),
+    )
+    return FittedRoadConnection(road, ())
