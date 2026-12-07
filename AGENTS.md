@@ -14,8 +14,9 @@ use, clearances, connections and grades. Physically based rendering sets the loo
 level, in motion and across long views. I use dated habitat photos to assess
 plant form, size and stand structure.
 
-I solve terrain and natural watercourses first. Architecture fits routes
-and buildings, then returns cut, fill and contacts. Rock, sediment and
+I use terrain and natural watercourses to establish the site's physical
+constraints. Architecture fits routes, traffic levels and buildings to the
+site and returns cut, fill and contacts. Rock, sediment and
 growth use the finished supports. Lichens, mosses and low plants query the
 same natural and built surfaces. Shade and litter inform the understory.
 Shared rules apply worldwide and adapt to local conditions.
