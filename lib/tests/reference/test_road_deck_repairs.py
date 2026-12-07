@@ -32,6 +32,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
+from outshine.world.returning_terminal_repairs import ReturningTerminalRepair
 from outshine.world.road_connection_repairs import (
     RoadConnectionRepair,
     accepts_road_connection,
@@ -515,7 +516,11 @@ class RoadDeckRepairTest(unittest.TestCase):
                 mesh, "_assemble", side_effect=(baseline, rejected, fitted)
             ) as build,
             patch.object(
-                mesh, "returning_terminal_repairs", return_value=iter((first, second))
+                mesh,
+                "returning_terminal_repairs",
+                return_value=iter(
+                    ReturningTerminalRepair(spans, {}) for spans in (first, second)
+                ),
             ),
             patch.object(
                 mesh, "accepts_road_connection", side_effect=(True, False, True, True)

@@ -293,11 +293,18 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             break
         repairs = returning_terminal_repairs(source, scene, radius)
         for group in itertools.islice(repairs, 2):
-            mounted = (*scene.architecture.road_terminal_connections, *group)
+            forks = group.revise_repairs(scene.architecture.road_forks)
+            mounted = (
+                *group.revise_repairs(scene.architecture.road_terminal_connections),
+                *group.spans,
+            )
             proposed = arguments | {
                 "planned_road_connections": (
-                    *arguments["planned_road_connections"],
-                    *(item.connection for item in group),
+                    *(
+                        group.revise_connection(item)
+                        for item in arguments["planned_road_connections"]
+                    ),
+                    *(item.connection for item in group.spans),
                 )
             }
             candidate = build(proposed, decks, ends)
@@ -305,7 +312,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate is not None
                 and all(
                     accepts_road_connection(candidate, item)
-                    for item in (*scene.architecture.road_forks, *mounted)
+                    for item in (*forks, *mounted)
                 )
                 and keeps_road_repairs(scene, candidate, accepted, transition)
             ):
@@ -314,7 +321,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.ground_deck_ramps = (
                     scene.architecture.ground_deck_ramps
                 )
-                candidate.architecture.road_forks = scene.architecture.road_forks
+                candidate.architecture.road_forks = forks
                 candidate.architecture.road_terminal_connections = mounted
                 scene, arguments = candidate, proposed
                 break

@@ -8,10 +8,30 @@ from outshine.architecture.transport.road_terminals import (
     RoadTerminalRun,
     _return_crossing,
 )
-from outshine.world.returning_terminal_repairs import _layouts
+from outshine.world.returning_terminal_repairs import ReturningTerminalRepair, _layouts
+from outshine.world.road_connection_repairs import RoadConnectionRepair
 
 
 class ReturningRoadTerminalTest(unittest.TestCase):
+    def test_owned_carriageway_cut_keeps_other_floor_obligations(self):
+        retained = shapely.box(0, 0, 20, 5)
+        cut = shapely.box(0, 0, 6, 5)
+        premises = (
+            ("road", None, retained, 4.8),
+            ("sidewalk", None, retained, 2.5),
+        )
+        previous = SimpleNamespace(footprint=retained)
+        existing = RoadConnectionRepair(
+            SimpleNamespace(road=previous), shapely.Polygon(), premises
+        )
+        low = SimpleNamespace(ground_replacements=(object(),))
+        span = RoadConnectionRepair(SimpleNamespace(road=low), cut, ())
+        (revised,) = ReturningTerminalRepair((span,), {}).revise_repairs((existing,))
+        self.assertIs(revised.connection, existing.connection)
+        self.assertTrue(revised.floors[0][2].equals(retained.difference(cut)))
+        self.assertIs(revised.floors[1][2], retained)
+        self.assertTrue(revised.cuts.equals(cut))
+
     def test_returning_route_owns_two_contiguous_sections(self):
         seat = shapely.LineString(
             [(40, 0), (53, 0), (58, 6), (53, 13), (30, 12), (30, -4)]

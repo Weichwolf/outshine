@@ -1,5 +1,7 @@
 """Fit a returning motorway terminal as two surfaces with a shared seam."""
 
+from dataclasses import dataclass, replace
+from functools import cached_property
 from itertools import islice
 from time import monotonic
 
@@ -7,11 +9,13 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     RoadSpanLayout,
     _span_axis,
     _span_deck_seat,
+    ground_port_combinations,
     ground_port_stations,
     road_tie_edge,
 )
@@ -24,13 +28,63 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import CARRIAGEWAY_MATERIALS, route_area
 
 from .returning_road_repairs import FORK_SEARCH_TIME_S, _connections, _fit_group
+from .road_connection_repairs import RoadConnectionRepair
 from .road_terminal_repairs import _owned_ground
+from .terminal_crossing_supports import fit_terminal_under_revised_supports
 
 SEAM_TRIALS = 3
 GROUND_PORT_TRIALS = 6
+
+
+@dataclass(frozen=True)
+class ReturningTerminalRepair:
+    spans: tuple[RoadConnectionRepair, ...]
+    supports: dict[int, RoadBridgeNetwork]
+
+    def revise_connection(self, connection):
+        if (
+            self.supports
+            and (road := self.supports.get(id(connection.road))) is not None
+        ):
+            return replace(connection, road=road)
+        return connection
+
+    @cached_property
+    def ground_cuts(self):
+        return shapely.union_all(
+            [
+                span.cuts
+                for span in self.spans
+                if span.connection.road.ground_replacements
+            ]
+        )
+
+    def revise_repairs(self, repairs):
+        return tuple(self._revise_repair(item) for item in repairs)
+
+    def _revise_repair(self, item):
+        connection = self.revise_connection(item.connection)
+        if not self.ground_cuts.intersects(connection.road.footprint):
+            return (
+                replace(item, connection=connection)
+                if connection is not item.connection
+                else item
+            )
+        floors = []
+        for name, floor, domain, clearance in item.floors:
+            if name in CARRIAGEWAY_MATERIALS:
+                domain = domain.difference(self.ground_cuts)
+            if domain.area > CONTACT_TOLERANCE_M**2:
+                floors.append((name, floor, domain, clearance))
+        return replace(
+            item,
+            connection=connection,
+            cuts=item.cuts.union(self.ground_cuts),
+            floors=tuple(floors),
+        )
 
 
 def _elevated_sections(run, axis):
@@ -76,43 +130,45 @@ def _layouts(run, pavement, extent):
         return
     ports = ground_port_stations(base, width, pavement, approach.grade)
     seats = tuple(_seats(run))
-    for port in ports[:GROUND_PORT_TRIALS]:
+    combinations = ground_port_combinations(
+        (seats, ports[:GROUND_PORT_TRIALS]), SEAM_TRIALS * GROUND_PORT_TRIALS
+    )
+    for (extension, high, high_sections), port in combinations:
         lead = substring(base, port, base.length)
         ground_sections = _owned_ground(run.approach, lead)
         if not ground_sections:
             continue
-        for extension, high, high_sections in seats:
-            axis = shapely.LineString([*lead.coords, *extension.coords[1:]])
-            if not _span_axis(axis):
-                continue
-            low = RoadSpanLayout(
-                (axis,),
-                route_area(axis, width),
-                (road_tie_edge(axis.reverse(), width),),
-                (),
-                route_area(lead, 2 * width),
-                frozenset(way for way, _, _ in ground_sections),
-                high.span_seams,
+        axis = shapely.LineString([*lead.coords, *extension.coords[1:]])
+        if not _span_axis(axis):
+            continue
+        low = RoadSpanLayout(
+            (axis,),
+            route_area(axis, width),
+            (road_tie_edge(axis.reverse(), width),),
+            (),
+            route_area(lead, 2 * width),
+            frozenset(way for way, _, _ in ground_sections),
+            high.span_seams,
+        )
+        elevated = _elevated_sections(run, extension)
+        if not elevated or not all(
+            extent.covers(item.footprint) for item in (low, high)
+        ):
+            continue
+        overlap = polygonal_area(low.footprint.intersection(high.footprint))
+        openings = ()
+        if overlap.area > CONTACT_TOLERANCE_M * width:
+            openings = (
+                RoadOpening(1, 0, overlap, DEFAULT_ROAD_CLEARANCE_M + SLAB_DEPTH),
             )
-            elevated = _elevated_sections(run, extension)
-            if not elevated or not all(
-                extent.covers(item.footprint) for item in (low, high)
-            ):
-                continue
-            overlap = polygonal_area(low.footprint.intersection(high.footprint))
-            openings = ()
-            if overlap.area > CONTACT_TOLERANCE_M * width:
-                openings = (
-                    RoadOpening(1, 0, overlap, DEFAULT_ROAD_CLEARANCE_M + SLAB_DEPTH),
-                )
-            yield (
-                (low, high),
-                openings,
-                (
-                    (*ground_sections, *elevated),
-                    high_sections,
-                ),
-            )
+        yield (
+            (low, high),
+            openings,
+            (
+                (*ground_sections, *elevated),
+                high_sections,
+            ),
+        )
 
 
 def returning_terminal_repairs(source, scene, radius):
@@ -132,6 +188,13 @@ def returning_terminal_repairs(source, scene, radius):
         return
     occupied = shapely.union_all(scene.architecture.building_footprints)
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
+    revisable = {
+        id(item.connection.road)
+        for item in (
+            *scene.architecture.road_forks,
+            *scene.architecture.road_terminal_connections,
+        )
+    }
     deadline = monotonic() + FORK_SEARCH_TIME_S
     for run in runs:
         if monotonic() >= deadline:
@@ -153,11 +216,26 @@ def returning_terminal_repairs(source, scene, radius):
                 None,
                 deadline,
             )
+            supports = {}
             if solution is None:
-                continue
+                alternative = fit_terminal_under_revised_supports(
+                    source,
+                    scene,
+                    layouts,
+                    styles,
+                    ground,
+                    pavement,
+                    occupied,
+                    openings,
+                    deadline,
+                    revisable,
+                )
+                if alternative is None:
+                    continue
+                solution, supports = alternative
             prepared, fitted, cuts = solution
             repairs = _connections(
                 scene, fitted, cuts, prepared, openings, layouts, claims, layers
             )
             if repairs is not None:
-                yield repairs
+                yield ReturningTerminalRepair(repairs, supports)

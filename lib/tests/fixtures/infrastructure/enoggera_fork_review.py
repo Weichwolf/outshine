@@ -631,6 +631,27 @@ def _coupled_review(design, snapshot, pins, cache):
         raise ValueError(
             "The returning motorway terminal must resolve to its observed deck"
         )
+    loop_repairs = [
+        repair
+        for repair in world.architecture.road_terminal_connections
+        if any(
+            way == expected["way"]
+            for way, _, _ in repair.connection.replaced_source_sections
+        )
+    ]
+    if len(loop_repairs) != 2 or not all(
+        accepts_road_connection(world, item) for item in loop_repairs
+    ):
+        raise ValueError("Both returning terminal sections must be mounted together")
+    loop_reports = [
+        _measure(
+            world,
+            item.connection,
+            tuple(row[1:] for row in item.floors),
+            GRADE_LIMITS["motorway"],
+        )
+        for item in loop_repairs
+    ]
     group = tuple(_installed_fork(world, set(ids)) for ids in design["sections"])
     if not all(accepts_road_connection(world, item) for item in group):
         raise ValueError("Each member of the coupled fork must preserve its contacts")
@@ -676,6 +697,7 @@ def _coupled_review(design, snapshot, pins, cache):
             "crossing_clearances_m": clearances,
             "lower_approach": _coupled_approach_report(world, design),
             "returning_terminal_length_m": terminals[0].seat.length,
+            "returning_pavement": loop_reports,
         },
         world,
         replace(head, axes=axes),

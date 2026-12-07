@@ -188,7 +188,18 @@ def _openings(layouts):
 
 
 def _fit_group(
-    source, world, layouts, styles, ground, pavement, occupied, openings, lift, deadline
+    source,
+    world,
+    layouts,
+    styles,
+    ground,
+    pavement,
+    occupied,
+    openings,
+    lift,
+    deadline,
+    *,
+    road_supports=None,
 ):
     individual = tuple(protected_road_cuts(source, layout) for layout in layouts)
     cuts = shapely.union_all(individual)
@@ -206,7 +217,11 @@ def _fit_group(
             _retained_floors(world, layout.footprint, cuts, fitted_only=False)
         )
         lower, upper, columns = _raised_clearance(
-            world, layout, tags["layer"], revised_soffits=revised
+            world,
+            layout,
+            tags["layer"],
+            revised_soffits=revised,
+            road_supports=road_supports,
         )
         span = prepare_road_span(
             replace(layout, cuts=cut),
