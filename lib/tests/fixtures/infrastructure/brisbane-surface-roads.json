@@ -5,6 +5,8 @@
   "lane_width_m": 3.0,
   "sidewalk": 122952820,
   "retained_bores": [524923192, 1573519512],
+  "bore_width_m": 7.5,
+  "bore_plan_bounds_m": [-270, -205, 270, 270],
   "windows": [
     {"at": [-27.46052, 153.0352], "radius_m": 180},
     {"at": [-27.46044, 153.03534], "radius_m": 170}

@@ -5,6 +5,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.buried_road import crop_road_bore, level_road_bore
 from outshine.architecture.transport.deck_road_forks import plan_deck_road_forks
 from outshine.architecture.transport.deck_road_tunnels import plan_deck_road_tunnels
 from outshine.architecture.transport.passage_pavement import (
@@ -32,6 +33,21 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_buried_road_crops_keep_floor_and_clearance_without_a_portal(self):
+        axis = shapely.LineString([(-25, 1), (0, 0), (25, -1)])
+        bore = level_road_bore(axis, 7.5)
+        probes = [[-1.0, 0], [0, 0], [1.0, 0]]
+        for extent in ((-10, -10, 4, 10), (-4, -10, 10, 10)):
+            layers = tuple(crop_road_bore(bore, -10, 4.5, np.asarray, extent))
+            self.assertEqual([p[0] for p in layers], ["road", "tunnel concrete"])
+            for (_, vertices, faces), height in zip(layers, (-10, -5.5), strict=True):
+                sample = indexed_surface_elevations((vertices, faces))
+                np.testing.assert_allclose(sample(probes), height, rtol=0, atol=1e-8)
+                east = vertices[faces, 0]
+                self.assertFalse(np.any(np.all(east == extent[0], axis=1)))
+                self.assertFalse(np.any(np.all(east == extent[2], axis=1)))
+        self.assertIsNone(level_road_bore(shapely.LineString([(0, 0), (2000, 0)]), 7.5))
+
     def test_reversible_lane_joins_two_directional_bores_on_one_surface(self):
         trunk = shapely.LineString([(-70, 0), (0, 0)])
         incoming = shapely.LineString([(125, -30), (0, 0)])
