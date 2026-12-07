@@ -154,6 +154,7 @@ def _assemble(
     crossings=None,
     water_plan=None,
     planned_road_tunnels=(),
+    planned_road_connections=(),
     facade_view=None,
     blend_mineral_trails=False,
     blend_open_trails=False,
@@ -268,8 +269,39 @@ def _assemble(
         )
         bridgeheads.extend(heads)
     architecture.water_bridgeheads = tuple(bridgeheads)
-    architecture.bridge_networks = plan_road_bridge_networks(
-        source, vertices, quads, viaducts, water_plan, crossing_space, extent=extent
+    planned_decks = []
+    planned_pavement = defaultdict(shapely.Polygon)
+    planned_openings = defaultdict(list)
+    for connection in planned_road_connections:
+        parents = [
+            deck
+            for deck in viaducts
+            if deck.outline_id == connection.parent_outline
+            and deck.footprint.buffer(2e-6).covers(connection.joined_pavement)
+        ]
+        if len(parents) == 1:
+            planned_decks.append(connection.road)
+            key = id(parents[0])
+            planned_pavement[key] = planned_pavement[key].union(
+                connection.joined_pavement
+            )
+            planned_openings[key].append(connection.road.anchors[-1])
+    planned_space = shapely.union_all([deck.footprint for deck in planned_decks])
+    planned_path_limits = {
+        id(deck.footprint): deck.lower_reservation for deck in planned_decks
+    }
+    planned_path_exclusions = shapely.union_all(list(planned_path_limits.values()))
+    architecture.bridge_networks = (
+        *planned_decks,
+        *plan_road_bridge_networks(
+            source,
+            vertices,
+            quads,
+            viaducts,
+            water_plan,
+            crossing_space.union(planned_space),
+            extent=extent,
+        ),
     )
     replaced = {
         deck.outline
@@ -449,6 +481,10 @@ def _assemble(
     )
 
     road_links, link_pavement = architecture.deck_landings
+    for parent, added in planned_pavement.items():
+        link_pavement[parent] = link_pavement.get(parent, shapely.Polygon()).union(
+            added
+        )
     architecture.bridge_networks += road_links
     if surface_stations:
         forms = [
@@ -561,6 +597,10 @@ def _assemble(
         draw_station_rail_link(meshes, link, grade)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
+        if (
+            merge := planned_pavement.get(id(original))
+        ) is not None and viaduct.road_paint is not None:
+            viaduct = replace(viaduct, road_paint=viaduct.road_paint.difference(merge))
         road_tunnels = tuple(
             item
             for item in (*architecture.deck_road_tunnels, *architecture.deck_road_forks)
@@ -580,6 +620,7 @@ def _assemble(
             guard_openings=(
                 *rail_portals.get(id(original), ()),
                 *(rail_portals.get(id(viaduct), ()) if viaduct is not original else ()),
+                *planned_openings.get(id(original), ()),
             ),
             shared_rail_tracks=shared_station_tracks.get(id(viaduct), ()),
             ground_minimum=lambda area: (
@@ -1159,8 +1200,18 @@ def _assemble(
                         clipped = clipped.difference(assigned)
             if bridge or level:
                 # An unfitted DEM cap has no vertical clearance through a deck.
+                blocked = planned_path_exclusions if kind == "path" else planned_space
+                if not blocked.is_empty:
+                    overlap = clipped.intersection(blocked)
+                    if overlap.area > 1e-6:
+                        rejected_bridge_caps.append(
+                            RejectedBridgeCap(prop.get("id"), level, overlap)
+                        )
+                        clipped = clipped.difference(blocked)
                 for upper, footprint in deck_levels:
                     if upper > level and clipped.intersects(footprint):
+                        if kind == "path":
+                            footprint = planned_path_limits.get(id(footprint), footprint)
                         clipped = clipped.difference(footprint)
                 for deck in viaducts:
                     if deck.supports is not None and level >= deck.outline_layer:

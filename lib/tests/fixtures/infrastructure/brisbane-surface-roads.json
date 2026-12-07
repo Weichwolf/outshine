@@ -44,5 +44,19 @@
     "minimum_radius_m": 22.5,
     "width_m": 3.75,
     "handles": [0.24, 0.64]
+  },
+  "enoggera_connection": {
+    "outline": 189445493,
+    "carriageway": 7432329072,
+    "entry_north_m": 200.0,
+    "merge_north_m": 292.0,
+    "exit_north_m": 372.0,
+    "handles": [0.34, 0.35],
+    "cut_length_m": 106.0,
+    "cut_depth_m": 6.0,
+    "windows": [
+      {"offset_m": [-55, 269], "radius_m": 178},
+      {"offset_m": [-48, 275], "radius_m": 174}
+    ]
   }
 }
