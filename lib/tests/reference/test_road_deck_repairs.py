@@ -226,6 +226,35 @@ class RoadDeckRepairTest(unittest.TestCase):
             [None, (full.connection,), (simple.connection,)],
         )
 
+    def test_connected_road_forks_are_verified_together(self):
+        baseline, first, combined = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        a = SimpleNamespace(connection="first fork")
+        b = SimpleNamespace(connection="next fork")
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, first, combined)
+            ) as build,
+            patch.object(
+                mesh,
+                "road_fork_repairs",
+                side_effect=(iter((a,)), iter((b,)), iter(())),
+            ) as planned,
+            patch.object(mesh, "accepts_road_fork", return_value=True) as accepts,
+        ):
+            self.assertIs(mesh.assemble(None, 250), combined)
+        self.assertEqual(combined.architecture.road_forks, (a, b))
+        self.assertIs(planned.call_args_list[1].args[1], first)
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"],
+            (a.connection, b.connection),
+        )
+        self.assertEqual(
+            [entry.args for entry in accepts.call_args_list[-2:]],
+            [(combined, a), (combined, b)],
+        )
+
     def test_a_repair_that_breaks_the_previous_overpass_is_rolled_back(self):
         baseline, draft, previous, mounted = (object() for _ in range(4))
         replacement, repaired, transition = Mock(), Mock(), Mock()

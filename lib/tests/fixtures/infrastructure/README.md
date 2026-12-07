@@ -134,6 +134,9 @@ and fork scenes. The replay reports installed pavement area, route length,
 supports and displaced unfitted caps. Use `--mesh` to export the fitted surfaces.
 Pass `--native-fork` to require the ordinary scene assembler to select and fit
 three ground inlets and both deck exits.
+Pass `--airport --shifted --mount-paths` to verify both motorway forks and
+the cycleway in the 390 m window. The airport fork ties to the retained deck
+and ground pavement and checks its clearance over the retained railway.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

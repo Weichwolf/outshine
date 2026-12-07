@@ -376,14 +376,7 @@ def _review(
     )
 
 
-def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
-    window = design["window"]
-    source, world = _assemble(window, snapshot, pins, cache, automatic_overpasses=True)
-    expected = {
-        way
-        for name in ("approach", "north", "west")
-        for way in design[name]["ways"][1:]
-    }
+def _installed_fork(world, expected):
     matches = [
         fork
         for fork in world.architecture.road_forks
@@ -392,10 +385,22 @@ def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
         )
     ]
     if len(matches) != 1:
-        raise ValueError(
-            "Ordinary assembly must mount the fork and both extra approaches"
-        )
+        raise ValueError(f"Ordinary assembly must mount a fork for {sorted(expected)}")
     (fork,) = matches
+    return fork
+
+
+def _native_review(
+    design, snapshot, pins, cache, path_contacts, mount_paths, airport=None
+):
+    window = design["window"]
+    source, world = _assemble(window, snapshot, pins, cache, automatic_overpasses=True)
+    expected = {
+        way
+        for name in ("approach", "north", "west")
+        for way in design[name]["ways"][1:]
+    }
+    fork = _installed_fork(world, expected)
     exits = {contact.outline_id for contact in fork.connection.contacts}
     if exits != {design[name]["outline"] for name in ("east_exit", "south_exit")}:
         raise ValueError("Ordinary assembly must preserve both deck exits")
@@ -414,6 +419,18 @@ def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
         report["path_contacts"] = _path_contacts(
             source, world, fork.connection.road, window["radius_m"]
         )
+    if airport:
+        fork = _installed_fork(world, set(airport["sections"]))
+        exits = {contact.outline_id for contact in fork.connection.contacts}
+        ground = len(fork.connection.road.anchors) - len(fork.connection.contacts)
+        if exits != {airport["deck_exit"]} or ground != 2:
+            raise ValueError(
+                "The airport fork must retain both ground ties and its deck exit"
+            )
+        floors = tuple(terms[1:] for terms in fork.floors)
+        report["airport_fork"] = _measure(
+            world, fork.connection, floors, GRADE_LIMITS["motorway"]
+        )
     return report, world, fork.connection.road
 
 
@@ -425,19 +442,31 @@ def main():
     parser.add_argument("--path-contacts", action="store_true")
     parser.add_argument("--mount-paths", action="store_true")
     parser.add_argument("--native-fork", action="store_true")
+    parser.add_argument("--airport", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
     reference = None
-    if args.shifted and not args.native_fork:
+    native = args.native_fork or args.airport
+    airport = config["enoggera_airport_fork"] if args.airport else None
+    if args.shifted and not native:
         reference = _review(
             design, snapshot, pins, cache, search=args.search, prepare_only=True
         )
-    if args.shifted:
+    if airport:
+        key = "shifted_window" if args.shifted else "window"
+        design = design | {"window": airport[key]}
+    elif args.shifted:
         design = design | {"window": design["shifted_window"]}
-    if args.native_fork:
+    if native:
         report, world, plan = _native_review(
-            design, snapshot, pins, cache, args.path_contacts, args.mount_paths
+            design,
+            snapshot,
+            pins,
+            cache,
+            args.path_contacts,
+            args.mount_paths,
+            airport,
         )
     else:
         report, world, plan = _review(
