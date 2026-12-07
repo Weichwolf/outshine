@@ -128,6 +128,9 @@ identities for the road fork are pinned. Pass `--path-contacts` to discover
 lower access corridors from the route graph and verify both contacts against
 the built walkway and ground pavement. The replay reports source identity,
 supported width and permitted travel modes in each direction.
+Pass `--mount-paths` to require automatic access fitting in both the original
+and fork scenes. The replay reports installed pavement area, route length,
+supports and displaced unfitted caps. Use `--mesh` to export the fitted surfaces.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

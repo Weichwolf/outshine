@@ -25,7 +25,6 @@ from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriagewa
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
-    Viaduct,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import LocalMetricFrame
@@ -40,6 +39,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 from outshine.world import mesh, sources
+from outshine.world.layered_path_repairs import receiving_walk_deck
 from outshine.world.road_deck_repairs import _lower_surfaces
 from outshine.world.road_overpass_replacements import _surface
 from shapely.ops import substring
@@ -270,23 +270,10 @@ def _path_contacts(source, world, road, radius):
         for seat in seat_layered_path(
             path, bridge, ground, extent, width_m=path.width_m
         ):
-            profile = seat.edge_profiles[0]
-            edge = shapely.force_2d(profile)
-            xyz = np.asarray(profile.coords)
-            carriers = [
-                deck
-                for deck in world.architecture.viaducts
-                if isinstance(deck, Viaduct)
-                and deck.outline_layer == path.bridge.route.attributes.domain[1]
-                and deck.footprint.covers(edge)
-                and shapely.union_all([area for _, area in deck.walks])
-                .buffer(CONTACT_TOLERANCE_M)
-                .covers(edge)
-                and np.allclose(
-                    deck.height(xyz[:, :2]), xyz[:, 2], rtol=0, atol=PAVEMENT_SEAM_M
-                )
-            ]
-            if len(carriers) != 1:
+            carrier = receiving_walk_deck(
+                world.architecture.viaducts, path, seat.edge_profiles[0]
+            )
+            if carrier is None:
                 continue
             found.append(
                 {
@@ -296,7 +283,7 @@ def _path_contacts(source, world, road, radius):
                     ],
                     "source_gap_m": path.ground_gap_m,
                     "seat_setback_m": seat.setbacks_m,
-                    "receiving_deck": carriers[0].outline_id,
+                    "receiving_deck": carrier.outline_id,
                     "clear_width_m": path.width_m,
                     "toward_ground": sorted(path.toward_ground),
                     "toward_bridge": sorted(path.toward_bridge),
@@ -306,6 +293,21 @@ def _path_contacts(source, world, road, radius):
     if not found:
         raise ValueError("No layered access corridor has two paved contacts")
     return found
+
+
+def _mounted_paths(world):
+    if not world.architecture.fitted_paths:
+        raise ValueError("No layered access path passed scene acceptance")
+    return [
+        {
+            "length_m": path.ground.route.line.length
+            + path.suspended.route.line.length,
+            "paved_area_m2": path.ground.footprint.area + path.suspended.footprint.area,
+            "supports": len(path.columns),
+            "rejected_cap_sources": sorted({key for key, _ in path.blocked_caps}),
+        }
+        for path in world.architecture.fitted_paths
+    ]
 
 
 def _review(
@@ -318,6 +320,7 @@ def _review(
     reference=None,
     prepare_only=False,
     path_contacts=False,
+    mount_paths=False,
 ):
     case = design["window"]
     calls, decks = {}, {}
@@ -356,13 +359,23 @@ def _review(
             )
             attempts = 0
         args, options = calls[id(baseline)]
+        if mount_paths:
+            options = {
+                name: value
+                for name, value in options.items()
+                if name != "planned_paths"
+            }
         connections = (*options.get("planned_road_connections", ()), connection)
-        world = assemble(*args, **(options | {"planned_road_connections": connections}))
+        build = mesh.assemble if mount_paths else assemble
+        world = build(*args, **(options | {"planned_road_connections": connections}))
     if world is None or not any(
         road is connection.road for road in world.architecture.bridge_networks
     ):
         raise ValueError("Scene assembly did not mount the fitted fork")
     report = _measure(world, connection, floors, grade)
+    if mount_paths:
+        report["baseline_paths"] = _mounted_paths(baseline)
+        report["mounted_paths"] = _mounted_paths(world)
     if path_contacts:
         report["path_contacts"] = _path_contacts(
             source, world, connection.road, case["radius_m"]
@@ -386,6 +399,7 @@ def main():
     parser.add_argument("--shifted", action="store_true")
     parser.add_argument("--search", action="store_true")
     parser.add_argument("--path-contacts", action="store_true")
+    parser.add_argument("--mount-paths", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
@@ -403,9 +417,17 @@ def main():
         search=args.search,
         reference=reference,
         path_contacts=args.path_contacts,
+        mount_paths=args.mount_paths,
     )
     print(json.dumps(report), flush=True)
     if args.mesh:
+        paths = {}
+        for index, path in enumerate(world.architecture.fitted_paths):
+            for name, part in (("suspended", path.suspended), ("ground", path.ground)):
+                key = f"path-{index}-{name}"
+                paths[key] = np.asarray(part.route.line.coords)
+                paths[key + ":v"] = part.surface.mesh.vertices
+                paths[key + ":f"] = part.surface.mesh.triangles
         np.savez_compressed(
             args.mesh,
             **{
@@ -421,6 +443,7 @@ def main():
             **{
                 f"line-{i}": np.asarray(axis.coords) for i, axis in enumerate(plan.axes)
             },
+            **paths,
         )
 
 
