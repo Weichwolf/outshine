@@ -2,11 +2,11 @@
 
 ## Goal
 
-I design an explorable world inspired by any location on Earth. Elevation,
-OSM and weather provide geographic context. OSM suggests uses, connections
-and forms. I decide what to build and how to lay it out, including what to
-omit, combine, relocate or add. Shared procedural rules shape the result.
-Plausible use, working connections and visual coherence determine acceptance.
+I design an explorable world for any location on Earth. Elevation, OSM and
+weather provide geographic context. OSM suggests uses, connections and forms.
+I choose which functions the site needs, then design their layout with shared
+procedural rules. I can omit, combine, relocate or add built features. I accept
+the resulting places for plausible use, working connections and visual coherence.
 I build a solarpunk setting with thriving nature and functional
 Bauhaus-inspired architecture. Procedural recipes make terrain, transport,
 buildings and flora coherent for the setting and season. I check architectural
