@@ -323,6 +323,78 @@ class RoadBridgeTest(unittest.TestCase):
             min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
         )
 
+    def test_tram_approach_shares_a_crosswalk_with_both_sidewalks_connected(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        tags = {"class": "path", "subclass": "footway", "surface": "paved"}
+        old, shared = 1281, 1200
+        crossings = tuple(
+            way(identifier, [(x, y) for y in (1790, 1890, 2000, 2110, 2210)], tags)
+            for identifier, x in ((6, old), (7, shared))
+        )
+        sidewalks = tuple(
+            way(identifier, [(old, y), (shared, y)], tags)
+            for identifier, y in ((8, 1890), (9, 2110))
+        )
+
+        def tram_site(walks):
+            source = scene((*rows, *walks))
+            street_trams_on_branching_bridge(source, half_span=16)
+            return source
+
+        source = tram_site((*crossings, *sidewalks))
+        world = assemble(source, 160)
+        (deck,) = world.architecture.bridge_networks
+        (removed,) = (
+            change for change in deck.ground_replacements if change.source == 6
+        )
+        paths = {attrs.get("id"): geom for _, geom, attrs in source.features}
+        self.assertAlmostEqual(
+            removed.axis.length, paths[8].distance(paths[9]), places=5
+        )
+        self.assertEqual(len(deck.ground_seams), 2)
+        self.assertTrue(all(port.dwithin(paths[7], 2e-6) for port in deck.ground_seams))
+
+        foot = indexed_surface_elevations(world["sidewalk"])
+        stations = np.linspace(0, 1, 81)
+        for path in (paths[8], paths[9]):
+            xy = shapely.get_coordinates(
+                shapely.line_interpolate_point(path, stations, normalized=True)
+            )
+            np.testing.assert_allclose(foot(xy), 0.0, atol=2e-6)
+        self.assertTrue(
+            np.isfinite(foot(shapely.get_coordinates(paths[6].boundary))).all()
+        )
+        self.assertFalse(np.isfinite(foot([[paths[6].centroid.x, -6]])).any())
+
+        kept = shapely.get_coordinates(
+            shapely.line_interpolate_point(paths[7], stations, normalized=True)
+        )
+        road = indexed_surface_elevations(world["road"])
+        rail = indexed_surface_elevations(world["rail head"])
+        groove = indexed_surface_elevations(world["tram flangeway"])
+        elevation = np.maximum.reduce(
+            (
+                foot(kept),
+                road(kept),
+                rail(kept) - RAIL_HEAD_RISE_M,
+                groove(kept) + FLANGEWAY_DEPTH_M,
+            )
+        )
+        self.assertTrue(np.isfinite(elevation).all())
+        self.assertLessEqual(
+            np.max(abs(np.diff(elevation))) / (paths[7].length / 80), 0.08
+        )
+
+        disconnected = tram_site((*crossings, sidewalks[0]))
+        self.assertFalse(assemble(disconnected, 160).architecture.bridge_networks)
+        stairs = way(
+            10,
+            [(old, 2000), (1320, 2008)],
+            tags | {"subclass": "steps", "layer": 1, "brunnel": "bridge"},
+        )
+        destination = tram_site((*crossings, *sidewalks, stairs))
+        self.assertFalse(assemble(destination, 160).architecture.bridge_networks)
+
     def test_tram_approach_keeps_walks_on_both_levels(self):
         rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
         walks = tuple(
