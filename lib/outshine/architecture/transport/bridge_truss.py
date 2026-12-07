@@ -170,10 +170,47 @@ def draw_through_truss(meshes, deck, bearings, extent, clearance, deck_depth, la
                     )
 
 
+def _stack_bays(length, spacing):
+    bays = max(1, math.ceil(length / (1.4 * spacing)))
+    return bays, length / bays
+
+
+def truss_floor_recesses(outline, deck, extent, depth, *, spacing, bearings=()):
+    bays, pitch = _stack_bays(deck.length, spacing)
+    forward = deck.direction
+    lateral = forward[::-1] * [-1, 1]
+    reference = deck.footprint if deck.stack_footprint is None else deck.stack_footprint
+    rim = (shapely.get_coordinates(reference) - deck.origin) @ lateral
+    stringers = max(1, math.ceil(np.ptp(rim) / (3.0 * depth)))
+    lateral_nodes = np.linspace(rim.min(), rim.max(), stringers + 1)
+    bay_start, bay_stop = 0, bays
+    if extent is not None:
+        stations = (shapely.get_coordinates(extent) - deck.origin) @ forward
+        bay_start = max(0, math.floor(stations.min() / pitch))
+        bay_stop = min(bays, math.ceil(stations.max() / pitch))
+    concrete = shapely.union_all(
+        [deck.concrete_approach, *(span for _, span in deck.stayed_spans), *bearings]
+    )
+    allowed = outline.difference(concrete).buffer(-0.5 * depth, join_style="mitre")
+    if allowed.is_empty or bay_start >= bay_stop or pitch <= 0.7 * depth:
+        return shapely.Polygon()
+    x = np.repeat(np.arange(bay_start, bay_stop) * pitch, stringers)
+    y0 = np.tile(lateral_nodes[:-1] + 0.2 * depth, bay_stop - bay_start)
+    y1 = np.tile(lateral_nodes[1:] - 0.2 * depth, bay_stop - bay_start)
+    keep = y0 < y1
+    cells = shapely.box(
+        x[keep] + 0.35 * depth, y0[keep], x[keep] + pitch - 0.35 * depth, y1[keep]
+    )
+    slots = affine_transform(
+        shapely.multipolygons(cells),
+        [forward[0], lateral[0], forward[1], lateral[1], *deck.origin],
+    )
+    return allowed.intersection(slots)
+
+
 def draw_double_deck_truss(meshes, outline, upper, extent, slab_depth, *, lower=None):
     separation = upper.stack_spacing
-    bays = max(1, math.ceil(upper.length / (1.4 * separation)))
-    pitch = upper.length / bays
+    bays, pitch = _stack_bays(upper.length, separation)
     lateral = upper.direction[::-1] * [-1, 1]
     transverse = np.r_[lateral, 0]
     first, last = 0, bays

@@ -149,6 +149,7 @@ def slab(
     pedestrian=None,
     walk_surfaces=(),
     recess=None,
+    recess_thickness=STAIR_SOFFIT_THICKNESS,
     span=None,
     paint=None,
 ):
@@ -175,22 +176,22 @@ def slab(
                 draw_projected_paint(
                     meshes, shapely.get_parts(paint), vertices, triangles
                 )
-    if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
+    if recess is None or recess.is_empty or thickness <= recess_thickness:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
         slab_walls(meshes, material, polygon, height, thickness, span=span)
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
-    slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS, span=span)
+    slab_walls(meshes, material, polygon, height, recess_thickness, span=span)
     slab_walls(
         meshes,
         material,
         shoulder,
-        lambda xy: height(xy) - STAIR_SOFFIT_THICKNESS,
-        thickness - STAIR_SOFFIT_THICKNESS,
+        lambda xy: height(xy) - recess_thickness,
+        thickness - recess_thickness,
         span=span,
     )
-    for area, depth in [(shoulder, thickness), (shallow, STAIR_SOFFIT_THICKNESS)]:
+    for area, depth in [(shoulder, thickness), (shallow, recess_thickness)]:
         vertices, triangles = cap(area)
         meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 

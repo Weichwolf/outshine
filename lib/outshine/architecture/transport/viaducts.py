@@ -17,6 +17,7 @@ from outshine.architecture.transport.bridge_truss import (
     draw_through_truss,
     draw_tower_truss,
     longitudinal_edges,
+    truss_floor_recesses,
 )
 from outshine.architecture.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
@@ -92,6 +93,10 @@ def carried_clearance(tracks):
         VEHICLE_CLEARANCE_M,
         LOWER_CLEARANCE["rail"] + BALLAST_DEPTH + RAIL_TOP_ABOVE_BED,
     )
+
+
+def _stack_clearance(tracks):
+    return carried_clearance(tracks) + SLAB_DEPTH + 0.15
 
 
 @dataclass(frozen=True)
@@ -653,7 +658,7 @@ def _fit_stacked_crossing(
         if evidenced_stack
         or track.axis.intersection(waterway).length >= 2 * BALLAST_WIDTH
     )
-    separation = carried_clearance(tracks) + SLAB_DEPTH + 0.15
+    separation = _stack_clearance(tracks)
     transverse = direction[::-1] * [-1, 1]
     ferry_parts = tuple(
         part
@@ -1420,7 +1425,19 @@ def draw_viaduct(
                 guarded = polygonal_area(
                     guarded.union(shore.footprint.difference(unguarded), grid_size=1e-6)
                 )
+    columns = tuple(viaduct_columns(deck))
+    bearings = tuple(area for _, area in columns)
     for piece in polygons(flat):
+        recess = None
+        if deck.stack_spacing is not None:
+            recess = truss_floor_recesses(
+                piece,
+                deck,
+                extent,
+                SLAB_DEPTH,
+                spacing=deck.stack_spacing or _stack_clearance(deck.tracks),
+                bearings=bearings,
+            )
         slab(
             meshes,
             "bridge deck",
@@ -1431,6 +1448,8 @@ def draw_viaduct(
             walk_surfaces=walk_surfaces,
             paint=paint,
             span=deck.deck_grade,
+            recess=recess,
+            recess_thickness=SLAB_DEPTH / 2,
         )
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
@@ -1474,7 +1493,6 @@ def draw_viaduct(
             join_corners=True,
             section_length=1.8 if follows_grade or deck.deck_grade else None,
         )
-    columns = tuple(viaduct_columns(deck))
     if deck.steel_truss:
         draw_through_truss(
             meshes,

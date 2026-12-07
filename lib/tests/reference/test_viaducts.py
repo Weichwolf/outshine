@@ -14,6 +14,7 @@ from outshine.architecture.transport.bridge_passages import GRADE_CHANGE_PER_M
 from outshine.architecture.transport.bridge_truss import (
     draw_double_deck_truss,
     draw_through_truss,
+    truss_floor_recesses,
 )
 from outshine.architecture.transport.bridges import edge_guards
 from outshine.architecture.transport.deck_grades import (
@@ -117,7 +118,12 @@ class ViaductTest(unittest.TestCase):
                 (
                     "transportation",
                     shapely.LineString([(-12, 8), (12, 8)]),
-                    {"class": "path", "subclass": "footway", "brunnel": "bridge", "id": 2},
+                    {
+                        "class": "path",
+                        "subclass": "footway",
+                        "brunnel": "bridge",
+                        "id": 2,
+                    },
                 ),
                 (
                     "transportation",
@@ -843,6 +849,60 @@ class ViaductTest(unittest.TestCase):
                     np.isneginf(paint(np.array([[5.0, 3.7], [5.0, 6.3]]))).all()
                 )
             self.assertTrue(np.isneginf(centre[1]))
+
+    def test_recessed_truss_floor_keeps_full_depth_bearings_and_surface(self):
+        outline = shapely.box(-36, -9, 36, 9)
+        road = shapely.box(-36, -3.5, 36, 3.5)
+        lower = Viaduct(
+            outline,
+            road,
+            2,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([-36.0, 0.0]),
+            np.array([1.0, 0.0]),
+            72.0,
+            6.0,
+            0.0,
+            supports=(),
+            stack_spacing=0.0,
+            outline_id=17,
+            stack_footprint=outline,
+        )
+        upper = replace(lower, elevation=12.0, outline_layer=3, stack_spacing=6.0)
+        lower = replace(
+            lower, footprint=outline.difference(shapely.box(-18, 2, -13, 4))
+        )
+        self.assertEqual(lower.stack_key, upper.stack_key)
+        self.assertNotEqual(replace(upper, outline_layer=4).stack_key, lower.stack_key)
+
+        extent = shapely.box(-12, -6, 14, 6)
+        recess = truss_floor_recesses(
+            outline, upper, extent, SLAB_DEPTH, spacing=upper.stack_spacing
+        )
+        whole = truss_floor_recesses(
+            outline, upper, None, SLAB_DEPTH, spacing=upper.stack_spacing
+        )
+        self.assertGreater(recess.intersection(extent).area, 0.4 * extent.area)
+        self.assertLess(
+            recess.symmetric_difference(whole).intersection(extent).area, 1e-8
+        )
+        sample = recess.intersection(extent).representative_point()
+        bearing = extent.difference(recess).representative_point()
+        xy = np.asarray([sample.coords[0], bearing.coords[0]])
+        meshes = MeshBuffers()
+        draw_viaduct(meshes, upper, lower.height, extent=extent, lower=lower)
+        points, faces = map(np.asarray, meshes["bridge deck"])
+        triangles = points[faces, :2]
+        a, b = (triangles[:, 1:] - triangles[:, :1]).transpose(1, 0, 2)
+        underside = faces[a[:, 0] * b[:, 1] < a[:, 1] * b[:, 0] - 1e-8]
+        z = indexed_surface_elevations((points, underside))(xy)
+        np.testing.assert_allclose(
+            z, upper.elevation - SLAB_DEPTH * np.array([0.5, 1.0])
+        )
+        self.assertAlmostEqual(
+            indexed_surface_elevations(meshes["road"])([[0, 0]])[0], upper.elevation
+        )
 
     def test_fitted_viaduct_end_guards_unused_edge_and_keeps_road_and_rail_open(self):
         outline = shapely.box(-20, -5, 20, 5)
