@@ -1,4 +1,4 @@
-"""Fit an authored road approach to an existing bridge carriageway."""
+"""Fit authored road connections to existing bridge carriageways."""
 
 from dataclasses import dataclass
 
@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import route_area
 
@@ -20,10 +21,22 @@ from .viaducts import SLAB_DEPTH
 
 
 @dataclass(frozen=True, slots=True)
+class RoadDeckContact:
+    outline_id: int
+    pavement: shapely.Polygon
+    edge: shapely.Geometry
+
+
+@dataclass(frozen=True, slots=True)
 class RoadDeckConnection:
-    parent_outline: int
     road: RoadBridgeNetwork
-    joined_pavement: shapely.Polygon
+    contacts: tuple[RoadDeckContact, ...]
+
+
+def _clearance_area(footprint, reservations):
+    return polygonal_area(
+        footprint.intersection(shapely.union_all([area for _, area, _ in reservations]))
+    )
 
 
 def fit_road_deck_connection(
@@ -68,11 +81,8 @@ def fit_road_deck_connection(
         or footprint.intersection(occupied).area > 1e-6
     ):
         return None
-    lower_area = footprint.intersection(
-        shapely.union_all([area for _, area, _ in lower])
-    )
-    upper_area = shapely.union_all([area for _, area, _ in upper])
-    if lower_area.intersection(upper_area).area > 1e-6:
+    lower_area = _clearance_area(footprint, lower)
+    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
         return None
 
     def contact_height(xy):
@@ -131,4 +141,92 @@ def fit_road_deck_connection(
         ground_pavement=cut.intersection(footprint),
         edge_markings=True,
     )
-    return RoadDeckConnection(receiver.outline_id, road, fill)
+    return RoadDeckConnection(road, (RoadDeckContact(receiver.outline_id, fill, seam),))
+
+
+def fit_road_between_decks(
+    axis, tags, departure, receiver, ground, *, occupied, lower=(), upper=()
+):
+    width = carriageway_width(tags)
+    decks = departure, receiver
+    identifiers = tuple(deck.outline_id for deck in decks)
+    if not (
+        width is not None
+        and axis.geom_type == "LineString"
+        and not axis.is_empty
+        and axis.is_simple
+        and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
+        and None not in identifiers
+        and identifiers[0] != identifiers[1]
+        and departure.outline_layer == receiver.outline_layer
+        and all(
+            deck.pavement.covers(shapely.Point(point))
+            for deck, point in zip(decks, (axis.coords[0], axis.coords[-1]))
+        )
+    ):
+        return None
+    ribbon = route_area(axis, width)
+    deck_space = departure.footprint.union(receiver.footprint)
+    footprint = ribbon.difference(deck_space)
+    course = axis.difference(deck_space)
+    fills = tuple(ribbon.intersection(deck.footprint) for deck in decks)
+    seams = tuple(ribbon.intersection(deck.footprint.boundary) for deck in decks)
+    if (
+        footprint.geom_type != "Polygon"
+        or course.geom_type != "LineString"
+        or any(fill.geom_type != "Polygon" or fill.is_empty for fill in fills)
+        or min(seam.length for seam in seams) < width - CONTACT_TOLERANCE_M
+        or footprint.intersection(occupied).area > 1e-6
+    ):
+        return None
+    lower_area = _clearance_area(footprint, lower)
+    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
+        return None
+
+    def height(xy):
+        points = shapely.points(xy)
+        start, end = (shapely.distance(points, seam) for seam in seams)
+        mix = start / (start + end)
+        return (1 - mix) * departure.height(xy) + mix * receiver.height(xy)
+
+    try:
+        surface = patch_mesh(footprint, height, np.asarray(axis.coords[0]), 2.0)
+        top = fit_bridge_surface(
+            surface,
+            (course,),
+            np.array([GRADE_LIMITS[tags["class"]]]),
+            seams,
+            (),
+            (),
+            ground,
+            ground.source,
+            clearance_floors=lower,
+            clearance_ceilings=upper,
+            limit_grade_change=True,
+            optimize=False,
+        )
+        if top is None:
+            return None
+        solid = close_surface(top, SLAB_DEPTH)
+    except (ValueError, shapely.GEOSException):
+        return None
+    road = RoadBridgeNetwork(
+        footprint,
+        lower_area,
+        lower_area,
+        receiver.outline_layer,
+        frozenset({id(axis)}),
+        None,
+        top,
+        solid,
+        seams,
+        (course,),
+        edge_markings=True,
+    )
+    return RoadDeckConnection(
+        road,
+        tuple(
+            RoadDeckContact(*item)
+            for item in zip(identifiers, fills, seams, strict=True)
+        ),
+    )

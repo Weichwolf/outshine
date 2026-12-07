@@ -582,6 +582,10 @@ edge. Use the emitted route surfaces below and slab soffits above to reserve
 clearance. Excavate the fitted ground section and open the receiving guard
 at the merge. Record unfitted source caps where their display geometry
 would cover the verified pavement. Preserve measured lower-route surfaces.
+After a shared crossing, a branch may connect two existing carriageway decks
+on the same level. Fit the whole exposed span to both cross-sections and check
+lower-route clearance. Join pavement and open the guards at both contacts
+only when the complete span and its supporting decks are present.
 
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine
