@@ -10,6 +10,7 @@ from outshine.architecture.transport.road_grades import (
     carriageway_width,
     fit_road_grades,
 )
+from outshine.architecture.transport.roadside_clearances import fit_roadside_alignment
 from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
 from outshine.terrain.lattice import (
@@ -28,6 +29,19 @@ from outshine.world.view import support_height
 
 
 class RoadGradeTest(unittest.TestCase):
+    def test_road_alignment_keeps_room_for_the_opposing_lane_and_sidewalk(self):
+        lane = shapely.LineString([(0, 0), (120, 0)])
+        opposite = shapely.LineString([(120, 6.0), (0, 6.0)])
+        footway = shapely.LineString([(35, 0.3), (80, 0.3)])
+        fitted = fit_roadside_alignment(lane, opposite, ((footway, 1.8),), 3.0)
+        self.assertIsNotNone(fitted)
+        self.assertEqual(fitted.coords[0], lane.coords[0])
+        self.assertEqual(fitted.coords[-1], lane.coords[-1])
+        self.assertGreaterEqual(fitted.distance(opposite), 3.0)
+        self.assertGreaterEqual(fitted.distance(footway), 2.4)
+        narrow = shapely.LineString([(120, 3.2), (0, 3.2)])
+        self.assertIsNone(fit_roadside_alignment(lane, narrow, ((footway, 1.8),), 3.0))
+
     def test_mapped_width_and_lane_roles_are_shared_by_ground_and_bridge(self):
         road = {"class": "minor", "oneway": 1}
         motorcycle = road | {"lanes": "2", "motorcar": "no", "motorcycle": "yes"}

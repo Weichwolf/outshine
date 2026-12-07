@@ -64,6 +64,18 @@ observed alignment. Verify levels, direction, grades, physical clearances,
 connections and the visual result on the fitted plan. The command leaves
 the fixed holdout unused.
 
+[`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
+surface layout proposal for two shallow tunnel lanes above a deep motorway.
+The replay fits a lateral shift around a parallel sidewalk, retains both lane
+ends and checks the emitted road grades and connections in two crops. The
+deep motorway still needs fitted through bores in these crops for two-level
+acceptance. Try the proposal from the repository root.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.surface_road_review
+```
+
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`
 to the URL-to-SHA256 pins before loading that case. The Brisbane case
