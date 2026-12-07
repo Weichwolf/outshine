@@ -371,7 +371,8 @@ def _assemble(
                 planned_openings[key].append(contact.edge)
     planned_space = shapely.union_all([deck.footprint for deck in planned_decks])
     planned_path_limits = {
-        id(deck.footprint): deck.lower_reservation for deck in planned_decks
+        id(deck.footprint): polygonal_area(deck.lower_reservation)
+        for deck in planned_decks
     }
     planned_path_exclusions = shapely.union_all(list(planned_path_limits.values()))
     architecture.bridge_networks = (
@@ -1289,6 +1290,8 @@ def _assemble(
                             [area for key, area in viaduct.walks if key == id(geom)]
                         )
                         clipped = clipped.difference(assigned)
+            if clipped.is_empty:
+                continue
             if bridge or level:
                 # An unfitted DEM cap has no vertical clearance through a deck.
                 blocked = planned_path_exclusions if kind == "path" else planned_space
