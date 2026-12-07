@@ -147,6 +147,7 @@ def check_lanes(source, world, layout):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
+    parser.add_argument("--river-mesh", type=Path)
     args = parser.parse_args()
     layout = json.loads((HERE / "brisbane-surface-roads.json").read_text())
     catalog = json.loads((HERE / "cases.json").read_text())
@@ -182,26 +183,38 @@ def main():
             optimize_bridge_surfaces=False,
         )
         design = plan_bores(context, layout)
-        for i, window in enumerate(layout["windows"]):
-            source, world = _assemble(window, catalog["source_snapshot"], pins, cache)
-            axes, surface = check_lanes(source, world, layout)
-            products, underground = check_bores(
-                design, source, world, window["radius_m"]
-            )
-            print(json.dumps(window | surface | underground), flush=True)
-            if args.mesh is not None and i == 0:
-                arrays = {
-                    f"lane-{j}": shapely.get_coordinates(axis)
-                    for j, axis in enumerate(axes)
-                }
-                for material, (vertices, faces) in world.items():
-                    arrays[material + ":v"] = vertices
-                    arrays[material + ":f"] = faces
-                for j, (material, vertices, faces) in enumerate(products):
-                    name = f"bore{j}-{material}"
-                    arrays[name + ":v"] = vertices
-                    arrays[name + ":f"] = faces
-                np.savez_compressed(args.mesh, **arrays)
+        reviews = (
+            (layout["windows"], args.mesh, False),
+            (layout["river_windows"], args.river_mesh, True),
+        )
+        for windows, export, crossing in reviews:
+            for i, window in enumerate(windows):
+                source, world = _assemble(
+                    window, catalog["source_snapshot"], pins, cache
+                )
+                axes, surface = (
+                    ((), {}) if crossing else check_lanes(source, world, layout)
+                )
+                products, underground = check_bores(
+                    design, source, world, window["radius_m"], require_crossing=crossing
+                )
+                print(json.dumps(window | surface | underground), flush=True)
+                if export is not None and i == 0:
+                    arrays = {
+                        f"lane-{j}": shapely.get_coordinates(axis)
+                        for j, axis in enumerate(axes)
+                    }
+                    layers = (
+                        *world.items(),
+                        *(
+                            (f"bore{j}-{name}", (v, f))
+                            for j, (name, v, f) in enumerate(products)
+                        ),
+                    )
+                    for material, (vertices, faces) in layers:
+                        arrays[material + ":v"] = vertices
+                        arrays[material + ":f"] = faces
+                    np.savez_compressed(export, **arrays)
 
 
 if __name__ == "__main__":

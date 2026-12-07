@@ -132,13 +132,14 @@ def route_sections(
     width_profile=None,
     linear_edges=(),
     fixed_stations=(),
+    maximum_step_m=PROFILE_SPACING_M,
 ):
     source_edges = np.diff(np.asarray(line.coords), axis=0)
     source_lengths = np.linalg.norm(source_edges, axis=1)
     knots = np.r_[0, source_lengths.cumsum()]
-    regular = np.linspace(
-        0, knots[-1], 1 + int(np.ceil(knots[-1] / PROFILE_SPACING_M))
-    )[1:-1]
+    regular = np.linspace(0, knots[-1], 1 + int(np.ceil(knots[-1] / maximum_step_m)))[
+        1:-1
+    ]
     if keep_knots:
         slot = np.searchsorted(knots, regular)
         nearest = np.minimum(abs(regular - knots[slot]), abs(regular - knots[slot - 1]))

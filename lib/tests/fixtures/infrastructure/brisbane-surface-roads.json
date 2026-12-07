@@ -6,9 +6,14 @@
   "sidewalk": 122952820,
   "retained_bores": [524923192, 1573519512],
   "bore_width_m": 7.5,
-  "bore_plan_bounds_m": [-270, -205, 270, 270],
+  "bore_plan_bounds_m": [-270, -645, 270, 270],
+  "bore_curve_radius_m": 300.0,
   "windows": [
     {"at": [-27.46052, 153.0352], "radius_m": 180},
     {"at": [-27.46044, 153.03534], "radius_m": 170}
+  ],
+  "river_windows": [
+    {"at": [-27.46368, 153.0352], "radius_m": 190},
+    {"at": [-27.46375, 153.03531], "radius_m": 178}
   ]
 }

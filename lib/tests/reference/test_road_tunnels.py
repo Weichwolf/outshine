@@ -46,7 +46,8 @@ class RoadTunnelTest(unittest.TestCase):
                 east = vertices[faces, 0]
                 self.assertFalse(np.any(np.all(east == extent[0], axis=1)))
                 self.assertFalse(np.any(np.all(east == extent[2], axis=1)))
-        self.assertIsNone(level_road_bore(shapely.LineString([(0, 0), (2000, 0)]), 7.5))
+        long_straight = level_road_bore(shapely.LineString([(0, 0), (2000, 0)]), 7.5)
+        self.assertEqual(len(long_straight.sections), 2)
 
     def test_reversible_lane_joins_two_directional_bores_on_one_surface(self):
         trunk = shapely.LineString([(-70, 0), (0, 0)])
