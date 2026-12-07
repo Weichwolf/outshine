@@ -532,15 +532,10 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
         zip(deck_ends, cut_lengths_m, strict=True)
     ):
         if deck is None:
-            outward = axis if index else axis.reverse()
-            ground_edges.append(road_tie_edge(outward, width))
+            approach = axis.reverse() if index else axis
+            ground_edges.append(road_tie_edge(approach.reverse(), width))
             ground_widths.append(width)
-            cuts.append(
-                route_area(
-                    substring(outward, outward.length - cut_length, outward.length),
-                    2 * width,
-                )
-            )
+            cuts.append(route_area(substring(approach, 0.0, cut_length), 2 * width))
         else:
             seat = _span_deck_seat(course, ribbon, deck, -1 if index else 0, width)
             if seat is None:

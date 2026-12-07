@@ -110,6 +110,7 @@ from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     indexed_surface_elevations,
+    route_area,
     terrain_triangles,
 )
 from outshine.terrain.lattice import lattice, terrain_grid
@@ -120,6 +121,7 @@ from outshine.world.view import support_height
 from scipy.optimize import linprog
 from scipy.sparse import csr_matrix
 from shapely.affinity import translate
+from shapely.ops import substring
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
@@ -206,6 +208,18 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_span_cuts_end_on_the_ground_approach_segments(self):
+        approach = shapely.LineString([(0, 0), (2, 3), (4, 5)])
+        axis = shapely.LineString([*approach.coords, (14, 8)])
+        far = substring(axis.reverse(), 0, 2)
+        expected = route_area(approach, 7.5).union(route_area(far, 7.5))
+        for course, lengths in (
+            (axis, (approach.length, 2)),
+            (axis.reverse(), (2, approach.length)),
+        ):
+            layout = plan_road_span(course, 3.75, lengths)
+            self.assertLess(layout.cuts.symmetric_difference(expected).area, 1e-9)
+
     def test_ground_port_search_uses_a_supported_gentle_approach(self):
         axis = shapely.LineString([(0, 0), (50, 0)])
 
