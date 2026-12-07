@@ -164,10 +164,13 @@ def _keeps_seams(world, connection):
     road = connection.road
     pavement = indexed_surface_elevations(world["road"])
     ground = indexed_surface_elevations(world.ground_pavement("road"))
-    ground_count = len(road.anchors) - len(connection.contacts)
+    ground_count = (
+        len(road.anchors) - len(connection.contacts) - len(connection.span_seams)
+    )
     seams = chain(
         ((edge, ground) for edge in road.anchors[:ground_count]),
         ((contact.edge, pavement) for contact in connection.contacts),
+        ((edge, pavement) for edge in connection.span_seams),
     )
     for shape, outside in seams:
         if not _keeps_contact(road, shape, outside):

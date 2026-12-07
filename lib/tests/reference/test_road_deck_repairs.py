@@ -1,14 +1,17 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.crossing_profiles import ProfileJoin
 from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
 from outshine.architecture.transport.road_deck_connection import (
     FittedRoadConnection,
     plan_road_span,
+    prepare_road_span,
 )
 from outshine.architecture.transport.road_deck_joints import (
     RoadDeckApproach,
@@ -18,12 +21,16 @@ from outshine.architecture.transport.road_deck_transition import (
     RoadDeckTransition,
     plan_deck_transition,
 )
+from outshine.architecture.transport.stacked_road_profiles import (
+    fit_stacked_road_profiles,
+)
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
 from outshine.world.road_connection_repairs import (
+    RoadConnectionRepair,
     accepts_road_connection,
     fit_road_connection,
 )
@@ -31,6 +38,75 @@ from outshine.world.road_overpass_replacements import _lower_roads
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_coupled_spans_mount_with_a_drivable_shared_seam(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        ground = BridgeGround(source, *terrain_grid(source, 50))
+        decks = tuple(
+            Viaduct(
+                area,
+                area,
+                1,
+                frozenset(),
+                empty,
+                np.asarray(area.centroid.coords[0]),
+                np.array([1.0, 0.0]),
+                20.0,
+                height,
+                0.0,
+                supports=(),
+                outline_id=identifier,
+            )
+            for identifier, (area, height) in enumerate(
+                ((shapely.box(-42, -5, -22, 5), 4.0), (shapely.box(22, -5, 42, 5), 6.0))
+            )
+        )
+        layouts = (
+            plan_road_span(
+                shapely.LineString([(-30, 0), (0, 0)]),
+                3.75,
+                (0, 5),
+                deck_ends=(decks[0], None),
+            ),
+            plan_road_span(
+                shapely.LineString([(0, 0), (30, 0)]),
+                3.75,
+                (5, 0),
+                deck_ends=(None, decks[1]),
+            ),
+        )
+        seam = layouts[0].ground_edges[0]
+        prepared = tuple(
+            prepare_road_span(
+                replace(layout, ground_edges=(), cuts=empty, span_seams=(seam,)),
+                {"class": "motorway"},
+                ground,
+                source.height,
+                cut_depth_m=0.0,
+                occupied=empty,
+            )
+            for layout in layouts
+        )
+        fitted = fit_stacked_road_profiles(
+            tuple(span.profile for span in prepared),
+            (),
+            ground,
+            source,
+            joins=(ProfileJoin(0, 1, seam),),
+        )
+        self.assertIsNotNone(fitted)
+        connections = tuple(
+            span.connection(top, 1) for span, top in zip(prepared, fitted, strict=True)
+        )
+        repairs = tuple(RoadConnectionRepair(item, empty, ()) for item in connections)
+        mounted = mesh.assemble(source, 50, decks, planned_road_connections=connections)
+        for repair in repairs:
+            self.assertTrue(accepts_road_connection(mounted, repair))
+        partial = mesh.assemble(
+            source, 50, decks, planned_road_connections=connections[:1]
+        )
+        self.assertFalse(accepts_road_connection(partial, repairs[0]))
+
     def test_span_under_an_owned_deck_keeps_headroom_and_avoids_piers(self):
         empty = shapely.Polygon()
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])

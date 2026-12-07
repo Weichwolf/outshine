@@ -29,6 +29,7 @@ from .road_grade_contacts import (
 )
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
+from .stacked_road_profiles import RoadSurface
 from .surface import close_surface
 from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH, Viaduct, viaduct_columns
 
@@ -55,6 +56,7 @@ class FittedRoadConnection:
     road: RoadBridgeNetwork
     contacts: tuple[RoadDeckContact, ...]
     replaced_source_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
+    span_seams: tuple[shapely.LineString, ...] = ()
 
 
 def reframe_fitted_span(connection, source, target):
@@ -125,6 +127,7 @@ def reframe_fitted_span(connection, source, target):
             (way, layer, geometry(section))
             for way, layer, section in connection.replaced_source_sections
         ),
+        tuple(map(geometry, connection.span_seams)),
     )
 
 
@@ -145,6 +148,43 @@ class RoadSpanLayout:
     deck_joins: tuple[tuple[Viaduct, RoadDeckContact], ...]
     cuts: shapely.Geometry
     ground_sources: frozenset[int] = frozenset()
+    span_seams: tuple[shapely.LineString, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class RoadSpanSurface:
+    layout: RoadSpanLayout
+    profile: RoadSurface
+    lower_area: shapely.Geometry
+    pier_exclusions: shapely.Geometry
+
+    def connection(self, top, layer, *, replaces=None):
+        try:
+            slab = close_surface(top, SLAB_DEPTH)
+        except (ValueError, shapely.GEOSException):
+            return None
+        layout = self.layout
+        road = RoadBridgeNetwork(
+            layout.footprint,
+            self.lower_area,
+            self.pier_exclusions,
+            layer,
+            frozenset(map(id, layout.axes)),
+            replaces,
+            top,
+            slab,
+            (*self.profile.anchors, *layout.span_seams),
+            layout.axes,
+            edge_markings=True,
+            ground_pavement=polygonal_area(
+                self.profile.terrain_relief_area.intersection(layout.footprint)
+            ),
+        )
+        return FittedRoadConnection(
+            road,
+            tuple(contact for _, contact in layout.deck_joins),
+            span_seams=layout.span_seams,
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -791,7 +831,7 @@ def _span_surface(footprint, contact_height, origin, breaks):
     return None
 
 
-def fit_road_span(
+def prepare_road_span(
     layout,
     tags,
     ground,
@@ -803,7 +843,6 @@ def fit_road_span(
     channel=(),
     lower=(),
     upper=(),
-    replaces=None,
 ):
     footprint = layout.footprint
     if (
@@ -859,45 +898,80 @@ def fit_road_span(
             (
                 cut.boundary.intersection(footprint),
                 *(edge for edge, _, _ in profiles),
+                *layout.span_seams,
             ),
         )
-        if surface is None or not np.isfinite(surface.vertices).all():
-            return None
-        top = fit_bridge_surface(
+    except (ValueError, shapely.GEOSException):
+        return None
+    if surface is None or not np.isfinite(surface.vertices).all():
+        return None
+    return RoadSpanSurface(
+        layout,
+        RoadSurface(
             surface,
             layout.axes,
-            np.full(len(layout.axes), grade),
             anchors,
+            np.full(len(layout.axes), grade),
+            cut_depth_m,
+            cut,
+            (*lower, *channel),
+            upper,
+        ),
+        lower_area,
+        protected,
+    )
+
+
+def fit_road_span(
+    layout,
+    tags,
+    ground,
+    road_height,
+    *,
+    cut_depth_m,
+    occupied,
+    ground_pavement=None,
+    channel=(),
+    lower=(),
+    upper=(),
+    replaces=None,
+):
+    if layout.span_seams:
+        return None
+    span = prepare_road_span(
+        layout,
+        tags,
+        ground,
+        road_height,
+        cut_depth_m=cut_depth_m,
+        occupied=occupied,
+        ground_pavement=ground_pavement,
+        channel=channel,
+        lower=lower,
+        upper=upper,
+    )
+    if span is None:
+        return None
+    profile = span.profile
+    try:
+        top = fit_bridge_surface(
+            profile.pavement,
+            profile.axes,
+            profile.grade_limits,
+            profile.anchors,
             (),
             (),
             ground,
             ground.source,
-            clearance_floors=(*lower, *channel),
-            clearance_ceilings=upper,
-            terrain_relief_m=cut_depth_m,
-            terrain_relief_area=cut,
+            clearance_floors=profile.clearance_floors,
+            clearance_ceilings=profile.clearance_ceilings,
+            terrain_relief_m=profile.ground_relief_m,
+            terrain_relief_area=profile.terrain_relief_area,
             limit_grade_change=True,
             optimize=False,
         )
-        if top is None:
-            return None
-        solid = close_surface(top, SLAB_DEPTH)
     except (ValueError, shapely.GEOSException):
         return None
-    road = RoadBridgeNetwork(
-        footprint,
-        lower_area,
-        protected,
-        tags.get("layer", 1),
-        frozenset(map(id, layout.axes)),
-        replaces,
-        top,
-        solid,
-        anchors,
-        layout.axes,
-        edge_markings=True,
-        ground_pavement=polygonal_area(cut.intersection(footprint)),
-    )
-    return FittedRoadConnection(
-        road, tuple(contact for _, contact in layout.deck_joins)
-    )
+    if top is None:
+        return None
+    return span.connection(top, tags.get("layer", 1), replaces=replaces)
