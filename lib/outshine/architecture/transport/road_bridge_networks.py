@@ -109,6 +109,7 @@ from .shared_carriageway_decks import (
     shared_bridgeheads,
     shared_carriageway_deck,
 )
+from .side_road_spans import plan_side_road_spans
 from .stepped_walk_cuts import SteppedWalkCut, fit_stepped_walk_cut
 from .surface import _sorted_boundary, close_surface, slab_for_rendering
 from .tram_bridge_ties import tram_bridge_ties
@@ -1558,7 +1559,9 @@ def _fit_walk_crossings(
             "clearance_floors": cut.clearance_floors,
         }
         if (reserved := options.get("side_road_reservations")) is not None:
-            fit_options["side_road_reservations"] = reserved.with_obstacles(cut.footprint)
+            fit_options["side_road_reservations"] = reserved.with_obstacles(
+                cut.footprint
+            )
         result = _fit_network(
             layout,
             lower,
@@ -1572,6 +1575,80 @@ def _fit_walk_crossings(
         if result is not None:
             return result, revised, lower, replacements, relocated_walks, (cut,)
     return None
+
+
+def _fit_high_side_spans(layout, lower, water, ground, source, protected, **options):
+    crossing = options["ground_crossing"]
+    reservations = options["side_road_reservations"]
+    if (
+        reservations is None
+        or water
+        or ground.patch is not None
+        or not crossing.road_ends
+    ):
+        return None
+    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    footprint, axes, limits, anchors, _, _ = layout
+    preview = _network_top(
+        footprint,
+        axes,
+        limits,
+        anchors,
+        lower,
+        water,
+        ground,
+        source,
+        ground_crossing=replace(
+            crossing, seams=tuple(end.seam for end in crossing.road_ends)
+        ),
+        clearance_floors=options.get("clearance_floors", ()),
+        release_side_roads=True,
+        tram_tracks=options["tram_tracks"],
+        limit_grade_change=options["limit_grade_change"],
+        deadline=deadline,
+        optimize=False,
+    )
+    if preview is None:
+        return None
+    plan = plan_side_road_spans(
+        footprint,
+        crossing,
+        preview[0],
+        ground,
+        options["approach_routes"],
+        reservations.obstacles,
+        options["tram_tracks"],
+    )
+    if plan is None:
+        return None
+    terrain = Mesh(ground.vertices, terrain_triangles(ground.quads))
+    if not all(
+        _walkable_grade(ground, terrain, area) for area, _, _ in plan.lower_walks
+    ):
+        return None
+    layout = layout._replace(
+        footprint=plan.footprint,
+        axes=(*(port.inside for port in plan.approaches), *layout.axes),
+        grades=np.r_[[port.grade for port in plan.approaches], layout.grades],
+    )
+    native_walks = tuple(band for _, _, band in plan.lower_walks)
+    protected = shapely.union_all((protected, *native_walks))
+    lower = (*lower, *plan.lower_walks)
+    replacements = (*options["ground_replacements"], *plan.replacements)
+    options.update(
+        ground_crossing=plan.crossing,
+        ground_replacements=replacements,
+        side_road_reservations=reservations.with_native_walks(*native_walks),
+    )
+    result = _fit_network(
+        layout, lower, water, ground, source, protected, deadline=deadline, **options
+    )
+    if result is not None:
+        return layout, (result, plan.crossing, lower, replacements, (), ())
+    with_walks = _fit_walk_crossings(
+        layout, lower, water, ground, source, protected, deadline=deadline, **options
+    )
+    return None if with_walks is None else (layout, with_walks)
 
 
 def _fit_ground_approaches(plan, lower, ground, source, protected):
@@ -2171,6 +2248,13 @@ def plan_road_bridge_networks(
                                 **fit_options,
                             )
                         )
+                if walk_fit is None:
+                    span_fit = _fit_high_side_spans(
+                        layout, lower, water, ground, source, protected, **fit_options
+                    )
+                    if span_fit is not None:
+                        layout, walk_fit = span_fit
+                        footprint, axes = layout.footprint, layout.axes
                 if walk_fit is not None:
                     (
                         result,
@@ -2626,7 +2710,9 @@ def _fit_bridge_deck_link(
         clearance_floors=clearance_floors,
     )
     deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
-    job = _prepare_bridge_surface(problem, 0.0, deadline) if problem is not None else None
+    job = (
+        _prepare_bridge_surface(problem, 0.0, deadline) if problem is not None else None
+    )
     if job is None:
         return None
     optimize = getattr(source, "optimize_bridge_surfaces", True)
@@ -2846,7 +2932,9 @@ def _draw_wet_pier(meshes, pier, surface, panels, bed):
 def _pier_candidates(deck, extent, seats):
     for axis in deck.axes:
         points = shapely.get_coordinates(
-            shapely.line_interpolate_point(axis, np.arange(18.0, axis.length - 12.0, 24.0))
+            shapely.line_interpolate_point(
+                axis, np.arange(18.0, axis.length - 12.0, 24.0)
+            )
         )
         for point in points:
             pier = shapely.Point(point).buffer(0.8, quad_segs=3)
@@ -2872,7 +2960,9 @@ def network_dry_supports(deck, height, regional_height, extent, water):
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
     for point, pier in _pier_candidates(deck, extent, seats):
         if not water.intersects(pier) and (
-            bounds := _dry_pier_height(deck, point, pier, height, regional_height, extent)
+            bounds := _dry_pier_height(
+                deck, point, pier, height, regional_height, extent
+            )
         ):
             yield pier, *bounds
 
@@ -2939,7 +3029,9 @@ def draw_road_bridge_network(
                 xy = deck.top.vertices[deck.top.triangles, :2]
                 wet_panels = shapely.STRtree(shapely.polygons(xy))
             _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
-        elif pier_heights := _dry_pier_height(deck, point, pier, height, regional_height, extent):
+        elif pier_heights := _dry_pier_height(
+            deck, point, pier, height, regional_height, extent
+        ):
             lower, upper = pier_heights
             slab(
                 meshes,

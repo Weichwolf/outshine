@@ -37,6 +37,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     _axis_grade_change,
     _bridge_edge_paint,
     _bridge_surface_problem,
+    _fit_high_side_spans,
     _fit_network,
     _network_top,
     _solve_bridge_surface,
@@ -410,9 +411,7 @@ class RoadBridgeTest(unittest.TestCase):
             build(
                 way(8, grounds, {"class": "service"}), shapely.box(-63.5, 4.5, -59, 6)
             ),
-            build(
-                way(8, grounds, {"class": "service"}), shapely.box(-77, 39, -72, 44)
-            ),
+            build(way(8, grounds, {"class": "service"}), shapely.box(-77, 39, -72, 44)),
         ):
             self.assertFalse(
                 any(
@@ -819,6 +818,111 @@ class RoadBridgeTest(unittest.TestCase):
         z = driving(np.c_[np.full_like(y, 22), y])
         self.assertTrue(np.isfinite(z).all())
         self.assertLessEqual(abs(np.diff(z) / np.diff(y)).max(), 0.16001)
+
+    def test_raised_side_road_lands_beyond_a_lower_sidewalk(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)), optimize_bridge_surfaces=False
+        )
+        ground = BridgeGround(source, *terrain_grid(source, 80))
+        deck = shapely.box(-48, -4, 48, 4)
+        axis = shapely.LineString([(-48, 0), (48, 0)])
+        anchors = tuple(shapely.LineString([(x, -4), (x, 4)]) for x in (-48, 48))
+        layout = BridgeLayout(deck, (axis,), np.array([0.12]), anchors, (), ())
+        inside = shapely.LineString([(0, 4), (0, 0)])
+        lead = shapely.LineString([(0, 4), (0, 65)])
+        seam = shapely.LineString([(-1.7, 4), (1.7, 4)])
+        port = GroundRoadContact(inside, lead, seam, 3.4, 0.17)
+        crossing = GroundCrossings(
+            {inside: shapely.box(-1.7, 0, 1.7, 4)}, (seam,), (port,)
+        )
+        sidewalk = shapely.LineString([(-18, 7), (18, 7)])
+        passage = shapely.LineString([(0, -14), (0, 3.95)])
+        walking_tags = {"class": "path", "subclass": "footway"}
+        routes = (
+            (shapely.LineString([(0, 0), (0, 65)]), {"class": "service", "id": 42}),
+            (sidewalk, walking_tags),
+            (passage, walking_tags),
+        )
+        opening = passage.buffer(0.9, cap_style="flat").intersection(
+            shapely.box(-48, -3.95, 48, 3.95)
+        )
+        area = sidewalk.buffer(0.9, cap_style="flat")
+        empty = shapely.Polygon()
+        options = {
+            "contextual": False,
+            "ground_crossing": crossing,
+            "tram_tracks": (),
+            "limit_grade_change": False,
+            "approach_routes": LowerRouteIndex(routes),
+            "ground_replacements": (),
+            "side_road_reservations": SideRoadReservations(empty, area),
+        }
+        lower = ((opening, LOWER_CLEARANCE["path"], opening),)
+        self.assertIsNone(
+            _fit_high_side_spans(
+                layout,
+                lower,
+                (),
+                ground,
+                source,
+                empty,
+                **(
+                    options
+                    | {"side_road_reservations": SideRoadReservations(area, empty)}
+                ),
+            )
+        )
+        expanded, (result, revised, lower, replacements, _, _) = _fit_high_side_spans(
+            layout, lower, (), ground, source, empty, **options
+        )
+        top, solid, aprons = result
+        self.assertGreater(revised.seams[0].centroid.y, area.bounds[3])
+        self.assertEqual([row.source for row in replacements], [42])
+        self.assertTrue(expanded.axes[0].is_simple)
+        self.assertEqual(expanded.axes[0].coords[0], (0, 0))
+        crossing_area = area.intersection(expanded.footprint)
+        native = Mesh(ground.vertices, terrain_triangles(ground.quads))
+        xy, above, below = surface_overlay(top, native, crossing_area)
+        self.assertGreater(len(xy), 4)
+        self.assertGreaterEqual(
+            min(face_height(top, above, xy) - face_height(native, below, xy))
+            - SLAB_DEPTH,
+            LOWER_CLEARANCE["path"] - 2e-6,
+        )
+        lower_areas = shapely.union_all([band for band, _, _ in lower])
+        structure = RoadBridgeNetwork(
+            expanded.footprint,
+            lower_areas,
+            lower_areas,
+            1,
+            frozenset(),
+            None,
+            top,
+            solid,
+            anchors,
+            expanded.axes,
+            aprons=aprons,
+            ground_pavement=revised.footprint,
+            ground_replacements=replacements,
+            ground_seams=revised.seams,
+        )
+        source.features = [("transportation", line, tags) for line, tags in routes]
+        with patch(
+            "outshine.world.mesh.plan_road_bridge_networks", return_value=(structure,)
+        ):
+            world = assemble(source, 80)
+        soil = indexed_surface_elevations(world["ground"])
+        np.testing.assert_allclose(
+            soil(np.array([[1.2, 1], [1.2, 3], [1.2, 5]])), 0, atol=2e-6
+        )
+        walking = indexed_surface_elevations(world["sidewalk"])
+        x = np.linspace(-12, 12, 241)
+        np.testing.assert_allclose(walking(np.c_[x, np.full_like(x, 7)]), 0, atol=2e-6)
+        driving = indexed_surface_elevations(world["road"])
+        y = np.linspace(0, 55, 551)
+        z = driving(np.c_[np.zeros_like(y), y])
+        self.assertTrue(np.isfinite(z).all())
+        self.assertLessEqual(abs(np.diff(z) / np.diff(y)).max(), 0.170001)
 
     def test_raised_side_road_joins_a_deck_through_a_local_terrain_patch(self):
         source = SimpleNamespace(
