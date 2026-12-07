@@ -104,15 +104,15 @@ from shapely.affinity import translate
 from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
-def branching_bridge_scene(span=80):
+def branching_bridge_scene(span=80, ground_cells=250):
     street = {"class": "secondary", "width": 7.0}
     elevated = street | {"brunnel": "bridge", "layer": 1}
     rows = (
         way(1, [(1900, 2000), (2100, 2000)], elevated),
         way(2, [(1900, 2000), (1820, 2080)], elevated),
         way(3, [(2100, 2000), (2100, 2080)], elevated | {"oneway": 1}),
-        way(4, [(1650, 2000), (1900, 2000)], street),
-        way(5, [(2100, 2000), (2350, 2000)], street),
+        way(4, [(1900 - ground_cells, 2000), (1900, 2000)], street),
+        way(5, [(2100, 2000), (2100 + ground_cells, 2000)], street),
     )
     original = route_graph({WEST: layer(*rows, extent=4096)})
     nodes = {path.source[1]: path.nodes for path in original.paths}
@@ -159,6 +159,30 @@ def branching_bridge_scene(span=80):
         )
 
     return rows, scene
+
+
+def street_trams_on_branching_bridge(source, half_span):
+    trams, ground_axes = [], []
+    offsets = (-3.1, 2.55)
+    rail_tags = {"class": "transit", "subclass": "tram"}
+    for y in offsets:
+        span = shapely.LineString([(-half_span, y), (half_span, y)])
+        trams.append(
+            ("transportation", span, rail_tags | {"brunnel": "bridge", "layer": 1})
+        )
+        for a, b in ((-200, -half_span), (half_span, 200)):
+            lead = shapely.LineString([(a, y), (b, y)])
+            ground_axes.append(lead)
+            trams.append(("transportation", lead, rail_tags))
+    source.features += tuple(trams)
+    source.tram_bridge_context = tuple(trams)
+    source.street_tram_lines = tuple(ground_axes)
+    contacts, ground = source.road_bridge_context
+    ground += tuple((axis, rail_tags) for axis in ground_axes)
+    source.road_bridge_context = contacts, ground
+    source.road_clearance_index = LowerRouteIndex(ground)
+
+    return offsets
 
 
 class RoadBridgeTest(unittest.TestCase):
@@ -221,26 +245,7 @@ class RoadBridgeTest(unittest.TestCase):
     def test_trams_and_road_share_a_deck_above_an_independent_rail_line(self):
         rows, scene = branching_bridge_scene(span=140)
         source = scene(rows)
-        trams, ground_axes = [], []
-        offsets = (-3.1, 2.55)
-        rail_tags = {"class": "transit", "subclass": "tram"}
-        for y in offsets:
-            span = shapely.LineString([(-70, y), (70, y)])
-            trams.append(
-                ("transportation", span, rail_tags | {"brunnel": "bridge", "layer": 1})
-            )
-            for a, b in ((-200, -70), (70, 200)):
-                lead = shapely.LineString([(a, y), (b, y)])
-                ground_axes.append(lead)
-                trams.append(("transportation", lead, rail_tags))
-        source.features += tuple(trams)
-        source.tram_bridge_context = tuple(trams)
-        source.street_tram_lines = tuple(ground_axes)
-        contacts, ground = source.road_bridge_context
-        ground += tuple((axis, rail_tags) for axis in ground_axes)
-        source.road_bridge_context = contacts, ground
-        source.road_clearance_index = LowerRouteIndex(ground)
-
+        offsets = street_trams_on_branching_bridge(source, half_span=70)
         fitted = assemble(source, 160)
         (deck,) = fitted.architecture.bridge_networks
         self.assertEqual(len(deck.tram_tracks), 2)
@@ -286,8 +291,37 @@ class RoadBridgeTest(unittest.TestCase):
                 np.min(deck.soffit(lower[below]) - z[below]), LOWER_CLEARANCE["rail"]
             )
 
-        source.tram_bridge_context = tuple(trams[:-1])
+        source.tram_bridge_context = source.tram_bridge_context[:-1]
         self.assertFalse(assemble(source, 160).architecture.bridge_networks)
+
+    def test_short_tram_bridge_selects_longer_ties_for_rail_clearance(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        source = scene(rows)
+        offsets = street_trams_on_branching_bridge(source, half_span=16)
+        fitted = assemble(source, 160)
+        (deck,) = fitted.architecture.bridge_networks
+
+        # A 16 m half-span and a 65 m nominal approach can climb only 4.86 m.
+        self.assertLess(
+            (16 + 65) * TRAM_GRADE_LIMIT, LOWER_CLEARANCE["rail"] + SLAB_DEPTH
+        )
+        self.assertEqual(len(deck.tram_tracks), 2)
+        limits = np.sort([anchor.centroid.x for anchor in deck.anchors])
+        self.assertLess(limits[0], -120)
+        self.assertGreater(limits[1], 120)
+        x = np.linspace(limits[0] - 4, limits[1] + 4, 1001)
+        heads = indexed_surface_elevations(fitted["rail head"])
+        for y in offsets:
+            for side in (-1, 1):
+                z = heads(np.c_[x, np.full(len(x), y + side * RAIL_HEAD_SPACING_M / 2)])
+                self.assertTrue(np.isfinite(z).all())
+                self.assertLessEqual(
+                    abs(np.diff(z) / np.diff(x)).max(), TRAM_GRADE_LIMIT + 1e-5
+                )
+        below = np.array([[RAIL_HEAD_SPACING_M / 2, 0], [-RAIL_HEAD_SPACING_M / 2, 0]])
+        self.assertGreaterEqual(
+            min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
+        )
 
     def test_raised_side_road_joins_a_deck_through_a_local_terrain_patch(self):
         source = SimpleNamespace(

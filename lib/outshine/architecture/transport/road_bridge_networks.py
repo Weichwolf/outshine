@@ -99,6 +99,7 @@ from .shared_carriageway_decks import (
     shared_carriageway_deck,
 )
 from .surface import _sorted_boundary, close_surface, slab_for_rendering
+from .tram_bridge_ties import tram_bridge_ties
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, tram_network
@@ -1359,6 +1360,84 @@ def _carriageway_appearance(owned, properties, parking):
     return material, mark_edges
 
 
+def _through_tram_layouts(candidate, prepared, network, ground, lower_context):
+    layout, tracks = prepared
+    reaches = None
+    if candidate.through_approaches is not None and tracks:
+        nearby = (
+            lower_context.query(layout.footprint)
+            if isinstance(lower_context, LowerRouteIndex)
+            else lower_context
+        )
+        railway = tuple(
+            (axis, tags) for axis, tags in nearby if tags.get("class") == "rail"
+        )
+        lower = tuple(
+            (area, clearance + SLAB_DEPTH + BRIDGE_CLEARANCE_MARGIN_M)
+            for area, clearance, _ in _lower_routes(
+                layout.footprint,
+                layout.mouths,
+                layout.extensions,
+                railway,
+                rise={"rail": BALLAST_DEPTH + RAIL_TOP_ABOVE_BED},
+            )
+        )
+        approaches = {
+            key[1]: approach for key, approach in candidate.through_approaches.items()
+        }
+        width = carriageway_width(candidate.paths[0][1])
+        reaches = tram_bridge_ties(layout, tracks, lower, approaches, ground, width)
+    if reaches is None:
+        yield candidate._replace(layout=layout, elevated=layout.footprint), tracks
+        return
+
+    for approach in reaches:
+        revised = _layout(
+            candidate.paths,
+            candidate.layer,
+            candidate.through_approaches,
+            allow_through=True,
+            tie_reaches=approach,
+        )
+        if revised is None:
+            continue
+        prepared = road_bridge_trams(revised, candidate.layer, network)
+        if prepared is not None and prepared[1]:
+            revised, revised_tracks = prepared
+            yield (
+                candidate._replace(layout=revised, elevated=revised.footprint),
+                revised_tracks,
+            )
+
+
+def _tram_layouts(candidates, source, ground, lower_context, claimed):
+    network = None
+    for contextual, candidate in candidates:
+        if claimed.intersection(candidate.carried):
+            continue
+        layout = candidate.layout
+        motor = (
+            candidate.paths and bridge_contact_kind(candidate.paths[0][1]) == "motor"
+        )
+        if not (contextual and motor and len(layout.axes) == 1):
+            yield contextual, candidate, ()
+            continue
+        if network is None:
+            network = tram_network(getattr(source, "tram_bridge_context", ()))
+        prepared = road_bridge_trams(layout, candidate.layer, network)
+        if prepared is None:
+            continue
+        if not prepared[1]:
+            yield contextual, candidate, ()
+            continue
+        for route, tracks in _through_tram_layouts(
+            candidate, prepared, network, ground, lower_context
+        ):
+            yield contextual, route, tracks
+            if claimed.intersection(candidate.carried):
+                break
+
+
 def plan_road_bridge_networks(
     source,
     vertices,
@@ -1411,7 +1490,8 @@ def plan_road_bridge_networks(
             and not suppressed(tags)
         ]
     )
-    ground, decks, claimed, contextual_inputs = None, [], set(), {}
+    ground = BridgeGround(source, vertices, quads)
+    decks, claimed, contextual_inputs = [], set(), {}
     if rail_clearances is not None:
         claimed.update(way for deck in existing_decks for way in deck.carriageways)
     transfers = GroundRoadTransfers(
@@ -1462,8 +1542,9 @@ def plan_road_bridge_networks(
             for item in _ground_approach_inputs(source, roads, approaches, extent)
         ),
     )
-    street_trams = None
-    for from_context, candidate in candidates:
+    for from_context, candidate, tram_tracks in _tram_layouts(
+        candidates, source, ground, lower_context, claimed
+    ):
         (
             layer,
             owned,
@@ -1477,16 +1558,6 @@ def plan_road_bridge_networks(
             through_approaches,
         ) = candidate
         kind = bridge_contact_kind(paths[0][1]) if paths else "motor"
-        tram_tracks = ()
-        if from_context and kind == "motor" and len(layout.axes) == 1:
-            if street_trams is None:
-                street_trams = tram_network(getattr(source, "tram_bridge_context", ()))
-            tram_layout = road_bridge_trams(layout, layer, street_trams)
-            if tram_layout is None:
-                continue
-            layout, tram_tracks = tram_layout
-            if tram_tracks:
-                elevated = layout.footprint
         footprint, axes, _, anchors, mouths, extensions = layout
         structures = shapely.union_all([fixed, *(deck.footprint for deck in decks)])
         if (
@@ -1505,8 +1576,6 @@ def plan_road_bridge_networks(
             clearance_floors = rail_clearances.floors(footprint)
             if not clearance_floors:
                 continue
-        if ground is None:
-            ground = BridgeGround(source, vertices, quads)
         contacts = (
             all_contacts[kind] if through_approaches is None else through_approaches
         )

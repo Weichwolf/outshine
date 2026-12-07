@@ -496,6 +496,10 @@ A street tram can share that carriageway when its mapped bridge course
 continues into both ground approaches. Fit the deck around the complete
 track beds and constrain tram grade and crosslevel on the road surface.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
+If a fixed tram tie cannot reach a railway clearance at the allowed grade,
+sample farther ties on the connected ground approach. Check terrain breaks
+along the tram course where it overlays railway clearance. Try the shortest
+surviving pairs within the recipe budget before fitting the full deck.
 Use source-alignment probes to locate cases for review. Accept a redesigned
 route by the destinations and connections it serves, its grades, clearances
 and supports, and how it looks in the fitted scene.
