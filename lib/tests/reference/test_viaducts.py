@@ -101,6 +101,40 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_selected_deck_owns_only_its_connected_source_outline(self):
+        footprint = shapely.box(-24, -1.875, 24, 1.875)
+        axis = shapely.LineString([(-23, 0), (23, 0)])
+        mapped = shapely.MultiPolygon(
+            [shapely.box(-24, -6, 24, 6), shapely.box(29, 5, 34, 9)]
+        )
+        tags = {"class": "bridge", "brunnel": "bridge", "layer": 1, "id": 81}
+        deck = Viaduct(
+            footprint,
+            footprint,
+            1,
+            frozenset({id(axis)}),
+            shapely.Polygon(),
+            np.array([-24.0, 0.0]),
+            np.array([1.0, 0.0]),
+            48.0,
+            4.0,
+            0.0,
+            outline_id=81,
+        )
+        source = SimpleNamespace(
+            features=[
+                ("transportation", mapped, tags),
+                ("transportation", axis, tags | {"class": "motorway", "id": 82}),
+            ],
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        world = assemble(source, 40, (deck,))
+        road = indexed_surface_elevations(world["road"])
+        self.assertAlmostEqual(road([[0.0, 0.0]])[0], 4.0)
+        self.assertFalse(np.isfinite(road([[0.0, 5.0]])[0]))
+        self.assertFalse(np.isfinite(road([[0.0, 2.2]])[0]))
+        self.assertTrue(np.isfinite(road([[32.0, 7.0]])[0]))
+
     def test_unfitted_bridge_caps_leave_running_rail_clear(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),

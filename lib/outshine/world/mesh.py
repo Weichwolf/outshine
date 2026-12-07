@@ -1147,6 +1147,13 @@ def _assemble(
         if isinstance(deck, Viaduct)
         for way in deck.carriageways
     }
+    built_outlines = defaultdict(list)
+    for deck in viaducts:
+        if isinstance(deck, Viaduct) and deck.outline_id is not None:
+            built_outlines[deck.outline_layer, deck.outline_id].append(deck.footprint)
+    built_outlines = {
+        key: shapely.union_all(parts) for key, parts in built_outlines.items()
+    }
     shared_decks = {
         id(axis): deck.pavement
         for axis, tags in transport
@@ -1258,6 +1265,16 @@ def _assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if kind == "bridge":
+                owner = built_outlines.get((prop.get("layer", 1), prop.get("id")))
+                if owner is not None:
+                    geometry = shapely.union_all(
+                        [
+                            part
+                            for part in polygons(geometry)
+                            if part.intersection(owner).area <= 1e-6
+                        ]
+                    )
             if gaps := road_gaps.get(id(geom)):
                 geometry = geometry.difference(
                     shapely.union_all([gap.axis for gap in gaps])
@@ -1351,6 +1368,7 @@ def _assemble(
                             [gap.fragment.buffer(DECK_END_SNAP_M) for gap in gaps]
                         )
                     )
+                geometry = geometry.difference(deck.pavement.buffer(DECK_END_SNAP_M))
             clipped = geometry.intersection(extent)
             if (
                 kind == "pier"
