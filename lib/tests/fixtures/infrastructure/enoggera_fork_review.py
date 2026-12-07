@@ -11,6 +11,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.layered_path_fit import seat_layered_path
 from outshine.architecture.transport.layered_path_routes import layered_path_routes
+from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD_WIDTH_M
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
@@ -541,6 +542,57 @@ def _terminal_review(design, snapshot, pins, cache):
     )
 
 
+def _coupled_approach_report(world, design):
+    mounted = {
+        (way, contact.outline_id): repair
+        for repair in world.architecture.road_terminal_connections
+        for contact in repair.connection.contacts
+        for way, layer, _ in repair.connection.replaced_source_sections
+        if layer == 0
+    }
+    if not set(map(tuple, design["retained_approaches"])).issubset(mounted):
+        raise ValueError("The lower approach must preserve the existing terminals")
+    target = design["lower_approach"]
+    repair = mounted.get((target["way"], target["destination"]))
+    if repair is None or not accepts_road_connection(world, repair):
+        raise ValueError("Ordinary assembly must seat the lower approach")
+    road = repair.connection.road
+    roof = next(
+        (
+            surface
+            for surface in world.viaduct_surfaces
+            if surface.deck.outline_id == target["overhead"]
+        ),
+        None,
+    )
+    if roof is None:
+        raise ValueError("The lower approach must pass beneath the existing deck")
+    vertices, faces = world["bridge deck"]
+    swept = road.footprint.buffer(-ROAD_DECK_GUARD_WIDTH_M)
+    soffit, area = _surface(
+        {"deck": (vertices, faces[roof.faces["bridge deck"]])},
+        "deck",
+        swept.intersection(roof.deck.footprint),
+        underside=True,
+    )
+    if soffit is None or area.is_empty:
+        raise ValueError("The drawn deck must overlap the lower carriageway")
+    xy, upper, lower = surface_overlay(soffit, road.top, area)
+    if not len(xy):
+        raise ValueError("The lower carriageway must have rendered headroom")
+    gap = float(
+        np.min(face_height(soffit, upper, xy) - face_height(road.top, lower, xy))
+    )
+    if gap < DEFAULT_ROAD_CLEARANCE_M - CONTACT_TOLERANCE_M:
+        raise ValueError("Insufficient headroom above the lower approach")
+    return _measure(
+        world,
+        repair.connection,
+        tuple(row[1:] for row in repair.floors),
+        GRADE_LIMITS["motorway"],
+    ) | {"minimum_overhead_clearance_m": gap}
+
+
 def _coupled_review(design, snapshot, pins, cache):
     _, world = _assemble(
         design["window"], snapshot, pins, cache, automatic_overpasses=True
@@ -585,7 +637,11 @@ def _coupled_review(design, snapshot, pins, cache):
         raise ValueError("The revised viaduct must be mounted with the coupled spans")
     axes = (*head.axes, *returning.axes, *below.axes)
     return (
-        {"spans": reports, "crossing_clearances_m": clearances},
+        {
+            "spans": reports,
+            "crossing_clearances_m": clearances,
+            "lower_approach": _coupled_approach_report(world, design),
+        },
         world,
         replace(head, axes=axes),
     )
