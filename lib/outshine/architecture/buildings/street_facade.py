@@ -58,6 +58,36 @@ def opening_parts(opening, material, detail):
             vertical.append([midpoint - 0.023, midpoint + 0.023])
         yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
         yield "frame", *members([[x0, x1]], [[z1 - 0.055, z1]], -depth, -0.045)
+        if material == "entrance door":
+            latch = x1 - 0.19
+            height = z0 + 1.03
+            yield (
+                "stainless steel",
+                *members(
+                    [[latch - 0.025, latch + 0.025]],
+                    [[height - 0.12, height + 0.04]],
+                    -depth,
+                    -depth + 0.008,
+                ),
+            )
+            yield (
+                "stainless steel",
+                *members(
+                    [[latch - 0.012, latch + 0.012]],
+                    [[height - 0.014, height + 0.014]],
+                    -depth + 0.008,
+                    -depth + 0.055,
+                ),
+            )
+            yield (
+                "stainless steel",
+                *members(
+                    [[latch - 0.13, latch + 0.012]],
+                    [[height - 0.012, height + 0.012]],
+                    -depth + 0.041,
+                    -depth + 0.063,
+                ),
+            )
 
 
 def entrance_steps(front, bottom):

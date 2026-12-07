@@ -24,6 +24,7 @@ from outshine.architecture.buildings.building_foundations import (
 )
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.entrances import (
+    WALK_MATERIALS,
     frontages,
     pave_entrances,
 )
@@ -121,6 +122,7 @@ from outshine.geometry.mesh_buffers import (
 )
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
     at_grade_width,
     terrain_triangles,
@@ -1116,7 +1118,14 @@ def _assemble(
         footprints,
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
-    fronts = frontages(forms, neighbours, source.features, bodies, meshes, wall_ground)
+    ground_geometry = LocalGeometry(geometry=meshes, support=fitted.support)
+    pavement = {
+        material: ground_geometry.ground_pavement(material)
+        for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
+    }
+    fronts = frontages(
+        forms, neighbours, source.features, bodies, meshes, pavement, wall_ground
+    )
     for index, footprint in enumerate(footprints):
         front = fronts.get(index)
         if footprint in rail_enclosures or (

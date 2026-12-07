@@ -41,31 +41,51 @@ class LowFacadeTest(unittest.TestCase):
                 [[0, 1, 2], [0, 2, 3]],
             )
         }
+        walkways = {
+            "sidewalk": (
+                [(-8, -8.9, 0), (8, -8.9, 0), (8, -7.1, 0), (-8, -7.1, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        }
+        self.assertFalse(frontages([model], [[]], path, shapely.Polygon(), ground, {}))
         self.assertFalse(
-            frontages([model], [[]], path, shapely.box(-10, -6, 10, -3), ground)
+            frontages(
+                [model], [[]], path, shapely.box(-10, -6, 10, -3), ground, walkways
+            )
         )
-        (front,) = frontages([model], [[]], path, shapely.Polygon(), ground).values()
+        (front,) = frontages(
+            [model], [[]], path, shapely.Polygon(), ground, walkways
+        ).values()
+        reverse = SimpleNamespace(
+            **(vars(model) | {"polygon": shapely.reverse(polygon)})
+        )
+        (reversed_front,) = frontages(
+            [reverse], [[]], path, shapely.Polygon(), ground, walkways
+        ).values()
+        self.assertTrue(reversed_front.approach.equals(front.approach))
         raised = ground | {
             "sidewalk": (
                 [(-0.08, -0.15, 0), (0.08, -0.15, 0), (0, -0.12, 0.9)],
                 [[0, 1, 2]],
             )
         }
-        self.assertFalse(
-            frontages(
-                [model], [[]], path, shapely.Polygon(), raised, WallGround(raised)
-            )
-        )
+        (alternate,) = frontages(
+            [model], [[]], path, shapely.Polygon(), raised, walkways, WallGround(raised)
+        ).values()
+        self.assertGreater(abs(alternate.station - front.station), 1.0)
+        self.assertFalse(alternate.approach.covers(shapely.Point(0, -0.15)))
         corners = np.array(polygon.exterior.coords)
         a, b = corners[front.side : front.side + 2]
         meshes = MeshBuffers()
         draw_low_front(meshes, a, b, 0.50, 4.50, "wall", FacadeView((0, -9)), front)
         door = np.asarray(meshes["entrance door"][0])
         stairs = np.asarray(meshes["foundation"][0])
+        hardware = np.asarray(meshes["stainless steel"][0])
         np.testing.assert_allclose(
             [door[:, 2].min(), door[:, 2].max()], [0.50, 0.50 + DOOR_HEIGHT_M]
         )
         self.assertGreater(door[:, 1].min(), 0)
+        self.assertLess(hardware[:, 1].min(), door[:, 1].min())
         self.assertAlmostEqual(float(stairs[:, 1].min()), -APPROACH_DEPTH_M)
         self.assertAlmostEqual(float(stairs[:, 2].max()), 0.50)
         self.assertLess(stairs[:, 2].min(), front.ground)

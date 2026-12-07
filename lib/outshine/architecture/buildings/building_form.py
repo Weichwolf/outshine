@@ -314,6 +314,7 @@ def building_walls(
     wall_ground=None,
     blocked_openings=None,
 ):
+    polygon = shapely.orient_polygons(polygon)
     room_side = None
     if bays and front is not None:
         room_side = front.side

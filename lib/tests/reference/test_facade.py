@@ -46,14 +46,25 @@ class FacadeTest(unittest.TestCase):
                 [[0, 1, 2], [0, 2, 3]],
             )
         }
-        entries = frontages(homes, neighbours, road, shapely.Polygon(), ground)
+        walkways = {
+            "sidewalk": (
+                [(-24, -6.9, 0), (24, -6.9, 0), (24, -5.1, 0), (-24, -5.1, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        }
+        entries = frontages(
+            homes, neighbours, road, shapely.Polygon(), ground, walkways
+        )
         self.assertEqual(len(entries), 1)
         index, entry = next(iter(entries.items()))
         self.assertFalse(entry.low)
         # Separate outlines can have distinct doors along the same continuous street.
         homes[1].group = 2
         self.assertEqual(
-            len(frontages(homes, neighbours, road, shapely.Polygon(), ground)), 2
+            len(
+                frontages(homes, neighbours, road, shapely.Polygon(), ground, walkways)
+            ),
+            2,
         )
         a, b = np.asarray(shapes[index].exterior.coords)[entry.side : entry.side + 2]
         mesh = MeshBuffers()
