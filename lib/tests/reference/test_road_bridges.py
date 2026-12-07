@@ -536,6 +536,43 @@ class RoadBridgeTest(unittest.TestCase):
         deck.soffit = lambda xy: np.full(len(xy), 4.5)
         self.assertIsNone(fit_road_deck_connection(*args, **options))
 
+    def test_ground_ramp_keeps_the_breakpoints_of_emitted_pavement(self):
+        zero = lambda xy: np.zeros(len(xy))
+
+        def crown(xy):
+            return -0.012 * np.abs(xy[:, 1] - 0.3)
+
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 141, 5), [-20, 20], zero),
+        )
+        native, faces = lattice([-10, 0], [-4, 0.3, 4], crown)
+        deck_area = shapely.box(100, -5, 135, 5)
+        deck = SimpleNamespace(
+            outline_id=50,
+            outline_layer=2,
+            footprint=deck_area,
+            pavement=deck_area,
+            height=lambda xy: np.full(len(xy), 7.0),
+        )
+        axis = shapely.LineString([(0, 0), (120, 0)])
+        fitted = fit_road_deck_connection(
+            axis,
+            {"class": "primary", "width": 3.5},
+            deck,
+            ground,
+            zero,
+            cut_length_m=20,
+            cut_depth_m=1,
+            occupied=shapely.Polygon(),
+            ground_pavement=Mesh(native, terrain_triangles(faces)),
+        )
+        self.assertIsNotNone(fitted)
+        samples = np.c_[np.zeros(51), np.linspace(-1.74, 1.74, 51)]
+        np.testing.assert_allclose(
+            fitted.road.height(samples), crown(samples), atol=2e-6
+        )
+
     def test_road_deck_connection_fits_between_independent_clearance_controls(self):
         zero = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=zero)

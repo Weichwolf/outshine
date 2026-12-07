@@ -153,6 +153,7 @@ def fit_road_deck_connection(
     cut_length_m,
     cut_depth_m,
     occupied,
+    ground_pavement=None,
     lower=(),
     upper=(),
 ):
@@ -196,18 +197,32 @@ def fit_road_deck_connection(
     lower, upper = tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
 
-    def contact_height(xy):
-        on_ground, on_deck = (
-            shapely.dwithin(shapely.points(xy), edge, CONTACT_TOLERANCE_M)
-            for edge in (toe, seam)
-        )
-        z = ground.height(xy)
-        z[on_ground] = road_height(xy[on_ground])
-        z[on_deck] = receiver.height(xy[on_deck])
-        return z
-
     cut = route_area(substring(axis, 0, cut_length_m), 2 * width).difference(lower_area)
     try:
+        grade = GRADE_LIMITS[tags["class"]]
+        breaks = (cut.boundary.intersection(footprint),)
+        toe_height = road_height
+        if ground_pavement is not None:
+            profiles = _ground_profiles((toe,), ground_pavement, grade)
+            if profiles is None:
+                return None
+            ((toe, distance, heights),) = profiles
+            breaks += (toe,)
+
+            def toe_height(xy):
+                station = shapely.line_locate_point(toe, shapely.points(xy))
+                return np.interp(station, distance, heights)
+
+        def contact_height(xy):
+            on_ground, on_deck = (
+                shapely.dwithin(shapely.points(xy), edge, CONTACT_TOLERANCE_M)
+                for edge in (toe, seam)
+            )
+            z = ground.height(xy)
+            z[on_ground] = toe_height(xy[on_ground])
+            z[on_deck] = receiver.height(xy[on_deck])
+            return z
+
         for crossing in polygons(polygonal_area(overlap.difference(fill))):
             ceiling = patch_mesh(
                 crossing, receiver.soffit, np.asarray(axis.coords[0]), 2.0
@@ -218,14 +233,14 @@ def fit_road_deck_connection(
             contact_height,
             np.asarray(axis.coords[0]),
             2.0,
-            breaks=(cut.boundary.intersection(footprint),),
+            breaks=breaks,
         )
         if not np.isfinite(surface.vertices).all():
             return None
         top = fit_bridge_surface(
             surface,
             (course,),
-            np.array([GRADE_LIMITS[tags["class"]]]),
+            np.array([grade]),
             (toe, seam),
             (),
             (),
@@ -576,6 +591,21 @@ def _cross_profile_conflicts(points, elevations, maximum_grade):
     )
 
 
+def _ground_profiles(edges, pavement, grade):
+    profiles = []
+    index = surface_index(pavement)
+    for edge in edges:
+        profile = pavement_edge_profile(pavement, index, edge)
+        if profile is None:
+            return None
+        points = np.asarray(profile.coords)
+        if _cross_profile_conflicts(points[:, :2], points[:, 2], grade):
+            return None
+        distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
+        profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
+    return profiles
+
+
 def fit_road_span(
     layout,
     tags,
@@ -601,16 +631,9 @@ def fit_road_span(
     ground_edges = layout.ground_edges
     profiles = []
     if ground_pavement is not None:
-        index = surface_index(ground_pavement)
-        for edge in ground_edges:
-            profile = pavement_edge_profile(ground_pavement, index, edge)
-            if profile is None:
-                return None
-            points = np.asarray(profile.coords)
-            if _cross_profile_conflicts(points[:, :2], points[:, 2], grade):
-                return None
-            distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
-            profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
+        profiles = _ground_profiles(ground_edges, ground_pavement, grade)
+        if profiles is None:
+            return None
         ground_edges = tuple(edge for edge, _, _ in profiles)
     elif any(
         footprint.covers(edge) and ground_port_conflicts(edge, road_height, grade)
