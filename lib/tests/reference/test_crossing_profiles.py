@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -9,6 +10,7 @@ from outshine.architecture.transport.crossing_profiles import (
     ProfileJoin,
     fit_crossing_profiles,
 )
+from outshine.architecture.transport.rail_ballast import overpass_ballast_limits
 from outshine.architecture.transport.rail_profiles import ballast_profile
 from outshine.contracts import Mesh
 from outshine.geometry import surface_overlay as overlay
@@ -32,6 +34,18 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_ballast_constraints_follow_soffit_facets_inside_a_wider_outline(self):
+        deck = SimpleNamespace(
+            footprint=shapely.box(0, 0, 8, 3),
+            soffit_triangles=np.array([[[0, 0, 7], [0, 3, 7], [4, 0, 8]]], dtype=float),
+        )
+        panels = shapely.STRtree([shapely.box(1, 1, 5, 2), shapely.box(5, 1, 6, 2)])
+        [(faces, xy, heights)] = overpass_ballast_limits((deck,), panels)
+        np.testing.assert_array_equal(faces, np.zeros(len(xy)))
+        self.assertGreater(len(heights), 0)
+        self.assertTrue(np.isfinite(heights).all())
+        self.assertTrue(np.all(xy[:, 0] < 4))
+
     def test_local_batched_overlay_matches_uncropped_face_pairs(self):
         grid = np.arange(-5.0, 6.0)
         x, y = np.meshgrid(grid, [-1.0, 1.0])

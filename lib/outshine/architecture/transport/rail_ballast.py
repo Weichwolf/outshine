@@ -124,6 +124,19 @@ def overpass_ballast_limits(overpasses, triangles):
     clearance = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED
     for deck in overpasses:
         face = triangles.query(deck.footprint, "intersects")
+        if not len(face):
+            continue
+        if (soffit := getattr(deck, "soffit_triangles", None)) is not None:
+            projected = shapely.polygons(soffit[..., :2])
+            valid = shapely.area(projected) > 1e-12
+            soffit, projected = soffit[valid], projected[valid]
+            above, face = triangles.query(projected, "intersects")
+            overlap = shapely.intersection(triangles.geometries[face], projected[above])
+            xy, owner = shapely.get_coordinates(overlap, return_index=True)
+            surface = soffit[above[owner]]
+            z = (triangle_weights(surface[..., :2], xy) * surface[..., 2]).sum(axis=1)
+            yield face[owner], xy, z - clearance
+            continue
         overlap = shapely.intersection(triangles.geometries[face], deck.footprint)
         xy, owner = shapely.get_coordinates(overlap, return_index=True)
         yield face[owner], xy, deck.soffit(xy) - clearance

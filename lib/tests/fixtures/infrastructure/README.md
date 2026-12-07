@@ -74,10 +74,11 @@ both river crossings against the inferred bed mesh and the emitted water
 surface. The northern main approaches extend the buried plan using tile-joined
 one-way routes. They fit the motorway grade limit, foundation clearance, the
 emitted overpass and the actual road heights across each surface tie. Assemble
-the accepted northern approaches in two shifted windows and check the open
-carriageways for upper ground and pavement. The two side ramps and southern
-portal layout still need a solution. Pass `--north-mesh` to export the assembled
-site. `--mesh` and `--river-mesh` export the corresponding interior bore checks.
+the accepted northern approaches in two shifted windows that include the west
+ramp's next bridge and the adjacent railway. Check the open carriageways for
+upper ground and pavement. The two side ramps and southern portal layout still
+need a solution. Pass `--north-mesh` to export the assembled site. `--mesh` and
+`--river-mesh` export the corresponding interior bore checks.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

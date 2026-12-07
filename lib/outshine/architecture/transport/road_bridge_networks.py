@@ -187,6 +187,12 @@ class RoadBridgeNetwork:
         return self.height(points) - SLAB_DEPTH
 
     @cached_property
+    def soffit_triangles(self):
+        triangles = self.top.vertices[self.top.triangles]
+        triangles[..., 2] -= SLAB_DEPTH
+        return triangles
+
+    @cached_property
     def supports(self):
         if self.piers is not None:
             return tuple(
