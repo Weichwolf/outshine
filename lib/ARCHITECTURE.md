@@ -500,8 +500,9 @@ continues into both ground approaches. Fit the deck around the complete
 track beds and constrain tram grade and crosslevel on the road surface.
 Retain a through street that crosses a carried ground approach as one
 junction with two ports. Both ports must connect at grade or have fitted
-terrain transitions. Fit apron grades along the approach through shallow bends
-within the local work limit. Keep clearance reservations for independent tracks.
+terrain transitions. Fit apron grades along shallow bends and across an
+unambiguous continuation with the same width and traffic rules. Keep clearance
+reservations for independent tracks.
 If fixed walk contacts prevent a through crossing from fitting, allow one
 mixed-level alternative. Retain a walk below the deck where its full pavement
 clears the soffit and its nearby approaches meet the walking grade limit.

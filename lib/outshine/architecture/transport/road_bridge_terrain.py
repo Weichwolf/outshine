@@ -1,5 +1,7 @@
 """Fit bridgehead terrain against the accepted full-width roadway contacts."""
 
+from dataclasses import replace
+
 import numpy as np
 import shapely
 from shapely.ops import substring
@@ -14,6 +16,8 @@ from outshine.terrain.ground_surface import (
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, fit_surface_heights
 from .road_bridge_trams import lower_routes_without_carried_trams
+from .road_grades import GRADE_LIMITS, carriageway_width
+from .route_graph import _attributes
 from .tram_routes import TRAM_BED_WIDTH_M
 
 BRIDGEHEAD_GRADE_M = 12.0
@@ -182,6 +186,7 @@ def _side_road_surface(
 
 def _side_road_reservations(footprint, lead, routes, retained):
     stem = lead.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
+    centre = lead.buffer(CONTACT_TOLERANCE_M, cap_style="flat")
     reservations = []
     for axis, tags in routes or ():
         width = at_grade_width(tags)
@@ -194,14 +199,76 @@ def _side_road_reservations(footprint, lead, routes, retained):
             axis if rail else retained(axis, tags, carriageway=True)
         )
         for part in parts:
-            if part.geom_type != "LineString" or (
-                not rail and part.intersection(stem).length > width / 2
-            ):
+            if part.geom_type != "LineString":
                 continue
+            if not rail:
+                if part.intersection(stem).length > width / 2:
+                    continue
+                if tags.get("class") in GRADE_LIMITS:
+                    inside = part.intersection(footprint)
+                    if inside.length > CONTACT_TOLERANCE_M and centre.covers(inside):
+                        continue
             occupied = footprint.intersection(route_area(part, width))
             if occupied.area > 1e-6:
                 reservations.append(occupied)
     return reservations
+
+
+def _continue_side_road(end, routes):
+    points = np.asarray(end.outside.coords)
+    tip = shapely.Point(points[-1])
+    inward = points[-2] - points[-1]
+    incoming, outgoing = [], []
+    for axis, tags in routes:
+        if (
+            tags.get("class") not in GRADE_LIMITS
+            or at_grade_width(tags) is None
+            or not axis.dwithin(tip, CONTACT_TOLERANCE_M)
+        ):
+            continue
+        for part in shapely.get_parts(axis):
+            if part.geom_type != "LineString" or not part.dwithin(
+                tip, CONTACT_TOLERANCE_M
+            ):
+                continue
+            xy = np.asarray(part.coords)
+            terminal = shapely.dwithin(
+                shapely.points(xy[[0, -1]]), tip, CONTACT_TOLERANCE_M
+            )
+            if terminal.sum() != 1:
+                return end
+            sign = 1 if terminal[0] else -1
+            xy = xy[::sign]
+            attr = _attributes(tags)
+            signature = (
+                attr.kind,
+                attr.domain,
+                attr.public_modes,
+                carriageway_width(tags),
+            )
+            if part.intersection(end.outside).length > CONTACT_TOLERANCE_M:
+                incoming.append(
+                    (
+                        signature,
+                        frozenset(-sign * direction for direction in attr.directions),
+                    )
+                )
+            elif (xy[1] - xy[0]) @ inward < 0:
+                outgoing.append(
+                    (
+                        signature,
+                        frozenset(sign * direction for direction in attr.directions),
+                        xy,
+                    )
+                )
+            else:
+                return end
+    if len(incoming) != 1 or len(outgoing) != 1 or incoming[0] != outgoing[0][:2]:
+        return end
+    continuation = outgoing[0][2]
+    return replace(
+        end, outside=shapely.LineString(np.vstack((points, continuation[1:])))
+    )
 
 
 def _fit_side_road(
@@ -294,12 +361,15 @@ def fit_side_road_aprons(
 ):
     retained = ground_route_parts(carried_routes=ground_replacements)
 
-    def route_reservations(area, lead):
-        routes = (
+    def nearby(area):
+        return (
             approach_routes.query(area)
             if hasattr(approach_routes, "query")
             else approach_routes or ()
         )
+
+    def route_reservations(area, lead):
+        routes = nearby(area)
         if tram_tracks:
             routes = lower_routes_without_carried_trams(
                 routes, deck, tram_tracks, keep_exterior=True
@@ -308,10 +378,14 @@ def fit_side_road_aprons(
 
     aprons = []
     for end in ends:
+        extended = _continue_side_road(
+            end,
+            nearby(shapely.Point(end.outside.coords[-1]).buffer(CONTACT_TOLERANCE_M)),
+        )
         apron = _fit_side_road(
             top,
             deck,
-            end,
+            extended,
             ground,
             protected,
             crossfall,
