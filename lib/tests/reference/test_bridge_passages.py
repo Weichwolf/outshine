@@ -66,6 +66,36 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_passage_matches_measured_cross_sections_at_both_ends(self):
+        line = LineString([(0, 0), (40, 0)])
+        station, sections, _, footprint = route_sections(line, 2.0)
+        route = PassageRoute(
+            line,
+            station,
+            sections,
+            footprint,
+            (),
+            np.full(len(station), -np.inf),
+            "sidewalk",
+            (),
+        )
+        ground = SimpleNamespace(heights=lambda xy: np.zeros(len(xy)))
+        profiles = (
+            LineString([(0, -1, 0.41), (0, 0.3, 0.45), (0, 1, 0.4)]),
+            LineString([(40, -1, 0.09), (40, -0.4, 0.12), (40, 1, 0.1)]),
+        )
+        sample = sample_profile(route, ground, edge_profiles=profiles)
+        (elevations,), _ = solve_profiles((route,), (sample,), (), ())
+        floor = floor_mesh(route, elevations, sample)
+        for profile in profiles:
+            xyz = np.asarray(profile.coords)
+            np.testing.assert_allclose(
+                floor.surface.partition_heights(xyz[:, :2]), xyz[:, 2], atol=1e-8
+            )
+        truncated = LineString([(40, -1, 0.1), (40, 0, 0.12)])
+        with self.assertRaisesRegex(ValueError, "full-width profile"):
+            sample_profile(route, ground, edge_profiles=(profiles[0], truncated))
+
     def test_water_bridge_carries_walks_between_their_mapped_mouths(self):
         origin = WORLD_CELLS // 2
         ground = ("land", 0, "", "", False)

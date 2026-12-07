@@ -152,22 +152,35 @@ def endpoint_crossfall(route, heights, centre):
     return offsets
 
 
-def sample_profile(route, ground, *, start_height=None):
+def sample_profile(route, ground, *, start_height=None, edge_profiles=(None, None)):
     fixed = np.array([0.0, 0.5, 1.0])
     stair_ends = {contact.end for contact in route.stair_contacts}
     planar_ends = stair_ends if start_height is None else stair_ends | {0}
-    extra = np.sort(
-        np.concatenate(
-            [
-                np.empty(0),
-                *(
-                    ground.end_breaks(*section)
-                    for side, section in enumerate(route.sections[[0, -1]])
-                    if side not in planar_ends
-                ),
-            ]
-        )
-    )
+    breaks, contacts = [np.empty(0)], {}
+    ends = zip(route.sections[[0, -1]], edge_profiles, strict=True)
+    for side, (section, profile) in enumerate(ends):
+        if profile is not None:
+            if side in planar_ends:
+                raise ValueError("Multiple height constraints at a passage end")
+            xyz = shapely.get_coordinates(profile, include_z=True)
+            delta = section[1] - section[0]
+            fraction = (xyz[:, :2] - section[0]) @ delta / (delta @ delta)
+            aligned = section[0] + fraction[:, None] * delta
+            if (
+                len(xyz) < 2
+                or not np.isfinite(xyz).all()
+                or not np.allclose(xyz[:, :2], aligned, rtol=0, atol=2e-6)
+                or not np.allclose(xyz[[0, -1], :2], section, rtol=0, atol=2e-6)
+                or np.any(np.diff(fraction) <= 0)
+            ):
+                raise ValueError(
+                    "A passage end needs one continuous full-width profile"
+                )
+            breaks.append(fraction[1:-1])
+            contacts[(0, -1)[side]] = fraction, xyz[:, 2]
+        elif side not in planar_ends:
+            breaks.append(ground.end_breaks(*section))
+    extra = np.sort(np.concatenate(breaks))
     spacing = 2e-6
     extra = extra[np.min(abs(extra[:, None] - fixed), axis=1) > spacing]
     extra = extra[np.diff(extra, prepend=-np.inf) > spacing]
@@ -179,6 +192,8 @@ def sample_profile(route, ground, *, start_height=None):
     heights = ground.heights(points).reshape(count, width)
     if start_height is not None:
         heights[0] = start_height(grid[0])
+    for end, (at, z) in contacts.items():
+        heights[end] = np.interp(fractions, at, z)
     offsets = endpoint_crossfall(route, heights, centre)
     return PavementProfile(
         points,
