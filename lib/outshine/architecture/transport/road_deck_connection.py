@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass, replace
 from itertools import product
+from math import ceil
 
 import numpy as np
 import shapely
@@ -9,7 +10,7 @@ from shapely.ops import split, substring
 
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import route_area
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 
 from .bridge_approaches import DESIGN_TIE_IN_M, extend_carriageway, road_tie_edge
 from .bridge_junctions import patch_mesh
@@ -18,7 +19,11 @@ from .buried_road import MAXIMUM_SECTIONS
 from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL
-from .road_grade_contacts import pavement_edge_profile, surface_index
+from .road_grade_contacts import (
+    APPROACH_SLOPE_SAMPLE_M,
+    pavement_edge_profile,
+    surface_index,
+)
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .surface import close_surface
@@ -626,6 +631,53 @@ def _ground_profiles(edges, pavement, grade):
         distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
         profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
     return profiles
+
+
+def ground_port_stations(axis, width, pavement, maximum_grade):
+    """Find cross-sections on built pavement with a usable incoming grade."""
+    if (
+        width is None
+        or not np.isfinite((width, maximum_grade)).all()
+        or min(width, maximum_grade) <= 0
+        or not _span_axis(axis)
+    ):
+        return ()
+    spacing = max(width / 4, axis.length / MAXIMUM_SECTIONS)
+    reach = 3 * APPROACH_SLOPE_SAMPLE_M
+    stations = spacing * np.arange(ceil(reach / spacing), ceil(axis.length / spacing))
+    if not len(stations):
+        return ()
+    incoming = np.linspace(-reach, 0, 1 + ceil(reach / spacing))
+    paths = (stations[:, None] + incoming).ravel()
+    points = shapely.get_coordinates(shapely.line_interpolate_point(axis, paths))
+    height = indexed_surface_elevations((pavement.vertices, pavement.triangles))
+    elevations = height(points).reshape(len(stations), len(incoming))
+    supported = np.isfinite(elevations).all(axis=1)
+    elevations = elevations[supported]
+    rises = abs(np.diff(elevations, axis=1))
+    fits = (rises <= maximum_grade * np.diff(incoming) + CONTACT_TOLERANCE_M).all(
+        axis=1
+    )
+
+    index = surface_index(pavement)
+    candidates = []
+    for i in np.flatnonzero(supported)[fits]:
+        approach = substring(axis, 0, stations[i])
+        profile = pavement_edge_profile(pavement, index, road_tie_edge(approach, width))
+        if profile is not None:
+            cross = np.asarray(profile.coords)
+            if not _cross_profile_conflicts(cross[:, :2], cross[:, 2], maximum_grade):
+                candidates.append(i)
+    if not candidates:
+        return ()
+    runs = np.split(candidates, 1 + np.flatnonzero(np.diff(candidates) != 1))
+    return tuple(
+        dict.fromkeys(
+            float(stations[i])
+            for run in reversed(runs)
+            for i in (run[0], run[len(run) // 2], run[-1])
+        )
+    )
 
 
 def fit_road_span(

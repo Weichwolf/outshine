@@ -121,8 +121,10 @@ lower emitted roads.
 The Enoggera fork review fits three mapped approaches to two retained deck
 exits in a window with a 420 m half-width. It checks pavement, grade and five seams
 after assembly and measures the fitted slab against baseline crossing
-surfaces. The approach stations are pinned. Automatic selection, a second
-window and continuity of the lower paths still need review.
+surfaces. Pass `--shifted` for the independent 426 m window. Pass `--search`
+to select ground contacts from the built approaches with up to 24 trials.
+Source corridors and deck identities are pinned. Automatic corridor
+selection, elevation stability and continuity of the lower paths stay open.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

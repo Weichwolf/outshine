@@ -69,6 +69,7 @@ from outshine.architecture.transport.road_deck_connection import (
     fit_road_between_ground_ports,
     fit_road_deck_connection,
     fit_road_span,
+    ground_port_stations,
     grounded_ramp_layouts,
     plan_road_span,
 )
@@ -203,6 +204,22 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_ground_port_search_uses_a_supported_gentle_approach(self):
+        axis = shapely.LineString([(0, 0), (50, 0)])
+
+        def height(xy):
+            return 0.16 * np.maximum(xy[:, 0] - 25, 0)
+
+        vertices, quads = lattice([0, 25, 50], [-3, 3], height)
+        surface = Mesh(vertices, terrain_triangles(quads))
+        stations = ground_port_stations(axis, 4, surface, 0.07)
+        self.assertTrue(stations)
+        self.assertEqual((min(stations), max(stations)), (6, 25))
+
+        vertices, quads = lattice([0, 25, 50], [-1, 1], height)
+        narrow = Mesh(vertices, terrain_triangles(quads))
+        self.assertEqual(ground_port_stations(axis, 4, narrow, 0.07), ())
+
     def test_span_keeps_a_long_sampled_alignment(self):
         east = np.linspace(0, 680, 206)
         axis = shapely.LineString(np.c_[east, np.sin(east / 90)])

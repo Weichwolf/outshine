@@ -4,6 +4,7 @@ import argparse
 import json
 from dataclasses import replace
 from functools import partial
+from heapq import heappop, heappush
 from pathlib import Path
 from unittest.mock import patch
 
@@ -14,6 +15,7 @@ from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
     RoadFeeder,
     fit_road_span,
+    ground_port_stations,
     plan_road_span,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
@@ -55,17 +57,16 @@ def _deck_lead(source, decks, exit_route, width):
     return substring(axis, 0, start + min(12.0, available / 2)), deck
 
 
-def _plan(source, decks, design):
+def _plan(source, decks, design, stations):
     keys = "approach", "north", "west"
     approach, north, west = legs = tuple(design[key] for key in keys)
     first = tuple(_directed(source, route["ways"][:1]) for route in legs)
     cut_lengths = tuple(
-        axis.length - route["port_m"] for axis, route in zip(first, legs, strict=True)
+        axis.length - s for axis, s in zip(first, stations, strict=True)
     )
     axes = tuple(_directed(source, route["ways"]) for route in legs)
     trunk, long_feeder, west_feeder = (
-        substring(axis, route["port_m"], axis.length)
-        for axis, route in zip(axes, legs, strict=True)
+        substring(axis, s, axis.length) for axis, s in zip(axes, stations, strict=True)
     )
     tags = next(
         tags
@@ -88,7 +89,7 @@ def _plan(source, decks, design):
         ),
     )
     if plan is None:
-        raise ValueError("The observed arms do not form a buildable fork layout")
+        return None, tags
     owned = frozenset(route["ways"][0] for route in (approach, north, west))
     reach = plan.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
     protected = shapely.union_all(
@@ -114,6 +115,42 @@ def _clearance_floors(world, plan):
         floor, domain = _surface({"bridge deck": parts}, "bridge deck", plan.footprint)
         if domain.area > 1e-6:
             yield floor, domain, DEFAULT_ROAD_CLEARANCE_M
+
+
+def _station_choices(source, design, pavement, search):
+    approaches = tuple(design[key] for key in ("approach", "north", "west"))
+    if not search:
+        yield tuple(leg["port_m"] for leg in approaches)
+        return
+    by_way = {
+        tags["id"]: tags
+        for layer, _, tags in source.features
+        if layer == "transportation" and "id" in tags
+    }
+    ways = tuple(leg["ways"][0] for leg in approaches)
+    choices = tuple(
+        ground_port_stations(
+            _directed(source, (way,)),
+            carriageway_width(by_way[way]),
+            pavement,
+            GRADE_LIMITS[by_way[way]["class"]],
+        )
+        for way in ways
+    )
+    if not all(choices):
+        return
+    first = (0,) * len(choices)
+    pending, seen = [(0, first)], {first}
+    for _ in range(24):
+        if not pending:
+            break
+        cost, current = heappop(pending)
+        yield tuple(values[i] for values, i in zip(choices, current, strict=True))
+        for arm, values in enumerate(choices):
+            candidate = (*current[:arm], current[arm] + 1, *current[arm + 1 :])
+            if candidate[arm] < len(values) and candidate not in seen:
+                seen.add(candidate)
+                heappush(pending, (cost + 1, candidate))
 
 
 def _measure(world, plan, connection, floors, grade_limit):
@@ -182,7 +219,7 @@ def _measure(world, plan, connection, floors, grade_limit):
     }
 
 
-def _review(design, snapshot, pins, cache):
+def _review(design, snapshot, pins, cache, *, search=False):
     case = design["window"]
     calls, decks = {}, {}
     assemble = mesh._assemble
@@ -202,22 +239,32 @@ def _review(design, snapshot, pins, cache):
             case, snapshot, pins, cache, automatic_overpasses=True, revise_decks=retain
         )
     with patch.object(sources, "acquire", partial(_offline, pins=pins)):
-        plan, tags = _plan(source, decks, design)
         ground = BridgeGround(source, *source.road_terrain.grid(case["radius_m"]))
         load = baseline.ground_pavement("road")
-        floors = tuple(_clearance_floors(baseline, plan))
-        connection = fit_road_span(
-            plan,
-            tags,
-            ground,
-            indexed_surface_elevations(load),
-            cut_depth_m=design["cut_depth_m"],
-            occupied=shapely.union_all(baseline.architecture.building_footprints),
-            ground_pavement=Mesh(*load),
-            lower=floors,
-        )
-        if connection is None:
-            raise ValueError("The fork does not fit on the five observed contacts")
+        pavement = Mesh(*load)
+        height = indexed_surface_elevations(load)
+        occupied = shapely.union_all(baseline.architecture.building_footprints)
+        for attempts, stations in enumerate(
+            _station_choices(source, design, pavement, search), 1
+        ):
+            plan, tags = _plan(source, decks, design, stations)
+            if plan is None:
+                continue
+            floors = tuple(_clearance_floors(baseline, plan))
+            connection = fit_road_span(
+                plan,
+                tags,
+                ground,
+                height,
+                cut_depth_m=design["cut_depth_m"],
+                occupied=occupied,
+                ground_pavement=pavement,
+                lower=floors,
+            )
+            if connection is not None:
+                break
+        else:
+            raise ValueError("No fork fits within the port search budget")
         args, options = calls[id(baseline)]
         connections = (*options.get("planned_road_connections", ()), connection)
         world = assemble(*args, **(options | {"planned_road_connections": connections}))
@@ -225,8 +272,9 @@ def _review(design, snapshot, pins, cache):
         road is connection.road for road in world.architecture.bridge_networks
     ):
         raise ValueError("Scene assembly did not mount the fitted fork")
+    report = _measure(world, plan, connection, floors, GRADE_LIMITS[tags["class"]])
     return (
-        _measure(world, plan, connection, floors, GRADE_LIMITS[tags["class"]]),
+        report | {"port_attempts": attempts, "port_stations_m": stations},
         world,
         plan,
     )
@@ -235,9 +283,14 @@ def _review(design, snapshot, pins, cache):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
+    parser.add_argument("--shifted", action="store_true")
+    parser.add_argument("--search", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
-    report, world, plan = _review(config["enoggera_fork"], snapshot, pins, cache)
+    design = config["enoggera_fork"]
+    if args.shifted:
+        design = design | {"window": design["shifted_window"]}
+    report, world, plan = _review(design, snapshot, pins, cache, search=args.search)
     print(json.dumps(report), flush=True)
     if args.mesh:
         np.savez_compressed(
