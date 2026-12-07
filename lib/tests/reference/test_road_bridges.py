@@ -28,7 +28,7 @@ from outshine.architecture.transport.ground_road_transfers import GroundRoadTran
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.profile_floor import pack_profile_floor
-from outshine.architecture.transport.rail_hardware import RailRecipe
+from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_tunnels import RailTunnel
 from outshine.architecture.transport.road_bridge_coupling import fit_coupled_bridgeheads
 from outshine.architecture.transport.road_bridge_networks import (
@@ -2163,7 +2163,7 @@ class RoadBridgeTest(unittest.TestCase):
 
     def test_upper_road_spans_the_lower_road_deck_without_cutting_ground_rail(self):
         start, finish = (-120.0, 0.0), (120.0, 0.0)
-        ground_rail = shapely.LineString([(-42, 1), (42, 19)])
+        ground_rail = shapely.LineString([(-42, -45), (42, 45)])
         lower_footprint = shapely.box(-8, -40, 8, 40)
         lower_axis = shapely.LineString([(0, -39), (0, 39)])
         upper_axis = shapely.LineString([start, finish])
@@ -2210,9 +2210,15 @@ class RoadBridgeTest(unittest.TestCase):
             clearance = top - SLAB_DEPTH - lower.height(probes)
             self.assertGreaterEqual(clearance.min(), height)
         self.assertTrue(upper.pier_exclusions.covers(lower.footprint))
-        nearby = np.array([[-3.0, 9.357], [0.0, 10.0], [3.0, 10.643]])
-        ballast = indexed_surface_elevations(world["rail ballast"])(nearby)
+        shared = lower.pavement.intersection(upper.footprint).intersection(ground_rail)
+        self.assertGreater(shared.length, 1.0)
+        probes = shapely.get_coordinates(shapely.segmentize(shared, 0.25))
+        ballast = indexed_surface_elevations(world["rail ballast"])(probes)
         self.assertTrue(np.isfinite(ballast).all())
+        self.assertGreaterEqual(
+            np.min(lower.soffit(probes) - ballast - RAIL_TOP_ABOVE_BED),
+            LOWER_CLEARANCE["rail"] - 1e-6,
+        )
 
         broad = replace(lower, footprint=shapely.box(-40, -60, 40, 60))
         self.assertFalse(assemble(source, 150, [broad]).architecture.road_bridges)
