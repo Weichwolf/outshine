@@ -85,7 +85,7 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
         extent,
     )
     repaired = {
-        network.outline
+        (network.outline_layer, network.outline)
         for network in world.architecture.bridge_networks
         if network.outline is not None
     }
@@ -95,7 +95,10 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
     )
     for joint in joints:
         parents = joint.departure, joint.arrival
-        if any(p.kind != "motorway" or p.deck.footprint in repaired for p in parents):
+        if any(
+            p.kind != "motorway" or (p.deck.outline_layer, p.deck.footprint) in repaired
+            for p in parents
+        ):
             continue
         origin = shapely.Point(source.metric(*geography(joint.source_point))[0])
         around = origin.buffer(4 * DESIGN_TIE_IN_M).intersection(extent)
@@ -118,7 +121,7 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
                     for deck in decks
                     if deck is not parents[0].deck
                     and deck is not parents[1].deck
-                    and deck.footprint not in repaired
+                    and (deck.outline_layer, deck.footprint) not in repaired
                 ),
                 *(deck.footprint for deck in transported),
             ]

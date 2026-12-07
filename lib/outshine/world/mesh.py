@@ -280,14 +280,16 @@ def _assemble(
     funicular_outlines = set()
     if architecture.funiculars:
         funicular_outlines = {
-            deck.footprint
+            (deck.outline_layer, deck.footprint)
             for deck in viaducts
             if isinstance(deck, Viaduct)
             and not (deck.carriageways or deck.walks)
             and funicular_bridge_outline(deck, architecture.funiculars)
         }
         viaducts = tuple(
-            deck for deck in viaducts if deck.footprint not in funicular_outlines
+            deck
+            for deck in viaducts
+            if (deck.outline_layer, deck.footprint) not in funicular_outlines
         )
     if crossings is None:
         span_water = shapely.union_all([body.footprint for body, _ in water])
@@ -386,12 +388,16 @@ def _assemble(
         ),
     )
     replaced = {
-        deck.outline
+        (deck.outline_layer, deck.outline)
         for deck in architecture.bridge_networks
         if deck.outline is not None
     }
     elevated = (*viaducts, *architecture.bridge_networks)
-    viaducts = tuple(deck for deck in viaducts if deck.footprint not in replaced)
+    viaducts = tuple(
+        deck
+        for deck in viaducts
+        if (deck.outline_layer, deck.footprint) not in replaced
+    )
     planar_decks = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
     architecture.road_bridges = plan_road_bridges(
         source,
@@ -404,7 +410,8 @@ def _assemble(
                 *(
                     deck.footprint
                     for deck in elevated
-                    if not isinstance(deck, Viaduct) or deck.footprint in replaced
+                    if not isinstance(deck, Viaduct)
+                    or (deck.outline_layer, deck.footprint) in replaced
                 ),
             ]
         ),
@@ -1141,7 +1148,10 @@ def _assemble(
             ):
                 continue
             kind = route_class(prop)
-            if kind == "bridge" and any(geom.equals(outline) for outline in replaced):
+            if kind == "bridge" and any(
+                level == prop.get("layer", 1) and geom.equals(outline)
+                for level, outline in replaced
+            ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
             if gaps := road_gaps.get(id(geom)):

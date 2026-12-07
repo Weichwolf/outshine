@@ -278,7 +278,11 @@ def road_overpass_replacements(source, world, viaducts, radius):
         for name, axis, tags in chain(source.features, source.viaduct_context)
         if name == "transportation"
     }
-    replaced = {deck.outline for deck in world.architecture.bridge_networks}
+    replaced = {
+        (deck.outline_layer, deck.outline)
+        for deck in world.architecture.bridge_networks
+        if deck.outline is not None
+    }
     occupied = shapely.union_all(
         [
             *world.architecture.building_footprints,
@@ -294,9 +298,10 @@ def road_overpass_replacements(source, world, viaducts, radius):
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     extent = shapely.box(-radius, -radius, radius, radius)
     for old in sorted(
-        decks, key=lambda deck: (deck.outline_id or 0, deck.footprint.wkb)
+        decks,
+        key=lambda deck: (deck.outline_id or 0, deck.outline_layer, deck.footprint.wkb),
     ):
-        if old.footprint in replaced or not len(
+        if (old.outline_layer, old.footprint) in replaced or not len(
             tracks.query(old.footprint, "intersects")
         ):
             continue

@@ -1983,6 +1983,55 @@ class RoadBridgeTest(unittest.TestCase):
             z([axis.interpolate(0.5, normalized=True).coords[0]])[0], deck.elevation
         )
 
+    def test_replacing_one_deck_preserves_the_other_level_of_the_same_outline(self):
+        footprint = shapely.box(-20, -4, 20, 4)
+        axis = shapely.LineString([(-20, 0), (20, 0)])
+        empty = shapely.Polygon()
+        lower = Viaduct(
+            footprint,
+            footprint,
+            1,
+            frozenset(),
+            empty,
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            40.0,
+            6.0,
+            0.0,
+            supports=(),
+            outline_id=17,
+        )
+        upper = replace(lower, outline_layer=2, elevation=12.0)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", footprint, {"class": "bridge", "layer": level})
+                for level in (1, 2)
+            ],
+        )
+        top = patch_mesh(footprint, lower.height, np.zeros(2), 2.0)
+        replacement = RoadBridgeNetwork(
+            footprint,
+            empty,
+            empty,
+            1,
+            frozenset(),
+            footprint,
+            top,
+            close_surface(top, SLAB_DEPTH),
+            (),
+            (axis,),
+        )
+        with patch(
+            "outshine.world.mesh.plan_road_bridge_networks", return_value=(replacement,)
+        ):
+            world = assemble(source, 40, (lower, upper))
+        self.assertEqual(len(world.architecture.viaducts), 1)
+        self.assertIs(world.architecture.viaducts[0], upper)
+        pavement = indexed_surface_elevations(world["road"])
+        self.assertAlmostEqual(pavement([[0.0, 0.0]], ceiling=8.0)[0], 6.0)
+        self.assertAlmostEqual(pavement([[0.0, 0.0]])[0], 12.0)
+
     def test_restricted_service_crossing_fits_the_lower_cut_and_fixed_road_ties(self):
         upper = shapely.LineString([(-25, 0), (72, 0)])
         lower = shapely.LineString([(0, -70), (0, 70)])
