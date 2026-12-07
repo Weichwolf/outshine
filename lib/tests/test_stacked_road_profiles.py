@@ -126,6 +126,12 @@ class StackedRoadProfilesTest(unittest.TestCase):
                 roads, (opening,), ground, source, joins=(broken,)
             )
         )
+        for offset, valid in ((1e-7, True), (0.001, False)):
+            shifted = (left, _shift_road(right, offset), lower)
+            result = fit_stacked_road_profiles(
+                shifted, (opening,), ground, source, joins=(join,)
+            )
+            self.assertEqual(result is not None, valid)
 
     def test_constraint_packing_keeps_the_tightest_bound_and_whole_cones(self):
         matrix = csc_matrix(

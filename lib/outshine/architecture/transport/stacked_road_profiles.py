@@ -2,6 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from time import monotonic
 
 import clarabel
@@ -22,6 +23,7 @@ from outshine.geometry.surface_overlay import surface_overlay
 
 from .crossing_profiles import height_difference_rows
 from .heights import solve_profile_heights
+from .road_grade_contacts import pavement_edge_profile, surface_index
 
 STACKED_ROAD_TIME_LIMIT_S = 12.0
 COMPACT_PROFILE_VARIABLE_LIMIT = 2048
@@ -131,12 +133,37 @@ def _seam_constraints(roads, joins, columns):
             surfaces[a], surfaces[b], join.contact, boundary=True
         )
         if not len(xy):
-            return None
+            contact = _seam_profile(surfaces[a], surfaces[b], join.contact)
+            if contact is None:
+                return None
+            xy, first, second = contact
         matrix, _ = height_difference_rows(
             surfaces, (a, b), xy, (first, second), columns, strides, columns[-1]
         )
         rows.append(matrix)
     return vstack(rows, format="csc") if rows else csc_matrix((0, columns[-1]))
+
+
+def _seam_profile(first, second, edge):
+    surfaces = (first, second)
+    indices = tuple(surface_index(mesh) for mesh in surfaces)
+    points = []
+    for start, end in pairwise(shapely.force_2d(edge).coords):
+        if start == end:
+            continue
+        segment = shapely.LineString((start, end))
+        profiles = [
+            pavement_edge_profile(mesh, index, segment)
+            for mesh, index in zip(surfaces, indices, strict=True)
+        ]
+        if any(profile is None for profile in profiles):
+            return None
+        points.extend(shapely.get_coordinates(profile) for profile in profiles)
+    if not points:
+        return None
+    xy = np.unique(np.concatenate(points), axis=0)
+    samples = shapely.points(xy)
+    return xy, *(index.nearest(samples) for index in indices)
 
 
 def _contact_graph(roads, openings, joins):
