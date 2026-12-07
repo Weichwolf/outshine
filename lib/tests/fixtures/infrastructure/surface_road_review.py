@@ -201,17 +201,14 @@ def main():
             optimize_bridge_surfaces=False,
         )
         approaches = plan_north_approaches(design, terminal, layout)
-        _, world = _assemble(
-            north | {"radius_m": 200}, catalog["source_snapshot"], pins, cache
-        )
+        portal_window = north | {"radius_m": north["review_radius_m"]}
+        _, world = _assemble(portal_window, catalog["source_snapshot"], pins, cache)
         report = check_north_plan(
             terminal, approaches, world, north["overpass_bounds_m"]
         )
         print(json.dumps({"north_approaches": report}), flush=True)
         project_tunnels = partial(north_tunnels, terminal, approaches)
-        for i, window in enumerate(
-            (north | {"radius_m": 200}, north["shifted_window"])
-        ):
+        for i, window in enumerate((portal_window, north["shifted_window"])):
             source, world = _assemble(
                 window,
                 catalog["source_snapshot"],

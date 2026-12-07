@@ -19,9 +19,10 @@
   "north_approach": {
     "at": [-27.44816, 153.0326],
     "radius_m": 830,
+    "review_radius_m": 320,
     "surface_tie_north_m": 187.0,
     "overpass_bounds_m": [-32, 129, 36, 166],
-    "shifted_window": {"at": [-27.44810, 153.03268], "radius_m": 197},
+    "shifted_window": {"at": [-27.44810, 153.03268], "radius_m": 315},
     "maximum_fill_m": 1.5,
     "transitions": [
       {"tunnel": [524923192, 11275049302], "surface": [291013282], "deferred_ramp": 11275049292, "curve_radius_m": 200.0},
