@@ -134,15 +134,36 @@ from outshine.water.water_surface import (
 )
 from outshine.world.geometry_products import LocalGeometry, RejectedBridgeCap
 from outshine.world.ground_contacts import fit_ground_contacts
+from outshine.world.road_overpass_replacements import road_overpass_replacements
 
 
 def assemble(source, radius, viaducts=(), approaches=(), **options):
-    trial = _assemble(source, radius, viaducts, approaches, **options)
-    if trial is not None:
-        return trial
-    return _assemble(
-        source, radius, viaducts, approaches, try_platform_access=False, **options
+    def build(arguments):
+        scene = _assemble(source, radius, viaducts, approaches, **arguments)
+        if scene is None:
+            scene = _assemble(
+                source,
+                radius,
+                viaducts,
+                approaches,
+                try_platform_access=False,
+                **arguments,
+            )
+        return scene
+
+    baseline = build(options)
+    if baseline is None or "planned_road_connections" in options:
+        return baseline
+    replacement = next(
+        road_overpass_replacements(source, baseline, viaducts, radius), None
     )
+    if replacement is None:
+        return baseline
+    draft = build(options | {"planned_road_connections": (replacement.connection,)})
+    if draft is None or (replacement := replacement.rejoin(baseline, draft)) is None:
+        return baseline
+    fitted = build(options | {"planned_road_connections": (replacement.connection,)})
+    return fitted if fitted is not None and replacement.accepts(fitted) else baseline
 
 
 def _assemble(
@@ -444,6 +465,7 @@ def _assemble(
         wet_footprint=bodies,
     )
     architecture.building_adjustments = (*shore_adjustments, *sites.adjustments)
+    architecture.building_footprints = sites.structures
     architecture.building_footprint_aliases = sites.footprint_aliases
     architecture.building_footprint_omissions = building_survey.omissions
     architecture.covered_walks = sites.covered_walks

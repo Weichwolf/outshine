@@ -13,6 +13,7 @@ from .buildings.building_footprints import (
 @dataclass(slots=True)
 class ArchitecturePlan:
     access_omissions: tuple[GroundRouteReplacement, ...] = ()
+    building_footprints: tuple = ()
     building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
     building_footprint_omissions: tuple[BuildingFootprintOmission, ...] = ()
     building_adjustments: tuple = ()

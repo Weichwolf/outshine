@@ -123,6 +123,7 @@ CROSSFALL_TRANSITION_M = 18.0
 BRIDGE_CROSSFALL = 0.045
 CHANNEL_CLEARANCE_M = 5.0
 BRIDGE_CLEARANCE_MARGIN_M = 0.15
+ROAD_DECK_GUARD_WIDTH_M = 0.15
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 SMOOTHING_LENGTH_M = 12.0
@@ -3007,7 +3008,7 @@ def draw_road_bridge_network(
     xy = ab[:, :, :2]
     openings = shapely.union_all((*deck.anchors, *deck.ground_seams)).buffer(0.25)
     segments = shapely.linestrings(xy)
-    useful = shapely.dwithin(segments, extent, 0.15)
+    useful = shapely.dwithin(segments, extent, ROAD_DECK_GUARD_WIDTH_M)
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
     guard_cuts = openings.union(seats.buffer(CONTACT_TOLERANCE_M))
     guards = shapely.difference(segments[useful], guard_cuts)
@@ -3019,7 +3020,7 @@ def draw_road_bridge_network(
         vector = b[:2] - a[:2]
         length = np.linalg.norm(vector)
         run = vector / length
-        side = run[::-1] * [1, -1] * 0.15
+        side = run[::-1] * [1, -1] * ROAD_DECK_GUARD_WIDTH_M
         first, last = np.asarray(line.coords)[[0, -1]]
         footprint = shapely.Polygon([first, last, last + side, first + side])
         grade = (b[2] - a[2]) / length

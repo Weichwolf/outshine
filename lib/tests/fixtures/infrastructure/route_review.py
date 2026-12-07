@@ -44,7 +44,14 @@ def _offline(spec, cache, *, pins, optional=False, **_):
 
 
 def _assemble(
-    case, snapshot, pins, cache, *, planned_tunnels=None, planned_connections=None
+    case,
+    snapshot,
+    pins,
+    cache,
+    *,
+    planned_tunnels=None,
+    planned_connections=None,
+    automatic_overpasses=False,
 ):
     lat, lon = case["at"]
     radius = case["radius_m"]
@@ -70,6 +77,11 @@ def _assemble(
             water_bridge_profiles=source.water_bridge_profiles,
             bridge_context=lambda: source.viaduct_context,
         )
+        roads = {}
+        if planned_connections is not None:
+            roads["planned_road_connections"] = planned_connections(source, decks)
+        elif not automatic_overpasses:
+            roads["planned_road_connections"] = ()
         local = assemble(
             source,
             radius,
@@ -77,9 +89,7 @@ def _assemble(
             planned_road_tunnels=()
             if planned_tunnels is None
             else planned_tunnels(source),
-            planned_road_connections=()
-            if planned_connections is None
-            else planned_connections(source, decks),
+            **roads,
         )
     return source, local
 

@@ -30,12 +30,12 @@ from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
+from outshine.world.road_overpass_replacements import ground_port_heights
 from shapely.ops import substring
 
 from .enoggera_diverge_review import _load_reference
 from .enoggera_eastbound_review import _oriented_course
 from .enoggera_road_review import _surface_reservations
-from .enoggera_southwest_review import _retained_port_heights
 from .route_review import _assemble
 from .surface_road_review import _write_mesh
 
@@ -127,10 +127,10 @@ def _reservations(source, baseline, footprint, origin, decks):
     return tracks, lower, upper
 
 
-def _measure(world, plan, axis, tie, tracks):
+def _measure(world, road, axis, tie, tracks):
     distances = np.linspace(0, axis.length, 1 + int(np.ceil(axis.length / 0.20)))
     xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, distances))
-    target = plan.road.height(xy)
+    target = road.height(xy)
     target[[0, -1]] = tie(xy[[0, -1]])
     pavement = indexed_surface_elevations(world["road"])(xy, ceiling=target + 0.006)
     grade = float(np.max(np.abs(np.diff(pavement) / np.diff(distances))))
@@ -142,7 +142,7 @@ def _measure(world, plan, axis, tie, tracks):
             "The emitted carriageway must join its approaches at the allowed grade"
         )
 
-    footprint = plan.road.footprint
+    footprint = road.footprint
     bed = indexed_surface_elevations(world["rail ballast"])
     probes = [
         shapely.get_coordinates(shapely.segmentize(line.intersection(footprint), 0.15))
@@ -150,9 +150,7 @@ def _measure(world, plan, axis, tie, tracks):
     ]
     if not probes or not np.isfinite(bed(np.concatenate(probes))).all():
         raise ValueError("The rail formations must run under the complete crossing")
-    underside = Mesh(
-        plan.road.top.vertices - [0, 0, SLAB_DEPTH], plan.road.top.triangles
-    )
+    underside = Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles)
     gaps = []
     for rail, area, _ in _surface_reservations(
         world, ("rail ballast",), footprint, RAIL_CLEARANCE_M
@@ -232,7 +230,9 @@ def _run_window(case, design, snapshot, pins, cache, *, mapped_ports):
             if first is None:
                 continue
             draft = assemble(source, radius, decks, planned_road_connections=(first,))
-            tie = _retained_port_heights(axis, draft, pavement)
+            tie = ground_port_heights(
+                axis, pavement, indexed_surface_elevations(draft["road"])
+            )
             plan = fit(tie)
             if plan is not None:
                 plans.append((plan, axis, tie, tracks))
@@ -243,13 +243,43 @@ def _run_window(case, design, snapshot, pins, cache, *, mapped_ports):
 
     _, world = _assemble(case, snapshot, pins, cache, planned_connections=prepare)
     plan, axis, tie, tracks = plans[0]
-    return _measure(world, plan, axis, tie, tracks), axis, world
+    return _measure(world, plan.road, axis, tie, tracks), axis, world
+
+
+def _run_automatic(case, design, snapshot, pins, cache):
+    source, world = _assemble(case, snapshot, pins, cache, automatic_overpasses=True)
+    old = shapely.union_all(
+        [
+            geometry
+            for name, geometry, tags in source.features
+            if name == "transportation"
+            and tags.get("id") == design["retired_deck"]
+            and geometry.geom_type.endswith("Polygon")
+        ]
+    )
+    crossing = [
+        deck
+        for deck in world.architecture.bridge_networks
+        if deck.outline is not None and deck.outline.intersection(old).area > 1e-6
+    ]
+    if len(crossing) != 1:
+        raise ValueError("The normal assembly must replace the disconnected overpass")
+    road = crossing[0]
+    (axis,) = road.axes
+    pavement = indexed_surface_elevations(world["road"])
+    tie = ground_port_heights(axis, pavement, pavement)
+    tracks = [
+        line for line in source.surface_rail_lines if line.intersects(road.footprint)
+    ]
+    return _measure(world, road, axis, tie, tracks), axis, world
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
-    parser.add_argument("--mapped-ports", action="store_true")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--mapped-ports", action="store_true")
+    modes.add_argument("--automatic", action="store_true")
     args = parser.parse_args()
     layout, frame, snapshot, pins, cache = _load_reference()
     design = layout["enoggera_rail_overpass"]
@@ -259,9 +289,12 @@ def main():
             frame.lat,
         ]
         case = window | {"at": (lat, lon)}
-        result, axis, world = _run_window(
-            case, design, snapshot, pins, cache, mapped_ports=args.mapped_ports
-        )
+        if args.automatic:
+            result, axis, world = _run_automatic(case, design, snapshot, pins, cache)
+        else:
+            result, axis, world = _run_window(
+                case, design, snapshot, pins, cache, mapped_ports=args.mapped_ports
+            )
         print(json.dumps(window | result), flush=True)
         if args.mesh and i == 0:
             _write_mesh(args.mesh, (axis,), world, (), prefix="rail-overpass")

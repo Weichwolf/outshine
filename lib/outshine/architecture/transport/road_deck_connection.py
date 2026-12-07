@@ -1,6 +1,6 @@
 """Fit authored road connections with ground or bridge contacts."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import product
 
 import numpy as np
@@ -50,6 +50,7 @@ class RoadSpanLayout:
     ground_edges: tuple[shapely.LineString, ...]
     deck_joins: tuple[tuple[Viaduct, RoadDeckContact], ...]
     cuts: shapely.Geometry
+    ground_sources: frozenset[int] = frozenset()
 
 
 def _clearance_area(footprint, reservations):
@@ -403,6 +404,7 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
     if (
         width is None
         or not tags.get("ramp")
+        or tags.get("class") not in GRADE_LIMITS
         or len(directions) != 1
         or axis.geom_type != "LineString"
         or not _span_axis(axis)
@@ -414,7 +416,7 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
     entry, exit = (approaches.get((deck.outline_layer, key)) for key in keys)
     if not (entry and entry.entry and exit and exit.exit):
         return
-    reaches = (DESIGN_TIE_IN_M, DESIGN_TIE_IN_M / 2)
+    reaches = (DESIGN_TIE_IN_M / 2, DESIGN_TIE_IN_M)
     alignment = {
         "model": "circle",
         "radius_m": 20.0,
@@ -443,7 +445,14 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
             course, width, tuple(tail.length for tail in extensions)
         )
         if layout is not None and extent.contains_properly(layout.footprint):
-            yield layout, tags
+            ground_sources = frozenset(
+                part.source
+                for approach, tail in zip((entry, exit), extensions, strict=True)
+                for part in approach.sources
+                if part.axis.intersection(tail.buffer(CONTACT_TOLERANCE_M)).length
+                > CONTACT_TOLERANCE_M
+            )
+            yield replace(layout, ground_sources=ground_sources), tags
 
 
 def fit_road_span(

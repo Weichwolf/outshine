@@ -27,6 +27,7 @@ from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.world.mesh import assemble
+from outshine.world.road_overpass_replacements import ground_port_heights
 from shapely.ops import substring
 
 from .enoggera_diverge_review import _load_reference
@@ -121,26 +122,6 @@ def _bounds(baseline, source, decks, axis, branch, obsolete, radius, width):
         "lower": lower,
         "upper": tuple(upper),
     }
-
-
-def _retained_port_heights(axis, draft, baseline):
-    points, faces = draft["road"]
-    paved = indexed_surface_elevations((points, faces))
-    xy = np.asarray(axis.coords)
-    outward = xy[[0, -1]] - xy[[1, -2]]
-    outward /= np.linalg.norm(outward, axis=1)[:, None]
-
-    def height(query):
-        ports = np.linalg.norm(query[:, None] - xy[[0, -1]], axis=2).argmin(axis=1)
-        step = 0.002 * outward[ports]
-        near = paved(query + step)
-        far = paved(query + 2 * step)
-        inside = np.isfinite(near) & np.isfinite(far)
-        fitted = baseline(query)
-        fitted[inside] = 2 * near[inside] - far[inside]
-        return fitted
-
-    return height
 
 
 def _measure(world, plan, axis, contact_height):
@@ -273,7 +254,9 @@ def main():
                 decks,
                 planned_road_connections=(*connections, fit(paved)),
             )
-            contact = _retained_port_heights(axis, draft, paved)
+            contact = ground_port_heights(
+                axis, paved, indexed_surface_elevations(draft["road"])
+            )
             plan = fit(contact)
             metrics.append((plan, axis, contact, east_drive))
             return *connections, plan
