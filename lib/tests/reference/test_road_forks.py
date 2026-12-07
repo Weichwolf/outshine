@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
+from outshine.architecture.transport.returning_road_forks import returning_road_fork
 from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
 from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
@@ -76,6 +77,29 @@ class RoadForkTest(unittest.TestCase):
             (),
             (portal,),
             bridge_joints=(joint,),
+        )
+
+    def test_returning_fork_requires_one_crossing_and_two_retained_decks(self):
+        extent = shapely.box(-100, -100, 100, 100)
+        (fork,) = mapped_road_forks(self.graph, _project, extent)
+        direct, loop = fork.exits
+        crossing_axis = shapely.LineString(
+            [loop.axis.coords[0], (25, 15), (25, -20), (-20, -20)]
+        )
+        deck = object()
+        ends = (
+            RoadForkExit(direct, direct.axis, deck),
+            RoadForkExit(loop, crossing_axis, deck),
+        )
+        plan = returning_road_fork(fork, ends)
+        self.assertIs(plan.returning, ends[1])
+        self.assertIs(plan.direct, ends[0])
+        self.assertAlmostEqual(plan.crossing.y, -20.0)
+        self.assertIsNone(
+            returning_road_fork(fork, (ends[0], replace(ends[1], deck=None)))
+        )
+        self.assertIsNone(
+            returning_road_fork(fork, (replace(ends[0], axis=crossing_axis), ends[1]))
         )
 
     def test_fork_keeps_its_rendered_pavement_after_float32_edge_welding(self):
