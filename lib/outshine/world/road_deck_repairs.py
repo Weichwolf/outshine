@@ -175,7 +175,7 @@ def publish_deck_transition(world, transition):
     if gaps:
         replaced = {
             (way, level): section.buffer(PAVEMENT_SEAM_M)
-            for way, level, section in transition.replaced_source_sections
+            for way, level, section in transition.connection.replaced_source_sections
         }
         world.architecture.road_deck_end_gaps = tuple(
             gap

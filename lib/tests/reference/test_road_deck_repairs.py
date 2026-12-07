@@ -6,13 +6,86 @@ import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.road_bridges import RoadDeckEndGap
-from outshine.architecture.transport.road_deck_transition import RoadDeckTransition
+from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
+from outshine.architecture.transport.road_deck_joints import (
+    RoadDeckApproach,
+    RoadDeckJoint,
+)
+from outshine.architecture.transport.road_deck_transition import (
+    RoadDeckTransition,
+    plan_deck_transition,
+)
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
 from outshine.world.road_overpass_replacements import _lower_roads
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_mounted_transition_consumes_only_its_replaced_source_sections(self):
+        layer = 1
+        approach_axes = (
+            shapely.LineString([(-36, 0), (0, 0)]),
+            shapely.LineString([(0, 0), (36, 0)]),
+        )
+        empty = shapely.Polygon()
+        decks = tuple(
+            Viaduct(
+                bounds,
+                bounds,
+                layer,
+                frozenset(),
+                empty,
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                32.0,
+                6.0,
+                0.0,
+                outline_id=identifier,
+            )
+            for identifier, bounds in (
+                (101, shapely.box(-36, -3.5, -4, 3.5)),
+                (102, shapely.box(4, -3.5, 36, 3.5)),
+            )
+        )
+        tags = {"class": "motorway", "brunnel": "bridge", "layer": layer}
+        ways = (11, 12)
+        approaches = tuple(
+            RoadDeckApproach(deck, axis, way, empty, 0, "motorway", 3.5)
+            for deck, axis, way in zip(decks, approach_axes, ways, strict=True)
+        )
+        transition = plan_deck_transition(
+            RoadDeckJoint(*approaches, (0, 0), 0.0),
+            3.5,
+            shapely.box(-40, -40, 40, 40),
+            (),
+            empty,
+            empty,
+        )
+        self.assertIsNotNone(transition)
+        side_route = shapely.LineString([(-10, 10), (10, 10)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", axis, tags | {"id": way})
+                for axis, way in zip(approach_axes, ways, strict=True)
+            ]
+            + [("transportation", side_route, tags | {"id": 13})],
+        )
+        options = {"planned_road_connections": (transition.connection,)}
+        world = mesh.assemble(source, 40, transition.replace_decks(decks), **options)
+        pavement = indexed_surface_elevations(world["road"])
+        probes = [[-1.0, 0.0], [1.0, 0.0]]
+        np.testing.assert_allclose(pavement(probes), 6.0)
+        self.assertFalse(np.isfinite(pavement(probes, ceiling=0.5)).any())
+        self.assertAlmostEqual(pavement([[0.0, 10.0]])[0], 0.035)
+
+        unmounted = mesh.assemble(source, 40, **options)
+        self.assertFalse(unmounted.architecture.bridge_networks)
+        old = indexed_surface_elevations(unmounted["road"])
+        np.testing.assert_allclose(old(probes), 0.035)
+
     def test_cut_excludes_only_the_replaced_part_of_its_own_clearance_floor(self):
         inlet = shapely.LineString([(-20, 0), (20, 0)])
         cross_street = shapely.LineString([(-5, -10), (-5, 10)])
@@ -46,20 +119,11 @@ class RoadDeckRepairTest(unittest.TestCase):
     def test_old_gap_is_resolved_only_on_the_source_section_the_transition_replaces(
         self,
     ):
-        departure = SimpleNamespace(
-            axis=shapely.LineString([(0, 0), (30, 0)]),
-            source_way=21,
-            deck=SimpleNamespace(outline_layer=2),
-        )
-        arrival = SimpleNamespace(
-            axis=shapely.LineString([(30, 0), (60, 1)]),
-            source_way=22,
-            deck=SimpleNamespace(outline_layer=3),
-        )
+        section = shapely.LineString([(20, 0), (30, 0)])
         transition = RoadDeckTransition(
-            SimpleNamespace(departure=departure, arrival=arrival),
-            (),
             None,
+            (),
+            FittedRoadConnection(None, (), ((21, 2, section),)),
             4.0,
             (10, 10),
             0.0,

@@ -434,6 +434,7 @@ def _assemble(
     planned_decks = []
     planned_pavement = defaultdict(shapely.Polygon)
     planned_openings = defaultdict(list)
+    replaced_source_sections = defaultdict(list)
     for connection in planned_road_connections:
         parents = []
         for contact in connection.contacts:
@@ -443,11 +444,17 @@ def _assemble(
             parents.append((matches[0], contact))
         else:
             planned_decks.append(connection.road)
+            for way, layer, section in connection.replaced_source_sections:
+                replaced_source_sections[way, layer].append(section)
             for deck, contact in parents:
                 key = id(deck)
                 planned_pavement[key] = planned_pavement[key].union(contact.pavement)
                 planned_openings[key].append(contact.edge)
     planned_space = shapely.union_all([deck.footprint for deck in planned_decks])
+    replaced_source_sections = {
+        key: shapely.union_all(parts).buffer(DECK_END_SNAP_M)
+        for key, parts in replaced_source_sections.items()
+    }
     planned_path_limits = {
         id(deck.footprint): polygonal_area(deck.lower_reservation)
         for deck in planned_decks
@@ -1320,6 +1327,9 @@ def _assemble(
             line_width = 1.6 if material == "sidewalk" else 5.5
             bridge = prop.get("brunnel") == "bridge"
             level = prop.get("layer", 1 if bridge else 0)
+            section = replaced_source_sections.get((prop.get("id"), level))
+            if section is not None and kind in ROAD_WIDTH:
+                geometry = geometry.difference(section)
             if (
                 kind == "path"
                 and bridge

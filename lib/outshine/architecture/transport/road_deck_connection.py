@@ -53,6 +53,7 @@ class RoadDeckContact:
 class FittedRoadConnection:
     road: RoadBridgeNetwork
     contacts: tuple[RoadDeckContact, ...]
+    replaced_source_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
 
 
 def reframe_fitted_span(connection, source, target):
@@ -118,6 +119,10 @@ def reframe_fitted_span(connection, source, target):
                 edge=geometry(contact.edge),
             )
             for contact in connection.contacts
+        ),
+        tuple(
+            (way, layer, geometry(section))
+            for way, layer, section in connection.replaced_source_sections
         ),
     )
 

@@ -48,27 +48,6 @@ class RoadDeckTransition:
         }
         return tuple(revisions.get(id(deck), deck) for deck in decks)
 
-    @property
-    def replaced_source_sections(self):
-        departure, arrival = self.joint.departure, self.joint.arrival
-        before, after = self.setbacks_m
-        return (
-            (
-                departure.source_way,
-                departure.deck.outline_layer,
-                substring(
-                    departure.axis,
-                    departure.axis.length - before,
-                    departure.axis.length,
-                ),
-            ),
-            (
-                arrival.source_way,
-                arrival.deck.outline_layer,
-                substring(arrival.axis, 0, after),
-            ),
-        )
-
 
 def _port(axis, station):
     xy = shapely.get_coordinates(
@@ -219,6 +198,22 @@ def plan_deck_transition(joint, width, extent, lower, occupied, pier_exclusions)
     if result is None:
         return None
     terminals, axis, footprint, top, setbacks, lift, tested = result
+    departure, arrival = joint.departure, joint.arrival
+    before, after = setbacks
+    replaced = (
+        (
+            departure.source_way,
+            departure.deck.outline_layer,
+            substring(
+                departure.axis, departure.axis.length - before, departure.axis.length
+            ),
+        ),
+        (
+            arrival.source_way,
+            arrival.deck.outline_layer,
+            substring(arrival.axis, 0, after),
+        ),
+    )
     seats = tuple(
         RoadDeckContact(
             terminal.deck.outline_id,
@@ -246,7 +241,7 @@ def plan_deck_transition(joint, width, extent, lower, occupied, pier_exclusions)
     return RoadDeckTransition(
         joint,
         terminals,
-        FittedRoadConnection(road, seats),
+        FittedRoadConnection(road, seats, replaced),
         width,
         setbacks,
         lift,
