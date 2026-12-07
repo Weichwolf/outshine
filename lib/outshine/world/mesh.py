@@ -413,6 +413,7 @@ def _assemble(
     )
     architecture.building_adjustments = sites.adjustments
     architecture.building_footprint_aliases = sites.footprint_aliases
+    architecture.building_footprint_omissions = building_survey.omissions
     architecture.covered_walks = sites.covered_walks
     forms = list(sites.forms)
     form_tags = sites.form_tags

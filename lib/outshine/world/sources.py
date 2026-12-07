@@ -9,6 +9,7 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import (
+    building_footprint_omission,
     building_footprints,
     canonical_building_footprints,
 )
@@ -388,7 +389,12 @@ class LocalScene:
         outlines, _ = canonical_building_footprints(
             self.building_observations(extent, select=select)
         )
-        yield from (outline for outline, _ in outlines if extent.intersects(outline))
+        yield from (
+            outline
+            for outline, tags in outlines
+            if extent.intersects(outline)
+            and building_footprint_omission(outline, tags) is None
+        )
 
     @cached_property
     def road_tunnel_approaches(self):

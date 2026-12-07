@@ -2,16 +2,76 @@
 
 from collections import defaultdict
 from dataclasses import dataclass
+from math import hypot
 
+import numpy as np
 import shapely
 
 from outshine.contracts import SourceFeature
+
+from ._rectangle import minimum_rectangle
+
+WALL_THICKNESS_M = 0.25
+CLEAR_ROOM_WIDTH_M = 1.5
+MINIMUM_ENVELOPE_WIDTH_M = CLEAR_ROOM_WIDTH_M + 2 * WALL_THICKNESS_M
+MINIMUM_ROW_WIDTH_M = 2 * CLEAR_ROOM_WIDTH_M + 2 * WALL_THICKNESS_M
+NARROW_ROW_ASPECT = 4
+UNTYPED_BUILDING_FIELDS = frozenset(
+    {"id", "render_height", "render_min_height", "colour", "hide_3d", "building"}
+)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class BuildingFootprintAlias:
     observation: SourceFeature
     covering: shapely.Polygon
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class BuildingFootprintOmission:
+    observation: SourceFeature
+    width_m: float
+    length_m: float
+    minimum_width_m: float
+
+
+def building_footprint_omission(outline, tags):
+    if (
+        tags.keys() - UNTYPED_BUILDING_FIELDS
+        or tags.get("building") not in (None, "yes")
+        or tags.get("render_min_height", 0) != 0
+        or outline.interiors
+    ):
+        return None
+    x0, y0, x1, y1 = outline.bounds
+    # Any enclosing rectangle side is bounded by the axis-aligned diagonal.
+    if outline.area >= MINIMUM_ROW_WIDTH_M * hypot(x1 - x0, y1 - y0):
+        return None
+    # GEOS can set floating-point flags while still returning a finite envelope.
+    with np.errstate(divide="ignore", invalid="ignore"):
+        rectangle = minimum_rectangle(outline)
+    if rectangle.geom_type != "Polygon":
+        return None
+    ring = shapely.get_coordinates(rectangle)[:3]
+    width, length = sorted(np.linalg.norm(np.diff(ring, axis=0), axis=1))
+    if not np.isfinite(length) or not np.isfinite(width):
+        return None
+    minimum = (
+        MINIMUM_ROW_WIDTH_M
+        if length >= NARROW_ROW_ASPECT * width
+        else MINIMUM_ENVELOPE_WIDTH_M
+    )
+    if width >= minimum:
+        return None
+    identifier = tags.get("id")
+    return BuildingFootprintOmission(
+        SourceFeature(
+            f"building:{identifier}" if identifier else "building", outline, tags
+        ),
+        float(width),
+        float(length),
+        minimum,
+    )
 
 
 def building_footprints(geometries):
