@@ -34,6 +34,26 @@ def profile(axis, width, grade, change, *, pin_all=False, open_start=False):
 
 
 class CrossingProfilesTest(unittest.TestCase):
+    def test_surface_match_checks_the_area_between_seams(self):
+        xy = np.array([(0, 0), (2, 0), (2, 1), (0, 1)])
+        design = Mesh(np.c_[xy, np.zeros(len(xy))], [[0, 1, 2], [0, 2, 3]])
+        area = shapely.box(0, 0, 2, 1)
+        xy = np.array(
+            [(0, 0), (1, 0), (1, 1), (0, 1), (1, 0), (2, 0), (2, 1), (1, 1)],
+            dtype=float,
+        )
+        faces = [[0, 1, 3], [1, 2, 3], [4, 5, 7], [5, 6, 7]]
+        fitted = Mesh(np.c_[xy, np.zeros(len(xy))], faces)
+        self.assertTrue(overlay.has_matching_surface(fitted, design, area, 0.006))
+        xyz = fitted.vertices.copy()
+        xyz[4:, 0] += 0.01
+        cracked = Mesh(xyz, faces)
+        self.assertFalse(overlay.has_matching_surface(cracked, design, area, 0.006))
+        xyz = fitted.vertices.copy()
+        xyz[4:, 2] = 0.01
+        raised = Mesh(xyz, faces)
+        self.assertFalse(overlay.has_matching_surface(raised, design, area, 0.006))
+
     def test_ballast_constraints_follow_soffit_facets_inside_a_wider_outline(self):
         deck = SimpleNamespace(
             footprint=shapely.box(0, 0, 8, 3),
