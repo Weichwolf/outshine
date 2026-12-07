@@ -76,9 +76,12 @@ one-way routes. They fit the motorway grade limit, foundation clearance, the
 emitted overpass and the actual road heights across each surface tie. Assemble
 the accepted northern approaches in two shifted windows that include the west
 ramp's next bridge and the adjacent railway. Check the open carriageways for
-upper ground and pavement. The two side ramps and southern portal layout still
-need a solution. Pass `--north-mesh` to export the assembled site. `--mesh` and
-`--river-mesh` export the corresponding interior bore checks.
+upper ground and pavement. A tangent west exit replaces three old ramp
+segments and joins the generated landward bridge approach through a retained
+cut. Both crops check directed ports, contact heights and driveable grades.
+The bridge across the next water body, the east ramp and the southern portal
+layout remain open. Pass `--north-mesh` to export the assembled site. `--mesh`
+and `--river-mesh` export the corresponding interior bore checks.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

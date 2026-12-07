@@ -33,5 +33,16 @@
       "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15156/9491.pbf": "4e841a9951efef2fe39dd8a58fa21930cc1fa023530402f02faf88fd4dba8cca",
       "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15157/9491.pbf": "220050f662e89c1f530006d747097d76fee9844846ca9313dd2c1737f0ebc722"
     }
+  },
+  "west_ramp": {
+    "tile": [14, 15156, 9491],
+    "main": 382242382,
+    "landing": 382639482,
+    "replaced": [382636672, 13748728902, 618859102],
+    "start_north_m": 188.0,
+    "finish_north_m": 307.0,
+    "minimum_radius_m": 22.5,
+    "width_m": 3.75,
+    "handles": [0.24, 0.64]
   }
 }
