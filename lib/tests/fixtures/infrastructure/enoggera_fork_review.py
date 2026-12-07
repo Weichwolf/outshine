@@ -457,22 +457,26 @@ def _terminal_review(design, snapshot, pins, cache):
     for repair in world.architecture.road_terminal_connections:
         connection = repair.connection
         decks = {contact.outline_id for contact in connection.contacts}
-        ways = {way for way, _, _ in connection.replaced_source_sections}
+        ways = {
+            way for way, layer, _ in connection.replaced_source_sections if layer == 0
+        }
+        elevated = {
+            way for way, layer, _ in connection.replaced_source_sections if layer > 0
+        }
         if decks == split_decks:
             retired = {row.source for row in connection.road.ground_replacements}
             if ways != set(design["split_ways"]) or retired != ways:
                 raise ValueError(
                     "The split must consume exactly its own ground approaches"
                 )
+            if elevated != set(design["split_deck_ways"]):
+                raise ValueError("The split must consume exactly its own deck ends")
             if len(connection.road.axes) != 2:
                 raise ValueError("The split must keep both movements from the trunk")
             split = repair
         if decks == {design["merge_deck"]} and len(connection.contacts) == 2:
-            elevated = {
-                way for way, layer, _ in connection.replaced_source_sections if layer
-            }
             land = {row.source for row in connection.road.ground_replacements}
-            if elevated != {design["merge_elevated_way"]} or land != set(
+            if elevated != set(design["merge_elevated_ways"]) or land != set(
                 design["merge_ground_ways"]
             ):
                 raise ValueError(
@@ -552,6 +556,18 @@ def _coupled_approach_report(world, design):
     }
     if not set(map(tuple, design["retained_approaches"])).issubset(mounted):
         raise ValueError("The lower approach must preserve the existing terminals")
+    outlet = design["lower_outlet"]
+    exit_repair = mounted.get((outlet["ground_way"], outlet["outline"]))
+    if exit_repair is None or not accepts_road_connection(world, exit_repair):
+        raise ValueError("Ordinary assembly must seat the lower outlet")
+    sections = exit_repair.connection.replaced_source_sections
+    if not any(way == outlet["deck_way"] and layer > 0 for way, layer, _ in sections):
+        raise ValueError("The lower outlet must claim its replaced elevated section")
+    if any(
+        gap.source_way == outlet["deck_way"]
+        for gap in world.architecture.road_deck_end_gaps
+    ):
+        raise ValueError("The rebuilt lower outlet must close its observed gap")
     target = design["lower_approach"]
     repair = mounted.get((target["way"], target["destination"]))
     if repair is None or not accepts_road_connection(world, repair):

@@ -164,6 +164,7 @@
     "sections": [[382639482], [618853992], [13748728952]],
     "overhead_deck": 189445513,
     "lower_approach": {"way": 382242382, "destination": 13959331092, "overhead": 13959330862},
+    "lower_outlet": {"ground_way": 7432329142, "deck_way": 43282212, "outline": 13959331092},
     "retained_approaches": [[381999512, 189445503], [193595922, 13959330862], [193596712, 13959330862]]
   },
   "enoggera_east_terminals": {
@@ -173,9 +174,10 @@
     "ground_ways": [193595922, 193596712],
     "split_decks": [189359973, 189359983],
     "split_ways": [10687075002, 10687075012, 10398353692],
+    "split_deck_ways": [193595282],
     "merge_deck": 189359973,
     "merge_ground_ways": [10687075022, 10687075032, 193595632],
-    "merge_elevated_way": 11275049392,
+    "merge_elevated_ways": [11275049392, 193595742],
     "single_outlet_deck": 189359983,
     "single_outlet_ground_ways": [13743969902, 382639542]
   }

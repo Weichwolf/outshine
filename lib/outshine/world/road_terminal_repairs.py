@@ -112,7 +112,7 @@ def _paired_terminals(runs):
                 cuts=main.buffer(width, cap_style="flat", join_style="mitre"),
                 ground_sources=frozenset(way for way, _, _ in sections),
             ),
-            sections,
+            (*sections, *first.replaced_deck_sections, *second.replaced_deck_sections),
         )
 
 
@@ -172,8 +172,8 @@ def _junction_layouts(junction, pavement):
         sections = (
             *main_sections,
             *branch_sections,
-            *main.elevated_sections,
-            *branch.elevated_sections,
+            *main.replaced_deck_sections,
+            *branch.replaced_deck_sections,
             *(
                 (way, layer, part)
                 for way, layer, line in trunk.sections
@@ -317,6 +317,8 @@ def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=
             ((_, contact),) = layout.deck_joins
             if _pavement_reaches_deck(layout.axes[0], run.deck, contact, visible):
                 break
-            if repair := fit(layout, run.tags, sections):
+            if repair := fit(
+                layout, run.tags, (*sections, *run.replaced_deck_sections)
+            ):
                 yield repair
                 break

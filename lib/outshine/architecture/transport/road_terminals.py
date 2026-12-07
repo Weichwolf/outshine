@@ -37,6 +37,16 @@ class RoadTerminalRun:
     toward_deck: bool
     elevated_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
 
+    @property
+    def replaced_deck_sections(self):
+        if self.elevated_sections:
+            return self.elevated_sections
+        return tuple(
+            (self.tags["id"], self.deck.outline_layer, part)
+            for part in shapely.get_parts(self.seat.difference(self.deck.footprint))
+            if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class RoadTerminalJunction:
