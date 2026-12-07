@@ -503,6 +503,9 @@ junction with two ports. Both ports must connect at grade or have fitted
 terrain transitions. Fit apron grades along shallow bends and across an
 unambiguous continuation with the same width and traffic rules. Keep clearance
 reservations for independent tracks.
+An alley can end before the sidewalk when its frontage and connected links
+remain reachable from a nearby two-way street. Keep the sidewalk continuous
+and close the bridge edge where the optional vehicle mouth was removed.
 If fixed walk contacts prevent a through crossing from fitting, allow one
 mixed-level alternative. Retain a walk below the deck where its full pavement
 clears the soffit and its nearby approaches meet the walking grade limit.

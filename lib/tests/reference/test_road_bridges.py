@@ -370,6 +370,54 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertFalse(np.isfinite(foot(old_edge)).any())
         self.assertFalse(assemble(trial(banks[:1]), 160).architecture.bridge_networks)
 
+    def test_redundant_alley_mouth_yields_to_a_continuous_sidewalk(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        alley = way(
+            6, [(1600, 2000), (1600, 1420)], {"class": "service", "service": "alley"}
+        )
+        walk = way(
+            7, [(1450, 1930), (1760, 1930)], {"class": "path", "subclass": "footway"}
+        )
+        collector = way(9, [(1460, 1740), (1460, 1380)], {"class": "tertiary"})
+
+        def build(connector, building=None):
+            source = scene((*rows, alley, walk, connector, collector))
+            street_trams_on_branching_bridge(source, half_span=16)
+            if building is not None:
+                source.features += (("building", building, {"render_height": 5}),)
+            return assemble(source, 160)
+
+        grounds = [(1460, 1610), (1600, 1610)]
+        world = build(way(8, grounds, {"class": "service"}))
+        (deck,) = world.architecture.bridge_networks
+        (removed,) = [row.axis for row in deck.ground_replacements if row.source == 6]
+        self.assertLess(removed.length, 9)
+        foot = indexed_surface_elevations(world["sidewalk"])
+        road = indexed_surface_elevations(world["road"])
+        pavement = np.c_[np.linspace(-68, -60, 17), np.full(17, 7.47)]
+        np.testing.assert_allclose(foot(pavement), 0, atol=2e-6)
+        self.assertFalse(np.isfinite(road(pavement)).any())
+        retained = np.c_[np.full(50, -64), np.linspace(9, 41.4, 50)]
+        detour = np.c_[np.linspace(-86, -64, 50), np.full(50, 41.6)]
+        np.testing.assert_allclose(road(np.vstack((retained, detour))), 0, atol=2e-6)
+
+        for fixture in (
+            build(way(8, grounds, {"class": "service", "oneway": 1})),
+            build(
+                way(8, grounds, {"class": "service"}), shapely.box(-63.5, 4.5, -59, 6)
+            ),
+            build(
+                way(8, grounds, {"class": "service"}), shapely.box(-77, 39, -72, 44)
+            ),
+        ):
+            self.assertFalse(
+                any(
+                    row.source == 6
+                    for b in fixture.architecture.bridge_networks
+                    for row in b.ground_replacements
+                )
+            )
+
     def test_steep_footway_can_use_stairs_under_a_tram_approach(self):
         rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
         props = {"class": "path", "subclass": "footway", "surface": "paved"}

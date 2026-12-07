@@ -28,6 +28,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
+from .bridge_alley_access import close_alley_mouth
 from .bridge_approaches import (
     DESIGN_TIE_IN_M,
     bridge_approach_sets,
@@ -1351,11 +1352,14 @@ def _relocated_walk(
     return None
 
 
-def _fit_walk_crossings(layout, lower, water, ground, source, protected, **options):
+def _fit_walk_crossings(
+    layout, lower, water, ground, source, protected, *, deadline=None, **options
+):
     crossing = options["ground_crossing"]
     if not crossing.walks or ground.patch is not None:
         return None
-    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    if deadline is None:
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
     road_ports = tuple(end.seam for end in crossing.road_ends)
     footprint, axes, limits, anchors, _, _ = layout
     preview = _network_top(
@@ -2047,6 +2051,41 @@ def plan_road_bridge_networks(
                 walk_fit = _fit_walk_crossings(
                     layout, lower, water, ground, source, protected, **fit_options
                 )
+                if walk_fit is None and crossing.road_ends:
+                    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+                    closure = close_alley_mouth(
+                        crossing, footprint, lower_context, fixed_terrain, buildings
+                    )
+                    if closure is not None:
+                        revised, removed = closure
+                        retained = (*replacements, removed)
+                        fit_options.update(
+                            ground_crossing=revised, ground_replacements=retained
+                        )
+                        fitted = _fit_network(
+                            layout,
+                            lower,
+                            water,
+                            ground,
+                            source,
+                            protected,
+                            deadline=deadline,
+                            **fit_options,
+                        )
+                        walk_fit = (
+                            (fitted, revised, lower, retained, (), ())
+                            if fitted is not None
+                            else _fit_walk_crossings(
+                                layout,
+                                lower,
+                                water,
+                                ground,
+                                source,
+                                protected,
+                                deadline=deadline,
+                                **fit_options,
+                            )
+                        )
                 if walk_fit is not None:
                     (
                         result,
