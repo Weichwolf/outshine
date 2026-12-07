@@ -247,7 +247,9 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 scene, arguments = candidate, proposed
                 repairs = road_fork_repairs(source, scene, radius)
         terminals = tuple(road_terminal_repairs(source, scene, radius))
-        if terminals:
+        for attempt in range(2):
+            if not terminals:
+                break
             proposed = arguments | {
                 "planned_road_connections": (
                     *arguments["planned_road_connections"],
@@ -255,22 +257,36 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 )
             }
             candidate = build(proposed, decks, ends)
-            if (
-                candidate is not None
-                and all(
-                    accepts_road_connection(candidate, item)
-                    for item in (*scene.architecture.road_forks, *terminals)
+            if candidate is None:
+                break
+            valid = tuple(
+                item for item in terminals if accepts_road_connection(candidate, item)
+            )
+            preserves_routes = all(
+                accepts_road_connection(candidate, item)
+                for item in scene.architecture.road_forks
+            ) and keeps_road_repairs(scene, candidate, accepted, transition)
+            if not preserves_routes:
+                if attempt:
+                    break
+                terminals = tuple(
+                    road_terminal_repairs(
+                        source, scene, radius, allow_deck_crossings=False
+                    )
                 )
-                and keeps_road_repairs(scene, candidate, accepted, transition)
-            ):
-                if transition is not None:
-                    publish_deck_transition(candidate, transition)
-                candidate.architecture.ground_deck_ramps = (
-                    scene.architecture.ground_deck_ramps
-                )
-                candidate.architecture.road_forks = scene.architecture.road_forks
-                candidate.architecture.road_terminal_connections = terminals
-                scene, arguments = candidate, proposed
+                continue
+            if len(valid) != len(terminals):
+                terminals = valid
+                continue
+            if transition is not None:
+                publish_deck_transition(candidate, transition)
+            candidate.architecture.ground_deck_ramps = (
+                scene.architecture.ground_deck_ramps
+            )
+            candidate.architecture.road_forks = scene.architecture.road_forks
+            candidate.architecture.road_terminal_connections = terminals
+            scene, arguments = candidate, proposed
+            break
         return fit_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )

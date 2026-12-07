@@ -83,19 +83,30 @@ def _clearance_floors(source, floors, footprint):
         yield floor, domain, clearance
 
 
-def _overhead_surfaces(world, area, layer, revised_soffits):
+def crosses_above_road_span(deck, layout, layer):
+    if not deck.footprint.intersects(layout.footprint):
+        return False
+    if deck.outline_layer > layout.clearance_layer(layer):
+        return True
+    if deck.outline_layer <= 0 or layout.cuts.is_empty:
+        return False
+    overlap = deck.footprint.intersection(layout.footprint)
+    return overlap.area > CONTACT_TOLERANCE_M**2 and layout.cuts.covers(overlap)
+
+
+def _overhead_surfaces(world, layout, layer, revised_soffits):
     if "bridge deck" not in world:
         return
     vertices, faces = world["bridge deck"]
+    area = layout.footprint
     for surface in world.viaduct_surfaces:
         deck = surface.deck
         if (
-            deck.outline_layer <= layer
-            or deck.outline_id is None
+            deck.outline_id is None
             or deck.stack_spacing is not None
             or deck.steel_truss
             or deck.shore_approaches
-            or not deck.footprint.intersects(area)
+            or not crosses_above_road_span(deck, layout, layer)
         ):
             continue
         buffer = (vertices, faces[surface.faces["bridge deck"]])
@@ -111,7 +122,7 @@ def _overhead_surfaces(world, area, layer, revised_soffits):
             )
     for surface in world.road_bridge_surfaces:
         road = surface.network
-        if road.outline_layer <= layer or not road.footprint.intersects(area):
+        if not crosses_above_road_span(road, layout, layer):
             continue
         buffer = (vertices, faces[surface.faces["bridge deck"]])
         soffit, domain = _surface({"deck": buffer}, "deck", area, underside=True)
@@ -121,8 +132,7 @@ def _overhead_surfaces(world, area, layer, revised_soffits):
 
 def _raised_clearance(world, layout, layer, *, revised_soffits=None):
     area = layout.footprint
-    layer = layout.clearance_layer(layer)
-    overhead = tuple(_overhead_surfaces(world, area, layer, revised_soffits))
+    overhead = tuple(_overhead_surfaces(world, layout, layer, revised_soffits))
     ceilings = [
         (soffit, domain, DEFAULT_ROAD_CLEARANCE_M) for _, soffit, domain, _ in overhead
     ]
@@ -159,11 +169,10 @@ def fit_road_connection(
     source, world, layout, tags, ground, pavement, elevation, occupied
 ):
     cuts = protected_road_cuts(source, layout)
-    layout = replace(layout, cuts=cuts)
     floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
     raised, ceilings, columns = _raised_clearance(world, layout, tags.get("layer", 1))
     connection = fit_road_span(
-        layout,
+        replace(layout, cuts=cuts),
         tags,
         ground,
         elevation,

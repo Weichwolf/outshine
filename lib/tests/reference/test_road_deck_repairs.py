@@ -194,13 +194,17 @@ class RoadDeckRepairTest(unittest.TestCase):
         axis = shapely.LineString([(0, -18), (0, 18)])
         footprint = shapely.box(-4, -18, 4, 18)
         xy = np.asarray(footprint.exterior.coords)[:4]
-        for layer, level, piers, accepted in (
-            (2, 12.5, (), True),
-            (2, 10.0, (), False),
-            (2, 12.5, None, False),
-            (1, 12.5, (), False),
+        for layer, level, piers, ground_approach, accepted in (
+            (2, 12.5, (), False, True),
+            (2, 10.0, (), False, False),
+            (2, 12.5, None, False, False),
+            (1, 12.5, (), False, False),
+            (1, 12.5, (), True, True),
+            (1, 10.0, (), True, False),
         ):
-            with self.subTest(layer=layer, level=level, piers=piers):
+            with self.subTest(
+                layer=layer, level=level, piers=piers, ground_approach=ground_approach
+            ):
                 top = Mesh(
                     np.c_[xy, np.full(4, level)], np.array([[0, 1, 2], [0, 2, 3]])
                 )
@@ -221,10 +225,15 @@ class RoadDeckRepairTest(unittest.TestCase):
                 world = mesh.assemble(
                     source, 50, (west, east), planned_road_connections=(upper,)
                 )
+                plan = (
+                    replace(layout, cuts=shapely.box(-8, -6, 8, 6))
+                    if ground_approach
+                    else layout
+                )
                 repair = fit_road_connection(
                     source,
                     world,
-                    layout,
+                    plan,
                     {"class": "motorway", "layer": 1},
                     ground,
                     None,
@@ -465,6 +474,59 @@ class RoadDeckRepairTest(unittest.TestCase):
                 for call in build.call_args_list
             ],
             [None, (full.connection,), (simple.connection,)],
+        )
+
+    def test_failed_terminal_leaves_other_terminals_eligible_for_assembly(self):
+        baseline, combined, retained = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        first = SimpleNamespace(connection="first span")
+        second = SimpleNamespace(connection="second span")
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, combined, retained)
+            ) as build,
+            patch.object(mesh, "road_terminal_repairs", return_value=(first, second)),
+            patch.object(
+                mesh, "accepts_road_connection", side_effect=(True, False, True)
+            ) as accepts,
+        ):
+            self.assertIs(mesh.assemble(None, 250), retained)
+        self.assertEqual(retained.architecture.road_terminal_connections, (first,))
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"], (first.connection,)
+        )
+        self.assertIs(accepts.call_args.args[0], retained)
+
+    def test_terminal_assembly_preserves_a_previously_accepted_crossing(self):
+        paired = SimpleNamespace(connection="crossing")
+        intact = SimpleNamespace(connection="independent span")
+        uncertain = SimpleNamespace(connection="new crossing")
+        baseline = SimpleNamespace(architecture=ArchitecturePlan(road_forks=(paired,)))
+        combined, retained = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(2)
+        )
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, combined, retained)
+            ) as build,
+            patch.object(
+                mesh,
+                "road_terminal_repairs",
+                side_effect=((uncertain, intact), (intact,)),
+            ) as plan,
+            patch.object(
+                mesh,
+                "accepts_road_connection",
+                side_effect=(True, True, False, True, True),
+            ),
+        ):
+            self.assertIs(mesh.assemble(None, 250), retained)
+        self.assertEqual(retained.architecture.road_terminal_connections, (intact,))
+        self.assertEqual(retained.architecture.road_forks, (paired,))
+        self.assertEqual(plan.call_args.kwargs, {"allow_deck_crossings": False})
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"], (intact.connection,)
         )
 
     def test_connected_road_forks_are_verified_together(self):

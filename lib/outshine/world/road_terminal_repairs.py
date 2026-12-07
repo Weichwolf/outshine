@@ -28,7 +28,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-from .road_connection_repairs import fit_road_connection
+from .road_connection_repairs import crosses_above_road_span, fit_road_connection
 
 
 def _owned_ground(approach, lead):
@@ -209,7 +209,7 @@ def _terminal_priority(run, source):
     return -rise, deck.outline_id, tags["id"], seat.coords[0]
 
 
-def road_terminal_repairs(source, world, radius):
+def road_terminal_repairs(source, world, radius, *, allow_deck_crossings=True):
     if not hasattr(source, "road_terrain") or not world.architecture.viaducts:
         return
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -227,13 +227,13 @@ def road_terminal_repairs(source, world, radius):
 
     def fit(layout, tags, sections, *, retire_ground=False):
         nonlocal accepted
-        layer = layout.clearance_layer(tags.get("layer", 1))
         blocked = (
             *accepted,
             *(
                 road.footprint
                 for road in world.architecture.bridge_networks
-                if road.outline_layer <= layer
+                if not allow_deck_crossings
+                or not crosses_above_road_span(road, layout, tags.get("layer", 1))
             ),
         )
         if not extent.covers(layout.footprint) or any(
