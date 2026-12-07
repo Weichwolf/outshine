@@ -76,5 +76,18 @@
       {"offset_m": [80, 378], "radius_m": 240},
       {"offset_m": [83, 374], "radius_m": 237}
     ]
+  },
+  "enoggera_southwest": {
+    "retired_deck": 189445503,
+    "carriageway": [7432329022, 13303439452, 13303439442, 7432329052, 381999512],
+    "setback_m": [6, 39],
+    "northing_range_m": [209, 363],
+    "transition_m": 58,
+    "lateral_shift_m": 12,
+    "cut_lengths_m": [35, 74],
+    "windows": [
+      {"offset_m": [-30, 334], "radius_m": 250},
+      {"offset_m": [-26, 332], "radius_m": 246}
+    ]
   }
 }
