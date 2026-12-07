@@ -562,6 +562,8 @@ A roof may span adjoining platform observations. Measure their combined
 coverage and verify the surrounding rail level before fitting open supports.
 A platform perimeter reserves its interior. Ordinary path strips along the
 outline would reserve space on the rail side of the boarding edge.
+Omit recognized platform roofs in the simplified layout. Keep their boarding
+surfaces and rail reservations, and keep adjacent station buildings.
 Set back a provisional platform edge beside a track if a continuous walking
 core still fits. Fit the final boarding surface against the constructed bed.
 A platform with a positive source layer and no explicit structure can join

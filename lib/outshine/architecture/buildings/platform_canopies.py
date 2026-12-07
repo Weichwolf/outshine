@@ -1,34 +1,28 @@
-"""Recover open platform roofs when vector tiles omit the building subtype."""
+"""Identify platform roof observations and retain their boarding geometry."""
 
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
-from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.elevated_rail import (
     TRACK_HALF_WIDTH,
     deck_rail_mode,
 )
 from outshine.architecture.transport.rail_approaches import rail_neighbors
-from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
-from outshine.geometry.polygons import polygons
 
 from .rail_station import platform_outlines
 
 MINIMUM_PLATFORM_OVERLAP = 0.6
 MINIMUM_ROOF_ASPECT = 3.0
 CLIPPED_EDGE_TOLERANCE_M = 0.20
-SUPPORT_SPACING = 12.0
 SUPPORT_RADIUS = 0.16
-ROOF_SKIN = 0.24
 
 
 @dataclass(frozen=True)
 class PlatformCanopy:
     footprint: shapely.Polygon
     platform: shapely.Geometry
-    axis: tuple[float, float]
     roof_height: float
     rail_space: shapely.Geometry
     platform_layer: int
@@ -158,9 +152,7 @@ def platform_canopies(features, footprints, routes=None):
         support_zone = footprint.intersection(match).difference(rail_space)
         if support_zone.buffer(-SUPPORT_RADIUS).is_empty:
             continue
-        plan = PlatformCanopy(
-            footprint, match, tuple(axis), float(roof_height), rail_space, layer
-        )
+        plan = PlatformCanopy(footprint, match, float(roof_height), rail_space, layer)
         full_roofs.append(plan)
         canopies[footprint] = plan
     return canopies
@@ -206,78 +198,3 @@ def fit_platform_annexes(features, footprints, canopies, routes):
         )
         for footprint, tags in footprints
     )
-
-
-def draw_platform_canopies(meshes, canopies, extent, height, rail_mesh):
-    rail_index = rail_tops = None
-    if canopies and rail_mesh is not None:
-        faces = np.asarray(rail_mesh[0])[rail_mesh[1]]
-        rail_index = shapely.STRtree(shapely.polygons(faces[:, :, :2]))
-        rail_tops = faces[:, :, 2].max(axis=1)
-    for canopy in canopies:
-        _draw_canopy(meshes, canopy, extent, height, rail_index, rail_tops)
-
-
-def _draw_canopy(meshes, canopy, extent, height, rail_index, rail_tops):
-    axis = np.asarray(canopy.axis)
-    for roof in polygons(canopy.footprint.intersection(extent)):
-        xy = shapely.get_coordinates(roof)
-        along = xy @ axis
-        lo, hi = along.min(), along.max()
-        if hi - lo < 4:
-            continue
-        platform_floor = roof.intersection(canopy.platform).difference(
-            canopy.rail_space
-        )
-        available = platform_floor.buffer(-SUPPORT_RADIUS)
-        if available.is_empty:
-            continue
-        across = axis[::-1] * [-1, 1]
-        span = xy @ across
-        stations = np.arange(
-            np.ceil(lo / SUPPORT_SPACING) * SUPPORT_SPACING, hi, SUPPORT_SPACING
-        )
-        cuts = stations[:, None, None] * axis + np.outer(
-            [span.min(), span.max()], across
-        )
-        spans = shapely.intersection(shapely.linestrings(cuts), available)
-        points = [
-            shapely.line_interpolate_point(longest, 0.5, normalized=True)
-            for cut in spans
-            if (
-                longest := max(shapely.get_parts(cut), key=shapely.length, default=None)
-            )
-            is not None
-            and longest.length > 0
-        ]
-        supports = shapely.buffer(
-            points or [available.representative_point()], SUPPORT_RADIUS, quad_segs=2
-        )
-        top = (
-            max(
-                height(xy).max(),
-                height(shapely.get_coordinates(supports)).max(),
-            )
-            + canopy.roof_height
-        )
-        if rail_index is not None:
-            under = rail_index.query(roof, "intersects")
-            if len(under):
-                headroom = LOWER_CLEARANCE["rail"] + ROOF_SKIN
-                top = max(top, rail_tops[under].max() + headroom)
-        slab(
-            meshes,
-            "bridge deck",
-            roof,
-            lambda points, z=top: np.full(len(points), z),
-            ROOF_SKIN,
-        )
-        for post in supports:
-            bottom = float(height(shapely.get_coordinates(post)).min())
-            slab(
-                meshes,
-                "bridge deck",
-                post,
-                lambda points, z=top - ROOF_SKIN: np.full(len(points), z),
-                top - ROOF_SKIN - bottom,
-            )

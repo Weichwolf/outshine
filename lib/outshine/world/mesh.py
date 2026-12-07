@@ -27,9 +27,6 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.buildings.platform_canopies import (
-    draw_platform_canopies,
-)
 from outshine.architecture.buildings.platform_underpass import (
     draw_platform_underpass,
     fit_platform_underpass,
@@ -731,8 +728,6 @@ def _assemble(
         )
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
-    rail_mesh = meshes.get("rail head")
-    draw_platform_canopies(meshes, building_survey.canopies, extent, grade, rail_mesh)
     footprints = [form.polygon for form in forms]
     rail_enclosures = dict.fromkeys(
         (
