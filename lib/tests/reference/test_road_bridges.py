@@ -323,22 +323,22 @@ class RoadBridgeTest(unittest.TestCase):
             )
         )
 
-    def test_road_between_decks_fits_both_contacts_and_lower_carriageway(self):
+    def test_road_between_decks_fits_contacts_across_different_source_layers(self):
         zero = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=zero)
         ground = BridgeGround(source, *lattice(np.arange(-20, 141, 5), [-25, 25], zero))
 
-        def deck(identifier, area, elevation):
+        def deck(identifier, layer, area, elevation):
             return SimpleNamespace(
                 outline_id=identifier,
-                outline_layer=1,
+                outline_layer=layer,
                 footprint=area,
                 pavement=area,
                 height=lambda xy: np.full(len(xy), elevation),
             )
 
-        left = deck(40, shapely.box(-10, -6, 10, 6), 6.0)
-        right = deck(41, shapely.box(100, -6, 130, 6), 7.5)
+        left = deck(40, 3, shapely.box(-10, -6, 10, 6), 6.0)
+        right = deck(41, 1, shapely.box(100, -6, 130, 6), 7.5)
         axis = shapely.LineString([(0, 0), (120, 0)])
         crossing = shapely.box(50, -6, 54, 6)
         points = np.asarray(crossing.exterior.coords)[:4]
@@ -366,6 +366,10 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertEqual(result.road.footprint.intersection(right.footprint).area, 0)
         np.testing.assert_allclose(
             result.road.height([[10, 0], [100, 0]]), [6.0, 7.5], atol=1e-6
+        )
+        high = deck(40, 3, left.footprint, 18.0)
+        self.assertIsNone(
+            fit_road_between_decks(axis, tags, high, right, ground, occupied=occupied)
         )
         self.assertIsNone(
             fit_road_between_decks(

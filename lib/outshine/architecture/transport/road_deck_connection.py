@@ -180,7 +180,6 @@ def fit_road_between_decks(
         and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
         and None not in identifiers
         and identifiers[0] != identifiers[1]
-        and departure.outline_layer == receiver.outline_layer
         and all(
             deck.pavement.covers(shapely.Point(point))
             for deck, point in zip(decks, (axis.coords[0], axis.coords[-1]))
