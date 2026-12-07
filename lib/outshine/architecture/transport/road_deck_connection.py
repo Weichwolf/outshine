@@ -43,6 +43,7 @@ class RoadFeeder:
     axis: shapely.LineString
     cut_length_m: float = 0.0
     deck: Viaduct | None = None
+    receiving_axis: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -320,16 +321,23 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
     areas, axes, deck_joins = [route_area(axis, width)], [axis], []
     for feeder in feeders:
         course = feeder.axis
-        if not _span_axis(course) or not np.isfinite(feeder.cut_length_m):
+        if not (
+            _span_axis(course)
+            and np.isfinite(feeder.cut_length_m)
+            and 0 <= feeder.receiving_axis < len(axes)
+        ):
             return None
+        receiver = axes[feeder.receiving_axis]
         mouth = shapely.Point(course.coords[-1])
-        station = axis.project(mouth)
+        station = receiver.project(mouth)
+        contact = mouth.buffer(CONTACT_TOLERANCE_M)
         if (
-            mouth.distance(axis) > CONTACT_TOLERANCE_M
-            or not 0 < station < axis.length
-            or not axis.intersection(course)
-            .difference(mouth.buffer(CONTACT_TOLERANCE_M))
-            .is_empty
+            mouth.distance(receiver) > CONTACT_TOLERANCE_M
+            or not 0 < station < receiver.length
+            or any(
+                not arm.intersection(course).difference(contact).is_empty
+                for arm in axes
+            )
             or not 0 <= feeder.cut_length_m < course.length
         ):
             return None

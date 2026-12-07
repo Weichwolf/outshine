@@ -318,6 +318,38 @@ class RoadBridgeTest(unittest.TestCase):
             )
         )
 
+    def test_road_span_can_merge_into_another_feeder(self):
+        axis = shapely.LineString([(0, 0), (140, 0)])
+        north = shapely.LineString([(0, 35), (82, 15), (106, 0)])
+        west = shapely.LineString([(15, 57), (41, 25)])
+        first = RoadFeeder(north, 12)
+        second = RoadFeeder(west, 12, receiving_axis=1)
+        self.assertIsNone(plan_road_span(axis, 3.75, (15, 15), feeders=(second, first)))
+        self.assertIsNone(
+            plan_road_span(
+                axis, 3.75, (15, 15), feeders=(first, replace(second, receiving_axis=0))
+            )
+        )
+        layout = plan_road_span(axis, 3.75, (15, 15), feeders=(first, second))
+        self.assertIsNotNone(layout)
+        self.assertEqual(layout.axes, (axis, north, west))
+        self.assertEqual(len(layout.ground_edges), 4)
+        zero = lambda xy: np.zeros(len(xy))
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 151, 5), [-10, 65], zero),
+        )
+        result = fit_road_span(
+            layout,
+            {"class": "motorway", "width": 3.75},
+            ground,
+            zero,
+            cut_depth_m=0,
+            occupied=shapely.Polygon(),
+        )
+        self.assertIsNotNone(result)
+        self.assertTrue(np.isfinite(result.road.height([[41, 25], [106, 0]])).all())
+
     def test_ground_ports_fit_between_overlapping_clearance_surfaces(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(
