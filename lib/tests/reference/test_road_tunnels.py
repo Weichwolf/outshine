@@ -2,9 +2,11 @@ import unittest
 from dataclasses import replace
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport import road_tunnels
 from outshine.architecture.transport.buried_road import crop_road_bore, level_road_bore
 from outshine.architecture.transport.deck_road_forks import plan_deck_road_forks
 from outshine.architecture.transport.deck_road_tunnels import plan_deck_road_tunnels
@@ -41,6 +43,50 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_tunnel_selection_reuses_the_section_and_prefers_natural_cover(self):
+        line = shapely.LineString([(0, 0), (10, 0)])
+        alignment = SimpleNamespace(bore=line, approaches=(line, line))
+        first, second = object(), object()
+        fill = SimpleNamespace(clearance=road_tunnels.MINIMUM_CLEARANCE)
+        natural = SimpleNamespace(clearance=PREFERRED_CLEARANCE)
+        empty = shapely.Polygon()
+        domain = shapely.box(-30, -30, 30, 30)
+        for result in (None, natural):
+            with (
+                patch.object(
+                    road_tunnels, "tunnel_routes", return_value=((line, (0, 1)),) * 2
+                ),
+                patch.object(
+                    road_tunnels, "prepare_tunnel", side_effect=(first, second)
+                ) as prepare,
+                patch.object(
+                    road_tunnels,
+                    "_fit_tunnel_section",
+                    side_effect=(None, fill, result),
+                ) as fit,
+            ):
+                chosen = road_tunnels._fit_single_alignment(
+                    alignment,
+                    4,
+                    (),
+                    (),
+                    domain,
+                    empty,
+                    empty,
+                    None,
+                    None,
+                    None,
+                    None,
+                    empty,
+                    empty,
+                    platform_cover=False,
+                )
+            self.assertIs(chosen, fill if result is None else natural)
+            self.assertEqual(prepare.call_count, 2)
+            self.assertEqual(
+                [call.args[0] for call in fit.call_args_list], [first, first, second]
+            )
+
     def test_clamped_road_spline_rejects_a_tighter_curve_than_allowed(self):
         stations = [0, 25, 75, 100]
         points = [(0, 0), (0, 25), (8, 75), (8, 100)]

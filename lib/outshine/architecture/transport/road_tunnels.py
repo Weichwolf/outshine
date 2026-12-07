@@ -581,6 +581,16 @@ def fit_tunnel(
     )
     if section is None:
         return None
+    return _fit_tunnel_section(section, width, lattice, frozen, clearance)
+
+
+def _fit_tunnel_section(
+    section,
+    width,
+    lattice,
+    frozen,
+    clearance=(MINIMUM_CLEARANCE, PREFERRED_CLEARANCE),
+):
     end_grades = np.clip(
         np.diff(section.pavement.prior)[[0, -1]] / np.diff(section.station)[[0, -1]],
         -MAXIMUM_GRADE * 0.8,
@@ -834,32 +844,34 @@ def _fit_single_alignment(
             return tunnel
     frozen = shapely.union_all([protected, occupied, tram_ground, domain.boundary])
     best = None
-    for support in (None, frozen):
-        for route, stations in tunnel_routes(
-            alignment.bore, approaches, *alignment.approaches
-        ):
-            result = fit_tunnel(
-                route,
-                width,
-                stations,
-                domain,
-                cover,
-                occupied,
-                terrain,
-                ground,
-                height,
-                lattice,
-                support,
-            )
-            if result is None:
-                continue
-            if best is None or result.clearance > best.clearance + 1e-5:
-                best = result
-            if support is not None or result.clearance >= PREFERRED_CLEARANCE - 1e-5:
-                break
-        if best is not None:
-            return best
-    return None
+    fallback = None
+    for route, stations in tunnel_routes(
+        alignment.bore, approaches, *alignment.approaches
+    ):
+        section = prepare_tunnel(
+            route,
+            width,
+            stations,
+            domain,
+            cover,
+            occupied,
+            terrain,
+            ground,
+            height,
+            lattice,
+        )
+        if section is None:
+            continue
+        result = _fit_tunnel_section(section, width, lattice, None)
+        if result is None:
+            if best is None and fallback is None:
+                fallback = _fit_tunnel_section(section, width, lattice, frozen)
+            continue
+        if best is None or result.clearance > best.clearance + 1e-5:
+            best = result
+        if result.clearance >= PREFERRED_CLEARANCE - 1e-5:
+            break
+    return best if best is not None else fallback
 
 
 def plan_road_tunnels(
