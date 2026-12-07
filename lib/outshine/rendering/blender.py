@@ -781,7 +781,12 @@ def surface_material(name):
     elif name == WINDOW_GLAZING:
         tree = material.node_tree
         fresnel = tree.nodes.new("ShaderNodeFresnel")
-        fresnel.inputs["IOR"].default_value = GLASS_IOR
+        back = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
+        # Both sides of this sheet receive rays from air.
+        reverse_eta = scalar(tree, "MULTIPLY", back, 1 / GLASS_IOR - GLASS_IOR)
+        tree.links.new(
+            scalar(tree, "ADD", GLASS_IOR, reverse_eta), fresnel.inputs["IOR"]
+        )
         interface = fresnel.outputs[0]
         reflectance = scalar(
             tree, "DIVIDE",

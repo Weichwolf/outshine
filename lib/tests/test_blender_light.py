@@ -58,6 +58,44 @@ class BlenderDaylight(unittest.TestCase):
             configure_daylight(self.scene)
         self.assertEqual(len(self.scene.objects), 0)
 
+    def test_cycles_window_sheet_has_two_air_facing_sides(self):
+        import bpy
+        from mathutils import Vector
+        from outshine.materials.palette import WINDOW_GLAZING
+        from outshine.rendering.blender import surface_material
+        from outshine.rendering.blender_air import capture_linear
+
+        scene = self.scene
+        scene.render.engine = "CYCLES"
+        scene.cycles.device = "CPU"
+        scene.cycles.samples = 1
+        scene.cycles.use_denoising = False
+        scene.render.resolution_x = scene.render.resolution_y = 8
+        scene.render.resolution_percentage = 100
+        bpy.ops.mesh.primitive_plane_add(size=20)
+        material = surface_material(WINDOW_GLAZING)
+        bpy.context.object.data.materials.append(material)
+        tree = material.node_tree
+        mix = next(node for node in tree.nodes if node.type == "MIX_SHADER")
+        coefficient = mix.inputs[0].links[0].from_socket
+        emission = tree.nodes.new("ShaderNodeEmission")
+        tree.links.new(coefficient, emission.inputs[0])
+        tree.links.new(emission.outputs[0], tree.nodes["Material Output"].inputs[0])
+        camera = bpy.data.cameras.new("Window probe")
+        camera.type = "ORTHO"
+        camera.ortho_scale = 0.02
+        scene.camera = bpy.data.objects.new("Window probe", camera)
+        scene.collection.objects.link(scene.camera)
+        for side in (-1, 1):
+            scene.camera.location = (np.sqrt(0.75), 0, side * 0.5)
+            scene.camera.rotation_euler = (
+                (-Vector(scene.camera.location)).to_track_quat("-Z", "Y").to_euler()
+            )
+            image = capture_linear(scene, "Window reflectance at sixty degrees")
+            red = np.asarray(image.pixels[:]).reshape(8, 8, 4)[4, 4, 0]
+            bpy.data.images.remove(image)
+            self.assertAlmostEqual(red, 0.16931, delta=0.001)
+
     def test_linear_export_uses_composited_pixels_before_display_exposure(self):
         import bpy
         from outshine.rendering.blender_air import save_linear
