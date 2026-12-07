@@ -12,7 +12,11 @@ from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     profile_triangles,
 )
-from outshine.architecture.transport.road_bore_approaches import fit_road_bore_approach
+from outshine.architecture.transport.road_bore_approaches import (
+    fit_open_road_approach,
+    fit_road_bore_approach,
+)
+from outshine.architecture.transport.road_connection import cubic_road_connection
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
@@ -34,6 +38,32 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_open_approach_through_a_mound_keeps_both_contact_grades(self):
+        entry, exit = ((0, 0), (0, 1)), ((-24, 100), (-0.6, 1))
+        axis = cubic_road_connection(
+            entry, exit, handles=(0.25, 0.55), minimum_radius_m=20, error_m=0.025
+        )
+        self.assertIsNotNone(axis)
+        self.assertIsNone(
+            cubic_road_connection(
+                entry, exit, handles=(0.25, 0.55), minimum_radius_m=2000, error_m=0.025
+            )
+        )
+
+        def mound(xy):
+            return 10 * np.sin(np.pi * np.clip(xy[:, 1] / 100, 0, 1)) ** 2
+
+        ramp = fit_open_road_approach(axis, 3.75, 0.07, 0.15, mound, shapely.Polygon())
+        self.assertIsNotNone(ramp)
+        self.assertFalse(ramp.cover)
+        self.assertEqual(ramp.openings, ramp.footprint)
+        sampler = indexed_surface_elevations((ramp.points.reshape(-1, 3), ramp.faces))
+        distances = np.linspace(0, axis.length, 201)
+        xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, distances))
+        z = sampler(xy[1:-1])
+        self.assertLess(np.max(abs(np.diff(z) / np.diff(distances[1:-1]))), 0.07002)
+        self.assertLess(z[len(z) // 2], mound(xy)[len(xy) // 2])
+
     def test_world_emits_planned_excavation_and_clips_the_buried_continuation(self):
         def height(xy):
             return np.full(len(xy), 10.0)

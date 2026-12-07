@@ -24,6 +24,12 @@ from .north_road_review import (
     plan_north_approaches,
 )
 from .route_review import HERE, _assemble, _offline
+from .west_road_review import (
+    check_west_ramp,
+    fit_west_ramp,
+    replace_west_features,
+    west_courses,
+)
 
 
 def surface_features(data, tile, layout):
@@ -208,24 +214,46 @@ def main():
         )
         print(json.dumps({"north_approaches": report}), flush=True)
         project_tunnels = partial(north_tunnels, terminal, approaches)
-        for i, window in enumerate((portal_window, north["shifted_window"])):
-            source, world = _assemble(
-                window,
-                catalog["source_snapshot"],
-                pins,
-                cache,
-                planned_tunnels=project_tunnels,
+        proposal = layout["west_ramp"]
+        axis, kept = west_courses(terminal, proposal)
+
+        def select_west(data, tile):
+            data, reductions = replace_selected(data, tile)
+            return replace_west_features(
+                data, tile, terminal, proposal, kept
+            ), reductions
+
+        snapshot = catalog["source_snapshot"]
+        with patch.object(sources, "select_transport_levels", select_west):
+            _, prepared = _assemble(
+                portal_window, snapshot, pins, cache, planned_tunnels=project_tunnels
             )
-            bounds = np.array(north["overpass_bounds_m"]).reshape(2, 2)
-            overpass = source.metric(
-                *(bounds / terminal.metres + [terminal.lon, terminal.lat]).T
-            ).ravel()
-            result = check_north_openings(
-                world, project_tunnels(source), window["radius_m"], overpass
+            ramp = fit_west_ramp(axis, terminal, prepared, proposal)
+            project_all = partial(
+                north_tunnels, terminal, (*approaches, (axis, ramp, 1))
             )
-            print(json.dumps({"north_at": window["at"]} | result), flush=True)
-            if args.north_mesh is not None and i == 0:
-                _write_mesh(args.north_mesh, (), world, (), prefix="approach")
+            for i, window in enumerate((portal_window, north["shifted_window"])):
+                source, world = _assemble(
+                    window, snapshot, pins, cache, planned_tunnels=project_all
+                )
+
+                def project(xy, target=source):
+                    return target.metric(
+                        *(xy / terminal.metres + [terminal.lon, terminal.lat]).T
+                    )
+
+                bounds = np.array(north["overpass_bounds_m"]).reshape(2, 2)
+                overpass = project(bounds).ravel()
+                bores = project_all(source)
+                result = check_north_openings(
+                    world, bores[:-1], window["radius_m"], overpass
+                )
+                result["west_ramp"] = check_west_ramp(
+                    source, world, shapely.transform(axis, project), bores[-1], proposal
+                )
+                print(json.dumps({"north_at": window["at"]} | result), flush=True)
+                if args.north_mesh is not None and i == 0:
+                    _write_mesh(args.north_mesh, (axis,), world, (), prefix="approach")
         reviews = (
             (layout["windows"], args.mesh, False),
             (layout["river_windows"], args.river_mesh, True),
