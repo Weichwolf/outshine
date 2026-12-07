@@ -271,7 +271,7 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertAlmostEqual(float(result.road.height([[36, 18]])[0]), 1.0)
         self.assertTrue(np.isfinite(result.road.height([[88, 0]])[0]))
 
-    def test_ground_ports_allow_a_channel_below_two_traffic_levels(self):
+    def test_ground_ports_fit_between_overlapping_clearance_surfaces(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(
             SimpleNamespace(height=zero),
@@ -305,14 +305,21 @@ class RoadBridgeTest(unittest.TestCase):
             result.road.pier_exclusions.intersection(crossing).area, 8 * 3.75
         )
         self.assertGreaterEqual(result.road.height([[44, 0]])[0], 1.2 - 1e-6)
+        middle = fit_road_between_ground_ports(
+            axis, tags, ground, zero, lower=((water, crossing, 5.0),), **options
+        )
+        self.assertIsNotNone(middle)
+        top = middle.road.top
+        probes, road, _ = surface_overlay(top, soffit, crossing)
+        elevations = face_height(top, road, probes)
+        self.assertGreater(len(probes), 0)
+        self.assertGreaterEqual(float(elevations.min()), -4.8 + 5.0 + SLAB_DEPTH - 1e-6)
+        self.assertLessEqual(float(elevations.max()), 6.8 - 4.8 + 1e-6)
+        too_low = Mesh(np.c_[xy, np.full(4, 5.2)], faces)
+        options["upper"] = ((too_low, crossing, 4.8),)
         self.assertIsNone(
             fit_road_between_ground_ports(
-                axis,
-                tags,
-                ground,
-                zero,
-                lower=((water, crossing, 5.0),),
-                **options,
+                axis, tags, ground, zero, lower=((water, crossing, 5.0),), **options
             )
         )
 
@@ -346,6 +353,9 @@ class RoadBridgeTest(unittest.TestCase):
             ground,
             occupied=occupied,
             lower=((mesh, crossing, 4.8),),
+            upper=(
+                (Mesh(mesh.vertices + [0, 0, 12.0], mesh.triangles), crossing, 4.8),
+            ),
         )
         self.assertIsNotNone(result)
         first, second = result.contacts
@@ -388,11 +398,12 @@ class RoadBridgeTest(unittest.TestCase):
             xyz = np.c_[np.asarray(area.exterior.coords)[:4], np.full(4, z)]
             return Mesh(xyz, np.array([[0, 1, 2], [0, 2, 3]])), area, clearance
 
+        lower_in_cut = reservation(22, 24, -3.0, 2.7)
         options = {
             "cut_length_m": 30,
             "cut_depth_m": 0,
             "occupied": shapely.Polygon(),
-            "lower": (reservation(65, 68, -1.5, 2.7),),
+            "lower": (lower_in_cut, reservation(65, 68, -1.5, 2.7)),
         }
         tags = {"class": "motorway", "width": 3.75}
         result = fit_road_deck_connection(
@@ -401,17 +412,20 @@ class RoadBridgeTest(unittest.TestCase):
             receiver,
             ground,
             zero,
-            upper=(reservation(35, 38, 8.0, 4.8),),
+            upper=(reservation(35, 38, 8.0, 4.8), reservation(66, 69, 8.8, 4.8)),
             **options,
         )
         self.assertIsNotNone(result)
         (contact,) = result.contacts
         self.assertEqual(contact.outline_id, 40)
         self.assertTrue(contact.pavement.covers(shapely.Point(120, 0)))
+        self.assertEqual(
+            result.road.ground_pavement.intersection(lower_in_cut[1]).area, 0
+        )
         np.testing.assert_allclose(
             result.road.height([[0, 0], [105, 0]]), [0, 4.5], atol=1e-6
         )
-        for ceiling in (reservation(35, 38, 4.0, 4.8), reservation(66, 69, 15.0, 4.8)):
+        for ceiling in (reservation(35, 38, 4.0, 4.8), reservation(66, 69, 5.5, 4.8)):
             self.assertIsNone(
                 fit_road_deck_connection(
                     axis,

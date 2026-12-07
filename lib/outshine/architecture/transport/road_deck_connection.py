@@ -104,8 +104,6 @@ def fit_road_deck_connection(
         return None
     lower, upper = tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
-    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
-        return None
 
     def contact_height(xy):
         on_ground, on_deck = (
@@ -117,7 +115,7 @@ def fit_road_deck_connection(
         z[on_deck] = receiver.height(xy[on_deck])
         return z
 
-    cut = route_area(substring(axis, 0, cut_length_m), 2 * width)
+    cut = route_area(substring(axis, 0, cut_length_m), 2 * width).difference(lower_area)
     try:
         surface = patch_mesh(
             footprint,
@@ -205,8 +203,6 @@ def fit_road_between_decks(
         return None
     lower, upper = tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
-    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
-        return None
 
     def height(xy):
         points = shapely.points(xy)
@@ -499,8 +495,6 @@ def fit_road_span(
         return None
     channel, lower, upper = tuple(channel), tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
-    if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
-        return None
     protected = lower_area.union(_clearance_area(footprint, channel))
     cut = layout.cuts.difference(protected.union(occupied))
     contacts = shapely.union_all(layout.ground_edges)
