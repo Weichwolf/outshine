@@ -508,6 +508,10 @@ the sidewalk's existing surface throughout the crossing while fitting the
 carriageway and its slopes around it. Keep other reservations in force.
 If those heights prevent a fit, solve the bridge and apron together. Keep the
 outer terrain contacts and enforce the walking grade across the full crossing.
+A necessary raised side road can span an ordinary sidewalk and land farther
+along its course. Use the sidewalk height and road grade to select a landing
+within the approach search. Fit the deck and ground contacts together and
+keep the full sidewalk at its native grade below the new span.
 An alley can end before the sidewalk when its frontage and connected links
 remain reachable from a nearby two-way street. Keep the sidewalk continuous
 and close the bridge edge where the optional vehicle mouth was removed.
