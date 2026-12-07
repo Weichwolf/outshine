@@ -117,7 +117,12 @@
     ],
     "over_decks": [13959331092],
     "under_decks": [189445513],
-    "retired_carriageways": [7432329052, 11275049332, 13303439442]
+    "retired_carriageways": [7432329052, 11275049332, 13303439442],
+    "upper_join": {
+      "ports": [[189445513, 520653542, 35], [189445493, 7432329072, 85]],
+      "lift_m": 0.38,
+      "pavement_width_m": 4.5
+    }
   },
   "enoggera_southwest": {
     "retired_deck": 189445503,

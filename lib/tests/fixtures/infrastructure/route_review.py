@@ -51,6 +51,7 @@ def _assemble(
     *,
     planned_tunnels=None,
     planned_connections=None,
+    revise_decks=None,
     automatic_overpasses=False,
 ):
     lat, lon = case["at"]
@@ -78,10 +79,16 @@ def _assemble(
             bridge_context=lambda: source.viaduct_context,
         )
         roads = {}
+        extra = ()
+        if revise_decks is not None:
+            decks, extra = revise_decks(source, decks)
         if planned_connections is not None:
-            roads["planned_road_connections"] = planned_connections(source, decks)
-        elif not automatic_overpasses:
-            roads["planned_road_connections"] = ()
+            roads["planned_road_connections"] = (
+                *planned_connections(source, decks),
+                *extra,
+            )
+        elif extra or not automatic_overpasses:
+            roads["planned_road_connections"] = extra
         local = assemble(
             source,
             radius,

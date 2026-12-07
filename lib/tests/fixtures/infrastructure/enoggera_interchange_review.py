@@ -1,5 +1,6 @@
 """Rebuild the six-port Enoggera study from pinned observations in two windows."""
 
+import argparse
 import json
 from dataclasses import replace
 from itertools import chain
@@ -37,6 +38,7 @@ from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.road_overpass_replacements import PAVEMENT_SEAM_M
 from shapely.ops import substring
 
+from .enoggera_deck_join import enoggera_deck_join, measure_deck_join
 from .enoggera_diverge_review import _load_reference
 from .enoggera_road_review import _surface_reservations
 from .enoggera_southwest_review import _axis
@@ -355,6 +357,9 @@ def _measure(world, plan, source):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--upper-join", action="store_true")
+    args = parser.parse_args()
     config, frame, snapshot, pins, cache = _load_reference()
     design, ramp = config["enoggera_interchange"], config["enoggera_southwest"]
     first = _window(frame, design["windows"][0])
@@ -365,6 +370,7 @@ def main():
     retired_id = ramp["retired_deck"]
     plan = None
     projected = None
+    upper = None
 
     def prepare(source, decks):
         nonlocal plan
@@ -386,13 +392,23 @@ def main():
         projected = _project_plan(plan, anchor, source, retired)
         return (projected,)
 
+    def revise(source, decks):
+        nonlocal upper
+        decks, upper = enoggera_deck_join(source, decks, design["upper_join"])
+        return decks, (upper,)
+
     source, world = _assemble(first, snapshot, pins, cache, planned_connections=prepare)
     report, reference = _measure(world, plan, source)
     print(json.dumps({"window": 0, **report}), flush=True)
 
     shifted = _window(frame, design["windows"][1])
     source, world = _assemble(
-        shifted, snapshot, pins, cache, planned_connections=replay
+        shifted,
+        snapshot,
+        pins,
+        cache,
+        planned_connections=replay,
+        revise_decks=revise if args.upper_join else None,
     )
     report, heights = _measure(world, projected, source)
     print(json.dumps({"window": 1, **report}), flush=True)
@@ -403,6 +419,11 @@ def main():
         json.dumps({"maximum_cross_window_height_difference_m": float(drift)}),
         flush=True,
     )
+    if upper is not None:
+        report = measure_deck_join(
+            world, upper, design["upper_join"]["pavement_width_m"]
+        )
+        print(json.dumps({"upper_join": report}), flush=True)
 
 
 if __name__ == "__main__":

@@ -111,6 +111,10 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.enoggera_interchange_review
 ```
 
+Pass `--upper-join` to mount the proposed motorway transition between two
+retained viaducts in the shifted window. The review measures the lane across
+both deck seams and the clearance above the lower emitted roads.
+
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`
 to the URL-to-SHA256 pins before loading that case. The Brisbane case
