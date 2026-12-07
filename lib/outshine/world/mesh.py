@@ -273,19 +273,23 @@ def _assemble(
     planned_pavement = defaultdict(shapely.Polygon)
     planned_openings = defaultdict(list)
     for connection in planned_road_connections:
-        parents = [
-            deck
-            for deck in viaducts
-            if deck.outline_id == connection.parent_outline
-            and deck.footprint.buffer(2e-6).covers(connection.joined_pavement)
-        ]
-        if len(parents) == 1:
+        parents = []
+        for contact in connection.contacts:
+            matches = [
+                deck
+                for deck in viaducts
+                if deck.outline_id == contact.outline_id
+                and deck.footprint.buffer(2e-6).covers(contact.pavement)
+            ]
+            if len(matches) != 1:
+                break
+            parents.append((matches[0], contact))
+        else:
             planned_decks.append(connection.road)
-            key = id(parents[0])
-            planned_pavement[key] = planned_pavement[key].union(
-                connection.joined_pavement
-            )
-            planned_openings[key].append(connection.road.anchors[-1])
+            for deck, contact in parents:
+                key = id(deck)
+                planned_pavement[key] = planned_pavement[key].union(contact.pavement)
+                planned_openings[key].append(contact.edge)
     planned_space = shapely.union_all([deck.footprint for deck in planned_decks])
     planned_path_limits = {
         id(deck.footprint): deck.lower_reservation for deck in planned_decks

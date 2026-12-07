@@ -63,6 +63,7 @@ from outshine.architecture.transport.road_bridges import (
     unresolved_road_crossings,
 )
 from outshine.architecture.transport.road_deck_connection import (
+    fit_road_between_decks,
     fit_road_deck_connection,
 )
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
@@ -195,6 +196,59 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_road_between_decks_fits_both_contacts_and_lower_carriageway(self):
+        zero = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=zero)
+        ground = BridgeGround(source, *lattice(np.arange(-20, 141, 5), [-25, 25], zero))
+
+        def deck(identifier, area, elevation):
+            return SimpleNamespace(
+                outline_id=identifier,
+                outline_layer=1,
+                footprint=area,
+                pavement=area,
+                height=lambda xy: np.full(len(xy), elevation),
+            )
+
+        left = deck(40, shapely.box(-10, -6, 10, 6), 6.0)
+        right = deck(41, shapely.box(100, -6, 130, 6), 7.5)
+        axis = shapely.LineString([(0, 0), (120, 0)])
+        crossing = shapely.box(50, -6, 54, 6)
+        points = np.asarray(crossing.exterior.coords)[:4]
+        mesh = Mesh(np.c_[points, np.zeros(4)], np.array([[0, 1, 2], [0, 2, 3]]))
+        tags = {"class": "motorway", "width": 3.75}
+        occupied = shapely.Polygon()
+        result = fit_road_between_decks(
+            axis,
+            tags,
+            left,
+            right,
+            ground,
+            occupied=occupied,
+            lower=((mesh, crossing, 4.8),),
+        )
+        self.assertIsNotNone(result)
+        first, second = result.contacts
+        self.assertEqual((first.outline_id, second.outline_id), (40, 41))
+        self.assertTrue(first.pavement.covers(shapely.Point(0, 0)))
+        self.assertTrue(second.pavement.covers(shapely.Point(120, 0)))
+        self.assertEqual(result.road.footprint.intersection(left.footprint).area, 0)
+        self.assertEqual(result.road.footprint.intersection(right.footprint).area, 0)
+        np.testing.assert_allclose(
+            result.road.height([[10, 0], [100, 0]]), [6.0, 7.5], atol=1e-6
+        )
+        self.assertIsNone(
+            fit_road_between_decks(
+                axis,
+                tags,
+                left,
+                right,
+                ground,
+                occupied=occupied,
+                lower=((mesh, crossing, 20),),
+            )
+        )
+
     def test_road_deck_connection_fits_between_independent_clearance_controls(self):
         zero = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=zero)
@@ -231,8 +285,9 @@ class RoadBridgeTest(unittest.TestCase):
             **options,
         )
         self.assertIsNotNone(result)
-        self.assertEqual(result.parent_outline, 40)
-        self.assertTrue(result.joined_pavement.covers(shapely.Point(120, 0)))
+        (contact,) = result.contacts
+        self.assertEqual(contact.outline_id, 40)
+        self.assertTrue(contact.pavement.covers(shapely.Point(120, 0)))
         np.testing.assert_allclose(
             result.road.height([[0, 0], [105, 0]]), [0, 4.5], atol=1e-6
         )
