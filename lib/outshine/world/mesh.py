@@ -153,6 +153,7 @@ from outshine.world.layered_path_repairs import (
     layered_path_repairs,
 )
 from outshine.world.returning_road_repairs import coupled_road_fork_repairs
+from outshine.world.returning_terminal_repairs import returning_terminal_repairs
 from outshine.world.road_connection_repairs import accepts_road_connection
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
@@ -290,6 +291,33 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             candidate.architecture.road_terminal_connections = terminals
             scene, arguments = candidate, proposed
             break
+        repairs = returning_terminal_repairs(source, scene, radius)
+        for group in itertools.islice(repairs, 2):
+            mounted = (*scene.architecture.road_terminal_connections, *group)
+            proposed = arguments | {
+                "planned_road_connections": (
+                    *arguments["planned_road_connections"],
+                    *(item.connection for item in group),
+                )
+            }
+            candidate = build(proposed, decks, ends)
+            if (
+                candidate is not None
+                and all(
+                    accepts_road_connection(candidate, item)
+                    for item in (*scene.architecture.road_forks, *mounted)
+                )
+                and keeps_road_repairs(scene, candidate, accepted, transition)
+            ):
+                if transition is not None:
+                    publish_deck_transition(candidate, transition)
+                candidate.architecture.ground_deck_ramps = (
+                    scene.architecture.ground_deck_ramps
+                )
+                candidate.architecture.road_forks = scene.architecture.road_forks
+                candidate.architecture.road_terminal_connections = mounted
+                scene, arguments = candidate, proposed
+                break
         return fit_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )

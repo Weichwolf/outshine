@@ -26,6 +26,7 @@ from outshine.architecture.transport.road_forks import (
     road_fork_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.architecture.transport.road_terminals import mapped_road_terminals
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
@@ -610,9 +611,26 @@ def _coupled_approach_report(world, design):
 
 
 def _coupled_review(design, snapshot, pins, cache):
-    _, world = _assemble(
+    source, world = _assemble(
         design["window"], snapshot, pins, cache, automatic_overpasses=True
     )
+    radius = design["window"]["radius_m"]
+    expected = design["returning_terminal"]
+    terminals = [
+        run
+        for run in mapped_road_terminals(
+            source,
+            world.architecture.viaducts,
+            shapely.box(-radius, -radius, radius, radius),
+            returning_only=True,
+        )
+        if run.tags["id"] == expected["way"]
+        and run.deck.outline_id == expected["destination"]
+    ]
+    if len(terminals) != 1:
+        raise ValueError(
+            "The returning motorway terminal must resolve to its observed deck"
+        )
     group = tuple(_installed_fork(world, set(ids)) for ids in design["sections"])
     if not all(accepts_road_connection(world, item) for item in group):
         raise ValueError("Each member of the coupled fork must preserve its contacts")
@@ -657,6 +675,7 @@ def _coupled_review(design, snapshot, pins, cache):
             "spans": reports,
             "crossing_clearances_m": clearances,
             "lower_approach": _coupled_approach_report(world, design),
+            "returning_terminal_length_m": terminals[0].seat.length,
         },
         world,
         replace(head, axes=axes),

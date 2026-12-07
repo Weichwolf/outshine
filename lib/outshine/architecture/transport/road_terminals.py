@@ -36,6 +36,7 @@ class RoadTerminalRun:
     shared: bool
     toward_deck: bool
     elevated_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
+    return_crossing: shapely.Point | None = None
 
     @property
     def replaced_deck_sections(self):
@@ -55,7 +56,7 @@ class RoadTerminalJunction:
     trunk: ForkCourse
 
 
-def mapped_road_terminals(source, decks, extent):
+def mapped_road_terminals(source, decks, extent, *, returning_only=False):
     carried = {
         id(axis): (axis, tags)
         for name, axis, tags in chain(source.features, source.viaduct_context)
@@ -66,7 +67,7 @@ def mapped_road_terminals(source, decks, extent):
         and tags.get("brunnel") == "bridge"
         and len(route_directions(tags)) == 1
     }
-    if len(carried) < 2:
+    if len(carried) < (1 if returning_only else 2):
         return
     portals, _ = source.road_bridge_context
     seen = set()
@@ -131,15 +132,38 @@ def mapped_road_terminals(source, decks, extent):
                             inward == direction,
                         )
                     )
-    yield from direct
+    if not returning_only:
+        yield from direct
     graph = getattr(source, "road_bridge_graph", None)
     if graph is not None:
         yield from _extended_terminals(
-            direct, portals, graph, source.metric, pavements, shared_decks, extent
+            direct,
+            portals,
+            graph,
+            source.metric,
+            pavements,
+            shared_decks,
+            extent,
+            returning_only=returning_only,
         )
 
 
-def _extended_terminals(direct, approaches, graph, project, pavements, shared, extent):
+def _return_crossing(seat, ground, width):
+    mouth = shapely.Point(seat.coords[0])
+    contacts = [
+        part
+        for part in shapely.get_parts(seat.intersection(ground))
+        if not part.is_empty and part.distance(mouth) > width
+    ]
+    if len(contacts) == 1 and contacts[0].geom_type == "Point":
+        return contacts[0]
+    return None
+
+
+def _extended_terminals(
+    direct, approaches, graph, project, pavements, shared, extent, *, returning_only
+):
+    resolved = {(id(run.approach), run.toward_deck) for run in direct}
     candidates = defaultdict(list)
     for run in direct:
         if len(run.approach.junction) == 2:
@@ -150,7 +174,7 @@ def _extended_terminals(direct, approaches, graph, project, pavements, shared, e
         for key, group in candidates.items()
         if len(group) == 1 and group[0].shared
     }
-    if not missing:
+    if not returning_only and not missing:
         return
     owners = _motorway_edges(graph)
     upstream, downstream = defaultdict(set), defaultdict(set)
@@ -171,12 +195,20 @@ def _extended_terminals(direct, approaches, graph, project, pavements, shared, e
             continue
         layer = node.domain[1]
         approach = approaches.get((layer, tuple(mouth.round(6))))
-        if approach is None or approach.road is None or len(approach.junction) != 2:
+        if approach is None or approach.road is None:
             continue
-        key = tuple(np.round(approach.road.axis.coords[-1], 6)), entering
-        present = missing.get(key)
-        if present is None or approach is present.approach:
-            continue
+        if returning_only:
+            if (id(approach), entering) in resolved:
+                continue
+        else:
+            key = tuple(np.round(approach.road.axis.coords[-1], 6)), entering
+            present = missing.get(key)
+            if (
+                len(approach.junction) != 2
+                or present is None
+                or approach is present.approach
+            ):
+                continue
         width = approach.road.width
         neighbors = downstream if entering else upstream
         peers = [n for n in neighbors[node] if n.point == portal.structure_next]
@@ -200,8 +232,13 @@ def _extended_terminals(direct, approaches, graph, project, pavements, shared, e
         seat = _deck_exit(course, pavements, width)
         if seat is None:
             continue
+        crossing = None
+        if returning_only:
+            crossing = _return_crossing(seat.axis, approach.road.axis, width)
+            if crossing is None:
+                continue
         (way, _, tags) = owners[(node, peer) if entering else (peer, node)]
-        row = dict(tags) | {"id": way}
+        row = dict(tags) | {"id": way, "layer": layer}
         if carriageway_width(row) != width:
             continue
         deck = seat.deck
@@ -227,6 +264,7 @@ def _extended_terminals(direct, approaches, graph, project, pavements, shared, e
                 id(deck) in shared,
                 entering,
                 sections,
+                crossing,
             )
 
 

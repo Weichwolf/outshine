@@ -165,6 +165,7 @@
     "overhead_deck": 189445513,
     "lower_approach": {"way": 382242382, "destination": 13959331092, "overhead": 13959330862},
     "lower_outlet": {"ground_way": 7432329142, "deck_way": 43282212, "outline": 13959331092},
+    "returning_terminal": {"way": 382639472, "destination": 13959330862},
     "retained_approaches": [[381999512, 189445503], [193595922, 13959330862], [193596712, 13959330862]]
   },
   "enoggera_east_terminals": {

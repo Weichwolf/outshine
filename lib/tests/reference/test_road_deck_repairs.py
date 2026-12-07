@@ -500,6 +500,38 @@ class RoadDeckRepairTest(unittest.TestCase):
         )
         self.assertIs(accepts.call_args.args[0], retained)
 
+    def test_returning_terminal_installs_both_sections_together(self):
+        baseline, rejected, fitted = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        first = tuple(
+            SimpleNamespace(connection=label) for label in ("low A", "high A")
+        )
+        second = tuple(
+            SimpleNamespace(connection=label) for label in ("low B", "high B")
+        )
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, rejected, fitted)
+            ) as build,
+            patch.object(
+                mesh, "returning_terminal_repairs", return_value=iter((first, second))
+            ),
+            patch.object(
+                mesh, "accepts_road_connection", side_effect=(True, False, True, True)
+            ),
+        ):
+            self.assertIs(mesh.assemble(None, 250), fitted)
+        self.assertFalse(rejected.architecture.road_terminal_connections)
+        self.assertEqual(fitted.architecture.road_terminal_connections, second)
+        self.assertEqual(
+            [
+                call.kwargs.get("planned_road_connections")
+                for call in build.call_args_list
+            ],
+            [None, ("low A", "high A"), ("low B", "high B")],
+        )
+
     def test_terminal_assembly_preserves_a_previously_accepted_crossing(self):
         paired = SimpleNamespace(connection="crossing")
         intact = SimpleNamespace(connection="independent span")
