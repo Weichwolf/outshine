@@ -8,6 +8,7 @@ from outshine.terrain.ground_surface import (
     MINIMUM_CARRIED_AXIS_OVERLAP_M,
     ROAD_AXIS_SNAP_M,
     at_grade_width,
+    ground_route_source,
     route_area,
 )
 
@@ -30,6 +31,10 @@ class GroundWalkCrossing:
     pavement: shapely.Geometry
     approaches: shapely.Geometry
     seams: tuple[shapely.LineString, shapely.LineString]
+    course: shapely.LineString
+    span: shapely.LineString
+    width: float
+    replaceable_source: int | str | shapely.LineString | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,6 +111,14 @@ def _road_ports(part, centre, footprint, seams, width, grade):
     return tuple(ports) if len({port.seam for port in ports}) == len(seams) else ()
 
 
+def ordinary_crosswalk(tags):
+    return (
+        tags.get("class") == "path"
+        and tags.get("subclass") == "footway"
+        and tags.keys() <= {"class", "subclass", "surface", "id", "footway"}
+    )
+
+
 def ground_crossings(
     footprint, replacements, paths, separated, *, vehicle_mode, through_streets=False
 ):
@@ -162,7 +175,16 @@ def ground_crossings(
                 road_ends.extend(ports)
             else:
                 approaches = strip.intersection(footprint.buffer(width))
-                walks.append(GroundWalkCrossing(axis, area, approaches, tuple(edges)))
+                owner = (
+                    ground_route_source(part, tags)
+                    if ordinary_crosswalk(tags)
+                    else None
+                )
+                walks.append(
+                    GroundWalkCrossing(
+                        axis, area, approaches, tuple(edges), part, centre, width, owner
+                    )
+                )
             shared[axis] = shared[axis].union(area) if axis in shared else area
             seams.extend(edges)
     return GroundCrossings(shared, tuple(seams), tuple(road_ends), tuple(walks))

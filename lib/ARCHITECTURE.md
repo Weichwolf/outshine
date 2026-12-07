@@ -505,6 +505,10 @@ If fixed walk contacts prevent a through crossing from fitting, allow one
 mixed-level alternative. Retain a walk below the deck where its full pavement
 clears the soffit and its nearby approaches meet the walking grade limit.
 Verify shared contacts and lower clearance together in the final fit.
+Where two nearby footway crossings conflict with an approach, share one
+crossing when continuous sidewalks serve both banks. Keep all attached
+paths and record the superseded crossing segment. Check walking grades
+and limit the extra walk to 50 seconds at 1.2 metres per second.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
 If a fixed tram tie cannot reach a railway clearance at the allowed grade,
 sample farther ties on the connected ground approach. Check terrain breaks

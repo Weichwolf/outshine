@@ -39,12 +39,13 @@ from .bridge_approaches import (
     road_tie_in,
 )
 from .bridge_deck_links import bridge_deck_links
-from .bridge_ground_crossings import ground_crossings
+from .bridge_ground_crossings import ground_crossings, ordinary_crosswalk
 from .bridge_junctions import patch_mesh
 from .bridge_lane_alignment import separate_bridge_lane
 from .bridge_lane_layout import bridge_link_paint, network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M
 from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
+from .bridge_walk_sharing import share_walk_crossing
 from .bridges import draw_pier, slab
 from .ground_road_transfers import GroundRoadTransfers, approach_evidence
 from .heights import (
@@ -661,6 +662,7 @@ def _bridge_surface_problem(
     terrain_relief_m=0.0,
     terrain_relief_area=None,
     locked_contacts=(),
+    graded_walk=None,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
@@ -693,6 +695,15 @@ def _bridge_surface_problem(
         )
         grades = vstack((grades, rows), format="csc")
         limits = np.r_[limits, bounds]
+    if graded_walk is not None:
+        shared = shapely.area(shapely.intersection(panels, graded_walk)) > 1e-9
+        if not shared.any():
+            return None
+        rows = _gradient_matrix(faces[shared], coefficients[shared], len(xy))[
+            :, : len(xy)
+        ]
+        grades = vstack((grades, rows), format="csc")
+        limits = np.r_[limits, np.full(rows.shape[0], MAXIMUM_GRADE / np.sqrt(2))]
     weight = np.bincount(
         faces.ravel(), np.repeat(shapely.area(panels) / 3, 3), minlength=len(xy)
     )
@@ -733,6 +744,7 @@ def fit_bridge_surface(
     locked_contacts=(),
     optimize=None,
     deadline=None,
+    graded_walk=None,
 ):
     if optimize is None:
         optimize = getattr(source, "optimize_bridge_surfaces", True)
@@ -750,6 +762,7 @@ def fit_bridge_surface(
         bounded_corridors=bounded_corridors,
         crossfall_contacts=crossfall_contacts,
         locked_contacts=locked_contacts,
+        graded_walk=graded_walk,
     )
     if problem is None:
         return None
@@ -1113,6 +1126,7 @@ def _fit_network(
     ground_replacements=(),
     tram_tracks=(),
     deadline=None,
+    graded_walk=None,
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (
@@ -1134,6 +1148,7 @@ def _fit_network(
             clearance_floors=clearance_floors,
             tram_tracks=tram_tracks,
             deadline=deadline,
+            graded_walk=graded_walk,
         )
         if fitted is None:
             continue
@@ -1166,6 +1181,7 @@ def _fit_network(
             release_side_roads=True,
             tram_tracks=tram_tracks,
             deadline=deadline,
+            graded_walk=graded_walk,
         )
         if fitted is not None:
             top, solid = fitted
@@ -1186,23 +1202,72 @@ def _fit_network(
     return None
 
 
-def _walk_clearance(top, ground, terrain, walk):
-    if not ground.extent.covers(walk.approaches):
+def _walkable_grade(ground, terrain, pavement):
+    if not ground.extent.covers(pavement):
         return False
-    xy, roof, floor = surface_overlay(top, terrain, walk.pavement)
-    required = LOWER_CLEARANCE["path"] + SLAB_DEPTH + BRIDGE_CLEARANCE_MARGIN_M
-    if not len(xy) or np.any(
-        face_height(top, roof, xy) - face_height(terrain, floor, xy) < required
-    ):
-        return False
-    nearby = ground.index.query(walk.approaches, "intersects")
+    nearby = ground.index.query(pavement, "intersects")
     grade = _face_gradients(
         terrain.vertices[:, :2], terrain.triangles[nearby], terrain.vertices[:, 2]
     )
     return bool(len(nearby) and np.all(np.linalg.norm(grade, axis=1) <= MAXIMUM_GRADE))
 
 
-def _fit_separated_walks(layout, lower, water, ground, source, protected, **options):
+def _walk_clearance(top, ground, terrain, walk):
+    xy, roof, floor = surface_overlay(top, terrain, walk.pavement)
+    required = LOWER_CLEARANCE["path"] + SLAB_DEPTH + BRIDGE_CLEARANCE_MARGIN_M
+    return (
+        bool(len(xy))
+        and np.all(
+            face_height(top, roof, xy) - face_height(terrain, floor, xy) >= required
+        )
+        and _walkable_grade(ground, terrain, walk.approaches)
+    )
+
+
+def _shared_crosswalk(layout, walks, routes, protected, ground, terrain, deadline):
+    ties = shapely.union_all(layout.anchors)
+    candidates = sorted(
+        (walk for walk in walks if walk.replaceable_source is not None),
+        key=lambda walk: (walk.span.distance(ties), shapely.normalize(walk.span).wkb),
+    )
+    if len(candidates) < 2:
+        return None
+    access = shapely.STRtree(
+        [
+            geometry
+            for name, geometry, tags in ground.source.features
+            if name == "transportation"
+            and tags.get("class") == "path"
+            and (not ordinary_crosswalk(tags) or at_grade_width(tags) is None)
+        ]
+    )
+    for i, receiver in enumerate(candidates):
+        for omitted in candidates[i + 1 :]:
+            if monotonic() >= deadline:
+                return None
+            plan = share_walk_crossing(
+                layout.footprint, omitted, receiver, routes, protected, access
+            )
+            if plan is None:
+                continue
+            banks = shapely.union_all(
+                (
+                    route_area(plan.retained, receiver.width).difference(
+                        layout.footprint
+                    ),
+                    *(route_area(path, omitted.width) for path in plan.approaches),
+                )
+            )
+            if not banks.is_empty and (
+                banks.intersects(protected)
+                or not _walkable_grade(ground, terrain, banks)
+            ):
+                continue
+            return plan, banks
+    return None
+
+
+def _fit_walk_crossings(layout, lower, water, ground, source, protected, **options):
     crossing = options["ground_crossing"]
     if not crossing.walks or ground.patch is not None:
         return None
@@ -1233,19 +1298,59 @@ def _fit_separated_walks(layout, lower, water, ground, source, protected, **opti
         for walk in crossing.walks
         if _walk_clearance(preview[0], ground, terrain, walk)
     )
-    if not below:
+    if below:
+        crossing = crossing.separate(below)
+        lower = (
+            *lower,
+            *(
+                (walk.pavement, LOWER_CLEARANCE["path"], walk.approaches)
+                for walk in below
+            ),
+        )
+        protected = shapely.union_all((protected, *(walk.approaches for walk in below)))
+        options["ground_crossing"] = crossing
+        result = _fit_network(
+            layout,
+            lower,
+            water,
+            ground,
+            source,
+            protected,
+            deadline=deadline,
+            **options,
+        )
+        if result is not None:
+            return result, crossing, lower, options["ground_replacements"]
+    shared = _shared_crosswalk(
+        layout,
+        crossing.walks,
+        options["approach_routes"],
+        protected,
+        ground,
+        terrain,
+        deadline,
+    )
+    if shared is None:
         return None
-    crossing = crossing.separate(below)
-    lower = (
-        *lower,
-        *((walk.pavement, LOWER_CLEARANCE["path"], walk.approaches) for walk in below),
+    plan, banks = shared
+    crossing = crossing.separate((plan.omitted,))
+    replacements = (*options["ground_replacements"], plan.replacement)
+    options.update(
+        ground_crossing=crossing,
+        ground_replacements=replacements,
+        graded_walk=plan.receiver.pavement,
     )
-    protected = shapely.union_all((protected, *(walk.approaches for walk in below)))
-    options["ground_crossing"] = crossing
     result = _fit_network(
-        layout, lower, water, ground, source, protected, deadline=deadline, **options
+        layout,
+        lower,
+        water,
+        ground,
+        source,
+        protected.union(banks),
+        deadline=deadline,
+        **options,
     )
-    return None if result is None else (result, crossing, lower)
+    return None if result is None else (result, crossing, lower, replacements)
 
 
 def _fit_ground_approaches(plan, lower, ground, source, protected):
@@ -1781,11 +1886,11 @@ def plan_road_bridge_networks(
                 and crossing
                 and not clearance_floors
             ):
-                separated_walks = _fit_separated_walks(
+                walk_fit = _fit_walk_crossings(
                     layout, lower, water, ground, source, protected, **fit_options
                 )
-                if separated_walks is not None:
-                    result, crossing, lower = separated_walks
+                if walk_fit is not None:
+                    result, crossing, lower, replacements = walk_fit
                     lower_areas = shapely.union_all([area for area, _, _ in lower])
                     ground_pavement = crossing.footprint
         if (
