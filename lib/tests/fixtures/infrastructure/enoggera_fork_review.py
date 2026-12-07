@@ -443,7 +443,7 @@ def _terminal_review(design, snapshot, pins, cache):
     road = None
     expected_decks = set(design["decks"])
     split_decks = set(design["split_decks"])
-    split = None
+    split, merge = None, None
     for repair in world.architecture.road_terminal_connections:
         connection = repair.connection
         decks = {contact.outline_id for contact in connection.contacts}
@@ -457,6 +457,18 @@ def _terminal_review(design, snapshot, pins, cache):
             if len(connection.road.axes) != 2:
                 raise ValueError("The split must keep both movements from the trunk")
             split = repair
+        if decks == {design["merge_deck"]} and len(connection.contacts) == 2:
+            elevated = {
+                way for way, layer, _ in connection.replaced_source_sections if layer
+            }
+            land = {row.source for row in connection.road.ground_replacements}
+            if elevated != {design["merge_elevated_way"]} or land != set(
+                design["merge_ground_ways"]
+            ):
+                raise ValueError(
+                    "The merge must own its elevated link and both ground arms"
+                )
+            merge = repair
         if decks != expected_decks:
             continue
         if len(ways) != 1:
@@ -473,6 +485,8 @@ def _terminal_review(design, snapshot, pins, cache):
         raise ValueError(f"Missing west bridge approach: {reports.keys()}")
     if split is None:
         raise ValueError("The westbound split must join both receiving decks")
+    if merge is None:
+        raise ValueError("The eastbound merge must reach two seats on the shared deck")
     split_road = split.connection.road
     bottom = indexed_surface_elevations(world.ground_pavement("road"))
     branch = split_road.axes[1]
@@ -487,7 +501,21 @@ def _terminal_review(design, snapshot, pins, cache):
         GRADE_LIMITS["motorway"],
     )
     split_report["retired_branch_ground_probes"] = len(at)
-    return {"west_terminals": reports, "east_split": split_report}, world, road
+    merge_report = _measure(
+        world,
+        merge.connection,
+        tuple(floor[1:] for floor in merge.floors),
+        GRADE_LIMITS["motorway"],
+    )
+    return (
+        {
+            "west_terminals": reports,
+            "east_split": split_report,
+            "east_merge": merge_report,
+        },
+        world,
+        road,
+    )
 
 
 def main():
@@ -506,7 +534,7 @@ def main():
     reference = None
     native = args.native_fork or args.airport
     airport = config["enoggera_airport_fork"] if args.airport else None
-    if args.shifted and not native:
+    if args.shifted and not native and not args.east_terminals:
         reference = _review(
             design, snapshot, pins, cache, search=args.search, prepare_only=True
         )
@@ -516,8 +544,10 @@ def main():
     elif args.shifted:
         design = design | {"window": design["shifted_window"]}
     if args.east_terminals:
+        terminal = config["enoggera_east_terminals"]
+        key = "shifted_window" if args.shifted else "window"
         report, world, plan = _terminal_review(
-            config["enoggera_east_terminals"], snapshot, pins, cache
+            terminal | {"window": terminal[key]}, snapshot, pins, cache
         )
     elif native:
         report, world, plan = _native_review(

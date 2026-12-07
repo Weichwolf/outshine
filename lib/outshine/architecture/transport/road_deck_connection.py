@@ -780,6 +780,22 @@ def ground_port_combinations(choices, limit):
                 heappush(pending, (cost + 1, candidate))
 
 
+def _span_surface(footprint, contact_height, origin, breaks):
+    spacing = 2.0
+    for offset in (np.zeros(2), np.array([0.5, 0.5]), np.array([0.25, 0.75])):
+        mesh = patch_mesh(
+            footprint, contact_height, origin + spacing * offset, spacing, breaks=breaks
+        )
+        panels = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+        if (
+            shapely.coverage_union_all(panels)
+            .buffer(CONTACT_TOLERANCE_M)
+            .covers(footprint)
+        ):
+            return mesh
+    return None
+
+
 def fit_road_span(
     layout,
     tags,
@@ -841,17 +857,16 @@ def fit_road_span(
         return z
 
     try:
-        surface = patch_mesh(
+        surface = _span_surface(
             footprint,
             contact_height,
             np.asarray(layout.axes[0].coords[0]),
-            2.0,
-            breaks=(
+            (
                 cut.boundary.intersection(footprint),
                 *(edge for edge, _, _ in profiles),
             ),
         )
-        if not np.isfinite(surface.vertices).all():
+        if surface is None or not np.isfinite(surface.vertices).all():
             return None
         top = fit_bridge_surface(
             surface,

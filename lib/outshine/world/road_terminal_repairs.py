@@ -160,10 +160,17 @@ def _junction_layouts(junction, pavement):
         )
         if layout is None:
             continue
+        (_, first), (_, second) = layout.deck_joins
+        if main.deck is branch.deck and (
+            first.pavement.intersection(second.pavement).area > CONTACT_TOLERANCE_M**2
+        ):
+            continue
         reach = tail.buffer(CONTACT_TOLERANCE_M)
         sections = (
             *main_sections,
             *branch_sections,
+            *main.elevated_sections,
+            *branch.elevated_sections,
             *(
                 (way, layer, part)
                 for way, layer, line in trunk.sections
@@ -178,7 +185,9 @@ def _junction_layouts(junction, pavement):
             replace(
                 layout,
                 cuts=cuts,
-                ground_sources=frozenset(way for way, _, _ in sections),
+                ground_sources=frozenset(
+                    way for way, layer, _ in sections if layer == 0
+                ),
             ),
             sections,
         )
@@ -231,7 +240,11 @@ def road_terminal_repairs(source, world, radius):
             [(road.axes[0], tags, carriageway_width(tags))], road.footprint
         )
         replacements = (
-            tuple(GroundRouteReplacement(way, axis) for way, _, axis in sections)
+            tuple(
+                GroundRouteReplacement(way, axis)
+                for way, layer, axis in sections
+                if layer == 0
+            )
             if retire_ground
             else ()
         )
@@ -271,7 +284,7 @@ def road_terminal_repairs(source, world, radius):
                     yield repair
                     break
     for run in sorted(
-        (run for run in runs if run.shared),
+        (run for run in runs if run.shared and not run.elevated_sections),
         key=lambda run: _terminal_priority(run, source),
     ):
         for layout, sections in _terminal_layouts(

@@ -11,7 +11,15 @@ from shapely.ops import substring
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .bridge_approaches import BridgeApproach
-from .road_forks import ForkCourse, _at_grade, _course, _motorway_edges, _trace
+from .road_forks import (
+    ForkCourse,
+    _at_grade,
+    _course,
+    _deck_exit,
+    _motorway_edges,
+    _outdoor_deck,
+    _trace,
+)
 from .road_grades import carriageway_width
 from .route_class import route_directions
 from .route_tiles import geography
@@ -27,6 +35,7 @@ class RoadTerminalRun:
     approach: BridgeApproach
     shared: bool
     toward_deck: bool
+    elevated_sections: tuple[tuple[int, int, shapely.LineString], ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +60,9 @@ def mapped_road_terminals(source, decks, extent):
         return
     portals, _ = source.road_bridge_context
     seen = set()
+    direct = []
+    pavements = defaultdict(list)
+    shared_decks = set()
     for deck in decks:
         if (
             not isinstance(deck, Viaduct)
@@ -64,6 +76,10 @@ def mapped_road_terminals(source, decks, extent):
             key=lambda row: (row[1]["id"], row[0].wkb),
         )
         shared = len({tags["id"] for _, tags in roads}) > 1
+        if shared:
+            shared_decks.add(id(deck))
+        for way in {tags["id"] for _, tags in roads}:
+            pavements[way, deck.outline_layer].append(deck)
         for axis, tags in roads:
             width = carriageway_width(tags)
             if width is None or tags.get("layer") != deck.outline_layer:
@@ -94,15 +110,114 @@ def mapped_road_terminals(source, decks, extent):
                 key = deck.outline_id, deck.outline_layer, tags["id"], mouth
                 if entry <= width and key not in seen:
                     seen.add(key)
-                    yield RoadTerminalRun(
-                        deck,
-                        tags,
-                        width,
-                        substring(inside, 0, entry + min(run / 2, 2 * width)),
-                        approach,
-                        shared,
-                        inward == direction,
+                    direct.append(
+                        RoadTerminalRun(
+                            deck,
+                            tags,
+                            width,
+                            substring(inside, 0, entry + min(run / 2, 2 * width)),
+                            approach,
+                            shared,
+                            inward == direction,
+                        )
                     )
+    yield from direct
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is not None:
+        yield from _extended_terminals(
+            direct, portals, graph, source.metric, pavements, shared_decks, extent
+        )
+
+
+def _extended_terminals(direct, approaches, graph, project, pavements, shared, extent):
+    candidates = defaultdict(list)
+    for run in direct:
+        if len(run.approach.junction) == 2:
+            point = tuple(np.round(run.approach.road.axis.coords[-1], 6))
+            candidates[point, run.toward_deck].append(run)
+    missing = {
+        key: group[0]
+        for key, group in candidates.items()
+        if len(group) == 1 and group[0].shared
+    }
+    if not missing:
+        return
+    owners = _motorway_edges(graph)
+    upstream, downstream = defaultdict(set), defaultdict(set)
+    for a, b in graph.connections("motor"):
+        if _outdoor_deck(a) and _outdoor_deck(b):
+            downstream[a].add(b)
+            upstream[b].add(a)
+    for portal in graph.portals:
+        node = portal.structure
+        if not (_at_grade(portal.ground) and _outdoor_deck(node) and node.cut is None):
+            continue
+        entering = "motor" in portal.enter_modes
+        leaving = "motor" in portal.exit_modes
+        if entering == leaving:
+            continue
+        mouth = project(*geography(node.point))[0]
+        if not extent.covers(shapely.Point(mouth)):
+            continue
+        layer = node.domain[1]
+        approach = approaches.get((layer, tuple(mouth.round(6))))
+        if approach is None or approach.road is None or len(approach.junction) != 2:
+            continue
+        key = tuple(np.round(approach.road.axis.coords[-1], 6)), entering
+        present = missing.get(key)
+        if present is None or approach is present.approach:
+            continue
+        width = approach.road.width
+        neighbors = downstream if entering else upstream
+        peers = [n for n in neighbors[node] if n.point == portal.structure_next]
+        if len(peers) != 1:
+            continue
+        (peer,) = peers
+        belongs = lambda n, domain=node.domain: n.cut is None and n.domain == domain
+        nodes = _trace((node, peer), neighbors, belongs, owners, reverse=leaving)
+        course = _course(nodes, owners, project)
+        if course is None:
+            continue
+        if leaving:
+            course = ForkCourse(
+                course.axis.reverse(),
+                tuple(
+                    (way, level, segment.reverse())
+                    for way, level, segment in reversed(course.sections)
+                ),
+                course.nodes[::-1],
+            )
+        seat = _deck_exit(course, pavements, width)
+        if seat is None:
+            continue
+        (way, _, tags) = owners[(node, peer) if entering else (peer, node)]
+        row = dict(tags) | {"id": way}
+        if carriageway_width(row) != width:
+            continue
+        deck = seat.deck
+        outside = seat.axis.difference(deck.pavement)
+        if outside.geom_type != "LineString" or outside.length <= CONTACT_TOLERANCE_M:
+            continue
+        reach = outside.buffer(CONTACT_TOLERANCE_M)
+        sections = tuple(
+            (way, layer, part)
+            for way, layer, segment in course.sections
+            for part in shapely.get_parts(
+                segment.intersection(reach).difference(deck.pavement)
+            )
+            if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
+        )
+        if sections:
+            yield RoadTerminalRun(
+                deck,
+                row,
+                width,
+                seat.axis,
+                approach,
+                id(deck) in shared,
+                entering,
+                sections,
+            )
 
 
 def mapped_terminal_junctions(runs, graph, project):
@@ -137,7 +252,7 @@ def mapped_terminal_junctions(runs, graph, project):
         main, branch = sorted(
             terminals, key=lambda run: (-run.width, not run.shared, run.tags["id"])
         )
-        if main.deck is branch.deck or main.toward_deck != branch.toward_deck:
+        if main.toward_deck != branch.toward_deck:
             continue
         forward = main.toward_deck
         arms, trunk = (downstream, upstream) if forward else (upstream, downstream)
