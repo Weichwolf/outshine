@@ -78,17 +78,15 @@ def _assemble(
             water_bridge_profiles=source.water_bridge_profiles,
             bridge_context=lambda: source.viaduct_context,
         )
-        roads = {}
+        planned = (
+            () if planned_connections is None else planned_connections(source, decks)
+        )
         extra = ()
         if revise_decks is not None:
             decks, extra = revise_decks(source, decks)
-        if planned_connections is not None:
-            roads["planned_road_connections"] = (
-                *planned_connections(source, decks),
-                *extra,
-            )
-        elif extra or not automatic_overpasses:
-            roads["planned_road_connections"] = extra
+        roads = {}
+        if planned_connections is not None or extra or not automatic_overpasses:
+            roads["planned_road_connections"] = (*planned, *extra)
         local = assemble(
             source,
             radius,

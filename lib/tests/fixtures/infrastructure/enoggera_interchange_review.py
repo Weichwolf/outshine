@@ -231,20 +231,24 @@ def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
     return plan
 
 
+def _frame_change(source, target):
+    offset = target.metric(np.array([source.lon]), np.array([source.lat]))[0]
+    return target.metres / source.metres, offset, source.datum - target.datum
+
+
+def _project_mesh(mesh, scale, offset, datum_shift):
+    vertices = mesh.vertices.copy()
+    vertices[:, :2] = vertices[:, :2] * scale + offset
+    vertices[:, 2] += datum_shift
+    return Mesh(vertices, mesh.triangles)
+
+
 def _project_plan(plan, source, target, retired):
     road = plan.road
-    offset = target.metric(np.array([source.lon]), np.array([source.lat]))[0]
-    scale = target.metres / source.metres
-    datum_shift = source.datum - target.datum
+    scale, offset, datum_shift = _frame_change(source, target)
 
     def project_shape(shape):
         return shapely.transform(shape, lambda xy: xy * scale + offset)
-
-    def project_mesh(mesh):
-        vertices = mesh.vertices.copy()
-        vertices[:, :2] = vertices[:, :2] * scale + offset
-        vertices[:, 2] += datum_shift
-        return Mesh(vertices, mesh.triangles)
 
     axes = tuple(map(project_shape, road.axes))
     return replace(
@@ -255,8 +259,8 @@ def _project_plan(plan, source, target, retired):
             lower_routes=project_shape(road.lower_routes),
             pier_exclusions=project_shape(road.pier_exclusions),
             outline=retired.footprint,
-            top=project_mesh(road.top),
-            solid=project_mesh(road.solid),
+            top=_project_mesh(road.top, scale, offset, datum_shift),
+            solid=_project_mesh(road.solid, scale, offset, datum_shift),
             anchors=tuple(map(project_shape, road.anchors)),
             axes=axes,
             carriageways=frozenset(map(id, axes)),
@@ -371,6 +375,7 @@ def main():
     plan = None
     projected = None
     upper = None
+    search = None
 
     def prepare(source, decks):
         nonlocal plan
@@ -393,9 +398,17 @@ def main():
         return (projected,)
 
     def revise(source, decks):
-        nonlocal upper
-        decks, upper = enoggera_deck_join(
-            source, decks, design["upper_join"], shifted["radius_m"]
+        nonlocal upper, search
+        floor = _project_mesh(
+            Mesh(*baseline.ground_pavement("road")), *_frame_change(anchor, source)
+        )
+        decks, upper, search = enoggera_deck_join(
+            source,
+            decks,
+            design["upper_join"],
+            shifted["radius_m"],
+            floor,
+            projected.road.outline,
         )
         return decks, (upper,)
 
@@ -425,7 +438,7 @@ def main():
         report = measure_deck_join(
             world, upper, design["upper_join"]["pavement_width_m"]
         )
-        print(json.dumps({"upper_join": report}), flush=True)
+        print(json.dumps({"upper_join": report | search}), flush=True)
 
 
 if __name__ == "__main__":

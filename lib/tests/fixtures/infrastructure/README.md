@@ -111,9 +111,12 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.enoggera_interchange_review
 ```
 
-Pass `--upper-join` to mount the proposed motorway transition between two
-retained viaducts in the shifted window. The review measures the lane across
-both deck seams and the clearance above the lower emitted roads.
+Pass `--upper-join` to resolve the directed motorway joint in the shifted
+window. The review assigns both source ways to pavement, searches terminal
+cuts within 130 m of the joint and derives the profile lift from the lower
+road mesh. At the study's 4.50 m width the 5 m search step allows at most
+676 pairs. The mounted result is checked at both deck seams and above the
+lower emitted roads.
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`

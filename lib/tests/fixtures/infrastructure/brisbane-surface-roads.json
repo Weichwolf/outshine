@@ -120,8 +120,7 @@
     "retired_carriageways": [7432329052, 11275049332, 13303439442],
     "upper_join": {
       "expected_evidence": [[189445513, 520653542], [189445493, 7432329072]],
-      "setbacks_m": [35, 85],
-      "lift_m": 0.38,
+      "headroom_allowance_m": 0.03,
       "pavement_width_m": 4.5
     }
   },

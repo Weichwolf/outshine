@@ -1,9 +1,11 @@
 """Replay a replacement for the discontinuous upper Enoggera motorway join."""
 
-from itertools import chain
+from itertools import chain, product
+from math import ceil
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.architecture.transport.bridges import (
     GUARD_INSET_M,
     GUARD_POST_HALF_WIDTH_M,
@@ -16,6 +18,7 @@ from outshine.architecture.transport.road_deck_connection import (
     cut_road_deck_terminal,
 )
 from outshine.architecture.transport.road_deck_joints import road_deck_joints
+from outshine.architecture.transport.road_deck_profiles import minimum_deck_lift
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import (
@@ -76,7 +79,7 @@ def _terminal(deck, road, station, toward, protected, pavement_width):
     return terminal, (shapely.get_coordinates(edge.interpolate(inset))[0], tangent)
 
 
-def _ribbon(axis, terminals, ports, lift):
+def _ribbon(axis, terminals, ports, lower, occupied):
     points = shapely.get_coordinates(shapely.segmentize(axis, 0.45))
     (start, v0), (end, v1) = ports
     directions = np.vstack((v0, points[2:] - points[:-2], v1))
@@ -91,36 +94,93 @@ def _ribbon(axis, terminals, ports, lift):
     sides = widths[0] + fraction[:, None] * (widths[1] - widths[0])
     offsets = np.column_stack((sides[:, 0], np.zeros(len(points)), sides[:, 1]))
     xy = points[:, None, :] + offsets[:, :, None] * normals[:, None, :]
-    upper, lower = (terminal.deck for terminal in terminals)
-    gradients = np.array([upper.surface_gradient(start), lower.surface_gradient(end)])
+    departure, arrival = (terminal.deck for terminal in terminals)
+    gradients = np.array(
+        [departure.surface_gradient(start), arrival.surface_gradient(end)]
+    )
     profile = CubicHermiteSpline(
         [0, stations[-1]],
-        [upper.height(start), lower.height(end)],
+        [departure.height(start), arrival.height(end)],
         np.einsum("ij,ij->i", gradients, directions[[0, -1]]),
     )
     crossfall = np.einsum("ij,ij->i", gradients, normals[[0, -1]])
-    crown = profile(stations) + lift * 16 * fraction**2 * (1 - fraction) ** 2
+    crown = profile(stations)
     height = crown[:, None] + offsets * (
         crossfall[0] + fraction[:, None] * (crossfall[1] - crossfall[0])
     )
-    height[0], height[-1] = upper.height(xy[0]), lower.height(xy[-1])
+    height[0], height[-1] = departure.height(xy[0]), arrival.height(xy[-1])
     grade = np.diff(height, axis=0) / np.linalg.norm(np.diff(xy, axis=0), axis=2)
     if np.max(abs(grade)) > GRADE_LIMITS["motorway"]:
         raise ValueError("The sampled motorway tracks exceed the grade limit")
     area = shapely.Polygon([*xy[:, 0], *xy[::-1, -1]])
-    if not area.is_valid or any(
-        area.intersection(t.deck.footprint).area > 1e-6 for t in terminals
+    if (
+        not area.is_valid
+        or area.intersection(occupied).area > 1e-6
+        or any(area.intersection(t.deck.footprint).area > 1e-6 for t in terminals)
     ):
-        raise ValueError("The replacement ribbon overlaps a retained deck at its seam")
+        raise ValueError("The replacement ribbon overlaps retained construction")
     vertices = np.dstack((xy, height)).reshape(-1, 3)
     nodes = np.arange(len(vertices)).reshape(-1, 3)
     a, b = nodes[:-1, :-1], nodes[:-1, 1:]
     c, d = nodes[1:, :-1], nodes[1:, 1:]
     triangles = np.stack((a, c, b, b, c, d), axis=-1).reshape(-1, 3)
-    return area, Mesh(vertices, triangles)
+    shape = 16 * fraction**2 * (1 - fraction) ** 2
+    lift = minimum_deck_lift(
+        Mesh(vertices, triangles), np.repeat(shape, 3), area, lower, SLAB_DEPTH
+    )
+    if lift is None:
+        raise ValueError("The required headroom conflicts with a fixed deck contact")
+    height += lift * shape[:, None]
+    grade = np.diff(height, axis=0) / np.linalg.norm(np.diff(xy, axis=0), axis=2)
+    if np.max(abs(grade)) > GRADE_LIMITS["motorway"]:
+        raise ValueError("The raised motorway tracks exceed the grade limit")
+    return area, Mesh(np.dstack((xy, height)).reshape(-1, 3), triangles), lift
 
 
-def enoggera_deck_join(source, decks, design, radius):
+def _seat_candidates(approach, flow, width):
+    stride = ceil(width)
+    for setback in range(stride, int(2 * DESIGN_TIE_IN_M) + 1, stride):
+        station = approach.axis.length - setback if flow > 0 else setback
+        if not 4 < station < approach.axis.length - 4:
+            continue
+        try:
+            seat = _terminal(
+                approach.deck, approach.axis, station, flow, approach.protected, width
+            )
+        except ValueError:
+            continue
+        yield setback, seat
+
+
+def _find_ribbon(approaches, width, lower, occupied):
+    candidates = product(
+        _seat_candidates(approaches[0], 1, width),
+        _seat_candidates(approaches[1], -1, width),
+    )
+    for tested, ((before, a), (after, b)) in enumerate(
+        sorted(candidates, key=lambda pair: (pair[0][0] + pair[1][0], pair[0][0])), 1
+    ):
+        terminals, ports = zip(a, b, strict=True)
+        axis = cubic_road_connection(
+            *ports, handles=(1 / 3, 1 / 3), minimum_radius_m=22.5, error_m=0.025
+        )
+        if axis is None:
+            continue
+        try:
+            footprint, top, lift = _ribbon(axis, terminals, ports, lower, occupied)
+        except ValueError:
+            continue
+        return (
+            terminals,
+            axis,
+            footprint,
+            top,
+            {"setbacks_m": [before, after], "lift_m": lift, "tested_pairs": tested},
+        )
+    raise ValueError("No deck transition fits the bounded setback search")
+
+
+def enoggera_deck_join(source, decks, design, radius, floor, replaced):
     joints = road_deck_joints(
         source.transport_graph,
         chain(source.features, source.viaduct_context),
@@ -139,29 +199,21 @@ def enoggera_deck_join(source, decks, design, radius):
     ]
     if evidence != design["expected_evidence"]:
         raise ValueError(f"The directed deck joint changed: {evidence}")
-    selected = []
-    for direction, approach, setback in zip(
-        (-1, 1), approaches, design["setbacks_m"], strict=True
-    ):
-        axis = approach.axis
-        station = axis.length - setback if direction < 0 else setback
-        selected.append(
-            _terminal(
-                approach.deck,
-                axis,
-                station,
-                -direction,
-                approach.protected,
-                design["pavement_width_m"],
-            )
-        )
-    terminals, ports = zip(*selected, strict=True)
-    axis = cubic_road_connection(
-        *ports, handles=(1 / 3, 1 / 3), minimum_radius_m=22.5, error_m=0.025
+    occupied = shapely.union_all(
+        [
+            deck.footprint
+            for deck in decks
+            if deck is not approaches[0].deck
+            and deck is not approaches[1].deck
+            and deck.footprint != replaced
+        ]
     )
-    if axis is None:
-        raise ValueError("No admissible curve between the selected deck seats")
-    footprint, top = _ribbon(axis, terminals, ports, design["lift_m"])
+    terminals, axis, footprint, top, search = _find_ribbon(
+        approaches,
+        design["pavement_width_m"],
+        ((floor, DEFAULT_ROAD_CLEARANCE_M + design["headroom_allowance_m"]),),
+        occupied,
+    )
     seats = tuple(
         RoadDeckContact(
             terminal.deck.outline_id,
@@ -196,6 +248,7 @@ def enoggera_deck_join(source, decks, design, radius):
     return (
         tuple(revised_decks.get(deck.outline_id, deck) for deck in decks),
         FittedRoadConnection(connection, seats),
+        search,
     )
 
 
