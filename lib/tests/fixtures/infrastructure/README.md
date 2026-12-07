@@ -118,6 +118,17 @@ road mesh. At the study's 4.50 m width the 5 m search step allows at most
 676 pairs. The mounted result is checked at both deck seams and above the
 lower emitted roads.
 
+The Enoggera fork review fits three mapped approaches to two retained deck
+exits in a window with a 420 m half-width. It checks pavement, grade and five seams
+after assembly and measures the fitted slab against baseline crossing
+surfaces. The approach stations are pinned. Automatic selection, a second
+window and continuity of the lower paths still need review.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_fork_review
+```
+
 The ordinary Enoggera review uses two 250 m camera windows with automatic
 assembly. It checks that the mounted transition is published with its deck
 seats and that sampled pavement stays fixed when the camera moves.
