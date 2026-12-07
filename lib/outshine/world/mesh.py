@@ -154,7 +154,10 @@ from outshine.world.layered_path_repairs import (
 )
 from outshine.world.returning_road_repairs import coupled_road_fork_repairs
 from outshine.world.returning_terminal_repairs import returning_terminal_repairs
-from outshine.world.road_connection_repairs import accepts_road_connection
+from outshine.world.road_connection_repairs import (
+    accepts_road_connection,
+    replaced_bridge_outlines,
+)
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
     motorway_deck_repair,
@@ -1471,6 +1474,9 @@ def _assemble(
         for source_id, area in path.blocked_caps:
             path_caps[source_id].append(area)
     path_caps = {key: shapely.union_all(areas) for key, areas in path_caps.items()}
+    retired_outlines = replaced_bridge_outlines(
+        source.features, replaced_source_sections, extent
+    )
     for name, geom, prop in source.features:
         if (
             name == "transportation"
@@ -1485,6 +1491,8 @@ def _assemble(
             ):
                 continue
             kind = route_class(prop)
+            if id(geom) in retired_outlines:
+                continue
             if kind == "bridge" and any(
                 level == prop.get("layer", 1) and geom.equals(outline)
                 for level, outline in replaced

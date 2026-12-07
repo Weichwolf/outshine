@@ -655,6 +655,10 @@ def _coupled_review(design, snapshot, pins, cache, upper_evidence):
         accepts_road_connection(world, item) for item in loop_repairs
     ):
         raise ValueError("Both returning terminal sections must be mounted together")
+    if any(
+        cap.source_id == expected["source_outline"] for cap in world.unfitted_routes
+    ):
+        raise ValueError("The mounted loop must retire its unfitted bridge outline")
     loop_reports = [
         _measure(
             world,

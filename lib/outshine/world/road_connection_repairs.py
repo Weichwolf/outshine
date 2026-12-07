@@ -12,6 +12,7 @@ from outshine.architecture.transport.road_deck_connection import (
     FittedRoadConnection,
     fit_road_span,
 )
+from outshine.architecture.transport.route_class import route_class, route_storey
 from outshine.architecture.transport.surface import slab_for_rendering
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
@@ -19,6 +20,7 @@ from outshine.architecture.transport.viaducts import (
     viaduct_columns,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygons
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     has_matching_surface,
@@ -39,6 +41,55 @@ class RoadConnectionRepair:
     connection: FittedRoadConnection
     cuts: shapely.Geometry
     floors: tuple
+
+
+def replaced_bridge_outlines(features, sections, extent):
+    if not sections:
+        return frozenset()
+    levels = {level for _, level in sections}
+    outlines, carriers = [], []
+    for name, shape, tags in features:
+        bridge = tags.get("brunnel") == "bridge"
+        level = tags.get("layer", 1 if bridge else 0)
+        if name != "transportation" or level not in levels:
+            continue
+        kind = route_class(tags)
+        if bridge and kind == "bridge" and shape.geom_type.endswith("Polygon"):
+            outlines.append((shape, level))
+        elif (
+            (bridge or level > 0)
+            and tags.get("brunnel") != "tunnel"
+            and kind != "ferry"
+            and shape.geom_type.endswith("LineString")
+            and not any(route_storey(tags))
+        ):
+            carriers.append((shape, level, tags.get("id")))
+    index = shapely.STRtree([shape for shape, _, _ in carriers])
+    retired = set()
+    for shape, level in outlines:
+        parts = tuple(polygons(shapely.make_valid(shape).intersection(extent)))
+        if parts and all(
+            _outline_carriers_covered(part, level, sections, carriers, index)
+            for part in parts
+        ):
+            retired.add(id(shape))
+    return frozenset(retired)
+
+
+def _outline_carriers_covered(outline, level, sections, carriers, index):
+    matched = False
+    for j in index.query(outline, "intersects"):
+        axis, other_level, owner = carriers[j]
+        if level != other_level:
+            continue
+        inside = axis.intersection(outline)
+        if inside.length <= CONTACT_TOLERANCE_M:
+            continue
+        covered = sections.get((owner, level))
+        if covered is None or inside.difference(covered).length > CONTACT_TOLERANCE_M:
+            return False
+        matched = True
+    return matched
 
 
 def _retained_floors(world, area, cuts, *, fitted_only=True):

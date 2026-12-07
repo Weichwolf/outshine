@@ -37,11 +37,40 @@ from outshine.world.road_connection_repairs import (
     RoadConnectionRepair,
     accepts_road_connection,
     fit_road_connection,
+    replaced_bridge_outlines,
 )
 from outshine.world.road_overpass_replacements import _lower_roads
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_bridge_outline_retires_after_all_same_level_carriers_are_replaced(self):
+        outline = shapely.box(0, -4, 20, 4)
+        extent = shapely.box(-10, -10, 30, 10)
+        ramp = shapely.LineString([(-5, 0), (25, 0)])
+        walk = shapely.LineString([(-5, 2), (25, 2)])
+        features = (
+            ("transportation", outline, {"class": "bridge", "brunnel": "bridge"}),
+            (
+                "transportation",
+                ramp,
+                {"class": "motorway", "brunnel": "bridge", "id": 1},
+            ),
+            ("transportation", walk, {"class": "path", "layer": 2, "id": 2}),
+        )
+        full = {(1, 1): ramp.buffer(CONTACT_TOLERANCE_M)}
+        partial = {
+            (1, 1): shapely.LineString([(-5, 0), (15, 0)]).buffer(CONTACT_TOLERANCE_M)
+        }
+        self.assertEqual(
+            replaced_bridge_outlines(features, full, extent), {id(outline)}
+        )
+        self.assertFalse(replaced_bridge_outlines(features, partial, extent))
+        shared = features[:2] + (
+            ("transportation", walk, {"class": "path", "layer": 1, "id": 2}),
+        )
+        self.assertFalse(replaced_bridge_outlines(shared, full, extent))
+        self.assertFalse(replaced_bridge_outlines(features[:1], full, extent))
+
     def test_coupled_spans_mount_with_a_drivable_shared_seam(self):
         empty = shapely.Polygon()
         source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
