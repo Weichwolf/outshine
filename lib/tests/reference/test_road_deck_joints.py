@@ -3,7 +3,11 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.road_deck_joints import road_deck_joints
+from outshine.architecture.transport.bridge_approaches import BridgeApproach
+from outshine.architecture.transport.road_deck_joints import (
+    ground_deck_joints,
+    road_deck_joints,
+)
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
     RouteGraph,
@@ -114,3 +118,29 @@ class RoadDeckJointTest(unittest.TestCase):
     def test_a_tie_between_physical_decks_is_left_unresolved(self):
         twin = replace(self.left, outline_id=401)
         self.assertEqual(self._find(decks=(self.left, twin, self.right)), ())
+
+    def test_ground_repair_requires_a_directed_ground_port_on_the_unsupported_arm(self):
+        axis = self.features[1][1]
+        ground = axis.coords[-1]
+        port = BridgeApproach(np.asarray([ground, (80, 0)]), False, True)
+        graph = RouteGraph(
+            (self.up, self.down), (), (), (), (), bridge_joints=(self.joint,)
+        )
+
+        def find(contact, decks=(self.left,)):
+            return ground_deck_joints(
+                graph,
+                self.features,
+                decks,
+                _metric,
+                self.extent,
+                {(1, tuple(np.round(ground, 6))): contact},
+            )
+
+        (joint,) = find(port)
+        self.assertIs(joint.ground, port)
+        self.assertIs(joint.receiver.deck, self.left)
+        self.assertEqual(joint.axis.coords[0], ground)
+        self.assertFalse(joint.toward_deck)
+        self.assertFalse(find(replace(port, entry=True, exit=False)))
+        self.assertFalse(find(port, decks=(self.left, self.right)))

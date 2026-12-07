@@ -14,9 +14,9 @@ from outshine.terrain.ground_surface import (
     mapped_lane_count,
 )
 
-from .bridge_approaches import DESIGN_TIE_IN_M
+from .bridge_approaches import DESIGN_TIE_IN_M, BridgeApproach
 from .road_bridges import DECK_END_STEP_M
-from .road_grades import carriageway_width
+from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .route_tiles import geography
 from .viaducts import Viaduct
@@ -39,6 +39,15 @@ class RoadDeckJoint:
     arrival: RoadDeckApproach
     source_point: tuple[int, int]
     step_m: float
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class GroundDeckJoint:
+    ground: BridgeApproach
+    axis: shapely.LineString
+    tags: dict
+    receiver: RoadDeckApproach
+    toward_deck: bool
 
 
 def _joint_ways(graph):
@@ -134,10 +143,7 @@ def _approach(node, way, point, departure, carried, observed):
     )
 
 
-def road_deck_joints(graph, features, decks, project, extent):
-    """Find unseated one-to-one motor links with unambiguous local deck ownership."""
-    if not graph.bridge_joints:
-        return ()
+def _deck_roads(features, decks):
     observed = {
         id(shape): (shape, tags)
         for name, shape, tags in features
@@ -160,6 +166,68 @@ def road_deck_joints(graph, features, decks, project, extent):
                 and len(route_directions(tags)) == 1
             ):
                 carried[tags["id"], deck.outline_layer].append((deck, shape, tags))
+    return observed, carried
+
+
+def ground_deck_joints(graph, features, decks, project, extent, ground_ports):
+    if not graph.bridge_joints or not ground_ports:
+        return ()
+    observed, carried = _deck_roads(features, decks)
+    unsupported = defaultdict(list)
+    for axis, tags in observed.values():
+        key = tags.get("id"), tags.get("layer", 0)
+        if (
+            key not in carried
+            and tags.get("brunnel") == "bridge"
+            and tags.get("class") in GRADE_LIMITS
+            and axis.geom_type == "LineString"
+            and not axis.is_empty
+            and len(route_directions(tags)) == 1
+        ):
+            unsupported[key].append((axis, tags))
+    result = {}
+    for departure, arrival, before, after in _joint_ways(graph):
+        point = project(*geography(departure.point))[0]
+        if not shapely.contains_xy(extent, *point):
+            continue
+        for free, seated, way, host, toward_deck in (
+            (departure, arrival, before, after, True),
+            (arrival, departure, after, before, False),
+        ):
+            approaches = {}
+            for shape, tags in unsupported[way, free.domain[1]]:
+                (direction,) = route_directions(tags)
+                axis = shape if (direction > 0) == toward_deck else shape.reverse()
+                if (
+                    np.linalg.norm(np.asarray(axis.coords[-1]) - point)
+                    > CONTACT_TOLERANCE_M
+                ):
+                    continue
+                contact = ground_ports.get(
+                    (free.domain[1], tuple(np.round(axis.coords[0], 6)))
+                )
+                if contact is not None and (
+                    contact.entry if toward_deck else contact.exit
+                ):
+                    approaches[axis.wkb] = axis, tags, contact
+            if len(approaches) != 1:
+                continue
+            receiver = _approach(
+                seated, host, point, not toward_deck, carried, observed
+            )
+            if receiver is not None:
+                axis, tags, contact = next(iter(approaches.values()))
+                result[departure.point, before, after] = GroundDeckJoint(
+                    contact, axis, tags, receiver, toward_deck
+                )
+    return tuple(result[key] for key in sorted(result))
+
+
+def road_deck_joints(graph, features, decks, project, extent):
+    """Find unseated one-to-one motor links with unambiguous local deck ownership."""
+    if not graph.bridge_joints:
+        return ()
+    observed, carried = _deck_roads(features, decks)
     result = {}
     for departure, arrival, before, after in _joint_ways(graph):
         point = project(*geography(departure.point))[0]
