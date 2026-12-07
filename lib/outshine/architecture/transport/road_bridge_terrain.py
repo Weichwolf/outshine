@@ -13,6 +13,7 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, fit_surface_heights
+from .road_bridge_trams import lower_routes_without_carried_trams
 from .tram_routes import TRAM_BED_WIDTH_M
 
 BRIDGEHEAD_GRADE_M = 12.0
@@ -172,8 +173,6 @@ def _side_road_surface(
 
 
 def _side_road_reservations(footprint, lead, routes, retained):
-    if hasattr(routes, "query"):
-        routes = routes.query(footprint)
     stem = lead.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
     reservations = []
     for axis, tags in routes or ():
@@ -200,8 +199,6 @@ def _side_road_reservations(footprint, lead, routes, retained):
 def _fit_side_road(
     top, deck, end, ground, protected, crossfall, rail_foundations, route_reservations
 ):
-    if end.outside is None:
-        return None
     seam = end.seam
     vertices = top.vertices
     profile = vertices[
@@ -277,11 +274,22 @@ def fit_side_road_aprons(
     rail_foundations,
     approach_routes,
     ground_replacements,
+    *,
+    tram_tracks=(),
 ):
     retained = ground_route_parts(carried_routes=ground_replacements)
 
     def route_reservations(area, lead):
-        return _side_road_reservations(area, lead, approach_routes, retained)
+        routes = (
+            approach_routes.query(area)
+            if hasattr(approach_routes, "query")
+            else approach_routes or ()
+        )
+        if tram_tracks:
+            routes = lower_routes_without_carried_trams(
+                routes, deck, tram_tracks, keep_exterior=True
+            )
+        return _side_road_reservations(area, lead, routes, retained)
 
     aprons = []
     for end in ends:

@@ -323,6 +323,54 @@ class RoadBridgeTest(unittest.TestCase):
             min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
         )
 
+    def test_extended_tram_ramp_keeps_a_through_cross_street(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        side = way(
+            6,
+            [(1350, 1750), (1350, 2000), (1350, 2250)],
+            {"class": "minor", "width": 5},
+        )
+        source = scene((*rows, side))
+        offsets = street_trams_on_branching_bridge(source, half_span=16)
+        fitted = assemble(source, 160)
+        (deck,) = fitted.architecture.bridge_networks
+        self.assertEqual(len(deck.ground_seams), 2)
+        self.assertEqual(len(deck.aprons), 2)
+        cross_street = next(
+            line for _, line, tags in source.features if tags.get("id") == 6
+        )
+        self.assertFalse(deck.lower_routes.intersects(cross_street))
+        x = cross_street.centroid.x
+        self.assertGreater(deck.height([[x, 0]])[0], 0.5)
+        road = indexed_surface_elevations(fitted["road"])
+        flangeway = indexed_surface_elevations(fitted["tram flangeway"])
+        heads = indexed_surface_elevations(fitted["rail head"])
+        stations = np.linspace(-25, 25, 401)
+        for lane in (-1.25, 1.25):
+            course = np.c_[np.full(len(stations), x + lane), stations]
+            z = np.maximum.reduce(
+                (
+                    road(course),
+                    flangeway(course) + FLANGEWAY_DEPTH_M,
+                    heads(course) - RAIL_HEAD_RISE_M,
+                )
+            )
+            self.assertTrue(np.isfinite(z).all())
+            self.assertLessEqual(abs(np.diff(z) / np.diff(stations)).max(), 0.16 + 2e-6)
+            np.testing.assert_allclose(z[[0, -1]], 0, atol=2e-6)
+        for y in offsets:
+            for offset in (-RAIL_HEAD_SPACING_M / 2, RAIL_HEAD_SPACING_M / 2):
+                track = np.c_[
+                    np.linspace(x - 10, x + 10, 161), np.full(161, y + offset)
+                ]
+                np.testing.assert_allclose(
+                    heads(track), deck.height(track) + RAIL_HEAD_RISE_M, atol=2e-6
+                )
+        below = np.array([[RAIL_HEAD_SPACING_M / 2, 0], [-RAIL_HEAD_SPACING_M / 2, 0]])
+        self.assertGreaterEqual(
+            min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
+        )
+
     def test_raised_side_road_joins_a_deck_through_a_local_terrain_patch(self):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)), optimize_bridge_surfaces=False

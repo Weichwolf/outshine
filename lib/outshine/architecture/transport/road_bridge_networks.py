@@ -1133,8 +1133,13 @@ def _fit_network(
         top, solid = fitted
         if not adjustment:
             return top, solid, ()
+        reserved = (
+            protected
+            if ground_crossing is None
+            else protected.union(ground_crossing.footprint)
+        )
         aprons = fit_bridgeheads(
-            top, anchors, extensions, ground, protected, float(min(limits))
+            top, anchors, extensions, ground, reserved, float(min(limits))
         )
         if aprons is not None:
             return top, solid, aprons
@@ -1166,6 +1171,7 @@ def _fit_network(
                 rail_foundations,
                 approach_routes,
                 ground_replacements,
+                tram_tracks=tram_tracks,
             )
             if aprons is not None:
                 return top, solid, aprons
@@ -1611,6 +1617,7 @@ def plan_road_bridge_networks(
                 nearby,
                 separated,
                 vehicle_mode="bus" if kind == "busway" else "motor",
+                through_streets=through_approaches is not None,
             )
             if shared_ground.seams:
                 crossing = shared_ground
@@ -1667,7 +1674,6 @@ def plan_road_bridge_networks(
         protected = shapely.union_all(
             [fixed_terrain, structures, lower_areas, existing_aprons]
             + [area for _, area, _ in clearance_floors]
-            + ([] if crossing is None else [ground_pavement])
         )
         result, underpass = None, None
         if ground_approaches is not None:

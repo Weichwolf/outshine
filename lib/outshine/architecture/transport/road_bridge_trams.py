@@ -102,7 +102,9 @@ def road_bridge_trams(layout, layer, network):
     return layout._replace(footprint=footprint, anchors=anchors), parts
 
 
-def lower_routes_without_carried_trams(routes, footprint, tracks):
+def lower_routes_without_carried_trams(
+    routes, footprint, tracks, *, keep_exterior=False
+):
     aliases = tuple(track.course.buffer(TRACK_ALIAS_M) for track in tracks)
     for axis, tags in routes:
         if tags.get("class") != "transit" or tags.get("subclass") != "tram":
@@ -115,6 +117,10 @@ def lower_routes_without_carried_trams(routes, footprint, tracks):
                 for alias in aliases
             ):
                 yield part, tags
+            elif keep_exterior:
+                for lead in shapely.get_parts(part.difference(footprint)):
+                    if lead.geom_type == "LineString" and not lead.is_empty:
+                        yield lead, tags
 
 
 def draw_road_bridge_trams(meshes, deck):
