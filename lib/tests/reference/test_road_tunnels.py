@@ -16,7 +16,10 @@ from outshine.architecture.transport.road_bore_approaches import (
     fit_open_road_approach,
     fit_road_bore_approach,
 )
-from outshine.architecture.transport.road_connection import cubic_road_connection
+from outshine.architecture.transport.road_connection import (
+    cubic_road_connection,
+    spline_road_connection,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
@@ -38,6 +41,23 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_clamped_road_spline_rejects_a_tighter_curve_than_allowed(self):
+        stations = [0, 25, 75, 100]
+        points = [(0, 0), (0, 25), (8, 75), (8, 100)]
+        tangents = [(0, 1), (0, 1)]
+        axis = spline_road_connection(
+            stations, points, tangents, minimum_radius_m=20, error_m=0.025
+        )
+        self.assertIsNotNone(axis)
+        np.testing.assert_allclose(
+            np.asarray(axis.coords)[[0, -1]], [points[0], points[-1]]
+        )
+        self.assertIsNone(
+            spline_road_connection(
+                stations, points, tangents, minimum_radius_m=2000, error_m=0.025
+            )
+        )
+
     def test_open_approach_through_a_mound_keeps_both_contact_grades(self):
         entry, exit = ((0, 0), (0, 1)), ((-24, 100), (-0.6, 1))
         axis = cubic_road_connection(
