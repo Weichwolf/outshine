@@ -12,6 +12,7 @@ from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     profile_triangles,
 )
+from outshine.architecture.transport.road_bore_approaches import fit_road_bore_approach
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
@@ -33,6 +34,27 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_single_road_bore_approach_contacts_buried_and_ground_ports(self):
+        axis = shapely.LineString([(0, 0), (0, 200)])
+        deck = shapely.box(-4, 20, 4, 25)
+        bore = fit_road_bore_approach(
+            axis,
+            7.5,
+            0.0,
+            0.07,
+            0.0,
+            lambda xy: np.full(len(xy), 10.0),
+            foundations=(),
+            crossings=deck,
+            water=shapely.Polygon(),
+        )
+        self.assertIsNotNone(bore)
+        self.assertTrue(bore.buried_start)
+        self.assertFalse(bore.openings.intersects(deck))
+        self.assertAlmostEqual(bore.points[0, :, 2].max(), 0.0)
+        self.assertAlmostEqual(bore.points[-1, :, 2].min(), 10.0)
+        self.assertTrue(bore.openings.covers(shapely.Point(0, 199)))
+
     def test_buried_road_crops_keep_floor_and_clearance_without_a_portal(self):
         axis = shapely.LineString([(-25, 1), (0, 0), (25, -1)])
         bore = level_road_bore(axis, 7.5)
