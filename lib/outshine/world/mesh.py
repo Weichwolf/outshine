@@ -246,8 +246,14 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.road_forks = mounted
                 scene, arguments = candidate, proposed
                 repairs = road_fork_repairs(source, scene, radius)
-        terminals = tuple(road_terminal_repairs(source, scene, radius))
-        for attempt in range(2):
+        independent = tuple(road_terminal_repairs(source, scene, radius))
+        crossings = tuple(
+            road_terminal_repairs(
+                source, scene, radius, reserved=independent, crossings_only=True
+            )
+        )
+        terminals = (*independent, *crossings)
+        for _ in range(2):
             if not terminals:
                 break
             proposed = arguments | {
@@ -267,13 +273,10 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 for item in scene.architecture.road_forks
             ) and keeps_road_repairs(scene, candidate, accepted, transition)
             if not preserves_routes:
-                if attempt:
+                if not crossings:
                     break
-                terminals = tuple(
-                    road_terminal_repairs(
-                        source, scene, radius, allow_deck_crossings=False
-                    )
-                )
+                terminals = independent
+                crossings = ()
                 continue
             if len(valid) != len(terminals):
                 terminals = valid

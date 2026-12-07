@@ -209,8 +209,11 @@ def _terminal_priority(run, source):
     return -rise, deck.outline_id, tags["id"], seat.coords[0]
 
 
-def road_terminal_repairs(source, world, radius, *, allow_deck_crossings=True):
+def road_terminal_repairs(source, world, radius, *, reserved=(), crossings_only=False):
     if not hasattr(source, "road_terrain") or not world.architecture.viaducts:
+        return
+    networks = world.architecture.bridge_networks
+    if crossings_only and not networks:
         return
     extent = shapely.box(-radius, -radius, radius, radius)
     runs = tuple(mapped_road_terminals(source, world.architecture.viaducts, extent))
@@ -223,22 +226,26 @@ def road_terminal_repairs(source, world, radius, *, allow_deck_crossings=True):
     visible = indexed_surface_elevations(world["road"])
     occupied = shapely.union_all(world.architecture.building_footprints)
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
-    accepted = ()
+    accepted = tuple(item.connection.road.footprint for item in reserved)
 
     def fit(layout, tags, sections, *, retire_ground=False):
         nonlocal accepted
-        blocked = (
-            *accepted,
-            *(
-                road.footprint
-                for road in world.architecture.bridge_networks
-                if not allow_deck_crossings
-                or not crosses_above_road_span(road, layout, tags.get("layer", 1))
-            ),
-        )
         if not extent.covers(layout.footprint) or any(
             area.intersection(layout.footprint).area > CONTACT_TOLERANCE_M**2
-            for area in blocked
+            for area in accepted
+        ):
+            return None
+        crossings = tuple(
+            road
+            for road in networks
+            if road.footprint.intersection(layout.footprint).area
+            > CONTACT_TOLERANCE_M**2
+        )
+        if bool(crossings) != crossings_only:
+            return None
+        if any(
+            not crosses_above_road_span(road, layout, tags.get("layer", 1))
+            for road in crossings
         ):
             return None
         repair = fit_road_connection(

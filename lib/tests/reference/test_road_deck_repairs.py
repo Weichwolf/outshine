@@ -486,7 +486,9 @@ class RoadDeckRepairTest(unittest.TestCase):
             patch.object(
                 mesh, "_assemble", side_effect=(baseline, combined, retained)
             ) as build,
-            patch.object(mesh, "road_terminal_repairs", return_value=(first, second)),
+            patch.object(
+                mesh, "road_terminal_repairs", side_effect=((first, second), ())
+            ),
             patch.object(
                 mesh, "accepts_road_connection", side_effect=(True, False, True)
             ) as accepts,
@@ -513,7 +515,7 @@ class RoadDeckRepairTest(unittest.TestCase):
             patch.object(
                 mesh,
                 "road_terminal_repairs",
-                side_effect=((uncertain, intact), (intact,)),
+                side_effect=((intact,), (uncertain,)),
             ) as plan,
             patch.object(
                 mesh,
@@ -524,7 +526,10 @@ class RoadDeckRepairTest(unittest.TestCase):
             self.assertIs(mesh.assemble(None, 250), retained)
         self.assertEqual(retained.architecture.road_terminal_connections, (intact,))
         self.assertEqual(retained.architecture.road_forks, (paired,))
-        self.assertEqual(plan.call_args.kwargs, {"allow_deck_crossings": False})
+        self.assertEqual(
+            [call.kwargs for call in plan.call_args_list],
+            [{}, {"reserved": (intact,), "crossings_only": True}],
+        )
         self.assertEqual(
             build.call_args.kwargs["planned_road_connections"], (intact.connection,)
         )
