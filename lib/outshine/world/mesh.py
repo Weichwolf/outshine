@@ -174,7 +174,20 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             )
         return scene
 
-    def fit_access(scene, decks, ends, arguments):
+    def keeps_road_repairs(before, candidate, overpass, transition):
+        return (
+            (overpass is None or overpass.accepts(candidate))
+            and (
+                transition is None
+                or accepts_deck_transition(transition, before, candidate)
+            )
+            and all(
+                accepts_ground_deck_ramp(ramp, before, candidate)
+                for ramp in before.architecture.ground_deck_ramps
+            )
+        )
+
+    def fit_access(scene, decks, ends, arguments, *, overpass=None, transition=None):
         if scene is None or "planned_paths" in arguments:
             return scene
         paths = tuple(layered_path_repairs(source, scene, radius))
@@ -184,6 +197,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         if (
             candidate is None
             or not all(accepts_layered_path(candidate, path) for path in paths)
+            or not keeps_road_repairs(scene, candidate, overpass, transition)
             or not all(
                 accepts_road_connection(candidate, repair)
                 for repair in (
@@ -193,9 +207,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             )
         ):
             return scene
-        candidate.architecture.road_deck_transitions = (
-            scene.architecture.road_deck_transitions
-        )
+        if transition is not None:
+            publish_deck_transition(candidate, transition)
         candidate.architecture.ground_deck_ramps = scene.architecture.ground_deck_ramps
         candidate.architecture.road_forks = scene.architecture.road_forks
         candidate.architecture.road_terminal_connections = (
@@ -204,19 +217,6 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         return candidate
 
     def finish(scene, decks, ends, arguments):
-        def keeps_previous(candidate):
-            return (
-                (accepted is None or accepted.accepts(candidate))
-                and (
-                    transition is None
-                    or accepts_deck_transition(transition, scene, candidate)
-                )
-                and all(
-                    accepts_ground_deck_ramp(ramp, scene, candidate)
-                    for ramp in scene.architecture.ground_deck_ramps
-                )
-            )
-
         repairs = road_fork_repairs(source, scene, radius)
         for _ in range(2):
             fork = next(repairs, None)
@@ -233,7 +233,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             if (
                 candidate is not None
                 and all(accepts_road_connection(candidate, item) for item in mounted)
-                and keeps_previous(candidate)
+                and keeps_road_repairs(scene, candidate, accepted, transition)
             ):
                 if transition is not None:
                     publish_deck_transition(candidate, transition)
@@ -258,7 +258,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                     accepts_road_connection(candidate, item)
                     for item in (*scene.architecture.road_forks, *terminals)
                 )
-                and keeps_previous(candidate)
+                and keeps_road_repairs(scene, candidate, accepted, transition)
             ):
                 if transition is not None:
                     publish_deck_transition(candidate, transition)
@@ -268,7 +268,9 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.road_forks = scene.architecture.road_forks
                 candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
-        return fit_access(scene, decks, ends, arguments)
+        return fit_access(
+            scene, decks, ends, arguments, overpass=accepted, transition=transition
+        )
 
     baseline = build(options)
     if baseline is None or "planned_road_connections" in options:

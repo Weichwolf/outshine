@@ -203,6 +203,24 @@ class RoadDeckRepairTest(unittest.TestCase):
         self.assertEqual(mounted.architecture.road_deck_transitions, (transition,))
         self.assertEqual(assemble.call_args.args[2:], (("new decks",), ("new mouths",)))
 
+    def test_new_pedestrian_connection_preserves_a_measured_deck_joint(self):
+        baseline, mounted, blocked = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        transition = Mock()
+        transition.replace_decks.return_value = ("new deck",)
+        path = object()
+        with (
+            patch.object(mesh, "_assemble", side_effect=(baseline, mounted, blocked)),
+            patch.object(mesh, "road_overpass_replacements", return_value=iter(())),
+            patch.object(mesh, "motorway_deck_repair", return_value=(transition, ())),
+            patch.object(mesh, "accepts_deck_transition", side_effect=(True, False)),
+            patch.object(mesh, "layered_path_repairs", return_value=(path,)),
+            patch.object(mesh, "accepts_layered_path", return_value=True),
+        ):
+            self.assertIs(mesh.assemble(None, 250, ("old decks",)), mounted)
+        self.assertEqual(mounted.architecture.road_deck_transitions, (transition,))
+
     def test_unusable_additional_inlets_keep_the_previously_feasible_fork(self):
         baseline, rejected, fallback = (
             SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
