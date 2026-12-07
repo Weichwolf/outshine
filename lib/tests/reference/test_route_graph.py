@@ -14,6 +14,7 @@ from outshine.architecture.transport.bridgehead_roads import (
 )
 from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
+from outshine.architecture.transport.layered_path_routes import layered_path_routes
 from outshine.architecture.transport.rail_cutting_sites import rail_cutting_sites
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
@@ -36,6 +37,7 @@ from outshine.architecture.transport.source_attributes import (
 from outshine.architecture.transport.transport_levels import transport_level_overlaps
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.geodesy import local_metric, metres_at
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -56,6 +58,37 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_layered_cycleway_recovers_one_ground_port_and_preserves_direction(self):
+        tags = {"class": "path", "subclass": "cycleway", "foot": "yes"}
+        bridge = way(
+            81, [(1700, 2000), (1800, 2000)], tags | {"brunnel": "bridge", "layer": 3}
+        )
+        passage = way(
+            82, [(1800, 2000), (1900, 2000)], tags | {"layer": -2, "oneway": 1}
+        )
+        ground = way(83, [(1901, 2000), (2000, 2000)], tags)
+        extra = way(84, [(1900, 2001), (2000, 2001)], tags)
+
+        def recover(*ways):
+            graph = route_graph({WEST: layer(*ways, extent=4096)})
+            centre = geography(graph.paths[0].nodes[0].point)
+            metres = metres_at(centre[1])
+            project = lambda lon, lat: local_metric(lon, lat, centre, metres)
+            return list(
+                layered_path_routes(graph, project, shapely.box(-300, -300, 300, 300))
+            )
+
+        for ways in ((bridge, passage, ground), (ground, bridge, passage)):
+            (route,) = recover(*ways)
+            self.assertEqual(route.bridge.route.source[1], 81)
+            self.assertEqual(route.source.source[1], 82)
+            self.assertEqual(route.ground.route.source[1], 83)
+            self.assertGreater(route.ground_gap_m, 0)
+            self.assertLess(route.ground_gap_m, route.width_m / 2)
+            self.assertEqual(route.toward_ground, {"walk", "bicycle"})
+            self.assertEqual(route.toward_bridge, {"walk"})
+        self.assertEqual(recover(bridge, passage, ground, extra), [])
+
     def test_parallel_bus_approach_uses_the_public_street_and_keeps_boarding_access(
         self,
     ):
