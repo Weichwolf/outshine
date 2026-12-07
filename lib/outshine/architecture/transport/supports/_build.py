@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import index_triangles
 
 from ._geometry import arrangement, close, heights
 from ._types import SupportBudget
@@ -44,8 +45,8 @@ class _Surface:
         covered = shapely.union_all(pieces[shapely.area(pieces) > 0])
         if footprint.difference(covered).area > 1e-8:
             raise ValueError("support footprint outside selected contact")
-        used, inverse = np.unique(self.mesh.triangles[hits], return_inverse=True)
-        return Mesh(self.mesh.vertices[used], inverse.reshape(-1, 3)), len(hits)
+        vertices, faces = index_triangles(self.mesh.vertices, self.mesh.triangles[hits])
+        return Mesh(vertices, faces), len(hits)
 
 
 def _time_check(began, budget):

@@ -56,6 +56,27 @@ class SupportAPI(unittest.TestCase):
         self.assertAlmostEqual(closed_volume(product.body), 4 * (6 + 0.15 - 0.5))
         self.assertGreater(note["contact_faces"], 2)
 
+    def test_separate_triangle_batches_form_one_owned_contact(self):
+        def batch(surface):
+            points = surface.vertices[surface.triangles].reshape(-1, 3)
+            return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+        lower, upper = batch(self.lower), batch(self.upper)
+        product, note = SupportVolumeBuilder(lower, upper).build(
+            self.footprint, minimum_height_m=2
+        )
+        self.assertTrue(note["valid"], note["reason"])
+        self.assertAlmostEqual(closed_volume(product.body), 4 * (6 + 0.15 - 0.5))
+
+        corners = lower.vertices.copy()
+        right = (corners.reshape(-1, 3, 3)[:, :, 0].max(axis=1) > 0).repeat(3)
+        corners[right, 2] += 0.2
+        product, note = SupportVolumeBuilder(
+            Mesh(corners, lower.triangles), upper
+        ).build(self.footprint, minimum_height_m=2)
+        self.assertIsNone(product)
+        self.assertIn("ambiguous_projected_contact", note["reason"])
+
     def test_products_and_builder_have_immutable_owned_geometry(self):
         builder = SupportVolumeBuilder(self.lower, self.upper)
         product, _ = builder.build(self.footprint, minimum_height_m=2)
