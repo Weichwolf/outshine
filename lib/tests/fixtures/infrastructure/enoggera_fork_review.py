@@ -41,7 +41,10 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.world import mesh, sources
 from outshine.world.layered_path_repairs import receiving_walk_deck
-from outshine.world.road_connection_repairs import protected_road_cuts
+from outshine.world.road_connection_repairs import (
+    accepts_road_connection,
+    protected_road_cuts,
+)
 from outshine.world.road_deck_repairs import _lower_surfaces
 from outshine.world.road_fork_repairs import _fork_layout
 from outshine.world.road_overpass_replacements import _surface
@@ -160,9 +163,15 @@ def _measure(world, connection, floors, grade_limit):
     if maximum_grade > grade_limit:
         raise ValueError("The built fork exceeds the grade limit")
 
-    ground_count = len(road.anchors) - len(connection.contacts)
+    ground_count = (
+        len(road.anchors) - len(connection.contacts) - len(connection.span_seams)
+    )
     seams = [(edge, ground) for edge in road.anchors[:ground_count]]
     seams.extend((contact.edge, pavement) for contact in connection.contacts)
+    seams.extend((edge, pavement) for edge in connection.span_seams)
+    seams = [
+        (edge, outside) for seam, outside in seams for edge in shapely.get_parts(seam)
+    ]
     maximum_step = 0.0
     for edge, outside in seams:
         along = np.subtract(edge.coords[-1], edge.coords[0])
@@ -532,6 +541,56 @@ def _terminal_review(design, snapshot, pins, cache):
     )
 
 
+def _coupled_review(design, snapshot, pins, cache):
+    _, world = _assemble(
+        design["window"], snapshot, pins, cache, automatic_overpasses=True
+    )
+    group = tuple(_installed_fork(world, set(ids)) for ids in design["sections"])
+    if not all(accepts_road_connection(world, item) for item in group):
+        raise ValueError("Each member of the coupled fork must preserve its contacts")
+    head, returning, below = (item.connection.road for item in group)
+    reports = [
+        _measure(
+            world,
+            item.connection,
+            tuple(floor[1:] for floor in item.floors),
+            GRADE_LIMITS["motorway"],
+        )
+        for item in group
+    ]
+    clearances = []
+    for other in (returning, below):
+        area = head.footprint.intersection(other.footprint)
+        crossing = max(shapely.get_parts(area), key=lambda item: item.area)
+        xy, high, low = surface_overlay(head.top, other.top, crossing)
+        if not len(xy):
+            raise ValueError("Both independent road crossings must be realized")
+        clearance = (
+            float(
+                np.min(
+                    face_height(head.top, high, xy) - face_height(other.top, low, xy)
+                )
+            )
+            - SLAB_DEPTH
+        )
+        if clearance < DEFAULT_ROAD_CLEARANCE_M - CONTACT_TOLERANCE_M:
+            raise ValueError("The mounted road crossing has insufficient headroom")
+        clearances.append(clearance)
+    decks = [
+        deck
+        for deck in world.architecture.viaducts
+        if deck.outline_id == design["overhead_deck"] and deck.deck_grade is not None
+    ]
+    if len(decks) != 1:
+        raise ValueError("The revised viaduct must be mounted with the coupled spans")
+    axes = (*head.axes, *returning.axes, *below.axes)
+    return (
+        {"spans": reports, "crossing_clearances_m": clearances},
+        world,
+        replace(head, axes=axes),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
@@ -542,13 +601,14 @@ def main():
     parser.add_argument("--native-fork", action="store_true")
     parser.add_argument("--airport", action="store_true")
     parser.add_argument("--east-terminals", action="store_true")
+    parser.add_argument("--west-coupled", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
     reference = None
     native = args.native_fork or args.airport
     airport = config["enoggera_airport_fork"] if args.airport else None
-    if args.shifted and not native and not args.east_terminals:
+    if args.shifted and not native and not (args.east_terminals or args.west_coupled):
         reference = _review(
             design, snapshot, pins, cache, search=args.search, prepare_only=True
         )
@@ -557,7 +617,13 @@ def main():
         design = design | {"window": airport[key]}
     elif args.shifted:
         design = design | {"window": design["shifted_window"]}
-    if args.east_terminals:
+    if args.west_coupled:
+        settings = config["enoggera_west_coupled"]
+        key = "shifted_window" if args.shifted else "window"
+        report, world, plan = _coupled_review(
+            settings | {"window": settings[key]}, snapshot, pins, cache
+        )
+    elif args.east_terminals:
         terminal = config["enoggera_east_terminals"]
         key = "shifted_window" if args.shifted else "window"
         report, world, plan = _terminal_review(
