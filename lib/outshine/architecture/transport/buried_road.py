@@ -1,14 +1,13 @@
 """Generate the interior of an already planned, fully covered road bore."""
 
 from dataclasses import dataclass
-from math import ceil
 
 import numpy as np
 import shapely
 
 from outshine.geometry.mesh_crop import crop_triangles
 
-from .bridge_passages import PROFILE_SPACING_M, route_sections
+from .bridge_passages import route_sections
 from .passage_pavement import section_strip
 from .road_tunnels import MINIMUM_CLEARANCE
 
@@ -50,9 +49,9 @@ def level_road_bore(axis, width_m):
         or width_m <= 0
     ):
         return None
-    if ceil(axis.length / PROFILE_SPACING_M) + len(axis.coords) > MAXIMUM_SECTIONS:
+    if len(axis.coords) > MAXIMUM_SECTIONS:
         return None
-    result = route_sections(axis, width_m, spread_miters=True)
+    result = route_sections(axis, width_m, maximum_step_m=np.inf)
     if result is None:
         return None
     _, sections, _, footprint = result

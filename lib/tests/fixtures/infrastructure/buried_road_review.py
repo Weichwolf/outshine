@@ -9,6 +9,7 @@ from outshine.architecture.buildings.building_foundations import (
 from outshine.architecture.transport.bridge_passages import PROFILE_SPACING_M
 from outshine.architecture.transport.buried_rail import MINIMUM_COVER_M
 from outshine.architecture.transport.buried_road import crop_road_bore, level_road_bore
+from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.road_tunnels import (
     LINING_DEPTH,
     PREFERRED_CLEARANCE,
@@ -20,6 +21,9 @@ from outshine.terrain.ground_surface import (
     SOIL_MATERIALS,
     indexed_surface_elevations,
 )
+from outshine.water.optics import BED_MATERIAL
+from outshine.water.water_bed import bed_contact_height, inferred_beds
+from outshine.water.water_surface import water_bodies
 
 
 def _foundations(source, footprint):
@@ -30,6 +34,22 @@ def _foundations(source, footprint):
             for item in building_foundations(tuple(areas), source.coarse_height)
         ),
         default=np.inf,
+    )
+
+
+def _water(source, extent):
+    return tuple(
+        body
+        for body in water_bodies(
+            source.features,
+            extent,
+            np.empty((0, 2)),
+            source.coarse_height,
+            source.covered_height,
+            source=source,
+            coarse_height=source.coarse_height,
+        )
+        if not body.pending_culvert
     )
 
 
@@ -54,7 +74,17 @@ def plan_bores(source, layout):
         )
         if travel * directions[0] < 0:
             axis = shapely.reverse(axis)
-        bore = level_road_bore(axis, width)
+        curve, _ = plan_horizontal_axis(
+            shapely.get_coordinates(axis),
+            {
+                "model": "circle",
+                "radius_m": layout["bore_curve_radius_m"],
+                "error_m": 0.025,
+                "end_guard_m": width / 2,
+                "maximum_shift_m": width / 2,
+            },
+        )
+        bore = level_road_bore(shapely.LineString(curve), width)
         if bore is None:
             raise ValueError("Motorway section needs a feasible road strip")
         bores.append(bore)
@@ -66,28 +96,23 @@ def plan_bores(source, layout):
     if first.footprint.distance(second.footprint) < LINING_DEPTH:
         raise ValueError("Insufficient separation between motorway bores")
     footprint = first.footprint.union(second.footprint)
-    if any(
-        area.intersects(footprint)
-        for layer, area, _ in source.features
-        if layer == "water"
-    ):
-        raise ValueError("This covered design requires dry overburden")
+    water = _water(source, bounds)
+    terrain = bed_contact_height(source, water, footprint, source.coarse_height)
     samples = shapely.get_coordinates(shapely.segmentize(footprint, PROFILE_SPACING_M))
-    overburden = min(
-        source.coarse_height(samples).min(), _foundations(source, footprint)
-    )
+    overburden = min(terrain(samples).min(), _foundations(source, footprint))
     if not np.isfinite(overburden):
         raise ValueError("Missing elevations for the covered road plan")
     crown = np.floor(overburden + source.datum - 2 * MINIMUM_COVER_M)
     return source, bores, crown - LINING_DEPTH - PREFERRED_CLEARANCE
 
 
-def _surface_minimum(world, area):
+def _surface_minimum(meshes, area):
+    if area.is_empty:
+        return np.inf
     grid_m = 1e-6
     lower, upper = np.array(area.bounds).reshape(2, 2)
     overlaps, lowest = [], np.inf
-    for material in (*SOIL_MATERIALS, *ROUTE_MATERIALS):
-        vertices, faces = world.get(material, ((), ()))
+    for vertices, faces in meshes:
         if not len(faces):
             continue
         triangles = np.asarray(vertices)[faces]
@@ -112,7 +137,7 @@ def _surface_minimum(world, area):
     return lowest
 
 
-def check_bores(design, source, world, radius):
+def check_bores(design, source, world, radius, *, require_crossing=False):
     frame, bores, absolute_floor = design
     bounds = (-radius, -radius, radius, radius)
     extent = shapely.box(*bounds)
@@ -122,7 +147,13 @@ def check_bores(design, source, world, radius):
 
     floor = absolute_floor - source.datum
     ceiling = floor + PREFERRED_CLEARANCE
-    products, counts, cover = [], [], []
+    products, counts, cover, wet_cover, wet_length = [], [], [], [], []
+    water = _water(source, extent)
+    wet = shapely.union_all([body.footprint for body in water])
+    stage = indexed_surface_elevations(world["water"]) if require_crossing else None
+    ground = tuple(
+        world.get(name, ((), ())) for name in (*SOIL_MATERIALS, *ROUTE_MATERIALS)
+    )
     for bore in bores:
         local = shapely.transform(bore.axis, project)
         axis = local.intersection(extent)
@@ -132,12 +163,34 @@ def check_bores(design, source, world, radius):
             or shapely.intersects_xy(extent, *np.asarray(local.coords)[[0, -1]].T).any()
         ):
             raise ValueError("A covered continuation needs two external ends")
-        cover_m = min(
-            _surface_minimum(world, footprint), _foundations(source, footprint)
+        wet_area = footprint.intersection(wet)
+        beds = tuple(mesh for _, mesh in inferred_beds(source, water, wet_area))
+        roof = ceiling + LINING_DEPTH
+        cover_m = (
+            min(
+                _surface_minimum(ground, footprint.difference(wet)),
+                _foundations(source, footprint),
+            )
+            - roof
         )
-        cover_m -= ceiling + LINING_DEPTH
-        if not np.isfinite(cover_m) or cover_m < MINIMUM_COVER_M:
-            raise ValueError(f"Insufficient finished overburden: {cover_m:.3f} m")
+        wet_cover_m = _surface_minimum(beds, wet_area) - roof
+        minimum = min(cover_m, wet_cover_m)
+        if not np.isfinite(minimum) or minimum < MINIMUM_COVER_M:
+            raise ValueError(f"Insufficient finished overburden: {minimum:.3f} m")
+        if require_crossing:
+            traversal = axis.intersection(wet)
+            if (
+                traversal.geom_type != "LineString"
+                or traversal.is_empty
+                or wet.intersects(shapely.get_point(axis, 0))
+                or wet.intersects(shapely.get_point(axis, -1))
+            ):
+                raise ValueError("The wet traversal must enter and leave at two banks")
+            samples = shapely.get_coordinates(shapely.segmentize(traversal, 0.5))[1:-1]
+            if not np.isfinite(stage(samples)).all():
+                raise ValueError("Missing water surface above the inferred riverbed")
+            wet_length.append(traversal.length)
+            wet_cover.append(wet_cover_m)
         layers = tuple(
             crop_road_bore(bore, floor, PREFERRED_CLEARANCE, project, bounds)
         )
@@ -148,11 +201,15 @@ def check_bores(design, source, world, radius):
         ):
             raise ValueError("The bore must have continuous floor and ceiling surfaces")
         products.extend(layers)
+        products.extend((BED_MATERIAL, *mesh) for mesh in beds)
         counts.append(len(points))
         cover.append(cover_m)
-    return products, {
+    report = {
         "bore_samples": counts,
         "bore_cover_m": cover,
         "bore_floor_absolute_m": absolute_floor,
         "bore_clearance_m": PREFERRED_CLEARANCE,
     }
+    if require_crossing:
+        report |= {"wet_bore_m": wet_length, "bed_cover_m": wet_cover}
+    return products, report
