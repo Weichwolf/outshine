@@ -223,13 +223,22 @@ def road_terminal_repairs(source, world, radius):
     visible = indexed_surface_elevations(world["road"])
     occupied = shapely.union_all(world.architecture.building_footprints)
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
-    previous = tuple(road.footprint for road in world.architecture.bridge_networks)
+    accepted = ()
 
     def fit(layout, tags, sections, *, retire_ground=False):
-        nonlocal previous
+        nonlocal accepted
+        layer = layout.clearance_layer(tags.get("layer", 1))
+        blocked = (
+            *accepted,
+            *(
+                road.footprint
+                for road in world.architecture.bridge_networks
+                if road.outline_layer <= layer
+            ),
+        )
         if not extent.covers(layout.footprint) or any(
             area.intersection(layout.footprint).area > CONTACT_TOLERANCE_M**2
-            for area in previous
+            for area in blocked
         ):
             return None
         repair = fit_road_connection(
@@ -237,7 +246,7 @@ def road_terminal_repairs(source, world, radius):
         )
         if repair is None:
             return None
-        previous = (*previous, layout.footprint)
+        accepted = (*accepted, layout.footprint)
         road = repair.connection.road
         paint = network_lane_paint(
             [(road.axes[0], tags, carriageway_width(tags))], road.footprint

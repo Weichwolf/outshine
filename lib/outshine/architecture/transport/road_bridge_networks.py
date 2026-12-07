@@ -2940,7 +2940,8 @@ def _draw_wet_pier(meshes, pier, surface, panels, bed):
     if len(heights):
         seat = float(heights.max()) - SLAB_DEPTH
         if seat <= heights.min():
-            draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
+            return draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
+    return False
 
 
 def _pier_candidates(deck, extent, seats):
@@ -3035,14 +3036,18 @@ def draw_road_bridge_network(
         )
     if deck.piers is not None:
         draw_road_bridge_piers(meshes, deck.piers)
-        return
+        return tuple(
+            pier.footprint for pier in deck.piers if extent.intersects(pier.footprint)
+        )
+    supports = []
     wet_panels = None
     for point, pier in _pier_candidates(deck, extent, seats):
         if water.intersects(pier):
             if wet_panels is None:
                 xy = deck.top.vertices[deck.top.triangles, :2]
                 wet_panels = shapely.STRtree(shapely.polygons(xy))
-            _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
+            if _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height):
+                supports.append(pier)
         elif pier_heights := _dry_pier_height(
             deck, point, pier, height, regional_height, extent
         ):
@@ -3054,3 +3059,5 @@ def draw_road_bridge_network(
                 lambda xy, z=upper: np.full(len(xy), z),
                 upper - lower,
             )
+            supports.append(pier)
+    return tuple(supports)

@@ -150,6 +150,11 @@ class RoadSpanLayout:
     ground_sources: frozenset[int] = frozenset()
     span_seams: tuple[shapely.LineString, ...] = ()
 
+    def clearance_layer(self, proposed_layer):
+        return max(
+            (proposed_layer, *(seat.outline_layer for _, seat in self.deck_joins))
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class RoadSpanSurface:
@@ -974,4 +979,6 @@ def fit_road_span(
         return None
     if top is None:
         return None
-    return span.connection(top, tags.get("layer", 1), replaces=replaces)
+    return span.connection(
+        top, layout.clearance_layer(tags.get("layer", 1)), replaces=replaces
+    )

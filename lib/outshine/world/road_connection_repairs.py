@@ -83,10 +83,10 @@ def _clearance_floors(source, floors, footprint):
         yield floor, domain, clearance
 
 
-def _raised_clearance(world, layout, layer, *, revised_soffits=None):
-    area = layout.footprint
-    layer = max((layer, *(contact.outline_layer for _, contact in layout.deck_joins)))
-    overhead, ceilings, columns = [], [], []
+def _overhead_surfaces(world, area, layer, revised_soffits):
+    if "bridge deck" not in world:
+        return
+    vertices, faces = world["bridge deck"]
     for surface in world.viaduct_surfaces:
         deck = surface.deck
         if (
@@ -98,17 +98,34 @@ def _raised_clearance(world, layout, layer, *, revised_soffits=None):
             or not deck.footprint.intersects(area)
         ):
             continue
-        vertices, faces = world["bridge deck"]
-        part = surface.faces["bridge deck"]
-        buffer = (vertices, faces[part])
+        buffer = (vertices, faces[surface.faces["bridge deck"]])
         if revised_soffits:
             buffer = revised_soffits.get((deck.outline_id, deck.outline_layer), buffer)
         soffit, domain = _surface({"deck": buffer}, "deck", area, underside=True)
-        if domain.area <= CONTACT_TOLERANCE_M**2:
+        if domain.area > CONTACT_TOLERANCE_M**2:
+            yield (
+                surface.faces,
+                soffit,
+                domain,
+                tuple(column for _, column in viaduct_columns(deck)),
+            )
+    for surface in world.road_bridge_surfaces:
+        road = surface.network
+        if road.outline_layer <= layer or not road.footprint.intersects(area):
             continue
-        overhead.append(surface)
-        ceilings.append((soffit, domain, DEFAULT_ROAD_CLEARANCE_M))
-        columns.extend(column for _, column in viaduct_columns(deck))
+        buffer = (vertices, faces[surface.faces["bridge deck"]])
+        soffit, domain = _surface({"deck": buffer}, "deck", area, underside=True)
+        if domain.area > CONTACT_TOLERANCE_M**2:
+            yield surface.faces, soffit, domain, surface.piers
+
+
+def _raised_clearance(world, layout, layer, *, revised_soffits=None):
+    area = layout.footprint
+    layer = layout.clearance_layer(layer)
+    overhead = tuple(_overhead_surfaces(world, area, layer, revised_soffits))
+    ceilings = [
+        (soffit, domain, DEFAULT_ROAD_CLEARANCE_M) for _, soffit, domain, _ in overhead
+    ]
     floors = []
     for name, part in {
         "bridge deck": slice(None),
@@ -121,8 +138,8 @@ def _raised_clearance(world, layout, layer, *, revised_soffits=None):
         if overhead:
             keep = np.ones(len(faces), dtype=bool)
             begin = part.start or 0
-            for surface in overhead:
-                above = surface.faces[name]
+            for sections, _, _, _ in overhead:
+                above = sections[name]
                 start = max(0, above.start - begin)
                 stop = above.stop - begin
                 if start < stop:
@@ -131,7 +148,11 @@ def _raised_clearance(world, layout, layer, *, revised_soffits=None):
         floor, domain = _surface({"deck": (vertices, faces)}, "deck", area)
         if domain.area > CONTACT_TOLERANCE_M**2:
             floors.append((floor, domain, DEFAULT_ROAD_CLEARANCE_M))
-    return floors, ceilings, shapely.union_all(columns)
+    return (
+        floors,
+        ceilings,
+        shapely.union_all([column for _, _, _, piers in overhead for column in piers]),
+    )
 
 
 def fit_road_connection(

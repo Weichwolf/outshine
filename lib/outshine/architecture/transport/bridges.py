@@ -1324,9 +1324,11 @@ def draw_pier(meshes, footprint, top, bearing):
     sites = np.vstack((shapely.get_coordinates(footprint), footprint.centroid.coords))
     bed = bearing(sites)
     supported = np.isfinite(bed)
-    if supported.any():
-        depth = max(
-            1.0,
-            float(np.max(top(sites[supported]) - bed[supported])) + FOOTING_EMBED_M,
-        )
-        slab(meshes, "bridge deck", footprint, top, depth)
+    if not supported.any():
+        return False
+    depth = max(
+        1.0,
+        float(np.max(top(sites[supported]) - bed[supported])) + FOOTING_EMBED_M,
+    )
+    slab(meshes, "bridge deck", footprint, top, depth)
+    return True

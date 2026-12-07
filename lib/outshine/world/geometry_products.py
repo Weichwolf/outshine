@@ -15,6 +15,7 @@ from outshine.terrain.support_products import SupportProducts
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
+    from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
     from outshine.architecture.transport.viaducts import Viaduct
     from outshine.terrain.wall_ground import WallGround
     from outshine.water.water_surface import WaterBody
@@ -41,6 +42,13 @@ class ViaductSurface:
     faces: dict[str, slice]
 
 
+@dataclass(frozen=True, slots=True)
+class RoadBridgeSurface:
+    network: RoadBridgeNetwork
+    faces: dict[str, slice]
+    piers: tuple[BaseGeometry, ...]
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class LocalGeometry(Mapping):
     geometry: MeshBuffers = field(default_factory=MeshBuffers)
@@ -49,6 +57,7 @@ class LocalGeometry(Mapping):
     channel_approaches: tuple[WaterBody, ...] = ()
     unfitted_routes: tuple[UnfittedRouteSurface, ...] = ()
     viaduct_surfaces: tuple[ViaductSurface, ...] = ()
+    road_bridge_surfaces: tuple[RoadBridgeSurface, ...] = ()
 
     def __getitem__(self, name):
         return self.geometry[name]

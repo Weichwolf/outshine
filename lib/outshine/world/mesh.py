@@ -138,6 +138,7 @@ from outshine.water.water_surface import (
 from outshine.world.geometry_products import (
     LocalGeometry,
     RejectedBridgeCap,
+    RoadBridgeSurface,
     UnfittedRouteSurface,
     ViaductSurface,
 )
@@ -981,6 +982,7 @@ def _assemble(
             draw_cable_stayed(meshes, viaduct, lower, extent, source, bridge_footing)
     for deck in architecture.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
+    road_bridge_surfaces = []
     if architecture.bridge_networks:
         network_space = shapely.union_all(
             [deck.footprint for deck in architecture.bridge_networks]
@@ -993,7 +995,11 @@ def _assemble(
             source, water_plan, network_space, bridge_height
         )
         for deck in architecture.bridge_networks:
-            draw_road_bridge_network(
+            starts = {
+                name: len(meshes.get(name, ((), ()))[1])
+                for name in ("bridge deck", *raised_road_start)
+            }
+            piers = draw_road_bridge_network(
                 meshes,
                 deck,
                 grade,
@@ -1001,6 +1007,16 @@ def _assemble(
                 extent,
                 water=network_water,
                 footing_height=network_bed,
+            )
+            road_bridge_surfaces.append(
+                RoadBridgeSurface(
+                    deck,
+                    {
+                        name: slice(start, len(meshes.get(name, ((), ()))[1]))
+                        for name, start in starts.items()
+                    },
+                    piers,
+                )
             )
     support.suspended_route_decks = tuple(
         SuspendedRouteDeck(
@@ -1718,4 +1734,5 @@ def _assemble(
         fitted.channel_approaches,
         tuple(unfitted_routes),
         tuple(viaduct_surfaces),
+        tuple(road_bridge_surfaces),
     )
