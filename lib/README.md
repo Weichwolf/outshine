@@ -9,7 +9,7 @@ renderers. Blender Cycles provides the visual reference.
 The Python reference shares the application's external world input contract.
 World generation uses only elevation data, OpenStreetMap and weather. Tests
 and experiments may use additional evidence for procedural recipe calibration
-and comparison. [World input boundary](ARCHITECTURE.md#world-inputs-and-development-evidence)
+and comparison. [World input boundary](ARCHITECTURE.md#world-inputs)
 
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.
