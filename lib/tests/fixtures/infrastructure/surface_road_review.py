@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,7 +16,8 @@ from outshine.terrain.ground_surface import indexed_surface_elevations, path_wid
 from outshine.world import sources
 from shapely.affinity import scale
 
-from .route_review import HERE, _assemble
+from .buried_road_review import check_bores, plan_bores
+from .route_review import HERE, _assemble, _offline
 
 
 def surface_features(data, tile, layout):
@@ -139,7 +141,6 @@ def check_lanes(source, world, layout):
         "sidewalk_support_samples": len(z),
         "sidewalk_length_m": section.length,
         "retained_bore_sources": sorted(protected),
-        "emitted_tunnel_material_faces": len(world.get("tunnel concrete", ((), ()))[1]),
     }
 
 
@@ -166,16 +167,28 @@ def main():
             data = surface_features(data, tile, layout)
         return data, reductions
 
-    with patch.object(sources, "select_transport_levels", replace_selected):
+    cache = Path("build/reference-sources")
+    centre = layout["windows"][0]["at"]
+    with (
+        patch.object(sources, "select_transport_levels", replace_selected),
+        patch.object(sources, "acquire", partial(_offline, pins=pins)),
+    ):
+        context = sources.LocalScene(
+            dict(zip(("latitude", "longitude"), centre, strict=True)),
+            catalog["source_snapshot"],
+            cache,
+            max(map(abs, layout["bore_plan_bounds_m"])),
+            pins=pins,
+            optimize_bridge_surfaces=False,
+        )
+        design = plan_bores(context, layout)
         for i, window in enumerate(layout["windows"]):
-            source, world = _assemble(
-                window,
-                catalog["source_snapshot"],
-                pins,
-                Path("build/reference-sources"),
+            source, world = _assemble(window, catalog["source_snapshot"], pins, cache)
+            axes, surface = check_lanes(source, world, layout)
+            products, underground = check_bores(
+                design, source, world, window["radius_m"]
             )
-            axes, report = check_lanes(source, world, layout)
-            print(json.dumps(window | report), flush=True)
+            print(json.dumps(window | surface | underground), flush=True)
             if args.mesh is not None and i == 0:
                 arrays = {
                     f"lane-{j}": shapely.get_coordinates(axis)
@@ -184,6 +197,10 @@ def main():
                 for material, (vertices, faces) in world.items():
                     arrays[material + ":v"] = vertices
                     arrays[material + ":f"] = faces
+                for j, (material, vertices, faces) in enumerate(products):
+                    name = f"bore{j}-{material}"
+                    arrays[name + ":v"] = vertices
+                    arrays[name + ":f"] = faces
                 np.savez_compressed(args.mesh, **arrays)
 
 

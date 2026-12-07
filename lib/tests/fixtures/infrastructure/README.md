@@ -67,9 +67,12 @@ the fixed holdout unused.
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.
 The replay fits a lateral shift around a parallel sidewalk, retains both lane
-ends and checks the emitted road grades and connections in two crops. The
-deep motorway still needs fitted through bores in these crops for two-level
-acceptance. Try the proposal from the repository root.
+ends and checks the emitted road grades and connections in two crops. The two
+covered motorway interiors use an absolute floor from the same coarse terrain
+and foundation plan. Both crops check the floor, ceiling and continuous dry
+cover against the finished site. The bores stop outside both crops. Their
+portals and the complete route still need an approach design. Pass `--mesh`
+to export the surface and the separately named bore parts for inspection.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
