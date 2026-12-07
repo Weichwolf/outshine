@@ -116,9 +116,12 @@ a realtime comparison backend where appropriate.
   of cover, visible seams and unstable anchors. Include buildings and
   infrastructure where they meet natural surfaces. Verify shared improvements
   at a second site under comparable conditions.
-- I keep reviewed PNGs in `build/shots/places/` and publish images on request.
-  Retain validated recipes, pinned inputs and useful counterexamples. Record
-  visible defects and findings in the issues.
+- I keep the latest 3D GLSL progress renders per view in `build/shots/places/`.
+  I keep selected Cycles renders that show the visual target in
+  `build/shots/showcase/` and 2D and 3D diagnostic plots in
+  `build/shots/experiments/`. I publish images on request. Retain validated
+  recipes, pinned inputs and useful counterexamples. Record visible defects
+  and findings in the issues.
 
 ## Work and acceptance
 
