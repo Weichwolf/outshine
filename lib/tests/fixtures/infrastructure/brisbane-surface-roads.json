@@ -68,5 +68,13 @@
       {"offset_m": [-52, 416], "radius_m": 190},
       {"offset_m": [-46, 412], "radius_m": 186}
     ]
+  },
+  "enoggera_eastbound": {
+    "inlet": {"carriageway": 129022992, "setback_m": 72.0, "merge_m": 32.0, "handles": [0.24, 0.34], "cut_fraction": 0.58},
+    "outlet": {"carriageway": 193595632, "landing_m": 54.0, "departure_setback_m": 10.0, "handles": [0.25, 0.35], "cut_fraction": 0.55},
+    "windows": [
+      {"offset_m": [80, 378], "radius_m": 240},
+      {"offset_m": [83, 374], "radius_m": 237}
+    ]
   }
 }

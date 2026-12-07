@@ -148,13 +148,10 @@ def _check(world, plan, axis, parents, lower):
     }
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--mesh", type=Path)
-    args = parser.parse_args()
+def _load_reference():
     layout = json.loads((HERE / "brisbane-surface-roads.json").read_text())
     catalog = json.loads((HERE / "cases.json").read_text())
-    north, design = layout["north_approach"], layout["enoggera_east_diverge"]
+    north = layout["north_approach"]
     pins = {
         row["url"]: row["sha256"]
         for rows in catalog["sources"].values()
@@ -171,6 +168,15 @@ def main():
             pins=pins,
             optimize_bridge_surfaces=False,
         )
+    return layout, frame, snapshot, pins, cache
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mesh", type=Path)
+    args = parser.parse_args()
+    layout, frame, snapshot, pins, cache = _load_reference()
+    design = layout["enoggera_east_diverge"]
     for i, window in enumerate(design["windows"]):
         centre = np.asarray(window["offset_m"]) / frame.metres + [frame.lon, frame.lat]
         case = {"at": centre[::-1].tolist(), "radius_m": window["radius_m"]}
