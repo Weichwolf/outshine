@@ -8,11 +8,11 @@ from shapely.ops import substring
 
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
-from .rail_diamond_beds import (
-    DiamondContact,
-    fit_diamond_bed,
-)
 from .rail_diamond_geometry import axis_range, ballast_area, crossing_span
+from .rail_junction_beds import (
+    RailJunctionContact,
+    fit_rail_junction_bed,
+)
 from .rail_parameters import BALLAST_WIDTH
 from .rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
@@ -76,7 +76,7 @@ def _preserve_ports(axis, ordinary, ends):
         joined = shapely.LineString(coordinates)
         ports.append((index, tail, reverse))
     return joined, tuple(
-        DiamondContact(index, joined.reverse() if reverse else joined, tail)
+        RailJunctionContact(index, joined.reverse() if reverse else joined, tail)
         for index, tail, reverse in ports
     )
 
@@ -148,7 +148,7 @@ def _shared_lead(shared, other, members, ordinary):
         cropped = substring(shared, shared.project(point), shared.length)
         coords = cropped.coords[1:]
     joined = shapely.LineString([tail.coords[0], *coords])
-    return joined, DiamondContact(index, joined, tail)
+    return joined, RailJunctionContact(index, joined, tail)
 
 
 def _through_parts(first, second):
@@ -266,7 +266,7 @@ def _join_one(
                 (axis,) = f.running_axes or (shapely.LineString(f.centreline),)
                 if band.covers(axis):
                     consumed.append(i)
-            seated_beds = fit_diamond_bed(
+            seated_beds = fit_rail_junction_bed(
                 layout,
                 formations,
                 owner,

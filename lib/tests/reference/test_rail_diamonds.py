@@ -22,7 +22,6 @@ from outshine.architecture.transport.rail_deck_crossing import (
 )
 from outshine.architecture.transport.rail_deck_routes import bridge_track_layout
 from outshine.architecture.transport.rail_design import default_rail_design
-from outshine.architecture.transport.rail_diamond_beds import _anchor
 from outshine.architecture.transport.rail_diamond_geometry import (
     ballast_area,
     crossing_span,
@@ -31,6 +30,7 @@ from outshine.architecture.transport.rail_diamond_geometry import (
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_formation_contacts import retain_rail_tail
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
+from outshine.architecture.transport.rail_junction_beds import _anchor
 from outshine.architecture.transport.rail_linked_diamonds import (
     _full_crossing,
     join_linked_diamonds,
@@ -81,6 +81,58 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_surface_rail_joins_built_approaches_at_a_mapped_turnout(self):
+        domain = ("rail", 0, "", "", False)
+        shared = RouteNode((0, 0), domain)
+        courses = tuple(
+            ((shared, RouteNode(end, domain)), shapely.LineString([(0, 0), end]))
+            for end in ((-35, 0), (35, 0), (35, 4))
+        )
+        routes = (substring(courses[0][1], 1, 35), substring(courses[1][1], 1, 35))
+        extent = shapely.box(-40, -10, 40, 10)
+        graph = SimpleNamespace(rail_paths=(), rail_geometry=None, portals=())
+
+        def ground(xy):
+            return 0.01 * xy[:, 0]
+
+        for blocked in ((), (shapely.box(-0.5, -2, 0.5, 2),)):
+            with self.subTest(blocked=bool(blocked)):
+                formations = plan_surface_rail(
+                    (),
+                    extent,
+                    ground,
+                    blocked=blocked,
+                    routes=routes,
+                    courses=courses,
+                    graph=graph,
+                )
+                centre = np.array([[0.0, 0.0]])
+                owners = [
+                    bed
+                    for bed, _ in formations
+                    if bed.footprint.covers(shapely.Point(0, 0))
+                ]
+                if blocked:
+                    self.assertEqual(len(formations), 2)
+                    self.assertEqual(owners, [])
+                    continue
+                (link,) = owners
+                self.assertEqual(len(formations), 3)
+                self.assertEqual(len(link.open_ends), 2)
+                np.testing.assert_allclose(
+                    link.surface.partition_heights(centre), BALLAST_DEPTH
+                )
+                for seam in link.open_ends:
+                    self.assertEqual(
+                        sum(seam in bed.open_ends for bed, _ in formations), 2
+                    )
+                    xy = shapely.get_coordinates(shapely.segmentize(seam, 0.2))
+                    np.testing.assert_allclose(
+                        link.surface.partition_heights(xy),
+                        ground(xy) + BALLAST_DEPTH,
+                        atol=3e-7,
+                    )
+
     def test_surface_rail_keeps_a_bend_between_regular_profile_stations(self):
         bend = 12.3
         angle = radians(16)

@@ -8,11 +8,11 @@ from shapely.ops import substring
 
 from .bridge_passages import PROFILE_SPACING_M
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
-from .rail_diamond_beds import (
-    DiamondContact,
-    fit_diamond_bed,
-)
 from .rail_diamond_geometry import axis_range, ballast_area, crossing_span
+from .rail_junction_beds import (
+    RailJunctionContact,
+    fit_rail_junction_bed,
+)
 from .rail_turnouts import TURN_CHORD_ERROR_M, TrackLayout
 
 
@@ -136,12 +136,12 @@ def _fit_seat(
     stock = substring(centreline, first, last)
     layout = TrackLayout((), (), (replace(diamond, axes=(stock, branch)),))
     contacts = (
-        DiamondContact(owner, stock, substring(centreline, first, 0)),
-        DiamondContact(
+        RailJunctionContact(owner, stock, substring(centreline, first, 0)),
+        RailJunctionContact(
             owner, stock.reverse(), substring(centreline, last, centreline.length)
         ),
         *(
-            DiamondContact(
+            RailJunctionContact(
                 approach.index,
                 branch.reverse() if approach.reverse else branch,
                 approach.tail,
@@ -149,7 +149,7 @@ def _fit_seat(
             for approach in approaches
         ),
     )
-    return fit_diamond_bed(
+    return fit_rail_junction_bed(
         layout,
         formations,
         owner,
