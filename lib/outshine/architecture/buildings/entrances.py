@@ -25,6 +25,7 @@ TREAD_DEPTH_M = 0.30
 APPROACH_DEPTH_M = LANDING_DEPTH_M + 3 * TREAD_DEPTH_M
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
+LOW_FRONT_MAX_HEIGHT_M = 5.4
 
 
 @dataclass(frozen=True)
@@ -124,7 +125,7 @@ def frontages(forms, neighbours, features, water, ground, wall_ground=None):
                 not tall
                 and not nearby
                 and form.foundation.apron_m > 0
-                and 3.15 <= form.top - form.bottom <= 5.4
+                and 3.15 <= form.top - form.bottom <= LOW_FRONT_MAX_HEIGHT_M
                 and form.polygon.area >= 180
             )
         )

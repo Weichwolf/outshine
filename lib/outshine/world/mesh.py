@@ -331,7 +331,6 @@ def _assemble(
                 if area not in proposed_footprints
             ),
         )
-    architecture.building_footprint_aliases = building_survey.aliases
     architecture.pedestrian_overpasses = plan_pedestrian_overpasses(
         source,
         extent,
@@ -379,6 +378,7 @@ def _assemble(
         wet_footprint=bodies,
     )
     architecture.building_adjustments = sites.adjustments
+    architecture.building_footprint_aliases = sites.footprint_aliases
     architecture.covered_walks = sites.covered_walks
     forms = list(sites.forms)
     form_tags = sites.form_tags
