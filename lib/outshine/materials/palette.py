@@ -226,6 +226,7 @@ from outshine.water.surveyed_reef import (
 GLASS_IOR = 1.52
 WATER_IOR = 1.333
 WATER_MATERIALS = ("water", "regional water")
+WINDOW_GLAZING = "window glazing"
 TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 SURFACE_EMISSION = {TUNNEL_LIGHT_LENS: tuple(0.7 * value for value in TUNNEL_LIGHT_RGB)}
@@ -455,6 +456,10 @@ SURFACES = {
     "street trim": ((0.34, 0.30, 0.25), 0.78),
     "frame": ((0.21, 0.18, 0.14), 0.65),
     "glass": ((0.018, 0.024, 0.028), 0.13),
+    WINDOW_GLAZING: ((0.036, 0.042, 0.043), 0.055),
+    "interior plaster": ((0.62, 0.59, 0.51), 0.81),
+    "interior floor": ((0.30, 0.28, 0.23), 0.58),
+    "interior joinery": ((0.30, 0.17, 0.09), 0.59),
     "entrance door": ((0.072, 0.048, 0.030), 0.54),
     **PARCEL_SURFACES,
     **{

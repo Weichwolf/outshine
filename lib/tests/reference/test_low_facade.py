@@ -12,6 +12,7 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.street_facade import draw_low_front
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
 
@@ -75,3 +76,40 @@ class LowFacadeTest(unittest.TestCase):
         pave_entrances(meshes, {0: front})
         self.assertEqual(surface_elevations(meshes["paving"], [[0, -5]])[0], 0)
         self.assertEqual(surface_elevations(meshes["ground"], [[0, -5]])[0], -np.inf)
+
+        detailed = MeshBuffers()
+        draw_low_front(
+            detailed,
+            a,
+            b,
+            0.50,
+            4.50,
+            "wall",
+            FacadeView((0, -9)),
+            front,
+            footprint=polygon,
+        )
+        pane = np.asarray(detailed[WINDOW_GLAZING][0])
+        room = np.asarray(detailed["interior plaster"][0])
+        floor = np.asarray(detailed["interior floor"][0])
+        self.assertTrue(shapely.contains_xy(polygon, *room[:, :2].T).all())
+        self.assertGreater(room[:, 1].max() - pane[:, 1].min(), 2.0)
+        self.assertLess(floor[:, 2].max(), pane[:, 2].min())
+        self.assertGreater(room[:, 2].max(), pane[:, 2].max())
+        self.assertIn("interior joinery", detailed)
+
+        shallow = MeshBuffers()
+        draw_low_front(
+            shallow,
+            a,
+            b,
+            0.50,
+            4.50,
+            "wall",
+            FacadeView((0, -9)),
+            front,
+            footprint=shapely.box(-7, 0, 7, 1),
+        )
+        self.assertIn("glass", shallow)
+        self.assertNotIn(WINDOW_GLAZING, shallow)
+        self.assertNotIn("interior plaster", shallow)

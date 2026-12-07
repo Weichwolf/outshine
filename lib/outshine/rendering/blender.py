@@ -78,6 +78,7 @@ from outshine.materials.palette import (
     TREAD_EDGE_BLEND,
     WATER_IOR,
     WATER_MATERIALS,
+    WINDOW_GLAZING,
     surface_properties,
 )
 from outshine.materials.pavement_rain import (
@@ -777,6 +778,25 @@ def surface_material(name):
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
     if name == "glass":
         bsdf.inputs["IOR"].default_value = GLASS_IOR
+    elif name == WINDOW_GLAZING:
+        tree = material.node_tree
+        fresnel = tree.nodes.new("ShaderNodeFresnel")
+        fresnel.inputs["IOR"].default_value = GLASS_IOR
+        interface = fresnel.outputs[0]
+        reflectance = scalar(
+            tree, "DIVIDE",
+            scalar(tree, "MULTIPLY", interface, 2),
+            scalar(tree, "ADD", interface, 1),
+        )
+        reflection = tree.nodes.new("ShaderNodeBsdfAnisotropic")
+        reflection.inputs["Roughness"].default_value = roughness
+        transmission = tree.nodes.new("ShaderNodeBsdfTransparent")
+        transmission.inputs["Color"].default_value = (0.97, 0.985, 0.98, 1.0)
+        mix = tree.nodes.new("ShaderNodeMixShader")
+        tree.links.new(reflectance, mix.inputs[0])
+        tree.links.new(transmission.outputs[0], mix.inputs[1])
+        tree.links.new(reflection.outputs[0], mix.inputs[2])
+        tree.links.new(mix.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
     if name in WATER_MATERIALS:
         bsdf.inputs["IOR"].default_value = WATER_IOR
     detail = SURFACE_DETAIL.get(base)

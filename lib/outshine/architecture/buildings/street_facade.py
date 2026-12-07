@@ -25,6 +25,9 @@ from outshine.architecture.buildings.facade import (
     placed,
     rectangles,
 )
+from outshine.materials.palette import WINDOW_GLAZING
+
+from .interiors.window_views import WINDOW_RECESS_M, draw_window_room
 
 
 def front_windows(width, height, door):
@@ -41,7 +44,7 @@ def front_windows(width, height, door):
 
 def opening_parts(opening, material, detail):
     x0, z0, x1, z1 = opening
-    depth = 0.135 if detail else 0.0
+    depth = WINDOW_RECESS_M if detail else 0.0
     profile = rectangles([[x0, x1]], [[z0, z1]])[0]
     panel = np.column_stack((profile, np.full(4, -depth)))
     yield material, panel, face_grid(1)
@@ -50,7 +53,7 @@ def opening_parts(opening, material, detail):
         sides = np.array([[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
         yield "window sill", reveal, sides[:, [0, 1, 2, 0, 2, 3]].reshape(-1, 3)
         vertical = [[x0, x0 + 0.055], [x1 - 0.055, x1]]
-        if material == "glass" and x1 - x0 >= 1.25:
+        if material in ("glass", WINDOW_GLAZING) and x1 - x0 >= 1.25:
             midpoint = (x0 + x1) / 2
             vertical.append([midpoint - 0.023, midpoint + 0.023])
         yield "frame", *members(vertical, [[z0, z1]], -depth, -0.045)
@@ -86,11 +89,13 @@ def entrance_steps(front, bottom):
         yield "foundation", np.asarray([*points, *skirt]), np.asarray(faces)
 
 
-def draw_low_front(meshes, a, b, bottom, top, wall, view, front, buried=None):
+def draw_low_front(
+    meshes, a, b, bottom, top, wall, view, front, buried=None, *, footprint=None
+):
     width, axis, normal = edge_frame(a, b)
     height = top - bottom
     distance = np.linalg.norm(a + axis * front.station - np.asarray(view.eye))
-    detail = view.focal * 0.135 >= RELIEF_PIXELS * max(1.0, distance)
+    detail = view.focal * WINDOW_RECESS_M >= RELIEF_PIXELS * max(1.0, distance)
     half = DOOR_WIDTH_M / 2
     door = (front.station - half, 0, front.station + half, DOOR_HEIGHT_M)
     face = shapely.box(0, 0, width, height)
@@ -104,6 +109,14 @@ def draw_low_front(meshes, a, b, bottom, top, wall, view, front, buried=None):
         (door, "entrance door"),
         *((x, "glass") for x in windows),
     ]:
+        if (
+            detail
+            and material == "glass"
+            and draw_window_room(
+                meshes, opening, a, axis, normal, bottom, height, footprint
+            )
+        ):
+            material = WINDOW_GLAZING
         for name, vertices, faces in opening_parts(opening, material, detail):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
     holes = list(shapely.box(*np.array([door, *windows]).T))
@@ -135,7 +148,18 @@ def street_openings(width, height, detail, entry):
 
 
 def draw_street_storey(
-    meshes, a, b, bottom, top, wall, view, exposed, entry, buried=None
+    meshes,
+    a,
+    b,
+    bottom,
+    top,
+    wall,
+    view,
+    exposed,
+    entry,
+    buried=None,
+    *,
+    footprint=None,
 ):
     if np.linalg.norm(b - a) < 0.01:
         return
@@ -168,6 +192,14 @@ def draw_street_storey(
         if not clear.covers(hole):
             continue
         holes.append(hole)
+        if (
+            relief
+            and material == "glass"
+            and draw_window_room(
+                meshes, opening, a, axis, normal, bottom, height, footprint
+            )
+        ):
+            material = WINDOW_GLAZING
         for name, vertices, faces in opening_parts(opening, material, relief):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if material == "entrance door":
