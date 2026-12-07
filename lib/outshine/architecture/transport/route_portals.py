@@ -12,7 +12,7 @@ from shapely import LineString
 from outshine.geometry.geodesy import local_metric, metres_at
 
 from .rail_turnouts import ALIGNMENT_ALLOWANCE_M, track_layout
-from .route_tiles import geography, opposing_spokes
+from .route_tiles import THROUGH_TURN_COSINE, geography, opposing_spokes
 
 if TYPE_CHECKING:
     from .route_graph import RouteNode
@@ -280,7 +280,7 @@ def route_bridge_joints(paths, *, mode="motor"):
         and mode in path.attributes.public_modes
         and (mode == "motor" or path.attributes.kind == "path")
         for node in (path.nodes[0], path.nodes[-1])
-        if _structure_end(node) and node.domain[1] > 0
+        if _structure_end(node)
     }
     if not ends:
         return ()
@@ -303,7 +303,9 @@ def route_bridge_joints(paths, *, mode="motor"):
             into, out = mode in arrive, mode in leave
             if into != out and all(
                 (mode in inbound, mode in outbound) == (out, into)
-                and opposing_spokes(point, near, far)
+                and opposing_spokes(
+                    point, near, far, minimum_opposition=THROUGH_TURN_COSINE
+                )
                 for far, (inbound, outbound) in upper_arms.items()
             ):
                 joints.append(RouteBridgeJoint(lower, upper, near, into, out))
@@ -323,11 +325,29 @@ def route_bridge_joints(paths, *, mode="motor"):
             for near, (arrive, leave) in approaches.items()
             if opposing_spokes(point, near, far)
         ]
-        if split and {(j.to_upper, j.to_lower) for j in directions} != {
-            (True, False),
-            (False, True),
-        }:
-            continue
+        if split:
+            separate_directions = {(j.to_upper, j.to_lower) for j in directions} == {
+                (True, False),
+                (False, True),
+            }
+            upper_flow = mode in upper_arrive, mode in upper_leave
+            one_way = (
+                len(directions) == 2
+                and upper_flow[0] != upper_flow[1]
+                and {
+                    (mode in arrive, mode in leave)
+                    for arrive, leave in approaches.values()
+                }
+                == {upper_flow[::-1]}
+                and all(
+                    opposing_spokes(
+                        point, near, far, minimum_opposition=THROUGH_TURN_COSINE
+                    )
+                    for near in approaches
+                )
+            )
+            if not (separate_directions or one_way):
+                continue
         joints.extend(j for j in directions if j.to_upper or j.to_lower)
     return tuple(joints)
 

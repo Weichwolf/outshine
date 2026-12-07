@@ -1,11 +1,12 @@
 """Retain source vertices and clip route fragments to Web Mercator tile cores."""
 
 from dataclasses import dataclass
-from math import asinh, atan, degrees, pi, sinh, tan
+from math import asinh, atan, degrees, hypot, pi, sinh, sqrt, tan
 
 from shapely import LineString, box, intersection
 
 WORLD_CELLS = 1 << 46
+THROUGH_TURN_COSINE = sqrt(3) / 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -42,11 +43,15 @@ def grid_point(longitude, latitude):
     )
 
 
-def opposing_spokes(origin, a, b):
+def opposing_spokes(origin, a, b, *, minimum_opposition=0.0):
     half = WORLD_CELLS // 2
     dx = (a[0] - origin[0] + half) % WORLD_CELLS - half
     ex = (b[0] - origin[0] + half) % WORLD_CELLS - half
-    return dx * ex + (a[1] - origin[1]) * (b[1] - origin[1]) < 0
+    dy, ey = a[1] - origin[1], b[1] - origin[1]
+    dot = dx * ex + dy * ey
+    if minimum_opposition == 0.0:
+        return dot < 0
+    return dot < -minimum_opposition * hypot(dx, dy) * hypot(ex, ey)
 
 
 def _clip_lines(coordinates, extent, core):

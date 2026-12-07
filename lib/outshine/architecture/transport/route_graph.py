@@ -174,10 +174,13 @@ class RouteGraph:
                 if join.to_lower:
                     yield join.upper, join.lower
         for joint in self.bridge_transitions(mode):
-            if joint.to_upper:
-                yield joint.lower, joint.upper
-            if joint.to_lower:
-                yield joint.upper, joint.lower
+            for edge, allowed in (
+                ((joint.lower, joint.upper), joint.to_upper),
+                ((joint.upper, joint.lower), joint.to_lower),
+            ):
+                if allowed and edge not in emitted:
+                    emitted.add(edge)
+                    yield edge
         for joint in self.rail_tunnel_joints:
             if mode in joint.enter_modes:
                 yield joint.bridge, joint.tunnel

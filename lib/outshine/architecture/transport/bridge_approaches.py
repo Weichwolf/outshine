@@ -22,10 +22,9 @@ from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import NON_PUBLIC, ROADS
 from .route_portals import RoutePortal, _public_modes_in, _spokes, route_portals
-from .route_tiles import geography
+from .route_tiles import THROUGH_TURN_COSINE, geography
 
 DESIGN_TIE_IN_M = 65.0
-THROUGH_TURN_COSINE = np.sqrt(3) / 2
 
 
 @dataclass(frozen=True)
