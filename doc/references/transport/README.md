@@ -1,8 +1,10 @@
 # Procedural transport from map inputs
 
 Owner: [#1964](https://github.com/Weichwolf/outshine/issues/1964).
-OSM supplies placement, distribution, classes and available parameters. Recipes construct
-plausible functional transport; reconstruction of an exact digital twin is not the goal.
+OSM suggests destinations, connections, route envelopes and transport classes.
+Outshine chooses which uses to serve and designs the routes within the terrain and
+water constraints. A generated layout can relocate crossings, share carriageways
+and omit branches. Judge it by access, clearances, grades and visual coherence.
 
 Outshine's OSM/MVT topology reconstruction, endpoint-port/junction recipes and coupled
 grade/profile fitting are our own development, not an implementation supplied wholesale
