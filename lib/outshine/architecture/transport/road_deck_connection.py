@@ -97,6 +97,7 @@ def fit_road_deck_connection(
         or footprint.intersection(occupied).area > 1e-6
     ):
         return None
+    lower, upper = tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
     if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
         return None
@@ -197,6 +198,7 @@ def fit_road_between_decks(
         or footprint.intersection(occupied).area > 1e-6
     ):
         return None
+    lower, upper = tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
     if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
         return None
@@ -392,6 +394,7 @@ def fit_road_span(
         or footprint.intersection(occupied).area > 1e-6
     ):
         return None
+    channel, lower, upper = tuple(channel), tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
     if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
         return None

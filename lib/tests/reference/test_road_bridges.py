@@ -267,7 +267,7 @@ class RoadBridgeTest(unittest.TestCase):
             tags,
             ground,
             zero,
-            channel=((water, crossing, 5.0),),
+            channel=iter(((water, crossing, 5.0),)),
             **options,
         )
         self.assertIsNotNone(result)
