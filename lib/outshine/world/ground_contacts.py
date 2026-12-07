@@ -3,6 +3,7 @@
 import itertools
 from dataclasses import replace
 from functools import cache, partial
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -371,6 +372,7 @@ def fit_ground_contacts(
     *,
     architecture,
     terrain_lattice=None,
+    planned_road_tunnels=(),
     water=(),
     water_plan=(),
     pending_approaches=(),
@@ -737,6 +739,15 @@ def fit_ground_contacts(
             ),
         ]
     )
+    planned_road_tunnels = tuple(
+        replace(
+            tunnel,
+            footprint=tunnel.footprint.intersection(extent),
+            openings=tunnel.openings.intersection(extent),
+        )
+        for tunnel in planned_road_tunnels
+        if tunnel.footprint.intersects(extent)
+    )
     tunnels = plan_road_tunnels(
         source.features,
         extent,
@@ -746,6 +757,7 @@ def fit_ground_contacts(
             reserved_decks,
             junction_area,
             track_paving,
+            *(tunnel.footprint for tunnel in planned_road_tunnels),
             *(item.footprint for item, _ in earthworks),
             *(stair.footprint for stair in stairs),
         ],
@@ -783,7 +795,7 @@ def fit_ground_contacts(
                 openings,
                 *(item.footprint for item, _ in earthworks),
                 *(stair.footprint for stair in stairs),
-                *(tunnel.footprint for tunnel in tunnels),
+                *(tunnel.footprint for tunnel in (*tunnels, *planned_road_tunnels)),
             ]
         )
         architecture.pedestrian_tunnels = plan_pedestrian_tunnels(
@@ -819,7 +831,11 @@ def fit_ground_contacts(
         [
             *(
                 tunnel.openings
-                for tunnel in (*tunnels, *architecture.pedestrian_tunnels)
+                for tunnel in (
+                    *tunnels,
+                    *planned_road_tunnels,
+                    *architecture.pedestrian_tunnels,
+                )
             ),
             *(route.cuts for route in architecture.funiculars),
         ]
@@ -2617,6 +2633,16 @@ def fit_ground_contacts(
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
+    if planned_road_tunnels:
+
+        def add_in_window(material, points, faces):
+            points, faces = crop_triangles(points, faces, extent.bounds)
+            if len(faces):
+                meshes.add(material, points, faces)
+
+        clipped = SimpleNamespace(add=add_in_window)
+        for tunnel in planned_road_tunnels:
+            draw_terrain_tunnel(clipped, tunnel, height)
     for tunnel in architecture.deck_road_tunnels:
         draw_deck_road_tunnel(meshes, tunnel, height, extent)
     for fork in architecture.deck_road_forks:
