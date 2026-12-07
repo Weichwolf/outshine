@@ -279,11 +279,7 @@ def _seat_light_rail(deck, upper, carried):
     return deck
 
 
-def fit_viaduct(
-    footprint, layer, upper, lower, water, height, rail_courses=None, *, wet_piers=False
-):
-    along, start, stop = footprint_axis(footprint)
-    length = stop - start
+def _viaduct_carriageways(footprint, layer, along, length, upper, tracks):
     by_layer = defaultdict(list)
     road_axes = _aligned_routes(
         footprint,
@@ -295,9 +291,6 @@ def fit_viaduct(
     carried = by_layer.get(layer, ())
     if not carried and len(by_layer) == 1:
         (carried,) = by_layer.values()
-    if not carried:
-        return None
-    tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
     shared = ()
     if layer in by_layer and by_layer.get(layer + 1):
         walks = _carried_walks(footprint, along, upper, layer, shapely.Polygon())[0]
@@ -310,7 +303,34 @@ def fit_viaduct(
         shared = shared_deck_carriageways(
             footprint, along, length, carried, by_layer[layer + 1], reserved
         )
-    mouths = carried_road_ends(upper, (*carried, *shared))
+    return (*carried, *shared), shared
+
+
+def _route_key(tags):
+    return tags.get("id"), tags.get("layer", 1), tags["class"]
+
+
+def fit_viaduct(
+    footprint,
+    layer,
+    upper,
+    lower,
+    water,
+    height,
+    rail_courses=None,
+    *,
+    wet_piers=False,
+    visible_routes=None,
+):
+    along, start, stop = footprint_axis(footprint)
+    length = stop - start
+    tracks = viaduct_tracks(footprint, layer, along, upper, rail_courses)
+    carried, shared = _viaduct_carriageways(
+        footprint, layer, along, length, upper, tracks
+    )
+    if not carried:
+        return None
+    mouths = carried_road_ends(upper, carried)
     nearby = list(clearance_surfaces(footprint, lower, mouths))
     obstacles = [
         (xy, clearance) for _, xy, clearance in nearby if clearance is not None
@@ -346,7 +366,6 @@ def fit_viaduct(
     if not np.isfinite(required).all():
         return None
     lift = float(required.max())
-    carried = (*carried, *shared)
     pavement = shapely.union_all(
         [route_area(line, width) for line, _, _, width in carried]
     ).intersection(footprint)
@@ -358,6 +377,24 @@ def fit_viaduct(
         else shapely.Polygon()
     )
     walks, walk_materials = _carried_walks(footprint, along, upper, layer, lane_space)
+    owners = {key for _, key, _, _ in carried}
+    if visible_routes is not None:
+        assigned = {_route_key(tags) for _, _, tags, _ in carried}
+        local = (
+            (axis, tags)
+            for axis, tags in visible_routes
+            if _route_key(tags) in assigned
+        )
+        owners.update(
+            key
+            for axis, key, _, _ in _aligned_routes(footprint, along, local)
+            if pavement.covers(axis)
+        )
+        local_walks, local_materials = _carried_walks(
+            footprint, along, visible_routes, layer, lane_space
+        )
+        walks = (*walks, *local_walks)
+        walk_materials = (*walk_materials, *local_materials)
     protected = [area for area, _, _ in nearby]
     if not wet_piers:
         protected.append(wet)
@@ -365,7 +402,7 @@ def fit_viaduct(
         footprint,
         pavement,
         layer,
-        frozenset(key for _, key, _, _ in carried),
+        frozenset(owners),
         shapely.union_all(protected),
         origin,
         along,
@@ -1017,11 +1054,13 @@ def local_viaducts(
         ):
             deck_grade = None
         stack = ()
+        canonical = None
         if design is None and (components := context_outlines.get((layer, identifier))):
             span = max(components, key=lambda part: part.intersection(footprint).area)
             search = span.envelope.buffer(max(ROAD_WIDTH.values()), join_style="mitre")
-            context = [support[i] for i in sorted(context_index.query(search))]
-            carried, beneath, _, navigation, wet = _viaduct_routes(context, search)
+            nearby = [support[i] for i in sorted(context_index.query(search))]
+            span_routes = _viaduct_routes(nearby, search)
+            carried, beneath, _, navigation, wet = span_routes
             stack = _fit_stacked_crossing(
                 span,
                 layer,
@@ -1035,6 +1074,8 @@ def local_viaducts(
                 tracks,
                 visible_routes=upper,
             )
+            if not steel_truss:
+                canonical = span, nearby, span_routes
         if not stack:
             stack = _fit_stacked_crossing(
                 extended,
@@ -1066,11 +1107,15 @@ def local_viaducts(
                 )
                 for deck in stack
             )
-        elif (
-            solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None
-        ):
+            continue
+        visible = None
+        if canonical is not None:
+            visible = upper
+            footprint, fit_features, routes = canonical
+            upper, lower, by_layer, ferries, water = routes
+        if solve_water_span(footprint, by_layer.get(layer, ()), water, height) is None:
             if footprint.intersects(water):
-                if fit_features is support:
+                if fit_features is not features:
                     axes = bridge_routes(fit_features)[1]
                 else:
                     if road_axes is None:
@@ -1096,6 +1141,7 @@ def local_viaducts(
                 height,
                 tracks,
                 wet_piers=wet_piers,
+                visible_routes=visible,
             )
             if deck is None:
                 if covers is None:

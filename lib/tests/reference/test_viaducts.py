@@ -1137,6 +1137,41 @@ class ViaductTest(unittest.TestCase):
         inside = boundary + 1e-4 * (np.array([125.0, 0.0]) - boundary)
         np.testing.assert_allclose(landing.heights(inside), 0, atol=2e-4)
 
+    def test_road_viaduct_keeps_its_profile_and_carriageway_in_shifted_crops(self):
+        outline = shapely.box(-90, -7, 90, 7)
+        bridge = {"brunnel": "bridge", "layer": 1}
+        tags = bridge | {"class": "bridge", "id": 28}
+        lane = shapely.LineString([(-90, 0), (90, 0)])
+        road = bridge | {"class": "primary", "id": 29}
+        west = shapely.LineString([(-35, -15), (-35, 15)])
+        east = shapely.LineString([(45, -15), (45, 15)])
+        context = (
+            ("transportation", outline, tags),
+            ("transportation", lane, road),
+            ("transportation", west, {"class": "primary"}),
+            ("transportation", east, {"class": "track"}),
+        )
+
+        def height(xy):
+            return 0.02 * xy[:, 0] + 0.001 * abs(xy[:, 0])
+
+        probes = np.array([[-35, 0], [20, 0], [45, 0]])
+        (reference,) = local_viaducts(context, outline, height)
+        for crop in (shapely.box(-10, -15, 55, 15), shapely.box(42, -15, 48, 15)):
+            local_lane = lane.intersection(crop)
+            shown = (
+                ("transportation", outline.intersection(crop), tags),
+                ("transportation", local_lane, road),
+                context[-1],
+            )
+            (deck,) = local_viaducts(
+                shown, crop, height, bridge_context=lambda: context
+            )
+            self.assertTrue(deck.footprint.equals(outline))
+            self.assertIn(id(local_lane), deck.carriageways)
+            np.testing.assert_allclose(deck.height(probes), reference.height(probes))
+            self.assertGreaterEqual(deck.soffit(probes)[0] - height(probes)[0], 4.8)
+
     def test_steel_truss_uses_one_profile_with_offscreen_clearance_controls(self):
         outline = shapely.box(-80, -6, 80, 6)
         tags = {
