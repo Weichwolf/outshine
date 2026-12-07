@@ -15,8 +15,8 @@ from outshine.architecture.transport.road_deck_connection import (
     RoadDeckContact,
     cut_road_deck_terminal,
 )
+from outshine.architecture.transport.road_deck_joints import road_deck_joints
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.architecture.transport.route_class import route_directions
 from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
@@ -120,41 +120,41 @@ def _ribbon(axis, terminals, ports, lift):
     return area, Mesh(vertices, triangles)
 
 
-def enoggera_deck_join(source, decks, design):
-    observed = {
-        id(shape): (shape, tags)
-        for layer, shape, tags in chain(source.features, source.viaduct_context)
-        if layer == "transportation"
-    }
+def enoggera_deck_join(source, decks, design, radius):
+    joints = road_deck_joints(
+        source.transport_graph,
+        chain(source.features, source.viaduct_context),
+        decks,
+        source.metric,
+        shapely.box(-radius, -radius, radius, radius),
+    )
+    if len(joints) != 1:
+        raise ValueError(
+            f"Expected one unambiguous deck joint in the review, found {len(joints)}"
+        )
+    joint = joints[0]
+    approaches = joint.departure, joint.arrival
+    evidence = [
+        [approach.deck.outline_id, approach.source_way] for approach in approaches
+    ]
+    if evidence != design["expected_evidence"]:
+        raise ValueError(f"The directed deck joint changed: {evidence}")
     selected = []
-    source_ends = []
-    for direction, (outline, way, setback) in zip(
-        (-1, 1), design["ports"], strict=True
+    for direction, approach, setback in zip(
+        (-1, 1), approaches, design["setbacks_m"], strict=True
     ):
-        deck = next(deck for deck in decks if deck.outline_id == outline)
-        carried = [observed[key] for key in deck.carriageways if key in observed]
-        axis, tags = next(
-            (shape, tags) for shape, tags in carried if tags.get("id") == way
-        )
-        flow = route_directions(tags)
-        if len(flow) != 1:
-            raise ValueError(
-                "The selected motorway way no longer has one travel direction"
-            )
-        if flow == (-1,):
-            axis = axis.reverse()
-        source_ends.append(shapely.Point(axis.coords[-1 if direction < 0 else 0]))
-        protected = shapely.union_all(
-            [shape for shape, tags in carried if tags.get("id") != way]
-        )
+        axis = approach.axis
         station = axis.length - setback if direction < 0 else setback
         selected.append(
             _terminal(
-                deck, axis, station, -direction, protected, design["pavement_width_m"]
+                approach.deck,
+                axis,
+                station,
+                -direction,
+                approach.protected,
+                design["pavement_width_m"],
             )
         )
-    if not source_ends[0].equals(source_ends[1]):
-        raise ValueError("The directed source ways no longer share the motorway join")
     terminals, ports = zip(*selected, strict=True)
     axis = cubic_road_connection(
         *ports, handles=(1 / 3, 1 / 3), minimum_radius_m=22.5, error_m=0.025

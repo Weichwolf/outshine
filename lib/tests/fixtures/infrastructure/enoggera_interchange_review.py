@@ -394,7 +394,9 @@ def main():
 
     def revise(source, decks):
         nonlocal upper
-        decks, upper = enoggera_deck_join(source, decks, design["upper_join"])
+        decks, upper = enoggera_deck_join(
+            source, decks, design["upper_join"], shifted["radius_m"]
+        )
         return decks, (upper,)
 
     source, world = _assemble(first, snapshot, pins, cache, planned_connections=prepare)
