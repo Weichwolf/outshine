@@ -239,20 +239,18 @@ class RoadOverpassReplacement:
 
 
 def _lower_roads(source, layout):
+    retained = layout.footprint.difference(layout.cuts)
     for geometry, tags in source.road_bridge_context[1]:
         width = at_grade_width(tags)
         if width is None or not geometry.geom_type.endswith("LineString"):
             continue
-        crossing = geometry.intersection(layout.footprint)
+        domain = (
+            retained if tags.get("id") in layout.ground_sources else layout.footprint
+        )
+        crossing = geometry.intersection(domain)
         if crossing.length <= CONTACT_TOLERANCE_M:
             continue
-        if tags.get("id") in layout.ground_sources:
-            crossing = crossing.difference(layout.cuts)
-            if crossing.length <= CONTACT_TOLERANCE_M:
-                continue
-        area = polygonal_area(
-            route_area(geometry, width).intersection(layout.footprint)
-        )
+        area = polygonal_area(route_area(geometry, width).intersection(domain))
         if not area.is_empty:
             clearance = LOWER_CLEARANCE.get(tags.get("class"), DEFAULT_ROAD_CLEARANCE_M)
             material = (
