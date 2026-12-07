@@ -607,12 +607,6 @@ platform approaches, boundary fragments and through connections. Record the
 source fragments and the overlap removed. Resolve conflicts among required
 routes in layout selection before fitting their profiles.
 
-A positive-layer road with no structure tag can complete a bridge course
-when both ports have one compatible bridge neighbour on that layer. Preserve
-the geometry, width and travel directions. Keep the source identifiers for
-the inferred continuation and both neighbours. The bridge fit still checks
-the resulting surface and its approaches.
-
 An unfitted terminal service ramp can yield to a bay on the same building.
 Select a two-way ground feeder reachable in both directions from the original
 approach. Fit the new driveway to the emitted street edge and check grade and

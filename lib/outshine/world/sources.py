@@ -20,9 +20,6 @@ from outshine.architecture.transport.bridge_approaches import (
     mapped_bridge_ramps,
     mapped_carriageway_approaches,
 )
-from outshine.architecture.transport.bridge_continuations import (
-    select_bridge_continuations,
-)
 from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
 from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
@@ -167,7 +164,6 @@ class LocalScene:
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
         access_omissions, level_reductions = [], []
-        bridge_continuations = []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
         support = {
@@ -199,8 +195,6 @@ class LocalScene:
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs
                     )
-                    data, continuations = select_bridge_continuations(data, tile)
-                    bridge_continuations.extend(continuations)
                     data, omitted = select_transport_access(data, tile)
                     access_omissions.extend(omitted)
                     data, bypasses = select_driveway_bypasses(data, tile)
@@ -221,7 +215,6 @@ class LocalScene:
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
         self.access_omissions = tuple(access_omissions)
-        self.bridge_continuations = tuple(bridge_continuations)
         self.level_reductions = tuple(level_reductions)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(
