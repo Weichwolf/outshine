@@ -79,13 +79,24 @@ ramp's next bridge and the adjacent railway. Check the open carriageways for
 upper ground and pavement. A tangent west exit replaces three old ramp
 segments and joins the generated landward bridge approach through a retained
 cut. Both crops check directed ports, contact heights and driveable grades.
-The bridge across the next water body, the east ramp and the southern portal
-layout remain open. Pass `--north-mesh` to export the assembled site. `--mesh`
+The east ramp and the southern portal layout remain open.
+Pass `--north-mesh` to export the assembled site. `--mesh`
 and `--river-mesh` export the corresponding interior bore checks.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.surface_road_review
+```
+
+The Enoggera replay selects a west ramp that merges into the existing
+northbound viaduct before the creek. It fits the retained cut and deck in
+one profile and checks the emitted drive through the merge and across the
+water in two shifted windows. It also checks the lower path and reports
+unfitted source caps displaced by the accepted pavement.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_road_review
 ```
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and

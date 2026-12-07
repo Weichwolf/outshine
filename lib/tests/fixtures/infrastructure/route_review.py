@@ -43,7 +43,9 @@ def _offline(spec, cache, *, pins, optional=False, **_):
     return record
 
 
-def _assemble(case, snapshot, pins, cache, *, planned_tunnels=None):
+def _assemble(
+    case, snapshot, pins, cache, *, planned_tunnels=None, planned_connections=None
+):
     lat, lon = case["at"]
     radius = case["radius_m"]
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -75,6 +77,9 @@ def _assemble(case, snapshot, pins, cache, *, planned_tunnels=None):
             planned_road_tunnels=()
             if planned_tunnels is None
             else planned_tunnels(source),
+            planned_road_connections=()
+            if planned_connections is None
+            else planned_connections(source, decks),
         )
     return source, local
 
