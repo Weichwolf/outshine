@@ -7,14 +7,95 @@ from outshine.architecture.buildings.building_envelope import (
     BuildingVolume,
     building_neighbours,
 )
+from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
 from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat_bays
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.terrain.wall_ground import WallGround
 
 
 class FacadeTest(unittest.TestCase):
+    def test_sidewalk_contact_brings_the_door_and_landing_to_pavement_height(self):
+        footprint = shapely.box(-6, 0, 6, 10)
+        building = SimpleNamespace(
+            polygon=footprint,
+            bottom=0.0,
+            top=10.0,
+            foundation=SimpleNamespace(apron_m=0.0),
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        for height, obstacle, expected in (
+            (0.0, False, True),
+            (0.07, False, True),
+            (0.12, False, False),
+            (0.07, True, False),
+        ):
+            with self.subTest(height=height, obstacle=obstacle):
+                pavement = {
+                    "sidewalk": (
+                        [
+                            (-7, -3, height),
+                            (7, -3, height),
+                            (7, 0, height),
+                            (-7, 0, height),
+                        ],
+                        faces,
+                    ),
+                }
+                surfaces = dict(pavement)
+                if obstacle:
+                    surfaces["ground"] = (
+                        [
+                            (-6, 0.95, 0.2),
+                            (6, 0.95, 0.2),
+                            (6, 1.03, 0.2),
+                            (-6, 1.03, 0.2),
+                        ],
+                        faces,
+                    )
+                ground = WallGround(surfaces)
+                entries = frontages(
+                    [building], [[]], [], shapely.Polygon(), {}, pavement, ground
+                )
+                if not expected:
+                    self.assertEqual(entries, {})
+                    continue
+                entry = entries[0]
+                self.assertAlmostEqual(entry.sill, height)
+                mesh = MeshBuffers()
+                building_walls(
+                    mesh,
+                    footprint,
+                    building.bottom,
+                    building.top,
+                    FacadeView((0, -8)),
+                    [],
+                    wall="wall",
+                    front=entry,
+                    street=True,
+                    wall_ground=ground,
+                )
+                self.assertAlmostEqual(
+                    np.asarray(mesh["entrance door"][0])[:, 2].min(), height
+                )
+                reveal, reveal_faces = map(np.asarray, mesh["window sill"])
+                self.assertFalse(
+                    np.isclose(reveal[reveal_faces, 2], height).all(axis=1).any()
+                )
+                vertices, triangles = map(np.asarray, mesh["foundation"])
+                self.assertAlmostEqual(vertices[:, 1].min(), 0.0)
+                self.assertAlmostEqual(vertices[vertices[:, 1] == 0.0, 2].min(), height)
+                self.assertGreater(vertices[:, 1].max(), 0.0)
+                self.assertAlmostEqual(vertices[:, 2].min(), 0.0)
+                a, b, c = vertices[triangles].transpose(1, 0, 2)
+                normals = np.cross(b - a, c - a)
+                self.assertTrue((normals[:, 2] > 0).all())
+                self.assertLessEqual(np.max(abs(normals[:, 1] / normals[:, 2])), 0.08)
+
     def test_parts_of_one_street_front_share_an_entrance(self):
         shapes = [
             shapely.orient_polygons(shapely.box(x, 0, x + 14, 12)) for x in (-14, 0)

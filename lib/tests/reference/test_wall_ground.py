@@ -8,6 +8,15 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class WallGroundTest(unittest.TestCase):
+    def test_floor_reuses_coplanar_ground_without_overlapping_its_triangles(self):
+        ground = WallGround.from_triangles(
+            np.array([[[0, 0, 0], [1, 0, 0.08], [1, 1, 0.08]]])
+        )
+        floor = shapely.box(0, 0, 1, 1)
+        open_floor = ground.open_floor(floor, np.zeros(2), 0.0, np.array([0.08, 0.0]))
+        self.assertAlmostEqual(open_floor.area, 0.5)
+        self.assertTrue(open_floor.equals(shapely.Polygon([(0, 0), (1, 1), (0, 1)])))
+
     def test_narrow_hill_contact_removes_the_whole_window_but_keeps_its_wall(self):
         a, b = np.array([0, 0]), np.array([12, 0])
         surfaces = {

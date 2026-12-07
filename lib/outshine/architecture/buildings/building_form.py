@@ -21,7 +21,7 @@ from .building_colours import facade_material, wall_material
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
-from .entrances import STREET_STOREY_M, has_street_storey
+from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import draw_facade
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
@@ -353,6 +353,10 @@ def building_walls(
                 if bays and wall_ground is not None
                 else None
             )
+            if buried is not None and entry is not None and entry.sill is not None:
+                buried = buried.difference(
+                    shapely.box(*door_opening(entry.station, entry.sill))
+                )
             if blocked_openings is not None and ring_index == 0:
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
