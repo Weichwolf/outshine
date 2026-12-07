@@ -165,7 +165,10 @@ from outshine.world.road_deck_repairs import (
 )
 from outshine.world.road_fork_repairs import road_fork_repairs
 from outshine.world.road_overpass_replacements import road_overpass_replacements
-from outshine.world.road_terminal_repairs import road_terminal_repairs
+from outshine.world.road_terminal_repairs import (
+    road_ground_fork_repairs,
+    road_terminal_repairs,
+)
 
 
 def assemble(source, radius, viaducts=(), approaches=(), **options):
@@ -336,6 +339,41 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 )
                 candidate.architecture.road_forks = forks
                 candidate.architecture.road_terminal_connections = mounted
+                scene, arguments = candidate, proposed
+                break
+        for fork in itertools.islice(
+            road_ground_fork_repairs(source, scene, radius), 2
+        ):
+            proposed = arguments | {
+                "planned_road_connections": (
+                    *arguments["planned_road_connections"],
+                    fork.connection,
+                )
+            }
+            candidate = build(proposed, decks, ends)
+            forks = tuple(
+                item.with_ground_replaced(fork.cuts)
+                for item in scene.architecture.road_forks
+            )
+            terminals = tuple(
+                item.with_ground_replaced(fork.cuts)
+                for item in scene.architecture.road_terminal_connections
+            )
+            if (
+                candidate is not None
+                and all(
+                    accepts_road_connection(candidate, item)
+                    for item in (*forks, *terminals, fork)
+                )
+                and keeps_road_repairs(scene, candidate, accepted, transition)
+            ):
+                if transition is not None:
+                    publish_deck_transition(candidate, transition)
+                candidate.architecture.ground_deck_ramps = (
+                    scene.architecture.ground_deck_ramps
+                )
+                candidate.architecture.road_forks = (*forks, fork)
+                candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
                 break
         return fit_access(

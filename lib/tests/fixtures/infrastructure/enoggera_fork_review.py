@@ -689,6 +689,28 @@ def _coupled_review(design, snapshot, pins, cache, upper_evidence):
         tuple(row[1:] for row in recovery[0].floors),
         GRADE_LIMITS["motorway"],
     )
+    merge = design["north_merge"]
+    owners = {(way, 0) for way in merge["ground"]} | {(merge["elevated"], 1)}
+    north = [
+        item
+        for item in world.architecture.road_forks
+        if owners.issubset(
+            (way, level) for way, level, _ in item.connection.replaced_source_sections
+        )
+    ]
+    if len(north) != 1 or not accepts_road_connection(world, north[0]):
+        raise ValueError("The northern motorway merge must preserve both ground drives")
+    connection = north[0].connection
+    if len(connection.road.axes) != 2 or tuple(
+        contact.outline_id for contact in connection.contacts
+    ) != (merge["destination"],):
+        raise ValueError("Both northern motorway approaches must use the same deck")
+    north_pavement = _measure(
+        world,
+        connection,
+        tuple(row[1:] for row in north[0].floors),
+        GRADE_LIMITS["motorway"],
+    )
     group = tuple(_installed_fork(world, set(ids)) for ids in design["sections"])
     if not all(accepts_road_connection(world, item) for item in group):
         raise ValueError("Each member of the coupled fork must preserve its contacts")
@@ -736,6 +758,7 @@ def _coupled_review(design, snapshot, pins, cache, upper_evidence):
             "returning_terminal_length_m": terminals[0].seat.length,
             "returning_pavement": loop_reports,
             "interrupted_terminal": interrupted_pavement,
+            "north_merge": north_pavement,
             "upper_transition": upper_report,
         },
         world,

@@ -2,20 +2,24 @@
 
 from collections import defaultdict
 from dataclasses import replace
+from itertools import chain
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.bridge_approaches import mapped_bridge_fork_courses
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
 from outshine.architecture.transport.road_bridges import BridgeGround
+from outshine.architecture.transport.road_connection import spline_road_connection
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
     RoadFeeder,
+    ground_port_combinations,
     ground_port_stations,
     plan_road_span,
 )
-from outshine.architecture.transport.road_grades import carriageway_width
+from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.road_terminals import (
     mapped_road_terminals,
     mapped_terminal_junctions,
@@ -29,6 +33,158 @@ from outshine.terrain.ground_surface import (
 )
 
 from .road_connection_repairs import crosses_above_road_span, fit_road_connection
+
+
+def _shift_fork_arm(axis, offset):
+    if offset == 0:
+        return axis
+    ends = np.asarray(axis.coords)
+    tangents = np.array([ends[1] - ends[0], ends[-1] - ends[-2]])
+    inset = np.minimum(1.0, 0.5 * np.linalg.norm(tangents, axis=1))
+    start, finish = inset[0], axis.length - inset[1]
+    length = finish - start
+    if length <= PAVEMENT_SEAM_M:
+        return None
+    stations = np.r_[start, np.arange(start + 5.0, finish - 2.0, 5.0), finish]
+    points = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+    along = ends[-1] - ends[0]
+    normal = along[::-1] * [1, -1] / np.linalg.norm(along)
+    phase = np.sin(np.pi * (stations - start) / length)
+    points[1:-1] += (phase[1:-1] ** 2 * offset)[:, None] * normal
+    shifted = spline_road_connection(
+        stations,
+        points,
+        tangents,
+        minimum_radius_m=20.0,
+        error_m=0.015,
+    )
+    if shifted is None:
+        return None
+    return shapely.LineString([axis.coords[0], *shifted.coords, axis.coords[-1]])
+
+
+def _ground_fork_layouts(stem, tags, arms, deck, pavement):
+    width = carriageway_width(tags)
+    widths = tuple(carriageway_width(row) for _, row in arms)
+    if width is None or widths[0] != width or widths[1] is None:
+        return
+    seats = [
+        part
+        for part in shapely.get_parts(stem.intersection(deck.pavement))
+        if part.geom_type == "LineString" and part.length >= 2 * width
+    ]
+    if len(seats) != 1:
+        return
+    (seat,) = seats
+    distances = shapely.line_locate_point(stem, shapely.points(seat.coords))
+    start = float(distances.min())
+    stem = substring(stem, 0, start + min(2 * width, seat.length / 2))
+    grade = GRADE_LIMITS[tags["class"]]
+    reversed_arms = tuple(axis.reverse() for axis, _ in arms)
+    choices = tuple(
+        tuple(
+            sorted(ground_port_stations(axis, size, pavement, grade, refine_start=True))
+        )
+        for axis, size in zip(reversed_arms, widths, strict=True)
+    )
+    owners = frozenset(row["id"] for _, row in arms)
+    for stations in ground_port_combinations(choices, 4):
+        leads = tuple(
+            substring(axis, station, axis.length)
+            for axis, station in zip(reversed_arms, stations, strict=True)
+        )
+        sections = tuple(
+            (row["id"], 0, lead) for (_, row), lead in zip(arms, leads, strict=True)
+        ) + ((tags["id"], deck.outline_layer, substring(stem, 0, start)),)
+        for offset in (0.0, 0.5, -0.5):
+            main = _shift_fork_arm(leads[0], offset)
+            if main is None:
+                continue
+            axis = shapely.LineString([*main.coords, *stem.coords[1:]])
+            layout = plan_road_span(
+                axis,
+                width,
+                (main.length, 0.0),
+                feeders=(RoadFeeder(leads[1], 0.0, width=widths[1]),),
+                deck_ends=(None, deck),
+            )
+            if layout is not None and all(
+                shapely.difference(
+                    edge, layout.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+                ).length
+                <= CONTACT_TOLERANCE_M
+                for edge in layout.ground_edges
+            ):
+                yield (
+                    replace(layout, cuts=layout.footprint, ground_sources=owners),
+                    sections,
+                )
+
+
+def road_ground_fork_repairs(source, world, radius):
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is None or not hasattr(source, "road_terrain"):
+        return
+    gaps = {gap.source_way for gap in world.architecture.road_deck_end_gaps}
+    if not gaps:
+        return
+    owners = defaultdict(set)
+    for name, axis, props in chain(source.features, source.viaduct_context):
+        if name == "transportation" and props.get("id") in gaps:
+            owners[props["id"]].add(id(axis))
+    pavement = Mesh(*world.ground_pavement("road"))
+    if not len(pavement.triangles):
+        return
+    elevation = indexed_surface_elevations((pavement.vertices, pavement.triangles))
+    ground = BridgeGround(source, *source.road_terrain.grid(radius))
+    extent = shapely.box(-radius, -radius, radius, radius)
+    occupied = shapely.union_all(world.architecture.building_footprints)
+    for fork, ((stem, tags), *arms) in mapped_bridge_fork_courses(graph, source.metric):
+        owner = tags["id"]
+        width = carriageway_width(tags)
+        if owner not in gaps or width is None:
+            continue
+        layer = fork.structure.domain[1]
+        decks = [
+            deck
+            for deck in world.architecture.viaducts
+            if deck.outline_layer == layer
+            and deck.outline_id is not None
+            and deck.carriageways.intersection(owners[owner])
+            and stem.intersection(deck.pavement).length >= 2 * width
+        ]
+        if len(decks) != 1:
+            continue
+        (deck,) = decks
+        arms.sort(key=lambda row: (-(carriageway_width(row[1]) or 0), row[1]["id"]))
+        for layout, sections in _ground_fork_layouts(stem, tags, arms, deck, pavement):
+            if not extent.covers(layout.footprint):
+                continue
+            repair = fit_road_connection(
+                source, world, layout, tags, ground, pavement, elevation, occupied
+            )
+            if repair is None:
+                continue
+            connection = repair.connection
+            road = connection.road
+            yield replace(
+                repair,
+                connection=replace(
+                    connection,
+                    road=replace(
+                        road,
+                        ground_replacements=tuple(
+                            GroundRouteReplacement(way, axis)
+                            for way, level, axis in sections
+                            if level == 0
+                        ),
+                        lane_dividers=network_lane_paint(
+                            [(road.axes[0], tags, width)], road.footprint
+                        ),
+                    ),
+                    replaced_source_sections=sections,
+                ),
+            )
 
 
 def _owned_ground(approach, lead):

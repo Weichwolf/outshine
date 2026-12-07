@@ -327,7 +327,7 @@ def mapped_bridge_fork_courses(graph, project):
         if path.attributes.kind not in GRADE_LIMITS:
             continue
         for nodes in (path.nodes, path.nodes[::-1]):
-            ends[nodes[0], nodes[1].point].append((nodes, path.attributes.tags))
+            ends[nodes[0], nodes[1].point].append((nodes, path))
     for fork in forks:
         keys = (
             (fork.structure, fork.structure_next),
@@ -338,11 +338,11 @@ def mapped_bridge_fork_courses(graph, project):
             matches = ends.get(key, ())
             if len(matches) != 1:
                 break
-            ((nodes, tags),) = matches
+            ((nodes, path),) = matches
             axis = shapely.LineString(
                 project(*np.asarray([geography(n.point) for n in nodes]).T)
             )
-            courses.append((axis, dict(tags)))
+            courses.append((axis, dict(path.attributes.tags) | {"id": path.source[1]}))
         if len(courses) == len(keys):
             yield fork, courses
 

@@ -40,6 +40,7 @@ from outshine.world.road_connection_repairs import (
     replaced_bridge_outlines,
 )
 from outshine.world.road_overpass_replacements import _lower_roads
+from outshine.world.road_terminal_repairs import _shift_fork_arm
 
 
 def _assembly_repair(start):
@@ -50,6 +51,23 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_shifted_ground_fork_arm_retains_both_port_tangents(self):
+        source = shapely.LineString([(0, 0), (18, 0), (39, 0.8)])
+        shifted = _shift_fork_arm(source, 0.5)
+        original = np.asarray(source.coords)
+        revised = np.asarray(shifted.coords)
+        np.testing.assert_array_equal(revised[[0, -1]], original[[0, -1]])
+        for points in (slice(0, 2), slice(-2, None)):
+            tangent = np.diff(original[points], axis=0)[0]
+            chord = np.diff(revised[points], axis=0)[0]
+            np.testing.assert_allclose(
+                chord / np.linalg.norm(chord),
+                tangent / np.linalg.norm(tangent),
+                atol=2e-12,
+                rtol=0,
+            )
+        self.assertGreater(source.hausdorff_distance(shifted), 0.35)
+
     def test_ground_replacement_revises_only_carriageway_reservations(self):
         repair = _assembly_repair(0)
         domain = repair.connection.road.footprint

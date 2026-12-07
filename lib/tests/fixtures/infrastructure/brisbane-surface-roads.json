@@ -167,6 +167,7 @@
     "lower_outlet": {"ground_way": 7432329142, "deck_way": 43282212, "outline": 13959331092},
     "returning_terminal": {"way": 382639472, "source_outline": 13959330922, "destination": 13959330862},
     "interrupted_terminal": {"ground": 193597222, "elevated": 382842442, "destination": 13959330862},
+    "north_merge": {"ground": [7432329122, 7432329132], "elevated": 43282222, "destination": 13959331092},
     "retained_approaches": [[381999512, 189445503], [193595922, 13959330862], [193596712, 13959330862]]
   },
   "enoggera_east_terminals": {
