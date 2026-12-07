@@ -1482,6 +1482,30 @@ class RouteGraphTest(unittest.TestCase):
                 self.assertEqual(edge in edges, direction >= 0)
                 self.assertEqual(edge[::-1] in edges, direction <= 0)
 
+    def test_motorway_continues_between_same_level_bridge_ends(self):
+        raised = ROAD | {"class": "motorway", "layer": 1, "oneway": 1}
+        bridge = raised | {"brunnel": "bridge"}
+        first = way(1, [(1, 8), (5, 8)], bridge)
+        connector = way(2, [(5, 8), (8, 8), (11, 8)], raised)
+        last = way(3, [(11, 8), (15, 8)], bridge)
+        graph = route_graph({WEST: layer(first, connector, last)})
+        mapped = {path.source[1]: path for path in graph.paths}
+        joined = {path.source[1]: path for path in graph.bridge_road_paths}
+        self.assertEqual(mapped[2].attributes.domain[2], "")
+        self.assertEqual(joined[2].attributes.tags, mapped[2].attributes.tags)
+        self.assertEqual(joined[2].nodes[0], joined[1].nodes[-1])
+        self.assertEqual(joined[2].nodes[-1], joined[3].nodes[0])
+        self.assertNotIn(tuple(joined[2].nodes[:2][::-1]), graph.connections("motor"))
+
+        for ways in (
+            (first, connector, way(3, [(11, 8), (15, 8)], bridge | {"layer": 2})),
+            (first, connector, way(3, [(11, 8), (15, 8)], bridge | {"oneway": -1})),
+            (first, connector, last, way(4, [(8, 8), (8, 12)], raised)),
+        ):
+            graph = route_graph({WEST: layer(*ways)})
+            path = next(p for p in graph.bridge_road_paths if p.source[1] == 2)
+            self.assertEqual(path.attributes.domain[2], "")
+
     def test_layered_road_requires_an_unbranched_relay_at_the_same_level(self):
         bridge = way(1, [(1, 8), (5, 8)], ROAD | {"layer": 1, "brunnel": "bridge"})
         approach = way(2, [(5, 8), (8, 8), (11, 8)], ROAD | {"layer": 1})
