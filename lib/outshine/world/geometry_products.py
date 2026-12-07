@@ -26,12 +26,21 @@ class RejectedBridgeCap:
     footprint: BaseGeometry
 
 
+@dataclass(frozen=True, slots=True)
+class UnfittedRouteSurface:
+    source_id: int
+    footprint: BaseGeometry
+    material: str
+    faces: slice
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class LocalGeometry(Mapping):
     geometry: MeshBuffers = field(default_factory=MeshBuffers)
     architecture: ArchitecturePlan = field(default_factory=ArchitecturePlan)
     support: SupportProducts = field(default_factory=SupportProducts)
     channel_approaches: tuple[WaterBody, ...] = ()
+    unfitted_routes: tuple[UnfittedRouteSurface, ...] = ()
 
     def __getitem__(self, name):
         return self.geometry[name]

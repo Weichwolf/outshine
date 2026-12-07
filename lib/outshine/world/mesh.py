@@ -133,7 +133,11 @@ from outshine.water.water_surface import (
     clipped_water,
     water_bodies,
 )
-from outshine.world.geometry_products import LocalGeometry, RejectedBridgeCap
+from outshine.world.geometry_products import (
+    LocalGeometry,
+    RejectedBridgeCap,
+    UnfittedRouteSurface,
+)
 from outshine.world.ground_contacts import fit_ground_contacts
 from outshine.world.ground_deck_repairs import (
     accepts_ground_deck_ramp,
@@ -1198,6 +1202,7 @@ def _assemble(
     deck_end_gaps = []
     rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
     rejected_bridge_caps = []
+    unfitted_routes = []
     path_caps = defaultdict(list)
     for path in architecture.fitted_paths:
         for source_id, area in path.blocked_caps:
@@ -1396,6 +1401,7 @@ def _assemble(
                         RejectedBridgeCap(prop.get("id"), level, poly)
                     )
                     continue
+                first_face = len(meshes.get(material, ((), ()))[1])
                 add_polygon_cap(
                     meshes,
                     material,
@@ -1404,6 +1410,14 @@ def _assemble(
                         source.height(xy) + rise
                     ),
                 )
+                if (bridge or level) and (source_id := prop.get("id")) is not None:
+                    end = len(meshes.get(material, ((), ()))[1])
+                    if end > first_face:
+                        unfitted_routes.append(
+                            UnfittedRouteSurface(
+                                source_id, poly, material, slice(first_face, end)
+                            )
+                        )
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(
@@ -1490,4 +1504,6 @@ def _assemble(
     if architecture.fitted_paths:
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
-    return LocalGeometry(meshes, architecture, support, fitted.channel_approaches)
+    return LocalGeometry(
+        meshes, architecture, support, fitted.channel_approaches, tuple(unfitted_routes)
+    )
