@@ -128,12 +128,16 @@ def flight_sections(
     return np.asarray(corners), np.asarray(surfaces)
 
 
-def fit_stairway(line, width, height, material="sidewalk", *, ceiling=None):
+def fit_stairway(
+    line, width, height, material="sidewalk", *, ceiling=None, max_risers=None
+):
     points = np.asarray(line.coords)
     lengths = np.linalg.norm(np.diff(points, axis=0), axis=1)
     if not len(lengths) or np.any(lengths <= 1e-6):
         return None
-    result = flight_sections(points, lengths, width, height(points), ceiling)
+    result = flight_sections(
+        points, lengths, width, height(points), ceiling, max_risers=max_risers
+    )
     if result is None:
         return None
     return stairway_from_treads(points, *result, material)

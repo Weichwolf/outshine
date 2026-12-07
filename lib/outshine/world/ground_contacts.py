@@ -568,6 +568,22 @@ def fit_ground_contacts(
             ]
         ),
     )
+    stepped_walks = tuple(
+        walk for deck in architecture.bridge_networks for walk in deck.stepped_walks
+    )
+    stairs.extend(stair for walk in stepped_walks for stair in walk.stairs)
+    if stepped_walks:
+        joined_edges = shapely.union_all(
+            [
+                joined_edges,
+                *(
+                    shapely.LineString(port.edge)
+                    for walk in stepped_walks
+                    for stair in walk.stairs
+                    for port in stair.ports
+                ),
+            ]
+        )
 
     @cache
     def bridge_ground():
@@ -676,6 +692,7 @@ def fit_ground_contacts(
     )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
+        + [(walk.floor, walk.floor.route.material) for walk in stepped_walks]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
         + [(path, path.route.material) for path in lower_cycleways]
