@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from functools import cached_property
+from functools import cached_property, partial
 from itertools import chain
 from time import monotonic
 from types import SimpleNamespace
@@ -66,7 +66,11 @@ from .rail_foundations import RailFoundationIndex
 from .rail_hardware import RAIL_TOP_ABOVE_BED
 from .rail_parameters import BALLAST_DEPTH
 from .road_bridge_components import contextual_bridge_roads
-from .road_bridge_coupling import TERRAIN_BLEND_M, fit_coupled_bridgeheads
+from .road_bridge_coupling import (
+    TERRAIN_BLEND_M,
+    fit_coupled_bridgeheads,
+    fit_coupled_side_road,
+)
 from .road_bridge_ground_forks import (
     RoadBridgeGroundApproaches,
     road_bridge_ground_forks,
@@ -753,6 +757,7 @@ def fit_bridge_surface(
     optimize=None,
     deadline=None,
     graded_walk=None,
+    baseline_solver=None,
 ):
     if optimize is None:
         optimize = getattr(source, "optimize_bridge_surfaces", True)
@@ -780,6 +785,8 @@ def fit_bridge_surface(
         )
     if deadline is None:
         deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    if baseline_solver is not None:
+        return baseline_solver(problem, deadline)
     job = _prepare_bridge_surface(problem, tie_adjustment_m, deadline)
     if job is None:
         return None
@@ -1174,42 +1181,75 @@ def _fit_network(
         )
         if aprons is not None:
             return top, solid, aprons
-    if ground_crossing is not None and ground_crossing.road_ends:
-        fitted = _network_top(
-            footprint,
-            axes,
-            limits,
-            anchors,
-            lower,
-            water,
-            ground,
-            source,
-            limit_grade_change=limit_grade_change,
-            ground_crossing=ground_crossing,
-            clearance_floors=clearance_floors,
-            release_side_roads=True,
-            tram_tracks=tram_tracks,
-            deadline=deadline,
-            graded_walk=graded_walk,
-        )
-        if fitted is not None:
-            top, solid = fitted
-            reservations = side_road_reservations
-            aprons = fit_side_road_aprons(
-                top,
-                footprint,
-                ground_crossing.road_ends,
-                ground,
-                protected if reservations is None else reservations.obstacles,
-                BRIDGE_CROSSFALL,
-                rail_foundations,
-                approach_routes,
-                ground_replacements,
-                tram_tracks=tram_tracks,
-                native_walks=None if reservations is None else reservations.native_walks,
+    if ground_crossing is None or not ground_crossing.road_ends:
+        return None
+    if deadline is None:
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    fit_top = partial(
+        _network_top,
+        footprint,
+        axes,
+        limits,
+        anchors,
+        lower,
+        water,
+        ground,
+        source,
+        limit_grade_change=limit_grade_change,
+        ground_crossing=ground_crossing,
+        clearance_floors=clearance_floors,
+        release_side_roads=True,
+        tram_tracks=tram_tracks,
+        deadline=deadline,
+        graded_walk=graded_walk,
+    )
+    fitted = fit_top()
+    if fitted is None:
+        return None
+    reservations = side_road_reservations
+    fit_aprons = partial(
+        fit_side_road_aprons,
+        deck=footprint,
+        ends=ground_crossing.road_ends,
+        ground=ground,
+        protected=protected if reservations is None else reservations.obstacles,
+        crossfall=BRIDGE_CROSSFALL,
+        rail_foundations=rail_foundations,
+        approach_routes=approach_routes,
+        ground_replacements=ground_replacements,
+        tram_tracks=tram_tracks,
+        native_walks=None if reservations is None else reservations.native_walks,
+    )
+    top, solid = fitted
+    trials = []
+    aprons = fit_aprons(top, coupled_trials=trials)
+    if aprons is not None:
+        return top, solid, aprons
+    for trial in trials:
+        if monotonic() >= deadline:
+            break
+        solved_apron = []
+
+        def solve(problem, stop, trial=trial, solved_apron=solved_apron):
+            solution = fit_coupled_side_road(
+                problem,
+                trial,
+                stop,
+                optimize=getattr(source, "optimize_bridge_surfaces", True),
             )
-            if aprons is not None:
-                return top, solid, aprons
+            if solution is None:
+                return None
+            roof, apron = solution
+            solved_apron.append(apron)
+            return roof
+
+        revised = fit_top(baseline_solver=solve)
+        if revised is None:
+            continue
+        top, solid = revised
+        aprons = fit_aprons(top, fixed_apron=(trial.contact.seam, solved_apron[0]))
+        if aprons is not None:
+            return top, solid, aprons
     return None
 
 
@@ -1386,9 +1426,13 @@ def _fit_walk_crossings(
     if preview is None:
         return None
 
-    def reserve(*areas):
+    def reserve(*areas, native=False):
         if (reserved := options.get("side_road_reservations")) is not None:
-            options["side_road_reservations"] = reserved.with_obstacles(*areas)
+            options["side_road_reservations"] = (
+                reserved.with_native_walks(*areas)
+                if native
+                else reserved.with_obstacles(*areas)
+            )
 
     terrain = Mesh(ground.vertices, terrain_triangles(ground.quads))
     below = tuple(
@@ -1434,7 +1478,7 @@ def _fit_walk_crossings(
         crossing = crossing.separate((plan.omitted,))
         replacements = (*options["ground_replacements"], plan.replacement)
         protected = protected.union(banks)
-        reserve(banks)
+        reserve(banks, native=True)
         options.update(
             ground_crossing=crossing,
             ground_replacements=replacements,

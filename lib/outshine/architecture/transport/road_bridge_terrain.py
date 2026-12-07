@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import face_height
 from outshine.terrain.ground_surface import (
     ROAD_AXIS_SNAP_M,
@@ -14,7 +15,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-from .bridge_ground_crossings import ordinary_crosswalk
+from .bridge_ground_crossings import GroundRoadContact, ordinary_crosswalk
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import HeightBudget, _face_gradients, fit_surface_heights
 from .passage_pavement import MAXIMUM_GRADE
@@ -39,6 +40,24 @@ class SideRoadReservations:
 
     def with_obstacles(self, *areas):
         return replace(self, obstacles=shapely.union_all((self.obstacles, *areas)))
+
+    def with_native_walks(self, *areas):
+        return replace(
+            self, native_walks=shapely.union_all((self.native_walks, *areas))
+        )
+
+
+@dataclass(frozen=True, slots=True)
+class SideRoadTerrainTrial:
+    contact: GroundRoadContact
+    footprint: shapely.Geometry
+    mesh: Mesh
+    fixed: np.ndarray
+    links: np.ndarray
+    seam_count: int
+    frames: np.ndarray
+    walking_faces: np.ndarray
+    weights: np.ndarray
 
 
 def _bridgehead(deck, anchor, extension, ground, protected, grade):
@@ -153,6 +172,7 @@ def _side_road_surface(
     crossfall,
     reserved,
     walkway,
+    coupled_trials=None,
 ):
     seam = end.seam
     origin = np.asarray(seam.centroid.coords[0])
@@ -215,11 +235,38 @@ def _side_road_surface(
         fixed=dict(zip(pins, target[pins], strict=True)),
         budget=SIDE_ROAD_APRON_BUDGET,
     ).mesh
-    if fitted is None:
-        return None
-    if not walkway.is_empty and not _matches_native_walk(
-        fitted, walkway, ground, panels
+    if fitted is None or (
+        not walkway.is_empty
+        and not _matches_native_walk(fitted, walkway, ground, panels)
     ):
+        if (
+            coupled_trials is not None
+            and not walkway.is_empty
+            and (
+                len(vertices) <= SIDE_ROAD_APRON_BUDGET.max_vertices
+                and len(panels) <= SIDE_ROAD_APRON_BUDGET.max_faces
+            )
+        ):
+            walking = shapely.area(shapely.intersection(panels, walkway)) > 1e-8
+            linked = joined | deck_side
+            weights = np.bincount(
+                seed.triangles.ravel(),
+                np.repeat(shapely.area(panels) / 3, 3),
+                minlength=len(xy),
+            )
+            coupled_trials.append(
+                SideRoadTerrainTrial(
+                    end,
+                    footprint,
+                    seed,
+                    np.flatnonzero(outer & ~linked),
+                    np.r_[np.flatnonzero(joined), np.flatnonzero(deck_side & ~joined)],
+                    int(joined.sum()),
+                    frames,
+                    seed.triangles[walking],
+                    weights,
+                )
+            )
         return None
     positions = shapely.line_locate_point(seam, points[joined])
     order = np.argsort(positions)
@@ -342,6 +389,7 @@ def _fit_side_road(
     rail_foundations,
     route_reservations,
     native_walks,
+    coupled_trials=None,
 ):
     seam = end.seam
     vertices = top.vertices
@@ -416,6 +464,7 @@ def _fit_side_road(
                 crossfall,
                 reserved,
                 shared.intersection(footprint),
+                coupled_trials,
             )
         except (ValueError, shapely.GEOSException):
             continue
@@ -437,6 +486,8 @@ def fit_side_road_aprons(
     *,
     tram_tracks=(),
     native_walks=None,
+    coupled_trials=None,
+    fixed_apron=None,
 ):
     retained = ground_route_parts(carried_routes=ground_replacements)
 
@@ -456,11 +507,18 @@ def fit_side_road_aprons(
         return _side_road_reservations(area, lead, routes, retained)
 
     aprons = []
+    if fixed_apron is not None:
+        fixed_port, apron = fixed_apron
+        aprons.append(apron)
+        protected = protected.union(apron.footprint)
     for end in ends:
+        if fixed_apron is not None and end.seam == fixed_port:
+            continue
         extended = _continue_side_road(
             end,
             nearby(shapely.Point(end.outside.coords[-1]).buffer(CONTACT_TOLERANCE_M)),
         )
+        rejected = [] if coupled_trials is not None else None
         apron = _fit_side_road(
             top,
             deck,
@@ -471,8 +529,11 @@ def fit_side_road_aprons(
             rail_foundations,
             route_reservations,
             native_walks,
+            rejected,
         )
         if apron is None:
+            if coupled_trials is not None:
+                coupled_trials.extend(rejected)
             return None
         aprons.append(apron)
         protected = protected.union(apron.footprint)
