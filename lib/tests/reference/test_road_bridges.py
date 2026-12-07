@@ -369,6 +369,61 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertFalse(np.isfinite(foot(old_edge)).any())
         self.assertFalse(assemble(trial(banks[:1]), 160).architecture.bridge_networks)
 
+    def test_steep_footway_can_use_stairs_under_a_tram_approach(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        props = {"class": "path", "subclass": "footway", "surface": "paved"}
+        column = 1600
+        banks = tuple(
+            way(i, [(column - 35, y), (column + 35, y)], props)
+            for i, y in ((8, 1870), (9, 2130))
+        )
+
+        def trial(tags):
+            crossing = way(6, [(column, 1870), (column, 2000), (column, 2130)], tags)
+            source = scene((*rows, crossing, *banks))
+            street_trams_on_branching_bridge(source, half_span=16)
+
+            def hillside(xy):
+                x, y = xy.T
+                return (
+                    1.2
+                    * np.clip((y + 3) / 6, 0, 1)
+                    * np.clip((28 - abs(x + 64)) / 17, 0, 1)
+                )
+
+            source.height = hillside
+            return assemble(source, 160)
+
+        world = trial(props)
+        (deck,) = world.architecture.bridge_networks
+        (cut,) = deck.stepped_walks
+        self.assertEqual(len(cut.stairs), 2)
+        foot = indexed_surface_elevations(world["sidewalk"])
+        for stair in cut.stairs:
+            tread_centres = shapely.get_coordinates(shapely.centroid(stair.treads))
+            np.testing.assert_allclose(foot(tread_centres), stair.heights, atol=2e-6)
+            self.assertLessEqual(abs(np.diff(stair.heights)).max(), 0.20)
+        for mesh, area, clearance in cut.clearance_floors:
+            xy, roof_panels, floor_panels = surface_overlay(deck.top, mesh, area)
+            self.assertGreater(len(xy), 0)
+            soffit = face_height(deck.top, roof_panels, xy) - SLAB_DEPTH
+            floor = face_height(mesh, floor_panels, xy)
+            self.assertGreaterEqual(min(soffit - floor), clearance - 2e-6)
+        floor_centres = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                cut.floor.route.line, np.linspace(0.1, 0.9, 9), normalized=True
+            )
+        )
+        np.testing.assert_allclose(
+            foot(floor_centres),
+            cut.floor.surface.partition_heights(floor_centres),
+            atol=2e-6,
+        )
+        step_free = trial(props | {"wheelchair": "yes"})
+        self.assertFalse(
+            any(deck.stepped_walks for deck in step_free.architecture.bridge_networks)
+        )
+
     def test_tram_approach_shares_a_crosswalk_with_both_sidewalks_connected(self):
         rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}

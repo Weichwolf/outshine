@@ -512,6 +512,9 @@ and limit the extra walk to 50 seconds at 1.2 metres per second.
 An ordinary crosswalk can move to a nearby strip under the deck when the
 sidewalks on both banks still reach it. Fit and reserve the full tread below
 the soffit. Keep its approaches clear of vehicle lanes and supports.
+Where steep ground prevents an ordinary crossing under a deck, connect both
+sidewalks with short flights and a level floor. Check the full clear width
+under the soffit and keep marked step-free connections free of steps.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
 If a fixed tram tie cannot reach a railway clearance at the allowed grade,
 sample farther ties on the connected ground approach. Check terrain breaks
