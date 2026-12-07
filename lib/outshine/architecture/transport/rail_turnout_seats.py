@@ -2,6 +2,8 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.polygons import polygonal_area
+
 from .rail_diamond_geometry import ballast_area
 from .rail_junction_beds import RailJunctionContact, fit_rail_junction_bed
 from .rail_parameters import BALLAST_WIDTH
@@ -103,7 +105,7 @@ def connect_turnout_routes(
             )
             if seated is not None:
                 replaced.update(seated)
-                blocked = blocked.union(outline, grid_size=1e-6)
+                blocked = polygonal_area(blocked.union(outline, grid_size=1e-6))
                 break
     for i, pieces in sorted(replaced.items(), reverse=True):
         formations[i : i + 1] = pieces

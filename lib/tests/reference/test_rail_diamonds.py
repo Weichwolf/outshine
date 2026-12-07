@@ -84,6 +84,40 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_turnout_seating_preserves_area_reservations_across_two_joins(self):
+        domain = ("rail", 0, "", "", False)
+        courses, routes = [], []
+        for east in (-50, 50):
+            origin = (east, 0)
+            shared = RouteNode(origin, domain)
+            layout = [
+                (
+                    (shared, RouteNode((east + x, y), domain)),
+                    shapely.LineString([origin, (east + x, y)]),
+                )
+                for x, y in ((-35, 0), (35, 0), (35, 4))
+            ]
+            courses.extend(layout)
+            routes.extend(substring(axis, 1, 35) for _, axis in layout[:2])
+        formations = plan_surface_rail(
+            (),
+            shapely.box(-90, -10, 90, 10),
+            lambda xy: np.zeros(len(xy)),
+            blocked=(shapely.box(0, 6, 2e-7, 8),),
+            routes=tuple(routes),
+            courses=tuple(courses),
+            graph=SimpleNamespace(rail_paths=(), rail_geometry=None, portals=()),
+        )
+        self.assertEqual(len(formations), 6)
+        for east in (-50, 50):
+            self.assertEqual(
+                sum(
+                    bed.footprint.covers(shapely.Point(east, 0))
+                    for bed, _ in formations
+                ),
+                1,
+            )
+
     def test_junction_bed_clips_polygon_blockers_with_line_contacts(self):
         axis = shapely.LineString([(-10, 0), (10, 0)])
         extent = shapely.box(-14, -10, 14, 10)
