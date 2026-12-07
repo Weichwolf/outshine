@@ -1,6 +1,7 @@
 """Fit authored road connections with ground or bridge contacts."""
 
 from dataclasses import dataclass, replace
+from heapq import heappop, heappush
 from itertools import product
 from math import ceil
 
@@ -752,6 +753,23 @@ def ground_port_stations(axis, width, pavement, maximum_grade):
             for i in (run[0], run[len(run) // 2], run[-1])
         )
     )
+
+
+def ground_port_combinations(choices, limit):
+    if not choices or not all(choices):
+        return
+    first = (0,) * len(choices)
+    pending, seen = [(0, first)], {first}
+    for _ in range(limit):
+        if not pending:
+            break
+        cost, current = heappop(pending)
+        yield tuple(values[i] for values, i in zip(choices, current, strict=True))
+        for arm, values in enumerate(choices):
+            candidate = (*current[:arm], current[arm] + 1, *current[arm + 1 :])
+            if candidate[arm] < len(values) and candidate not in seen:
+                seen.add(candidate)
+                heappush(pending, (cost + 1, candidate))
 
 
 def fit_road_span(

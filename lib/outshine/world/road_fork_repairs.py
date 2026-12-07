@@ -1,7 +1,7 @@
 """Fit an inlet and both observed outlets against assembled pavement."""
 
 from dataclasses import dataclass, replace
-from itertools import chain, islice
+from itertools import chain
 
 import numpy as np
 import shapely
@@ -14,9 +14,11 @@ from outshine.architecture.transport.road_deck_connection import (
     FittedRoadConnection,
     RoadFeeder,
     fit_road_span,
+    ground_port_combinations,
     ground_port_stations,
     plan_road_span,
 )
+from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     mapped_road_forks,
     road_fork_deck_exits,
@@ -62,22 +64,39 @@ def _retained_floors(world, area, cuts, *, fitted_only=True):
             yield name, floor, domain, clearance
 
 
-def _fork_layout(fork, inlet, width, station, exits):
+def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
+    if swap:
+        exits = exits[::-1]
     main, branch = exits
+    station, *approach_stations = stations
+    inlet = fork.inlet.sections[-1][2]
     lead = substring(inlet, station, inlet.length)
     spine = shapely.LineString(
         [*lead.coords, *fork.stem.axis.coords[1:], *main.axis.coords[1:]]
     )
-    return plan_road_span(
+    feeders = [RoadFeeder(branch.axis.reverse(), deck=branch.deck)]
+    for extra, port in zip(inlets, approach_stations, strict=True):
+        axis = extra.course.axis
+        ground = extra.course.sections[0][2]
+        receiver = 1 - extra.receiver if swap and extra.receiver < 2 else extra.receiver
+        feeders.append(
+            RoadFeeder(
+                substring(axis, port, axis.length),
+                ground.length - port,
+                receiving_axis=receiver,
+            )
+        )
+    layout = plan_road_span(
         spine,
         width,
         (lead.length, 0.0),
         deck_ends=(None, main.deck),
-        feeders=(RoadFeeder(branch.axis.reverse(), deck=branch.deck),),
+        feeders=feeders,
     )
+    return layout, exits
 
 
-def _replaced_sections(fork, seats, layout):
+def _replaced_sections(fork, seats, layout, inlets):
     limits = (
         shapely.Point(layout.axes[0].coords[-1]),
         shapely.Point(layout.axes[1].coords[0]),
@@ -93,7 +112,41 @@ def _replaced_sections(fork, seats, layout):
                 for part in shapely.get_parts(line.intersection(area))
                 if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
             )
-    return (*fork.stem.sections, *within)
+    return (
+        *fork.stem.sections,
+        *within,
+        *(part for extra in inlets for part in extra.course.sections[1:]),
+    )
+
+
+def _layouts(fork, inlets, exits, pavement, width, grade):
+    inlet = fork.inlet.sections[-1]
+    start_sections = (inlet, *(extra.course.sections[0] for extra in inlets))
+    sources = frozenset(way for way, _, _ in start_sections)
+    stations = tuple(
+        ground_port_stations(axis, width, pavement, grade)
+        for _, _, axis in start_sections
+    )
+    for ports in ground_port_combinations(stations, 6):
+        for swap in (False, True):
+            layout, seats = _fork_layout(fork, width, ports, exits, inlets, swap=swap)
+            if layout is not None:
+                yield replace(layout, ground_sources=sources), seats
+
+
+def protected_fork_cuts(source, layout):
+    reach = layout.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
+    crossed = shapely.union_all(
+        [
+            route_area(axis, metres)
+            for name, axis, row in source.features
+            if name == "transportation"
+            and row.get("id") not in layout.ground_sources
+            and axis.intersects(reach)
+            and (metres := at_grade_width(row)) is not None
+        ]
+    )
+    return reach.difference(crossed)
 
 
 def road_fork_repairs(source, world, radius):
@@ -132,27 +185,16 @@ def road_fork_repairs(source, world, radius):
         exits = road_fork_deck_exits(fork, world.architecture.viaducts, ways, width)
         if not exits:
             continue
-        way, _, inlet = fork.inlet.sections[-1]
-        stations = ground_port_stations(
-            inlet, width, pavement, GRADE_LIMITS[tags["class"]]
-        )
-        for station in islice(stations, 6):
-            for seats in (exits, exits[::-1]):
-                layout = _fork_layout(fork, inlet, width, station, seats)
-                if layout is None or not extent.covers(layout.footprint):
+        incoming = road_fork_inlets(graph, fork, exits, source.metric)
+        variants = (incoming, ()) if incoming else ((),)
+        for inlets in variants:
+            for layout, seats in _layouts(
+                fork, inlets, exits, pavement, width, GRADE_LIMITS[tags["class"]]
+            ):
+                if not extent.covers(layout.footprint):
                     continue
-                crossed = shapely.union_all(
-                    [
-                        route_area(axis, metres)
-                        for name, axis, row in source.features
-                        if name == "transportation"
-                        and row.get("id") != way
-                        and axis.intersects(layout.cuts)
-                        and (metres := at_grade_width(row)) is not None
-                    ]
-                )
-                cuts = layout.cuts.difference(crossed)
-                layout = replace(layout, cuts=cuts, ground_sources=frozenset({way}))
+                cuts = protected_fork_cuts(source, layout)
+                layout = replace(layout, cuts=cuts)
                 floors = tuple(
                     _retained_floors(world, layout.footprint, cuts, fitted_only=False)
                 )
@@ -172,16 +214,13 @@ def road_fork_repairs(source, world, radius):
                     lower=(*[terms[1:] for terms in floors], *raised),
                 )
                 if connection is not None:
-                    sections = _replaced_sections(fork, seats, layout)
+                    sections = _replaced_sections(fork, seats, layout, inlets)
                     yield RoadForkRepair(
                         replace(connection, replaced_source_sections=sections),
                         cuts,
                         tuple(_retained_floors(world, layout.footprint, cuts)),
                     )
                     break
-            else:
-                continue
-            break
 
 
 def _keeps_seams(world, connection):

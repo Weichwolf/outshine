@@ -124,8 +124,8 @@ seams and slab clearance against retained crossing surfaces after assembly.
 Pass `--shifted` to mount the same fit in the shifted 426 m window and repeat
 the checks against its pavement. Pass `--search` to select ground contacts
 from the built approaches with up to 24 trials. The source graph supplies the
-split and both outgoing courses. Selected deck identities and extra ground
-feeders are pinned for the replay. Pass `--path-contacts` to discover
+split, both outgoing courses and the nested ground feeders. Expected ways and
+deck identities are pinned for the replay. Pass `--path-contacts` to discover
 lower access corridors from the route graph and verify both contacts against
 the built walkway and ground pavement. The replay reports source identity,
 supported width and permitted travel modes in each direction.
@@ -133,8 +133,7 @@ Pass `--mount-paths` to require automatic access fitting in both the original
 and fork scenes. The replay reports installed pavement area, route length,
 supports and displaced unfitted caps. Use `--mesh` to export the fitted surfaces.
 Pass `--native-fork` to require the ordinary scene assembler to select and fit
-the split and both deck exits. The native replay leaves the pinned extra feeders
-out of the test plan.
+three ground inlets and both deck exits.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

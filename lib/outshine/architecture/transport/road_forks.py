@@ -13,6 +13,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
+from .route_graph import RouteNode
 from .route_tiles import geography
 from .viaducts import Viaduct
 
@@ -21,6 +22,7 @@ from .viaducts import Viaduct
 class ForkCourse:
     axis: shapely.LineString
     sections: tuple[tuple[int, int, shapely.LineString], ...]
+    nodes: tuple[RouteNode, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -122,7 +124,7 @@ def _course(nodes, owners, project):
         stations = [index for index, _ in group]
         points = projected[stations[0] : stations[-1] + 2]
         sections.append((way, layer, shapely.LineString(points)))
-    return ForkCourse(axis, tuple(sections))
+    return ForkCourse(axis, tuple(sections), tuple(nodes))
 
 
 def mapped_road_forks(graph, project, extent):

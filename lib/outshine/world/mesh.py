@@ -194,8 +194,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         return candidate
 
     def finish(scene, decks, ends, arguments):
-        fork = next(road_fork_repairs(source, scene, radius), None)
-        if fork is not None:
+        for fork in itertools.islice(road_fork_repairs(source, scene, radius), 2):
             proposed = arguments | {
                 "planned_road_connections": (
                     *arguments["planned_road_connections"],
@@ -223,6 +222,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 )
                 candidate.architecture.road_forks = (fork,)
                 scene, arguments = candidate, proposed
+                break
         return fit_access(scene, decks, ends, arguments)
 
     baseline = build(options)

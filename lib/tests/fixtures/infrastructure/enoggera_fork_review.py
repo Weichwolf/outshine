@@ -4,7 +4,6 @@ import argparse
 import json
 from dataclasses import replace
 from functools import partial
-from heapq import heappop, heappush
 from pathlib import Path
 from unittest.mock import patch
 
@@ -15,12 +14,12 @@ from outshine.architecture.transport.layered_path_routes import layered_path_rou
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
-    RoadFeeder,
     fit_road_span,
+    ground_port_combinations,
     ground_port_stations,
-    plan_road_span,
     reframe_fitted_span,
 )
+from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     mapped_road_forks,
     road_fork_deck_exits,
@@ -38,15 +37,13 @@ from outshine.geometry.surface_overlay import (
     surface_overlay,
 )
 from outshine.terrain.ground_surface import (
-    at_grade_width,
     indexed_surface_elevations,
-    route_area,
 )
 from outshine.world import mesh, sources
 from outshine.world.layered_path_repairs import receiving_walk_deck
 from outshine.world.road_deck_repairs import _lower_surfaces
+from outshine.world.road_fork_repairs import _fork_layout, protected_fork_cuts
 from outshine.world.road_overpass_replacements import _surface
-from shapely.ops import substring
 
 from .enoggera_interchange_review import _directed, _load_reference
 from .route_review import _assemble, _offline
@@ -80,54 +77,26 @@ def _source_fork(source, decks, design):
         design[name]["outline"] for name in ("east_exit", "south_exit")
     }:
         raise ValueError("The observed fork must retain both paved deck exits")
-    return fork, tags, width, exits
+    ordered = tuple(
+        exits[design[name]["outline"]] for name in ("east_exit", "south_exit")
+    )
+    inlets = road_fork_inlets(source.transport_graph, fork, ordered, source.metric)
+    if tuple(tuple(way for way, _, _ in extra.course.sections) for extra in inlets) != (
+        tuple(design["north"]["ways"]),
+        tuple(design["west"]["ways"]),
+    ):
+        raise ValueError("The observed fork must retain both nested ground approaches")
+    return fork, tags, width, ordered, inlets
 
 
 def _plan(source, design, stations, observed):
-    keys = "approach", "north", "west"
-    approach, north, west = tuple(design[key] for key in keys)
-    fork, tags, width, exits = observed
-    inlet = fork.inlet.sections[-1][2]
-    first = inlet, *(_directed(source, route["ways"][:1]) for route in (north, west))
-    cut_lengths = tuple(
-        axis.length - s for axis, s in zip(first, stations, strict=True)
-    )
-    axes = (
-        shapely.LineString([*inlet.coords, *fork.stem.axis.coords[1:]]),
-        *(_directed(source, route["ways"]) for route in (north, west)),
-    )
-    trunk, long_feeder, west_feeder = (
-        substring(axis, s, axis.length) for axis, s in zip(axes, stations, strict=True)
-    )
-    east = exits[design["east_exit"]["outline"]]
-    south = exits[design["south_exit"]["outline"]]
-    spine = shapely.LineString([*trunk.coords, *east.axis.coords[1:]])
-    plan = plan_road_span(
-        spine,
-        width,
-        (cut_lengths[0], 0),
-        deck_ends=(None, east.deck),
-        feeders=(
-            RoadFeeder(south.axis.reverse(), deck=south.deck),
-            RoadFeeder(long_feeder, cut_lengths[1], receiving_axis=1),
-            RoadFeeder(west_feeder, cut_lengths[2], receiving_axis=2),
-        ),
-    )
+    fork, tags, width, exits, inlets = observed
+    plan, _ = _fork_layout(fork, width, stations, exits, inlets)
     if plan is None:
         return None, tags
-    owned = frozenset(route["ways"][0] for route in (approach, north, west))
-    reach = plan.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
-    protected = shapely.union_all(
-        [
-            route_area(geometry, width)
-            for name, geometry, properties in source.features
-            if name == "transportation"
-            and properties.get("id") not in owned
-            and geometry.intersects(reach)
-            and (width := at_grade_width(properties)) is not None
-        ]
-    )
-    return replace(plan, cuts=reach.difference(protected), ground_sources=owned), tags
+    owned = frozenset(design[name]["ways"][0] for name in ("approach", "north", "west"))
+    plan = replace(plan, ground_sources=owned)
+    return replace(plan, cuts=protected_fork_cuts(source, plan)), tags
 
 
 def _clearance_floors(world, footprint, cuts):
@@ -162,20 +131,7 @@ def _station_choices(source, design, pavement, search):
         )
         for way in ways
     )
-    if not all(choices):
-        return
-    first = (0,) * len(choices)
-    pending, seen = [(0, first)], {first}
-    for _ in range(24):
-        if not pending:
-            break
-        cost, current = heappop(pending)
-        yield tuple(values[i] for values, i in zip(choices, current, strict=True))
-        for arm, values in enumerate(choices):
-            candidate = (*current[:arm], current[arm] + 1, *current[arm + 1 :])
-            if candidate[arm] < len(values) and candidate not in seen:
-                seen.add(candidate)
-                heappush(pending, (cost + 1, candidate))
+    yield from ground_port_combinations(choices, 24)
 
 
 def _measure(world, connection, floors, grade_limit):
@@ -420,7 +376,11 @@ def _review(
 def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
     window = design["window"]
     source, world = _assemble(window, snapshot, pins, cache, automatic_overpasses=True)
-    expected = set(design["approach"]["ways"][1:])
+    expected = {
+        way
+        for name in ("approach", "north", "west")
+        for way in design[name]["ways"][1:]
+    }
     matches = [
         fork
         for fork in world.architecture.road_forks
@@ -429,14 +389,22 @@ def _native_review(design, snapshot, pins, cache, path_contacts, mount_paths):
         )
     ]
     if len(matches) != 1:
-        raise ValueError("Ordinary assembly must mount the observed fork")
+        raise ValueError(
+            "Ordinary assembly must mount the fork and both extra approaches"
+        )
     (fork,) = matches
     exits = {contact.outline_id for contact in fork.connection.contacts}
     if exits != {design[name]["outline"] for name in ("east_exit", "south_exit")}:
         raise ValueError("Ordinary assembly must preserve both deck exits")
+    inlets = len(fork.connection.road.anchors) - len(fork.connection.contacts)
+    if inlets != 3:
+        raise ValueError(
+            "Ordinary assembly must tie all three inlets to ground pavement"
+        )
     floors = tuple(terms[1:] for terms in fork.floors)
     report = _measure(world, fork.connection, floors, GRADE_LIMITS["motorway"])
     report["deck_exits"] = sorted(exits)
+    report["ground_inlets"] = inlets
     if mount_paths:
         report["mounted_paths"] = _mounted_paths(world)
     if path_contacts:

@@ -3,7 +3,10 @@ from dataclasses import replace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
+from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
+    RoadForkExit,
     mapped_road_forks,
     road_fork_deck_exits,
 )
@@ -18,7 +21,7 @@ from outshine.architecture.transport.route_tiles import grid_point
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
-from outshine.world.road_fork_repairs import _retained_floors
+from outshine.world.road_fork_repairs import _fork_layout, _retained_floors
 
 
 def _path(way, coords, layer, direction=1):
@@ -130,6 +133,91 @@ class RoadForkTest(unittest.TestCase):
             )
         )
         self.assertEqual(road_fork_deck_exits(fork, (decks[0], wrong), ways, 3.75), ())
+
+    def test_ground_inlets_share_the_observed_suffix_and_keep_the_relay(self):
+        bounds = shapely.box(-120, -120, 120, 120)
+        graph = self.graph
+        west = _path(3, [(0, 15), (-25, 35), (-50, 60), (-80, 90)], 1)
+        north_ground = _path(10, [(10, 65), (-8, 65)], 0)
+        north = _path(11, [(-8, 65), (-15, 55), (-25, 35)], 1)
+        west_ground = _path(12, [(-58, 85), (-38, 65)], 0)
+        relay = _path(13, [(-38, 65), (-35, 60)], 1)
+        domain = ("land", 1, "", "", False)
+        relay = replace(
+            relay,
+            attributes=replace(relay.attributes, domain=domain),
+            nodes=tuple(replace(node, domain=domain) for node in relay.nodes),
+        )
+        lateral = _path(14, [(-35, 60), (-15, 55)], 1)
+        portal = RoutePortal(
+            north_ground.nodes[-1],
+            north.nodes[0],
+            north_ground.nodes[0].point,
+            north.nodes[1].point,
+            frozenset({"motor"}),
+            frozenset(),
+        )
+        road_relay = RoadBridgeRelay(
+            lateral.nodes[0],
+            relay.nodes[::-1],
+            west_ground.nodes[-1],
+            (),
+            frozenset({"motor"}),
+            frozenset(),
+        )
+        graph = replace(
+            graph,
+            paths=(
+                *graph.paths[:2],
+                west,
+                *graph.paths[3:],
+                north_ground,
+                north,
+                west_ground,
+                relay,
+                lateral,
+            ),
+            portals=(*graph.portals, portal),
+            road_bridge_relays=(road_relay,),
+        )
+        fork = next(
+            fork
+            for fork in mapped_road_forks(graph, _project, bounds)
+            if fork.stem.sections[0][0] == 2
+        )
+        seats = []
+        for branch in fork.exits:
+            _, layer, section = branch.sections[-1]
+            end = np.array(section.coords[-1])
+            area = shapely.Point(end).buffer(12)
+            deck = Viaduct(
+                area,
+                area,
+                layer,
+                frozenset(),
+                shapely.Polygon(),
+                end,
+                np.array([0, 1]),
+                24.0,
+                10.0,
+                0.0,
+                outline_id=layer,
+            )
+            seats.append(RoadForkExit(branch, branch.axis, deck))
+        primary, nested = road_fork_inlets(graph, fork, seats, _project)
+        self.assertEqual(primary.receiver, 0)
+        self.assertEqual(nested.receiver, 2)
+        self.assertEqual([way for way, _, _ in primary.course.sections], [10, 11])
+        self.assertEqual([way for way, _, _ in nested.course.sections], [12, 13, 14])
+        self.assertEqual(nested.course.axis.coords[-1], primary.course.axis.coords[-2])
+        for swap in (False, True):
+            layout, _ = _fork_layout(
+                fork, 3.75, (8.0, 8.0, 8.0), tuple(seats), (primary, nested), swap=swap
+            )
+            self.assertIsNotNone(layout)
+            self.assertEqual(len(layout.ground_edges), 3)
+            self.assertEqual(len(layout.deck_joins), 2)
+            self.assertEqual(len(layout.axes), 4)
 
     def test_fork_clears_raw_caps_and_preserves_fitted_walkways(self):
         built = shapely.Polygon([(0, 0), (2, 0), (0, 2)])
