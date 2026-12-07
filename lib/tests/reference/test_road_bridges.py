@@ -2042,8 +2042,15 @@ class RoadBridgeTest(unittest.TestCase):
         source = SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             features=[
-                ("transportation", footprint, {"class": "bridge", "layer": level})
-                for level in (1, 2)
+                *(
+                    ("transportation", footprint, {"class": "bridge", "layer": level})
+                    for level in (1, 2)
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(-20, 18), (20, 18)]),
+                    {"class": "minor"},
+                ),
             ],
         )
         top = patch_mesh(footprint, lower.height, np.zeros(2), 2.0)
@@ -2068,6 +2075,11 @@ class RoadBridgeTest(unittest.TestCase):
         pavement = indexed_surface_elevations(world["road"])
         self.assertAlmostEqual(pavement([[0.0, 0.0]], ceiling=8.0)[0], 6.0)
         self.assertAlmostEqual(pavement([[0.0, 0.0]])[0], 12.0)
+        (raised,) = world.raised_pavement()
+        raised_height = indexed_surface_elevations(raised)
+        self.assertAlmostEqual(raised_height([[0.0, 0.0]])[0], 12.0)
+        self.assertTrue(np.isfinite(pavement([[0.0, 18.0]])[0]))
+        self.assertEqual(raised_height([[0.0, 18.0]])[0], -np.inf)
 
     def test_restricted_service_crossing_fits_the_lower_cut_and_fixed_road_ties(self):
         upper = shapely.LineString([(-25, 0), (72, 0)])

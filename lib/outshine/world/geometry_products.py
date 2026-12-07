@@ -49,6 +49,11 @@ class LocalGeometry(Mapping):
         vertices, faces = map(np.asarray, self.geometry[material])
         return vertices, np.concatenate([faces[part] for part in sections])
 
+    def raised_pavement(self):
+        for material, faces in self.support.raised_pavement_faces.items():
+            vertices, topology = self.geometry[material]
+            yield vertices, topology[faces]
+
 
 @dataclass(frozen=True, slots=True)
 class GroundContactFit:

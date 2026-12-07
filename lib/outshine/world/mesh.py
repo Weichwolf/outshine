@@ -660,6 +660,10 @@ def _assemble(
             if crossing_space.intersects(body.footprint)
         ]
     )
+    raised_road_start = {
+        material: len(meshes.get(material, ((), ()))[1])
+        for material in ("road", "unpaved road")
+    }
     bridges = draw_water_crossings(
         meshes,
         crossings,
@@ -826,6 +830,11 @@ def _assemble(
         )
         for deck in architecture.pedestrian_overpasses
     )
+    support.raised_pavement_faces = {
+        material: slice(start, stop)
+        for material, start in raised_road_start.items()
+        if (stop := len(meshes.get(material, ((), ()))[1])) > start
+    }
     bank_ground = (
         WallGround.from_triangles(
             np.concatenate(
