@@ -168,6 +168,7 @@ class LocalScene:
             if detail_raster.get("preserve_surveyed_banks", False):
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
+        self._observed_transport_tiles = {}
         access_omissions = []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
@@ -201,6 +202,8 @@ class LocalScene:
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs
                     )
+                    if tile in local and "transportation" in data:
+                        self._observed_transport_tiles[tile] = data["transportation"]
                     data, omitted = select_transport_access(data, tile)
                     access_omissions.extend(omitted)
                     data, bypasses = select_driveway_bypasses(data, tile)
@@ -252,24 +255,21 @@ class LocalScene:
     @cached_property
     def source_level_overlaps(self):
         extent = box(-self._radius, -self._radius, self._radius, self._radius)
-        conflicts = []
-        for tile in covering_tiles(self.lat, self.lon, self._radius, VECTOR_ZOOM):
-            layer = self.road_terrain.vectors.get(tile, {}).get("transportation")
-            if layer is None:
-                continue
+        overlaps = []
+        for tile, layer in self._observed_transport_tiles.items():
 
             def project(xy, tilesize=layer["extent"], key=tile):
                 latitude, longitude = tile_geography(xy, tilesize, key)
                 return self.metric(longitude, latitude)
 
             window = tile_local_bounds(tile, layer["extent"], self.transport_bounds)
-            for conflict in transport_level_overlaps(layer, tile, window=window):
-                area = shapely.transform(conflict.footprint, project).intersection(
+            for observed in transport_level_overlaps(layer, tile, window=window):
+                area = shapely.transform(observed.footprint, project).intersection(
                     extent
                 )
                 if area.area > 0:
                     x, y = area.representative_point().coords[0]
-                    conflicts.append(
+                    overlaps.append(
                         {
                             "tile": tile,
                             "at": (
@@ -277,10 +277,10 @@ class LocalScene:
                                 float(dem_longitude(self.lon + x / self.metres[0])),
                             ),
                             "overlap_m2": area.area,
-                            "sources_by_level": conflict.sources_by_level,
+                            "sources_by_level": observed.sources_by_level,
                         }
                     )
-        return tuple(conflicts)
+        return tuple(overlaps)
 
     def elevation(self, receipts, *, for_water_level=False):
         detail = self.water_level_detail if for_water_level else self.terrain_detail
