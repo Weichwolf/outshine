@@ -2,6 +2,8 @@
 
 from dataclasses import dataclass, field
 
+from outshine.terrain.ground_surface import GroundRouteReplacement
+
 from .buildings.building_footprints import (
     BuildingFootprintAlias,
     BuildingFootprintOmission,
@@ -10,6 +12,7 @@ from .buildings.building_footprints import (
 
 @dataclass(slots=True)
 class ArchitecturePlan:
+    access_omissions: tuple[GroundRouteReplacement, ...] = ()
     building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
     building_footprint_omissions: tuple[BuildingFootprintOmission, ...] = ()
     building_adjustments: tuple = ()

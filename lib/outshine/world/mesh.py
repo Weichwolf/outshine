@@ -52,6 +52,7 @@ from outshine.architecture.service_access import (
     service_opening_bands,
 )
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -213,6 +214,16 @@ def _assemble(
         area
         for area, tags in lots
         if tags.get("render_height", 0) > 0 and not suppressed(tags)
+    )
+    transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
+    architecture.access_omissions = select_site_access(
+        transport,
+        [
+            *built_sites,
+            *(area for layer, area, _ in source.features if layer == "poi"),
+            *(deck.footprint for deck in viaducts),
+        ],
+        shapely.Point(0, 0).buffer(radius),
     )
     architecture.funiculars = plan_funiculars(source, extent, vertices, quads)
     funicular_outlines = set()
@@ -412,7 +423,6 @@ def _assemble(
     def station_ground():
         return BridgeGround(source, vertices, quads)
 
-    transport = [(g, p) for name, g, p in source.features if name == "transportation"]
     sites = fit_building_sites(
         building_survey,
         source,

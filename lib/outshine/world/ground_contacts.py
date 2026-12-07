@@ -425,10 +425,13 @@ def fit_ground_contacts(
             for walk in deck.relocated_walks
         ),
     ]
-    ground_replacements = tuple(
-        part
-        for deck in (*architecture.bridge_networks, *architecture.road_bridges)
-        for part in deck.ground_replacements
+    ground_replacements = (
+        *architecture.access_omissions,
+        *(
+            part
+            for deck in (*architecture.bridge_networks, *architecture.road_bridges)
+            for part in deck.ground_replacements
+        ),
     )
     bridge_widths = {
         axis: width

@@ -10,7 +10,7 @@ from outshine.water.water_surface import WaterBody
 from outshine.world import mesh
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Point, box
 
 
 def building(ident, footprint, minimum=0):
@@ -237,6 +237,36 @@ class BuildingClearanceTests(unittest.TestCase):
         (lot,) = plan.call_args.kwargs["building_sites"]
         self.assertTrue(lot.equals(box(-8, -5, -5, 5)))
         self.assertEqual(lot.intersection(lake).area, 0)
+
+    def test_access_keeps_selected_destinations_and_routes_out_of_the_window(self):
+        parking = {"class": "service", "service": "parking_aisle"}
+        features = [
+            building(90, box(-3, 15, 3, 25)),
+            building(91, box(17, 15, 23, 25)),
+            ("poi", Point(-20, -15), {"class": "parking"}),
+            (
+                "transportation",
+                LineString([(-35, 0), (-20, 0), (0, 0), (20, 0), (35, 0)]),
+                {"id": 1, "class": "minor"},
+            ),
+            ("transportation", LineString([(0, 0), (0, 14)]), parking | {"id": 2}),
+            ("transportation", LineString([(20, 0), (20, 14)]), parking | {"id": 3}),
+            ("transportation", LineString([(-20, 0), (-20, -14)]), parking | {"id": 4}),
+            ("transportation", LineString([(-20, 0), (-20, 44)]), parking | {"id": 5}),
+            (
+                "transportation",
+                LineString([(0, 0), (0, -12), (20, -12), (20, 0)]),
+                parking | {"id": 6, "oneway": 1},
+            ),
+        ]
+        water = (WaterBody(box(-9, 15, 8, 39), 0, water_class="lake"),)
+        for ordered in (features, features[::-1]):
+            world = site(ordered, water)
+            (omission,) = world.architecture.access_omissions
+            self.assertEqual(omission.source, 2)
+            self.assertEqual(support_height(world["road"], (0, 10)).size, 0)
+            for point in [(20, 10), (-20, -10), (-20, 25), (10, -12)]:
+                self.assertGreater(support_height(world["road"], point).size, 0)
 
     def test_driveway_ending_inside_a_building_preserves_the_mapped_outline(self):
         roof = box(-8, -5, 6, 5)

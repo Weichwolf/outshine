@@ -304,7 +304,7 @@ class LocalScene:
             LOCAL_LAYERS,
             data,
             select=lambda name, tags: (
-                name not in WATER_CONTROL_LAYERS or is_water_control(tags)
+                name != "landuse" or is_water_control(tags)
             ),
         ):
             if name == "waterway" and geometry.geom_type in (
