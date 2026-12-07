@@ -119,12 +119,13 @@ road mesh. At the study's 4.50 m width the 5 m search step allows at most
 lower emitted roads.
 
 The Enoggera fork review fits three mapped approaches to two retained deck
-exits in a window with a 420 m half-width. It checks pavement, grade and five seams
-after assembly and measures the fitted slab against baseline crossing
-surfaces. Pass `--shifted` for the independent 426 m window. Pass `--search`
-to select ground contacts from the built approaches with up to 24 trials.
-Source corridors and deck identities are pinned. Automatic corridor
-selection, elevation stability and continuity of the lower paths stay open.
+exits in a window with a 420 m half-width. It checks pavement, grades, five
+seams and slab clearance against retained crossing surfaces after assembly.
+Pass `--shifted` to mount the same fit in the shifted 426 m window and repeat
+the checks against its pavement. Pass `--search` to select ground contacts
+from the built approaches with up to 24 trials. Source corridors and deck
+identities are pinned. Automatic corridor selection and continuity of the
+lower paths stay open.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

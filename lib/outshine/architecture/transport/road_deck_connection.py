@@ -6,8 +6,10 @@ from math import ceil
 
 import numpy as np
 import shapely
+from shapely.affinity import affine_transform
 from shapely.ops import split, substring
 
+from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
@@ -51,6 +53,73 @@ class RoadDeckContact:
 class FittedRoadConnection:
     road: RoadBridgeNetwork
     contacts: tuple[RoadDeckContact, ...]
+
+
+def reframe_fitted_span(connection, source, target):
+    """Project a fitted standalone span between nearby local metric frames."""
+    road = connection.road
+    if (
+        road.outline is not None
+        or any(
+            (
+                road.parking_cells,
+                road.inferred_connections,
+                road.aprons,
+                road.ground_replacements,
+                road.ground_seats,
+                road.road_widths,
+                road.ground_seams,
+                road.tram_tracks,
+                road.relocated_walks,
+                road.stepped_walks,
+            )
+        )
+        or road.piers is not None
+        or road.retaining_edges is not None
+    ):
+        raise ValueError("Reprojection requires a standalone fitted span")
+    if road.carriageways != frozenset(map(id, road.axes)):
+        raise ValueError("The span owns references outside its fitted axes")
+
+    sx, sy = np.asarray(target.metres) / np.asarray(source.metres)
+    x, y = target.metric(source.lon, source.lat)[0]
+    transform = (sx, 0, 0, sy, x, y)
+    scale = np.array([sx, sy, 1])
+    shift = np.array([x, y, source.datum - target.datum])
+
+    def geometry(part):
+        if part is None:
+            return None
+        return affine_transform(part, transform)
+
+    def mesh(surface):
+        return Mesh(surface.vertices * scale + shift, surface.triangles)
+
+    axes = tuple(map(geometry, road.axes))
+    return FittedRoadConnection(
+        replace(
+            road,
+            footprint=geometry(road.footprint),
+            lower_routes=geometry(road.lower_routes),
+            pier_exclusions=geometry(road.pier_exclusions),
+            carriageways=frozenset(map(id, axes)),
+            top=mesh(road.top),
+            solid=mesh(road.solid),
+            anchors=tuple(map(geometry, road.anchors)),
+            axes=axes,
+            lane_dividers=geometry(road.lane_dividers),
+            ground_paint=geometry(road.ground_paint),
+            ground_pavement=geometry(road.ground_pavement),
+        ),
+        tuple(
+            replace(
+                contact,
+                pavement=geometry(contact.pavement),
+                edge=geometry(contact.edge),
+            )
+            for contact in connection.contacts
+        ),
+    )
 
 
 @dataclass(frozen=True, slots=True)

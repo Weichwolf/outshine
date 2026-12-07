@@ -72,6 +72,7 @@ from outshine.architecture.transport.road_deck_connection import (
     ground_port_stations,
     grounded_ramp_layouts,
     plan_road_span,
+    reframe_fitted_span,
 )
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
@@ -104,6 +105,7 @@ from outshine.architecture.transport.viaducts import (
     local_viaducts,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.geodesy import LocalMetricFrame, metres_at
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
@@ -338,6 +340,25 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertEqual(result.contacts[0].outline_id, 40)
         self.assertAlmostEqual(float(result.road.height([[36, 18]])[0]), 1.0)
         self.assertTrue(np.isfinite(result.road.height([[88, 0]])[0]))
+
+        anchor, shifted = (
+            LocalMetricFrame(lat, lon, datum, tuple(metres_at(lat)))
+            for lat, lon, datum in ((-27.44, 153.03, 4.0), (-27.4397, 153.0302, 6.0))
+        )
+        moved = reframe_fitted_span(result, anchor, shifted)
+        points = result.road.top.vertices
+        lon, lat = (points[:, :2] / anchor.metres + [anchor.lon, anchor.lat]).T
+        np.testing.assert_allclose(
+            moved.road.top.vertices,
+            np.c_[
+                shifted.metric(lon, lat), points[:, 2] + anchor.datum - shifted.datum
+            ],
+            atol=1e-8,
+            rtol=0,
+        )
+        self.assertEqual(moved.road.carriageways, frozenset(map(id, moved.road.axes)))
+        self.assertEqual(moved.contacts[0].outline_id, result.contacts[0].outline_id)
+        self.assertTrue(moved.road.anchors[-1].equals(moved.contacts[0].edge))
 
     def test_ground_span_reuses_the_pavement_crown_and_rejects_a_missing_strip(self):
         crown = lambda xy: 0.08 - 0.025 * abs(xy[:, 1] + 0.35)
