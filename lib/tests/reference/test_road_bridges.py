@@ -323,6 +323,52 @@ class RoadBridgeTest(unittest.TestCase):
             min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
         )
 
+    def test_walk_moves_under_tram_approach_to_reach_both_sidewalks(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        props = {"class": "path", "subclass": "footway", "surface": "paved"}
+        column = 1531
+        original = way(6, [(column, 1890), (column, 2000), (column, 2105)], props)
+        banks = tuple(
+            way(i, [(column - 20, y), (column + 185, y)], props)
+            for i, y in ((8, 1890), (9, 2110))
+        )
+
+        def trial(sidewalks):
+            source = scene((*rows, original, *sidewalks))
+            street_trams_on_branching_bridge(source, half_span=16)
+            return source
+
+        source = trial(banks)
+        world = assemble(source, 160)
+        (deck,) = world.architecture.bridge_networks
+        (walk,) = deck.relocated_walks
+        self.assertEqual(walk.replacement.source, 6)
+        self.assertIn(walk.replacement, deck.ground_replacements)
+        self.assertLess(walk.added_distance_m, 60)
+        self.assertGreater(walk.added_distance_m, 0)
+        self.assertFalse(deck.ground_seams)
+        foot = indexed_surface_elevations(world["sidewalk"])
+        start, end = np.asarray(walk.course.coords)
+        axis = np.linspace(start, end, 121)
+        for offset in (-0.7, 0.0, 0.7):
+            samples = axis + [offset, 0]
+            np.testing.assert_allclose(foot(samples), 0, atol=2e-6)
+            inside = shapely.contains_xy(deck.footprint, *samples.T)
+            self.assertGreaterEqual(
+                min(deck.soffit(samples[inside])), LOWER_CLEARANCE["path"]
+            )
+        for old, moved in zip(
+            walk.replacement.axis.boundary.geoms, (start, end), strict=True
+        ):
+            np.testing.assert_allclose(
+                foot(np.linspace(old.coords[0], moved, 81)), 0, atol=2e-6
+            )
+        removed = walk.replacement.axis.interpolate(0.5, normalized=True)
+        old_edge = shapely.get_coordinates(removed)
+        old_edge[:, 0] -= 0.85 * np.sign(walk.course.centroid.x - removed.x)
+        self.assertFalse(np.isfinite(foot(old_edge)).any())
+        self.assertFalse(assemble(trial(banks[:1]), 160).architecture.bridge_networks)
+
     def test_tram_approach_shares_a_crosswalk_with_both_sidewalks_connected(self):
         rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
         tags = {"class": "path", "subclass": "footway", "surface": "paved"}

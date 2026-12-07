@@ -29,19 +29,12 @@ class SharedWalkCrossing:
     added_distance_m: float
 
 
-def _walk_graph(area, deck, routes, width):
-    lines = []
-    for geometry, tags in routes:
-        if not ordinary_crosswalk(tags) or (at_grade_width(tags) or 0) < width:
-            continue
-        lines.extend(
-            part
-            for part in shapely.get_parts(geometry.intersection(area).difference(deck))
-            if part.geom_type == "LineString" and not part.is_empty
-        )
+def local_walk_graph(lines, width, anchors=()):
     vertices = np.unique(shapely.get_coordinates(lines), axis=0)
     if not 0 < len(vertices) <= MAXIMUM_LOCAL_WALK_VERTICES:
         return {}
+    if len(anchors):
+        vertices = np.vstack((vertices, anchors))
     # Leave most of the common tread width available at a joined source endpoint.
     snapped = shapely.snap(lines, shapely.MultiPoint(vertices), width / 12)
     network = shapely.union_all(snapped, grid_size=NODE_PRECISION_M)
@@ -54,7 +47,20 @@ def _walk_graph(area, deck, routes, width):
     return links
 
 
-def _junction(graph, point):
+def _walk_graph(area, deck, routes, width):
+    lines = []
+    for geometry, tags in routes:
+        if not ordinary_crosswalk(tags) or (at_grade_width(tags) or 0) < width:
+            continue
+        lines.extend(
+            part
+            for part in shapely.get_parts(geometry.intersection(area).difference(deck))
+            if part.geom_type == "LineString" and not part.is_empty
+        )
+    return local_walk_graph(lines, width)
+
+
+def nearest_walk_junction(graph, point):
     start = tuple(np.round(point, 6))
     here, previous = start, None
     visited = set()
@@ -70,7 +76,7 @@ def _junction(graph, point):
     return None
 
 
-def _detour_path(graph, start, finish, limit):
+def walk_detour_path(graph, start, finish, limit):
     if start == finish:
         return shapely.LineString()
     queue, distance, previous = [(0.0, start)], {start: 0.0}, {}
@@ -83,7 +89,7 @@ def _detour_path(graph, start, finish, limit):
             return shapely.LineString(path[::-1])
         if cost > distance[node]:
             continue
-        for neighbor in graph[node]:
+        for neighbor in graph.get(node, ()):
             length = cost + dist(node, neighbor)
             if length <= limit and length < distance.get(neighbor, float("inf")):
                 distance[neighbor] = length
@@ -92,7 +98,7 @@ def _detour_path(graph, start, finish, limit):
     return None
 
 
-def _crossing_cut(walk, junctions):
+def walk_section(walk, junctions):
     points = shapely.points(junctions)
     if not shapely.dwithin(points, walk.course, walk.width / 12).all():
         return None
@@ -105,7 +111,7 @@ def _crossing_cut(walk, junctions):
     return cut
 
 
-def _dependent_walk(cut, omitted, routes):
+def has_dependent_walk(cut, omitted, routes):
     radius = omitted.width / 12
     interior = cut.buffer(radius, cap_style="flat").difference(
         cut.boundary.buffer(2 * radius)
@@ -136,21 +142,21 @@ def share_walk_crossing(deck, omitted, receiver, routes, protected, access):
     graph = _walk_graph(area, deck, routes, omitted.width)
     omitted_ends, receiver_ends = (
         tuple(
-            _junction(graph, point)
+            nearest_walk_junction(graph, point)
             for point in (walk.span.coords[0], walk.span.coords[-1])
         )
         for walk in (omitted, receiver)
     )
     if any(point is None for point in (*omitted_ends, *receiver_ends)):
         return None
-    cut = _crossing_cut(omitted, omitted_ends)
-    stay = _crossing_cut(receiver, receiver_ends)
+    cut = walk_section(omitted, omitted_ends)
+    stay = walk_section(receiver, receiver_ends)
     if (
         cut is None
         or stay is None
         or cut.buffer(omitted.width / 2).intersects(protected)
         or access.query(cut, "dwithin", distance=omitted.width / 12).size
-        or _dependent_walk(cut, omitted, routes)
+        or has_dependent_walk(cut, omitted, routes)
     ):
         return None
     receiver_ends = min(
@@ -163,7 +169,7 @@ def share_walk_crossing(deck, omitted, receiver, routes, protected, access):
     if reachable < 0:
         return None
     approaches = tuple(
-        _detour_path(graph, a, b, reachable)
+        walk_detour_path(graph, a, b, reachable)
         for a, b in zip(omitted_ends, receiver_ends, strict=True)
     )
     if any(path is None for path in approaches):

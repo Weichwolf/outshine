@@ -509,6 +509,9 @@ Where two nearby footway crossings conflict with an approach, share one
 crossing when continuous sidewalks serve both banks. Keep all attached
 paths and record the superseded crossing segment. Check walking grades
 and limit the extra walk to 50 seconds at 1.2 metres per second.
+An ordinary crosswalk can move to a nearby strip under the deck when the
+sidewalks on both banks still reach it. Fit and reserve the full tread below
+the soffit. Keep its approaches clear of vehicle lanes and supports.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
 If a fixed tram tie cannot reach a railway clearance at the allowed grade,
 sample farther ties on the connected ground approach. Check terrain breaks

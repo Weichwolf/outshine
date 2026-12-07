@@ -410,12 +410,18 @@ def fit_ground_contacts(
             for geometry, tags in transport
             for part in (
                 platform_ground_parts(geometry)
-                if tags.get("subclass") == "platform" and at_grade_width(tags) is not None
+                if tags.get("subclass") == "platform"
+                and at_grade_width(tags) is not None
                 else (geometry,)
             )
         ),
         *getattr(source, "ground_tile_joins", ()),
         *((p.corridor, p.properties) for p in covered_walks),
+        *(
+            (walk.course, walk.properties)
+            for deck in architecture.bridge_networks
+            for walk in deck.relocated_walks
+        ),
     ]
     ground_replacements = tuple(
         part
