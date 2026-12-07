@@ -5,8 +5,13 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.geometry.surface_overlay import triangle_weights
+from outshine.geometry.surface_overlay import (
+    face_height,
+    surface_overlay,
+    triangle_weights,
+)
 from outshine.terrain.ground_surface import terrain_triangles
 
 MAXIMUM_GRADE = 0.08
@@ -59,6 +64,23 @@ class PavementProfile:
         gain = (projection * station_delta).sum(axis=1)
         bias = (projection * (offsets[:, 1:] - offsets[:, :1])).sum(axis=1)
         return panels, gain, bias
+
+    def clearance_terms(self, floors, ceilings):
+        surface = Mesh(np.c_[self.points, np.zeros(len(self.points))], self.triangles)
+        for constraints, sign in ((floors, -1), (ceilings, 1)):
+            for other, domain, clearance in constraints:
+                xy, first, second = surface_overlay(surface, other, domain)
+                if not len(xy):
+                    continue
+                corners = self.triangles[first]
+                weights = triangle_weights(self.points[corners], xy)
+                offset = (weights * self.offsets[corners]).sum(axis=1)
+                remaining = face_height(other, second, xy) - offset
+                yield (
+                    self.sections[corners],
+                    sign * weights,
+                    sign * remaining - clearance,
+                )
 
 
 class GroundSections:

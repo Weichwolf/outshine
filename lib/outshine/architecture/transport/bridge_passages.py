@@ -70,6 +70,8 @@ class PassageRoute:
     stair_contacts: tuple[StairContact, ...]
     layer: int = 0
     mapped_tunnel: bool = False
+    clearance_floors: tuple[tuple[Mesh, shapely.Geometry, float], ...] = ()
+    clearance_ceilings: tuple[tuple[Mesh, shapely.Geometry, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -590,6 +592,14 @@ def solve_profiles(routes, samples, crossings, minimum, *, fixed_decks=False):
                     [1, -1],
                     zmax - high[node],
                 )
+        if route.clearance_floors or route.clearance_ceilings:
+            for nodes, coefficients, bounds in pavement.clearance_terms(
+                route.clearance_floors, route.clearance_ceilings
+            ):
+                rows.extend(np.repeat(np.arange(len(rhs), len(rhs) + len(bounds)), 3))
+                columns.extend((first + nodes).ravel())
+                values.extend(coefficients.ravel())
+                rhs.extend(bounds)
         first = end
     matrix = coo_matrix((values, (rows, columns)), shape=(len(rhs), variables)).tocsr()
     result = linprog(

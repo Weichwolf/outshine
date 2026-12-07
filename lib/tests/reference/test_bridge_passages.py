@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -57,6 +58,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.polygons import FootprintIndex
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
@@ -66,6 +68,44 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_passage_preserves_clearance_between_profile_stations(self):
+        line = LineString([(0, 0), (48, 0)])
+        station, sections, _, footprint = route_sections(line, 2.0)
+        middle = (station[len(station) // 2 - 1] + station[len(station) // 2]) / 2
+        domain = box(middle - 0.05, -0.8, middle + 0.05, 0.8)
+        corners = np.asarray(domain.exterior.coords)[:4]
+        faces = np.array([[0, 1, 2], [0, 2, 3]])
+        ceiling = Mesh(np.c_[corners, [2.42, 2.4, 2.45, 2.46]], faces)
+        floor = Mesh(np.c_[corners, np.full(4, -0.5)], faces)
+        route = PassageRoute(
+            line,
+            station,
+            sections,
+            footprint,
+            (),
+            np.full(len(station), -np.inf),
+            "sidewalk",
+            (),
+            clearance_floors=((floor, domain, 0.1),),
+            clearance_ceilings=((ceiling, domain, 2.7),),
+        )
+        ground = SimpleNamespace(
+            heights=lambda xy: np.zeros(len(xy)),
+            end_breaks=lambda *_: np.empty(0),
+        )
+        sample = sample_profile(route, ground)
+        (elevations,), _ = solve_profiles((route,), (sample,), (), ())
+        pavement = floor_mesh(route, elevations, sample).surface.mesh
+        xy, upper, path = surface_overlay(ceiling, pavement, domain)
+        self.assertGreater(len(xy), 0)
+        self.assertGreaterEqual(
+            min(face_height(ceiling, upper, xy) - face_height(pavement, path, xy)),
+            2.7 - 1e-8,
+        )
+
+        blocked = replace(route, clearance_floors=((floor, domain, 0.3),))
+        self.assertIsNone(solve_profiles((blocked,), (sample,), (), ()))
+
     def test_passage_matches_measured_cross_sections_at_both_ends(self):
         line = LineString([(0, 0), (40, 0)])
         station, sections, _, footprint = route_sections(line, 2.0)
