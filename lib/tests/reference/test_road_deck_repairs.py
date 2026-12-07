@@ -7,6 +7,7 @@ import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.transport.road_bridges import RoadDeckEndGap
 from outshine.architecture.transport.road_deck_transition import RoadDeckTransition
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
 from outshine.world.road_overpass_replacements import _lower_roads
 
@@ -24,14 +25,21 @@ class RoadDeckRepairTest(unittest.TestCase):
         )
         layout = SimpleNamespace(
             footprint=shapely.box(-10, -5, 10, 5),
-            cuts=shapely.box(-10, -5, 0, 5),
+            cuts=shapely.box(-10, -5, -CONTACT_TOLERANCE_M / 2, 5),
             ground_sources=frozenset({1}),
         )
         (_, remaining, inlet_floor, _), (_, through, crossing_floor, _) = _lower_roads(
             source, layout
         )
-        self.assertTrue(remaining.equals(shapely.LineString([(0, 0), (10, 0)])))
-        self.assertTrue(inlet_floor.equals(shapely.box(0, -2, 10, 2)))
+        inlet_floor_at_seam = shapely.box(0, -2, 10, 2)
+        self.assertTrue(inlet_floor_at_seam.covers(inlet_floor))
+        self.assertLessEqual(
+            inlet_floor.hausdorff_distance(inlet_floor_at_seam), CONTACT_TOLERANCE_M
+        )
+        self.assertLessEqual(
+            remaining.hausdorff_distance(shapely.LineString([(0, 0), (10, 0)])),
+            CONTACT_TOLERANCE_M,
+        )
         self.assertTrue(through.equals(shapely.LineString([(-5, -5), (-5, 5)])))
         self.assertTrue(crossing_floor.equals(shapely.box(-7, -5, -3, 5)))
 

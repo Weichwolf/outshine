@@ -239,7 +239,9 @@ class RoadOverpassReplacement:
 
 
 def _lower_roads(source, layout):
-    retained = layout.footprint.difference(layout.cuts)
+    retained = layout.footprint.difference(
+        layout.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
+    )
     for geometry, tags in source.road_bridge_context[1]:
         width = at_grade_width(tags)
         if width is None or not geometry.geom_type.endswith("LineString"):
