@@ -47,7 +47,7 @@ from outshine.world.road_connection_repairs import (
     accepts_road_connection,
     protected_road_cuts,
 )
-from outshine.world.road_deck_repairs import _lower_surfaces
+from outshine.world.road_deck_repairs import _lower_surfaces, measure_deck_transition
 from outshine.world.road_fork_repairs import _fork_layout
 from outshine.world.road_overpass_replacements import _surface
 
@@ -610,7 +610,7 @@ def _coupled_approach_report(world, design):
     ) | {"minimum_overhead_clearance_m": gap}
 
 
-def _coupled_review(design, snapshot, pins, cache):
+def _coupled_review(design, snapshot, pins, cache, upper_evidence):
     source, world = _assemble(
         design["window"], snapshot, pins, cache, automatic_overpasses=True
     )
@@ -631,6 +631,18 @@ def _coupled_review(design, snapshot, pins, cache):
         raise ValueError(
             "The returning motorway terminal must resolve to its observed deck"
         )
+    (transition,) = world.architecture.road_deck_transitions
+    joined = [
+        [app.deck.outline_id, app.source_way]
+        for app in (transition.joint.departure, transition.joint.arrival)
+    ]
+    if joined != upper_evidence:
+        raise ValueError(
+            "The combined scene must retain the observed upper motorway joint"
+        )
+    upper_report = measure_deck_transition(
+        world, transition.connection, transition.width
+    )
     loop_repairs = [
         repair
         for repair in world.architecture.road_terminal_connections
@@ -698,6 +710,7 @@ def _coupled_review(design, snapshot, pins, cache):
             "lower_approach": _coupled_approach_report(world, design),
             "returning_terminal_length_m": terminals[0].seat.length,
             "returning_pavement": loop_reports,
+            "upper_transition": upper_report,
         },
         world,
         replace(head, axes=axes),
@@ -734,7 +747,11 @@ def main():
         settings = config["enoggera_west_coupled"]
         key = "shifted_window" if args.shifted else "window"
         report, world, plan = _coupled_review(
-            settings | {"window": settings[key]}, snapshot, pins, cache
+            settings | {"window": settings[key]},
+            snapshot,
+            pins,
+            cache,
+            config["enoggera_interchange"]["upper_join"]["expected_evidence"],
         )
     elif args.east_terminals:
         terminal = config["enoggera_east_terminals"]

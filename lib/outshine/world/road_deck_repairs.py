@@ -22,6 +22,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import (
     CONTACT_TOLERANCE_M,
     face_height,
+    has_matching_surface,
     surface_overlay,
 )
 from outshine.terrain.ground_surface import (
@@ -91,8 +92,17 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
         for network in world.architecture.bridge_networks
         if network.outline is not None
     }
-    transported = (
-        *world.architecture.bridge_networks,
+    retained_decks = tuple(
+        deck
+        for deck in world.architecture.bridge_networks
+        if deck.road_material in CARRIAGEWAY_MATERIALS
+    )
+    blocked_decks = (
+        *(
+            deck
+            for deck in world.architecture.bridge_networks
+            if deck.road_material not in CARRIAGEWAY_MATERIALS
+        ),
         *world.architecture.road_bridges,
     )
     for joint in joints:
@@ -125,7 +135,7 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
                     and deck is not parents[1].deck
                     and (deck.outline_layer, deck.footprint) not in repaired
                 ),
-                *(deck.footprint for deck in transported),
+                *(deck.footprint for deck in blocked_decks),
             ]
         )
         transition = plan_deck_transition(
@@ -135,6 +145,10 @@ def motorway_deck_repair(source, world, decks, approaches, radius):
             tuple((floor, gap + HEADROOM_ALLOWANCE_M) for _, floor, _, gap in floors),
             occupied,
             exclusions,
+            retained_decks=tuple(
+                deck for deck in retained_decks if around.intersects(deck.footprint)
+            ),
+            road_clearance=DEFAULT_ROAD_CLEARANCE_M + HEADROOM_ALLOWANCE_M,
         )
         if transition is None:
             continue
@@ -210,6 +224,27 @@ def keeps_deck_headroom(world, road, swept):
     return True
 
 
+def _deck_floors(world, road):
+    for record in getattr(world, "road_bridge_surfaces", ()):
+        lower = record.network
+        if lower is road or lower.road_material not in CARRIAGEWAY_MATERIALS:
+            continue
+        overlap = road.footprint.intersection(lower.footprint)
+        if overlap.area <= CONTACT_TOLERANCE_M**2:
+            continue
+        material = lower.road_material
+        section = record.faces.get(material)
+        if material not in world or section is None:
+            raise ValueError("The crossing has no emitted retained road surface")
+        vertices, faces = map(np.asarray, world[material])
+        floor, _ = _surface({material: (vertices, faces[section])}, material, overlap)
+        if floor is None or not has_matching_surface(
+            floor, lower.top, overlap, PAVEMENT_SEAM_M
+        ):
+            raise ValueError("The crossing loses part of a retained road deck")
+        yield material, floor, overlap, DEFAULT_ROAD_CLEARANCE_M
+
+
 def measure_deck_transition(world, connection, required_width):
     if "road" not in world or "bridge deck" not in world:
         raise ValueError("The transition must emit pavement and deck structure")
@@ -255,13 +290,20 @@ def measure_deck_transition(world, connection, required_width):
 
     slab = Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles)
     minimum_road_clearance = None
-    for material, lower, domain, gap in _lower_surfaces(world, road.footprint):
+    for material, lower, domain, gap in chain(
+        _lower_surfaces(world, road.footprint), _deck_floors(world, road)
+    ):
         xy, a, b = surface_overlay(slab, lower, domain)
         clearance = face_height(slab, a, xy) - face_height(lower, b, xy)
         if clearance.min(initial=np.inf) < gap - CONTACT_TOLERANCE_M:
             raise ValueError(f"The emitted ramp does not clear {material}")
         if material == "road" and len(clearance):
-            minimum_road_clearance = float(clearance.min())
+            actual = float(clearance.min())
+            minimum_road_clearance = (
+                actual
+                if minimum_road_clearance is None
+                else min(minimum_road_clearance, actual)
+            )
     swept = route_area(axis, required_width)
     if not keeps_deck_headroom(world, road, swept):
         raise ValueError("A bridge surface intrudes into the new ramp's usable width")
