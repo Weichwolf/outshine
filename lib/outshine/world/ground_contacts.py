@@ -371,6 +371,7 @@ def fit_ground_contacts(
     crossings=(),
     *,
     architecture,
+    planned_ground_roads=(),
     terrain_lattice=None,
     planned_road_tunnels=(),
     water=(),
@@ -406,6 +407,7 @@ def fit_ground_contacts(
     support = SupportProducts(terrain_lattice=terrain_lattice)
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
+    transport.extend(planned_ground_roads)
     paved = [
         *(
             (part, tags)

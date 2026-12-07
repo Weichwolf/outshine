@@ -134,6 +134,11 @@ from outshine.water.water_surface import (
 )
 from outshine.world.geometry_products import LocalGeometry, RejectedBridgeCap
 from outshine.world.ground_contacts import fit_ground_contacts
+from outshine.world.ground_deck_repairs import (
+    accepts_ground_deck_ramp,
+    ground_deck_repairs,
+    rejoin_ground_deck_ramps,
+)
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
     motorway_deck_repair,
@@ -176,22 +181,66 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 current = fitted
                 accepted = replacement
 
-    repair = motorway_deck_repair(source, current, viaducts, approaches, radius)
-    if repair is None:
-        return current
-    transition, revised_approaches = repair
     prior = (accepted.connection,) if accepted is not None else ()
-    fitted = build(
-        options | {"planned_road_connections": (*prior, transition.connection)},
-        transition.replace_decks(viaducts),
-        revised_approaches,
+    decks, ends = viaducts, approaches
+    transition = None
+    repair = motorway_deck_repair(source, current, decks, ends, radius)
+    if repair is not None:
+        candidate, revised_approaches = repair
+        revised_decks = candidate.replace_decks(viaducts)
+        connections = (*prior, candidate.connection)
+        fitted = build(
+            options | {"planned_road_connections": connections},
+            revised_decks,
+            revised_approaches,
+        )
+        if (
+            fitted is not None
+            and accepts_deck_transition(candidate, current, fitted)
+            and (accepted is None or accepted.accepts(fitted))
+        ):
+            current, transition = fitted, candidate
+            decks, ends, prior = revised_decks, revised_approaches, connections
+            current.architecture.road_deck_transitions = (transition,)
+    drafts, revised_decks = ground_deck_repairs(source, current, decks, ends, radius)
+    if not drafts:
+        return current
+    revised = {id(old): new for old, new in zip(decks, revised_decks, strict=True)}
+    revised_approaches = tuple(
+        replace(end, span=revised[id(end.span)]) if id(end.span) in revised else end
+        for end in ends
     )
+
+    def build_ramps(ramps):
+        return build(
+            options
+            | {
+                "planned_road_connections": (
+                    *prior,
+                    *(ramp.connection for ramp in ramps),
+                ),
+                "planned_ground_roads": tuple(
+                    (ramp.starter, ramp.ground_tags) for ramp in ramps
+                ),
+            },
+            revised_decks,
+            revised_approaches,
+        )
+
+    draft = build_ramps(tuple(item.ramp for item in drafts))
+    if draft is None or not (ramps := rejoin_ground_deck_ramps(drafts, draft)):
+        return current
+    fitted = build_ramps(ramps)
     if (
         fitted is not None
-        and accepts_deck_transition(transition, current, fitted)
+        and all(accepts_ground_deck_ramp(ramp, current, fitted) for ramp in ramps)
         and (accepted is None or accepted.accepts(fitted))
+        and (transition is None or accepts_deck_transition(transition, current, fitted))
     ):
-        fitted.architecture.road_deck_transitions = (transition,)
+        fitted.architecture.road_deck_transitions = (
+            current.architecture.road_deck_transitions
+        )
+        fitted.architecture.ground_deck_ramps = ramps
         return fitted
     return current
 
@@ -206,6 +255,7 @@ def _assemble(
     water_plan=None,
     planned_road_tunnels=(),
     planned_road_connections=(),
+    planned_ground_roads=(),
     facade_view=None,
     blend_mineral_trails=False,
     blend_open_trails=False,
@@ -267,6 +317,7 @@ def _assemble(
         if tags.get("render_height", 0) > 0 and not suppressed(tags)
     )
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
+    transport.extend(planned_ground_roads)
     architecture.access_omissions = select_site_access(
         transport,
         [
@@ -520,6 +571,7 @@ def _assemble(
         approaches,
         crossings,
         architecture=architecture,
+        planned_ground_roads=planned_ground_roads,
         terrain_lattice=vertices if ground is not None else None,
         planned_road_tunnels=planned_road_tunnels,
         water=water,

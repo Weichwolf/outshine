@@ -5,10 +5,25 @@ from unittest.mock import Mock, patch
 import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
-from outshine.world import mesh, road_deck_repairs
+from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_deck_join_checks_the_lane_across_a_segmented_seam(self):
+        axis = shapely.LineString([(-20, 0), (0, 0)])
+        road = SimpleNamespace(axes=(axis,), height=lambda xy: np.zeros(len(xy)))
+        seam = shapely.MultiLineString(
+            [[(0, -2), (0, 0)], [(0, 0), (0, 2)], [(0, -2), (3, -2)]]
+        )
+
+        def pavement(xy, *, ceiling):
+            return np.where(xy[:, 0] > 0, 0.0, -np.inf)
+
+        step = ground_deck_repairs._joint_step
+        self.assertEqual(step(road, seam, (0, 0), 4.0, pavement), 0.0)
+        broken = seam.difference(shapely.box(-1, 1, 1, 3))
+        self.assertEqual(step(road, broken, (0, 0), 4.0, pavement), np.inf)
+
     def test_retiring_a_terminal_cannot_erase_the_path_beyond_the_new_span(self):
         class World(dict):
             def __init__(self, architecture, **surfaces):

@@ -169,6 +169,29 @@ def accepts_deck_transition(transition, before, after):
     )
 
 
+def keeps_deck_headroom(world, road, swept):
+    for material, underside in (
+        ("bridge deck", False),
+        ("bridge deck", True),
+        ("bridge metal", False),
+    ):
+        obstacle, domain = _surface(world, material, swept, underside=underside)
+        if obstacle is None:
+            continue
+        xy, a, b = surface_overlay(road.top, obstacle, domain)
+        if not len(a):
+            continue
+        separation = face_height(obstacle, b, xy) - face_height(road.top, a, xy)
+        pairs, owners = np.unique(np.c_[a, b], axis=0, return_inverse=True)
+        low = np.full(len(pairs), np.inf)
+        high = np.full(len(pairs), -np.inf)
+        np.minimum.at(low, owners, separation)
+        np.maximum.at(high, owners, separation)
+        if np.any((high > PAVEMENT_SEAM_M) & (low < DEFAULT_ROAD_CLEARANCE_M)):
+            return False
+    return True
+
+
 def measure_deck_transition(world, connection, required_width):
     if "road" not in world or "bridge deck" not in world:
         raise ValueError("The transition must emit pavement and deck structure")
@@ -222,27 +245,8 @@ def measure_deck_transition(world, connection, required_width):
         if material == "road" and len(clearance):
             minimum_road_clearance = float(clearance.min())
     swept = route_area(axis, required_width)
-    for material, underside in (
-        ("bridge deck", False),
-        ("bridge deck", True),
-        ("bridge metal", False),
-    ):
-        obstacle, domain = _surface(world, material, swept, underside=underside)
-        if obstacle is None:
-            continue
-        xy, a, b = surface_overlay(road.top, obstacle, domain)
-        if not len(a):
-            continue
-        separation = face_height(obstacle, b, xy) - face_height(road.top, a, xy)
-        pairs, owners = np.unique(np.c_[a, b], axis=0, return_inverse=True)
-        low = np.full(len(pairs), np.inf)
-        high = np.full(len(pairs), -np.inf)
-        np.minimum.at(low, owners, separation)
-        np.maximum.at(high, owners, separation)
-        if np.any((high > PAVEMENT_SEAM_M) & (low < DEFAULT_ROAD_CLEARANCE_M)):
-            raise ValueError(
-                "A bridge surface intrudes into the new ramp's usable width"
-            )
+    if not keeps_deck_headroom(world, road, swept):
+        raise ValueError("A bridge surface intrudes into the new ramp's usable width")
     return {
         "length_m": axis.length,
         "pavement_probes": len(stations),
