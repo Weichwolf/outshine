@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from scipy.optimize import linprog
+from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import bridge_routes
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
@@ -39,7 +40,7 @@ from outshine.architecture.transport.deck_grades import DeckGrade, fit_deck_grad
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
-from outshine.architecture.transport.road_grades import carriageway_width
+from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.shared_deck_roads import shared_deck_carriageways
 from outshine.architecture.transport.suspension_bridges import (
     ConcreteApproach,
@@ -64,6 +65,7 @@ from outshine.architecture.transport.water_span import (
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
+    ROAD_AXIS_SNAP_M,
     ROAD_WIDTH,
     clip_route_areas,
     mapped_carriageway_width,
@@ -321,6 +323,42 @@ def _viaduct_carriageways(footprint, layer, along, length, upper, tracks):
     return (*carried, *shared), shared
 
 
+def _contained_carriageways(footprint, layer, upper, carried, occupied):
+    owned = {key for _, key, _, _ in carried}
+    rim = footprint.boundary
+    interior = footprint.buffer(ROAD_AXIS_SNAP_M)
+    candidates = sorted(upper, key=lambda row: (row[1].get("id") or 0, row[0].wkb))
+    for axis, tags in candidates:
+        if (
+            id(axis) in owned
+            or tags.get("class") not in GRADE_LIMITS
+            or tags.get("brunnel") != "bridge"
+            or tags.get("layer", 1) != layer
+            or axis.geom_type != "LineString"
+            or axis.is_empty
+            or not axis.is_simple
+        ):
+            continue
+        width = carriageway_width(tags)
+        ends = shapely.points(np.asarray(axis.coords)[[0, -1]])
+        if not shapely.dwithin(ends, rim, width / 2).all():
+            continue
+        span = axis.intersection(footprint)
+        if span.geom_type != "LineString" or span.length <= 2 * width:
+            continue
+        core = substring(axis, width, axis.length - width)
+        if not interior.covers(route_area(core, width)):
+            continue
+        paving = route_area(span, width).intersection(footprint)
+        if (
+            paving.intersection(occupied.buffer(-ROAD_AXIS_SNAP_M)).area
+            > ROAD_AXIS_SNAP_M**2
+        ):
+            continue
+        occupied = occupied.union(paving)
+        yield span, id(axis), tags, width
+
+
 def _route_key(tags):
     return tags.get("id"), tags.get("layer", 1), tags["class"]
 
@@ -392,19 +430,42 @@ def fit_viaduct(
         else shapely.Polygon()
     )
     walks, walk_materials = _carried_walks(footprint, along, upper, layer, lane_space)
+    occupied = shapely.union_all(
+        [
+            pavement,
+            *(area for _, area in walks),
+            *(route_area(track.axis, BALLAST_WIDTH) for track in tracks),
+        ]
+    )
+    additional = tuple(
+        _contained_carriageways(footprint, layer, upper, carried, occupied)
+    )
+    if additional:
+        carried = (*carried, *additional)
+        added = shapely.union_all(
+            [route_area(axis, width) for axis, _, _, width in additional]
+        ).intersection(footprint)
+        pavement = pavement.union(added)
+        if tracks:
+            lane_space = lane_space.union(added)
     owners = {key for _, key, _, _ in carried}
     if visible_routes is not None:
         assigned = {_route_key(tags) for _, _, tags, _ in carried}
+        surfaced = pavement.buffer(ROAD_AXIS_SNAP_M)
         local = (
             (axis, tags)
             for axis, tags in visible_routes
             if _route_key(tags) in assigned
         )
-        owners.update(
-            key
-            for axis, key, _, _ in _aligned_routes(footprint, along, local)
-            if pavement.covers(axis)
-        )
+        for axis, _ in local:
+            fragments = shapely.get_parts(axis.intersection(footprint))
+            if any(
+                part.geom_type == "LineString"
+                and part.length > ROAD_AXIS_SNAP_M
+                and surfaced.covers(part)
+                for part in fragments
+            ):
+                owners.add(id(axis))
         local_walks, local_materials = _carried_walks(
             footprint, along, visible_routes, layer, lane_space
         )

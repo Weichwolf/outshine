@@ -101,6 +101,45 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_outlined_deck_carries_a_skew_road_between_its_mouths(self):
+        outline = shapely.box(-60, -20, 60, 20)
+        main = shapely.LineString([(-60, -14), (60, -14)])
+        arm = shapely.LineString([(25, 20), (60, 0)])
+        interior = shapely.LineString([(-40, 14), (-24, -5)])
+        crossing = shapely.LineString([(6, 20), (6, -20)])
+        rail = shapely.LineString([(0, -40), (0, 40)])
+        tags = {"class": "motorway", "layer": 1, "brunnel": "bridge"}
+        lower = [(rail, {"class": "rail"})]
+
+        def terrain(xy):
+            return xy[:, 0] * 0.01
+
+        base = fit_viaduct(
+            outline, 1, [(main, tags)], lower, shapely.Polygon(), terrain
+        )
+        upper = [
+            (axis, tags | {"id": key})
+            for key, axis in enumerate((main, arm, interior, crossing), 1)
+        ]
+        visible_arm = shapely.LineString(arm.coords)
+        deck = fit_viaduct(
+            outline,
+            1,
+            upper,
+            lower,
+            shapely.Polygon(),
+            terrain,
+            visible_routes=[(visible_arm, tags | {"id": 2})],
+        )
+        self.assertIn(id(arm), deck.carriageways)
+        self.assertIn(id(visible_arm), deck.carriageways)
+        self.assertNotIn(id(interior), deck.carriageways)
+        self.assertNotIn(id(crossing), deck.carriageways)
+        self.assertTrue(deck.pavement.covers(arm))
+        np.testing.assert_array_equal(
+            deck.height(np.asarray(main.coords)), base.height(np.asarray(main.coords))
+        )
+
     def test_selected_deck_owns_only_its_connected_source_outline(self):
         footprint = shapely.box(-24, -1.875, 24, 1.875)
         axis = shapely.LineString([(-23, 0), (23, 0)])
