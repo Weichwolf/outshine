@@ -150,6 +150,22 @@ def _plan(source, decks, baseline, radius, fork_design, design):
     return (approach, branch, landing), shapely.LineString(points), fork
 
 
+def _measure(world, drive):
+    stations = np.linspace(0, drive.length, 1 + int(np.ceil(drive.length / 0.20)))
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(drive, stations))
+    z = indexed_surface_elevations(world["road"])(xy)
+    if not np.isfinite(z).all():
+        raise ValueError("Missing pavement on the eastbound drive")
+    grade = float(np.max(np.abs(np.diff(z) / np.diff(stations))))
+    if grade > GRADE_LIMITS["motorway"]:
+        raise ValueError("The generated drive exceeds motorway grade")
+    return {
+        "drive_m": drive.length,
+        "pavement_probes": len(stations),
+        "maximum_grade": grade,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
@@ -169,23 +185,9 @@ def main():
 
         _, world = _assemble(case, snapshot, pins, cache, planned_connections=prepare)
         ((_, drive, fork),) = captured
-        stations = np.linspace(0, drive.length, 1 + int(np.ceil(drive.length / 0.20)))
-        xy = shapely.get_coordinates(shapely.line_interpolate_point(drive, stations))
-        z = indexed_surface_elevations(world["road"])(xy)
-        if not np.isfinite(z).all():
-            raise ValueError("Missing pavement on the eastbound drive")
-        grades = np.abs(np.diff(z) / np.diff(stations))
-        if grades.max() > GRADE_LIMITS["motorway"]:
-            raise ValueError("The generated drive exceeds motorway grade")
         print(
             json.dumps(
-                case
-                | {
-                    "drive_m": drive.length,
-                    "pavement_probes": len(stations),
-                    "maximum_grade": float(grades.max()),
-                    "diverge": check_diverge(world, *fork),
-                }
+                case | _measure(world, drive) | {"diverge": check_diverge(world, *fork)}
             ),
             flush=True,
         )

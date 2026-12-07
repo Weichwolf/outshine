@@ -85,6 +85,7 @@
     "transition_m": 58,
     "lateral_shift_m": 12,
     "cut_lengths_m": [35, 74],
+    "interchange_window": {"offset_m": [52, 322], "radius_m": 271},
     "windows": [
       {"offset_m": [-30, 334], "radius_m": 250},
       {"offset_m": [-26, 332], "radius_m": 246}

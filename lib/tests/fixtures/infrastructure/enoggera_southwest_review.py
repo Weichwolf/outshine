@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from itertools import chain
 from pathlib import Path
 
 import numpy as np
@@ -30,6 +31,8 @@ from shapely.ops import substring
 
 from .enoggera_diverge_review import _load_reference
 from .enoggera_diverge_review import _prepare as prepare_diverge
+from .enoggera_eastbound_review import _measure as measure_eastbound
+from .enoggera_eastbound_review import _plan as plan_eastbound
 from .enoggera_road_review import _surface_reservations
 from .north_road_review import _course
 from .route_review import _assemble
@@ -191,11 +194,15 @@ def _measure(world, plan, axis, contact_height):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
+    parser.add_argument(
+        "--interchange", action="store_true", help="Replay both movements in one scene"
+    )
     args = parser.parse_args()
     layout, frame, snapshot, pins, cache = _load_reference()
     design, fork_design = layout["enoggera_southwest"], layout["enoggera_east_diverge"]
     width = fork_design["width_m"]
-    for index, window in enumerate(design["windows"]):
+    windows = (design["interchange_window"],) if args.interchange else design["windows"]
+    for index, window in enumerate(windows):
         radius = window["radius_m"]
         centre = np.asarray(window["offset_m"]) / frame.metres + [frame.lon, frame.lat]
         case = {"at": centre[::-1].tolist(), "radius_m": radius}
@@ -206,16 +213,38 @@ def main():
             obsolete = next(
                 deck for deck in decks if deck.outline_id == design["retired_deck"]
             )
-            users = {
-                tags.get("id")
-                for _, geometry, tags in source.features
+            carriers = {
+                id(geometry): tags.get("id")
+                for _, geometry, tags in chain(source.features, source.viaduct_context)
                 if id(geometry) in obsolete.carriageways
             }
-            if not users or not users <= set(design["carriageway"]):
+            unserved = set(carriers.values()).difference(design["carriageway"])
+            if (
+                unserved
+                or not carriers
+                or carriers.keys() != obsolete.carriageways
+                or obsolete.tracks
+                or obsolete.walks
+            ):
                 raise ValueError(
-                    "The proposed retirement must preserve all of the old deck's road users"
+                    f"The proposed retirement leaves deck {obsolete.outline_id} users unserved: {sorted(map(str, unserved))}"
                 )
-            branch, *_ = prepare_diverge(source, decks, baseline, radius, fork_design)
+            east_drive = None
+            if args.interchange:
+                connections, east_drive, fork = plan_eastbound(
+                    source,
+                    decks,
+                    baseline,
+                    radius,
+                    fork_design,
+                    layout["enoggera_eastbound"],
+                )
+                branch = fork[0]
+            else:
+                branch, *_ = prepare_diverge(
+                    source, decks, baseline, radius, fork_design
+                )
+                connections = (branch,)
             axis = _axis(source, frame, design)
             options = _bounds(
                 baseline, source, decks, axis, branch, obsolete, radius, width
@@ -239,18 +268,26 @@ def main():
 
             paved = indexed_surface_elevations(baseline["road"])
             draft = assemble(
-                source, radius, decks, planned_road_connections=(branch, fit(paved))
+                source,
+                radius,
+                decks,
+                planned_road_connections=(*connections, fit(paved)),
             )
             contact = _retained_port_heights(axis, draft, paved)
             plan = fit(contact)
-            metrics.append((plan, axis, contact))
-            return branch, plan
+            metrics.append((plan, axis, contact, east_drive))
+            return *connections, plan
 
         _, world = _assemble(case, snapshot, pins, cache, planned_connections=prepare)
-        ((plan, axis, contact),) = metrics
-        print(json.dumps(case | _measure(world, plan, axis, contact)), flush=True)
+        ((plan, axis, contact, east_drive),) = metrics
+        report = case | _measure(world, plan, axis, contact)
+        axes = (axis,)
+        if east_drive is not None:
+            report["eastbound"] = measure_eastbound(world, east_drive)
+            axes = axis, east_drive
+        print(json.dumps(report), flush=True)
         if index == 0 and args.mesh is not None:
-            _write_mesh(args.mesh, (axis,), world, (), prefix="southwest")
+            _write_mesh(args.mesh, axes, world, (), prefix="southwest")
 
 
 if __name__ == "__main__":
