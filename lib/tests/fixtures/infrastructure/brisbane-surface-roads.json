@@ -121,7 +121,11 @@
     "upper_join": {
       "expected_evidence": [[189445513, 520653542], [189445493, 7432329072]],
       "headroom_allowance_m": 0.03,
-      "pavement_width_m": 4.5
+      "pavement_width_m": 4.5,
+      "normal_windows": [
+        {"at": [-27.44599617333346, 153.0316436290741], "radius_m": 250},
+        {"at": [-27.445974, 153.031602], "radius_m": 250}
+      ]
     }
   },
   "enoggera_southwest": {

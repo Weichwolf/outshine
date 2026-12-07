@@ -118,6 +118,15 @@ road mesh. At the study's 4.50 m width the 5 m search step allows at most
 676 pairs. The mounted result is checked at both deck seams and above the
 lower emitted roads.
 
+The ordinary Enoggera review uses two 250 m camera windows with automatic
+assembly. It checks that the mounted transition is published with its deck
+seats and that sampled pavement stays fixed when the camera moves.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_normal_deck_review
+```
+
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`
 to the URL-to-SHA256 pins before loading that case. The Brisbane case

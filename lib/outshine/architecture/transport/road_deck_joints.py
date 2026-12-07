@@ -8,6 +8,11 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import (
+    MARKED_GROUND_LANE_WIDTH_M,
+    mapped_carriageway_width,
+    mapped_lane_count,
+)
 
 from .bridge_approaches import DESIGN_TIE_IN_M
 from .road_bridges import DECK_END_STEP_M
@@ -24,6 +29,8 @@ class RoadDeckApproach:
     source_way: int
     protected: shapely.Geometry
     unsupported_m: float
+    kind: str
+    width: float
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -99,11 +106,11 @@ def _approach(node, way, point, departure, carried, observed):
             continue
         onset = _seat(deck, axis, width, departure)
         if np.isfinite(onset):
-            options[id(deck), axis.wkb] = (onset, deck, axis)
+            options[id(deck), axis.wkb] = (onset, deck, axis, tags)
     if not options:
         return None
     ranked = sorted(options.values(), key=lambda option: option[0])
-    onset, deck, axis = ranked[0]
+    onset, deck, axis, tags = ranked[0]
     if len(ranked) > 1 and ranked[1][0] - onset <= CONTACT_TOLERANCE_M:
         return None
     protected = shapely.union_all(
@@ -118,7 +125,13 @@ def _approach(node, way, point, departure, carried, observed):
             key=lambda shape: shape.wkb,
         )
     )
-    return RoadDeckApproach(deck, axis, way, protected, onset)
+    kind = tags["class"]
+    width = mapped_carriageway_width(tags)
+    if width is None and kind in MARKED_GROUND_LANE_WIDTH_M:
+        width = MARKED_GROUND_LANE_WIDTH_M[kind] * (mapped_lane_count(tags) or 1) + 0.75
+    return RoadDeckApproach(
+        deck, axis, way, protected, onset, kind, width or carriageway_width(tags)
+    )
 
 
 def road_deck_joints(graph, features, decks, project, extent):

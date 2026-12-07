@@ -1308,13 +1308,8 @@ class SceneView:
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
-        replaced = {
-            network.outline
-            for network in self.local.architecture.bridge_networks
-            if network.outline is not None
-        }
         self.viaducts = (
-            *(deck for deck in self.viaducts if deck.footprint not in replaced),
+            *self.local.architecture.viaducts,
             *self.local.architecture.bridge_networks,
             *self.local.architecture.road_bridges,
         )

@@ -18,6 +18,7 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.road_bridges import DECK_END_STEP_M, BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
+    PAVEMENT_SEAM_M,
     FittedRoadConnection,
     fit_road_span,
     grounded_ramp_layouts,
@@ -46,7 +47,6 @@ from outshine.terrain.ground_surface import (
 )
 
 RAIL_HEADROOM_M = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED
-PAVEMENT_SEAM_M = 0.006
 PAVEMENT_STATION_M = 0.20
 
 

@@ -24,6 +24,8 @@ from .route_class import route_directions
 from .surface import close_surface
 from .viaducts import SLAB_DEPTH, Viaduct, viaduct_columns
 
+PAVEMENT_SEAM_M = 0.006
+
 
 @dataclass(frozen=True, slots=True)
 class RoadDeckContact:

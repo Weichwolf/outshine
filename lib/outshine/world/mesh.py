@@ -134,18 +134,22 @@ from outshine.water.water_surface import (
 )
 from outshine.world.geometry_products import LocalGeometry, RejectedBridgeCap
 from outshine.world.ground_contacts import fit_ground_contacts
+from outshine.world.road_deck_repairs import (
+    accepts_deck_transition,
+    motorway_deck_repair,
+)
 from outshine.world.road_overpass_replacements import road_overpass_replacements
 
 
 def assemble(source, radius, viaducts=(), approaches=(), **options):
-    def build(arguments):
-        scene = _assemble(source, radius, viaducts, approaches, **arguments)
+    def build(arguments, decks=viaducts, ends=approaches):
+        scene = _assemble(source, radius, decks, ends, **arguments)
         if scene is None:
             scene = _assemble(
                 source,
                 radius,
-                viaducts,
-                approaches,
+                decks,
+                ends,
                 try_platform_access=False,
                 **arguments,
             )
@@ -154,16 +158,42 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
     baseline = build(options)
     if baseline is None or "planned_road_connections" in options:
         return baseline
+    current = baseline
+    accepted = None
     replacement = next(
         road_overpass_replacements(source, baseline, viaducts, radius), None
     )
-    if replacement is None:
-        return baseline
-    draft = build(options | {"planned_road_connections": (replacement.connection,)})
-    if draft is None or (replacement := replacement.rejoin(baseline, draft)) is None:
-        return baseline
-    fitted = build(options | {"planned_road_connections": (replacement.connection,)})
-    return fitted if fitted is not None and replacement.accepts(fitted) else baseline
+    if replacement is not None:
+        draft = build(options | {"planned_road_connections": (replacement.connection,)})
+        if (
+            draft is not None
+            and (replacement := replacement.rejoin(baseline, draft)) is not None
+        ):
+            fitted = build(
+                options | {"planned_road_connections": (replacement.connection,)}
+            )
+            if fitted is not None and replacement.accepts(fitted):
+                current = fitted
+                accepted = replacement
+
+    repair = motorway_deck_repair(source, current, viaducts, approaches, radius)
+    if repair is None:
+        return current
+    transition, revised_approaches = repair
+    prior = (accepted.connection,) if accepted is not None else ()
+    fitted = build(
+        options | {"planned_road_connections": (*prior, transition.connection)},
+        transition.replace_decks(viaducts),
+        revised_approaches,
+    )
+    if (
+        fitted is not None
+        and accepts_deck_transition(transition, current, fitted)
+        and (accepted is None or accepted.accepts(fitted))
+    ):
+        fitted.architecture.road_deck_transitions = (transition,)
+        return fitted
+    return current
 
 
 def _assemble(
@@ -415,7 +445,8 @@ def _assemble(
         building_survey = replace(
             building_survey,
             footprints=tuple(
-                (area, tags) for area, tags in building_survey.footprints
+                (area, tags)
+                for area, tags in building_survey.footprints
                 if area not in proposed_footprints
             ),
         )
@@ -535,6 +566,7 @@ def _assemble(
     viaducts = tuple(
         fitted.revised_viaducts.get(id(deck), deck) for deck in original_viaducts
     )
+    architecture.viaducts = viaducts
 
     road_links, link_pavement = architecture.deck_landings
     for parent, added in planned_pavement.items():
@@ -1265,7 +1297,9 @@ def _assemble(
                 for upper, footprint in deck_levels:
                     if upper > level and clipped.intersects(footprint):
                         if kind == "path":
-                            footprint = planned_path_limits.get(id(footprint), footprint)
+                            footprint = planned_path_limits.get(
+                                id(footprint), footprint
+                            )
                         clipped = clipped.difference(footprint)
                 for deck in viaducts:
                     if deck.supports is not None and level >= deck.outline_layer:
@@ -1322,7 +1356,10 @@ def _assemble(
         architecture.platform_underpass = underpass
         draw_platform_underpass(meshes, underpass)
         support.transport_openings = shapely.union_all(
-            [support.transport_openings, *(stair.footprint for stair in underpass.stairs)]
+            [
+                support.transport_openings,
+                *(stair.footprint for stair in underpass.stairs),
+            ]
         )
         indoor_clearances = (*indoor_clearances, *underpass.cuts())
 
