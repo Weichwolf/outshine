@@ -36,7 +36,12 @@ from outshine.architecture.transport.cable_stayed_bridges import (
     CableStayedDesign,
     concrete_start_approach,
 )
-from outshine.architecture.transport.deck_grades import DeckGrade, fit_deck_grade
+from outshine.architecture.transport.deck_grades import (
+    DeckGrade,
+    RoadDeckLift,
+    fit_deck_grade,
+    fit_road_deck_lift,
+)
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
@@ -127,7 +132,7 @@ class Viaduct:
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
-    deck_grade: DeckGrade | None = None
+    deck_grade: DeckGrade | RoadDeckLift | None = None
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
     shared_road_sources: frozenset[int] = frozenset()
@@ -1275,6 +1280,46 @@ def _truss_pier_centres(deck, axes, side):
     simple = sections[shapely.get_type_id(sections) == 1]
     xy = shapely.line_interpolate_point(simple[:, None], [0.26, 0.74], normalized=True)
     return shapely.get_coordinates(xy)
+
+
+def lift_road_viaduct(deck, area, rise_m, maximum_grade, *, fixed_contacts=()):
+    if (
+        deck.deck_grade is not None
+        or deck.prescribed_profile
+        or deck.pavement.is_empty
+        or deck.tracks
+        or deck.shore_approaches
+        or deck.stack_spacing is not None
+        or deck.steel_truss
+        or deck.stayed_spans
+    ):
+        return None
+    points = shapely.get_coordinates(deck.footprint.intersection(area))
+    if not len(points):
+        return None
+
+    def stations(xy):
+        return (xy - deck.origin) @ deck.direction
+
+    limits = stations(points)
+    footprint = stations(shapely.get_coordinates(deck.footprint))
+    profile = fit_road_deck_lift(
+        deck.origin,
+        deck.direction,
+        deck.gradient,
+        (footprint.min(), footprint.max()),
+        (limits.min(), limits.max()),
+        rise_m,
+        maximum_grade,
+    )
+    if profile is None:
+        return None
+    start, _, _, end = profile.stations
+    for contact in fixed_contacts:
+        reach = stations(shapely.get_coordinates(contact))
+        if len(reach) and reach.min() < end and reach.max() > start:
+            return None
+    return replace(deck, deck_grade=profile)
 
 
 def viaduct_columns(deck):

@@ -1,10 +1,12 @@
 """Apply a geographically anchored vertical transition to a fitted deck."""
 
 from dataclasses import dataclass
+from itertools import pairwise
 
 import numpy as np
 
 from .rail_parameters import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
+from .road_grade_contacts import GRADE_CHANGE_PER_M
 
 
 @dataclass(frozen=True, slots=True)
@@ -68,6 +70,75 @@ class DeckGrade:
             self.navigation_soffit,
             original,
         )
+
+
+@dataclass(frozen=True, slots=True)
+class RoadDeckLift:
+    origin: np.ndarray
+    direction: np.ndarray
+    stations: tuple[float, float, float, float]
+    rise: float
+
+    def _transitions(self, points):
+        start, low, high, end = self.stations
+        station = (points - self.origin) @ self.direction
+        return (
+            np.clip((station - start) / (low - start), 0, 1),
+            np.clip((station - high) / (end - high), 0, 1),
+        )
+
+    def height(self, points):
+        up, down = self._transitions(points)
+
+        def raise_at(fraction):
+            return np.where(
+                fraction <= 0.5, 2 * fraction**2, 1 - 2 * (1 - fraction) ** 2
+            )
+
+        return self.rise * (raise_at(up) - raise_at(down))
+
+    def gradient_at(self, point):
+        up, down = self._transitions(point)
+        start, low, high, end = self.stations
+        slope = (
+            4
+            * self.rise
+            * (min(up, 1 - up) / (low - start) - min(down, 1 - down) / (end - high))
+        )
+        return self.direction * slope
+
+    def deck_breaks(self):
+        start, low, high, end = self.stations
+        bounds = (start, (start + low) / 2, low, high, (high + end) / 2, end)
+        return np.unique(
+            np.concatenate(
+                [
+                    np.linspace(a, b, int(np.ceil((b - a) / 2.0)) + 1)
+                    for a, b in pairwise(bounds)
+                ]
+            )
+        )
+
+
+def fit_road_deck_lift(
+    origin, direction, gradient, extent, plateau, rise, maximum_grade
+):
+    if not np.isfinite([*extent, *plateau, rise, maximum_grade]).all():
+        return None
+    low, high = plateau
+    if rise <= 0 or maximum_grade <= 0 or not extent[0] < low <= high < extent[1]:
+        return None
+    along = gradient @ direction
+    cross = gradient @ (direction[::-1] * [-1, 1])
+    if np.linalg.norm(gradient) >= maximum_grade:
+        return None
+    available = np.sqrt(maximum_grade**2 - cross**2)
+    curvature_run = np.sqrt(4 * rise / GRADE_CHANGE_PER_M)
+    start = low - max(2 * rise / (available - along), curvature_run)
+    end = high + max(2 * rise / (available + along), curvature_run)
+    if start < extent[0] or end > extent[1]:
+        return None
+    return RoadDeckLift(origin, direction, (start, low, high, end), rise)
 
 
 def fit_deck_grade(control, project, datum, plane):

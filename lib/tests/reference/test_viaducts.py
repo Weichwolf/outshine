@@ -87,6 +87,7 @@ from outshine.architecture.transport.viaducts import (
     carried_clearance,
     draw_viaduct,
     fit_viaduct,
+    lift_road_viaduct,
     local_viaducts,
     viaduct_columns,
 )
@@ -101,6 +102,62 @@ from outshine.world.view import support_height
 
 
 class ViaductTest(unittest.TestCase):
+    def test_local_deck_lift_preserves_ties_and_raises_the_built_soffit(self):
+        outline = shapely.box(-66, -5, 66, 5)
+        deck = Viaduct(
+            outline,
+            outline,
+            3,
+            frozenset(),
+            shapely.Polygon(),
+            np.array([-66.0, 0.0]),
+            np.array([1.0, 0.0]),
+            132.0,
+            8.0,
+            -0.005,
+            supports=(),
+            outline_id=1,
+        )
+        opening = shapely.box(-6, -9, 6, 9)
+        rise = 0.9
+        maximum_grade = 0.07
+        lifted = lift_road_viaduct(deck, opening, rise, maximum_grade)
+        self.assertIsNotNone(lifted)
+        contact = np.array([[-66.0, 0.0], [66.0, 0.0]])
+        np.testing.assert_array_equal(lifted.height(contact), deck.height(contact))
+        for point in contact:
+            np.testing.assert_array_equal(
+                lifted.surface_gradient(point), deck.surface_gradient(point)
+            )
+        stations = np.linspace(-66.0, 66.0, 1321)
+        slopes = np.array(
+            [lifted.surface_gradient(np.array([x, 0.0]))[0] for x in stations]
+        )
+        self.assertLessEqual(max(abs(slopes)), maximum_grade + 1e-12)
+        self.assertLessEqual(
+            max(abs(np.diff(slopes) / np.diff(stations))), GRADE_CHANGE_PER_M + 1e-10
+        )
+        source = SimpleNamespace(features=[], height=lambda xy: np.zeros(len(xy)))
+        baseline = assemble(source, 70, (deck,))
+        revised = assemble(source, 70, (lifted,))
+        probes = np.c_[np.linspace(-6, 6, 37), np.zeros(37)]
+        baseline_soffit = indexed_surface_elevations(baseline["bridge deck"])
+        actual_soffit = indexed_surface_elevations(revised["bridge deck"])
+        np.testing.assert_allclose(
+            actual_soffit(probes) - baseline_soffit(probes), rise
+        )
+        np.testing.assert_array_equal(actual_soffit(contact), baseline_soffit(contact))
+
+        occupied_tie = shapely.LineString([(-12, -4), (-12, 4)])
+        self.assertIsNone(
+            lift_road_viaduct(
+                deck, opening, rise, maximum_grade, fixed_contacts=(occupied_tie,)
+            )
+        )
+        self.assertIsNone(
+            lift_road_viaduct(deck, shapely.box(-65, -9, -60, 9), rise, maximum_grade)
+        )
+
     def test_outlined_deck_carries_a_skew_road_between_its_mouths(self):
         outline = shapely.box(-60, -20, 60, 20)
         main = shapely.LineString([(-60, -14), (60, -14)])
