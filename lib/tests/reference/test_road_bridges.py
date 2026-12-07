@@ -640,7 +640,7 @@ class RoadBridgeTest(unittest.TestCase):
                 ground_crossing=replace(crossings, road_ends=(contact,)),
                 clearance_floors=clearance,
                 approach_routes=(
-                    (contact.outside, {"class": "minor"}),
+                    (contact.outside, {"class": "minor", "width": end.width}),
                     *routes,
                 ),
                 ground_replacements=replacements,
@@ -671,9 +671,21 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertIsNone(fit(rail, routes=routes))
         carried = (GroundRouteReplacement(81, receiving_lane),)
         self.assertIsNotNone(fit(rail, routes=routes, replacements=carried))
-        bent = shapely.LineString([(22, 4), (22, 6), (22.6, 14), (22.6, 31)])
+        first = shapely.LineString([(22, 4), (22, 6)])
+        last = shapely.LineString([(22, 6), (22.6, 14), (22.6, 31)])
+        bent = shapely.LineString([*first.coords, *last.coords[1:]])
+        contact = replace(end, outside=first)
+        road_tags = {"class": "minor", "width": end.width}
+        self.assertIsNone(fit(rail, contact=contact))
+        self.assertIsNone(
+            fit(rail, contact=contact, routes=((last, road_tags | {"oneway": -1}),))
+        )
+        branch = shapely.LineString([(22, 6), (40, 22)])
+        self.assertIsNone(
+            fit(rail, contact=contact, routes=((last, road_tags), (branch, road_tags)))
+        )
         bent_top, bent_solid, (bent_apron,) = fit(
-            rail, contact=replace(end, outside=bent)
+            rail, contact=contact, routes=((last, road_tags),)
         )
         self.assertGreater(bent_apron.footprint.bounds[3], 13)
         points, faces = bent_apron.mesh.vertices, bent_apron.mesh.triangles
@@ -702,7 +714,9 @@ class RoadBridgeTest(unittest.TestCase):
             aprons=(bent_apron,),
             ground_seams=(seam,),
         )
-        source.features = [("transportation", bent, {"class": "minor", "width": 9})]
+        source.features = [
+            ("transportation", line, road_tags) for line in (first, last)
+        ]
         with patch(
             "outshine.world.mesh.plan_road_bridge_networks", return_value=(network,)
         ):
