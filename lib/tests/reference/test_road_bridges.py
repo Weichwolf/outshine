@@ -64,6 +64,7 @@ from outshine.architecture.transport.road_bridges import (
 )
 from outshine.architecture.transport.road_deck_connection import (
     RoadFeeder,
+    cut_road_deck_terminal,
     fit_road_between_decks,
     fit_road_between_ground_ports,
     fit_road_deck_connection,
@@ -98,6 +99,7 @@ from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.architecture.transport.viaducts import (
     LOWER_CLEARANCE,
     SLAB_DEPTH,
+    Viaduct,
     local_viaducts,
 )
 from outshine.contracts import Mesh
@@ -399,6 +401,45 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertIsNone(
             fit_road_between_ground_ports(
                 axis, tags, ground, zero, lower=((water, crossing, 5.0),), **options
+            )
+        )
+
+    def test_deck_terminal_cut_keeps_the_adjacent_carriageway(self):
+        west, east = shapely.box(0, -3, 30, 3), shapely.box(0, 7, 30, 13)
+        footprint = shapely.union_all([west, east, shapely.box(0, -3, 5, 13)])
+        columns = tuple(
+            (point, shapely.Point(point).buffer(0.6))
+            for point in [(10, 0), (25, 0), (25, 10)]
+        )
+        deck = Viaduct(
+            footprint=footprint,
+            pavement=footprint,
+            outline_layer=2,
+            carriageways=frozenset({1, 2}),
+            lower_routes=shapely.Polygon(),
+            origin=np.zeros(2),
+            direction=np.array([1.0, 0.0]),
+            length=30,
+            elevation=8.0,
+            grade=0.06,
+            outline_id=50,
+            lane_space=footprint,
+            road_paint=shapely.LineString([(0, 0), (30, 0)]),
+            supports=columns,
+        )
+        adjacent = shapely.LineString([(0, 10), (30, 10)]).buffer(2)
+        terminal = cut_road_deck_terminal(
+            deck, (20, 0), (1, 0), shapely.Point(25, 0), adjacent
+        )
+        self.assertIsNotNone(terminal)
+        self.assertEqual(terminal.edge.length, 6.0)
+        self.assertTrue(terminal.retired.equals(shapely.box(20, -3, 30, 3)))
+        self.assertTrue(terminal.deck.footprint.covers(east))
+        self.assertEqual(terminal.deck.supports, (columns[0], columns[2]))
+        self.assertEqual(terminal.deck.road_paint.length, 20.0)
+        self.assertIsNone(
+            cut_road_deck_terminal(
+                deck, (20, 0), (1, 0), shapely.Point(25, 0), columns[1][1]
             )
         )
 

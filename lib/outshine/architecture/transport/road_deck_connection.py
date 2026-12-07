@@ -5,7 +5,7 @@ from itertools import product
 
 import numpy as np
 import shapely
-from shapely.ops import substring
+from shapely.ops import split, substring
 
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
@@ -22,7 +22,7 @@ from .road_grade_contacts import pavement_edge_profile, surface_index
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .surface import close_surface
-from .viaducts import SLAB_DEPTH, Viaduct
+from .viaducts import SLAB_DEPTH, Viaduct, viaduct_columns
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +54,77 @@ class RoadSpanLayout:
     deck_joins: tuple[tuple[Viaduct, RoadDeckContact], ...]
     cuts: shapely.Geometry
     ground_sources: frozenset[int] = frozenset()
+
+
+@dataclass(frozen=True, slots=True)
+class RoadDeckTerminal:
+    deck: Viaduct
+    edge: shapely.LineString
+    retired: shapely.Polygon
+
+
+def cut_road_deck_terminal(deck, centre, direction, retiring, protected):
+    if (
+        deck.outline_id is None
+        or deck.tracks
+        or deck.walks
+        or deck.stack_spacing is not None
+        or deck.steel_truss
+        or deck.stayed_spans
+        or deck.shore_approaches
+        or not deck.pavement.covers(shapely.Point(centre))
+    ):
+        return None
+    tangent = np.asarray(direction, dtype=float)
+    length = np.linalg.norm(tangent)
+    if not np.isfinite(length) or length <= CONTACT_TOLERANCE_M:
+        return None
+    normal = tangent[::-1] * [-1, 1] / length
+    lo, hi = np.asarray(deck.footprint.bounds).reshape(2, 2)
+    reach = np.linalg.norm(hi - lo)
+    crossing = shapely.LineString(centre + np.outer([-reach, reach], normal))
+    pieces = [
+        part
+        for part in shapely.get_parts(deck.footprint.intersection(crossing))
+        if part.geom_type == "LineString"
+        and part.length > CONTACT_TOLERANCE_M
+        and part.dwithin(shapely.Point(centre), CONTACT_TOLERANCE_M)
+    ]
+    if len(pieces) != 1:
+        return None
+    edge = pieces[0]
+    ends = np.asarray(edge.coords)[[0, -1]]
+    extend = (ends[1] - ends[0]) / edge.length * (4 * CONTACT_TOLERANCE_M)
+    cutter = shapely.LineString(ends + [-extend, extend])
+    parts = split(deck.footprint, cutter).geoms
+    removed = [part for part in parts if part.contains(retiring)]
+    if len(removed) != 1:
+        return None
+    retired = removed[0]
+    if not retired.boundary.buffer(CONTACT_TOLERANCE_M).covers(edge):
+        return None
+    retained = polygonal_area(
+        shapely.union_all([part for part in parts if part != retired])
+    )
+    if (
+        retained.is_empty
+        or not retained.boundary.buffer(CONTACT_TOLERANCE_M).covers(edge)
+        or retired.buffer(-CONTACT_TOLERANCE_M).intersects(protected)
+    ):
+        return None
+    clipped = replace(
+        deck,
+        footprint=retained,
+        pavement=polygonal_area(deck.pavement.intersection(retained)),
+        lane_space=polygonal_area(deck.lane_space.intersection(retained)),
+        road_paint=None
+        if deck.road_paint is None
+        else deck.road_paint.intersection(retained),
+        supports=tuple(
+            item for item in viaduct_columns(deck) if retained.covers(item[1])
+        ),
+    )
+    return RoadDeckTerminal(clipped, edge, retired)
 
 
 def _clearance_area(footprint, reservations):
