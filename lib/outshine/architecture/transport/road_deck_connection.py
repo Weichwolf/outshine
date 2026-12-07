@@ -17,6 +17,7 @@ from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
 from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
+from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .surface import close_surface
@@ -455,6 +456,21 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
             yield replace(layout, ground_sources=ground_sources), tags
 
 
+def ground_port_conflicts(edge, height, maximum_grade):
+    points = np.asarray(edge.coords)
+    elevations = height(points[:, :2])
+    distance = np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1)
+    steepest = np.hypot(maximum_grade, BRIDGEHEAD_CROSSFALL)
+    known = np.isfinite(elevations)
+    return np.any(
+        (known[:-1] & known[1:])
+        & (
+            abs(np.diff(np.where(known, elevations, 0)))
+            > steepest * distance + 2 * CONTACT_TOLERANCE_M
+        )
+    )
+
+
 def fit_road_span(
     layout,
     tags,
@@ -473,6 +489,12 @@ def fit_road_span(
         not np.isfinite(cut_depth_m)
         or cut_depth_m < 0
         or footprint.intersection(occupied).area > 1e-6
+    ):
+        return None
+    grade = GRADE_LIMITS[tags["class"]]
+    if any(
+        footprint.covers(edge) and ground_port_conflicts(edge, road_height, grade)
+        for edge in layout.ground_edges
     ):
         return None
     channel, lower, upper = tuple(channel), tuple(lower), tuple(upper)
@@ -510,7 +532,7 @@ def fit_road_span(
         top = fit_bridge_surface(
             surface,
             layout.axes,
-            np.full(len(layout.axes), GRADE_LIMITS[tags["class"]]),
+            np.full(len(layout.axes), grade),
             anchors,
             (),
             (),
