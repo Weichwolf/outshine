@@ -58,5 +58,15 @@
       {"offset_m": [-55, 269], "radius_m": 178},
       {"offset_m": [-48, 275], "radius_m": 174}
     ]
+  },
+  "enoggera_east_diverge": {
+    "departure": {"outline": 189445493, "carriageway": 7432329072, "station_m": 182.0},
+    "arrival": {"outline": 189359973, "carriageway": 382636942, "station_m": 6.0},
+    "handles": [0.30, 0.50],
+    "width_m": 3.75,
+    "windows": [
+      {"offset_m": [-52, 416], "radius_m": 190},
+      {"offset_m": [-46, 412], "radius_m": 186}
+    ]
   }
 }
