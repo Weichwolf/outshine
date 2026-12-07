@@ -83,7 +83,7 @@ def _clearance_floors(source, floors, footprint):
         yield floor, domain, clearance
 
 
-def _raised_clearance(world, layout, layer):
+def _raised_clearance(world, layout, layer, *, revised_soffits=None):
     area = layout.footprint
     layer = max((layer, *(contact.outline_layer for _, contact in layout.deck_joins)))
     overhead, ceilings, columns = [], [], []
@@ -100,9 +100,10 @@ def _raised_clearance(world, layout, layer):
             continue
         vertices, faces = world["bridge deck"]
         part = surface.faces["bridge deck"]
-        soffit, domain = _surface(
-            {"deck": (vertices, faces[part])}, "deck", area, underside=True
-        )
+        buffer = (vertices, faces[part])
+        if revised_soffits:
+            buffer = revised_soffits.get((deck.outline_id, deck.outline_layer), buffer)
+        soffit, domain = _surface({"deck": buffer}, "deck", area, underside=True)
         if domain.area <= CONTACT_TOLERANCE_M**2:
             continue
         overhead.append(surface)

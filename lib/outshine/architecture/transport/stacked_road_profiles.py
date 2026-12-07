@@ -175,7 +175,9 @@ def _contact_graph(roads, openings, joins):
     return (graph + graph.T).tocsr()
 
 
-def fit_stacked_road_profiles(roads, openings, ground, source, *, joins=()):
+def fit_stacked_road_profiles(
+    roads, openings, ground, source, *, joins=(), deadline=None
+):
     openings, joins = tuple(openings), tuple(joins)
     if not openings and not joins:
         raise ValueError("at least one road opening or seam required")
@@ -218,7 +220,9 @@ def fit_stacked_road_profiles(roads, openings, ground, source, *, joins=()):
     graph = _contact_graph(roads, openings, joins)
     count, owners = connected_components(graph, directed=False)
     if count == 1:
-        return _fit_opening_component(roads, openings, joins, ground, source, graph)
+        return _fit_opening_component(
+            roads, openings, joins, ground, source, graph, deadline
+        )
     parts, contacts, seams = defaultdict(list), defaultdict(list), defaultdict(list)
     for index, owner in enumerate(owners):
         parts[owner].append(index)
@@ -242,6 +246,7 @@ def fit_stacked_road_profiles(roads, openings, ground, source, *, joins=()):
             ground,
             source,
             graph[members][:, members],
+            deadline,
         )
         if fitted is None:
             return None
@@ -250,8 +255,12 @@ def fit_stacked_road_profiles(roads, openings, ground, source, *, joins=()):
     return tuple(result)
 
 
-def _fit_opening_component(roads, openings, joins, ground, source, graph):
-    deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
+def _fit_opening_component(roads, openings, joins, ground, source, graph, deadline):
+    now = monotonic()
+    local_deadline = now + STACKED_ROAD_TIME_LIMIT_S
+    deadline = local_deadline if deadline is None else min(deadline, local_deadline)
+    if now >= deadline:
+        return None
     problems = [_road_problem(road, ground, source) for road in roads]
     if any(problem is None for problem in problems):
         return None

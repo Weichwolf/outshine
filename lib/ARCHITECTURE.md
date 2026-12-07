@@ -88,6 +88,11 @@ Use the physical support surface assigned to each contact when routes overlap.
 [HERE road topology](https://docs.here.com/intro-to-mapping-concepts/docs/topology) ·
 [ASAM OpenDRIVE road model](https://www.asam.net/standards/detail/opendrive/)
 
+Fit dependent road surfaces together using shared pavement seams and
+clearance openings. Stage their cuts and any viaduct profile changes as
+one site edit. Accept the complete edit against the assembled surfaces
+before reserving the individual route sections.
+
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are
 added. Geometry and later placement query the same fitted surfaces.

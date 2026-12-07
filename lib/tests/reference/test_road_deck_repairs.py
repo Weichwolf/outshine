@@ -414,6 +414,39 @@ class RoadDeckRepairTest(unittest.TestCase):
             [(combined, a), (combined, b)],
         )
 
+    def test_a_coupled_fork_keeps_the_lift_only_when_all_spans_pass(self):
+        spans = tuple(SimpleNamespace(connection=object()) for _ in range(3))
+        repair = Mock(spans=spans)
+        old_deck, new_deck = object(), object()
+        repair.replace_decks.return_value = (new_deck,)
+        for third_span_passes in (True, False):
+            with self.subTest(third_span_passes=third_span_passes):
+                before = SimpleNamespace(architecture=ArchitecturePlan())
+                trial = SimpleNamespace(architecture=ArchitecturePlan())
+                with (
+                    patch.object(
+                        mesh, "_assemble", side_effect=(before, trial)
+                    ) as build,
+                    patch.object(
+                        mesh, "coupled_road_fork_repairs", return_value=iter((repair,))
+                    ),
+                    patch.object(
+                        mesh,
+                        "accepts_road_connection",
+                        side_effect=(True, True, third_span_passes),
+                    ),
+                ):
+                    result = mesh.assemble(None, 250, (old_deck,))
+                self.assertIs(result, trial if third_span_passes else before)
+                self.assertEqual(
+                    result.architecture.road_forks, spans if third_span_passes else ()
+                )
+                self.assertEqual(build.call_args.args[2], (new_deck,))
+                self.assertEqual(
+                    build.call_args.kwargs["planned_road_connections"],
+                    tuple(span.connection for span in spans),
+                )
+
     def test_a_repair_that_breaks_the_previous_overpass_is_rolled_back(self):
         baseline, draft, previous, mounted = (object() for _ in range(4))
         replacement, repaired, transition = Mock(), Mock(), Mock()
