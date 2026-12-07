@@ -1,4 +1,4 @@
-"""Fit an inlet and both observed outlets against assembled pavement."""
+"""Fit observed motorway forks against assembled pavement."""
 
 from dataclasses import dataclass, replace
 from itertools import chain
@@ -21,7 +21,7 @@ from outshine.architecture.transport.road_deck_connection import (
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     mapped_road_forks,
-    road_fork_deck_exits,
+    road_fork_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.surface import slab_for_rendering
@@ -66,17 +66,28 @@ def _retained_floors(world, area, cuts, *, fitted_only=True):
 
 
 def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
+    ports = iter(stations)
+    station = next(ports)
+    arms = []
+    for exit in exits:
+        if exit.deck is None:
+            port = next(ports)
+            axis = substring(exit.axis, 0, exit.axis.length - port)
+            arms.append((axis, exit.course.sections[-1][2].length - port))
+        else:
+            arms.append((exit.axis, 0.0))
     if swap:
         exits = exits[::-1]
+        arms.reverse()
     main, branch = exits
-    station, *approach_stations = stations
+    (main_axis, main_cut), (branch_axis, branch_cut) = arms
     inlet = fork.inlet.sections[-1][2]
     lead = substring(inlet, station, inlet.length)
     spine = shapely.LineString(
-        [*lead.coords, *fork.stem.axis.coords[1:], *main.axis.coords[1:]]
+        [*lead.coords, *fork.stem.axis.coords[1:], *main_axis.coords[1:]]
     )
-    feeders = [RoadFeeder(branch.axis.reverse(), deck=branch.deck)]
-    for extra, port in zip(inlets, approach_stations, strict=True):
+    feeders = [RoadFeeder(branch_axis.reverse(), branch_cut, deck=branch.deck)]
+    for extra, port in zip(inlets, ports, strict=True):
         axis = extra.course.axis
         ground = extra.course.sections[0][2]
         receiver = 1 - extra.receiver if swap and extra.receiver < 2 else extra.receiver
@@ -90,7 +101,7 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
     layout = plan_road_span(
         spine,
         width,
-        (lead.length, 0.0),
+        (lead.length, main_cut),
         deck_ends=(None, main.deck),
         feeders=feeders,
     )
@@ -123,10 +134,15 @@ def _replaced_sections(fork, seats, layout, inlets):
 def _layouts(fork, inlets, exits, pavement, width, grade):
     inlet = fork.inlet.sections[-1]
     start_sections = (inlet, *(extra.course.sections[0] for extra in inlets))
-    sources = frozenset(way for way, _, _ in start_sections)
+    outbound = tuple(exit.course.sections[-1] for exit in exits if exit.deck is None)
+    sources = frozenset(way for way, _, _ in (*start_sections, *outbound))
+    ground_runs = (
+        inlet[2],
+        *(axis.reverse() for _, _, axis in outbound),
+        *(axis for _, _, axis in start_sections[1:]),
+    )
     stations = tuple(
-        ground_port_stations(axis, width, pavement, grade)
-        for _, _, axis in start_sections
+        ground_port_stations(axis, width, pavement, grade) for axis in ground_runs
     )
     for ports in ground_port_combinations(stations, 6):
         for swap in (False, True):
@@ -159,11 +175,19 @@ def road_fork_repairs(source, world, radius):
     graph = getattr(source, "transport_graph", None)
     if not unfitted or graph is None or not hasattr(source, "road_terrain"):
         return
+    claimed = {
+        (way, layer)
+        for repair in world.architecture.road_forks
+        for way, layer, _ in repair.connection.replaced_source_sections
+    }
     extent = shapely.box(-radius, -radius, radius, radius)
     forks = tuple(
         fork
         for fork in mapped_road_forks(graph, source.metric, extent)
-        if any(way in unfitted for way, _, _ in fork.stem.sections)
+        if any(
+            way in unfitted and (way, layer) not in claimed
+            for way, layer, _ in fork.stem.sections
+        )
     )
     if not forks:
         return
@@ -183,7 +207,9 @@ def road_fork_repairs(source, world, radius):
         width = carriageway_width(tags)
         if width is None:
             continue
-        exits = road_fork_deck_exits(fork, world.architecture.viaducts, ways, width)
+        exits = road_fork_exits(
+            fork, graph, source.metric, world.architecture.viaducts, ways, width
+        )
         if not exits:
             continue
         incoming = road_fork_inlets(graph, fork, exits, source.metric)

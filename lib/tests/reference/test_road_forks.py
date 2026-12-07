@@ -10,7 +10,7 @@ from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     RoadForkExit,
     mapped_road_forks,
-    road_fork_deck_exits,
+    road_fork_exits,
 )
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -134,7 +134,7 @@ class RoadForkTest(unittest.TestCase):
             (),
         )
 
-    def test_road_fork_seats_on_both_owned_decks(self):
+    def test_road_fork_selects_owned_decks_and_directed_ground_exits(self):
         extent = shapely.box(-100, -100, 100, 100)
         (fork,) = mapped_road_forks(self.graph, _project, extent)
         decks = []
@@ -157,7 +157,7 @@ class RoadForkTest(unittest.TestCase):
             decks.append(deck)
         wrong = replace(decks[1], carriageways=frozenset({13}), outline_id=13)
         ways = {11: 3, 12: 5, 13: 4}
-        seats = road_fork_deck_exits(fork, (*decks, wrong), ways, 3.75)
+        seats = road_fork_exits(fork, self.graph, _project, (*decks, wrong), ways, 3.75)
         self.assertEqual([seat.deck.outline_id for seat in seats], [11, 12])
         self.assertTrue(
             all(
@@ -165,7 +165,41 @@ class RoadForkTest(unittest.TestCase):
                 for seat in seats
             )
         )
-        self.assertEqual(road_fork_deck_exits(fork, (decks[0], wrong), ways, 3.75), ())
+        western_end = shapely.Point(fork.exits[0].axis.coords[-1]).buffer(15)
+        west_deck = replace(decks[0], footprint=western_end, pavement=western_end)
+        retained = west_deck, wrong
+        self.assertEqual(
+            road_fork_exits(fork, self.graph, _project, retained, ways, 3.75), ()
+        )
+
+        upper = self.graph.paths[4]
+        ground = _path(7, [(45, 80), (51, 95), (55, 110)], 0)
+        outlet = RoutePortal(
+            ground.nodes[0],
+            upper.nodes[-1],
+            ground.nodes[1].point,
+            upper.nodes[-2].point,
+            frozenset(),
+            frozenset({"motor"}),
+        )
+        graph = replace(
+            self.graph,
+            paths=(*self.graph.paths, ground),
+            portals=(*self.graph.portals, outlet),
+        )
+        exits = road_fork_exits(fork, graph, _project, retained, ways, 3.75)
+        self.assertIs(exits[0].deck, west_deck)
+        self.assertIsNone(exits[1].deck)
+        self.assertEqual([way for way, _, _ in exits[1].course.sections], [4, 5, 7])
+        for swap in (False, True):
+            layout, _ = _fork_layout(fork, 3.75, (10.0, 10.0), exits, (), swap=swap)
+            self.assertEqual(len(layout.ground_edges), 2)
+            self.assertEqual(len(layout.deck_joins), 1)
+        blocked = replace(outlet, exit_modes=frozenset())
+        graph = replace(graph, portals=(*self.graph.portals, blocked))
+        self.assertEqual(
+            road_fork_exits(fork, graph, _project, retained, ways, 3.75), ()
+        )
 
     def test_ground_inlets_share_the_observed_suffix_and_keep_the_relay(self):
         bounds = shapely.box(-120, -120, 120, 120)

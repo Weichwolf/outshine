@@ -37,7 +37,7 @@ class RoadFork:
 class RoadForkExit:
     course: ForkCourse
     axis: shapely.LineString
-    deck: Viaduct
+    deck: Viaduct | None = None
 
 
 def _motorway_edges(graph):
@@ -210,7 +210,38 @@ def _deck_exit(course, pavements, width):
     return RoadForkExit(course, substring(course.axis, 0, finish), deck)
 
 
-def road_fork_deck_exits(fork, decks, way_by_geometry, width):
+def _ground_exit(branch, portals, outgoing, owners, project):
+    matches = [
+        portal
+        for portal in portals
+        if portal.structure == branch.nodes[-1] and "motor" in portal.exit_modes
+    ]
+    if len(matches) != 1 or not _at_grade(matches[0].ground):
+        return None
+    (portal,) = matches
+    receivers = [
+        node
+        for node in outgoing[portal.ground]
+        if node.point == portal.ground_next
+        and _at_grade(node)
+        and (portal.ground, node) in owners
+    ]
+    if len(receivers) != 1:
+        return None
+    (receiver,) = receivers
+    ground = _trace((portal.ground, receiver), outgoing, _at_grade, owners)
+    if not ground:
+        return None
+    way = owners[portal.ground, receiver][0]
+    stop = next(
+        (i for i, edge in enumerate(pairwise(ground)) if owners[edge][0] != way),
+        len(ground) - 1,
+    )
+    course = _course((*branch.nodes, *ground[: stop + 1]), owners, project)
+    return RoadForkExit(course, course.axis) if course is not None else None
+
+
+def road_fork_exits(fork, graph, project, decks, way_by_geometry, width):
     pavements = defaultdict(list)
     for deck in decks:
         if not isinstance(deck, Viaduct) or deck.outline_id is None:
@@ -221,4 +252,13 @@ def road_fork_deck_exits(fork, decks, way_by_geometry, width):
         for way in ways:
             pavements[way, deck.outline_layer].append(deck)
     exits = tuple(_deck_exit(course, pavements, width) for course in fork.exits)
+    if any(exit is None for exit in exits):
+        outgoing = defaultdict(set)
+        for start, end in graph.connections("motor"):
+            outgoing[start].add(end)
+        owners = _motorway_edges(graph)
+        exits = tuple(
+            exit or _ground_exit(branch, graph.portals, outgoing, owners, project)
+            for exit, branch in zip(exits, fork.exits, strict=True)
+        )
     return exits if all(exit is not None for exit in exits) else ()

@@ -22,7 +22,7 @@ from outshine.architecture.transport.road_deck_connection import (
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     mapped_road_forks,
-    road_fork_deck_exits,
+    road_fork_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.viaducts import (
@@ -71,7 +71,10 @@ def _source_fork(source, decks, design):
     }
     exits = {
         seat.deck.outline_id: seat
-        for seat in road_fork_deck_exits(fork, decks.values(), ways, width)
+        for seat in road_fork_exits(
+            fork, source.transport_graph, source.metric, decks.values(), ways, width
+        )
+        if seat.deck is not None
     }
     if exits.keys() != {
         design[name]["outline"] for name in ("east_exit", "south_exit")

@@ -88,12 +88,15 @@ def _inlet_paths(merge, extra, upstream, owners, receivers):
 
 
 def _exit_nodes(seat, project):
-    exposed = seat.axis.difference(seat.deck.footprint)
-    if exposed.geom_type != "LineString" or exposed.is_empty:
-        return ()
+    if seat.deck is None:
+        end = seat.axis.length - seat.course.sections[-1][2].length
+    else:
+        exposed = seat.axis.difference(seat.deck.footprint)
+        if exposed.geom_type != "LineString" or exposed.is_empty:
+            return ()
+        end = seat.course.axis.project(shapely.Point(exposed.coords[-1]))
     xy = project(*np.asarray([geography(node.point) for node in seat.course.nodes]).T)
     stations = shapely.line_locate_point(seat.course.axis, shapely.points(xy))
-    end = seat.course.axis.project(shapely.Point(exposed.coords[-1]))
     return tuple(
         node
         for node, station in zip(seat.course.nodes, stations, strict=True)
@@ -102,7 +105,7 @@ def _exit_nodes(seat, project):
 
 
 def road_fork_inlets(graph, fork, seats, project):
-    """Return nested inlets before the two retained deck contacts."""
+    """Return nested inlets along the built reaches of the exits."""
     receivers = tuple(_exit_nodes(seat, project) for seat in seats)
     if not all(receivers):
         return ()
