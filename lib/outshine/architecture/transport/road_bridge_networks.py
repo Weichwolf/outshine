@@ -371,6 +371,7 @@ def _floor_constraints(
     slab_depth,
     clearance_floors,
     *,
+    clearance_ceilings=(),
     terrain_relief_m=0.0,
     terrain_relief_area=None,
 ):
@@ -412,15 +413,20 @@ def _floor_constraints(
             + slab_depth
             + BRIDGE_CLEARANCE_MARGIN_M
         )
-    for carried, area, clearance in clearance_floors:
-        if not area.intersects(shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])):
-            continue
-        probes, own, below = surface_overlay(surface, carried, area)
-        if len(probes):
-            systems.append(_contact_matrix(xy, faces, own, probes))
-            thresholds.append(
-                face_height(carried, below, probes) + clearance + slab_depth
-            )
+    extent = shapely.box(*np.r_[xy.min(axis=0), xy.max(axis=0)])
+    for contacts, sign, depth in (
+        (clearance_floors, 1, slab_depth),
+        (clearance_ceilings, -1, 0.0),
+    ):
+        for other, area, clearance in contacts:
+            if not area.intersects(extent):
+                continue
+            probes, own, opposite = surface_overlay(surface, other, area)
+            if len(probes):
+                systems.append(sign * _contact_matrix(xy, faces, own, probes))
+                thresholds.append(
+                    sign * face_height(other, opposite, probes) + clearance + depth
+                )
     return panels, prior, vstack(systems, format="csc"), np.concatenate(thresholds)
 
 
@@ -676,6 +682,7 @@ def _bridge_surface_problem(
     *,
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
+    clearance_ceilings=(),
     bounded_corridors=(),
     crossfall_contacts=(),
     terrain_relief_m=0.0,
@@ -700,6 +707,7 @@ def _bridge_surface_problem(
         source,
         slab_depth,
         clearance_floors,
+        clearance_ceilings=clearance_ceilings,
         terrain_relief_m=terrain_relief_m,
         terrain_relief_area=terrain_relief_area,
     )
@@ -754,6 +762,9 @@ def fit_bridge_surface(
     *,
     slab_depth=SLAB_DEPTH,
     clearance_floors=(),
+    clearance_ceilings=(),
+    terrain_relief_m=0.0,
+    terrain_relief_area=None,
     bounded_corridors=(),
     crossfall_contacts=(),
     tie_adjustment_m=0.0,
@@ -779,6 +790,9 @@ def fit_bridge_surface(
         source,
         slab_depth=slab_depth,
         clearance_floors=clearance_floors,
+        clearance_ceilings=clearance_ceilings,
+        terrain_relief_m=terrain_relief_m,
+        terrain_relief_area=terrain_relief_area,
         bounded_corridors=bounded_corridors,
         crossfall_contacts=crossfall_contacts,
         locked_contacts=locked_contacts,

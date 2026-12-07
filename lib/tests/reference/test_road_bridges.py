@@ -62,6 +62,9 @@ from outshine.architecture.transport.road_bridges import (
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
+from outshine.architecture.transport.road_deck_connection import (
+    fit_road_deck_connection,
+)
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -192,6 +195,60 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_road_deck_connection_fits_between_independent_clearance_controls(self):
+        zero = lambda xy: np.zeros(len(xy))
+        source = SimpleNamespace(height=zero)
+        ground = BridgeGround(source, *lattice(np.arange(-10, 141, 5), [-25, 25], zero))
+        receiving_area = shapely.box(105, -6, 135, 6)
+        receiver = SimpleNamespace(
+            footprint=receiving_area,
+            pavement=receiving_area,
+            outline_id=40,
+            outline_layer=1,
+            height=lambda xy: np.full(len(xy), 4.5),
+        )
+        axis = shapely.LineString([(0, 0), (120, 0)])
+
+        def reservation(x0, x1, z, clearance):
+            area = shapely.box(x0, -3, x1, 3)
+            xyz = np.c_[np.asarray(area.exterior.coords)[:4], np.full(4, z)]
+            return Mesh(xyz, np.array([[0, 1, 2], [0, 2, 3]])), area, clearance
+
+        options = {
+            "cut_length_m": 30,
+            "cut_depth_m": 0,
+            "occupied": shapely.Polygon(),
+            "lower": (reservation(65, 68, -1.5, 2.7),),
+        }
+        tags = {"class": "motorway", "width": 3.75}
+        result = fit_road_deck_connection(
+            axis,
+            tags,
+            receiver,
+            ground,
+            zero,
+            upper=(reservation(35, 38, 8.0, 4.8),),
+            **options,
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.parent_outline, 40)
+        self.assertTrue(result.joined_pavement.covers(shapely.Point(120, 0)))
+        np.testing.assert_allclose(
+            result.road.height([[0, 0], [105, 0]]), [0, 4.5], atol=1e-6
+        )
+        for ceiling in (reservation(35, 38, 4.0, 4.8), reservation(66, 69, 15.0, 4.8)):
+            self.assertIsNone(
+                fit_road_deck_connection(
+                    axis,
+                    tags,
+                    receiver,
+                    ground,
+                    zero,
+                    upper=(ceiling,),
+                    **options,
+                )
+            )
+
     def test_bridge_through_street_can_fit_apart_from_a_branching_deck_component(self):
         rows, scene = branching_bridge_scene()
         street = rows[3]["properties"]

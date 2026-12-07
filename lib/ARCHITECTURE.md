@@ -576,6 +576,13 @@ When compact access footprints conflict with running lines, trial a shared
 passage between clear boarding areas. Replace the footprints only after the
 rail beds, stair contacts and covered walking space fit together.
 
+An authored motorway ramp can merge into an existing bridge before crossing
+water. Fit the full carriageway from its ground contact to the actual deck
+edge. Use the emitted route surfaces below and slab soffits above to reserve
+clearance. Excavate the fitted ground section and open the receiving guard
+at the merge. Record unfitted source caps where their display geometry
+would cover the verified pavement. Preserve measured lower-route surfaces.
+
 Allow two traffic levels in a local conflict area. Rank the levels from the
 actual road, rail and path conflicts, with OSM layer tags as evidence. Combine
 compatible uses on one level and consider nearby placements for an independent
