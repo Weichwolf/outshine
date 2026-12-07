@@ -55,13 +55,18 @@ from outshine.architecture.transport.route_graph import (
 from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
 from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.viaducts import Viaduct
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.polygons import FootprintIndex
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.terrain.ground_surface import at_grade_routes, indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    at_grade_routes,
+    indexed_surface_elevations,
+    route_area,
+)
 from outshine.terrain.lattice import terrain_grid
 from outshine.water.water_surface import WaterBody
 from outshine.world.mesh import assemble
@@ -70,6 +75,88 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_scene_recovers_cycleway_and_keeps_an_independent_crossing(self):
+        axes = tuple(
+            LineString([(a, 0.0), (b, 0.0)])
+            for a, b in ((-48.0, -20.0), (-20.0, 38.0), (38.0, 60.0))
+        )
+        levels = (1, -1, 0)
+        roles = ("bridge", "", "")
+        features, routes = [], []
+        for identifier, axis, level, role in zip(
+            range(81, 84), axes, levels, roles, strict=True
+        ):
+            tags = {
+                "id": identifier,
+                "class": "path",
+                "subclass": "cycleway",
+                "surface": "paved",
+                "foot": "yes",
+                "layer": level,
+                "brunnel": role,
+            }
+            geometry = ("land", level, role, "", False)
+            attributes = RouteAttributes(
+                "path",
+                geometry,
+                (1, -1),
+                frozenset({"walk", "bicycle"}),
+                tuple(tags.items()),
+            )
+            nodes = tuple(
+                RouteNode(grid_point(x / 111000.0, y / 111000.0), geometry)
+                for x, y in axis.coords
+            )
+            routes.append(RoutePath(((14, 8192, 8192), identifier), attributes, nodes))
+            features.append(("transportation", axis, tags))
+        source = SimpleNamespace(
+            features=features,
+            transport_graph=RouteGraph(tuple(routes), (), (), (), ()),
+            height=lambda xy: np.zeros(len(xy)),
+            metric=lambda lon, lat: np.column_stack((lon, lat)) * 111000.0,
+        )
+        bridge = axes[0]
+        outline = route_area(bridge, 2.8)
+        deck = Viaduct(
+            outline,
+            Polygon(),
+            1,
+            frozenset(),
+            Polygon(),
+            np.array(bridge.coords[0]),
+            np.array([1.0, 0.0]),
+            bridge.length,
+            2.0,
+            0.0,
+            walks=((id(bridge), outline.intersection(box(-49, -2, -20.3, 2))),),
+            walk_materials=((id(bridge), "sidewalk"),),
+            supports=(),
+            outline_id=86,
+        )
+
+        world = assemble(source, 70, viaducts=(deck,))
+        (path,) = world.architecture.fitted_paths
+        self.assertTrue(path.columns)
+        self.assertEqual(path.route_evidence.toward_ground, {"bicycle", "walk"})
+        self.assertEqual(path.carrier.outline_id, 86)
+        self.assertGreater(path.carrier.opening.length, 1.79)
+        self.assertIn(
+            82, {cap.source_id for cap in world.architecture.rejected_bridge_caps}
+        )
+        axis = np.c_[np.linspace(-24.0, 45.0, 200), np.zeros(200)]
+        elevation = indexed_surface_elevations(world["sidewalk"])(axis)
+        self.assertTrue(np.isfinite(elevation).all())
+        self.assertLessEqual(
+            np.max(np.abs(np.diff(elevation) / np.diff(axis[:, 0]))), 0.08001
+        )
+
+        source.features.append(
+            ("transportation", LineString([(8, -14), (8, 14)]), {"class": "service"})
+        )
+        blocked = assemble(source, 70, viaducts=(deck,))
+        self.assertFalse(blocked.architecture.fitted_paths)
+        self.assertTrue(len(blocked.ground_pavement("road")[1]))
+
     def test_fitted_path_opens_terrain_and_preserves_the_ground_under_its_deck(self):
         terrain = lambda xy: np.clip(xy[:, 0] / 4, -1, 1)
         source = SimpleNamespace(

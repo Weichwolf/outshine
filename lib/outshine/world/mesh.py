@@ -144,6 +144,10 @@ from outshine.world.ground_deck_repairs import (
     ground_deck_repairs,
     rejoin_ground_deck_ramps,
 )
+from outshine.world.layered_path_repairs import (
+    accepts_layered_path,
+    layered_path_repairs,
+)
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
     motorway_deck_repair,
@@ -155,20 +159,36 @@ from outshine.world.road_overpass_replacements import road_overpass_replacements
 def assemble(source, radius, viaducts=(), approaches=(), **options):
     def build(arguments, decks=viaducts, ends=approaches):
         scene = _assemble(source, radius, decks, ends, **arguments)
-        if scene is None:
+        if scene is None and arguments.get("try_platform_access", True):
             scene = _assemble(
                 source,
                 radius,
                 decks,
                 ends,
-                try_platform_access=False,
-                **arguments,
+                **(arguments | {"try_platform_access": False}),
             )
         return scene
 
+    def fit_access(scene, decks, ends, arguments):
+        if scene is None or "planned_paths" in arguments:
+            return scene
+        paths = tuple(layered_path_repairs(source, scene, radius))
+        if not paths:
+            return scene
+        candidate = build(arguments | {"planned_paths": paths}, decks, ends)
+        if candidate is None or not all(
+            accepts_layered_path(candidate, path) for path in paths
+        ):
+            return scene
+        candidate.architecture.road_deck_transitions = (
+            scene.architecture.road_deck_transitions
+        )
+        candidate.architecture.ground_deck_ramps = scene.architecture.ground_deck_ramps
+        return candidate
+
     baseline = build(options)
     if baseline is None or "planned_road_connections" in options:
-        return baseline
+        return fit_access(baseline, viaducts, approaches, options)
     current = baseline
     accepted = None
     replacement = next(
@@ -209,34 +229,35 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             decks, ends, prior = revised_decks, revised_approaches, connections
             publish_deck_transition(current, transition)
     drafts, revised_decks = ground_deck_repairs(source, current, decks, ends, radius)
+    road_options = options | {"planned_road_connections": prior}
     if not drafts:
-        return current
+        return fit_access(current, decks, ends, road_options)
     revised = {id(old): new for old, new in zip(decks, revised_decks, strict=True)}
     revised_approaches = tuple(
         replace(end, span=revised[id(end.span)]) if id(end.span) in revised else end
         for end in ends
     )
 
-    def build_ramps(ramps):
-        return build(
-            options
-            | {
-                "planned_road_connections": (
-                    *prior,
-                    *(ramp.connection for ramp in ramps),
-                ),
-                "planned_ground_roads": tuple(
-                    (ramp.starter, ramp.ground_tags) for ramp in ramps
-                ),
-            },
-            revised_decks,
-            revised_approaches,
-        )
+    def ramp_options(ramps):
+        return options | {
+            "planned_road_connections": (
+                *prior,
+                *(ramp.connection for ramp in ramps),
+            ),
+            "planned_ground_roads": tuple(
+                (ramp.starter, ramp.ground_tags) for ramp in ramps
+            ),
+        }
 
-    draft = build_ramps(tuple(item.ramp for item in drafts))
+    draft = build(
+        ramp_options(tuple(item.ramp for item in drafts)),
+        revised_decks,
+        revised_approaches,
+    )
     if draft is None or not (ramps := rejoin_ground_deck_ramps(drafts, draft)):
-        return current
-    fitted = build_ramps(ramps)
+        return fit_access(current, decks, ends, road_options)
+    selected = ramp_options(ramps)
+    fitted = build(selected, revised_decks, revised_approaches)
     if (
         fitted is not None
         and all(accepts_ground_deck_ramp(ramp, current, fitted) for ramp in ramps)
@@ -246,8 +267,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         if transition is not None:
             publish_deck_transition(fitted, transition)
         fitted.architecture.ground_deck_ramps = ramps
-        return fitted
-    return current
+        return fit_access(fitted, revised_decks, revised_approaches, selected)
+    return fit_access(current, decks, ends, road_options)
 
 
 def _assemble(
@@ -759,6 +780,11 @@ def _assemble(
             for item in (*architecture.deck_road_tunnels, *architecture.deck_road_forks)
             if item.parent == id(original)
         )
+        walk_connections = [
+            (path.suspended.route.material, path.carrier)
+            for path in architecture.fitted_paths
+            if path.carrier is not None and path.carrier.matches(viaduct)
+        ]
         draw_viaduct(
             meshes,
             viaduct,
@@ -769,11 +795,15 @@ def _assemble(
             water=truss_water,
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(original)),
+            joined_walks=tuple(
+                (material, seat.pavement) for material, seat in walk_connections
+            ),
             road_tunnels=road_tunnels,
             guard_openings=(
                 *rail_portals.get(id(original), ()),
                 *(rail_portals.get(id(viaduct), ()) if viaduct is not original else ()),
                 *planned_openings.get(id(original), ()),
+                *(seat.opening for _, seat in walk_connections),
             ),
             shared_rail_tracks=shared_station_tracks.get(id(viaduct), ()),
             ground_minimum=lambda area: (
