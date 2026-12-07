@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from dataclasses import replace
-from itertools import chain
 
 import numpy as np
 import shapely
@@ -12,85 +11,24 @@ from outshine.architecture.transport.bridge_lane_layout import network_lane_pain
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
+    RoadFeeder,
     ground_port_stations,
     plan_road_span,
 )
 from outshine.architecture.transport.road_grades import carriageway_width
-from outshine.architecture.transport.route_class import route_directions
-from outshine.architecture.transport.viaducts import Viaduct
+from outshine.architecture.transport.road_terminals import (
+    mapped_road_terminals,
+    mapped_terminal_junctions,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import (
+    GroundRouteReplacement,
+    indexed_surface_elevations,
+    route_area,
+)
 
 from .road_connection_repairs import fit_road_connection
-
-
-def _terminal_runs(source, decks, extent):
-    carried = {
-        id(axis): (axis, tags)
-        for name, axis, tags in chain(source.features, source.viaduct_context)
-        if name == "transportation"
-        and axis.geom_type == "LineString"
-        and tags.get("class") == "motorway"
-        and tags.get("id")
-        and tags.get("brunnel") == "bridge"
-        and len(route_directions(tags)) == 1
-    }
-    if len(carried) < 2:
-        return
-    portals, _ = source.road_bridge_context
-    seen = set()
-    for deck in decks:
-        if (
-            not isinstance(deck, Viaduct)
-            or deck.outline_id is None
-            or deck.stack_spacing is not None
-            or deck.shore_approaches
-        ):
-            continue
-        roads = sorted(
-            (carried[owner] for owner in deck.carriageways & carried.keys()),
-            key=lambda row: (row[1]["id"], row[0].wkb),
-        )
-        if len({tags["id"] for _, tags in roads}) < 2:
-            continue
-        for axis, tags in roads:
-            width = carriageway_width(tags)
-            if width is None or tags.get("layer") != deck.outline_layer:
-                continue
-            direction = route_directions(tags)[0]
-            for inward, inside in ((1, axis), (-1, axis.reverse())):
-                mouth = inside.coords[0]
-                approach = portals.get((deck.outline_layer, tuple(np.round(mouth, 6))))
-                if (
-                    approach is None
-                    or approach.road is None
-                    or not (approach.entry if inward == direction else approach.exit)
-                    or abs(approach.road.width - width) > CONTACT_TOLERANCE_M
-                    or not extent.covers(shapely.Point(mouth))
-                ):
-                    continue
-                seats = [
-                    (
-                        min(inside.project(shapely.Point(xy)) for xy in part.coords),
-                        part.length,
-                    )
-                    for part in shapely.get_parts(inside.intersection(deck.pavement))
-                    if part.geom_type == "LineString" and part.length >= 2 * width
-                ]
-                if not seats:
-                    continue
-                entry, run = min(seats)
-                key = deck.outline_id, deck.outline_layer, tags["id"], mouth
-                if entry <= width and key not in seen:
-                    seen.add(key)
-                    yield (
-                        deck,
-                        tags,
-                        width,
-                        substring(inside, 0, entry + min(run / 2, 2 * width)),
-                        approach,
-                    )
 
 
 def _owned_ground(approach, lead):
@@ -135,15 +73,20 @@ def _terminal_layouts(deck, width, seat, approach, pavement):
 def _paired_terminals(runs):
     by_run = defaultdict(list)
     for run in runs:
-        axis = run[-1].road.axis
+        axis = run.approach.road.axis
         by_run[shapely.normalize(axis).wkb].append(run)
     for candidates in by_run.values():
         if len(candidates) != 2:
             continue
-        (deck, tags, width, seat, approach), (other, _, w, end, far) = candidates
+        first, second = candidates
+        if not (first.shared and second.shared):
+            continue
+        deck, other = first.deck, second.deck
+        approach, far = first.approach, second.approach
+        width = first.width
         if (
             deck is other
-            or width != w
+            or width != second.width
             or approach.junction
             or far.junction
             or not approach.road.axis.equals_exact(
@@ -154,13 +97,13 @@ def _paired_terminals(runs):
             continue
         main = approach.road.axis
         axis = shapely.LineString(
-            [*seat.reverse().coords, *main.coords[1:], *end.coords[1:]]
+            [*first.seat.reverse().coords, *main.coords[1:], *second.seat.coords[1:]]
         )
         layout = plan_road_span(axis, width, (0, 0), deck_ends=(deck, other))
         if layout is None or not (sections := _owned_ground(approach, main)):
             continue
         yield (
-            tags,
+            first.tags,
             replace(
                 layout,
                 cuts=main.buffer(width, cap_style="flat", join_style="mitre"),
@@ -188,8 +131,67 @@ def _pavement_reaches_deck(axis, deck, contact, elevation):
     return np.allclose(adjacent, expected, rtol=0, atol=PAVEMENT_SEAM_M)
 
 
+def _junction_layouts(junction, pavement):
+    main, branch, trunk = junction.main, junction.branch, junction.trunk
+    lead, approach = main.approach.road.axis, branch.approach.road.axis
+    main_sections = _owned_ground(main.approach, lead)
+    branch_sections = _owned_ground(branch.approach, approach)
+    if not main_sections or not branch_sections:
+        return
+    ground = trunk.axis if main.toward_deck else trunk.axis.reverse()
+    if shapely.Point(ground.coords[-1]).distance(shapely.Point(lead.coords[-1])) > (
+        CONTACT_TOLERANCE_M
+    ):
+        return
+    side = shapely.LineString([*branch.seat.reverse().coords, *approach.coords[1:]])
+    for station in ground_port_stations(
+        ground, main.width, pavement, main.approach.road.grade
+    )[:6]:
+        tail = substring(ground, station, ground.length).reverse()
+        axis = shapely.LineString(
+            [*main.seat.reverse().coords, *lead.coords[1:], *tail.coords[1:]]
+        )
+        layout = plan_road_span(
+            axis,
+            main.width,
+            (0, tail.length),
+            feeders=(RoadFeeder(side, deck=branch.deck, width=branch.width),),
+            deck_ends=(main.deck, None),
+        )
+        if layout is None:
+            continue
+        reach = tail.buffer(CONTACT_TOLERANCE_M)
+        sections = (
+            *main_sections,
+            *branch_sections,
+            *(
+                (way, layer, part)
+                for way, layer, line in trunk.sections
+                for part in shapely.get_parts(line.intersection(reach))
+                if part.geom_type == "LineString" and part.length > CONTACT_TOLERANCE_M
+            ),
+        )
+        cuts = layout.cuts.union(route_area(lead, 2 * main.width)).union(
+            route_area(approach, 2 * branch.width)
+        )
+        yield (
+            replace(
+                layout,
+                cuts=cuts,
+                ground_sources=frozenset(way for way, _, _ in sections),
+            ),
+            sections,
+        )
+
+
 def _terminal_priority(run, source):
-    deck, tags, width, seat, approach = run
+    deck, tags, width, seat, approach = (
+        run.deck,
+        run.tags,
+        run.width,
+        run.seat,
+        run.approach,
+    )
     at = shapely.get_coordinates(approach.road.axis.interpolate(width))
     rise = abs(deck.height([seat.coords[0]])[0] - source.height(at)[0])
     return -rise, deck.outline_id, tags["id"], seat.coords[0]
@@ -199,8 +201,8 @@ def road_terminal_repairs(source, world, radius):
     if not hasattr(source, "road_terrain") or not world.architecture.viaducts:
         return
     extent = shapely.box(-radius, -radius, radius, radius)
-    runs = tuple(_terminal_runs(source, world.architecture.viaducts, extent))
-    if not runs:
+    runs = tuple(mapped_road_terminals(source, world.architecture.viaducts, extent))
+    if not any(run.shared for run in runs):
         return
     pavement = Mesh(*world.ground_pavement("road"))
     if not len(pavement.triangles):
@@ -211,7 +213,7 @@ def road_terminal_repairs(source, world, radius):
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     previous = tuple(road.footprint for road in world.architecture.bridge_networks)
 
-    def fit(layout, tags, sections):
+    def fit(layout, tags, sections, *, retire_ground=False):
         nonlocal previous
         if not extent.covers(layout.footprint) or any(
             area.intersection(layout.footprint).area > CONTACT_TOLERANCE_M**2
@@ -228,11 +230,18 @@ def road_terminal_repairs(source, world, radius):
         paint = network_lane_paint(
             [(road.axes[0], tags, carriageway_width(tags))], road.footprint
         )
+        replacements = (
+            tuple(GroundRouteReplacement(way, axis) for way, _, axis in sections)
+            if retire_ground
+            else ()
+        )
         return replace(
             repair,
             connection=replace(
                 repair.connection,
-                road=replace(road, lane_dividers=paint),
+                road=replace(
+                    road, lane_dividers=paint, ground_replacements=replacements
+                ),
                 replaced_source_sections=sections,
             ),
         )
@@ -245,15 +254,32 @@ def road_terminal_repairs(source, world, radius):
             continue
         if repair := fit(layout, tags, sections):
             yield repair
-    for deck, tags, width, seat, approach in sorted(
-        runs, key=lambda run: _terminal_priority(run, source)
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is not None:
+        for junction in mapped_terminal_junctions(runs, graph, source.metric):
+            for layout, sections in _junction_layouts(junction, pavement):
+                if all(
+                    _pavement_reaches_deck(axis, deck, contact, visible)
+                    for axis, (deck, contact) in zip(
+                        layout.axes, layout.deck_joins, strict=True
+                    )
+                ):
+                    break
+                if repair := fit(
+                    layout, junction.main.tags, sections, retire_ground=True
+                ):
+                    yield repair
+                    break
+    for run in sorted(
+        (run for run in runs if run.shared),
+        key=lambda run: _terminal_priority(run, source),
     ):
         for layout, sections in _terminal_layouts(
-            deck, width, seat, approach, pavement
+            run.deck, run.width, run.seat, run.approach, pavement
         ):
             ((_, contact),) = layout.deck_joins
-            if _pavement_reaches_deck(layout.axes[0], deck, contact, visible):
+            if _pavement_reaches_deck(layout.axes[0], run.deck, contact, visible):
                 break
-            if repair := fit(layout, tags, sections):
+            if repair := fit(layout, run.tags, sections):
                 yield repair
                 break

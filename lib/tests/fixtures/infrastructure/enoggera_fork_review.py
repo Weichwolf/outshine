@@ -442,11 +442,23 @@ def _terminal_review(design, snapshot, pins, cache):
     reports = {}
     road = None
     expected_decks = set(design["decks"])
+    split_decks = set(design["split_decks"])
+    split = None
     for repair in world.architecture.road_terminal_connections:
         connection = repair.connection
-        if {contact.outline_id for contact in connection.contacts} != expected_decks:
-            continue
+        decks = {contact.outline_id for contact in connection.contacts}
         ways = {way for way, _, _ in connection.replaced_source_sections}
+        if decks == split_decks:
+            retired = {row.source for row in connection.road.ground_replacements}
+            if ways != set(design["split_ways"]) or retired != ways:
+                raise ValueError(
+                    "The split must consume exactly its own ground approaches"
+                )
+            if len(connection.road.axes) != 2:
+                raise ValueError("The split must keep both movements from the trunk")
+            split = repair
+        if decks != expected_decks:
+            continue
         if len(ways) != 1:
             raise ValueError("The west approaches must retain separate carriageways")
         (way,) = ways
@@ -459,7 +471,23 @@ def _terminal_review(design, snapshot, pins, cache):
         road = connection.road
     if reports.keys() != set(design["ground_ways"]):
         raise ValueError(f"Missing west bridge approach: {reports.keys()}")
-    return {"west_terminals": reports}, world, road
+    if split is None:
+        raise ValueError("The westbound split must join both receiving decks")
+    split_road = split.connection.road
+    bottom = indexed_surface_elevations(world.ground_pavement("road"))
+    branch = split_road.axes[1]
+    at = np.linspace(4.0, branch.length - 4.0, 1 + int(np.ceil(branch.length / 0.2)))
+    xy = shapely.get_coordinates(shapely.line_interpolate_point(branch, at))
+    if np.isfinite(bottom(xy)).any():
+        raise ValueError("The retired branch still has ground pavement beneath it")
+    split_report = _measure(
+        world,
+        split.connection,
+        tuple(floor[1:] for floor in split.floors),
+        GRADE_LIMITS["motorway"],
+    )
+    split_report["retired_branch_ground_probes"] = len(at)
+    return {"west_terminals": reports, "east_split": split_report}, world, road
 
 
 def main():

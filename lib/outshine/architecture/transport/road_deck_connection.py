@@ -134,6 +134,7 @@ class RoadFeeder:
     cut_length_m: float = 0.0
     deck: Viaduct | None = None
     receiving_axis: int = 0
+    width: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -525,6 +526,7 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
     ):
         return None
     cuts, ground_edges, deck_joins = [], [], []
+    ground_widths = []
     course, ribbon = axis, route_area(axis, width)
     for index, (deck, cut_length) in enumerate(
         zip(deck_ends, cut_lengths_m, strict=True)
@@ -532,6 +534,7 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
         if deck is None:
             outward = axis if index else axis.reverse()
             ground_edges.append(road_tie_edge(outward, width))
+            ground_widths.append(width)
             cuts.append(
                 route_area(
                     substring(outward, outward.length - cut_length, outward.length),
@@ -547,9 +550,12 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
     areas, axes = [ribbon], [course]
     for feeder in feeders:
         course = feeder.axis
+        arm_width = width if feeder.width is None else feeder.width
         if not (
             _span_axis(course)
             and np.isfinite(feeder.cut_length_m)
+            and np.isfinite(arm_width)
+            and arm_width > 0
             and 0 <= feeder.receiving_axis < len(axes)
         ):
             return None
@@ -567,17 +573,18 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
             or not 0 <= feeder.cut_length_m < course.length
         ):
             return None
-        ribbon = route_area(course, width)
+        ribbon = route_area(course, arm_width)
         if feeder.deck is None:
-            ground_edges.append(road_tie_edge(shapely.reverse(course), width))
+            ground_edges.append(road_tie_edge(shapely.reverse(course), arm_width))
+            ground_widths.append(arm_width)
             if feeder.cut_length_m > 0:
                 cuts.append(
-                    route_area(substring(course, 0, feeder.cut_length_m), 2 * width)
+                    route_area(substring(course, 0, feeder.cut_length_m), 2 * arm_width)
                 )
         else:
             if feeder.cut_length_m:
                 return None
-            seat = _span_deck_seat(course, ribbon, feeder.deck, 0, width)
+            seat = _span_deck_seat(course, ribbon, feeder.deck, 0, arm_width)
             if seat is None:
                 return None
             course, ribbon, contact = seat
@@ -586,7 +593,8 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, N
         areas.append(ribbon)
     footprint = shapely.union_all(areas)
     if footprint.geom_type != "Polygon" or any(
-        edge.length < width - CONTACT_TOLERANCE_M for edge in ground_edges
+        edge.length < edge_width - CONTACT_TOLERANCE_M
+        for edge, edge_width in zip(ground_edges, ground_widths, strict=True)
     ):
         return None
     return RoadSpanLayout(
