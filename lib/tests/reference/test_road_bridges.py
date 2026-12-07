@@ -286,6 +286,38 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertAlmostEqual(float(result.road.height([[36, 18]])[0]), 1.0)
         self.assertTrue(np.isfinite(result.road.height([[88, 0]])[0]))
 
+    def test_ground_span_reuses_the_pavement_crown_and_rejects_a_missing_strip(self):
+        crown = lambda xy: 0.08 - 0.025 * abs(xy[:, 1] + 0.35)
+        zero = lambda xy: np.zeros(len(xy))
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 91, 5), [-10, 10], zero),
+        )
+        vertices, quads = lattice([-10, 2, 78, 90], [-4, -0.35, 0.3, 4], crown)
+        faces = terrain_triangles(quads)
+        axis = shapely.LineString([(0, 0), (80, 0)])
+        layout = plan_road_span(axis, 3.75, (15, 15))
+        tags = {"class": "motorway", "width": 3.75}
+        options = {"cut_depth_m": 0, "occupied": shapely.Polygon()}
+        result = fit_road_span(
+            layout, tags, ground, zero, ground_pavement=Mesh(vertices, faces), **options
+        )
+        self.assertIsNotNone(result)
+        sample = np.array([[0, -0.35], [0, 0.5], [80, -0.35], [80, 0.5]])
+        np.testing.assert_allclose(result.road.height(sample), crown(sample), atol=2e-6)
+
+        outside_gap = abs(vertices[faces][:, :, 1].mean(axis=1)) > 0.3
+        self.assertIsNone(
+            fit_road_span(
+                layout,
+                tags,
+                ground,
+                zero,
+                ground_pavement=Mesh(vertices, faces[outside_gap]),
+                **options,
+            )
+        )
+
     def test_ground_ports_fit_between_overlapping_clearance_surfaces(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(

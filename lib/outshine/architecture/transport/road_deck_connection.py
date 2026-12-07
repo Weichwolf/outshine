@@ -18,6 +18,7 @@ from .buried_road import MAXIMUM_SECTIONS
 from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
 from .road_bridge_terrain import BRIDGEHEAD_CROSSFALL
+from .road_grade_contacts import pavement_edge_profile, surface_index
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_class import route_directions
 from .surface import close_surface
@@ -453,9 +454,12 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
 
 
 def ground_port_conflicts(edge, height, maximum_grade):
-    points = np.asarray(edge.coords)
-    elevations = height(points[:, :2])
-    distance = np.linalg.norm(np.diff(points[:, :2], axis=0), axis=1)
+    points = np.asarray(edge.coords)[:, :2]
+    return _cross_profile_conflicts(points, height(points), maximum_grade)
+
+
+def _cross_profile_conflicts(points, elevations, maximum_grade):
+    distance = np.linalg.norm(np.diff(points, axis=0), axis=1)
     steepest = np.hypot(maximum_grade, BRIDGEHEAD_CROSSFALL)
     known = np.isfinite(elevations)
     return np.any(
@@ -475,6 +479,7 @@ def fit_road_span(
     *,
     cut_depth_m,
     occupied,
+    ground_pavement=None,
     channel=(),
     lower=(),
     upper=(),
@@ -488,26 +493,46 @@ def fit_road_span(
     ):
         return None
     grade = GRADE_LIMITS[tags["class"]]
-    if any(
+    ground_edges = layout.ground_edges
+    profiles = []
+    if ground_pavement is not None:
+        index = surface_index(ground_pavement)
+        for edge in ground_edges:
+            profile = pavement_edge_profile(ground_pavement, index, edge)
+            if profile is None:
+                return None
+            points = np.asarray(profile.coords)
+            if _cross_profile_conflicts(points[:, :2], points[:, 2], grade):
+                return None
+            distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
+            profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
+        ground_edges = tuple(edge for edge, _, _ in profiles)
+    elif any(
         footprint.covers(edge) and ground_port_conflicts(edge, road_height, grade)
-        for edge in layout.ground_edges
+        for edge in ground_edges
     ):
         return None
     channel, lower, upper = tuple(channel), tuple(lower), tuple(upper)
     lower_area = _clearance_area(footprint, lower)
     protected = lower_area.union(_clearance_area(footprint, channel))
     cut = layout.cuts.difference(protected.union(occupied))
-    contacts = shapely.union_all(layout.ground_edges)
+    contacts = shapely.union_all(ground_edges)
     anchors = (
-        *layout.ground_edges,
+        *ground_edges,
         *(contact.edge for _, contact in layout.deck_joins),
     )
 
     def contact_height(xy):
         points = shapely.points(xy)
-        at_ground = shapely.dwithin(points, contacts, CONTACT_TOLERANCE_M)
         z = ground.height(xy)
-        z[at_ground] = road_height(xy[at_ground])
+        if profiles:
+            for edge, distance, heights in profiles:
+                selected = shapely.dwithin(points, edge, CONTACT_TOLERANCE_M)
+                station = shapely.line_locate_point(edge, points[selected])
+                z[selected] = np.interp(station, distance, heights)
+        else:
+            at_ground = shapely.dwithin(points, contacts, CONTACT_TOLERANCE_M)
+            z[at_ground] = road_height(xy[at_ground])
         for deck, contact in layout.deck_joins:
             selected = shapely.dwithin(points, contact.edge, CONTACT_TOLERANCE_M)
             z[selected] = deck.height(xy[selected])
@@ -519,7 +544,10 @@ def fit_road_span(
             contact_height,
             np.asarray(layout.axes[0].coords[0]),
             2.0,
-            breaks=(cut.boundary.intersection(footprint),),
+            breaks=(
+                cut.boundary.intersection(footprint),
+                *(edge for edge, _, _ in profiles),
+            ),
         )
         if not np.isfinite(surface.vertices).all():
             return None

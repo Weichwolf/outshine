@@ -160,7 +160,7 @@ def ground_port_heights(axis, native, assembled):
 
 @dataclass(frozen=True)
 class RoadOverpassReplacement:
-    fit: Callable[[Callable[[np.ndarray], np.ndarray]], FittedRoadConnection | None]
+    fit: Callable[..., FittedRoadConnection | None]
     connection: FittedRoadConnection
     axis: shapely.LineString
     maximum_grade: float
@@ -172,7 +172,9 @@ class RoadOverpassReplacement:
         tie = ground_port_heights(
             self.axis, _ground_pavement(baseline), _ground_pavement(assembled)
         )
-        connection = self.fit(tie)
+        connection = self.fit(
+            tie, ground_pavement=Mesh(*assembled.ground_pavement("road"))
+        )
         if connection is None:
             return None
         ports = tuple(tie(np.asarray(self.axis.coords)[[0, -1]]))
@@ -370,7 +372,9 @@ def road_overpass_replacements(source, world, viaducts, radius):
                 upper=upper,
                 replaces=old.footprint,
             )
-            connection = fit(pavement)
+            connection = fit(
+                pavement, ground_pavement=Mesh(*world.ground_pavement("road"))
+            )
             if connection is not None:
                 replacement = RoadOverpassReplacement(
                     fit,

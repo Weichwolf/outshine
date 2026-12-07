@@ -5,7 +5,7 @@ import shapely
 from scipy.sparse import csc_matrix
 from shapely.ops import substring
 
-from outshine.geometry.surface_overlay import triangle_weights
+from outshine.geometry.surface_overlay import face_height, triangle_weights
 
 APPROACH_SLOPE_SAMPLE_M = 2.0
 GRADE_CHANGE_PER_M = 0.006
@@ -15,6 +15,30 @@ TRACKS_PER_SIDE = 10
 
 def surface_index(mesh):
     return shapely.STRtree(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
+
+
+def pavement_edge_profile(mesh, index, edge):
+    faces = index.query(edge, "intersects")
+    triangles = index.geometries[faces]
+    pieces = shapely.intersection(triangles[shapely.area(triangles) > 1e-10], edge)
+    if not shapely.union_all(pieces).buffer(TOLERANCE_M).covers(edge):
+        return None
+
+    direction = np.asarray(edge.coords)[-1] - edge.coords[0]
+    origin = np.asarray(edge.coords)[0]
+    distance = (shapely.get_coordinates(pieces) - origin) @ (direction / edge.length)
+    knots = np.unique(np.r_[0, edge.length, np.clip(distance.round(7), 0, edge.length)])
+    xy = origin + knots[:, None] * (direction / edge.length)
+    sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
+    valid = shapely.area(index.geometries[face]) > 1e-10
+    sample, face = sample[valid], face[valid]
+    z = face_height(mesh, face, xy[sample])
+    low, high = np.full(len(xy), np.inf), np.full(len(xy), -np.inf)
+    np.minimum.at(low, sample, z)
+    np.maximum.at(high, sample, z)
+    if not np.isfinite(high).all() or np.any(high - low > TOLERANCE_M):
+        return None
+    return shapely.LineString(np.c_[xy, (low + high) / 2])
 
 
 def intersection_points(path, index):
