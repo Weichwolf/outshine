@@ -75,6 +75,8 @@ def render_parameters(world, place, config, *, renderer, sky_path):
         }
     if hasattr(world, "deciduous_leaf_area"):
         parameters["resolved"]["deciduous_leaf_area"] = world.deciduous_leaf_area
+    if conflicts := getattr(world.source, "unresolved_source_level_overlaps", ()):
+        parameters["sources"]["unresolved_source_level_overlaps"] = conflicts
     if (atlas := config.get("vegetation_atlas")) is not None:
         parameters["sources"]["vegetation_atlas"] = file_receipt(Path(atlas) / "atlas.json")
     if sky_path is not None:

@@ -40,7 +40,11 @@ from outshine.architecture.transport.road_bridge_components import canonical_wid
 from outshine.architecture.transport.road_bridges import LowerRouteIndex
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_graph import route_graph
-from outshine.architecture.transport.route_tiles import geography, grid_point
+from outshine.architecture.transport.route_tiles import (
+    geography,
+    grid_point,
+    tile_local_bounds,
+)
 from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
@@ -48,7 +52,10 @@ from outshine.architecture.transport.source_attributes import (
 from outshine.architecture.transport.suspension_bridges import (
     suspension_designs_by_outline,
 )
-from outshine.architecture.transport.transport_levels import select_transport_levels
+from outshine.architecture.transport.transport_levels import (
+    select_transport_levels,
+    transport_level_conflicts,
+)
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
@@ -244,8 +251,42 @@ class LocalScene:
             *grid_point(self.lon - east, self.lat + north),
             *grid_point(self.lon + east, self.lat - north),
         )
+        self.transport_bounds = bounds
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
         self.road_terrain = RoadTerrain(self, vectors)
+
+    @cached_property
+    def unresolved_source_level_overlaps(self):
+        extent = box(-self._radius, -self._radius, self._radius, self._radius)
+        conflicts = []
+        for tile in covering_tiles(self.lat, self.lon, self._radius, VECTOR_ZOOM):
+            layer = self.road_terrain.vectors.get(tile, {}).get("transportation")
+            if layer is None:
+                continue
+
+            def project(xy, tilesize=layer["extent"], key=tile):
+                latitude, longitude = tile_geography(xy, tilesize, key)
+                return self.metric(longitude, latitude)
+
+            window = tile_local_bounds(tile, layer["extent"], self.transport_bounds)
+            for conflict in transport_level_conflicts(layer, tile, window=window):
+                area = shapely.transform(conflict.footprint, project).intersection(
+                    extent
+                )
+                if area.area > 0:
+                    x, y = area.representative_point().coords[0]
+                    conflicts.append(
+                        {
+                            "tile": tile,
+                            "at": (
+                                self.lat + y / self.metres[1],
+                                float(dem_longitude(self.lon + x / self.metres[0])),
+                            ),
+                            "overlap_m2": area.area,
+                            "sources_by_level": conflict.sources_by_level,
+                        }
+                    )
+        return tuple(conflicts)
 
     def elevation(self, receipts, *, for_water_level=False):
         detail = self.water_level_detail if for_water_level else self.terrain_detail

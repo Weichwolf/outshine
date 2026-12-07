@@ -33,7 +33,10 @@ from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
-from outshine.architecture.transport.transport_levels import select_transport_levels
+from outshine.architecture.transport.transport_levels import (
+    select_transport_levels,
+    transport_level_conflicts,
+)
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
 
@@ -191,6 +194,66 @@ class RouteGraphTest(unittest.TestCase):
                     self.assertGreater(reduction.conflict_area_m2, 0)
                 else:
                     self.assertFalse(reductions)
+                conflicts = transport_level_conflicts(planned["transportation"], WEST)
+                if 5 in expected_ids:
+                    (conflict,) = conflicts
+                    self.assertEqual(
+                        conflict.sources_by_level, ((-1, (3,)), (0, (1,)), (1, (2,)))
+                    )
+                    self.assertTrue(
+                        conflict.footprint.contains(shapely.Point(2000, 2000))
+                    )
+                else:
+                    self.assertFalse(conflicts)
+
+    def test_fixed_three_level_crossings_report_local_overlap(self):
+        ground = way(11, [(1900, 2000), (2200, 2000)], ROAD)
+        same_level = way(12, [(1950, 1980), (2000, 2030)], ROAD)
+        bridge = way(
+            21, [(2000, 1900), (2000, 2100)], {"class": "path", "brunnel": "bridge"}
+        )
+        tunnel = way(31, [(1900, 1900), (2150, 2150)], RAIL | {"brunnel": "tunnel"})
+        distant_tunnel = way(
+            32, [(2100, 1900), (2100, 2100)], RAIL | {"brunnel": "tunnel"}
+        )
+        data = {
+            "transportation": layer(
+                ground, same_level, bridge, tunnel, distant_tunnel, extent=4096
+            )
+        }
+        planned, reductions = select_transport_levels(data, WEST)
+        self.assertIs(planned, data)
+        self.assertFalse(reductions)
+        (conflict,) = transport_level_conflicts(data["transportation"], WEST)
+        self.assertEqual(
+            conflict.sources_by_level, ((-1, (31,)), (0, (11,)), (1, (21,)))
+        )
+        self.assertTrue(conflict.footprint.contains(shapely.Point(2000, 2000)))
+        self.assertEqual(
+            conflict.footprint.intersection(shapely.box(2090, 1900, 2110, 2100)).area, 0
+        )
+        self.assertEqual(
+            transport_level_conflicts(
+                layer(distant_tunnel, tunnel, bridge, same_level, ground, extent=4096),
+                WEST,
+            ),
+            (conflict,),
+        )
+        clipped = (2000, 1900, 2100, 2100)
+        (half,) = transport_level_conflicts(
+            data["transportation"], WEST, window=clipped
+        )
+        self.assertTrue(
+            half.footprint.equals(
+                conflict.footprint.intersection(shapely.box(*clipped))
+            )
+        )
+        self.assertEqual(half.sources_by_level, conflict.sources_by_level)
+        self.assertFalse(
+            transport_level_conflicts(
+                data["transportation"], WEST, window=(2040, 1900, 2200, 2100)
+            )
+        )
 
     def test_level_selection_removes_only_the_unneeded_siding_fragment(self):
         tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}

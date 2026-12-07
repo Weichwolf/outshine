@@ -80,7 +80,17 @@ class RenderMetadataTest(TestCase):
                     "resolved", [{"tile": [14, 1, 2], "sha256": "a" * 64}],
                 ),
                 eye=np.array([20.0, -10.0, 5.0]),
-                source=SimpleNamespace(lat=20.0, lon=30.0, metres=(100_000.0, 100_000.0)),
+                source=SimpleNamespace(
+                    lat=20.0,
+                    lon=30.0,
+                    metres=(100_000.0, 100_000.0),
+                    unresolved_source_level_overlaps=(
+                        {
+                            "tile": (14, 1, 2),
+                            "sources_by_level": ((-1, (7,)), (0, (8,)), (1, (9,))),
+                        },
+                    ),
+                ),
                 frame=SimpleNamespace(datum=100.0),
                 support="forest floor",
                 fov=48.0,
@@ -119,4 +129,6 @@ class RenderMetadataTest(TestCase):
             })
             self.assertEqual(decoded["sources"]["snapshot"], "resolved")
             self.assertEqual(decoded["sources"]["receipts"][0]["tile"], [14, 1, 2])
+            (overlap,) = decoded["sources"]["unresolved_source_level_overlaps"]
+            self.assertEqual(overlap["sources_by_level"], [[-1, [7]], [0, [8]], [1, [9]]])
             self.assertEqual(decoded["sources"]["vegetation_atlas"]["name"], "atlas.json")

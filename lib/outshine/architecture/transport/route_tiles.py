@@ -96,8 +96,10 @@ def _source_lines(geometry):
         yield from coordinates
 
 
-def _tile_bounds(tile, stride, cell, bounds):
-    _, x, y = tile
+def tile_local_bounds(tile, extent, bounds):
+    zoom, x, y = tile
+    stride = WORLD_CELLS >> zoom
+    cell = stride / extent
     west, north, east, south = bounds
     if east < west:
         if x * stride < WORLD_CELLS // 2:
@@ -125,7 +127,7 @@ def tile_fragments(tile, layer, bounds=None):
     stride = WORLD_CELLS >> zoom
     cell = stride / extent
     core = box(0, 0, extent, extent)
-    local = _tile_bounds(tile, stride, cell, bounds) if bounds is not None else None
+    local = tile_local_bounds(tile, extent, bounds) if bounds is not None else None
 
     def grid(point):
         u, v = point
