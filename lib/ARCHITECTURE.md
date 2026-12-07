@@ -486,6 +486,10 @@ mapped access layout conflicts with a required route, fit an access layout
 that serves the generated site and keeps the route usable. Keep watercourses,
 wet connections and evidenced hydraulic barriers. Validate the resulting
 plan and retain source references and reasons for layout decisions.
+A low anonymous footprint with a broad shared wall may use the same envelope
+and foundation as one dominant same-source building. Keep the original covered
+area and check the common pad against both original seat heights. Keep
+an independent form where a route, water or a distinct building use intervenes.
 An anonymous driveway bypass can give way to its continuous through street
 when it adds no access to a building, a destination or another route.
 A one-way bus approach can share an equivalent public street between the

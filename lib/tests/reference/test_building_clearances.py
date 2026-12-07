@@ -116,6 +116,31 @@ class BuildingClearanceTests(unittest.TestCase):
             self.assertEqual(len(support_height(scene["roof"], (-14, 0))), 0)
             self.assertGreater(len(support_height(scene["roof"], (-14, 3))), 0)
 
+    def test_low_attachment_shares_a_pad_and_keeps_transport_claims(self):
+        host = box(-18, -8, 6, 6)
+        annex = box(6, -3, 11, 3)
+        tags = {"id": 51, "render_height": 5, "render_min_height": 0}
+        buildings = [("building", polygon, tags) for polygon in (host, annex)]
+        for ordered in (buildings, buildings[::-1]):
+            scene = site(ordered)
+            attached = scene.architecture.building_footprint_aliases
+            self.assertEqual(len(attached), 2)
+            self.assertEqual(
+                {alias.observation.geometry for alias in attached}, {host, annex}
+            )
+            union = host.union(annex)
+            self.assertTrue(all(alias.covering.equals(union) for alias in attached))
+            for point in ((-2, 0), (6, 0), (8, 0)):
+                roof = support_height(scene["roof"], point)
+                self.assertGreater(len(roof), 0)
+                np.testing.assert_allclose(roof, 5.5)
+            self.assertEqual(len(support_height(scene["roof"], (8, 4))), 0)
+
+        road = ("transportation", LineString([(9, -34), (9, 34)]), {"class": "minor"})
+        scene = site([*buildings, road])
+        self.assertEqual(scene.architecture.building_footprint_aliases, ())
+        self.assertGreater(len(support_height(scene["road"], (9, 0))), 0)
+
     def test_sloping_deck_clears_only_the_conflicting_part_of_a_building(self):
         deck = box(-20, -3, 20, 3)
         bridge = Viaduct(

@@ -9,6 +9,7 @@ from outshine.contracts import HeightInterval
 from outshine.geometry.polygons import polygons
 
 from .building_clearances import BuildingClearances, bridge_clearances
+from .buildings.attached_buildings import combine_attached_buildings
 from .buildings.bridge_towers import bridge_towers
 from .buildings.building_colours import facade_colours, facade_material
 from .buildings.building_envelope import building_groups
@@ -55,6 +56,7 @@ class BuildingSites:
     has_buildings: bool
     structures: tuple
     adjustments: tuple
+    footprint_aliases: tuple[BuildingFootprintAlias, ...]
 
 
 def survey_buildings(features, radius, rail_lines, *, observations=None):
@@ -103,8 +105,25 @@ def fit_building_sites(
     bridgeheads=(),
     wet_footprint=None,
 ):
-    footprints = survey.footprints
-    geometries = survey.geometries
+    foundations = building_foundations(
+        [
+            polygon
+            for polygon, properties in survey.footprints
+            if uses_foundation(properties)
+        ],
+        bridge_height,
+    )
+    footprints, foundations, joined = combine_attached_buildings(
+        survey.footprints, foundations, bridge_height, transport, wet_footprint, extent
+    )
+    covering = {alias.observation.geometry: alias.covering for alias in joined}
+    aliases = tuple(
+        replace(alias, covering=covering[alias.covering])
+        if alias.covering in covering
+        else alias
+        for alias in survey.aliases
+    ) + joined
+    geometries = tuple(polygon for polygon, _ in footprints)
     tags = [p for _, p in footprints]
     colours = facade_colours(geometries, tags)
     parents = building_groups(geometries, tags)
@@ -114,10 +133,6 @@ def fit_building_sites(
         for (polygon, properties), colour in zip(footprints, colours, strict=True)
         if not suppressed(properties)
     ]
-    foundations = building_foundations(
-        [polygon for polygon, properties in footprints if uses_foundation(properties)],
-        bridge_height,
-    )
     by_footprint = {foundation.footprint: foundation for foundation in foundations}
     roofs = {
         polygon: by_footprint[polygon].seat_m + properties["render_height"]
@@ -271,6 +286,7 @@ def fit_building_sites(
         bool(forms or towers),
         structures,
         adjustments,
+        aliases,
     )
 
 
