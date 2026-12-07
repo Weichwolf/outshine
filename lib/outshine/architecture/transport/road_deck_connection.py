@@ -17,7 +17,7 @@ from .buried_road import MAXIMUM_SECTIONS
 from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
-from .viaducts import SLAB_DEPTH
+from .viaducts import SLAB_DEPTH, Viaduct
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +31,22 @@ class RoadDeckContact:
 class FittedRoadConnection:
     road: RoadBridgeNetwork
     contacts: tuple[RoadDeckContact, ...]
+
+
+@dataclass(frozen=True, slots=True)
+class RoadFeeder:
+    axis: shapely.LineString
+    cut_length_m: float = 0.0
+    deck: Viaduct | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class RoadSpanLayout:
+    axes: tuple[shapely.LineString, ...]
+    footprint: shapely.Polygon
+    ground_edges: tuple[shapely.LineString, ...]
+    deck_joins: tuple[tuple[Viaduct, RoadDeckContact], ...]
+    cuts: shapely.Geometry
 
 
 def _clearance_area(footprint, reservations):
@@ -249,49 +265,159 @@ def fit_road_between_ground_ports(
     replaces=None,
 ):
     width = carriageway_width(tags)
-    if not (
-        width is not None
-        and axis.geom_type == "LineString"
+    layout = plan_road_span(axis, width, cut_lengths_m)
+    if layout is None:
+        return None
+    return fit_road_span(
+        layout,
+        tags,
+        ground,
+        road_height,
+        cut_depth_m=cut_depth_m,
+        occupied=occupied,
+        channel=channel,
+        lower=lower,
+        upper=upper,
+        replaces=replaces,
+    )
+
+
+def _span_axis(axis):
+    return (
+        axis.geom_type == "LineString"
         and not axis.is_empty
         and axis.is_simple
         and not axis.is_ring
         and axis.length / PROFILE_SPACING_M + len(axis.coords) <= MAXIMUM_SECTIONS
+    )
+
+
+def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
+    if not (
+        width is not None
+        and np.isfinite(width)
+        and width > 0
+        and _span_axis(axis)
         and len(cut_lengths_m) == 2
-        and np.isfinite((*cut_lengths_m, cut_depth_m)).all()
+        and np.isfinite(cut_lengths_m).all()
         and min(cut_lengths_m) > 0
         and sum(cut_lengths_m) < axis.length
-        and cut_depth_m >= 0
     ):
         return None
-    footprint = route_area(axis, width)
-    if footprint.geom_type != "Polygon" or footprint.intersection(occupied).area > 1e-6:
+    start, stop = cut_lengths_m
+    cuts = [
+        route_area(substring(axis, 0, start), 2 * width),
+        route_area(substring(axis, axis.length - stop, axis.length), 2 * width),
+    ]
+    ground_edges = [
+        road_tie_edge(shapely.reverse(axis), width),
+        road_tie_edge(axis, width),
+    ]
+    areas, axes, deck_joins = [route_area(axis, width)], [axis], []
+    for feeder in feeders:
+        course = feeder.axis
+        if not _span_axis(course) or not np.isfinite(feeder.cut_length_m):
+            return None
+        mouth = shapely.Point(course.coords[-1])
+        station = axis.project(mouth)
+        if (
+            mouth.distance(axis) > CONTACT_TOLERANCE_M
+            or not 0 < station < axis.length
+            or not axis.intersection(course)
+            .difference(mouth.buffer(CONTACT_TOLERANCE_M))
+            .is_empty
+            or not 0 <= feeder.cut_length_m < course.length
+        ):
+            return None
+        ribbon = route_area(course, width)
+        if feeder.deck is None:
+            ground_edges.append(road_tie_edge(shapely.reverse(course), width))
+            if feeder.cut_length_m > 0:
+                cuts.append(
+                    route_area(substring(course, 0, feeder.cut_length_m), 2 * width)
+                )
+        else:
+            deck = feeder.deck
+            if (
+                deck.outline_id is None
+                or feeder.cut_length_m
+                or not deck.pavement.covers(shapely.Point(course.coords[0]))
+            ):
+                return None
+            fill = ribbon.intersection(deck.footprint)
+            seam = ribbon.intersection(deck.footprint.boundary)
+            ribbon = ribbon.difference(deck.footprint)
+            course = course.difference(deck.footprint)
+            if (
+                fill.geom_type != "Polygon"
+                or course.geom_type != "LineString"
+                or seam.length < width - CONTACT_TOLERANCE_M
+            ):
+                return None
+            deck_joins.append((deck, RoadDeckContact(deck.outline_id, fill, seam)))
+        axes.append(course)
+        areas.append(ribbon)
+    footprint = shapely.union_all(areas)
+    if (
+        footprint.geom_type != "Polygon"
+        or min(edge.length for edge in ground_edges) < width - CONTACT_TOLERANCE_M
+    ):
         return None
+    return RoadSpanLayout(
+        tuple(axes),
+        footprint,
+        tuple(ground_edges),
+        tuple(deck_joins),
+        shapely.union_all(cuts),
+    )
 
+
+def fit_road_span(
+    layout,
+    tags,
+    ground,
+    road_height,
+    *,
+    cut_depth_m,
+    occupied,
+    channel=(),
+    lower=(),
+    upper=(),
+    replaces=None,
+):
+    footprint = layout.footprint
+    if (
+        not np.isfinite(cut_depth_m)
+        or cut_depth_m < 0
+        or footprint.intersection(occupied).area > 1e-6
+    ):
+        return None
     lower_area = _clearance_area(footprint, lower)
     if upper and lower_area.intersection(_clearance_area(footprint, upper)).area > 1e-6:
         return None
     protected = lower_area.union(_clearance_area(footprint, channel))
-    start, stop = cut_lengths_m
-    cut = route_area(substring(axis, 0, start), 2 * width).union(
-        route_area(substring(axis, axis.length - stop, axis.length), 2 * width)
+    cut = layout.cuts.difference(protected.union(occupied))
+    contacts = shapely.union_all(layout.ground_edges)
+    anchors = (
+        *layout.ground_edges,
+        *(contact.edge for _, contact in layout.deck_joins),
     )
-    cut = cut.difference(protected.union(occupied))
-    ends = road_tie_edge(shapely.reverse(axis), width), road_tie_edge(axis, width)
-    if min(edge.length for edge in ends) < width - CONTACT_TOLERANCE_M:
-        return None
-    contacts = shapely.union_all(ends)
 
     def contact_height(xy):
-        anchors = shapely.dwithin(shapely.points(xy), contacts, CONTACT_TOLERANCE_M)
+        points = shapely.points(xy)
+        at_ground = shapely.dwithin(points, contacts, CONTACT_TOLERANCE_M)
         z = ground.height(xy)
-        z[anchors] = road_height(xy[anchors])
+        z[at_ground] = road_height(xy[at_ground])
+        for deck, contact in layout.deck_joins:
+            selected = shapely.dwithin(points, contact.edge, CONTACT_TOLERANCE_M)
+            z[selected] = deck.height(xy[selected])
         return z
 
     try:
         surface = patch_mesh(
             footprint,
             contact_height,
-            np.asarray(axis.coords[0]),
+            np.asarray(layout.axes[0].coords[0]),
             2.0,
             breaks=(cut.boundary.intersection(footprint),),
         )
@@ -299,9 +425,9 @@ def fit_road_between_ground_ports(
             return None
         top = fit_bridge_surface(
             surface,
-            (axis,),
-            np.array([GRADE_LIMITS[tags["class"]]]),
-            ends,
+            layout.axes,
+            np.full(len(layout.axes), GRADE_LIMITS[tags["class"]]),
+            anchors,
             (),
             (),
             ground,
@@ -323,13 +449,15 @@ def fit_road_between_ground_ports(
         lower_area,
         protected,
         tags.get("layer", 1),
-        frozenset({id(axis)}),
+        frozenset(map(id, layout.axes)),
         replaces,
         top,
         solid,
-        ends,
-        (axis,),
+        anchors,
+        layout.axes,
         edge_markings=True,
         ground_pavement=polygonal_area(cut.intersection(footprint)),
     )
-    return FittedRoadConnection(road, ())
+    return FittedRoadConnection(
+        road, tuple(contact for _, contact in layout.deck_joins)
+    )

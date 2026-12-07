@@ -63,9 +63,12 @@ from outshine.architecture.transport.road_bridges import (
     unresolved_road_crossings,
 )
 from outshine.architecture.transport.road_deck_connection import (
+    RoadFeeder,
     fit_road_between_decks,
     fit_road_between_ground_ports,
     fit_road_deck_connection,
+    fit_road_span,
+    plan_road_span,
 )
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
@@ -197,6 +200,49 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_ground_span_joins_a_feeder_from_an_existing_deck(self):
+        zero = lambda xy: np.zeros(len(xy))
+        ground = BridgeGround(
+            SimpleNamespace(height=zero),
+            *lattice(np.arange(-10, 141, 5), [-30, 30], zero),
+        )
+        axis = shapely.LineString([(0, 0), (130, 0)])
+        feeder = shapely.LineString([(26, 18), (38, 18), (66, 3), (88, 0)])
+        pavement = shapely.box(22, 12, 36, 24)
+        deck = SimpleNamespace(
+            outline_id=40,
+            pavement=pavement,
+            footprint=pavement,
+            height=lambda xy: np.ones(len(xy)),
+        )
+        layout = plan_road_span(
+            axis, 3.75, (22, 20), feeders=(RoadFeeder(feeder, deck=deck),)
+        )
+        self.assertIsNotNone(layout)
+        self.assertEqual(len(layout.axes), 2)
+        self.assertEqual(len(layout.ground_edges), 2)
+        self.assertEqual(len(layout.deck_joins), 1)
+        self.assertIsNone(
+            plan_road_span(
+                axis,
+                3.75,
+                (22, 20),
+                feeders=(RoadFeeder(translate(feeder, yoff=1), deck=deck),),
+            )
+        )
+        result = fit_road_span(
+            layout,
+            {"class": "motorway", "width": 3.75},
+            ground,
+            zero,
+            cut_depth_m=0,
+            occupied=shapely.Polygon(),
+        )
+        self.assertIsNotNone(result)
+        self.assertEqual(result.contacts[0].outline_id, 40)
+        self.assertAlmostEqual(float(result.road.height([[36, 18]])[0]), 1.0)
+        self.assertTrue(np.isfinite(result.road.height([[88, 0]])[0]))
+
     def test_ground_ports_allow_a_channel_below_two_traffic_levels(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(
