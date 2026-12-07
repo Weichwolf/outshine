@@ -1050,6 +1050,33 @@ class RouteGraphTest(unittest.TestCase):
                 graph = route_graph({WEST: layer(entering, other, deck, lower_road)})
                 self.assertFalse(graph.bridge_joints)
 
+    def test_one_way_bridge_fork_connects_across_observed_levels(self):
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                road = ROAD | {"oneway": direction, "brunnel": "bridge"}
+                trunk = way(1, [(3, 8), (8, 8)], road | {"layer": 1})
+                upper = road | {"layer": 3}
+                straight = way(2, [(8, 8), (14, 7)], upper)
+                branch = way(3, [(8, 8), (14, 10)], upper)
+                graph = route_graph({WEST: layer(trunk, straight, branch)})
+                (joint,) = graph.bridge_joints
+                self.assertEqual(
+                    (joint.to_upper, joint.to_lower), (direction == 1, direction == -1)
+                )
+                edges = set(graph.connections("motor"))
+                expected = (joint.lower, joint.upper)
+                if direction == -1:
+                    expected = expected[::-1]
+                self.assertIn(expected, edges)
+                self.assertNotIn(expected[::-1], edges)
+
+                for other in (
+                    way(3, [(8, 8), (14, 10)], upper | {"oneway": -direction}),
+                    way(3, [(8, 8), (8, 14)], upper),
+                ):
+                    invalid = route_graph({WEST: layer(trunk, straight, other)})
+                    self.assertFalse(invalid.bridge_joints)
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})

@@ -297,10 +297,21 @@ def route_bridge_joints(paths, *, mode="motor"):
             continue
         lower, upper = nodes
         approaches = spokes[lower]
-        split = mode == "motor" and len(approaches) == 2
-        if len(spokes[upper]) != 1 or (len(approaches) != 1 and not split):
+        upper_arms = spokes[upper]
+        if mode == "motor" and len(approaches) == 1 and len(upper_arms) == 2:
+            ((near, (arrive, leave)),) = approaches.items()
+            into, out = mode in arrive, mode in leave
+            if into != out and all(
+                (mode in inbound, mode in outbound) == (out, into)
+                and opposing_spokes(point, near, far)
+                for far, (inbound, outbound) in upper_arms.items()
+            ):
+                joints.append(RouteBridgeJoint(lower, upper, near, into, out))
             continue
-        ((far, (upper_arrive, upper_leave)),) = spokes[upper].items()
+        split = mode == "motor" and len(approaches) == 2
+        if len(upper_arms) != 1 or (len(approaches) != 1 and not split):
+            continue
+        ((far, (upper_arrive, upper_leave)),) = upper_arms.items()
         directions = [
             RouteBridgeJoint(
                 lower,
