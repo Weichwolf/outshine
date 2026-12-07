@@ -1,0 +1,12 @@
+{
+  "source_case": "oc-brisbane-story-bridge-1",
+  "tile": [14, 15156, 9492],
+  "lanes": [113464342, 95589802],
+  "lane_width_m": 3.0,
+  "sidewalk": 122952820,
+  "retained_bores": [524923192, 1573519512],
+  "windows": [
+    {"at": [-27.46052, 153.0352], "radius_m": 180},
+    {"at": [-27.46044, 153.03534], "radius_m": 170}
+  ]
+}
