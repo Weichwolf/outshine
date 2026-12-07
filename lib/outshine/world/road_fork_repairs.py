@@ -24,6 +24,7 @@ from outshine.architecture.transport.road_forks import (
     road_fork_deck_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
+from outshine.architecture.transport.surface import slab_for_rendering
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
@@ -264,12 +265,20 @@ def _keeps_contact(road, shape, outside):
 def accepts_road_fork(world, repair):
     connection = repair.connection
     road = connection.road
+    if not any(network is road for network in world.architecture.bridge_networks):
+        return False
     footprint = road.footprint
-    pavement, _ = _surface(world, "road", footprint)
+    slab, count = slab_for_rendering(road.solid, len(road.top.triangles))
+    surface, pavement_area = road.top, footprint
+    if slab is not road.solid:
+        surface = Mesh(slab.vertices, slab.triangles[:count])
+        pavement_area = shapely.coverage_union_all(
+            shapely.polygons(surface.vertices[surface.triangles, :2])
+        )
+    pavement, _ = _surface(world, "road", pavement_area)
     if (
-        not any(network is road for network in world.architecture.bridge_networks)
-        or pavement is None
-        or not has_matching_surface(pavement, road.top, footprint, PAVEMENT_SEAM_M)
+        pavement is None
+        or not has_matching_surface(pavement, surface, pavement_area, PAVEMENT_SEAM_M)
         or not _keeps_seams(world, connection)
         or not keeps_deck_headroom(
             world, road, footprint.buffer(-ROAD_DECK_GUARD_WIDTH_M)

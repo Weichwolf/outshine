@@ -1,9 +1,11 @@
 import unittest
 from dataclasses import replace
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
 from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
+from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     RoadForkExit,
@@ -18,10 +20,17 @@ from outshine.architecture.transport.route_graph import (
 )
 from outshine.architecture.transport.route_portals import RouteBridgeJoint, RoutePortal
 from outshine.architecture.transport.route_tiles import grid_point
+from outshine.architecture.transport.surface import close_surface, slab_for_rendering
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
-from outshine.world.road_fork_repairs import _fork_layout, _retained_floors
+from outshine.world.road_fork_repairs import (
+    RoadForkRepair,
+    _fork_layout,
+    _retained_floors,
+    accepts_road_fork,
+)
 
 
 def _path(way, coords, layer, direction=1):
@@ -65,6 +74,30 @@ class RoadForkTest(unittest.TestCase):
             (portal,),
             bridge_joints=(joint,),
         )
+
+    def test_fork_keeps_its_rendered_pavement_after_float32_edge_welding(self):
+        edge, weld = 258.00002, 258.00003
+        xy = [(x, y) for y in (0, 1) for x in (edge, weld, 260)]
+        top = Mesh(
+            np.c_[xy, np.full(6, 4.0)], [(0, 1, 3), (1, 4, 3), (1, 2, 4), (2, 5, 4)]
+        )
+        road = SimpleNamespace(
+            top=top,
+            solid=close_surface(top, 0.3),
+            footprint=shapely.box(edge, 0, 260, 1),
+            anchors=(),
+        )
+        repair = RoadForkRepair(FittedRoadConnection(road, ()), shapely.Polygon(), ())
+        slab, count = slab_for_rendering(road.solid, len(top.triangles))
+        self.assertLess(count, len(top.triangles))
+        world = LocalGeometry(MeshBuffers(road=(slab.vertices, slab.triangles[:count])))
+        world.architecture.bridge_networks = (road,)
+        self.assertTrue(accepts_road_fork(world, repair))
+
+        clipped = slab.vertices.copy()
+        clipped[np.isclose(clipped[:, 0], np.float32(edge)), 0] += 0.01
+        world.geometry["road"] = clipped, slab.triangles[:count]
+        self.assertFalse(accepts_road_fork(world, repair))
 
     def test_fork_retains_both_directed_exits_and_evidenced_layer_change(self):
         extent = shapely.box(-100, -100, 100, 100)
