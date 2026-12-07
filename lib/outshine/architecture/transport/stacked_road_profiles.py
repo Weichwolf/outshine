@@ -20,6 +20,7 @@ from outshine.architecture.transport.road_bridge_networks import (
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import surface_overlay
 
+from .crossing_profiles import height_difference_rows
 from .heights import solve_profile_heights
 
 STACKED_ROAD_TIME_LIMIT_S = 12.0
@@ -38,6 +39,9 @@ class RoadSurface:
     anchors: tuple[shapely.LineString, ...]
     grade_limits: np.ndarray
     ground_relief_m: float
+    terrain_relief_area: shapely.Geometry | None = None
+    clearance_floors: tuple = ()
+    clearance_ceilings: tuple = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,7 +64,10 @@ def _road_problem(road, ground, source):
         (),
         ground,
         source,
+        clearance_floors=road.clearance_floors,
+        clearance_ceilings=road.clearance_ceilings,
         terrain_relief_m=road.ground_relief_m,
+        terrain_relief_area=road.terrain_relief_area,
     )
     if problem is None:
         return None
@@ -114,24 +121,48 @@ def _opening_constraints(roads, openings, road_columns):
     )
 
 
-def _opening_graph(roads, openings):
-    indices = tuple(zip(*((o.upper, o.lower) for o in openings), strict=True))
-    graph = coo_matrix(
-        (np.ones(len(openings)), indices), shape=(len(roads), len(roads))
-    )
+def _seam_constraints(roads, joins, columns):
+    surfaces = tuple(road.pavement for road in roads)
+    strides = (1,) * len(surfaces)
+    rows = []
+    for join in joins:
+        a, b = join.first, join.second
+        xy, first, second = surface_overlay(
+            surfaces[a], surfaces[b], join.contact, boundary=True
+        )
+        if not len(xy):
+            return None
+        matrix, _ = height_difference_rows(
+            surfaces, (a, b), xy, (first, second), columns, strides, columns[-1]
+        )
+        rows.append(matrix)
+    return vstack(rows, format="csc") if rows else csc_matrix((0, columns[-1]))
+
+
+def _contact_graph(roads, openings, joins):
+    pairs = [(o.upper, o.lower) for o in openings] + [
+        (join.first, join.second) for join in joins
+    ]
+    indices = tuple(zip(*pairs, strict=True))
+    graph = coo_matrix((np.ones(len(pairs)), indices), shape=(len(roads), len(roads)))
     return (graph + graph.T).tocsr()
 
 
-def _local_openings(openings, members):
-    local = {index: i for i, index in enumerate(members)}
-    return tuple(
-        replace(o, upper=local[o.upper], lower=local[o.lower]) for o in openings
-    )
-
-
-def fit_stacked_road_profiles(roads, openings, ground, source):
-    if not openings:
-        raise ValueError("at least one required opening")
+def fit_stacked_road_profiles(roads, openings, ground, source, *, joins=()):
+    openings, joins = tuple(openings), tuple(joins)
+    if not openings and not joins:
+        raise ValueError("at least one road opening or seam required")
+    for join in joins:
+        a, b = join.first, join.second
+        if (
+            a == b
+            or not 0 <= min(a, b) <= max(a, b) < len(roads)
+            or not isinstance(join.contact, shapely.LineString)
+            or join.contact.length <= CONTACT_TOLERANCE_M
+        ):
+            raise ValueError(
+                "a road seam requires two distinct roads and a shared edge"
+            )
     for opening in openings:
         high, low = opening.upper, opening.lower
         separation = opening.pavement_separation_m
@@ -154,20 +185,33 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
             ),
         )
     )
-    graph = _opening_graph(roads, openings)
+    joins = tuple(
+        sorted(joins, key=lambda entry: (entry.first, entry.second, entry.contact.wkb))
+    )
+    graph = _contact_graph(roads, openings, joins)
     count, owners = connected_components(graph, directed=False)
     if count == 1:
-        return _fit_opening_component(roads, openings, ground, source, graph)
-    parts, contacts = defaultdict(list), defaultdict(list)
+        return _fit_opening_component(roads, openings, joins, ground, source, graph)
+    parts, contacts, seams = defaultdict(list), defaultdict(list), defaultdict(list)
     for index, owner in enumerate(owners):
         parts[owner].append(index)
     for opening in openings:
         contacts[owners[opening.upper]].append(opening)
+    for join in joins:
+        seams[owners[join.first]].append(join)
     result = [None] * len(roads)
     for owner, members in parts.items():
+        local = {index: i for i, index in enumerate(members)}
         fitted = _fit_opening_component(
             tuple(roads[index] for index in members),
-            _local_openings(contacts[owner], members),
+            tuple(
+                replace(o, upper=local[o.upper], lower=local[o.lower])
+                for o in contacts[owner]
+            ),
+            tuple(
+                replace(join, first=local[join.first], second=local[join.second])
+                for join in seams[owner]
+            ),
             ground,
             source,
             graph[members][:, members],
@@ -179,7 +223,7 @@ def fit_stacked_road_profiles(roads, openings, ground, source):
     return tuple(result)
 
 
-def _fit_opening_component(roads, openings, ground, source, graph):
+def _fit_opening_component(roads, openings, joins, ground, source, graph):
     deadline = monotonic() + STACKED_ROAD_TIME_LIMIT_S
     problems = [_road_problem(road, ground, source) for road in roads]
     if any(problem is None for problem in problems):
@@ -189,15 +233,18 @@ def _fit_opening_component(roads, openings, ground, source, graph):
     if clearances is None:
         return None
     constraints, limits, _opening_rows = clearances
+    seams = _seam_constraints(roads, joins, columns)
+    if seams is None:
+        return None
     optimize = getattr(source, "optimize_bridge_surfaces", True)
-    if len(roads) > 2 and not optimize:
+    if len(roads) > 2 and not optimize and not joins:
         separated = _fit_movable_road_groups(
             problems, openings, graph, clearances, columns, deadline
         )
         if separated is not None:
             return separated
     return _fit_opening_group(
-        problems, constraints, limits, deadline, optimize=optimize
+        problems, constraints, limits, deadline, optimize=optimize, seams=seams
     )
 
 
@@ -348,16 +395,22 @@ def _fit_compact_profile(basis, base, matrix, bounds, cones, validate, deadline)
     return expand(result) if result is not None else None
 
 
-def _fit_opening_group(problems, openings, maximum, deadline, *, optimize):
+def _fit_opening_group(problems, openings, maximum, deadline, *, optimize, seams=None):
     systems, bounds, cones = zip(*(p.constraints(0.0) for p in problems), strict=True)
-    matrix = vstack((block_diag(systems), openings), format="csc")
+    if seams is None:
+        seams = csc_matrix((0, openings.shape[1]))
+    matrix = vstack((block_diag(systems), openings, seams), format="csc")
     row_scale = 1 / np.maximum(abs(matrix).max(axis=1).toarray().ravel(), 1)
     offsets = np.cumsum([len(p.linear) for p in problems[:-1]])
 
     def valid(heights):
-        return np.max(openings @ heights - maximum, initial=0.0) <= 2e-6 and all(
-            p.validate(z, 0.0)
-            for p, z in zip(problems, np.split(heights, offsets), strict=True)
+        return (
+            np.max(openings @ heights - maximum, initial=0.0) <= CONTACT_TOLERANCE_M
+            and np.max(abs(seams @ heights), initial=0.0) <= CONTACT_TOLERANCE_M
+            and all(
+                p.validate(z, 0.0)
+                for p, z in zip(problems, np.split(heights, offsets), strict=True)
+            )
         )
 
     objective = None
@@ -367,10 +420,14 @@ def _fit_opening_group(problems, openings, maximum, deadline, *, optimize):
         scale = 1 / max(1, np.percentile(cost.diagonal(), 95))
         objective = (cost * scale, linear * scale)
     matrix = matrix.multiply(row_scale[:, None]).tocsc()
-    limits = np.r_[np.concatenate(bounds), maximum] * row_scale
+    limits = (
+        np.r_[np.concatenate(bounds), maximum, np.zeros(seams.shape[0])] * row_scale
+    )
     cones = [cone for group in cones for cone in group]
     if len(maximum):
         cones.append(clarabel.NonnegativeConeT(len(maximum)))
+    if seams.shape[0]:
+        cones.append(clarabel.ZeroConeT(seams.shape[0]))
     initial = np.concatenate([p.surface.vertices[:, 2] for p in problems])
     heights = None
     if (
