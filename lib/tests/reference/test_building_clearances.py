@@ -258,13 +258,25 @@ class BuildingClearanceTests(unittest.TestCase):
                 LineString([(0, 0), (0, -12), (20, -12), (20, 0)]),
                 parking | {"id": 6, "oneway": 1},
             ),
+            (
+                "transportation",
+                LineString([(0, 14), (7, 12), (7, 6)]),
+                parking | {"id": 7, "oneway": 1},
+            ),
+            (
+                "transportation",
+                LineString([(7, 6), (4, 6), (0, 14)]),
+                parking | {"id": 8, "oneway": 1},
+            ),
         ]
         water = (WaterBody(box(-9, 15, 8, 39), 0, water_class="lake"),)
         for ordered in (features, features[::-1]):
             world = site(ordered, water)
-            (omission,) = world.architecture.access_omissions
-            self.assertEqual(omission.source, 2)
-            self.assertEqual(support_height(world["road"], (0, 10)).size, 0)
+            self.assertCountEqual(
+                [row.source for row in world.architecture.access_omissions], [2, 7, 8]
+            )
+            for point in [(0, 10), (7, 10)]:
+                self.assertEqual(support_height(world["road"], point).size, 0)
             for point in [(20, 10), (-20, -10), (-20, 25), (10, -12)]:
                 self.assertGreater(support_height(world["road"], point).size, 0)
 

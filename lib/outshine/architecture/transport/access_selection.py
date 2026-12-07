@@ -26,7 +26,7 @@ def _optional_parking(tags):
         tags.get("class") == "service"
         and tags.get("service") == "parking_aisle"
         and tags.get("subclass") != "corridor"
-        and not any(tags.get(key) for key in ("level", "indoor"))
+        and not any(tags.get(key) for key in ("level", "indoor", "junction"))
         and all(
             tags.get(mode) in (None, "no", "private")
             for mode in ("foot", "bicycle", "horse", "wheelchair")
@@ -224,4 +224,19 @@ def _unused_branches(candidates, required):
                 degree[peer] -= 1
                 if degree[peer] == 1 and peer not in protected_arms:
                     pending.append(peer)
+    remaining = candidates.keys() - omitted
+    while remaining:
+        seed = remaining.pop()
+        component, points = {seed}, set()
+        pending = [seed]
+        while pending:
+            fresh = set(candidates[pending.pop()]) - points
+            points.update(fresh)
+            for point in fresh - fixed:
+                peers = incident[point] & remaining
+                remaining.difference_update(peers)
+                pending.extend(peers)
+                component.update(peers)
+        if len(points & fixed) <= 1 and component.isdisjoint(protected_arms):
+            omitted.update(component)
     return omitted

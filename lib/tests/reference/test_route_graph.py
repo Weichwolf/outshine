@@ -281,6 +281,51 @@ class RouteGraphTest(unittest.TestCase):
                 {path.source[1] for path in graph.paths}, {1, 2, 5, 6, 8, 9, 10, 11}
             )
 
+    def test_unserved_parking_loops_yield_without_removing_distinct_ports(self):
+        parking = {"class": "service", "service": "parking_aisle", "oneway": 1}
+        first, second, third = (1000, 2000), (1200, 2200), (800, 2200)
+        main = way(1, [(0, 2000), first, (4096, 2000)], ROAD | {"oneway": 1})
+        loop = (
+            way(2, [first, second], parking),
+            way(3, [second, third], parking),
+            way(4, [third, first], parking),
+        )
+        exit_road = way(5, [second, (1800, 2500)], {"class": "service"})
+        destination = {
+            "id": 6,
+            "geometry": shapely.geometry.mapping(shapely.Point(third)),
+            "properties": {"class": "parking"},
+        }
+        for routes, additional, accepted in (
+            ((main, *loop), {}, {1}),
+            ((main, *loop, exit_road), {}, {1, 2, 3, 4, 5}),
+            ((main, *loop), {"poi": layer(destination, extent=4096)}, {1, 2, 3, 4}),
+        ):
+            for ordered in (routes, routes[::-1]):
+                data = additional | {"transportation": layer(*ordered, extent=4096)}
+                planned, omissions = select_transport_access(data, WEST)
+                self.assertEqual(
+                    {row["id"] for row in planned["transportation"]["features"]},
+                    accepted,
+                )
+                if accepted == {1}:
+                    self.assertCountEqual(
+                        [row.source_id for row in omissions], [2, 3, 4]
+                    )
+                    physical = route_graph({WEST: planned["transportation"]})
+                    source = route_graph({WEST: data["transportation"]})
+                    main_nodes = frozenset(physical.paths[0].nodes)
+                    self.assertEqual(
+                        set(physical.connections("motor")),
+                        {
+                            (a, b)
+                            for a, b in source.connections("motor")
+                            if a in main_nodes and b in main_nodes
+                        },
+                    )
+                else:
+                    self.assertFalse(omissions)
+
     def test_measured_bridge_road_has_one_axis_across_a_vector_seam(self):
         tags = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1, "width": "1"}
         graph = route_graph(

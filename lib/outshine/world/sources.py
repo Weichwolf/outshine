@@ -191,7 +191,8 @@ class LocalScene:
                     if tile not in local and receipt.get("missing"):
                         continue
                     data = self.vector_layers(
-                        receipt, layers=LOCAL_LAYERS if tile in local else ROAD_LAYERS
+                        receipt,
+                        layers=LOCAL_LAYERS if tile in local else (*ROAD_LAYERS, "poi"),
                     )
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs
