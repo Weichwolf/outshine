@@ -10,6 +10,7 @@ import numpy as np
 import shapely
 from shapely.geometry import box
 
+from outshine.architecture.building_clearances import select_dry_building_lots
 from outshine.architecture.building_sites import fit_building_sites, survey_buildings
 from outshine.architecture.buildings.bridge_towers import (
     draw_bridge_tower,
@@ -40,6 +41,7 @@ from outshine.architecture.buildings.station_rail_links import (
     draw_station_rail_link,
     plan_station_rail_links,
 )
+from outshine.architecture.buildings.structures import suppressed
 from outshine.architecture.mounted_indoor_routes import (
     draw_mounted_indoor_routes,
     plan_mounted_indoor_routes,
@@ -175,19 +177,6 @@ def _assemble(
     surface = getattr(source, "road_terrain", None)
     ground = surface.grid(radius) if surface is not None else None
     vertices, quads = ground if ground is not None else terrain_grid(source, radius)
-    architecture.funiculars = plan_funiculars(source, extent, vertices, quads)
-    funicular_outlines = set()
-    if architecture.funiculars:
-        funicular_outlines = {
-            deck.footprint
-            for deck in viaducts
-            if isinstance(deck, Viaduct)
-            and not (deck.carriageways or deck.walks)
-            and funicular_bridge_outline(deck, architecture.funiculars)
-        }
-        viaducts = tuple(
-            deck for deck in viaducts if deck.footprint not in funicular_outlines
-        )
     if water_plan is None:
         water_plan = water_bodies(
             source.features,
@@ -204,6 +193,40 @@ def _assemble(
     water = tuple(clipped_water(water_plan, extent))
     bodies = shapely.union_all([footprint for _, footprint in water])
     bridge_height = getattr(source, "covered_height", source.height)
+    building_observations = getattr(source, "building_observations", None)
+    building_survey = survey_buildings(
+        source.features,
+        radius,
+        getattr(source, "surface_rail_lines", None),
+        observations=building_observations(extent) if building_observations else None,
+    )
+
+    lots, shore_adjustments = select_dry_building_lots(
+        source,
+        building_survey.footprints,
+        water_plan,
+        bridge_height,
+        [deck.footprint for deck in viaducts],
+    )
+    building_survey = replace(building_survey, footprints=lots)
+    built_sites = tuple(
+        area
+        for area, tags in lots
+        if tags.get("render_height", 0) > 0 and not suppressed(tags)
+    )
+    architecture.funiculars = plan_funiculars(source, extent, vertices, quads)
+    funicular_outlines = set()
+    if architecture.funiculars:
+        funicular_outlines = {
+            deck.footprint
+            for deck in viaducts
+            if isinstance(deck, Viaduct)
+            and not (deck.carriageways or deck.walks)
+            and funicular_bridge_outline(deck, architecture.funiculars)
+        }
+        viaducts = tuple(
+            deck for deck in viaducts if deck.footprint not in funicular_outlines
+        )
     if crossings is None:
         span_water = shapely.union_all([body.footprint for body, _ in water])
         crossings = list(
@@ -302,6 +325,7 @@ def _assemble(
             water_plan,
             crossing_space.union(planned_space),
             extent=extent,
+            building_sites=built_sites,
         ),
     )
     replaced = {
@@ -337,16 +361,14 @@ def _assemble(
         quads,
         extent,
         shapely.union_all(
-            [bodies, crossing_space, *(deck.footprint for deck in bridges_fitted)]
+            [
+                bodies,
+                crossing_space,
+                *built_sites,
+                *(deck.footprint for deck in bridges_fitted),
+            ]
         ),
         {way for deck in bridges_fitted for way in deck.carriageways},
-    )
-    building_observations = getattr(source, "building_observations", None)
-    building_survey = survey_buildings(
-        source.features,
-        radius,
-        getattr(source, "surface_rail_lines", None),
-        observations=building_observations(extent) if building_observations else None,
     )
     access_heads = ()
     if try_platform_access and not getattr(source, "buried_rails", ()):
@@ -411,7 +433,7 @@ def _assemble(
         bridgeheads=architecture.water_bridgeheads,
         wet_footprint=bodies,
     )
-    architecture.building_adjustments = sites.adjustments
+    architecture.building_adjustments = (*shore_adjustments, *sites.adjustments)
     architecture.building_footprint_aliases = sites.footprint_aliases
     architecture.building_footprint_omissions = building_survey.omissions
     architecture.covered_walks = sites.covered_walks

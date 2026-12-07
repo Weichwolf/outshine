@@ -593,7 +593,9 @@ class RoadBridgeTest(unittest.TestCase):
             source = scene((*rows, alley, walk, connector, collector))
             street_trams_on_branching_bridge(source, half_span=16)
             if building is not None:
-                source.features += (("building", building, {"render_height": 5}),)
+                source.features += (
+                    ("building", building, {"building": "shed", "render_height": 5}),
+                )
             return assemble(source, 160)
 
         grounds = [(1460, 1610), (1600, 1610)]

@@ -1604,6 +1604,7 @@ def fit_ground_contacts(
                 source.features, architecture.rail_tunnels
             ),
             existing_decks=viaducts,
+            building_sites=structures,
         )
         if crossings_over_rail:
             options = {"replaced_paths": replaced_paths, "road_widths": road_widths}

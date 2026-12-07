@@ -1948,6 +1948,7 @@ def plan_road_bridge_networks(
     extent=None,
     rail_clearances=None,
     existing_decks=(),
+    building_sites=None,
 ):
     mapped = [
         (line, tags)
@@ -1980,15 +1981,15 @@ def plan_road_bridge_networks(
     )
     if not any(all_contacts.values()) and not contextual:
         return ()
-    buildings = shapely.STRtree(
-        [
+    if building_sites is None:
+        building_sites = [
             shape
             for name, shape, tags in source.features
             if name == "building"
             and tags.get("render_height", 0) > 0
             and not suppressed(tags)
         ]
-    )
+    buildings = shapely.STRtree(building_sites)
     ground = BridgeGround(source, vertices, quads)
     decks, claimed, contextual_inputs = [], set(), {}
     if rail_clearances is not None:
@@ -2580,14 +2581,6 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
     lower_context = getattr(source, "road_clearance_index", context)
     transfers = GroundRoadTransfers([*context, *transport])
-    buildings = shapely.union_all(
-        [
-            axis
-            for name, axis, tags in source.features
-            if name == "building" and not suppressed(tags)
-        ]
-    )
-    occupied = occupied.union(buildings)
     local = BridgeGround(source, vertices, quads)
     ground_axes = {
         shapely.normalize(part)

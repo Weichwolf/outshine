@@ -1,11 +1,13 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.water.water_surface import WaterBody
+from outshine.world import mesh
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 from shapely.geometry import LineString, box
@@ -214,6 +216,27 @@ class BuildingClearanceTests(unittest.TestCase):
         self.assertGreater(len(support_height(surfaces["roof"], (-6, 0))), 0)
         self.assertEqual(len(support_height(surfaces["roof"], (0, 0))), 0)
         self.assertGreater(len(support_height(surfaces["water"], (0, 0))), 0)
+
+    def test_crossing_plan_reserves_only_the_dry_building_lot(self):
+        mixed = box(-8, -5, 6, 5)
+        lake = box(-5, -12, 25, 12)
+        with patch.object(
+            mesh, "plan_road_bridge_networks", wraps=mesh.plan_road_bridge_networks
+        ) as plan:
+            site(
+                [building(90, mixed), building(91, box(1, -4, 6, 4))],
+                (
+                    WaterBody(
+                        box(-5, -12, 25, 0), 0, water_class="lake", source_id="17"
+                    ),
+                    WaterBody(
+                        box(-5, 0, 25, 12), 0, water_class="lake", source_id="17"
+                    ),
+                ),
+            )
+        (lot,) = plan.call_args.kwargs["building_sites"]
+        self.assertTrue(lot.equals(box(-8, -5, -5, 5)))
+        self.assertEqual(lot.intersection(lake).area, 0)
 
     def test_driveway_ending_inside_a_building_preserves_the_mapped_outline(self):
         roof = box(-8, -5, 6, 5)
