@@ -48,6 +48,7 @@ from .bridge_seats import BridgeSeat, bridge_seats_at_anchors
 from .bridges import draw_pier, slab
 from .ground_road_transfers import GroundRoadTransfers, approach_evidence
 from .heights import (
+    _face_gradients,
     _gradient_matrix,
     _gradient_weights,
     fit_height_adjustment,
@@ -56,7 +57,7 @@ from .heights import (
 )
 from .paired_road_bridges import paired_road_bridges
 from .parking_decks import PARKING_SERVICE, parking_bay_lines, parking_deck_layouts
-from .passage_pavement import triangle_weights
+from .passage_pavement import MAXIMUM_GRADE, triangle_weights
 from .pavement_paint import draw_projected_paint
 from .rail_foundations import RailFoundationIndex
 from .rail_hardware import RAIL_TOP_ABOVE_BED
@@ -103,7 +104,7 @@ from .tram_bridge_ties import tram_bridge_ties
 from .tram_grades import TRAM_CROSSLEVEL_M
 from .tram_rails import RAIL_HEAD_SPACING_M
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, tram_network
-from .viaducts import SLAB_DEPTH
+from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0
@@ -731,6 +732,7 @@ def fit_bridge_surface(
     join_curvature=(),
     locked_contacts=(),
     optimize=None,
+    deadline=None,
 ):
     if optimize is None:
         optimize = getattr(source, "optimize_bridge_surfaces", True)
@@ -755,7 +757,8 @@ def fit_bridge_surface(
         problem = _longitudinal_profile(
             problem, axes if profile_axes is None else profile_axes
         )
-    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    if deadline is None:
+        deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
     job = _prepare_bridge_surface(problem, tie_adjustment_m, deadline)
     if job is None:
         return None
@@ -833,9 +836,10 @@ def _network_top(
     ground_crossing=None,
     release_side_roads=False,
     tram_tracks=(),
+    deadline=None,
     **fit,
 ):
-    if footprint.is_empty or footprint.area < 1e-7:
+    if (deadline is not None and monotonic() >= deadline) or footprint.area < 1e-7:
         return None
     try:
         breaks = ()
@@ -893,6 +897,7 @@ def _network_top(
             ground,
             source,
             locked_contacts=fixed_seams,
+            deadline=deadline,
             **fit,
         )
         if (
@@ -1107,6 +1112,7 @@ def _fit_network(
     approach_routes=None,
     ground_replacements=(),
     tram_tracks=(),
+    deadline=None,
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (
@@ -1127,6 +1133,7 @@ def _fit_network(
             ground_crossing=ground_crossing,
             clearance_floors=clearance_floors,
             tram_tracks=tram_tracks,
+            deadline=deadline,
         )
         if fitted is None:
             continue
@@ -1158,6 +1165,7 @@ def _fit_network(
             clearance_floors=clearance_floors,
             release_side_roads=True,
             tram_tracks=tram_tracks,
+            deadline=deadline,
         )
         if fitted is not None:
             top, solid = fitted
@@ -1176,6 +1184,68 @@ def _fit_network(
             if aprons is not None:
                 return top, solid, aprons
     return None
+
+
+def _walk_clearance(top, ground, terrain, walk):
+    if not ground.extent.covers(walk.approaches):
+        return False
+    xy, roof, floor = surface_overlay(top, terrain, walk.pavement)
+    required = LOWER_CLEARANCE["path"] + SLAB_DEPTH + BRIDGE_CLEARANCE_MARGIN_M
+    if not len(xy) or np.any(
+        face_height(top, roof, xy) - face_height(terrain, floor, xy) < required
+    ):
+        return False
+    nearby = ground.index.query(walk.approaches, "intersects")
+    grade = _face_gradients(
+        terrain.vertices[:, :2], terrain.triangles[nearby], terrain.vertices[:, 2]
+    )
+    return bool(len(nearby) and np.all(np.linalg.norm(grade, axis=1) <= MAXIMUM_GRADE))
+
+
+def _fit_separated_walks(layout, lower, water, ground, source, protected, **options):
+    crossing = options["ground_crossing"]
+    if not crossing.walks or ground.patch is not None:
+        return None
+    deadline = monotonic() + BRIDGE_SURFACE_TIME_LIMIT_S
+    road_ports = tuple(end.seam for end in crossing.road_ends)
+    footprint, axes, limits, anchors, _, _ = layout
+    preview = _network_top(
+        footprint,
+        axes,
+        limits,
+        anchors,
+        lower,
+        water,
+        ground,
+        source,
+        ground_crossing=replace(crossing, seams=road_ports),
+        release_side_roads=True,
+        limit_grade_change=options["limit_grade_change"],
+        tram_tracks=options["tram_tracks"],
+        optimize=False,
+        deadline=deadline,
+    )
+    if preview is None:
+        return None
+    terrain = Mesh(ground.vertices, terrain_triangles(ground.quads))
+    below = tuple(
+        walk
+        for walk in crossing.walks
+        if _walk_clearance(preview[0], ground, terrain, walk)
+    )
+    if not below:
+        return None
+    crossing = crossing.separate(below)
+    lower = (
+        *lower,
+        *((walk.pavement, LOWER_CLEARANCE["path"], walk.approaches) for walk in below),
+    )
+    protected = shapely.union_all((protected, *(walk.approaches for walk in below)))
+    options["ground_crossing"] = crossing
+    result = _fit_network(
+        layout, lower, water, ground, source, protected, deadline=deadline, **options
+    )
+    return None if result is None else (result, crossing, lower)
 
 
 def _fit_ground_approaches(plan, lower, ground, source, protected):
@@ -1691,23 +1761,33 @@ def plan_road_bridge_networks(
                     ground_approaches, lower, ground, source, protected
                 )
         elif footprint.intersection(existing_aprons).area <= 1e-6:
-            result = _fit_network(
-                layout,
-                lower,
-                water,
-                ground,
-                source,
-                protected,
-                contextual=from_context,
-                limit_grade_change=kind != "motor"
+            fit_options = {
+                "contextual": from_context,
+                "limit_grade_change": kind != "motor"
                 or (from_context and (len(anchors) == 2 or len(axes) > len(paths))),
-                ground_crossing=crossing,
-                clearance_floors=clearance_floors,
-                rail_foundations=rail_foundations,
-                approach_routes=lower_context,
-                ground_replacements=replacements,
-                tram_tracks=tram_tracks,
+                "ground_crossing": crossing,
+                "clearance_floors": clearance_floors,
+                "rail_foundations": rail_foundations,
+                "approach_routes": lower_context,
+                "ground_replacements": replacements,
+                "tram_tracks": tram_tracks,
+            }
+            result = _fit_network(
+                layout, lower, water, ground, source, protected, **fit_options
             )
+            if (
+                result is None
+                and through_approaches is not None
+                and crossing
+                and not clearance_floors
+            ):
+                separated_walks = _fit_separated_walks(
+                    layout, lower, water, ground, source, protected, **fit_options
+                )
+                if separated_walks is not None:
+                    result, crossing, lower = separated_walks
+                    lower_areas = shapely.union_all([area for area, _, _ in lower])
+                    ground_pavement = crossing.footprint
         if (
             result is None
             and kind == "service"

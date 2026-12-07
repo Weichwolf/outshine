@@ -501,6 +501,10 @@ track beds and constrain tram grade and crosslevel on the road surface.
 Retain a through street that crosses a carried ground approach as one
 junction with two ports. Both ports must connect at grade or have fitted
 terrain transitions. Keep clearance reservations for independent tracks.
+If fixed walk contacts prevent a through crossing from fitting, allow one
+mixed-level alternative. Retain a walk below the deck where its full pavement
+clears the soffit and its nearby approaches meet the walking grade limit.
+Verify shared contacts and lower clearance together in the final fit.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
 If a fixed tram tie cannot reach a railway clearance at the allowed grade,
 sample farther ties on the connected ground approach. Check terrain breaks
