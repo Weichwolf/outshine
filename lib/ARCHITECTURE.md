@@ -488,6 +488,9 @@ wet connections and evidenced hydraulic barriers. Validate the resulting
 plan and retain source references and reasons for layout decisions.
 An anonymous driveway bypass can give way to its continuous through street
 when it adds no access to a building, a destination or another route.
+A one-way bus approach can share an equivalent public street between the
+same terminals. Preserve boarding access at the receiving curb and keep
+the original approach when the boarding area or another connection conflicts.
 At a branching road bridge, an independently supported two-way crossing may
 use uniquely aligned ground approaches. Competing approaches stay unresolved
 until they have an unambiguous fit. Accept the crossing only after the roadway

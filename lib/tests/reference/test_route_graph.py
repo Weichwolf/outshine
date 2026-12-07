@@ -12,6 +12,7 @@ from outshine.architecture.transport.bridgehead_roads import (
     lower_bridgehead_roads,
     mapped_bridgehead_roads,
 )
+from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
 from outshine.architecture.transport.rail_cutting_sites import rail_cutting_sites
 from outshine.architecture.transport.rail_design import (
@@ -55,6 +56,58 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_parallel_bus_approach_uses_the_public_street_and_keeps_boarding_access(
+        self,
+    ):
+        one_way = ROAD | {"oneway": 1, "width": 7.0}
+        busway = {"class": "busway", "access": "no", "oneway": 1}
+        start, mid, end = (1950, 2000), (2005, 2021), (2070, 2000)
+        branch = (
+            way(11, [start, (1960, 2021), mid], busway),
+            way(12, [mid, (2060, 2021), end], busway),
+        )
+        street = (
+            way(21, [start, (2000, 2000)], one_way),
+            way(22, [(2000, 2000), end], one_way),
+        )
+        platform = shapely.box(1980, 2013, 2040, 2018)
+        stop = {
+            "id": 31,
+            "geometry": shapely.geometry.mapping(platform),
+            "properties": {"class": "path", "subclass": "platform"},
+        }
+        for ordered in ((*branch, *street, stop), (stop, *street[::-1], *branch[::-1])):
+            data = {"transportation": layer(*ordered, extent=4096)}
+            planned, decisions = select_busway_bypasses(data, WEST)
+            self.assertEqual({d.source_id for d in decisions}, {11, 12})
+            self.assertTrue(all(d.replacement_ids == (21, 22) for d in decisions))
+            result = {row["id"]: row for row in planned["transportation"]["features"]}
+            self.assertEqual(set(result), {21, 22, 31})
+            outline = shapely.geometry.shape(result[31]["geometry"])
+            self.assertTrue(outline.buffer(1e-6).covers(platform))
+            self.assertGreater(outline.area, platform.area)
+            graph = route_graph({WEST: planned["transportation"]})
+            self.assertEqual({p.source[1] for p in graph.paths}, {21, 22})
+            self.assertTrue(
+                all("bus" in p.attributes.public_modes for p in graph.paths)
+            )
+            self.assertEqual(len(set(graph.connections("bus"))), 2)
+
+        wrong_way = way(22, [end, (2000, 2000)], one_way)
+        excluded = way(22, [(2000, 2000), end], one_way | {"bus": "no"})
+        extra_access = way(41, [mid, (2005, 2040)], {"class": "path"})
+        rail_between = way(42, [(1980, 2012), (2040, 2012)], RAIL)
+        street_between = way(43, [(2010, 2009), (2010, 2012)], ROAD)
+        for rows in (
+            (*branch, street[0], wrong_way, stop),
+            (*branch, street[0], excluded, stop),
+            (*branch, *street, stop, extra_access),
+            (*branch, *street, stop, rail_between),
+            (*branch, *street, stop, street_between),
+        ):
+            data = {"transportation": layer(*rows, extent=4096)}
+            self.assertEqual(select_busway_bypasses(data, WEST), (data, ()))
+
     def test_driveway_bypass_keeps_the_through_street_and_other_parts(self):
         street = ROAD | {"oneway": 1}
         west = way(1, [(1950, 2000), (2015, 2000)], street)
