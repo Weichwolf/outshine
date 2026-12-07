@@ -269,7 +269,7 @@ def plan_deck_road_tunnels(
     tunnels, ground = _tunnel_rows(features)
     if not tunnels:
         return ()
-    upper = {deck.footprint: deck for deck in decks if deck.stack_spacing}
+    upper = {deck.stack_key: deck for deck in decks if deck.stack_spacing}
     protection = shapely.union_all(protection)
     ground_roads = shapely.union_all(roads)
     occupied = shapely.union_all(obstacles)
@@ -278,7 +278,7 @@ def plan_deck_road_tunnels(
     )
     fitted = []
     for deck in parents:
-        above = upper.get(deck.footprint)
+        above = upper.get(deck.stack_key)
         if above is None:
             continue
         supports = shapely.union_all([area for _, area in deck.supports or ()])

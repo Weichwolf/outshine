@@ -681,7 +681,7 @@ def _assemble(
         previous = bridges.get(feeder.source_layer, shapely.Polygon())
         bridges[feeder.source_layer] = previous.union(feeder.footprint)
     lower_decks = {
-        deck.footprint: deck
+        deck.stack_key: deck
         for deck in viaducts
         if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
@@ -739,7 +739,7 @@ def _assemble(
             )
         draw_station_rail_link(meshes, link, grade)
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
-        lower = lower_decks.get(viaduct.footprint) if viaduct.stack_spacing else None
+        lower = lower_decks.get(viaduct.stack_key) if viaduct.stack_spacing else None
         if (
             merge := planned_pavement.get(id(original))
         ) is not None and viaduct.road_paint is not None:

@@ -836,7 +836,7 @@ def fit_feeders_over_rails(source, decks, formations, vertices, quads):
     if not formations:
         return {}, ()
     lower = {
-        deck.footprint: deck
+        deck.stack_key: deck
         for deck in decks
         if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
@@ -845,7 +845,7 @@ def fit_feeders_over_rails(source, decks, formations, vertices, quads):
         if (
             not isinstance(deck, Viaduct)
             or not deck.stack_spacing
-            or deck.footprint not in lower
+            or deck.stack_key not in lower
         ):
             continue
         approaches = list(deck.shore_approaches)
@@ -853,7 +853,7 @@ def fit_feeders_over_rails(source, decks, formations, vertices, quads):
             if not isinstance(feeder, BridgeFeeder):
                 continue
             revised = _fit_over_rail(
-                source, deck, lower[deck.footprint], feeder, formations, vertices, quads
+                source, deck, lower[deck.stack_key], feeder, formations, vertices, quads
             )
             if revised is feeder:
                 continue
@@ -1032,33 +1032,33 @@ def fit_stacked_bridge_feeders(source, upper, original_lower, lower, vertices, q
 
 def fit_stacked_bridges(source, decks, vertices, quads):
     lower = {
-        deck.footprint: deck
+        deck.stack_key: deck
         for deck in decks
         if isinstance(deck, Viaduct) and deck.stack_spacing == 0
     }
     fitted = {
-        shape: fit_stacked_bridge_approaches(source, deck, vertices, quads)
-        for shape, deck in lower.items()
+        key: fit_stacked_bridge_approaches(source, deck, vertices, quads)
+        for key, deck in lower.items()
     }
     upper = {}
     for deck in decks:
         if (
             not isinstance(deck, Viaduct)
             or not deck.stack_spacing
-            or deck.footprint not in fitted
+            or deck.stack_key not in fitted
         ):
             continue
-        shape = deck.footprint
-        deck, fitted[shape] = fit_stacked_bridge_feeders(
-            source, deck, lower[shape], fitted[shape], vertices, quads
+        key = deck.stack_key
+        deck, fitted[key] = fit_stacked_bridge_feeders(
+            source, deck, lower[key], fitted[key], vertices, quads
         )
-        upper[shape] = fit_stacked_bridge_ramps(
-            source, deck, fitted[shape], vertices, quads
+        upper[key] = fit_stacked_bridge_ramps(
+            source, deck, fitted[key], vertices, quads
         )
     result = []
     for deck in decks:
         if isinstance(deck, Viaduct) and deck.stack_spacing is not None:
             profiles = upper if deck.stack_spacing else fitted
-            deck = profiles.get(deck.footprint, deck)
+            deck = profiles.get(deck.stack_key, deck)
         result.append(deck)
     return tuple(result)

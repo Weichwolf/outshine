@@ -124,6 +124,16 @@ class Viaduct:
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
     shared_road_sources: frozenset[int] = frozenset()
+    stack_footprint: shapely.Geometry | None = None
+
+    @property
+    def stack_key(self):
+        if self.stack_spacing is None:
+            return None
+        outline = (
+            self.footprint if self.stack_footprint is None else self.stack_footprint
+        )
+        return self.outline_id, self.outline_layer - bool(self.stack_spacing), outline
 
     @cached_property
     def gradient(self):
@@ -701,6 +711,7 @@ def _fit_stacked_crossing(
                 deck_grade=deck_grade,
                 walk_materials=walk_materials,
                 water_crossing=waterway,
+                stack_footprint=footprint,
             )
         )
     return tuple(result)
