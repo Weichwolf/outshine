@@ -506,6 +506,8 @@ reservations for independent tracks.
 A road approach can meet an ordinary transverse sidewalk at grade. Preserve
 the sidewalk's existing surface throughout the crossing while fitting the
 carriageway and its slopes around it. Keep other reservations in force.
+If those heights prevent a fit, solve the bridge and apron together. Keep the
+outer terrain contacts and enforce the walking grade across the full crossing.
 An alley can end before the sidewalk when its frontage and connected links
 remain reachable from a nearby two-way street. Keep the sidewalk continuous
 and close the bridge edge where the optional vehicle mouth was removed.

@@ -9,6 +9,7 @@ import shapely
 from scipy.sparse import block_diag, coo_matrix, csc_matrix, diags, vstack
 
 from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 from .bridge_junctions import BridgeJunction, patch_mesh
 from .heights import (
@@ -17,12 +18,14 @@ from .heights import (
     _gradient_weights,
     solve_profile_heights,
 )
+from .passage_pavement import MAXIMUM_GRADE
 from .road_bridge_terrain import (
     BRIDGEHEAD_CROSSFALL,
     BRIDGEHEAD_GRADE_M,
     BRIDGEHEAD_SOIL_GRADE,
     CONTACT_TOLERANCE_M,
 )
+from .surface import _sorted_boundary
 
 TERRAIN_BLEND_M = 2 * BRIDGEHEAD_GRADE_M
 BACK_BLEND_M = TERRAIN_BLEND_M / 3
@@ -208,24 +211,36 @@ def _contacts(group, terrain, deck_offsets, terrain_offset):
         )
 
 
-def _solve(blocks, links, validation, seed, deadline, optimize):
+def _solve(blocks, links, validation, seed, deadline, optimize, *, seam_count=None):
     terrain, left, right, mix = links.T
     count = len(links)
+    if seam_count is None:
+        seam_count = count
     columns = np.r_[terrain, left, right].astype(int)
     matrix = block_diag([block[2] for block in blocks], format="csc")
     joins = coo_matrix(
-        (np.r_[np.ones(count), mix - 1, -mix], (np.tile(np.arange(count), 3), columns)),
+        (
+            np.r_[np.ones(count), mix - 1, -mix],
+            (np.tile(np.arange(count), 3), columns),
+        ),
         shape=(count, matrix.shape[1]),
     ).tocsc()
     bounds = np.r_[np.concatenate([block[3] for block in blocks]), np.zeros(count)]
     cones = [cone for block in blocks for cone in block[4]]
-    cones.append(clarabel.ZeroConeT(count))
+    cones.append(clarabel.ZeroConeT(seam_count))
+    if seam_count < count:
+        cones.append(clarabel.NonnegativeConeT(count - seam_count))
     offsets = np.cumsum([len(block[1]) for block in blocks[:-1]])
 
     def valid(heights):
-        return abs(joins @ heights).max() <= 1e-7 and all(
-            check(z)
-            for check, z in zip(validation, np.split(heights, offsets), strict=True)
+        gaps = joins @ heights
+        return (
+            abs(gaps[:seam_count]).max() <= 1e-7
+            and gaps[seam_count:].max(initial=0) <= 1e-7
+            and all(
+                check(z)
+                for check, z in zip(validation, np.split(heights, offsets), strict=True)
+            )
         )
 
     objective = None
@@ -247,6 +262,88 @@ def _solve(blocks, links, validation, seed, deadline, optimize):
 
 def _at_heights(surface, heights):
     return Mesh(np.c_[surface.vertices[:, :2], heights], surface.triangles)
+
+
+def _same_side_road_seam(top, pavement, seam):
+    profiles = []
+    for surface in (top, pavement):
+        edges = shapely.linestrings(
+            surface.vertices[_sorted_boundary(surface.triangles), :2]
+        )
+        nearby = shapely.dwithin(edges, seam, CONTACT_TOLERANCE_M)
+        if (
+            not shapely.union_all(edges[nearby])
+            .buffer(CONTACT_TOLERANCE_M)
+            .covers(seam)
+        ):
+            return False
+        vertices = shapely.points(surface.vertices[:, :2])
+        hits = shapely.dwithin(vertices, seam, CONTACT_TOLERANCE_M)
+        stations = shapely.line_locate_point(seam, vertices[hits])
+        order = np.argsort(stations)
+        profiles.append((stations[order], surface.vertices[hits, 2][order]))
+    knots = np.union1d(profiles[0][0], profiles[1][0])
+    road, apron = (np.interp(knots, station, z) for station, z in profiles)
+    return np.max(abs(road - apron)) <= CONTACT_TOLERANCE_M
+
+
+def fit_coupled_side_road(deck, trial, deadline, *, optimize):
+    seam = trial.contact.seam
+    xy = deck.surface.vertices[:, :2]
+    edges = _sorted_boundary(deck.surface.triangles)
+    boundary = shapely.linestrings(xy[edges])
+    points = shapely.points(trial.mesh.vertices[trial.links, :2])
+    nearest = shapely.STRtree(boundary).nearest(points)
+    contact = boundary[nearest]
+    if not len(trial.walking_faces) or np.any(
+        shapely.distance(contact, points) > CONTACT_TOLERANCE_M
+    ):
+        return None
+    mix = shapely.line_locate_point(contact, points, normalized=True)
+    terrain_z = trial.mesh.vertices[:, 2]
+    links = np.column_stack((trial.links + len(xy), edges[nearest], mix))
+    walking_frames = np.broadcast_to(
+        np.eye(2) / MAXIMUM_GRADE, (len(trial.walking_faces), 2, 2)
+    )
+    terrain = _TerrainProblem(
+        trial.footprint,
+        trial.mesh,
+        trial.fixed,
+        np.vstack((trial.mesh.triangles, trial.walking_faces)),
+        np.concatenate((trial.frames, walking_frames)),
+        trial.weights,
+    )
+    heights = _solve(
+        (
+            (deck.objective, deck.linear, *deck.constraints(0)),
+            (
+                diags(terrain.weights),
+                -terrain.weights * terrain_z,
+                *terrain.constraints(),
+            ),
+        ),
+        links,
+        (lambda z: deck.validate(z, 0), terrain.validate),
+        (deck.surface.vertices[:, 2], terrain_z),
+        deadline,
+        optimize,
+        seam_count=trial.seam_count,
+    )
+    if heights is None:
+        return None
+    deck_z, apron_z = heights
+    top, pavement = _at_heights(deck.surface, deck_z), _at_heights(trial.mesh, apron_z)
+    if not _same_side_road_seam(top, pavement, seam):
+        return None
+    shoulder = shapely.union_all(boundary).intersection(trial.footprint.boundary)
+    xy, above, outside = surface_overlay(top, pavement, shoulder, boundary=True)
+    if (
+        len(xy)
+        and np.max(face_height(pavement, outside, xy) - face_height(top, above, xy))
+        > CONTACT_TOLERANCE_M
+    ):
+        return None
+    return top, BridgeJunction(trial.footprint, pavement)
 
 
 def fit_coupled_bridgeheads(bridges, ground, protected):
