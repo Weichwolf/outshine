@@ -82,6 +82,12 @@ envelopes and foundations. It checks connections, grades, clearance, support
 and water continuity as part of the fit. Buildings and transport share the
 site plan where their occupied volumes or access overlap.
 
+Keep directed route connections independent of their plan geometry. Fit the
+reference axis, elevation profile and crossfall to explicit junction contacts.
+Use the physical support surface assigned to each contact when routes overlap.
+[HERE road topology](https://docs.here.com/intro-to-mapping-concepts/docs/topology) ·
+[ASAM OpenDRIVE road model](https://www.asam.net/standards/detail/opendrive/)
+
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are
 added. Geometry and later placement query the same fitted surfaces.

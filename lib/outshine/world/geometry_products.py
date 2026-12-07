@@ -6,6 +6,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.support_products import SupportProducts
@@ -39,6 +41,13 @@ class LocalGeometry(Mapping):
 
     def __len__(self):
         return len(self.geometry)
+
+    def ground_pavement(self, material):
+        sections = self.support.ground_pavement_faces.get(material)
+        if not sections:
+            return np.empty((0, 3)), np.empty((0, 3), dtype=int)
+        vertices, faces = map(np.asarray, self.geometry[material])
+        return vertices, np.concatenate([faces[part] for part in sections])
 
 
 @dataclass(frozen=True, slots=True)

@@ -2769,12 +2769,14 @@ class RoadBridgeTest(unittest.TestCase):
         west, east = (-111.0, -8.0), (114.0, 16.0)
         elevated = shapely.LineString([start, (-27, -8), (18, 6), (45, 6), finish])
         tram = shapely.LineString([(0, -42), (0, 42)])
+        lower_road = shapely.LineString([(-16, -50), (-16, 50)])
         road = {"class": "secondary", "oneway": 1}
         rail = {"class": "transit", "subclass": "tram"}
         lower = (
             (shapely.LineString([west, start]), road),
             (shapely.LineString([finish, east]), road),
             (tram, rail),
+            (lower_road, {"class": "service"}),
         )
 
         def ground(xy):
@@ -2809,6 +2811,10 @@ class RoadBridgeTest(unittest.TestCase):
         xy = shapely.get_coordinates(crossing)
         road_surface = indexed_surface_elevations(meshes["road"])
         self.assertAlmostEqual(road_surface(xy)[0], deck.height(xy)[0])
+        lower_xy = shapely.get_coordinates(elevated.intersection(lower_road))
+        lower_surface = indexed_surface_elevations(meshes.ground_pavement("road"))
+        np.testing.assert_allclose(lower_surface(lower_xy), ground(lower_xy), atol=1e-6)
+        self.assertGreater(road_surface(lower_xy)[0] - lower_surface(lower_xy)[0], 4.8)
         verification = np.stack(
             np.meshgrid(
                 np.array([-0.5, 0.5]) * RAIL_HEAD_SPACING_M, np.linspace(-7, 7, 81)

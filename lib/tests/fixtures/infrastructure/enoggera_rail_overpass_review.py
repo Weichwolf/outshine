@@ -266,7 +266,7 @@ def _run_automatic(case, design, snapshot, pins, cache):
         raise ValueError("The normal assembly must replace the disconnected overpass")
     road = crossing[0]
     (axis,) = road.axes
-    pavement = indexed_surface_elevations(world["road"])
+    pavement = indexed_surface_elevations(world.ground_pavement("road"))
     tie = ground_port_heights(axis, pavement, pavement)
     tracks = [
         line for line in source.surface_rail_lines if line.intersects(road.footprint)

@@ -37,6 +37,7 @@ from outshine.geometry.surface_overlay import (
     surface_overlay,
 )
 from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
     at_grade_width,
     carriageway_material,
     indexed_surface_elevations,
@@ -49,10 +50,14 @@ PAVEMENT_SEAM_M = 0.006
 PAVEMENT_STATION_M = 0.20
 
 
-def _surface(world, material, area, *, underside=False):
+def _surface(world, material, area, *, underside=False, at_grade=False):
     if material not in world or area.is_empty:
         return None, shapely.Polygon()
-    vertices, faces = map(np.asarray, world[material])
+    vertices, faces = (
+        world.ground_pavement(material)
+        if at_grade
+        else map(np.asarray, world[material])
+    )
     if not len(faces):
         return None, shapely.Polygon()
     points = vertices[faces, :2]
@@ -98,6 +103,10 @@ def _fits_below(soffit, floor, area, clearance):
 
 def _pavement(world):
     return indexed_surface_elevations(world["road"])
+
+
+def _ground_pavement(world):
+    return indexed_surface_elevations(world.ground_pavement("road"))
 
 
 def _keeps_road_headroom(world, road):
@@ -160,7 +169,9 @@ class RoadOverpassReplacement:
     port_heights: tuple[float, ...]
 
     def rejoin(self, baseline, assembled):
-        tie = ground_port_heights(self.axis, _pavement(baseline), _pavement(assembled))
+        tie = ground_port_heights(
+            self.axis, _ground_pavement(baseline), _ground_pavement(assembled)
+        )
         connection = self.fit(tie)
         if connection is None:
             return None
@@ -215,7 +226,9 @@ class RoadOverpassReplacement:
         ):
             return False
         for material, axis, area, clearance in self.lower_roads:
-            floor, _ = _surface(world, material, area)
+            floor, _ = _surface(
+                world, material, area, at_grade=material in CARRIAGEWAY_MATERIALS
+            )
             if floor is None or not _keeps_lower_route(
                 soffit, floor, axis, area, clearance
             ):
@@ -275,7 +288,7 @@ def road_overpass_replacements(source, world, viaducts, radius):
         ]
     )
     rail_width = BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M
-    pavement = _pavement(world)
+    pavement = _ground_pavement(world)
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     extent = shapely.box(-radius, -radius, radius, radius)
     for old in sorted(

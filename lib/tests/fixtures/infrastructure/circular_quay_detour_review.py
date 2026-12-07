@@ -84,7 +84,7 @@ def review(source, world):
     large = shapely.box(e - 60, n - 45, e + 60, n + 45)
     occupied = _reservations(source, world, large.buffer(WIDTH))
     ports = _ports(source)
-    road_height = indexed_surface_elevations(world["road"])
+    road_height = indexed_surface_elevations(world.ground_pavement("road"))
     grade = GRADE_LIMITS["service"]
     reports = []
     for a, b in ((0, 1), (1, 2), (2, 0)):

@@ -2315,9 +2315,7 @@ def fit_ground_contacts(
                     for key, geom in footprints.items()
                     if key != 1 and margin.intersects(geom)
                 ),
-                *(
-                    geom for geom in structures if margin.intersects(geom)
-                ),
+                *(geom for geom in structures if margin.intersects(geom)),
             ],
             grid_size=1e-6,
         )
@@ -2548,6 +2546,16 @@ def fit_ground_contacts(
             ]
         ).intersection(extent)
     )
+    ground_pavement = {}
+
+    def add_ground_surface(material, points, faces):
+        if material in CARRIAGEWAY_MATERIALS and len(faces):
+            start = len(meshes.get(material, ((), ()))[1])
+            ground_pavement.setdefault(material, []).append(
+                slice(start, start + len(faces))
+            )
+        meshes.add(material, points, faces)
+
     for name, points, faces in partition_triangles(
         surface,
         indices,
@@ -2630,7 +2638,7 @@ def fit_ground_contacts(
                     ]
                 )
             triangles = inverse.reshape(-1, 3)
-            meshes.add(name, terrain, triangles)
+            add_ground_surface(name, terrain, triangles)
             if name == "road" and len(ground_paint):
                 draw_projected_paint(meshes, ground_paint, terrain, triangles)
             if shore.contacts:
@@ -2704,7 +2712,10 @@ def fit_ground_contacts(
             meshes.add(name, points, triangles)
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
-            meshes.add(name, points, triangles)
+            add_ground_surface(name, points, triangles)
+    support.ground_pavement_faces = {
+        name: tuple(parts) for name, parts in ground_pavement.items()
+    }
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     for link in links:
@@ -2736,14 +2747,17 @@ def fit_ground_contacts(
     banks = np.concatenate(dry_banks) if dry_banks else np.empty((0, 2, 3))
     stations = (
         shapely.MultiPoint(np.unique(banks[..., :2].reshape(-1, 2), axis=0))
-        if len(banks) else None
+        if len(banks)
+        else None
     )
     stages = water_stage_contacts(water_plan)
     for body, footprint in water:
         contacts = stages.get(id(body), ())
         rim_stations = stations
         if contacts:
-            nodes = shapely.MultiPoint(shapely.get_coordinates([rim for _, rim in contacts]))
+            nodes = shapely.MultiPoint(
+                shapely.get_coordinates([rim for _, rim in contacts])
+            )
             rim_stations = nodes if stations is None else stations.union(nodes)
         cap = body.mesh(source, footprint, bank_stations=rim_stations)
         meshes.add("water", *cap)
