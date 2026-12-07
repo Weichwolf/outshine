@@ -245,6 +245,39 @@ class RoadBridgeTest(unittest.TestCase):
         rows[2] = axis, tags | {"id": 8}
         self.assertFalse(tuple(grounded_ramp_layouts(deck, rows, approaches, area)))
 
+    def test_span_connects_one_ground_port_to_two_decks_with_an_independent_inlet(self):
+        east_area = shapely.box(110, -8, 140, 8)
+        north_area = shapely.box(77, 40, 96, 62)
+        east, north = (
+            SimpleNamespace(
+                outline_id=identity,
+                outline_layer=1,
+                pavement=area,
+                footprint=area,
+            )
+            for identity, area in ((10, east_area), (11, north_area))
+        )
+        main = shapely.LineString([(0, 0), (55, 0), (120, 0)])
+        branch = RoadFeeder(
+            shapely.LineString([(87, 50), (87, 25), (55, 0)]), deck=north
+        )
+        inlet = RoadFeeder(
+            shapely.LineString([(109, 32), (87, 25)]), 8, receiving_axis=1
+        )
+        layout = plan_road_span(
+            main, 3.75, (12, 0), feeders=(branch, inlet), deck_ends=(None, east)
+        )
+        self.assertIsNotNone(layout)
+        self.assertEqual(len(layout.axes), 3)
+        self.assertEqual(layout.axes[0].coords[-1], (110, 0))
+        self.assertEqual(layout.axes[1].coords[0], (87, 40))
+        self.assertEqual(tuple(deck for deck, _ in layout.deck_joins), (east, north))
+        self.assertEqual(len(layout.ground_edges), 2)
+        self.assertEqual(layout.footprint.intersection(east_area).area, 0)
+        self.assertEqual(layout.footprint.intersection(north_area).area, 0)
+        self.assertIsNone(plan_road_span(main, 3.75, (12, 0)))
+        self.assertIsNone(plan_road_span(main, 3.75, (12, 5), deck_ends=(None, east)))
+
     def test_ground_span_joins_a_feeder_from_an_existing_deck(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(

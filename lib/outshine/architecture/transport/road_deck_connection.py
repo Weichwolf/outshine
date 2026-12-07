@@ -407,28 +407,64 @@ def _span_axis(axis):
     )
 
 
-def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
+def _span_deck_seat(axis, ribbon, deck, endpoint, width):
+    if deck.outline_id is None or not deck.pavement.covers(
+        shapely.Point(axis.coords[endpoint])
+    ):
+        return None
+    fill = ribbon.intersection(deck.footprint)
+    seam = ribbon.intersection(deck.footprint.boundary)
+    course = axis.difference(deck.footprint)
+    if (
+        fill.geom_type != "Polygon"
+        or course.geom_type != "LineString"
+        or seam.length < width - CONTACT_TOLERANCE_M
+    ):
+        return None
+    return (
+        course,
+        ribbon.difference(deck.footprint),
+        (deck, RoadDeckContact(deck.outline_id, deck.outline_layer, fill, seam)),
+    )
+
+
+def plan_road_span(axis, width, cut_lengths_m, *, feeders=(), deck_ends=(None, None)):
     if not (
         width is not None
         and np.isfinite(width)
         and width > 0
         and _span_axis(axis)
         and len(cut_lengths_m) == 2
+        and len(deck_ends) == 2
         and np.isfinite(cut_lengths_m).all()
-        and min(cut_lengths_m) > 0
+        and all(
+            span == 0 if deck is not None else span > 0
+            for span, deck in zip(cut_lengths_m, deck_ends, strict=True)
+        )
         and sum(cut_lengths_m) < axis.length
     ):
         return None
-    start, stop = cut_lengths_m
-    cuts = [
-        route_area(substring(axis, 0, start), 2 * width),
-        route_area(substring(axis, axis.length - stop, axis.length), 2 * width),
-    ]
-    ground_edges = [
-        road_tie_edge(shapely.reverse(axis), width),
-        road_tie_edge(axis, width),
-    ]
-    areas, axes, deck_joins = [route_area(axis, width)], [axis], []
+    cuts, ground_edges, deck_joins = [], [], []
+    course, ribbon = axis, route_area(axis, width)
+    for index, (deck, cut_length) in enumerate(
+        zip(deck_ends, cut_lengths_m, strict=True)
+    ):
+        if deck is None:
+            outward = axis if index else axis.reverse()
+            ground_edges.append(road_tie_edge(outward, width))
+            cuts.append(
+                route_area(
+                    substring(outward, outward.length - cut_length, outward.length),
+                    2 * width,
+                )
+            )
+        else:
+            seat = _span_deck_seat(course, ribbon, deck, -1 if index else 0, width)
+            if seat is None:
+                return None
+            course, ribbon, contact = seat
+            deck_joins.append(contact)
+    areas, axes = [ribbon], [course]
     for feeder in feeders:
         course = feeder.axis
         if not (
@@ -459,32 +495,18 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
                     route_area(substring(course, 0, feeder.cut_length_m), 2 * width)
                 )
         else:
-            deck = feeder.deck
-            if (
-                deck.outline_id is None
-                or feeder.cut_length_m
-                or not deck.pavement.covers(shapely.Point(course.coords[0]))
-            ):
+            if feeder.cut_length_m:
                 return None
-            fill = ribbon.intersection(deck.footprint)
-            seam = ribbon.intersection(deck.footprint.boundary)
-            ribbon = ribbon.difference(deck.footprint)
-            course = course.difference(deck.footprint)
-            if (
-                fill.geom_type != "Polygon"
-                or course.geom_type != "LineString"
-                or seam.length < width - CONTACT_TOLERANCE_M
-            ):
+            seat = _span_deck_seat(course, ribbon, feeder.deck, 0, width)
+            if seat is None:
                 return None
-            deck_joins.append(
-                (deck, RoadDeckContact(deck.outline_id, deck.outline_layer, fill, seam))
-            )
+            course, ribbon, contact = seat
+            deck_joins.append(contact)
         axes.append(course)
         areas.append(ribbon)
     footprint = shapely.union_all(areas)
-    if (
-        footprint.geom_type != "Polygon"
-        or min(edge.length for edge in ground_edges) < width - CONTACT_TOLERANCE_M
+    if footprint.geom_type != "Polygon" or any(
+        edge.length < width - CONTACT_TOLERANCE_M for edge in ground_edges
     ):
         return None
     return RoadSpanLayout(
