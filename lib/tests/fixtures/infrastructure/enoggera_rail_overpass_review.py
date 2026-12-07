@@ -15,7 +15,9 @@ from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.rail_turnouts import ALIGNMENT_ALLOWANCE_M
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
-    fit_road_between_ground_ports,
+    fit_road_span,
+    grounded_ramp_layouts,
+    plan_road_span,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.viaducts import (
@@ -26,7 +28,7 @@ from outshine.architecture.transport.viaducts import (
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import face_height, surface_overlay
-from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 from shapely.ops import substring
 
@@ -171,7 +173,7 @@ def _measure(world, plan, axis, tie, tracks):
     }
 
 
-def _run_window(case, design, snapshot, pins, cache):
+def _run_window(case, design, snapshot, pins, cache, *, mapped_ports):
     _, baseline = _assemble(case, snapshot, pins, cache)
     pavement = indexed_surface_elevations(baseline["road"])
     plans = []
@@ -179,42 +181,65 @@ def _run_window(case, design, snapshot, pins, cache):
 
     def prepare(source, decks):
         old = next(deck for deck in decks if deck.outline_id == design["retired_deck"])
-        axis = _road_axis(source, design, old)
-        width = design["width_m"]
-        footprint = route_area(axis, width)
-        tracks, lower, upper = _reservations(
-            source,
-            baseline,
-            footprint,
-            axis.coords[0],
-            (deck for deck in decks if deck is not old),
-        )
+        if mapped_ports:
+            carriageways = {
+                id(axis): (axis, tags)
+                for layer, axis, tags in chain(source.features, source.viaduct_context)
+                if layer == "transportation"
+            }
+            proposals = grounded_ramp_layouts(
+                old,
+                carriageways,
+                source.road_bridge_context[0],
+                shapely.box(-radius, -radius, radius, radius),
+            )
+        else:
+            axis = _road_axis(source, design, old)
+            width = design["width_m"]
+            layout = plan_road_span(axis, width, design["tie_reaches_m"])
+            if layout is None:
+                raise ValueError("The authored carriageway must have a connected plan")
+            proposals = ((layout, {"class": "motorway", "width": width}),)
         ground = BridgeGround(source, *source.road_terrain.grid(radius))
         occupied = shapely.union_all(
-            [geometry for name, geometry, _ in source.features if name == "building"]
+            [
+                geometry
+                for name, geometry, _ in source.features
+                if name in {"building", "water"}
+            ]
         )
-        fit = partial(
-            fit_road_between_ground_ports,
-            axis,
-            {"class": "motorway", "width": width},
-            ground,
-            occupied=occupied,
-            cut_lengths_m=design["tie_reaches_m"],
-            cut_depth_m=design["cut_depth_m"],
-            lower=lower,
-            upper=upper,
-            replaces=old.footprint,
+        for layout, tags in proposals:
+            axis = layout.axes[0]
+            tracks, lower, upper = _reservations(
+                source,
+                baseline,
+                layout.footprint,
+                axis.coords[0],
+                (deck for deck in decks if deck is not old),
+            )
+            fit = partial(
+                fit_road_span,
+                layout,
+                tags,
+                ground,
+                occupied=occupied,
+                cut_depth_m=design["cut_depth_m"],
+                lower=lower,
+                upper=upper,
+                replaces=old.footprint,
+            )
+            first = fit(pavement)
+            if first is None:
+                continue
+            draft = assemble(source, radius, decks, planned_road_connections=(first,))
+            tie = _retained_port_heights(axis, draft, pavement)
+            plan = fit(tie)
+            if plan is not None:
+                plans.append((plan, axis, tie, tracks))
+                return (plan,)
+        raise ValueError(
+            "No bounded ramp layout fits the kept ground uses and approaches"
         )
-        first = fit(pavement)
-        if first is None:
-            raise ValueError("The bounded road fit must clear the kept ground uses")
-        draft = assemble(source, radius, decks, planned_road_connections=(first,))
-        tie = _retained_port_heights(axis, draft, pavement)
-        plan = fit(tie)
-        if plan is None:
-            raise ValueError("The crossing must fit its built approaches")
-        plans.append((plan, axis, tie, tracks))
-        return (plan,)
 
     _, world = _assemble(case, snapshot, pins, cache, planned_connections=prepare)
     plan, axis, tie, tracks = plans[0]
@@ -224,6 +249,7 @@ def _run_window(case, design, snapshot, pins, cache):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
+    parser.add_argument("--mapped-ports", action="store_true")
     args = parser.parse_args()
     layout, frame, snapshot, pins, cache = _load_reference()
     design = layout["enoggera_rail_overpass"]
@@ -233,7 +259,9 @@ def main():
             frame.lat,
         ]
         case = window | {"at": (lat, lon)}
-        result, axis, world = _run_window(case, design, snapshot, pins, cache)
+        result, axis, world = _run_window(
+            case, design, snapshot, pins, cache, mapped_ports=args.mapped_ports
+        )
         print(json.dumps(window | result), flush=True)
         if args.mesh and i == 0:
             _write_mesh(args.mesh, (axis,), world, (), prefix="rail-overpass")

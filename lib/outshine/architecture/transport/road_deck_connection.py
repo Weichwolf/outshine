@@ -1,6 +1,7 @@
 """Fit authored road connections with ground or bridge contacts."""
 
 from dataclasses import dataclass
+from itertools import product
 
 import numpy as np
 import shapely
@@ -10,12 +11,14 @@ from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import route_area
 
-from .bridge_approaches import road_tie_edge
+from .bridge_approaches import DESIGN_TIE_IN_M, extend_carriageway, road_tie_edge
 from .bridge_junctions import patch_mesh
 from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
+from .horizontal import plan_horizontal_axis
 from .road_bridge_networks import RoadBridgeNetwork, fit_bridge_surface
 from .road_grades import GRADE_LIMITS, carriageway_width
+from .route_class import route_directions
 from .surface import close_surface
 from .viaducts import SLAB_DEPTH, Viaduct
 
@@ -372,6 +375,75 @@ def plan_road_span(axis, width, cut_lengths_m, *, feeders=()):
         tuple(deck_joins),
         shapely.union_all(cuts),
     )
+
+
+def grounded_ramp_layouts(deck, carriageways, approaches, extent):
+    if (
+        not deck.carriageways
+        or deck.walks
+        or deck.tracks
+        or deck.prescribed_profile
+        or deck.shore_approaches
+        or deck.steel_truss
+        or deck.stayed_spans
+        or deck.stack_spacing is not None
+    ):
+        return
+    if not deck.carriageways <= carriageways.keys():
+        return
+    rows = [carriageways[owner] for owner in deck.carriageways]
+    axis, tags = min(rows, key=lambda row: row[0].wkb)
+    if not tags.get("id") or any(
+        other_tags != tags or not geometry.equals_exact(axis, CONTACT_TOLERANCE_M)
+        for geometry, other_tags in rows
+    ):
+        return
+    directions = route_directions(tags)
+    width = carriageway_width(tags)
+    if (
+        width is None
+        or not tags.get("ramp")
+        or len(directions) != 1
+        or axis.geom_type != "LineString"
+        or not _span_axis(axis)
+    ):
+        return
+    if directions == (-1,):
+        axis = shapely.reverse(axis)
+    keys = tuple(map(tuple, np.round(shapely.get_coordinates(axis)[[0, -1]], 6)))
+    entry, exit = (approaches.get((deck.outline_layer, key)) for key in keys)
+    if not (entry and entry.entry and exit and exit.exit):
+        return
+    reaches = (DESIGN_TIE_IN_M, DESIGN_TIE_IN_M / 2)
+    alignment = {
+        "model": "circle",
+        "radius_m": 20.0,
+        "error_m": 0.025,
+        "end_guard_m": width / 2,
+        "maximum_shift_m": width,
+    }
+    for lengths in product(reaches, repeat=2):
+        extended = extend_carriageway(
+            axis,
+            width,
+            (entry, exit),
+            tie_reaches=dict(zip(keys, lengths, strict=True)),
+        )
+        if extended is None:
+            continue
+        raw, _, _, extensions = extended
+        if not _span_axis(raw):
+            continue
+        try:
+            points, _ = plan_horizontal_axis(shapely.get_coordinates(raw), alignment)
+        except ValueError:
+            continue
+        course = shapely.LineString(points)
+        layout = plan_road_span(
+            course, width, tuple(tail.length for tail in extensions)
+        )
+        if layout is not None and extent.contains_properly(layout.footprint):
+            yield layout, tags
 
 
 def fit_road_span(

@@ -68,6 +68,7 @@ from outshine.architecture.transport.road_deck_connection import (
     fit_road_between_ground_ports,
     fit_road_deck_connection,
     fit_road_span,
+    grounded_ramp_layouts,
     plan_road_span,
 )
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
@@ -200,6 +201,33 @@ def street_trams_on_branching_bridge(source, half_span):
 
 
 class RoadBridgeTest(unittest.TestCase):
+    def test_grounded_ramp_accepts_duplicate_observations_of_one_directed_lane(self):
+        axis = shapely.LineString([(30, 0), (-30, 0)])
+        tags = {"id": 7, "class": "motorway", "ramp": 1, "oneway": -1}
+        deck = SimpleNamespace(
+            carriageways=frozenset({1, 2}),
+            outline_layer=1,
+            walks=(),
+            tracks=(),
+            prescribed_profile=False,
+            shore_approaches=(),
+            steel_truss=False,
+            stayed_spans=(),
+            stack_spacing=None,
+        )
+        approaches = {
+            (1, (-30, 0)): BridgeApproach(np.array([[-30, 0], [-120, 0]]), True, False),
+            (1, (30, 0)): BridgeApproach(np.array([[30, 0], [120, 0]]), False, True),
+        }
+        area = shapely.box(-130, -10, 130, 10)
+        rows = {1: (axis, tags), 2: (shapely.LineString(axis.coords), tags.copy())}
+        plans = tuple(grounded_ramp_layouts(deck, rows, approaches, area))
+        self.assertTrue(plans)
+        self.assertTrue(all(plan.axes[0].coords[0][0] < -30 for plan, _ in plans))
+        self.assertTrue(all(plan.axes[0].coords[-1][0] > 30 for plan, _ in plans))
+        rows[2] = axis, tags | {"id": 8}
+        self.assertFalse(tuple(grounded_ramp_layouts(deck, rows, approaches, area)))
+
     def test_ground_span_joins_a_feeder_from_an_existing_deck(self):
         zero = lambda xy: np.zeros(len(xy))
         ground = BridgeGround(
