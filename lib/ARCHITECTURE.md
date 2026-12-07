@@ -503,6 +503,9 @@ junction with two ports. Both ports must connect at grade or have fitted
 terrain transitions. Fit apron grades along shallow bends and across an
 unambiguous continuation with the same width and traffic rules. Keep clearance
 reservations for independent tracks.
+A road approach can meet an ordinary transverse sidewalk at grade. Preserve
+the sidewalk's existing surface throughout the crossing while fitting the
+carriageway and its slopes around it. Keep other reservations in force.
 An alley can end before the sidewalk when its frontage and connected links
 remain reachable from a nearby two-way street. Keep the sidewalk continuous
 and close the bridge edge where the optional vehicle mouth was removed.

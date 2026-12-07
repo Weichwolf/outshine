@@ -27,6 +27,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.lattice import terrain_height
 
 from .bridge_approaches import bridge_approach_sets, bridge_contact_kind
+from .bridge_ground_crossings import ordinary_crosswalk
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import slab
 from .ground_road_transfers import GroundRoadTransfers
@@ -262,7 +263,13 @@ class LowerRouteIndex:
         return (self.routes[i] for i in matches)
 
 
-def _lower_routes(
+@dataclass(frozen=True, slots=True)
+class LowerRouteReservation:
+    clearance: tuple[shapely.Geometry, float, shapely.Geometry]
+    ordinary_walk: bool
+
+
+def lower_route_reservations(
     footprint,
     mouths,
     approaches,
@@ -328,13 +335,19 @@ def _lower_routes(
                 overlap = overlap.difference(landing)
         if overlap.area > 1e-8:
             support_width = max(width, ROAD_WIDTH.get(kind, width))
-            yield (
-                overlap,
-                LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
-                + (rise.get(kind, 0.0) if rise else 0.0),
-                route_area(axis, support_width),
+            yield LowerRouteReservation(
+                (
+                    overlap,
+                    LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
+                    + (rise.get(kind, 0.0) if rise else 0.0),
+                    route_area(axis, support_width),
+                ),
+                ordinary_crosswalk(tags),
             )
 
+
+def _lower_routes(*args, **kwargs):
+    return (route.clearance for route in lower_route_reservations(*args, **kwargs))
 
 def _floor(cells, lower, ground, offsets, beneath):
     index = shapely.STRtree(cells)

@@ -1,11 +1,12 @@
 """Fit bridgehead terrain against the accepted full-width roadway contacts."""
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.surface_overlay import face_height
 from outshine.terrain.ground_surface import (
     ROAD_AXIS_SNAP_M,
     at_grade_width,
@@ -13,8 +14,10 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .bridge_ground_crossings import ordinary_crosswalk
 from .bridge_junctions import BridgeJunction, patch_mesh
-from .heights import HeightBudget, fit_surface_heights
+from .heights import HeightBudget, _face_gradients, fit_surface_heights
+from .passage_pavement import MAXIMUM_GRADE
 from .road_bridge_trams import lower_routes_without_carried_trams
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import _attributes
@@ -27,6 +30,15 @@ BRIDGEHEAD_SOIL_GRADE = 0.55
 SIDE_ROAD_APRON_BUDGET = HeightBudget(
     time_limit_s=0.25, max_vertices=2500, max_faces=5000
 )
+
+
+@dataclass(frozen=True, slots=True)
+class SideRoadReservations:
+    obstacles: shapely.Geometry
+    native_walks: shapely.Geometry
+
+    def with_obstacles(self, *areas):
+        return replace(self, obstacles=shapely.union_all((self.obstacles, *areas)))
 
 
 def _bridgehead(deck, anchor, extension, ground, protected, grade):
@@ -110,20 +122,59 @@ def _apron_road_frames(toe, centres, grade, crossfall):
     return np.stack((forward, across)) * (factor[:, None] / limits)[:, :, None]
 
 
+def _matches_native_walk(fitted, walkway, ground, panels):
+    pieces = shapely.intersection(panels, walkway)
+    owners = np.flatnonzero(shapely.area(pieces) > 1e-8)
+    if not len(owners):
+        return False
+    gradients = _face_gradients(
+        fitted.vertices[:, :2], fitted.triangles[owners], fitted.vertices[:, 2]
+    )
+    if np.any(np.linalg.norm(gradients, axis=1) > MAXIMUM_GRADE + 1e-7):
+        return False
+    panel, base = ground.index.query(pieces[owners], "intersects")
+    overlap = shapely.intersection(pieces[owners][panel], ground.index.geometries[base])
+    xy, sources = shapely.get_coordinates(overlap, return_index=True)
+    return bool(len(xy)) and np.all(
+        abs(face_height(fitted, owners[panel[sources]], xy) - ground.height(xy))
+        <= CONTACT_TOLERANCE_M
+    )
+
+
 def _side_road_surface(
-    ground, footprint, pavement, deck, end, toe, profile, shoulder, crossfall, reserved
+    ground,
+    footprint,
+    pavement,
+    deck,
+    end,
+    toe,
+    profile,
+    shoulder,
+    crossfall,
+    reserved,
+    walkway,
 ):
     seam = end.seam
     origin = np.asarray(seam.centroid.coords[0])
     extent_breaks = ground.sections.breaks_in(
         footprint.boundary.buffer(CONTACT_TOLERANCE_M)
     )
+    walk_breaks = (
+        ()
+        if walkway.is_empty
+        else (walkway.boundary, *ground.sections.breaks_in(walkway))
+    )
     seed = patch_mesh(
         footprint,
         ground.height,
         origin,
         min(1.25, end.width / 3),
-        breaks=(shapely.LineString(profile[:, :2]), pavement.boundary, *extent_breaks),
+        breaks=(
+            shapely.LineString(profile[:, :2]),
+            pavement.boundary,
+            *extent_breaks,
+            *walk_breaks,
+        ),
     )
     vertices = seed.vertices
     xy = vertices[:, :2]
@@ -149,7 +200,9 @@ def _side_road_surface(
     target[joined] = np.interp(
         shapely.line_locate_point(seam, points[joined]), profile_stations, profile[:, 2]
     )
-    pins = np.flatnonzero(outer | joined)
+    on_walk = shapely.dwithin(points, walkway, CONTACT_TOLERANCE_M)
+    target[on_walk] = vertices[on_walk, 2]
+    pins = np.flatnonzero(outer | joined | on_walk)
     panels = shapely.polygons(xy[seed.triangles])
     paved = shapely.area(shapely.intersection(panels, pavement)) > 1e-8
     frames = np.repeat((np.eye(2) / BRIDGEHEAD_SOIL_GRADE)[None], len(panels), axis=0)
@@ -163,6 +216,10 @@ def _side_road_surface(
         budget=SIDE_ROAD_APRON_BUDGET,
     ).mesh
     if fitted is None:
+        return None
+    if not walkway.is_empty and not _matches_native_walk(
+        fitted, walkway, ground, panels
+    ):
         return None
     positions = shapely.line_locate_point(seam, points[joined])
     order = np.argsort(positions)
@@ -187,7 +244,7 @@ def _side_road_surface(
 def _side_road_reservations(footprint, lead, routes, retained):
     stem = lead.buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
     centre = lead.buffer(CONTACT_TOLERANCE_M, cap_style="flat")
-    reservations = []
+    reservations, shared = [], []
     for axis, tags in routes or ():
         width = at_grade_width(tags)
         rail = tags.get("class") in {"rail", "transit"}
@@ -209,9 +266,13 @@ def _side_road_reservations(footprint, lead, routes, retained):
                     if inside.length > CONTACT_TOLERANCE_M and centre.covers(inside):
                         continue
             occupied = footprint.intersection(route_area(part, width))
-            if occupied.area > 1e-6:
+            if occupied.area <= 1e-6:
+                continue
+            if ordinary_crosswalk(tags) and part.crosses(lead):
+                shared.append(occupied)
+            else:
                 reservations.append(occupied)
-    return reservations
+    return reservations, shapely.union_all(shared)
 
 
 def _continue_side_road(end, routes):
@@ -272,7 +333,15 @@ def _continue_side_road(end, routes):
 
 
 def _fit_side_road(
-    top, deck, end, ground, protected, crossfall, rail_foundations, route_reservations
+    top,
+    deck,
+    end,
+    ground,
+    protected,
+    crossfall,
+    rail_foundations,
+    route_reservations,
+    native_walks,
 ):
     seam = end.seam
     vertices = top.vertices
@@ -307,7 +376,15 @@ def _fit_side_road(
         outside = route_area(axis, end.width + 2 * shoulder).difference(
             deck, grid_size=1e-7
         )
-        reservations = [protected, *route_reservations(outside, toe)]
+        exclusions, shared = route_reservations(outside, toe)
+        if shared.dwithin(deck, CONTACT_TOLERANCE_M):
+            exclusions.append(shared)
+            shared = shapely.Polygon()
+        reservations = [protected, *exclusions]
+        if native_walks is not None:
+            reservations.append(
+                native_walks.difference(shared.buffer(CONTACT_TOLERANCE_M))
+            )
         if rail_foundations is not None:
             reservations.extend(rail_foundations.query(outside))
         reserved = shapely.union_all(reservations)
@@ -338,6 +415,7 @@ def _fit_side_road(
                 shoulder,
                 crossfall,
                 reserved,
+                shared.intersection(footprint),
             )
         except (ValueError, shapely.GEOSException):
             continue
@@ -358,6 +436,7 @@ def fit_side_road_aprons(
     ground_replacements,
     *,
     tram_tracks=(),
+    native_walks=None,
 ):
     retained = ground_route_parts(carried_routes=ground_replacements)
 
@@ -391,6 +470,7 @@ def fit_side_road_aprons(
             crossfall,
             rail_foundations,
             route_reservations,
+            native_walks,
         )
         if apron is None:
             return None

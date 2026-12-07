@@ -75,6 +75,7 @@ from .road_bridge_piers import RoadBridgePier, draw_road_bridge_piers
 from .road_bridge_rail import fits_under_road_decks
 from .road_bridge_terrain import (
     BRIDGEHEAD_CROSSFALL,
+    SideRoadReservations,
     fit_bridgeheads,
     fit_side_road_aprons,
 )
@@ -90,6 +91,7 @@ from .road_bridges import (
     LowerRouteIndex,
     _clearance_width,
     _lower_routes,
+    lower_route_reservations,
     unresolved_road_crossings,
 )
 from .road_grades import GRADE_BUDGET, GRADE_LIMITS, carriageway_width, fit_road_grades
@@ -1133,6 +1135,7 @@ def _fit_network(
     tram_tracks=(),
     deadline=None,
     graded_walk=None,
+    side_road_reservations=None,
 ):
     footprint, axes, limits, anchors, _, extensions = layout
     fits = (
@@ -1191,17 +1194,19 @@ def _fit_network(
         )
         if fitted is not None:
             top, solid = fitted
+            reservations = side_road_reservations
             aprons = fit_side_road_aprons(
                 top,
                 footprint,
                 ground_crossing.road_ends,
                 ground,
-                protected,
+                protected if reservations is None else reservations.obstacles,
                 BRIDGE_CROSSFALL,
                 rail_foundations,
                 approach_routes,
                 ground_replacements,
                 tram_tracks=tram_tracks,
+                native_walks=None if reservations is None else reservations.native_walks,
             )
             if aprons is not None:
                 return top, solid, aprons
@@ -1380,6 +1385,11 @@ def _fit_walk_crossings(
     )
     if preview is None:
         return None
+
+    def reserve(*areas):
+        if (reserved := options.get("side_road_reservations")) is not None:
+            options["side_road_reservations"] = reserved.with_obstacles(*areas)
+
     terrain = Mesh(ground.vertices, terrain_triangles(ground.quads))
     below = tuple(
         walk
@@ -1396,6 +1406,7 @@ def _fit_walk_crossings(
             ),
         )
         protected = shapely.union_all((protected, *(walk.approaches for walk in below)))
+        reserve(*(walk.approaches for walk in below))
         options["ground_crossing"] = crossing
         result = _fit_network(
             layout,
@@ -1423,6 +1434,7 @@ def _fit_walk_crossings(
         crossing = crossing.separate((plan.omitted,))
         replacements = (*options["ground_replacements"], plan.replacement)
         protected = protected.union(banks)
+        reserve(banks)
         options.update(
             ground_crossing=crossing,
             ground_replacements=replacements,
@@ -1458,6 +1470,7 @@ def _fit_walk_crossings(
         replacements = (*options["ground_replacements"], plan.replacement)
         lower = (*lower, reservation)
         protected = shapely.union_all((protected, reservation[2], plan.banks))
+        reserve(reservation[2], plan.banks)
         relocated_walks = (plan,)
         options.update(ground_crossing=crossing, ground_replacements=replacements)
         result = _fit_network(
@@ -1500,6 +1513,8 @@ def _fit_walk_crossings(
             "ground_crossing": revised,
             "clearance_floors": cut.clearance_floors,
         }
+        if (reserved := options.get("side_road_reservations")) is not None:
+            fit_options["side_road_reservations"] = reserved.with_obstacles(cut.footprint)
         result = _fit_network(
             layout,
             lower,
@@ -1967,8 +1982,8 @@ def plan_road_bridge_networks(
                 elevated,
                 tram_tracks,
             )
-        lower = tuple(
-            _lower_routes(
+        lower_reservations = tuple(
+            lower_route_reservations(
                 elevated,
                 mouths,
                 extensions,
@@ -1979,6 +1994,7 @@ def plan_road_bridge_networks(
                 carried_routes=replacements,
             )
         )
+        lower = tuple(row.clearance for row in lower_reservations)
         water = [
             (body, body.footprint.intersection(footprint)) for body in water_bodies
         ]
@@ -2008,10 +2024,34 @@ def plan_road_bridge_networks(
             ground_pavement = crossing.footprint
         elif clearance_floors:
             ground_pavement = shapely.Polygon()
+        fixed_contacts = [fixed_terrain, structures, existing_aprons]
+        fixed_contacts.extend(area for _, area, _ in clearance_floors)
         protected = shapely.union_all(
             [fixed_terrain, structures, lower_areas, existing_aprons]
             + [area for _, area, _ in clearance_floors]
         )
+        side_road_reservations = None
+        if (
+            through_approaches is not None
+            and crossing is not None
+            and crossing.road_ends
+        ):
+            native_walks = shapely.union_all(
+                [row.clearance[2] for row in lower_reservations if row.ordinary_walk]
+            )
+            side_road_reservations = SideRoadReservations(
+                shapely.union_all(
+                    [
+                        *fixed_contacts,
+                        *(
+                            row.clearance[2]
+                            for row in lower_reservations
+                            if not row.ordinary_walk
+                        ),
+                    ]
+                ),
+                native_walks,
+            )
         result, underpass, relocated_walks, stepped_walks = None, None, (), ()
         if ground_approaches is not None:
             if (
@@ -2038,6 +2078,7 @@ def plan_road_bridge_networks(
                 "approach_routes": lower_context,
                 "ground_replacements": replacements,
                 "tram_tracks": tram_tracks,
+                "side_road_reservations": side_road_reservations,
             }
             result = _fit_network(
                 layout, lower, water, ground, source, protected, **fit_options
