@@ -177,6 +177,7 @@ class RoadBridgeNetwork:
     relocated_walks: tuple[RelocatedWalk, ...] = ()
     stepped_walks: tuple[SteppedWalkCut, ...] = ()
     bents: tuple[RoadBridgeBent, ...] = ()
+    relocated_piers: tuple[RoadBridgePier, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -200,9 +201,13 @@ class RoadBridgeNetwork:
         return tuple(pier for bent in self.bents for pier in bent.columns)
 
     @cached_property
+    def relocated_columns(self):
+        return (*self.bent_columns, *self.relocated_piers)
+
+    @cached_property
     def supports(self):
         columns = tuple(
-            (pier.footprint.centroid, pier.footprint) for pier in self.bent_columns
+            (pier.footprint.centroid, pier.footprint) for pier in self.relocated_columns
         )
         if self.piers is not None:
             return columns + tuple(
@@ -2954,9 +2959,9 @@ def _draw_wet_pier(meshes, pier, surface, panels, bed):
 
 
 def _pier_candidates(deck, extent, seats):
-    if deck.bent_columns:
+    if deck.relocated_columns:
         seats = shapely.union_all(
-            [seats, *(pier.footprint for pier in deck.bent_columns)]
+            [seats, *(pier.footprint for pier in deck.relocated_columns)]
         )
     for axis in deck.axes:
         points = shapely.get_coordinates(
@@ -3048,9 +3053,10 @@ def draw_road_bridge_network(
             0.92,
         )
     draw_road_bridge_bents(meshes, deck.bents)
+    draw_road_bridge_piers(meshes, deck.relocated_piers)
     supports = [
         pier.footprint
-        for pier in deck.bent_columns
+        for pier in deck.relocated_columns
         if extent.intersects(pier.footprint)
     ]
     if deck.piers is not None:

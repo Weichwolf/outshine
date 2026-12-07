@@ -129,6 +129,9 @@ def bridge_clearances(
             )
             for bent in deck.bents:
                 supports.extend(_bent_reservations(owner, bent))
+            supports.extend(
+                support_reservation(owner, pier) for pier in deck.relocated_piers
+            )
             if deck.piers is not None:
                 supports.extend(support_reservation(owner, pier) for pier in deck.piers)
             else:

@@ -77,6 +77,7 @@ def reframe_fitted_span(connection, source, target):
                 road.relocated_walks,
                 road.stepped_walks,
                 road.bents,
+                road.relocated_piers,
             )
         )
         or road.piers is not None

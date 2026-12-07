@@ -1,4 +1,5 @@
 import unittest
+from time import monotonic
 from types import SimpleNamespace
 
 import numpy as np
@@ -15,6 +16,8 @@ from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
 )
 from outshine.architecture.transport.road_bridge_piers import fit_road_bridge_piers
+from outshine.architecture.transport.road_bridges import PIER_INTERVAL_M
+from outshine.architecture.transport.road_support_layout import fit_road_support_layout
 from outshine.architecture.transport.surface import close_surface
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -24,6 +27,76 @@ from outshine.world.road_deck_repairs import keeps_deck_headroom
 
 
 class RoadBridgePierTest(unittest.TestCase):
+    def test_obstructing_columns_are_replaced_within_the_existing_span_limit(self):
+        area = shapely.box(0, -2, 110, 2)
+        extent = shapely.box(-2, -12, 112, 12)
+        axis = shapely.LineString([(0, 0), (110, 0)])
+        corridor = shapely.box(35, -3, 76, 3)
+        empty = shapely.Polygon()
+
+        def plane(shape, level):
+            return patch_mesh(
+                shape, lambda xy: np.full(len(xy), level), np.zeros(2), 4.0
+            )
+
+        deck = plane(area, 11.0)
+        ground = plane(extent, 0.0)
+        network = RoadBridgeNetwork(
+            area,
+            corridor,
+            empty,
+            2,
+            frozenset(),
+            None,
+            deck,
+            close_surface(deck, 1.0),
+            (),
+            (axis,),
+        )
+        old = tuple(foot for _, foot in network.supports)
+        removed = tuple(foot for foot in old if corridor.intersects(foot))
+        self.assertEqual(len(removed), 2)
+        low = plane(corridor, 1.0)
+        revised = fit_road_support_layout(
+            network,
+            removed,
+            old,
+            ground,
+            corridor,
+            empty,
+            ((low, corridor, 4.8),),
+            monotonic() + 5.0,
+        )
+        self.assertIsNotNone(revised)
+        self.assertGreaterEqual(len(revised.bents), 1)
+        self.assertIs(revised.top, network.top)
+        self.assertIs(revised.solid, network.solid)
+        self.assertTrue(all(foot.disjoint(corridor) for _, foot in revised.supports))
+        retained = [foot for foot in old if foot not in removed]
+        self.assertTrue(
+            all(foot in [shape for _, shape in revised.supports] for foot in retained)
+        )
+        stations = sorted(
+            [
+                *(axis.project(foot.centroid) for foot in retained),
+                *(axis.project(p.footprint.centroid) for p in revised.relocated_piers),
+                *(axis.project(b.bearing_area.centroid) for b in revised.bents),
+            ]
+        )
+        self.assertLessEqual(float(np.max(np.diff(stations))), PIER_INTERVAL_M + 2e-6)
+        self.assertIsNone(
+            fit_road_support_layout(
+                network,
+                removed,
+                old,
+                ground,
+                corridor,
+                extent,
+                ((low, corridor, 4.8),),
+                monotonic() + 5.0,
+            )
+        )
+
     def test_transverse_support_spans_a_retained_road(self):
         footprint = shapely.box(0, -2, 40, 2)
         corridor = shapely.box(0, -2.8, 40, 2.8)
