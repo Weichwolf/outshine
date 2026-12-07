@@ -7,11 +7,13 @@ import shapely
 from outshine.architecture.transport.bridge_banks import (
     APPROACH_BANK_GRADE,
     BankSlope,
+    RoadBankContact,
     approach_banks,
     bank_protection,
     bank_rim,
     fit_approach_bank,
     refine_bank_surface,
+    road_approach_banks,
 )
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
@@ -617,6 +619,37 @@ class BridgePassageTest(unittest.TestCase):
         np.testing.assert_allclose(z[[0, 2, 3]], [0, 1, 1], atol=3e-6)
         self.assertGreater(z[1], 0.05)
         self.assertLess(z[1], 0.95)
+
+    def test_road_bank_follows_supported_pavement_and_leaves_bridge_open(self):
+        domain = box(-24, -12, 24, 12)
+        terrain = lambda xy: np.zeros(len(xy))
+        vertices, quads = terrain_grid(SimpleNamespace(height=terrain), 24)
+        ground = GroundSections(vertices, quads, terrain, ())
+        footprint = box(-16, -2, 16, 2)
+        top = patch_mesh(footprint, lambda xy: np.full(len(xy), 1.0), np.zeros(2), 1)
+        road = SimpleNamespace(
+            top=top,
+            footprint=footprint,
+            ground_pavement=box(-16, -2, 0, 2),
+            anchors=(LineString([(-16, -2), (-16, 2)]),),
+            ground_seams=(),
+        )
+        contact = RoadBankContact.from_network(road)
+        retained_route = box(-20, -5, 20, -2.2)
+        [bank] = road_approach_banks((contact,), ground, retained_route, domain)
+
+        self.assertTrue(bank.footprint.disjoint(retained_route))
+        self.assertLessEqual(bank.footprint.bounds[2], 2e-6)
+        self.assertGreater(bank.footprint.bounds[0], -16.01)
+        probes = np.array([[-8.0, 2.0, 0.0], [-8.0, bank.footprint.bounds[3], 0.0]])
+        np.testing.assert_allclose(bank.heights(probes), [1.0, 0.0], atol=3e-6)
+        mesh = bank.surface.mesh
+        a, b, c = mesh.vertices[mesh.triangles].transpose(1, 0, 2)
+        normal = np.cross(b - a, c - a)
+        self.assertLessEqual(
+            max(np.linalg.norm(normal[:, :2], axis=1) / abs(normal[:, 2])),
+            APPROACH_BANK_GRADE + 1e-6,
+        )
 
     def test_raised_rail_bank_fills_open_ground_and_leaves_roadside_retained(self):
         domain = box(-20, -20, 20, 20)

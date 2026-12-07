@@ -27,11 +27,13 @@ from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
     RAIL_BANK_REACH_M,
     BankSlope,
+    RoadBankContact,
     approach_banks,
     bank_protection,
     bank_rim,
     bank_slopes,
     refine_bank_surface,
+    road_approach_banks,
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
@@ -1968,14 +1970,22 @@ def fit_ground_contacts(
         if tunnel.vault is not None
     )
     vault_paths = [approach for vault in vaults for approach in vault.approaches]
-    if cycleways or rail_paths or vault_paths:
+    road_banks = [
+        contact
+        for road, _ in profiled_bridge_cuts
+        if (contact := RoadBankContact.from_network(road)) is not None
+    ]
+    if cycleways or rail_paths or vault_paths or road_banks:
         paths = (
             [*(landing.path for landing in cycleways), *lower_cycleways]
             if cycleways
             else []
         )
         nearby = shapely.union_all(
-            [path.footprint for path in (*paths, *rail_paths, *vault_paths)]
+            [
+                *(path.footprint for path in (*paths, *rail_paths, *vault_paths)),
+                *(contact.retaining_edge for contact in road_banks),
+            ]
         ).buffer(RAIL_BANK_REACH_M if rail_paths else BANK_REACH_M, quad_segs=2)
         shapely.prepare(nearby)
         protected = shapely.union_all(
@@ -2028,6 +2038,18 @@ def fit_ground_contacts(
             )
             dry_banks.extend(
                 approach_banks(rail_paths, bridge_ground(), occupied, extent, rail=True)
+            )
+        if road_banks:
+            occupied = shapely.union_all(
+                [
+                    protected,
+                    *(bank.footprint for bank in dry_banks),
+                    *(road.footprint for road in architecture.bridge_networks),
+                ],
+                grid_size=1e-6,
+            )
+            dry_banks.extend(
+                road_approach_banks(road_banks, bridge_ground(), occupied, extent)
             )
         bank_grades.extend(dry_banks)
         earthworks.extend((bank, "ground") for bank in dry_banks)

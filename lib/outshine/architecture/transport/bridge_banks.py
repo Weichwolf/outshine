@@ -30,6 +30,7 @@ from outshine.terrain.ground_surface import (
 
 if TYPE_CHECKING:
     from outshine.architecture.transport.rail_approaches import RailFormation
+    from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 
 BANK_REACH_M = 8.0
 RAIL_BANK_REACH_M = 2 * BANK_REACH_M
@@ -45,13 +46,40 @@ BANK_MESH_MIN_EDGE_M = 0.125
 BANK_MESH_REFINEMENT_PASSES = 6
 
 
+@dataclass(frozen=True, slots=True)
+class RoadBankContact:
+    footprint: shapely.Geometry
+    retaining_edge: shapely.Geometry
+    surface: SurfaceSampler
+    breaks: np.ndarray
+
+    @classmethod
+    def from_network(cls, road: "RoadBridgeNetwork"):
+        supported = road.ground_pavement
+        if supported is None or supported.is_empty:
+            return None
+        seams = shapely.union_all((*road.anchors, *road.ground_seams))
+        edge = road.footprint.boundary.intersection(supported.buffer(2e-6))
+        edge = edge.difference(seams.buffer(2e-6))
+        if edge.length < END_TAPER_M:
+            return None
+        top = road.top
+        breaks = shapely.linestrings(top.vertices[_sorted_boundary(top.triangles), :2])
+        return cls(
+            road.footprint,
+            edge,
+            SurfaceSampler(top, xy_tolerance_m=2e-6, height_tolerance_m=3e-6),
+            breaks,
+        )
+
+
 @dataclass(frozen=True)
 class BankSlope:
     footprint: shapely.Geometry
     contact: shapely.Geometry
     exterior: shapely.Geometry
     ends: shapely.Geometry
-    approach: "Passage | RailFormation"
+    approach: "Passage | RailFormation | RoadBankContact"
     surface: SurfaceSampler | None = None
     allow_fill: bool = False
     end_taper_m: float = END_TAPER_M
@@ -319,9 +347,9 @@ def approach_rim(slope, ground):
     return original + taper * (delta if slope.allow_fill else np.minimum(delta, 0))
 
 
-def rail_approach_bands(path, ground, occupied):
+def daylight_bands(path, ground, occupied, reach):
     shapely.prepare(occupied)
-    reaches = np.arange(0.5, RAIL_BANK_REACH_M + 0.5, 0.5)
+    reaches = np.arange(0.5, reach + 0.5, 0.5)
     for edge in shapely.get_parts(shapely.line_merge(path.retaining_edge)):
         if edge.geom_type != "LineString" or edge.length < END_TAPER_M:
             continue
@@ -414,45 +442,72 @@ def approach_banks(
         bands = (
             chain(
                 _rail_bed_pockets(path, occupied),
-                rail_approach_bands(path, ground, occupied),
+                daylight_bands(path, ground, occupied, RAIL_BANK_REACH_M),
             )
             if rail
             else approach_bands(path, ground, occupied, support)
         )
-        for edge, strip in bands:
-            available = local_extent.difference(occupied, grid_size=BANK_OVERLAY_GRID_M)
-            free = strip.intersection(available, grid_size=BANK_OVERLAY_GRID_M)
-            for area in polygons(free):
-                if area.area < 1:
-                    continue
-                contact = shapely.line_merge(
-                    boundary_contact(area, edge).intersection(
-                        boundary_contact(area, path.retaining_edge)
-                    )
+        for slope in _fit_bands(
+            path,
+            ground,
+            occupied,
+            local_extent,
+            bands,
+            allow_fill=rail or allow_fill,
+            support=support,
+        ):
+            accepted.append(slope.footprint)
+            yield slope
+
+
+def _fit_bands(path, ground, occupied, extent, bands, *, allow_fill, support=None):
+    for edge, strip in bands:
+        available = extent.difference(occupied, grid_size=BANK_OVERLAY_GRID_M)
+        free = strip.intersection(available, grid_size=BANK_OVERLAY_GRID_M)
+        for area in polygons(free):
+            if area.area < 1:
+                continue
+            contact = shapely.line_merge(
+                boundary_contact(area, edge).intersection(
+                    boundary_contact(area, path.retaining_edge)
                 )
-                contact = max(
-                    (
-                        part
-                        for part in shapely.get_parts(contact)
-                        if part.geom_type == "LineString"
-                    ),
-                    key=lambda part: part.length,
-                    default=None,
-                )
-                if contact is None or contact.length < END_TAPER_M:
-                    continue
-                slope = fit_approach_bank(
-                    path,
-                    ground,
-                    area,
-                    contact,
-                    allow_fill=rail or allow_fill,
-                    abutment=support,
-                )
-                if slope is not None:
-                    occupied = occupied.union(area, grid_size=BANK_OVERLAY_GRID_M)
-                    accepted.append(area)
-                    yield slope
+            )
+            contact = max(
+                (
+                    part
+                    for part in shapely.get_parts(contact)
+                    if part.geom_type == "LineString"
+                ),
+                key=lambda part: part.length,
+                default=None,
+            )
+            if contact is None or contact.length < END_TAPER_M:
+                continue
+            slope = fit_approach_bank(
+                path, ground, area, contact, allow_fill=allow_fill, abutment=support
+            )
+            if slope is not None:
+                occupied = occupied.union(area, grid_size=BANK_OVERLAY_GRID_M)
+                yield slope
+
+
+def road_approach_banks(contacts, ground, protected, extent):
+    reservations = FootprintIndex((protected,))
+    accepted = []
+    for contact in contacts:
+        scope = extent.intersection(
+            contact.retaining_edge.envelope.buffer(BANK_REACH_M, join_style="mitre")
+        )
+        if scope.is_empty:
+            continue
+        occupied = polygonal_area(occupied_in(scope, reservations.occupied, accepted))
+        occupied = occupied.union(contact.footprint, grid_size=BANK_OVERLAY_GRID_M)
+        bands = daylight_bands(contact, ground, occupied, BANK_REACH_M)
+        for slope in _fit_bands(
+            contact, ground, occupied, scope, bands, allow_fill=True
+        ):
+            accepted.append(slope.footprint)
+            yield slope
 
 
 def bank_rim(ground, slopes):
