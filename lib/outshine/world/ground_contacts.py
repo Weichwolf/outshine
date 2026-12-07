@@ -2563,7 +2563,7 @@ def fit_ground_contacts(
     separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
 
     def add_ground_surface(material, points, faces):
-        if material in CARRIAGEWAY_MATERIALS and len(faces):
+        if material in ROUTE_MATERIALS and len(faces):
             start = len(meshes.get(material, ((), ()))[1])
             ground_pavement.setdefault(material, []).append(
                 slice(start, start + len(faces))

@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.layered_path_fit import seat_layered_path
+from outshine.architecture.transport.layered_path_routes import layered_path_routes
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
     PAVEMENT_SEAM_M,
@@ -23,6 +25,7 @@ from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriagewa
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
+    Viaduct,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.geodesy import LocalMetricFrame
@@ -252,8 +255,69 @@ def _fit(source, baseline, decks, design, search):
     raise ValueError("No fork fits within the port search budget")
 
 
+def _path_contacts(source, world, road, radius):
+    extent = shapely.box(-radius, -radius, radius, radius)
+    found = []
+    for path in layered_path_routes(source.transport_graph, source.metric, extent):
+        if not path.axis.intersects(road.footprint):
+            continue
+        bridge, _ = _surface(world, path.bridge.material, path.bridge.axis.buffer(12.0))
+        ground, _ = _surface(
+            world, path.ground.material, path.ground.axis.buffer(12.0), at_grade=True
+        )
+        if bridge is None or ground is None:
+            continue
+        for seat in seat_layered_path(
+            path, bridge, ground, extent, width_m=path.width_m
+        ):
+            profile = seat.edge_profiles[0]
+            edge = shapely.force_2d(profile)
+            xyz = np.asarray(profile.coords)
+            carriers = [
+                deck
+                for deck in world.architecture.viaducts
+                if isinstance(deck, Viaduct)
+                and deck.outline_layer == path.bridge.route.attributes.domain[1]
+                and deck.footprint.covers(edge)
+                and shapely.union_all([area for _, area in deck.walks])
+                .buffer(CONTACT_TOLERANCE_M)
+                .covers(edge)
+                and np.allclose(
+                    deck.height(xyz[:, :2]), xyz[:, 2], rtol=0, atol=PAVEMENT_SEAM_M
+                )
+            ]
+            if len(carriers) != 1:
+                continue
+            found.append(
+                {
+                    "sources": [
+                        arm.source[1]
+                        for arm in (path.bridge.route, path.source, path.ground.route)
+                    ],
+                    "source_gap_m": path.ground_gap_m,
+                    "seat_setback_m": seat.setbacks_m,
+                    "receiving_deck": carriers[0].outline_id,
+                    "clear_width_m": path.width_m,
+                    "toward_ground": sorted(path.toward_ground),
+                    "toward_bridge": sorted(path.toward_bridge),
+                }
+            )
+            break
+    if not found:
+        raise ValueError("No layered access corridor has two paved contacts")
+    return found
+
+
 def _review(
-    design, snapshot, pins, cache, *, search=False, reference=None, prepare_only=False
+    design,
+    snapshot,
+    pins,
+    cache,
+    *,
+    search=False,
+    reference=None,
+    prepare_only=False,
+    path_contacts=False,
 ):
     case = design["window"]
     calls, decks = {}, {}
@@ -299,6 +363,10 @@ def _review(
     ):
         raise ValueError("Scene assembly did not mount the fitted fork")
     report = _measure(world, connection, floors, grade)
+    if path_contacts:
+        report["path_contacts"] = _path_contacts(
+            source, world, connection.road, case["radius_m"]
+        )
     if reference is not None:
         before_z = original.road.top.vertices[:, 2] + origin.datum
         after_z = connection.road.top.vertices[:, 2] + frame.datum
@@ -317,6 +385,7 @@ def main():
     parser.add_argument("--mesh", type=Path)
     parser.add_argument("--shifted", action="store_true")
     parser.add_argument("--search", action="store_true")
+    parser.add_argument("--path-contacts", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
@@ -327,7 +396,13 @@ def main():
         )
         design = design | {"window": design["shifted_window"]}
     report, world, plan = _review(
-        design, snapshot, pins, cache, search=args.search, reference=reference
+        design,
+        snapshot,
+        pins,
+        cache,
+        search=args.search,
+        reference=reference,
+        path_contacts=args.path_contacts,
     )
     print(json.dumps(report), flush=True)
     if args.mesh:

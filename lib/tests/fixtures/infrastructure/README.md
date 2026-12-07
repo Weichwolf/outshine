@@ -124,8 +124,10 @@ seams and slab clearance against retained crossing surfaces after assembly.
 Pass `--shifted` to mount the same fit in the shifted 426 m window and repeat
 the checks against its pavement. Pass `--search` to select ground contacts
 from the built approaches with up to 24 trials. Source corridors and deck
-identities are pinned. Automatic corridor selection and continuity of the
-lower paths stay open.
+identities for the road fork are pinned. Pass `--path-contacts` to discover
+lower access corridors from the route graph and verify both contacts against
+the built walkway and ground pavement. The replay reports source identity,
+supported width and permitted travel modes in each direction.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
