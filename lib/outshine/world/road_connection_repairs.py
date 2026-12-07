@@ -16,6 +16,7 @@ from outshine.architecture.transport.surface import slab_for_rendering
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
     SLAB_DEPTH,
+    viaduct_columns,
 )
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import (
@@ -82,26 +83,73 @@ def _clearance_floors(source, floors, footprint):
         yield floor, domain, clearance
 
 
+def _raised_clearance(world, layout, layer):
+    area = layout.footprint
+    layer = max((layer, *(contact.outline_layer for _, contact in layout.deck_joins)))
+    overhead, ceilings, columns = [], [], []
+    for surface in world.viaduct_surfaces:
+        deck = surface.deck
+        if (
+            deck.outline_layer <= layer
+            or deck.outline_id is None
+            or deck.stack_spacing is not None
+            or deck.steel_truss
+            or deck.shore_approaches
+            or not deck.footprint.intersects(area)
+        ):
+            continue
+        vertices, faces = world["bridge deck"]
+        part = surface.faces["bridge deck"]
+        soffit, domain = _surface(
+            {"deck": (vertices, faces[part])}, "deck", area, underside=True
+        )
+        if domain.area <= CONTACT_TOLERANCE_M**2:
+            continue
+        overhead.append(surface)
+        ceilings.append((soffit, domain, DEFAULT_ROAD_CLEARANCE_M))
+        columns.extend(column for _, column in viaduct_columns(deck))
+    floors = []
+    for name, part in {
+        "bridge deck": slice(None),
+        **world.support.raised_pavement_faces,
+    }.items():
+        if name not in world:
+            continue
+        vertices, faces = map(np.asarray, world[name])
+        faces = faces[part]
+        if overhead:
+            keep = np.ones(len(faces), dtype=bool)
+            begin = part.start or 0
+            for surface in overhead:
+                above = surface.faces[name]
+                start = max(0, above.start - begin)
+                stop = above.stop - begin
+                if start < stop:
+                    keep[start:stop] = False
+            faces = faces[keep]
+        floor, domain = _surface({"deck": (vertices, faces)}, "deck", area)
+        if domain.area > CONTACT_TOLERANCE_M**2:
+            floors.append((floor, domain, DEFAULT_ROAD_CLEARANCE_M))
+    return floors, ceilings, shapely.union_all(columns)
+
+
 def fit_road_connection(
     source, world, layout, tags, ground, pavement, elevation, occupied
 ):
     cuts = protected_road_cuts(source, layout)
     layout = replace(layout, cuts=cuts)
     floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
-    raised = []
-    for buffer in (world["bridge deck"], *world.raised_pavement()):
-        surface, area = _surface({"deck": buffer}, "deck", layout.footprint)
-        if area.area > CONTACT_TOLERANCE_M**2:
-            raised.append((surface, area, DEFAULT_ROAD_CLEARANCE_M))
+    raised, ceilings, columns = _raised_clearance(world, layout, tags.get("layer", 1))
     connection = fit_road_span(
         layout,
         tags,
         ground,
         elevation,
         cut_depth_m=SLAB_DEPTH,
-        occupied=occupied,
+        occupied=occupied.union(columns),
         ground_pavement=pavement,
         lower=(*_clearance_floors(source, floors, layout.footprint), *raised),
+        upper=ceilings,
     )
     if connection is None:
         return None

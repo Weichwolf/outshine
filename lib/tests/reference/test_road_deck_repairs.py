@@ -5,8 +5,11 @@ from unittest.mock import Mock, patch
 import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
-from outshine.architecture.transport.road_bridges import RoadDeckEndGap
-from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
+from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
+from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
+    plan_road_span,
+)
 from outshine.architecture.transport.road_deck_joints import (
     RoadDeckApproach,
     RoadDeckJoint,
@@ -18,11 +21,73 @@ from outshine.architecture.transport.road_deck_transition import (
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import terrain_grid
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
+from outshine.world.road_connection_repairs import (
+    accepts_road_connection,
+    fit_road_connection,
+)
 from outshine.world.road_overpass_replacements import _lower_roads
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_span_under_an_owned_deck_keeps_headroom_and_avoids_piers(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+
+        def deck(identity, area, layer, elevation, *, supports=()):
+            return Viaduct(
+                area,
+                area,
+                layer,
+                frozenset(),
+                empty,
+                np.asarray(area.centroid.coords[0]),
+                np.array([1.0, 0.0] if identity != 3 else [0.0, 1.0]),
+                20.0,
+                elevation,
+                0.0,
+                supports=supports,
+                outline_id=identity,
+            )
+
+        west = deck(1, shapely.box(-42, -5, -22, 5), 1, 6.0)
+        east = deck(2, shapely.box(22, -5, 42, 5), 1, 6.0)
+        crossing = shapely.box(-4, -10, 4, 10)
+        route = shapely.LineString([(-30, 0), (30, 0)])
+        layout = plan_road_span(route, 3.75, (0, 0), deck_ends=(west, east))
+        ground = BridgeGround(source, *terrain_grid(source, 50))
+        tags = {"class": "motorway", "layer": 1}
+        pier = (np.zeros(2), shapely.Point(0, 0).buffer(0.5))
+
+        for layer, level, supports, valid in (
+            (3, 12.5, (), True),
+            (3, 10.0, (), False),
+            (3, 12.5, (pier,), False),
+            (0, 3.0, (), False),
+        ):
+            with self.subTest(layer=layer, level=level, pier=bool(supports)):
+                upper = deck(3, crossing, layer, level, supports=supports)
+                decks = (west, east, upper)
+                world = mesh.assemble(source, 50, decks)
+                repair = fit_road_connection(
+                    source, world, layout, tags, ground, None, source.height, empty
+                )
+                if not valid:
+                    self.assertIsNone(repair)
+                    continue
+                self.assertIsNotNone(repair)
+                mounted = mesh.assemble(
+                    source, 50, decks, planned_road_connections=(repair.connection,)
+                )
+                self.assertTrue(accepts_road_connection(mounted, repair))
+                lower_z = indexed_surface_elevations(mounted["road"])(
+                    [[0, 0]], ceiling=8
+                )
+                upper_z = indexed_surface_elevations(mounted["road"])([[0, 0]])
+                self.assertTrue(np.isfinite(lower_z).all())
+                np.testing.assert_allclose(upper_z, level)
+
     def test_mounted_transition_consumes_only_its_replaced_source_sections(self):
         layer = 1
         approach_axes = (

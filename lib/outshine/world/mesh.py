@@ -139,6 +139,7 @@ from outshine.world.geometry_products import (
     LocalGeometry,
     RejectedBridgeCap,
     UnfittedRouteSurface,
+    ViaductSurface,
 )
 from outshine.world.ground_contacts import fit_ground_contacts
 from outshine.world.ground_deck_repairs import (
@@ -862,6 +863,7 @@ def _assemble(
                 owner.footprint.boundary.intersection(link.footprint.buffer(2e-6))
             )
         draw_station_rail_link(meshes, link, grade)
+    viaduct_surfaces = []
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         lower = lower_decks.get(viaduct.stack_key) if viaduct.stack_spacing else None
         if (
@@ -878,6 +880,10 @@ def _assemble(
             for path in architecture.fitted_paths
             if path.carrier is not None and path.carrier.matches(viaduct)
         ]
+        surface_start = {
+            name: len(meshes.get(name, ((), ()))[1])
+            for name in ("bridge deck", *raised_road_start)
+        }
         draw_viaduct(
             meshes,
             viaduct,
@@ -917,6 +923,15 @@ def _assemble(
                 if viaduct.stack_spacing
                 else ()
             ),
+        )
+        viaduct_surfaces.append(
+            ViaductSurface(
+                viaduct,
+                {
+                    name: slice(start, len(meshes.get(name, ((), ()))[1]))
+                    for name, start in surface_start.items()
+                },
+            )
         )
         draw_suspension(
             meshes, viaduct, source, extent, carried_clearance(viaduct.tracks)
@@ -1656,5 +1671,10 @@ def _assemble(
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     return LocalGeometry(
-        meshes, architecture, support, fitted.channel_approaches, tuple(unfitted_routes)
+        meshes,
+        architecture,
+        support,
+        fitted.channel_approaches,
+        tuple(unfitted_routes),
+        tuple(viaduct_surfaces),
     )
