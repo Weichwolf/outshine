@@ -20,6 +20,7 @@ from outshine.architecture.transport.bridge_approaches import (
     mapped_bridge_ramps,
     mapped_carriageway_approaches,
 )
+from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
 from outshine.architecture.transport.masonry_vaults import masonry_vaults_by_way
 from outshine.architecture.transport.rail_design import (
@@ -198,6 +199,8 @@ class LocalScene:
                     access_omissions.extend(omitted)
                     data, bypasses = select_driveway_bypasses(data, tile)
                     access_omissions.extend(bypasses)
+                    data, busways = select_busway_bypasses(data, tile)
+                    access_omissions.extend(busways)
                     data, reductions = select_parking_levels(data, tile)
                     level_reductions.extend(reductions)
                     vectors[tile] = {
