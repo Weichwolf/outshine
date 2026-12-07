@@ -169,6 +169,22 @@ def accepts_deck_transition(transition, before, after):
     )
 
 
+def publish_deck_transition(world, transition):
+    world.architecture.road_deck_transitions = (transition,)
+    gaps = world.architecture.road_deck_end_gaps
+    if gaps:
+        replaced = {
+            (way, level): section.buffer(PAVEMENT_SEAM_M)
+            for way, level, section in transition.replaced_source_sections
+        }
+        world.architecture.road_deck_end_gaps = tuple(
+            gap
+            for gap in gaps
+            if (section := replaced.get((gap.source_way, gap.layer))) is None
+            or not section.covers(gap.fragment)
+        )
+
+
 def keeps_deck_headroom(world, road, swept):
     for material, underside in (
         ("bridge deck", False),

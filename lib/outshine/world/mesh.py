@@ -142,6 +142,7 @@ from outshine.world.ground_deck_repairs import (
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
     motorway_deck_repair,
+    publish_deck_transition,
 )
 from outshine.world.road_overpass_replacements import road_overpass_replacements
 
@@ -201,7 +202,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         ):
             current, transition = fitted, candidate
             decks, ends, prior = revised_decks, revised_approaches, connections
-            current.architecture.road_deck_transitions = (transition,)
+            publish_deck_transition(current, transition)
     drafts, revised_decks = ground_deck_repairs(source, current, decks, ends, radius)
     if not drafts:
         return current
@@ -237,9 +238,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         and (accepted is None or accepted.accepts(fitted))
         and (transition is None or accepts_deck_transition(transition, current, fitted))
     ):
-        fitted.architecture.road_deck_transitions = (
-            current.architecture.road_deck_transitions
-        )
+        if transition is not None:
+            publish_deck_transition(fitted, transition)
         fitted.architecture.ground_deck_ramps = ramps
         return fitted
     return current
@@ -1299,6 +1299,7 @@ def _assemble(
                         deck,
                         extent,
                         lambda xy: source.height(xy) + 0.035,
+                        source_way=prop.get("id"),
                     )
                 )
                 if gaps:

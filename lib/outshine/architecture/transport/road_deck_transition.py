@@ -7,6 +7,7 @@ from math import ceil
 import numpy as np
 import shapely
 from scipy.interpolate import CubicHermiteSpline
+from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
@@ -46,6 +47,27 @@ class RoadDeckTransition:
             for old, terminal in zip(originals, self.terminals, strict=True)
         }
         return tuple(revisions.get(id(deck), deck) for deck in decks)
+
+    @property
+    def replaced_source_sections(self):
+        departure, arrival = self.joint.departure, self.joint.arrival
+        before, after = self.setbacks_m
+        return (
+            (
+                departure.source_way,
+                departure.deck.outline_layer,
+                substring(
+                    departure.axis,
+                    departure.axis.length - before,
+                    departure.axis.length,
+                ),
+            ),
+            (
+                arrival.source_way,
+                arrival.deck.outline_layer,
+                substring(arrival.axis, 0, after),
+            ),
+        )
 
 
 def _port(axis, station):

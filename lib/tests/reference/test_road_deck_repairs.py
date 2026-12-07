@@ -5,10 +5,47 @@ from unittest.mock import Mock, patch
 import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.road_bridges import RoadDeckEndGap
+from outshine.architecture.transport.road_deck_transition import RoadDeckTransition
 from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_old_gap_is_resolved_only_on_the_source_section_the_transition_replaces(
+        self,
+    ):
+        departure = SimpleNamespace(
+            axis=shapely.LineString([(0, 0), (30, 0)]),
+            source_way=21,
+            deck=SimpleNamespace(outline_layer=2),
+        )
+        arrival = SimpleNamespace(
+            axis=shapely.LineString([(30, 0), (60, 1)]),
+            source_way=22,
+            deck=SimpleNamespace(outline_layer=3),
+        )
+        transition = RoadDeckTransition(
+            SimpleNamespace(departure=departure, arrival=arrival),
+            (),
+            None,
+            4.0,
+            (10, 10),
+            0.0,
+            1,
+        )
+        raw = shapely.LineString([(25, 0), (30, 0)])
+        straddling = shapely.LineString([(19, 0), (30, 0)])
+        gaps = (
+            RoadDeckEndGap(2, raw, 3.0, 21),
+            RoadDeckEndGap(3, raw, 3.0, 21),
+            RoadDeckEndGap(2, raw, 3.0, 23),
+            RoadDeckEndGap(2, straddling, 3.0, 21),
+        )
+        world = SimpleNamespace(architecture=ArchitecturePlan(road_deck_end_gaps=gaps))
+        road_deck_repairs.publish_deck_transition(world, transition)
+        self.assertEqual(world.architecture.road_deck_transitions, (transition,))
+        self.assertEqual(world.architecture.road_deck_end_gaps, gaps[1:])
+
     def test_deck_join_checks_the_lane_across_a_segmented_seam(self):
         axis = shapely.LineString([(-20, 0), (0, 0)])
         road = SimpleNamespace(axes=(axis,), height=lambda xy: np.zeros(len(xy)))
