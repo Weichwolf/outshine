@@ -1,10 +1,8 @@
 """Rebuild the six-port Enoggera study from pinned observations in two windows."""
 
-import argparse
 import json
-from functools import partial
+from dataclasses import replace
 from itertools import chain
-from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -36,7 +34,6 @@ from outshine.geometry.surface_overlay import (
     surface_overlay,
 )
 from outshine.terrain.ground_surface import indexed_surface_elevations
-from outshine.world import sources
 from outshine.world.road_overpass_replacements import PAVEMENT_SEAM_M
 from shapely.ops import substring
 
@@ -44,7 +41,7 @@ from .enoggera_diverge_review import _load_reference
 from .enoggera_road_review import _surface_reservations
 from .enoggera_southwest_review import _axis
 from .north_road_review import _course
-from .route_review import _assemble, _offline
+from .route_review import _assemble
 
 ALIGNMENT = {
     "model": "circle",
@@ -120,15 +117,7 @@ def _routes(source, frame, design, ramp):
     return routes
 
 
-def _layout(source, anchor, routes, design, width):
-    if (source.lon, source.lat) != (anchor.lon, anchor.lat):
-        origin = [anchor.lon, anchor.lat]
-        routes = {
-            name: shapely.LineString(
-                source.metric(*(np.asarray(axis.coords) / anchor.metres + origin).T)
-            )
-            for name, axis in routes.items()
-        }
+def _layout(routes, design, width):
     order = tuple(routes)
     layout = plan_road_span(
         routes["southwest"],
@@ -158,7 +147,7 @@ def _reservations(world, area):
     }
 
 
-def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
+def _retired_deck(source, decks, design, retired_id):
     retired = next(deck for deck in decks if deck.outline_id == retired_id)
     observed = {
         id(geometry): tags.get("id")
@@ -174,8 +163,10 @@ def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
         raise ValueError(
             "The replacement does not account for the retired deck's users"
         )
-    area = layout.footprint
-    reservations = _reservations(baseline, area)
+    return retired
+
+
+def _crossing_tracks(source, area):
     tracks = tuple(
         axis
         for axis in source.surface_rail_lines
@@ -183,6 +174,14 @@ def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
     )
     if not tracks:
         raise ValueError("The interchange must exercise the lower railway")
+    return tracks
+
+
+def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
+    retired = _retired_deck(source, decks, design, retired_id)
+    area = layout.footprint
+    reservations = _reservations(baseline, area)
+    tracks = _crossing_tracks(source, area)
     sweep = polygonal_area(
         area.intersection(
             shapely.union_all(
@@ -227,14 +226,79 @@ def _fit(source, baseline, decks, layout, design, width, radius, retired_id):
     )
     if plan is None:
         raise ValueError("No height fit for the six-port plan")
-    return plan, tracks
+    return plan
 
 
-def _measure(world, plan, tracks, layout, datum):
+def _project_plan(plan, source, target, retired):
+    road = plan.road
+    offset = target.metric(np.array([source.lon]), np.array([source.lat]))[0]
+    scale = target.metres / source.metres
+    datum_shift = source.datum - target.datum
+
+    def project_shape(shape):
+        return shapely.transform(shape, lambda xy: xy * scale + offset)
+
+    def project_mesh(mesh):
+        vertices = mesh.vertices.copy()
+        vertices[:, :2] = vertices[:, :2] * scale + offset
+        vertices[:, 2] += datum_shift
+        return Mesh(vertices, mesh.triangles)
+
+    axes = tuple(map(project_shape, road.axes))
+    return replace(
+        plan,
+        road=replace(
+            road,
+            footprint=project_shape(road.footprint),
+            lower_routes=project_shape(road.lower_routes),
+            pier_exclusions=project_shape(road.pier_exclusions),
+            outline=retired.footprint,
+            top=project_mesh(road.top),
+            solid=project_mesh(road.solid),
+            anchors=tuple(map(project_shape, road.anchors)),
+            axes=axes,
+            carriageways=frozenset(map(id, axes)),
+            ground_pavement=project_shape(road.ground_pavement),
+        ),
+    )
+
+
+def _seam_jump(road, pavement):
+    roof = surface_index(road.top)
+    jumps = []
+    for edge in road.anchors:
+        points = shapely.get_coordinates(shapely.segmentize(edge, 0.05))
+        sample = shapely.points(points)
+        if not shapely.dwithin(
+            sample, roof.geometries[roof.nearest(sample)], CONTACT_TOLERANCE_M
+        ).all():
+            raise ValueError("The fitted surface leaves an uncovered road contact")
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                edge, np.linspace(0.03, 0.97, 65), normalized=True
+            )
+        )
+        dx, dy = points[-1] - points[0]
+        step = 0.001 * np.array([-dy, dx]) / np.hypot(dx, dy)
+        if shapely.contains_xy(road.footprint, *(xy[len(xy) // 2] + step)):
+            step = -step
+        inside = road.height(xy - step)
+        outside = pavement(xy + step, ceiling=inside + PAVEMENT_SEAM_M)
+        if not np.isfinite(inside).all() or not np.isfinite(outside).all():
+            raise ValueError(
+                "The emitted pavement does not seat across the road contact"
+            )
+        jumps.append(float(np.max(abs(inside - outside))))
+    if max(jumps) > PAVEMENT_SEAM_M:
+        raise ValueError("The emitted pavement leaves a step at a road contact")
+    return max(jumps)
+
+
+def _measure(world, plan, source):
     road = plan.road
     pavement = indexed_surface_elevations(world["road"])
     grades, paths = [], []
-    for axis in layout.axes:
+    for axis in road.axes:
         margin = CONTACT_TOLERANCE_M
         stations = np.linspace(
             margin, axis.length - margin, 1 + int(np.ceil(axis.length / 0.2))
@@ -249,21 +313,13 @@ def _measure(world, plan, tracks, layout, datum):
                 "The emitted road leaves a gap or a different surface on a chosen route"
             )
         grades.append(float(np.max(abs(np.diff(built) / np.diff(stations)))))
-        paths.append(built + datum)
+        paths.append(built + source.datum)
     if max(grades) > GRADE_LIMITS["motorway"]:
         raise ValueError("The emitted road exceeds the motorway grade")
 
-    roof = surface_index(road.top)
-    for edge in layout.ground_edges:
-        points = shapely.points(shapely.get_coordinates(shapely.segmentize(edge, 0.05)))
-        if not shapely.dwithin(
-            points, roof.geometries[roof.nearest(points)], CONTACT_TOLERANCE_M
-        ).all():
-            raise ValueError("The fitted surface leaves an uncovered road contact")
-
     ballast = indexed_surface_elevations(world["rail ballast"])
     rail_probes = 0
-    for axis in tracks:
+    for axis in _crossing_tracks(source, road.footprint):
         for section in shapely.get_parts(axis.intersection(road.footprint.buffer(3))):
             if section.geom_type != "LineString":
                 continue
@@ -291,6 +347,7 @@ def _measure(world, plan, tracks, layout, datum):
         clearances[name] = float(shortest)
     return {
         "pavement_probes": sum(len(path) for path in paths),
+        "maximum_ground_seam_jump_m": _seam_jump(road, pavement),
         "maximum_grade": max(grades),
         "rail_probes": rail_probes,
         "clearance_m": clearances,
@@ -298,56 +355,54 @@ def _measure(world, plan, tracks, layout, datum):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--window", type=int, choices=(0, 1))
-    args = parser.parse_args()
     config, frame, snapshot, pins, cache = _load_reference()
     design, ramp = config["enoggera_interchange"], config["enoggera_southwest"]
     first = _window(frame, design["windows"][0])
-    with patch.object(sources, "acquire", partial(_offline, pins=pins)):
-        anchor = sources.LocalScene(
-            dict(zip(("latitude", "longitude"), first["at"], strict=True)),
-            snapshot,
-            cache,
-            first["radius_m"],
-            pins=pins,
-            optimize_bridge_surfaces=False,
-        )
+    anchor, baseline = _assemble(first, snapshot, pins, cache)
     routes = _routes(anchor, frame, design, ramp)
     width = config["enoggera_east_diverge"]["width_m"]
-    profiles = []
-    for number, window in enumerate(design["windows"]):
-        if args.window is not None and number != args.window:
-            continue
-        case = _window(frame, window)
-        _, baseline = _assemble(case, snapshot, pins, cache)
-        fitted = []
+    layout = _layout(routes, design, width)
+    retired_id = ramp["retired_deck"]
+    plan = None
+    projected = None
 
-        def prepare(source, decks, baseline=baseline, case=case, fitted=fitted):
-            layout = _layout(source, anchor, routes, design, width)
-            plan, tracks = _fit(
-                source,
-                baseline,
-                decks,
-                layout,
-                design,
-                width,
-                case["radius_m"],
-                ramp["retired_deck"],
-            )
-            fitted.append((plan, tracks, layout, source.datum))
-            return (plan,)
-
-        _, world = _assemble(case, snapshot, pins, cache, planned_connections=prepare)
-        report, heights = _measure(world, *fitted[0])
-        profiles.append(heights)
-        print(json.dumps({"window": number, **report}), flush=True)
-    if len(profiles) == 2:
-        drift = max(np.max(abs(a - b)) for a, b in zip(*profiles, strict=True))
-        print(
-            json.dumps({"maximum_cross_window_height_difference_m": float(drift)}),
-            flush=True,
+    def prepare(source, decks):
+        nonlocal plan
+        plan = _fit(
+            source,
+            baseline,
+            decks,
+            layout,
+            design,
+            width,
+            first["radius_m"],
+            retired_id,
         )
+        return (plan,)
+
+    def replay(source, decks):
+        nonlocal projected
+        retired = _retired_deck(source, decks, design, retired_id)
+        projected = _project_plan(plan, anchor, source, retired)
+        return (projected,)
+
+    source, world = _assemble(first, snapshot, pins, cache, planned_connections=prepare)
+    report, reference = _measure(world, plan, source)
+    print(json.dumps({"window": 0, **report}), flush=True)
+
+    shifted = _window(frame, design["windows"][1])
+    source, world = _assemble(
+        shifted, snapshot, pins, cache, planned_connections=replay
+    )
+    report, heights = _measure(world, projected, source)
+    print(json.dumps({"window": 1, **report}), flush=True)
+    drift = max(np.max(abs(a - b)) for a, b in zip(reference, heights, strict=True))
+    if drift > PAVEMENT_SEAM_M:
+        raise ValueError("The emitted road shifts vertically between views")
+    print(
+        json.dumps({"maximum_cross_window_height_difference_m": float(drift)}),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":

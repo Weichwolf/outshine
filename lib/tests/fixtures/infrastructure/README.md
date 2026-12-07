@@ -100,10 +100,11 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
 ```
 
 The six-port Enoggera study rebuilds its authored alignments from the same
-pinned source ways. It fits and assembles the motorway, both exits and all
-three additional approaches in two shifted windows. It checks the emitted
-pavement and grades, the retained railway and the measured lower clearances.
-It reports the elevation difference between the independent window fits.
+pinned source ways. It fits the motorway, both exits and all three additional
+approaches once, then assembles the same plan in two shifted windows. It
+checks the emitted pavement, grades, seams against retained roads, railway
+continuity and lower clearances. It reports the difference between the
+assembled road elevations across the two windows.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
