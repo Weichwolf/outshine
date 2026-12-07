@@ -10,6 +10,7 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.street_facade import draw_low_front
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
@@ -18,6 +19,35 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_neighboring_panes_share_an_enclosed_room(self):
+        first = (1.1, 0.9, 2.4, 2.3)
+        second = (4.5, 0.9, 5.8, 2.3)
+        wall = (np.zeros(2), np.array([1.0, 0.0]), np.array([0.0, -1.0]))
+        recipe = MeshBuffers()
+        glazed = draw_window_rooms(
+            recipe, [first, second], *wall, 0.0, 3.35, shapely.box(0, 0, 7, 6)
+        )
+        self.assertEqual(glazed, {first, second})
+        points, triangles = map(np.asarray, recipe["interior plaster"])
+        faces = points[triangles]
+        separators = (np.ptp(faces[:, :, 0], axis=1) < 1e-8) & (
+            np.ptp(faces[:, :, 1], axis=1) > 1.0
+        )
+        self.assertTrue(separators.any())
+        self.assertFalse(
+            (
+                (faces[separators, 0, 0] > first[2])
+                & (faces[separators, 0, 0] < second[0])
+            ).any()
+        )
+        wall_near = faces[
+            (np.ptp(faces[:, :, 1], axis=1) < 1e-8) & (faces[:, 0, 1] < 0.2)
+        ]
+        projected = shapely.union_all(shapely.polygons(wall_near[:, :, [0, 2]]))
+        self.assertTrue(projected.covers(shapely.Point(3.5, 1.5)))
+        for opening in (first, second):
+            self.assertTrue(projected.disjoint(shapely.box(*opening).buffer(-0.01)))
+
     def test_frontage_uses_a_clear_path_and_lands_on_the_solved_pad(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(

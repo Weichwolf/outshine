@@ -27,7 +27,7 @@ from outshine.architecture.buildings.facade import (
 )
 from outshine.materials.palette import WINDOW_GLAZING
 
-from .interiors.window_views import WINDOW_RECESS_M, draw_window_room
+from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 
 
 def front_windows(width, height, door):
@@ -135,17 +135,14 @@ def draw_low_front(
         for opening in front_windows(width, height, front.station)
         if clear.covers(shapely.box(*opening))
     ]
+    glazed = draw_window_rooms(
+        meshes, windows if detail else (), a, axis, normal, bottom, height, footprint
+    )
     for opening, material in [
         (door, "entrance door"),
         *((x, "glass") for x in windows),
     ]:
-        if (
-            detail
-            and material == "glass"
-            and draw_window_room(
-                meshes, opening, a, axis, normal, bottom, height, footprint
-            )
-        ):
+        if material == "glass" and opening in glazed:
             material = WINDOW_GLAZING
         for name, vertices, faces in opening_parts(opening, material, detail):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
@@ -216,19 +213,27 @@ def draw_street_storey(
     )
     if width <= 2.0:
         detail.fill(0)
-    holes = []
-    for opening, material, relief in street_openings(width, height, detail, entry):
-        hole = shapely.box(*opening)
-        if not clear.covers(hole):
-            continue
-        holes.append(hole)
-        if (
-            relief
-            and material == "glass"
-            and draw_window_room(
-                meshes, opening, a, axis, normal, bottom, height, footprint
-            )
-        ):
+    openings = [
+        (opening, material, relief)
+        for opening, material, relief in street_openings(width, height, detail, entry)
+        if clear.covers(shapely.box(*opening))
+    ]
+    glazed = draw_window_rooms(
+        meshes,
+        (
+            opening
+            for opening, material, relief in openings
+            if relief and material == "glass"
+        ),
+        a,
+        axis,
+        normal,
+        bottom,
+        height,
+        footprint,
+    )
+    for opening, material, relief in openings:
+        if material == "glass" and opening in glazed:
             material = WINDOW_GLAZING
         for name, vertices, faces in opening_parts(opening, material, relief):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
@@ -236,6 +241,7 @@ def draw_street_storey(
             for name, vertices, faces in entrance_steps(entry, bottom):
                 placed(meshes, name, vertices, faces, a, axis, normal, bottom)
     base = wall.replace("wall", "street base", 1)
+    holes = [shapely.box(*opening) for opening, _, _ in openings]
     placed(meshes, base, *clipped_wall(face, holes), a, axis, normal, bottom)
     if (detail == 2).any():
         belt = shapely.LineString([(0, height - 0.20), (width, height - 0.20)])
