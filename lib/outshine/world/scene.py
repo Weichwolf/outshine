@@ -17,6 +17,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_CD,
     LUMINAIRE_REACH_M,
 )
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
@@ -481,6 +482,7 @@ from outshine.vegetation.regional_canopy import (
 )
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.riparian_ferns import riparian_fern_stands
+from outshine.vegetation.road_clearance import RoadClearance
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
@@ -4642,7 +4644,18 @@ class SceneView:
             self.open_cover, self.swashes, self.local, self.eye[:2], self.canopy_seed,
         ))
 
+    @cached_property
+    def raised_road_clearance(self):
+        roads = tuple(self.local.raised_pavement())
+        return RoadClearance(roads, DEFAULT_ROAD_CLEARANCE_M) if roads else None
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        plants = self._woody_batches(seed, eye_route=eye_route, skylight=skylight)
+        if self.raised_road_clearance is not None:
+            plants = self.raised_road_clearance.prune(plants)
+        yield from plants
+
+    def _woody_batches(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
         for sparse in self.sparse_stands:
             yield from sparse_trees(

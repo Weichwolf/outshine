@@ -100,6 +100,8 @@ Vegetation keeps geographic anchors stable. Seasonal state changes visible
 foliage, snow and wetness. View preparation represents the same stand with
 instances, simplified geometry or filtered material cover. It preserves
 joint foliage and substrate visibility when filtering the layers.
+Local woody batches respect the clearance above emitted bridge pavement.
+They keep their world anchors and retain geometry below or beside the traffic volume.
 [Surface and vegetation methods](../doc/references/procedural/outshine-generation.md#surface-and-vegetation-layers)
 
 ### Recipes and prepared products
