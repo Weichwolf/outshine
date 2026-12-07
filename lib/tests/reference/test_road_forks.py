@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.road_bridge_relays import RoadBridgeRelay
 from outshine.architecture.transport.road_deck_connection import FittedRoadConnection
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
@@ -21,12 +22,14 @@ from outshine.architecture.transport.route_graph import (
 from outshine.architecture.transport.route_portals import RouteBridgeJoint, RoutePortal
 from outshine.architecture.transport.route_tiles import grid_point
 from outshine.architecture.transport.surface import close_surface, slab_for_rendering
+from outshine.architecture.transport.surface_rail import surface_rail_blockers
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
 from outshine.world.road_fork_repairs import (
     RoadForkRepair,
+    _clearance_floors,
     _fork_layout,
     _retained_floors,
     accepts_road_fork,
@@ -98,6 +101,24 @@ class RoadForkTest(unittest.TestCase):
         clipped[np.isclose(clipped[:, 0], np.float32(edge)), 0] += 0.01
         world.geometry["road"] = clipped, slab.triangles[:count]
         self.assertFalse(accepts_road_fork(world, repair))
+
+    def test_fork_opens_the_full_clearance_of_a_retained_track(self):
+        track = shapely.LineString([(-8, 0), (8, 0)])
+        unbuilt = shapely.LineString([(-8, 5), (8, 5)])
+        deck = shapely.box(-3, -6, 3, 6)
+        half = BALLAST_WIDTH / 2
+        ballast = deck.intersection(track.buffer(half - 0.01))
+        source = SimpleNamespace(surface_rail_lines=(track, unbuilt))
+        floors = (("rail ballast", None, ballast, 4.7),)
+        ((_, reserved, _),) = _clearance_floors(source, floors, deck)
+        old = SimpleNamespace(footprint=deck, lower_routes=ballast, supports=())
+        new = SimpleNamespace(footprint=deck, lower_routes=reserved, supports=())
+
+        old_blocker = surface_rail_blockers((), (old,)).buffer(half)
+        new_blocker = surface_rail_blockers((), (new,)).buffer(half)
+        self.assertTrue(track.intersects(old_blocker))
+        self.assertFalse(track.intersects(new_blocker))
+        self.assertTrue(unbuilt.intersects(new_blocker))
 
     def test_fork_retains_both_directed_exits_and_evidenced_layer_change(self):
         extent = shapely.box(-100, -100, 100, 100)

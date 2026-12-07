@@ -42,7 +42,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .road_deck_repairs import _lower_surfaces, keeps_deck_headroom
-from .road_overpass_replacements import _surface
+from .road_overpass_replacements import _surface, rail_clearance_sweep
 
 
 @dataclass(frozen=True, slots=True)
@@ -166,6 +166,20 @@ def protected_fork_cuts(source, layout):
     return reach.difference(crossed)
 
 
+def _clearance_floors(source, floors, footprint):
+    for name, floor, domain, clearance in floors:
+        if name == "rail ballast":
+            axes = getattr(source, "surface_rail_lines", ())
+            supported = [
+                axis
+                for axis in axes
+                if axis.intersection(domain).length > CONTACT_TOLERANCE_M
+            ]
+            if supported:
+                domain = domain.union(rail_clearance_sweep(supported, footprint))
+        yield floor, domain, clearance
+
+
 def road_fork_repairs(source, world, radius):
     unfitted = {
         cap.source_id
@@ -238,7 +252,10 @@ def road_fork_repairs(source, world, radius):
                     cut_depth_m=SLAB_DEPTH,
                     occupied=occupied,
                     ground_pavement=pavement,
-                    lower=(*[terms[1:] for terms in floors], *raised),
+                    lower=(
+                        *_clearance_floors(source, floors, layout.footprint),
+                        *raised,
+                    ),
                 )
                 if connection is not None:
                     sections = _replaced_sections(fork, seats, layout, inlets)

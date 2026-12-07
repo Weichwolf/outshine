@@ -50,6 +50,13 @@ RAIL_HEADROOM_M = LOWER_CLEARANCE["rail"] + RAIL_TOP_ABOVE_BED
 PAVEMENT_STATION_M = 0.20
 
 
+def rail_clearance_sweep(rails, footprint):
+    width = BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M
+    vicinity = footprint.buffer(2 * width)
+    sweeps = shapely.buffer(shapely.intersection(rails, vicinity), width)
+    return shapely.union_all(sweeps).intersection(footprint)
+
+
 def _surface(
     world, material, area, *, underside=False, at_grade=False, fitted_only=False
 ):
@@ -303,7 +310,6 @@ def road_overpass_replacements(source, world, viaducts, radius):
             ),
         ]
     )
-    rail_width = BALLAST_WIDTH / 2 + ALIGNMENT_ALLOWANCE_M
     pavement = _ground_pavement(world)
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -343,13 +349,8 @@ def road_overpass_replacements(source, world, viaducts, radius):
                 )
             ):
                 continue
-            vicinity = footprint.buffer(2 * rail_width)
-            sweep = shapely.union_all(
-                shapely.buffer(shapely.intersection(rails, vicinity), rail_width)
-            )
-            lower = [
-                (mesh, coverage.union(sweep.intersection(footprint)), RAIL_HEADROOM_M)
-            ]
+            sweep = rail_clearance_sweep(rails, footprint)
+            lower = [(mesh, coverage.union(sweep), RAIL_HEADROOM_M)]
             local_roads = tuple(_lower_roads(source, layout))
             for _, _, area, clearance in local_roads:
                 lower.append(
