@@ -1,4 +1,4 @@
-"""Replay the Enoggera fork through its three ground and two deck contacts."""
+"""Replay shared motorway forks and deck contacts in Enoggera."""
 
 import argparse
 import json
@@ -41,8 +41,9 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.world import mesh, sources
 from outshine.world.layered_path_repairs import receiving_walk_deck
+from outshine.world.road_connection_repairs import protected_road_cuts
 from outshine.world.road_deck_repairs import _lower_surfaces
-from outshine.world.road_fork_repairs import _fork_layout, protected_fork_cuts
+from outshine.world.road_fork_repairs import _fork_layout
 from outshine.world.road_overpass_replacements import _surface
 
 from .enoggera_interchange_review import _directed, _load_reference
@@ -99,7 +100,7 @@ def _plan(source, design, stations, observed):
         return None, tags
     owned = frozenset(design[name]["ways"][0] for name in ("approach", "north", "west"))
     plan = replace(plan, ground_sources=owned)
-    return replace(plan, cuts=protected_fork_cuts(source, plan)), tags
+    return replace(plan, cuts=protected_road_cuts(source, plan)), tags
 
 
 def _clearance_floors(world, footprint, cuts):
@@ -434,6 +435,33 @@ def _native_review(
     return report, world, fork.connection.road
 
 
+def _terminal_review(design, snapshot, pins, cache):
+    _, world = _assemble(
+        design["window"], snapshot, pins, cache, automatic_overpasses=True
+    )
+    reports = {}
+    road = None
+    expected_decks = set(design["decks"])
+    for repair in world.architecture.road_terminal_connections:
+        connection = repair.connection
+        if {contact.outline_id for contact in connection.contacts} != expected_decks:
+            continue
+        ways = {way for way, _, _ in connection.replaced_source_sections}
+        if len(ways) != 1:
+            raise ValueError("The west approaches must retain separate carriageways")
+        (way,) = ways
+        reports[way] = _measure(
+            world,
+            connection,
+            tuple(floor[1:] for floor in repair.floors),
+            GRADE_LIMITS["motorway"],
+        )
+        road = connection.road
+    if reports.keys() != set(design["ground_ways"]):
+        raise ValueError(f"Missing west bridge approach: {reports.keys()}")
+    return {"west_terminals": reports}, world, road
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
@@ -443,6 +471,7 @@ def main():
     parser.add_argument("--mount-paths", action="store_true")
     parser.add_argument("--native-fork", action="store_true")
     parser.add_argument("--airport", action="store_true")
+    parser.add_argument("--east-terminals", action="store_true")
     args = parser.parse_args()
     config, _, snapshot, pins, cache = _load_reference()
     design = config["enoggera_fork"]
@@ -458,7 +487,11 @@ def main():
         design = design | {"window": airport[key]}
     elif args.shifted:
         design = design | {"window": design["shifted_window"]}
-    if native:
+    if args.east_terminals:
+        report, world, plan = _terminal_review(
+            config["enoggera_east_terminals"], snapshot, pins, cache
+        )
+    elif native:
         report, world, plan = _native_review(
             design,
             snapshot,

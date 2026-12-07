@@ -27,13 +27,13 @@ from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
-from outshine.world.road_fork_repairs import (
-    RoadForkRepair,
+from outshine.world.road_connection_repairs import (
+    RoadConnectionRepair,
     _clearance_floors,
-    _fork_layout,
     _retained_floors,
-    accepts_road_fork,
+    accepts_road_connection,
 )
+from outshine.world.road_fork_repairs import _fork_layout
 
 
 def _path(way, coords, layer, direction=1):
@@ -90,17 +90,19 @@ class RoadForkTest(unittest.TestCase):
             footprint=shapely.box(edge, 0, 260, 1),
             anchors=(),
         )
-        repair = RoadForkRepair(FittedRoadConnection(road, ()), shapely.Polygon(), ())
+        repair = RoadConnectionRepair(
+            FittedRoadConnection(road, ()), shapely.Polygon(), ()
+        )
         slab, count = slab_for_rendering(road.solid, len(top.triangles))
         self.assertLess(count, len(top.triangles))
         world = LocalGeometry(MeshBuffers(road=(slab.vertices, slab.triangles[:count])))
         world.architecture.bridge_networks = (road,)
-        self.assertTrue(accepts_road_fork(world, repair))
+        self.assertTrue(accepts_road_connection(world, repair))
 
         clipped = slab.vertices.copy()
         clipped[np.isclose(clipped[:, 0], np.float32(edge)), 0] += 0.01
         world.geometry["road"] = clipped, slab.triangles[:count]
-        self.assertFalse(accepts_road_fork(world, repair))
+        self.assertFalse(accepts_road_connection(world, repair))
 
     def test_fork_opens_the_full_clearance_of_a_retained_track(self):
         track = shapely.LineString([(-8, 0), (8, 0)])

@@ -148,13 +148,15 @@ from outshine.world.layered_path_repairs import (
     accepts_layered_path,
     layered_path_repairs,
 )
+from outshine.world.road_connection_repairs import accepts_road_connection
 from outshine.world.road_deck_repairs import (
     accepts_deck_transition,
     motorway_deck_repair,
     publish_deck_transition,
 )
-from outshine.world.road_fork_repairs import accepts_road_fork, road_fork_repairs
+from outshine.world.road_fork_repairs import road_fork_repairs
 from outshine.world.road_overpass_replacements import road_overpass_replacements
+from outshine.world.road_terminal_repairs import road_terminal_repairs
 
 
 def assemble(source, radius, viaducts=(), approaches=(), **options):
@@ -181,8 +183,11 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             candidate is None
             or not all(accepts_layered_path(candidate, path) for path in paths)
             or not all(
-                accepts_road_fork(candidate, fork)
-                for fork in scene.architecture.road_forks
+                accepts_road_connection(candidate, repair)
+                for repair in (
+                    *scene.architecture.road_forks,
+                    *scene.architecture.road_terminal_connections,
+                )
             )
         ):
             return scene
@@ -191,9 +196,25 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         )
         candidate.architecture.ground_deck_ramps = scene.architecture.ground_deck_ramps
         candidate.architecture.road_forks = scene.architecture.road_forks
+        candidate.architecture.road_terminal_connections = (
+            scene.architecture.road_terminal_connections
+        )
         return candidate
 
     def finish(scene, decks, ends, arguments):
+        def keeps_previous(candidate):
+            return (
+                (accepted is None or accepted.accepts(candidate))
+                and (
+                    transition is None
+                    or accepts_deck_transition(transition, scene, candidate)
+                )
+                and all(
+                    accepts_ground_deck_ramp(ramp, scene, candidate)
+                    for ramp in scene.architecture.ground_deck_ramps
+                )
+            )
+
         repairs = road_fork_repairs(source, scene, radius)
         for _ in range(2):
             fork = next(repairs, None)
@@ -209,16 +230,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             candidate = build(proposed, decks, ends)
             if (
                 candidate is not None
-                and all(accepts_road_fork(candidate, item) for item in mounted)
-                and (accepted is None or accepted.accepts(candidate))
-                and (
-                    transition is None
-                    or accepts_deck_transition(transition, scene, candidate)
-                )
-                and all(
-                    accepts_ground_deck_ramp(ramp, scene, candidate)
-                    for ramp in scene.architecture.ground_deck_ramps
-                )
+                and all(accepts_road_connection(candidate, item) for item in mounted)
+                and keeps_previous(candidate)
             ):
                 if transition is not None:
                     publish_deck_transition(candidate, transition)
@@ -228,6 +241,31 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.road_forks = mounted
                 scene, arguments = candidate, proposed
                 repairs = road_fork_repairs(source, scene, radius)
+        terminals = tuple(road_terminal_repairs(source, scene, radius))
+        if terminals:
+            proposed = arguments | {
+                "planned_road_connections": (
+                    *arguments["planned_road_connections"],
+                    *(item.connection for item in terminals),
+                )
+            }
+            candidate = build(proposed, decks, ends)
+            if (
+                candidate is not None
+                and all(
+                    accepts_road_connection(candidate, item)
+                    for item in (*scene.architecture.road_forks, *terminals)
+                )
+                and keeps_previous(candidate)
+            ):
+                if transition is not None:
+                    publish_deck_transition(candidate, transition)
+                candidate.architecture.ground_deck_ramps = (
+                    scene.architecture.ground_deck_ramps
+                )
+                candidate.architecture.road_forks = scene.architecture.road_forks
+                candidate.architecture.road_terminal_connections = terminals
+                scene, arguments = candidate, proposed
         return fit_access(scene, decks, ends, arguments)
 
     baseline = build(options)

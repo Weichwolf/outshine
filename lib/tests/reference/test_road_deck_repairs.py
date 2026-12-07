@@ -214,7 +214,7 @@ class RoadDeckRepairTest(unittest.TestCase):
                 mesh, "_assemble", side_effect=(baseline, rejected, fallback)
             ) as build,
             patch.object(mesh, "road_fork_repairs", return_value=iter((full, simple))),
-            patch.object(mesh, "accepts_road_fork", side_effect=(False, True)),
+            patch.object(mesh, "accepts_road_connection", side_effect=(False, True)),
         ):
             self.assertIs(mesh.assemble(None, 250), fallback)
         self.assertEqual(fallback.architecture.road_forks, (simple,))
@@ -241,7 +241,7 @@ class RoadDeckRepairTest(unittest.TestCase):
                 "road_fork_repairs",
                 side_effect=(iter((a,)), iter((b,)), iter(())),
             ) as planned,
-            patch.object(mesh, "accepts_road_fork", return_value=True) as accepts,
+            patch.object(mesh, "accepts_road_connection", return_value=True) as accepts,
         ):
             self.assertIs(mesh.assemble(None, 250), combined)
         self.assertEqual(combined.architecture.road_forks, (a, b))

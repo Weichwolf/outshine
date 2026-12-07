@@ -1,0 +1,184 @@
+"""Fit pavement joins and verify their contacts on the recomposed scene."""
+
+from dataclasses import dataclass, replace
+from itertools import chain
+
+import numpy as np
+import shapely
+
+from outshine.architecture.transport.road_bridge_networks import ROAD_DECK_GUARD_WIDTH_M
+from outshine.architecture.transport.road_deck_connection import (
+    PAVEMENT_SEAM_M,
+    FittedRoadConnection,
+    fit_road_span,
+)
+from outshine.architecture.transport.surface import slab_for_rendering
+from outshine.architecture.transport.viaducts import (
+    DEFAULT_ROAD_CLEARANCE_M,
+    SLAB_DEPTH,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    has_matching_surface,
+)
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    at_grade_width,
+    indexed_surface_elevations,
+    route_area,
+)
+
+from .road_deck_repairs import _lower_surfaces, keeps_deck_headroom
+from .road_overpass_replacements import _surface, rail_clearance_sweep
+
+
+@dataclass(frozen=True, slots=True)
+class RoadConnectionRepair:
+    connection: FittedRoadConnection
+    cuts: shapely.Geometry
+    floors: tuple
+
+
+def _retained_floors(world, area, cuts, *, fitted_only=True):
+    for name, floor, domain, clearance in _lower_surfaces(
+        world, area, fitted_only=fitted_only
+    ):
+        if name in CARRIAGEWAY_MATERIALS:
+            domain = domain.difference(cuts)
+        if domain.area > CONTACT_TOLERANCE_M**2:
+            if fitted_only:
+                used, indices = np.unique(floor.triangles, return_inverse=True)
+                floor = Mesh(floor.vertices[used], indices.reshape(-1, 3))
+            yield name, floor, domain, clearance
+
+
+def protected_road_cuts(source, layout):
+    reach = layout.cuts.buffer(CONTACT_TOLERANCE_M, join_style="mitre")
+    crossed = shapely.union_all(
+        [
+            route_area(axis, metres)
+            for name, axis, row in source.features
+            if name == "transportation"
+            and row.get("id") not in layout.ground_sources
+            and axis.intersects(reach)
+            and (metres := at_grade_width(row)) is not None
+        ]
+    )
+    return reach.difference(crossed)
+
+
+def _clearance_floors(source, floors, footprint):
+    for name, floor, domain, clearance in floors:
+        if name == "rail ballast":
+            axes = getattr(source, "surface_rail_lines", ())
+            supported = [
+                axis
+                for axis in axes
+                if axis.intersection(domain).length > CONTACT_TOLERANCE_M
+            ]
+            if supported:
+                domain = domain.union(rail_clearance_sweep(supported, footprint))
+        yield floor, domain, clearance
+
+
+def fit_road_connection(
+    source, world, layout, tags, ground, pavement, elevation, occupied
+):
+    cuts = protected_road_cuts(source, layout)
+    layout = replace(layout, cuts=cuts)
+    floors = tuple(_retained_floors(world, layout.footprint, cuts, fitted_only=False))
+    raised = []
+    for buffer in (world["bridge deck"], *world.raised_pavement()):
+        surface, area = _surface({"deck": buffer}, "deck", layout.footprint)
+        if area.area > CONTACT_TOLERANCE_M**2:
+            raised.append((surface, area, DEFAULT_ROAD_CLEARANCE_M))
+    connection = fit_road_span(
+        layout,
+        tags,
+        ground,
+        elevation,
+        cut_depth_m=SLAB_DEPTH,
+        occupied=occupied,
+        ground_pavement=pavement,
+        lower=(*_clearance_floors(source, floors, layout.footprint), *raised),
+    )
+    if connection is None:
+        return None
+    return RoadConnectionRepair(
+        connection,
+        cuts,
+        tuple(_retained_floors(world, layout.footprint, cuts)),
+    )
+
+
+def _keeps_seams(world, connection):
+    road = connection.road
+    pavement = indexed_surface_elevations(world["road"])
+    ground = indexed_surface_elevations(world.ground_pavement("road"))
+    ground_count = len(road.anchors) - len(connection.contacts)
+    seams = chain(
+        ((edge, ground) for edge in road.anchors[:ground_count]),
+        ((contact.edge, pavement) for contact in connection.contacts),
+    )
+    for shape, outside in seams:
+        if not _keeps_contact(road, shape, outside):
+            return False
+    return True
+
+
+def _keeps_contact(road, shape, outside):
+    for edge in shapely.get_parts(shape):
+        if edge.geom_type != "LineString" or edge.length <= CONTACT_TOLERANCE_M:
+            return False
+        ends = np.asarray(edge.coords)[[0, -1]]
+        along = ends[1] - ends[0]
+        step = 0.001 * along[::-1] * [-1, 1] / np.linalg.norm(along)
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                edge, np.linspace(0.05, 0.95, 25), normalized=True
+            )
+        )
+        if not shapely.contains_xy(road.footprint, *(points[len(points) // 2] + step)):
+            step = -step
+        expected = road.height(points + step)
+        adjacent = outside(points - step, ceiling=expected + PAVEMENT_SEAM_M)
+        if not np.isfinite(expected).all() or not np.allclose(
+            adjacent, expected, rtol=0, atol=PAVEMENT_SEAM_M
+        ):
+            return False
+    return True
+
+
+def accepts_road_connection(world, repair):
+    connection = repair.connection
+    road = connection.road
+    if not any(network is road for network in world.architecture.bridge_networks):
+        return False
+    footprint = road.footprint
+    slab, count = slab_for_rendering(road.solid, len(road.top.triangles))
+    surface, pavement_area = road.top, footprint
+    if slab is not road.solid:
+        surface = Mesh(slab.vertices, slab.triangles[:count])
+        pavement_area = shapely.coverage_union_all(
+            shapely.polygons(surface.vertices[surface.triangles, :2])
+        )
+    pavement, _ = _surface(world, "road", pavement_area)
+    if (
+        pavement is None
+        or not has_matching_surface(pavement, surface, pavement_area, PAVEMENT_SEAM_M)
+        or not _keeps_seams(world, connection)
+        or not keeps_deck_headroom(
+            world, road, footprint.buffer(-ROAD_DECK_GUARD_WIDTH_M)
+        )
+    ):
+        return False
+    retained = {
+        name: (floor, area)
+        for name, floor, area, _ in _retained_floors(world, footprint, repair.cuts)
+    }
+    return all(
+        name in retained
+        and has_matching_surface(retained[name][0], floor, domain, PAVEMENT_SEAM_M)
+        for name, floor, domain, _ in repair.floors
+    )
