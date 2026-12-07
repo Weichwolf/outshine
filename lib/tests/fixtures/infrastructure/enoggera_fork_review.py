@@ -21,6 +21,10 @@ from outshine.architecture.transport.road_deck_connection import (
     plan_road_span,
     reframe_fitted_span,
 )
+from outshine.architecture.transport.road_forks import (
+    mapped_road_forks,
+    road_fork_deck_exits,
+)
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.viaducts import (
     DEFAULT_ROAD_CLEARANCE_M,
@@ -48,39 +52,55 @@ from .enoggera_interchange_review import _directed, _load_reference
 from .route_review import _assemble, _offline
 
 
-def _deck_lead(source, decks, exit_route, width):
-    axis = _directed(source, exit_route["ways"])
-    deck = decks[exit_route["outline"]]
-    seats = [
-        segment
-        for segment in shapely.get_parts(axis.intersection(deck.pavement))
-        if segment.geom_type == "LineString" and segment.length > 2 * width
+def _source_fork(source, decks, design):
+    radius = design["window"]["radius_m"]
+    extent = shapely.box(-radius, -radius, radius, radius)
+    expected = tuple(design["approach"]["ways"])
+    matches = [
+        fork
+        for fork in mapped_road_forks(source.transport_graph, source.metric, extent)
+        if (fork.inlet.sections[-1][0], *(way for way, _, _ in fork.stem.sections))
+        == expected
     ]
-    start, available = min(
-        (axis.project(shapely.Point(seat.coords[0])), seat.length) for seat in seats
-    )
-    return substring(axis, 0, start + min(12.0, available / 2)), deck
+    if len(matches) != 1:
+        raise ValueError("The pinned ground approach must lead to one directed fork")
+    (fork,) = matches
+    tags = dict(fork.tags)
+    width = carriageway_width(tags)
+    ways = {
+        id(axis): row["id"]
+        for name, axis, row in (*source.features, *source.viaduct_context)
+        if name == "transportation" and "id" in row
+    }
+    exits = {
+        deck.outline_id: (axis, deck)
+        for axis, deck in road_fork_deck_exits(fork, decks.values(), ways, width)
+    }
+    if exits.keys() != {
+        design[name]["outline"] for name in ("east_exit", "south_exit")
+    }:
+        raise ValueError("The observed fork must retain both paved deck exits")
+    return fork, tags, width, exits
 
 
-def _plan(source, decks, design, stations):
+def _plan(source, design, stations, observed):
     keys = "approach", "north", "west"
-    approach, north, west = legs = tuple(design[key] for key in keys)
-    first = tuple(_directed(source, route["ways"][:1]) for route in legs)
+    approach, north, west = tuple(design[key] for key in keys)
+    fork, tags, width, exits = observed
+    inlet = fork.inlet.sections[-1][2]
+    first = inlet, *(_directed(source, route["ways"][:1]) for route in (north, west))
     cut_lengths = tuple(
         axis.length - s for axis, s in zip(first, stations, strict=True)
     )
-    axes = tuple(_directed(source, route["ways"]) for route in legs)
+    axes = (
+        shapely.LineString([*inlet.coords, *fork.stem.axis.coords[1:]]),
+        *(_directed(source, route["ways"]) for route in (north, west)),
+    )
     trunk, long_feeder, west_feeder = (
         substring(axis, s, axis.length) for axis, s in zip(axes, stations, strict=True)
     )
-    tags = next(
-        tags
-        for name, _, tags in source.features
-        if name == "transportation" and tags.get("id") == approach["ways"][-1]
-    )
-    width = carriageway_width(tags)
-    east, east_deck = _deck_lead(source, decks, design["east_exit"], width)
-    south, south_deck = _deck_lead(source, decks, design["south_exit"], width)
+    east, east_deck = exits[design["east_exit"]["outline"]]
+    south, south_deck = exits[design["south_exit"]["outline"]]
     spine = shapely.LineString([*trunk.coords, *east.coords[1:]])
     plan = plan_road_span(
         spine,
@@ -233,10 +253,11 @@ def _fit(source, baseline, decks, design, search):
     pavement = Mesh(*load)
     height = indexed_surface_elevations(load)
     occupied = shapely.union_all(baseline.architecture.building_footprints)
+    observed = _source_fork(source, decks, design)
     for attempts, stations in enumerate(
         _station_choices(source, design, pavement, search), 1
     ):
-        plan, tags = _plan(source, decks, design, stations)
+        plan, tags = _plan(source, design, stations, observed)
         if plan is None:
             continue
         floors = tuple(_clearance_floors(baseline, plan.footprint, plan.cuts))

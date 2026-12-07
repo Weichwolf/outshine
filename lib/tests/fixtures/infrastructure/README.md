@@ -123,8 +123,9 @@ exits in a window with a 420 m half-width. It checks pavement, grades, five
 seams and slab clearance against retained crossing surfaces after assembly.
 Pass `--shifted` to mount the same fit in the shifted 426 m window and repeat
 the checks against its pavement. Pass `--search` to select ground contacts
-from the built approaches with up to 24 trials. Source corridors and deck
-identities for the road fork are pinned. Pass `--path-contacts` to discover
+from the built approaches with up to 24 trials. The source graph supplies the
+split and both outgoing courses. Selected deck identities and extra ground
+feeders are pinned for the replay. Pass `--path-contacts` to discover
 lower access corridors from the route graph and verify both contacts against
 the built walkway and ground pavement. The replay reports source identity,
 supported width and permitted travel modes in each direction.
