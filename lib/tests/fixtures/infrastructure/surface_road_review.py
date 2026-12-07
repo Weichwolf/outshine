@@ -17,7 +17,12 @@ from outshine.world import sources
 from shapely.affinity import scale
 
 from .buried_road_review import check_bores, plan_bores
-from .north_road_review import approach_products, plan_north_approaches
+from .north_road_review import (
+    check_north_openings,
+    check_north_plan,
+    north_tunnels,
+    plan_north_approaches,
+)
 from .route_review import HERE, _assemble, _offline
 
 
@@ -199,16 +204,31 @@ def main():
         _, world = _assemble(
             north | {"radius_m": 200}, catalog["source_snapshot"], pins, cache
         )
-        products, report = approach_products(
-            terminal,
-            approaches,
-            (-150, -180, 150, 195),
-            world,
-            north["overpass_bounds_m"],
+        report = check_north_plan(
+            terminal, approaches, world, north["overpass_bounds_m"]
         )
         print(json.dumps({"north_approaches": report}), flush=True)
-        if args.north_mesh is not None:
-            _write_mesh(args.north_mesh, (), world, products, prefix="approach")
+        project_tunnels = partial(north_tunnels, terminal, approaches)
+        for i, window in enumerate(
+            (north | {"radius_m": 200}, north["shifted_window"])
+        ):
+            source, world = _assemble(
+                window,
+                catalog["source_snapshot"],
+                pins,
+                cache,
+                planned_tunnels=project_tunnels,
+            )
+            bounds = np.array(north["overpass_bounds_m"]).reshape(2, 2)
+            overpass = source.metric(
+                *(bounds / terminal.metres + [terminal.lon, terminal.lat]).T
+            ).ravel()
+            result = check_north_openings(
+                world, project_tunnels(source), window["radius_m"], overpass
+            )
+            print(json.dumps({"north_at": window["at"]} | result), flush=True)
+            if args.north_mesh is not None and i == 0:
+                _write_mesh(args.north_mesh, (), world, (), prefix="approach")
         reviews = (
             (layout["windows"], args.mesh, False),
             (layout["river_windows"], args.river_mesh, True),

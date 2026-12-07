@@ -34,6 +34,34 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_world_emits_planned_excavation_and_clips_the_buried_continuation(self):
+        def height(xy):
+            return np.full(len(xy), 10.0)
+
+        bore = fit_road_bore_approach(
+            shapely.LineString([(0, -145), (0, 55)]),
+            7.5,
+            0.0,
+            0.07,
+            0.0,
+            height,
+            foundations=(),
+            crossings=shapely.box(-4, -51, 4, -48),
+            water=shapely.Polygon(),
+        )
+        source = SimpleNamespace(height=height, features=[])
+        radius = 60
+        world = assemble(source, radius, planned_road_tunnels=(bore,))
+        opening = world.support.transport_openings
+        section = shapely.point_on_surface(opening)
+        xy = [section.coords[0]]
+        self.assertTrue(bore.openings.covers(section))
+        self.assertTrue(np.isfinite(indexed_surface_elevations(world["road"])(xy)[0]))
+        self.assertEqual(indexed_surface_elevations(world["ground"])(xy)[0], -np.inf)
+        roof, faces = (np.asarray(part) for part in world["bridge deck"])
+        self.assertTrue(np.all(abs(roof[:, :2]) <= radius))
+        self.assertFalse(np.any(np.all(roof[faces, 1] == -radius, axis=1)))
+
     def test_single_road_bore_approach_contacts_buried_and_ground_ports(self):
         axis = shapely.LineString([(0, 0), (0, 200)])
         deck = shapely.box(-4, 20, 4, 25)

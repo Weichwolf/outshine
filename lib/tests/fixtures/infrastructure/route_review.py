@@ -43,7 +43,7 @@ def _offline(spec, cache, *, pins, optional=False, **_):
     return record
 
 
-def _assemble(case, snapshot, pins, cache):
+def _assemble(case, snapshot, pins, cache, *, planned_tunnels=None):
     lat, lon = case["at"]
     radius = case["radius_m"]
     extent = shapely.box(-radius, -radius, radius, radius)
@@ -68,7 +68,14 @@ def _assemble(case, snapshot, pins, cache):
             water_bridge_profiles=source.water_bridge_profiles,
             bridge_context=lambda: source.viaduct_context,
         )
-        local = assemble(source, radius, decks)
+        local = assemble(
+            source,
+            radius,
+            decks,
+            planned_road_tunnels=()
+            if planned_tunnels is None
+            else planned_tunnels(source),
+        )
     return source, local
 
 

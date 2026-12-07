@@ -73,10 +73,11 @@ from the same coarse terrain, foundation and water plan. Two more crops check
 both river crossings against the inferred bed mesh and the emitted water
 surface. The northern main approaches extend the buried plan using tile-joined
 one-way routes. They fit the motorway grade limit, foundation clearance, the
-emitted overpass and the actual road heights across each surface tie. The two
-side ramps and the southern portal layout still need to be solved.
-Pass `--mesh`, `--river-mesh` or `--north-mesh` to export the corresponding
-check geometry and scene context as separate layers in an NPZ file.
+emitted overpass and the actual road heights across each surface tie. Assemble
+the accepted northern approaches in two shifted windows and check the open
+carriageways for upper ground and pavement. The two side ramps and southern
+portal layout still need a solution. Pass `--north-mesh` to export the assembled
+site. `--mesh` and `--river-mesh` export the corresponding interior bore checks.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \

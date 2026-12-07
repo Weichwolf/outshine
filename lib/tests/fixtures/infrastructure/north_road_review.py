@@ -1,5 +1,7 @@
 """Replay the two authored northern approaches from the Brisbane bore plan."""
 
+from dataclasses import replace
+
 import numpy as np
 import shapely
 from outshine.architecture.buildings.building_foundations import (
@@ -9,13 +11,13 @@ from outshine.architecture.buildings.building_foundations import (
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
 from outshine.architecture.transport.road_bore_approaches import fit_road_bore_approach
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
-from outshine.architecture.transport.road_tunnels import draw_terrain_tunnel
 from outshine.architecture.transport.route_tiles import geography
 from outshine.contracts import Mesh
 from outshine.geometry.clearance import vertical_clearance
-from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.terrain.ground_surface import (
+    ROUTE_MATERIALS,
+    SOIL_MATERIALS,
     at_grade_width,
     indexed_surface_elevations,
     route_area,
@@ -156,12 +158,11 @@ def _height_mesh(vertices, faces, bounds):
     return Mesh(xyz, triangles[projected])
 
 
-def approach_products(source, approaches, bounds, surface, overpass):
-    meshes, report = MeshBuffers(), []
+def check_north_plan(source, approaches, surface, overpass):
+    report = []
     existing = indexed_surface_elevations(surface["road"])
     deck = _height_mesh(*surface["bridge deck"], overpass)
     for axis, bore, travel in approaches:
-        draw_terrain_tunnel(meshes, bore, source.height)
         sampler = indexed_surface_elevations((bore.points.reshape(-1, 3), bore.faces))
         stations = np.linspace(0, axis.length, int(np.ceil(axis.length / 0.25)) + 1)
         xy = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
@@ -199,7 +200,75 @@ def approach_products(source, approaches, bounds, surface, overpass):
                 ],
             }
         )
-    return [
-        (name, *crop_triangles(np.asarray(v), np.asarray(f), bounds))
-        for name, (v, f) in meshes.items()
-    ], report
+    return report
+
+
+def north_tunnels(frame, approaches, source):
+    def project(xy):
+        return source.metric(*(xy / frame.metres + [frame.lon, frame.lat]).T)
+
+    results = []
+    for _, bore, _ in approaches:
+        points = bore.points.copy()
+        points[..., :2] = project(points[..., :2].reshape(-1, 2)).reshape(
+            points.shape[:2] + (2,)
+        )
+        points[..., 2] += frame.datum - source.datum
+        results.append(
+            replace(
+                bore,
+                points=points,
+                footprint=shapely.transform(bore.footprint, project),
+                openings=shapely.transform(bore.openings, project),
+            )
+        )
+    return tuple(results)
+
+
+def check_north_openings(world, tunnels, radius, overpass):
+    extent = shapely.box(-radius, -radius, radius, radius)
+    published = world.support.transport_openings
+    if published is None:
+        raise ValueError("World assembly did not publish the tunnel cuts")
+    roads = indexed_surface_elevations(world["road"])
+    deck = indexed_surface_elevations(world["bridge deck"])
+    deck_mesh = _height_mesh(*world["bridge deck"], overpass)
+    ground = tuple(
+        indexed_surface_elevations(world[material])
+        for material in (*SOIL_MATERIALS, *ROUTE_MATERIALS)
+        if material != "road" and material in world
+    )
+    samples, bridge_clearance = [], []
+    for bore in tunnels:
+        opening = bore.openings.intersection(extent)
+        if opening.difference(published).area > 1e-5:
+            raise ValueError("World assembly lost part of the tunnel opening")
+        points = bore.points.reshape(-1, 3)
+        xy = points[bore.faces, :2].mean(axis=1)
+        xy = xy[shapely.contains_xy(opening, *xy.T)]
+        if not len(xy):
+            raise ValueError("The crop must contain part of the open approach")
+        design = indexed_surface_elevations((points, bore.faces))(xy)
+        floor = roads(xy, ceiling=design + 0.002)
+        top = roads(xy)
+        overhead = top > design + 0.002
+        if not np.allclose(floor, design, rtol=0, atol=2e-6):
+            raise ValueError(
+                "The open roadway is missing or displaced in the emitted mesh"
+            )
+        if any(np.any(sample(xy) > design + 0.002) for sample in ground):
+            raise ValueError("The cut left ground or unrelated pavement above the road")
+        if np.any(
+            overhead & ((top - design < bore.clearance) | ~np.isfinite(deck(xy)))
+        ):
+            raise ValueError("The cut left an unsupported or low road surface overhead")
+        grade = _height_mesh(points, bore.faces, overpass)
+        proof = vertical_clearance(grade, deck_mesh)
+        if not proof["valid"] or proof["minimum_clearance_m"] < bore.clearance:
+            raise ValueError(f"World assembly lost the clear overpass: {proof}")
+        bridge_clearance.append(proof["minimum_clearance_m"])
+        samples.append(len(xy))
+    return {
+        "open_carriageway_probes": samples,
+        "overpass_clearance_m": bridge_clearance,
+    }
