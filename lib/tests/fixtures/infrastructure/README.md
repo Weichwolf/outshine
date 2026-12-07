@@ -99,6 +99,17 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.enoggera_road_review
 ```
 
+The six-port Enoggera study rebuilds its authored alignments from the same
+pinned source ways. It fits and assembles the motorway, both exits and all
+three additional approaches in two shifted windows. It checks the emitted
+pavement and grades, the retained railway and the measured lower clearances.
+It reports the elevation difference between the independent window fits.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_interchange_review
+```
+
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
 reuses their source receipts by tile key. Add any case-local `source_receipts`
 to the URL-to-SHA256 pins before loading that case. The Brisbane case

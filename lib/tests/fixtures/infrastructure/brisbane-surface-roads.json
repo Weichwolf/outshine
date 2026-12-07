@@ -95,6 +95,30 @@
       {"offset_m": [148, 300], "radius_m": 153}
     ]
   },
+  "enoggera_interchange": {
+    "windows": [
+      {"offset_m": [22, 435], "radius_m": 400},
+      {"offset_m": [18, 440], "radius_m": 407}
+    ],
+    "airport_approach": [10687075102, 11112197982, 7225319782],
+    "airport_setback_m": 18,
+    "southeast_outlet": [1729996752, 11275049362, 7432329092],
+    "southeast_setback_m": 12,
+    "southeast_cut_m": 22,
+    "main_cuts_m": [26, 74],
+    "cut_depth_m": 3,
+    "feeders": [
+      {"name": "north", "receives": "southwest", "course": [520648882, 527293872, 10687075132],
+       "entry_m": 128, "follow_to_m": 211, "merge_m": 579, "handles": [0.20, 0.25], "cut_m": 26},
+      {"name": "west", "receives": "north", "course": [520648762, 13959330972, 1117865822, 3770842072, 1729997652],
+       "entry_m": 33, "follow_to_m": 163, "merge_m": 253, "handles": [0.20, 0.25], "cut_m": 24},
+      {"name": "local", "receives": "southwest", "course": [382636672],
+       "entry_m": 152, "merge_m": 585, "handles": [0.45, 0.50], "cut_m": 18}
+    ],
+    "over_decks": [13959331092],
+    "under_decks": [189445513],
+    "retired_carriageways": [7432329052, 11275049332, 13303439442]
+  },
   "enoggera_southwest": {
     "retired_deck": 189445503,
     "carriageway": [7432329022, 13303439452, 13303439442, 7432329052, 381999512],
