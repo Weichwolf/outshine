@@ -32,6 +32,7 @@ from outshine.architecture.transport.cycleway_approaches import (
     cycleway_approaches,
     fit_cycleway,
 )
+from outshine.architecture.transport.fitted_paths import FittedPath
 from outshine.architecture.transport.passage_pavement import (
     GroundSections,
     sample_profile,
@@ -53,6 +54,7 @@ from outshine.architecture.transport.route_graph import (
 )
 from outshine.architecture.transport.route_portals import route_portals
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
+from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -68,6 +70,49 @@ from shapely.geometry import LineString, Point, Polygon, box
 
 
 class BridgePassageTest(unittest.TestCase):
+    def test_fitted_path_opens_terrain_and_preserves_the_ground_under_its_deck(self):
+        terrain = lambda xy: np.clip(xy[:, 0] / 4, -1, 1)
+        source = SimpleNamespace(
+            height=terrain,
+            features=[
+                (
+                    "transportation",
+                    box(2, -3, 6, 3),
+                    {"id": 71, "class": "bridge", "brunnel": "bridge", "layer": 1},
+                )
+            ],
+        )
+        sampler = SimpleNamespace(
+            heights=lambda xy: np.full(len(xy), 0.25),
+            end_breaks=lambda *_: np.empty(0),
+        )
+
+        def part(start, end):
+            line = LineString([(start, 0), (end, 0)])
+            station, sections, _, area = route_sections(line, 1.8)
+            route = PassageRoute(
+                line, station, sections, area, (), np.empty(0), "sidewalk", ()
+            )
+            return floor_mesh(
+                route, np.full(len(station), 0.25), sample_profile(route, sampler)
+            )
+
+        raised, ground = part(-8, 0), part(0, 8)
+        top = raised.surface.mesh
+        deck = close_surface(Mesh(top.vertices, top.triangles[:, ::-1]), 0.2)
+        path = FittedPath(ground, raised, deck, (), (), ((71, ground.footprint),))
+        world = assemble(source, 16, planned_paths=(path,))
+        pavement = indexed_surface_elevations(world["sidewalk"])
+        np.testing.assert_allclose(
+            pavement([[-4, 0], [-0.01, 0], [0.01, 0], [4, 0]]), 0.25
+        )
+        ground_height = indexed_surface_elevations(world["ground"])
+        self.assertLess(ground_height([[-4, 0]])[0], -0.9)
+        self.assertFalse(np.isfinite(ground_height([[4, 0]])[0]))
+        self.assertEqual(
+            [cap.source_id for cap in world.architecture.rejected_bridge_caps], [71]
+        )
+
     def test_passage_preserves_clearance_between_profile_stations(self):
         line = LineString([(0, 0), (48, 0)])
         station, sections, _, footprint = route_sections(line, 2.0)

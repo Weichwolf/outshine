@@ -67,6 +67,7 @@ from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stay
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
 )
+from outshine.architecture.transport.fitted_paths import draw_fitted_paths
 from outshine.architecture.transport.funicular import (
     funicular_bridge_outline,
     funicular_clearance,
@@ -256,6 +257,7 @@ def _assemble(
     planned_road_tunnels=(),
     planned_road_connections=(),
     planned_ground_roads=(),
+    planned_paths=(),
     facade_view=None,
     blend_mineral_trails=False,
     blend_open_trails=False,
@@ -274,7 +276,7 @@ def _assemble(
 ):
     facade_view = facade_view or FacadeView()
     meshes = MeshBuffers()
-    architecture = ArchitecturePlan()
+    architecture = ArchitecturePlan(fitted_paths=tuple(planned_paths))
     extent = box(-radius, -radius, radius, radius)
     surface = getattr(source, "road_terrain", None)
     ground = surface.grid(radius) if surface is not None else None
@@ -1196,6 +1198,11 @@ def _assemble(
     deck_end_gaps = []
     rail_corridors = shapely.STRtree(fitted.surface_rail_corridors)
     rejected_bridge_caps = []
+    path_caps = defaultdict(list)
+    for path in architecture.fitted_paths:
+        for source_id, area in path.blocked_caps:
+            path_caps[source_id].append(area)
+    path_caps = {key: shapely.union_all(areas) for key, areas in path_caps.items()}
     for name, geom, prop in source.features:
         if (
             name == "transportation"
@@ -1357,6 +1364,8 @@ def _assemble(
             if bridge or level:
                 # An unfitted DEM cap has no vertical clearance through a deck.
                 blocked = planned_path_exclusions if kind == "path" else planned_space
+                if (area := path_caps.get(prop.get("id"))) is not None:
+                    blocked = blocked.union(area)
                 if not blocked.is_empty:
                     overlap = clipped.intersection(blocked)
                     if overlap.area > 1e-6:
@@ -1478,5 +1487,7 @@ def _assemble(
             if len(faces):
                 meshes.add(material, points, faces)
     draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
+    if architecture.fitted_paths:
+        draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
     return LocalGeometry(meshes, architecture, support, fitted.channel_approaches)

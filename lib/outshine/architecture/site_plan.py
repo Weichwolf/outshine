@@ -19,6 +19,7 @@ class ArchitecturePlan:
     building_adjustments: tuple = ()
     service_access: tuple = ()
     covered_walks: tuple = ()
+    fitted_paths: tuple = ()
     indoor_routes: tuple = ()
     pedestrian_tunnels: tuple = ()
     pedestrian_overpasses: tuple = ()

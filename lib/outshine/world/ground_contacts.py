@@ -430,6 +430,11 @@ def fit_ground_contacts(
     ground_replacements = (
         *architecture.access_omissions,
         *(
+            route
+            for path in architecture.fitted_paths
+            for route in path.replaced_routes
+        ),
+        *(
             part
             for deck in (*architecture.bridge_networks, *architecture.road_bridges)
             for part in deck.ground_replacements
@@ -516,6 +521,7 @@ def fit_ground_contacts(
     joined_spans = water_site.joined_spans
     joined_road_spans = {id(span) for span in joined_spans}
     passages = list(water_site.passages)
+    fitted_passages = [path.ground for path in architecture.fitted_paths]
     approaches = list(water_site.approaches)
     junctions = list(water_site.junctions)
     architecture.water_bridge_feeders = water_site.feeders
@@ -699,6 +705,7 @@ def fit_ground_contacts(
     )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
+        + [(passage, passage.route.material) for passage in fitted_passages]
         + [(walk.floor, walk.floor.route.material) for walk in stepped_walks]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
@@ -2339,6 +2346,7 @@ def fit_ground_contacts(
             edge
             for shape in [
                 *passages,
+                *fitted_passages,
                 *(landing.path for landing in cycleways),
                 *lower_cycleways,
                 *bank_grades,
@@ -2549,6 +2557,10 @@ def fit_ground_contacts(
         ).intersection(extent)
     )
     ground_pavement = {}
+    fitted_path_cut = shapely.union_all(
+        [passage.footprint for passage in fitted_passages]
+    )
+    separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
 
     def add_ground_surface(material, points, faces):
         if material in CARRIAGEWAY_MATERIALS and len(faces):
@@ -2577,6 +2589,8 @@ def fit_ground_contacts(
             continue
         # Boundary noding can leave a terrain face across a pavement cut.
         points, faces = cut_terrain(points, faces, road_cut)
+        if name in SOIL_MATERIALS:
+            points, faces = cut_terrain(points, faces, fitted_path_cut)
         if name in TRAM_SURFACE_OFFSETS:
             draw_embedded_tram_surface(meshes, name, points, faces, tram[name])
             continue
@@ -2609,7 +2623,7 @@ def fit_ground_contacts(
                     else "bridge deck",
                 )
             for material, graded_vertices, indices in surfaces:
-                if id(earthwork) in bridge_floors and material == ground_material:
+                if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
