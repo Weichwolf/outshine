@@ -546,7 +546,7 @@ class RoadBridgeTest(unittest.TestCase):
             SimpleNamespace(height=zero),
             *lattice(np.arange(-10, 141, 5), [-20, 20], zero),
         )
-        native, faces = lattice([-10, 0], [-4, 0.3, 4], crown)
+        native, faces = lattice([-10, -0.5e-6], [-4, 0.3, 4], crown)
         deck_area = shapely.box(100, -5, 135, 5)
         deck = SimpleNamespace(
             outline_id=50,

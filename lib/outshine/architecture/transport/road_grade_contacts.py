@@ -21,12 +21,22 @@ def pavement_edge_profile(mesh, index, edge):
     faces = index.query(edge, "intersects")
     triangles = index.geometries[faces]
     pieces = shapely.intersection(triangles[shapely.area(triangles) > 1e-10], edge)
+    contacts = shapely.get_coordinates(pieces)
     if not shapely.union_all(pieces).buffer(TOLERANCE_M).covers(edge):
-        return None
+        triangles = index.geometries[index.query(edge, "dwithin", TOLERANCE_M)]
+        triangles = triangles[shapely.area(triangles) > 1e-10]
+        nearby = shapely.intersection(
+            shapely.buffer(triangles, TOLERANCE_M, quad_segs=1), edge
+        )
+        if not shapely.union_all(nearby).buffer(TOLERANCE_M).covers(edge):
+            return None
+        points = shapely.get_coordinates(triangles)
+        on_edge = shapely.dwithin(shapely.points(points), edge, TOLERANCE_M)
+        contacts = np.r_[contacts, points[on_edge]]
 
     direction = np.asarray(edge.coords)[-1] - edge.coords[0]
     origin = np.asarray(edge.coords)[0]
-    distance = (shapely.get_coordinates(pieces) - origin) @ (direction / edge.length)
+    distance = (contacts - origin) @ (direction / edge.length)
     knots = np.unique(np.r_[0, edge.length, np.clip(distance.round(7), 0, edge.length)])
     xy = origin + knots[:, None] * (direction / edge.length)
     sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
