@@ -49,14 +49,17 @@ def _owned_ground(approach, lead):
     return sections
 
 
-def _terminal_layouts(deck, width, seat, approach, pavement):
+def _terminal_layouts(deck, width, seat, approach, pavement, *, refine_farthest=False):
     main = approach.road
     ground = main.axis.reverse()
     if shapely.Point(ground.coords[-1]).distance(shapely.Point(seat.coords[0])) > (
         CONTACT_TOLERANCE_M
     ):
         return
-    for station in ground_port_stations(ground, width, pavement, main.grade)[:6]:
+    stations = ground_port_stations(
+        ground, width, pavement, main.grade, refine_start=refine_farthest
+    )
+    for station in stations[:6]:
         lead = substring(ground, station, ground.length)
         axis = shapely.LineString([*lead.coords, *seat.coords[1:]])
         layout = plan_road_span(axis, width, (lead.length, 0), deck_ends=(None, deck))
@@ -211,7 +214,7 @@ def road_terminal_repairs(source, world, radius):
         return
     extent = shapely.box(-radius, -radius, radius, radius)
     runs = tuple(mapped_road_terminals(source, world.architecture.viaducts, extent))
-    if not any(run.shared for run in runs):
+    if not runs:
         return
     pavement = Mesh(*world.ground_pavement("road"))
     if not len(pavement.triangles):
@@ -284,11 +287,16 @@ def road_terminal_repairs(source, world, radius):
                     yield repair
                     break
     for run in sorted(
-        (run for run in runs if run.shared and not run.elevated_sections),
-        key=lambda run: _terminal_priority(run, source),
+        (run for run in runs if not run.elevated_sections),
+        key=lambda run: (not run.shared, _terminal_priority(run, source)),
     ):
         for layout, sections in _terminal_layouts(
-            run.deck, run.width, run.seat, run.approach, pavement
+            run.deck,
+            run.width,
+            run.seat,
+            run.approach,
+            pavement,
+            refine_farthest=not run.shared,
         ):
             ((_, contact),) = layout.deck_joins
             if _pavement_reaches_deck(layout.axes[0], run.deck, contact, visible):

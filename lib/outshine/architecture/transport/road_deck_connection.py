@@ -716,7 +716,7 @@ def _ground_profiles(edges, pavement, grade):
     return profiles
 
 
-def ground_port_stations(axis, width, pavement, maximum_grade):
+def ground_port_stations(axis, width, pavement, maximum_grade, *, refine_start=False):
     """Find cross-sections on built pavement with a usable incoming grade."""
     if (
         width is None
@@ -754,12 +754,12 @@ def ground_port_stations(axis, width, pavement, maximum_grade):
     if not candidates:
         return ()
     runs = np.split(candidates, 1 + np.flatnonzero(np.diff(candidates) != 1))
+    near = runs[0][: 1 + int(2 * width / spacing)] if refine_start else ()
+    representatives = (
+        i for run in reversed(runs) for i in (run[0], run[len(run) // 2], run[-1])
+    )
     return tuple(
-        dict.fromkeys(
-            float(stations[i])
-            for run in reversed(runs)
-            for i in (run[0], run[len(run) // 2], run[-1])
-        )
+        dict.fromkeys(float(stations[i]) for i in (*reversed(near), *representatives))
     )
 
 

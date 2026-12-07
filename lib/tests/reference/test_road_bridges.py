@@ -217,10 +217,16 @@ class RoadBridgeTest(unittest.TestCase):
         stations = ground_port_stations(axis, 4, surface, 0.07)
         self.assertTrue(stations)
         self.assertEqual((min(stations), max(stations)), (6, 25))
+        refined = ground_port_stations(axis, 4, surface, 0.07, refine_start=True)
+        self.assertEqual(refined[:9], tuple(range(14, 5, -1)))
+        self.assertEqual((min(refined), max(refined)), (6, 25))
 
         vertices, quads = lattice([0, 25, 50], [-1, 1], height)
         narrow = Mesh(vertices, terrain_triangles(quads))
         self.assertEqual(ground_port_stations(axis, 4, narrow, 0.07), ())
+        self.assertEqual(
+            ground_port_stations(axis, 4, narrow, 0.07, refine_start=True), ()
+        )
 
     def test_span_keeps_a_long_sampled_alignment(self):
         east = np.linspace(0, 680, 206)

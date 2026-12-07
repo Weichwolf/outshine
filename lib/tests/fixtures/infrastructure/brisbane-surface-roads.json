@@ -167,6 +167,8 @@
     "split_ways": [10687075002, 10687075012, 10398353692],
     "merge_deck": 189359973,
     "merge_ground_ways": [10687075022, 10687075032, 193595632],
-    "merge_elevated_way": 11275049392
+    "merge_elevated_way": 11275049392,
+    "single_outlet_deck": 189359983,
+    "single_outlet_ground_ways": [13743969902, 382639542]
   }
 }

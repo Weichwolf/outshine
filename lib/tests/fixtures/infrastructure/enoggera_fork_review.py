@@ -443,7 +443,7 @@ def _terminal_review(design, snapshot, pins, cache):
     road = None
     expected_decks = set(design["decks"])
     split_decks = set(design["split_decks"])
-    split, merge = None, None
+    split, merge, outlet = None, None, None
     for repair in world.architecture.road_terminal_connections:
         connection = repair.connection
         decks = {contact.outline_id for contact in connection.contacts}
@@ -469,6 +469,12 @@ def _terminal_review(design, snapshot, pins, cache):
                     "The merge must own its elevated link and both ground arms"
                 )
             merge = repair
+        if decks == {design["single_outlet_deck"]} and set(
+            design["single_outlet_ground_ways"]
+        ).issubset(ways):
+            if len(connection.contacts) != 1 or len(connection.road.anchors) != 2:
+                raise ValueError("The single deck outlet must reach level pavement")
+            outlet = repair
         if decks != expected_decks:
             continue
         if len(ways) != 1:
@@ -487,6 +493,8 @@ def _terminal_review(design, snapshot, pins, cache):
         raise ValueError("The westbound split must join both receiving decks")
     if merge is None:
         raise ValueError("The eastbound merge must reach two seats on the shared deck")
+    if outlet is None:
+        raise ValueError("The single carriageway must join the paved ground outlet")
     split_road = split.connection.road
     bottom = indexed_surface_elevations(world.ground_pavement("road"))
     branch = split_road.axes[1]
@@ -512,6 +520,12 @@ def _terminal_review(design, snapshot, pins, cache):
             "west_terminals": reports,
             "east_split": split_report,
             "east_merge": merge_report,
+            "single_outlet": _measure(
+                world,
+                outlet.connection,
+                tuple(floor[1:] for floor in outlet.floors),
+                GRADE_LIMITS["motorway"],
+            ),
         },
         world,
         road,
