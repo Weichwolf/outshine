@@ -77,6 +77,24 @@
       {"offset_m": [83, 374], "radius_m": 237}
     ]
   },
+  "enoggera_rail_overpass": {
+    "retired_deck": 189359983,
+    "carriageway": [10687075012, 382637752, 13743969902, 382639542],
+    "tie_reaches_m": [60.0, 30.0],
+    "width_m": 3.75,
+    "cut_depth_m": 1.5,
+    "horizontal_alignment": {
+      "model": "circle",
+      "radius_m": 20.0,
+      "error_m": 0.025,
+      "end_guard_m": 1.875,
+      "maximum_shift_m": 7.0
+    },
+    "windows": [
+      {"offset_m": [151, 298], "radius_m": 150},
+      {"offset_m": [148, 300], "radius_m": 153}
+    ]
+  },
   "enoggera_southwest": {
     "retired_deck": 189445503,
     "carriageway": [7432329022, 13303439452, 13303439442, 7432329052, 381999512],
