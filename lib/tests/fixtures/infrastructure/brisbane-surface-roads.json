@@ -6,7 +6,7 @@
   "sidewalk": 122952820,
   "retained_bores": [524923192, 1573519512],
   "bore_width_m": 7.5,
-  "bore_plan_bounds_m": [-270, -645, 270, 270],
+  "bore_plan_bounds_m": [-270, -645, 270, 790],
   "bore_curve_radius_m": 300.0,
   "windows": [
     {"at": [-27.46052, 153.0352], "radius_m": 180},
@@ -15,5 +15,21 @@
   "river_windows": [
     {"at": [-27.46368, 153.0352], "radius_m": 190},
     {"at": [-27.46375, 153.03531], "radius_m": 178}
-  ]
+  ],
+  "north_approach": {
+    "at": [-27.44816, 153.0326],
+    "radius_m": 830,
+    "surface_tie_north_m": 187.0,
+    "overpass_bounds_m": [-32, 129, 36, 166],
+    "maximum_fill_m": 1.5,
+    "transitions": [
+      {"tunnel": [524923192, 11275049302], "surface": [291013282], "deferred_ramp": 11275049292, "curve_radius_m": 200.0},
+      {"tunnel": [1573519512, 11275049312], "surface": [11275049322, 382242382], "deferred_ramp": 382636672, "curve_radius_m": 140.0}
+    ],
+    "source_pins": {
+      "https://tiles.mapterhorn.com/12/3789/2372.webp": "85e0b3031240656f09bc5df3455ba0e033d89124a6f5160777866568b7ba0208",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15156/9491.pbf": "4e841a9951efef2fe39dd8a58fa21930cc1fa023530402f02faf88fd4dba8cca",
+      "https://tiles.openfreemap.org/planet/20260927_080001_pt/14/15157/9491.pbf": "220050f662e89c1f530006d747097d76fee9844846ca9313dd2c1737f0ebc722"
+    }
+  }
 }

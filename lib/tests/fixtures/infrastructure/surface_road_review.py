@@ -17,6 +17,7 @@ from outshine.world import sources
 from shapely.affinity import scale
 
 from .buried_road_review import check_bores, plan_bores
+from .north_road_review import approach_products, plan_north_approaches
 from .route_review import HERE, _assemble, _offline
 
 
@@ -148,6 +149,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mesh", type=Path)
     parser.add_argument("--river-mesh", type=Path)
+    parser.add_argument("--north-mesh", type=Path)
     args = parser.parse_args()
     layout = json.loads((HERE / "brisbane-surface-roads.json").read_text())
     catalog = json.loads((HERE / "cases.json").read_text())
@@ -160,6 +162,8 @@ def main():
         for rows in catalog["sources"].values()
         for row in rows
     }
+    north = layout["north_approach"]
+    pins.update(north["source_pins"])
     selection = sources.select_transport_levels
 
     def replace_selected(data, tile):
@@ -183,6 +187,28 @@ def main():
             optimize_bridge_surfaces=False,
         )
         design = plan_bores(context, layout)
+        terminal = sources.LocalScene(
+            dict(zip(("latitude", "longitude"), north["at"], strict=True)),
+            catalog["source_snapshot"],
+            cache,
+            north["radius_m"],
+            pins=pins,
+            optimize_bridge_surfaces=False,
+        )
+        approaches = plan_north_approaches(design, terminal, layout)
+        _, world = _assemble(
+            north | {"radius_m": 200}, catalog["source_snapshot"], pins, cache
+        )
+        products, report = approach_products(
+            terminal,
+            approaches,
+            (-150, -180, 150, 195),
+            world,
+            north["overpass_bounds_m"],
+        )
+        print(json.dumps({"north_approaches": report}), flush=True)
+        if args.north_mesh is not None:
+            _write_mesh(args.north_mesh, (), world, products, prefix="approach")
         reviews = (
             (layout["windows"], args.mesh, False),
             (layout["river_windows"], args.river_mesh, True),
@@ -200,21 +226,19 @@ def main():
                 )
                 print(json.dumps(window | surface | underground), flush=True)
                 if export is not None and i == 0:
-                    arrays = {
-                        f"lane-{j}": shapely.get_coordinates(axis)
-                        for j, axis in enumerate(axes)
-                    }
-                    layers = (
-                        *world.items(),
-                        *(
-                            (f"bore{j}-{name}", (v, f))
-                            for j, (name, v, f) in enumerate(products)
-                        ),
-                    )
-                    for material, (vertices, faces) in layers:
-                        arrays[material + ":v"] = vertices
-                        arrays[material + ":f"] = faces
-                    np.savez_compressed(export, **arrays)
+                    _write_mesh(export, axes, world, products, prefix="bore")
+
+
+def _write_mesh(path, axes, world, products, *, prefix):
+    arrays = {f"lane-{j}": shapely.get_coordinates(axis) for j, axis in enumerate(axes)}
+    layers = (
+        *world.items(),
+        *((f"{prefix}{j}-{name}", (v, f)) for j, (name, v, f) in enumerate(products)),
+    )
+    for material, (vertices, faces) in layers:
+        arrays[material + ":v"] = vertices
+        arrays[material + ":f"] = faces
+    np.savez_compressed(path, **arrays)
 
 
 if __name__ == "__main__":
