@@ -12,7 +12,12 @@ def _clip_edge(polygon, axis, edge, sign):
     for point in polygon:
         after = sign * (point[axis] - edge)
         if before * after < 0:
-            crossing = previous + before / (before - after) * (point - previous)
+            start, stop = (
+                (previous, point) if previous[axis] < point[axis] else (point, previous)
+            )
+            crossing = start + (edge - start[axis]) / (stop[axis] - start[axis]) * (
+                stop - start
+            )
             crossing[axis] = edge
             output.append(crossing)
         if after >= 0:
