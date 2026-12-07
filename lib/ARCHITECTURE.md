@@ -498,6 +498,9 @@ contacts and lower-route clearances pass the usual bridge checks.
 A street tram can share that carriageway when its mapped bridge course
 continues into both ground approaches. Fit the deck around the complete
 track beds and constrain tram grade and crosslevel on the road surface.
+Retain a through street that crosses a carried ground approach as one
+junction with two ports. Both ports must connect at grade or have fitted
+terrain transitions. Keep clearance reservations for independent tracks.
 Keep separate lower routes and join rail heads and flangeways at the two ties.
 If a fixed tram tie cannot reach a railway clearance at the allowed grade,
 sample farther ties on the connected ground approach. Check terrain breaks
