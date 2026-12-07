@@ -70,6 +70,21 @@ def _source_key(kind, observed, shape, source):
     )
 
 
+def _bent_reservations(owner, bent):
+    yield from (support_reservation(owner, pier) for pier in bent.columns)
+    for shape, mesh in (
+        (bent.footprint, bent.crosshead),
+        (bent.bearing_area, bent.bearing.body),
+    ):
+        z = mesh.vertices[:, 2]
+        yield Reservation(
+            owner,
+            shape,
+            HeightInterval(float(z.min()), float(z.max())),
+            "bridge support",
+        )
+
+
 def _through_axis(axis, outline):
     return (
         axis.crosses(outline)
@@ -112,6 +127,8 @@ def bridge_clearances(
                     DEFAULT_ROAD_CLEARANCE_M,
                 )
             )
+            for bent in deck.bents:
+                supports.extend(_bent_reservations(owner, bent))
             if deck.piers is not None:
                 supports.extend(support_reservation(owner, pier) for pier in deck.piers)
             else:

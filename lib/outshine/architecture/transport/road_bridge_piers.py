@@ -27,6 +27,15 @@ def draw_road_bridge_piers(meshes, piers):
             meshes.add("bridge deck", body.vertices, body.triangles)
 
 
+def fit_road_bridge_pier(builder, foot, footing_depth_m, minimum_exposed_m):
+    volume, _ = builder.build(foot, minimum_height_m=minimum_exposed_m)
+    if volume is None:
+        return None
+    return RoadBridgePier(
+        foot, volume, close_surface(volume.lower_contact, footing_depth_m)
+    )
+
+
 def _span_piers(stations, feet, candidates, first, last, span_m, place):
     while stations[last] - stations[first] > span_m:
         next_station = stations[first] + min(
@@ -80,14 +89,10 @@ def fit_road_bridge_piers(
     def place(foot):
         if any(pier.footprint.intersects(foot) for pier in result):
             return False
-        volume, _ = builder.build(foot, minimum_height_m=minimum_exposed_m)
-        if volume is None:
+        pier = fit_road_bridge_pier(builder, foot, footing_depth_m, minimum_exposed_m)
+        if pier is None:
             return False
-        result.append(
-            RoadBridgePier(
-                foot, volume, close_surface(volume.lower_contact, footing_depth_m)
-            )
-        )
+        result.append(pier)
         return True
 
     for axis in axes:
