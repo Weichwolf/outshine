@@ -725,18 +725,18 @@ def grounded_ramp_layouts(deck, carriageways, approaches, extent):
 
 def ground_port_conflicts(edge, height, maximum_grade):
     points = np.asarray(edge.coords)[:, :2]
-    return _cross_profile_conflicts(points, height(points), maximum_grade)
+    maximum_slope = np.hypot(maximum_grade, BRIDGEHEAD_CROSSFALL)
+    return _cross_profile_conflicts(points, height(points), maximum_slope)
 
 
-def _cross_profile_conflicts(points, elevations, maximum_grade):
+def _cross_profile_conflicts(points, elevations, maximum_slope):
     distance = np.linalg.norm(np.diff(points, axis=0), axis=1)
-    steepest = np.hypot(maximum_grade, BRIDGEHEAD_CROSSFALL)
     known = np.isfinite(elevations)
     return np.any(
         (known[:-1] & known[1:])
         & (
             abs(np.diff(np.where(known, elevations, 0)))
-            > steepest * distance + 2 * CONTACT_TOLERANCE_M
+            > maximum_slope * distance + 2 * CONTACT_TOLERANCE_M
         )
     )
 
@@ -744,12 +744,13 @@ def _cross_profile_conflicts(points, elevations, maximum_grade):
 def _ground_profiles(edges, pavement, grade):
     profiles = []
     index = surface_index(pavement)
+    maximum_slope = np.hypot(grade, BRIDGEHEAD_CROSSFALL)
     for edge in edges:
         profile = pavement_edge_profile(pavement, index, edge)
         if profile is None:
             return None
         points = np.asarray(profile.coords)
-        if _cross_profile_conflicts(points[:, :2], points[:, 2], grade):
+        if _cross_profile_conflicts(points[:, :2], points[:, 2], maximum_slope):
             return None
         distance = np.linalg.norm(points[:, :2] - points[0, :2], axis=1)
         profiles.append((shapely.force_2d(profile), distance, points[:, 2]))
@@ -789,7 +790,9 @@ def ground_port_stations(axis, width, pavement, maximum_grade, *, refine_start=F
         profile = pavement_edge_profile(pavement, index, road_tie_edge(approach, width))
         if profile is not None:
             cross = np.asarray(profile.coords)
-            if not _cross_profile_conflicts(cross[:, :2], cross[:, 2], maximum_grade):
+            if not _cross_profile_conflicts(
+                cross[:, :2], cross[:, 2], BRIDGEHEAD_CROSSFALL
+            ):
                 candidates.append(i)
     if not candidates:
         return ()

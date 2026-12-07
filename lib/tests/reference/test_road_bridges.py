@@ -242,6 +242,18 @@ class RoadBridgeTest(unittest.TestCase):
             ground_port_stations(axis, 4, narrow, 0.07, refine_start=True), ()
         )
 
+    def test_ground_port_search_preserves_the_bridgehead_crossfall_limit(self):
+        axis = shapely.LineString([(0, 0), (40, 0)])
+        for crossfall, expected in ((0.14, True), (0.15, False)):
+            with self.subTest(crossfall=crossfall):
+                vertices, quads = lattice(
+                    [0, 40], [-3, 3], lambda xy, slope=crossfall: xy[:, 1] * slope
+                )
+                pavement = Mesh(vertices, terrain_triangles(quads))
+                self.assertEqual(
+                    bool(ground_port_stations(axis, 4, pavement, 0.07)), expected
+                )
+
     def test_span_keeps_a_long_sampled_alignment(self):
         east = np.linspace(0, 680, 206)
         axis = shapely.LineString(np.c_[east, np.sin(east / 90)])
