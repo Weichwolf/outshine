@@ -1,4 +1,4 @@
-"""Tie a buried carriageway to a surface approach with a bounded grade fit."""
+"""Fit retained road approaches between fixed driveable contacts."""
 
 from dataclasses import replace
 from math import ceil
@@ -16,34 +16,20 @@ from .passage_pavement import GroundSections, pavement_ground_overlay
 from .road_tunnels import (
     LINING_DEPTH,
     PREFERRED_CLEARANCE,
+    TerrainTunnel,
     fit_floor,
     prepare_tunnel,
     tunnel_surface,
 )
 
 
-def fit_road_bore_approach(
-    axis,
-    width_m,
-    floor_m,
-    maximum_grade,
-    maximum_fill_m,
-    height,
-    *,
-    foundations,
-    crossings,
-    water,
-):
+def _approach_ground(axis, width_m, height):
     if (
         axis.geom_type != "LineString"
         or axis.is_empty
         or not axis.is_simple
-        or not np.isfinite(
-            [axis.length, width_m, floor_m, maximum_grade, maximum_fill_m]
-        ).all()
+        or not np.isfinite([axis.length, width_m]).all()
         or width_m <= 0
-        or maximum_grade <= 0
-        or maximum_fill_m < 0
         or axis.length < 2 * PROFILE_SPACING_M
         or ceil(axis.length / PROFILE_SPACING_M) + len(axis.coords) > MAXIMUM_SECTIONS
     ):
@@ -62,6 +48,38 @@ def fit_road_bore_approach(
     if not np.isfinite(vertices).all():
         return None
     faces = terrain_triangles(quads)
+    return domain, vertices, quads, faces, sample
+
+
+def _contact_grades(axis, height):
+    step = PROFILE_SPACING_M
+    samples = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, [0, step, axis.length - step, axis.length])
+    )
+    z = height(samples)
+    return (z[[1, 3]] - z[[0, 2]]) / step
+
+
+def fit_road_bore_approach(
+    axis,
+    width_m,
+    floor_m,
+    maximum_grade,
+    maximum_fill_m,
+    height,
+    *,
+    foundations,
+    crossings,
+    water,
+):
+    if not np.isfinite([floor_m, maximum_grade, maximum_fill_m]).all() or (
+        maximum_grade <= 0 or maximum_fill_m < 0
+    ):
+        return None
+    ground = _approach_ground(axis, width_m, height)
+    if ground is None:
+        return None
+    domain, vertices, quads, faces, sample = ground
     cover = shapely.union_all([crossings, *(f.footprint for f in foundations)])
     section = prepare_tunnel(
         axis,
@@ -80,11 +98,7 @@ def fit_road_bore_approach(
     )
     if section is None:
         return None
-    distance = PROFILE_SPACING_M
-    end = shapely.get_coordinates(
-        shapely.line_interpolate_point(axis, [axis.length - distance, axis.length])
-    )
-    end_grade = float(np.diff(sample(end))[0] / distance)
+    _, end_grade = _contact_grades(axis, sample)
     clearance = PREFERRED_CLEARANCE
     ground = section.overlap
     limits = [(ground.sections, ground.road_weights, ground.height + maximum_fill_m)]
@@ -113,3 +127,59 @@ def fit_road_bore_approach(
     if bore.cover[0][0] != 0 or bore.openings.is_empty:
         return None
     return replace(bore, buried_start=True)
+
+
+def fit_open_road_approach(axis, width_m, grade, maximum_fill_m, height, occupied):
+    if (
+        not np.isfinite([grade, maximum_fill_m]).all()
+        or grade <= 0
+        or maximum_fill_m < 0
+    ):
+        return None
+    ground = _approach_ground(axis, width_m, height)
+    if ground is None:
+        return None
+    domain, vertices, quads, faces, sample = ground
+    section = prepare_tunnel(
+        axis,
+        width_m,
+        (0, axis.length),
+        domain.envelope,
+        shapely.Polygon(),
+        occupied,
+        shapely.STRtree(shapely.polygons(vertices[faces, :2])),
+        GroundSections(vertices, quads, sample, ()),
+        sample,
+        (vertices, faces),
+        allow_open=True,
+    )
+    if section is None:
+        return None
+    overlay = section.overlap
+    result = fit_floor(
+        section,
+        _contact_grades(axis, sample),
+        (vertices, faces),
+        None,
+        (0.0, 0.0),
+        grade=grade,
+        floor_maxima=zip(
+            overlay.sections,
+            overlay.road_weights,
+            overlay.height + maximum_fill_m,
+            strict=True,
+        ),
+    )
+    if result is None:
+        return None
+    elevation, _, _ = result
+    road = section.pavement
+    points = np.c_[road.points, elevation[road.sections] + road.offsets]
+    return TerrainTunnel(
+        section.footprint,
+        section.footprint,
+        points.reshape(len(section.station), -1, 3),
+        road.triangles,
+        None,
+        0.0,
+    )

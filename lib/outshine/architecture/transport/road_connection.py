@@ -1,0 +1,51 @@
+"""Bounded tangent connections between selected road ports."""
+
+from math import ceil
+
+import numpy as np
+import shapely
+from numpy.polynomial import Polynomial
+
+
+def _interior_roots(polynomial):
+    roots = polynomial.roots()
+    return [float(r.real) for r in roots if abs(r.imag) < 1e-9 and 0 < r.real < 1]
+
+
+def cubic_road_connection(entry, exit, *, handles, minimum_radius_m, error_m):
+    left, first = np.asarray(entry, dtype=float)
+    right, last = np.asarray(exit, dtype=float)
+    directions = np.array([first, last])
+    unit = np.linalg.norm(directions, axis=1)
+    length = np.linalg.norm(right - left)
+    settings = (*handles, minimum_radius_m, error_m, length, *unit)
+    if not np.isfinite(settings).all() or min(settings) <= 0:
+        return None
+    left_tangent, right_tangent = directions / unit[:, None]
+    a = left + handles[0] * length * left_tangent
+    b = right - handles[1] * length * right_tangent
+    control = np.stack([left, a, b, right])
+    edges = np.diff(control, axis=0)
+    coefficients = 3 * np.stack(
+        [edges[0], 2 * (edges[1] - edges[0]), edges[2] - 2 * edges[1] + edges[0]]
+    )
+    vx, vy = (Polynomial(col) for col in coefficients.T)
+    velocity2 = vx * vx + vy * vy
+    speed_tests = np.array([0, 1, *_interior_roots(velocity2.deriv())])
+    if np.min(velocity2(speed_tests)) <= 1e-9:
+        return None
+    turn = vx * vy.deriv() - vy * vx.deriv()
+    derivative = 2 * turn.deriv() * velocity2 - 3 * turn * velocity2.deriv()
+    samples = np.array([0, 1, *_interior_roots(derivative)])
+    curvature = np.max(abs(turn(samples)) / velocity2(samples) ** 1.5)
+    if curvature > 1 / minimum_radius_m:
+        return None
+    acceleration = 6 * np.max(np.linalg.norm(np.diff(edges, axis=0), axis=1))
+    intervals = max(1, ceil(np.sqrt(acceleration / (8 * error_m))))
+    if intervals > 255:
+        return None
+    t = np.linspace(0.0, 1.0, intervals + 1)[:, None]
+    u = 1 - t
+    xy = u**3 * left + 3 * u**2 * t * a + 3 * u * t**2 * b + t**3 * right
+    axis = shapely.LineString(xy)
+    return axis if axis.is_simple and not axis.is_ring else None
