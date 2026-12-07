@@ -586,8 +586,11 @@ graph and ground products. It peels redundant terminal aisles while preserving
 through routes and approaches to buildings and distinct structures. For an
 isolated or single-entry parking stack, compare the nominal swept plan areas
 with and without the structure. Omit the optional stack when this resolves a
-three-level overlap within the tile. Conflicts between required routes still
-need layout selection and checked construction recipes.
+three-level overlap within the tile. An isolated or single-port plain siding
+can yield where removing its fragments reduces a three-level overlap. Keep
+platform approaches, boundary fragments and through connections. Record the
+source fragments and the overlap removed. Resolve conflicts among required
+routes in layout selection before fitting their profiles.
 
 An unfitted terminal service ramp can yield to a bay on the same building.
 Select a two-way ground feeder reachable in both directions from the original

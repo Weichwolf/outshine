@@ -33,7 +33,7 @@ from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
-from outshine.architecture.transport.transport_levels import select_parking_levels
+from outshine.architecture.transport.transport_levels import select_transport_levels
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
 
@@ -177,7 +177,7 @@ class RouteGraphTest(unittest.TestCase):
                     "transportation": layer(*ordered, extent=4096),
                     "waterway": water,
                 }
-                planned, reductions = select_parking_levels(data, WEST)
+                planned, reductions = select_transport_levels(data, WEST)
                 self.assertEqual(
                     {row["id"] for row in planned["transportation"]["features"]},
                     expected_ids,
@@ -191,6 +191,58 @@ class RouteGraphTest(unittest.TestCase):
                     self.assertGreater(reduction.conflict_area_m2, 0)
                 else:
                     self.assertFalse(reductions)
+
+    def test_level_selection_removes_only_the_unneeded_siding_fragment(self):
+        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
+        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
+        bridge = way(
+            2, [(2000, 1900), (2000, 2100)], ROAD | {"brunnel": "bridge", "layer": 1}
+        )
+        branch = [(1950, 1950), (2050, 2050)]
+        open_end = [(0, 1900), (100, 1800)]
+        siding = {
+            "id": 3,
+            "properties": tunnel | {"service": "siding"},
+            "geometry": {"type": "MultiLineString", "coordinates": [branch, open_end]},
+        }
+        stock = way(4, [(1800, 1950), (1950, 1950), (2200, 1950)], tunnel)
+        exit_track = way(5, [(2050, 2050), (2100, 2050)], tunnel)
+        other_level = way(7, [(1950, 1950), (1950, 1800)], tunnel | {"layer": -2})
+        platform = way(
+            6, [(1975, 1978), (2025, 2028)], {"class": "path", "subclass": "platform"}
+        )
+        wide_platform = way(
+            6,
+            [(1975, 1993), (2025, 2043)],
+            {"class": "path", "subclass": "platform", "width": 12},
+        )
+        rows = (ground, bridge, siding, stock)
+        for order in (rows, rows[::-1]):
+            data = {"transportation": layer(*order, extent=4096)}
+            planned, (reduction,) = select_transport_levels(data, WEST)
+            (record,) = reduction.omitted
+            self.assertEqual((record.source_id, record.vertices), (3, tuple(branch)))
+            self.assertGreater(reduction.conflict_area_m2, 0)
+            other_tracks = route_graph({WEST: planned["transportation"]})
+            original = route_graph({WEST: data["transportation"]})
+            self.assertEqual(
+                tuple(path for path in original.paths if path.source[1] != 3),
+                tuple(path for path in other_tracks.paths if path.source[1] != 3),
+            )
+            kept = next(
+                row for row in planned["transportation"]["features"] if row["id"] == 3
+            )
+            self.assertEqual(kept["geometry"]["coordinates"], [open_end])
+            self.assertEqual(siding["geometry"]["coordinates"], [branch, open_end])
+        for kept in (
+            (*rows, exit_track),
+            (*rows, platform),
+            (*rows, wide_platform),
+            (*rows, other_level),
+            (ground, siding, stock),
+        ):
+            data = {"transportation": layer(*kept, extent=4096)}
+            self.assertEqual(select_transport_levels(data, WEST), (data, ()))
 
     def test_optional_parking_arms_are_pruned_before_preparing_the_route_graph(self):
         aisle = {"class": "service", "service": "parking_aisle"}
