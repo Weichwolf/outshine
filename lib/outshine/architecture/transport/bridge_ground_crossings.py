@@ -25,14 +25,37 @@ class GroundRoadContact:
 
 
 @dataclass(frozen=True, slots=True)
+class GroundWalkCrossing:
+    source: shapely.Geometry
+    pavement: shapely.Geometry
+    approaches: shapely.Geometry
+    seams: tuple[shapely.LineString, shapely.LineString]
+
+
+@dataclass(frozen=True, slots=True)
 class GroundCrossings:
     joins: dict[shapely.Geometry, shapely.Geometry]
     seams: tuple[shapely.LineString, ...]
     road_ends: tuple[GroundRoadContact, ...] = ()
+    walks: tuple[GroundWalkCrossing, ...] = ()
 
     @property
     def footprint(self):
         return shapely.union_all(tuple(self.joins.values()))
+
+    def separate(self, below):
+        joins = self.joins.copy()
+        for walk in below:
+            joins[walk.source] = joins[walk.source].difference(walk.pavement)
+        walks = tuple(walk for walk in self.walks if walk not in below)
+        seams = {end.seam for end in self.road_ends}
+        seams.update(edge for walk in walks for edge in walk.seams)
+        return GroundCrossings(
+            joins,
+            tuple(edge for edge in self.seams if edge in seams),
+            self.road_ends,
+            walks,
+        )
 
 
 def _ground_road_end(part, footprint, index, width):
@@ -92,7 +115,7 @@ def ground_crossings(
     axes = shapely.get_parts(ground)
     index = shapely.STRtree(axes)
     boundary = footprint.boundary
-    shared, seams, road_ends = {}, [], []
+    shared, seams, road_ends, walks = {}, [], [], []
     for axis, tags in paths:
         kind = tags.get("class")
         walking = (
@@ -137,6 +160,9 @@ def ground_crossings(
                 if not ports:
                     continue
                 road_ends.extend(ports)
+            else:
+                approaches = strip.intersection(footprint.buffer(width))
+                walks.append(GroundWalkCrossing(axis, area, approaches, tuple(edges)))
             shared[axis] = shared[axis].union(area) if axis in shared else area
             seams.extend(edges)
-    return GroundCrossings(shared, tuple(seams), tuple(road_ends))
+    return GroundCrossings(shared, tuple(seams), tuple(road_ends), tuple(walks))

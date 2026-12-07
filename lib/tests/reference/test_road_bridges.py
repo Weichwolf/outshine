@@ -323,6 +323,50 @@ class RoadBridgeTest(unittest.TestCase):
             min(deck.soffit(below) - heads(below)), LOWER_CLEARANCE["rail"]
         )
 
+    def test_tram_approach_keeps_walks_on_both_levels(self):
+        rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
+        walks = tuple(
+            way(
+                identifier,
+                [(x, 1790), (x, 2000), (x, 2210)],
+                {"class": "path", "subclass": "footway"},
+            )
+            for identifier, x in ((6, 1750), (7, 1200))
+        )
+        source = scene((*rows, *walks))
+        street_trams_on_branching_bridge(source, half_span=16)
+        result = assemble(source, 160)
+        (deck,) = result.architecture.bridge_networks
+        paths = {tags.get("id"): axis for _, axis, tags in source.features}
+        below, shared = paths[6], paths[7]
+        self.assertTrue(deck.lower_routes.covers(below.intersection(deck.footprint)))
+        self.assertFalse(deck.lower_routes.intersects(shared))
+        self.assertEqual(len(deck.ground_seams), 2)
+        self.assertTrue(all(edge.dwithin(shared, 1e-6) for edge in deck.ground_seams))
+        self.assertFalse(any(pier.intersects(below) for _, pier in deck.supports))
+        foot = indexed_surface_elevations(result["sidewalk"])
+        for lane in (-0.7, 0.0, 0.7):
+            y = np.linspace(-19, 19, 153)
+            points = np.c_[np.full(len(y), below.centroid.x + lane), y]
+            heights = foot(points)
+            np.testing.assert_allclose(heights, 0, atol=2e-6)
+            under = abs(y) < 4.12
+            self.assertGreaterEqual(
+                min(deck.soffit(points[under]) - heights[under]),
+                LOWER_CLEARANCE["path"],
+            )
+        ground = terrain_grid(source, 160)
+        (shifted,) = plan_road_bridge_networks(
+            source,
+            *ground,
+            (),
+            (),
+            shapely.Polygon(),
+            extent=shapely.box(-140, -24, 123, 19),
+        )
+        self.assertEqual(shifted.ground_seams, deck.ground_seams)
+        self.assertTrue(shifted.lower_routes.equals(deck.lower_routes))
+
     def test_extended_tram_ramp_keeps_a_through_cross_street(self):
         rows, scene = branching_bridge_scene(span=32, ground_cells=1125)
         side = way(
