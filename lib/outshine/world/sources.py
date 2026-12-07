@@ -47,7 +47,7 @@ from outshine.architecture.transport.source_attributes import (
 from outshine.architecture.transport.suspension_bridges import (
     suspension_designs_by_outline,
 )
-from outshine.architecture.transport.transport_levels import select_parking_levels
+from outshine.architecture.transport.transport_levels import select_transport_levels
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
@@ -201,7 +201,7 @@ class LocalScene:
                     access_omissions.extend(bypasses)
                     data, busways = select_busway_bypasses(data, tile)
                     access_omissions.extend(busways)
-                    data, reductions = select_parking_levels(data, tile)
+                    data, reductions = select_transport_levels(data, tile)
                     level_reductions.extend(reductions)
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
