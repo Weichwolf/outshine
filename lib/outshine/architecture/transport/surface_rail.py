@@ -685,7 +685,7 @@ def plan_surface_rail(
         found.extend(recovered.values())
     if not found or network is None:
         return found
-    reserved = shapely.union_all([blocked, beds, platforms])
+    reserved = polygonal_area(shapely.union_all([blocked, beds, platforms]))
     if network.diamonds:
         seat_ground_diamonds(
             found,

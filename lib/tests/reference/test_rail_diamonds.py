@@ -30,7 +30,10 @@ from outshine.architecture.transport.rail_diamond_geometry import (
 from outshine.architecture.transport.rail_diamond_seats import seat_ground_diamonds
 from outshine.architecture.transport.rail_formation_contacts import retain_rail_tail
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
-from outshine.architecture.transport.rail_junction_beds import _anchor
+from outshine.architecture.transport.rail_junction_beds import (
+    _anchor,
+    fit_rail_junction_bed,
+)
 from outshine.architecture.transport.rail_linked_diamonds import (
     _full_crossing,
     join_linked_diamonds,
@@ -81,6 +84,32 @@ from lib.tests.reference.test_route_graph import WEST, layer, way
 
 
 class RailDiamondTest(unittest.TestCase):
+    def test_junction_bed_clips_polygon_blockers_with_line_contacts(self):
+        axis = shapely.LineString([(-10, 0), (10, 0)])
+        extent = shapely.box(-14, -10, 14, 10)
+        height = lambda xy: np.zeros(len(xy))
+        formations = plan_surface_rail((), extent, height, blocked=(), routes=(axis,))
+        obstacle = shapely.box(-4, 1.55, 4, 2.1)
+        blocked = shapely.GeometryCollection(
+            (obstacle, shapely.LineString([(-2, 1), (3, 1)]))
+        )
+        fitted = fit_rail_junction_bed(
+            TrackLayout((axis,), ()),
+            formations,
+            0,
+            (0,),
+            (),
+            extent,
+            blocked,
+            height,
+            (),
+            (),
+            RailRecipe(),
+        )
+        ((bed, _),) = fitted[0]
+        self.assertAlmostEqual(bed.footprint.area, ballast_area((axis,)).area - 0.8)
+        self.assertEqual(bed.footprint.intersection(obstacle).area, 0.0)
+
     def test_surface_rail_joins_built_approaches_at_a_mapped_turnout(self):
         domain = ("rail", 0, "", "", False)
         shared = RouteNode((0, 0), domain)

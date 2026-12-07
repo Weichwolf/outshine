@@ -5,6 +5,8 @@ from dataclasses import dataclass
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygonal_area
+
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
 from .rail_diamond_geometry import ballast_area
@@ -61,7 +63,7 @@ def fit_rail_junction_bed(
     )
     others = shapely.union_all(
         [
-            blocked,
+            polygonal_area(blocked),
             *(formations[i][0].footprint for i in nearby if i not in claimed),
         ]
     )
