@@ -1272,6 +1272,28 @@ def elevated_outline(geometry, layer, viaducts):
     )
 
 
+def source_road_decks(decks, routes):
+    claimed = defaultdict(list)
+    for deck in decks:
+        if isinstance(deck, Viaduct):
+            for owner in deck.carriageways:
+                claimed[owner].append(deck)
+    result = {}
+    for axis, tags in routes:
+        owner = id(axis)
+        if owner not in claimed:
+            continue
+        options = claimed[owner]
+        layer = tags.get("layer", 1)
+        exact = tuple(deck for deck in options if deck.outline_layer == layer)
+        shared = tuple(
+            deck for deck in options if tags.get("id") in deck.shared_road_sources
+        )
+        if exact or shared or len(options) == 1:
+            result[owner] = exact or shared or tuple(options)
+    return result
+
+
 def _truss_pier_centres(deck, axes, side):
     relative = (shapely.get_coordinates(deck.footprint) - deck.origin) @ side
     limits = np.array([relative.min() - 1, relative.max() + 1])

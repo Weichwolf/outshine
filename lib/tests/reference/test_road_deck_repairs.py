@@ -26,7 +26,11 @@ from outshine.architecture.transport.stacked_road_profiles import (
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.surface import close_surface
-from outshine.architecture.transport.viaducts import SLAB_DEPTH, Viaduct
+from outshine.architecture.transport.viaducts import (
+    SLAB_DEPTH,
+    Viaduct,
+    source_road_decks,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -51,6 +55,39 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_source_road_keeps_both_matching_decks_before_another_level(self):
+        axis = shapely.LineString([(0, 0), (40, 0)])
+        upper_route = shapely.LineString([(0, 1), (40, 1)])
+        unshared_route = shapely.LineString([(0, -1), (40, -1)])
+        area = shapely.box(0, -3, 20, 3)
+        first = Viaduct(
+            area,
+            area,
+            1,
+            frozenset((id(axis), id(upper_route), id(unshared_route))),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            20,
+            5,
+            0,
+            shared_road_sources=frozenset({2}),
+        )
+        next_area = shapely.box(20, -3, 40, 3)
+        second = replace(first, footprint=next_area, pavement=next_area)
+        guessed = replace(
+            first, outline_layer=3, elevation=11, shared_road_sources=frozenset()
+        )
+        routes = [
+            (axis, {"id": 1, "layer": 1}),
+            (upper_route, {"id": 2, "layer": 2}),
+            (unshared_route, {"id": 3, "layer": 4}),
+        ]
+        self.assertEqual(
+            source_road_decks((first, guessed, second), routes),
+            {id(axis): (first, second), id(upper_route): (first, second)},
+        )
+
     def test_shifted_ground_fork_arm_retains_both_port_tangents(self):
         source = shapely.LineString([(0, 0), (18, 0), (39, 0.8)])
         shifted = _shift_fork_arm(source, 0.5)

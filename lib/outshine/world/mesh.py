@@ -119,6 +119,7 @@ from outshine.architecture.transport.viaducts import (
     Viaduct,
     carried_clearance,
     draw_viaduct,
+    source_road_decks,
 )
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
@@ -1505,12 +1506,7 @@ def _assemble(
             for deck in (*architecture.road_bridges, *architecture.bridge_networks)
         ),
     )
-    road_decks = {
-        way: deck
-        for deck in viaducts
-        if isinstance(deck, Viaduct)
-        for way in deck.carriageways
-    }
+    road_decks = source_road_decks(viaducts, transport)
     built_outlines = defaultdict(list)
     for deck in viaducts:
         if isinstance(deck, Viaduct) and deck.outline_id is not None:
@@ -1519,10 +1515,15 @@ def _assemble(
         key: shapely.union_all(parts) for key, parts in built_outlines.items()
     }
     shared_decks = {
-        id(axis): deck.pavement
+        id(axis): shapely.union_all(shared)
         for axis, tags in transport
-        if (deck := road_decks.get(id(axis))) is not None
-        and tags.get("id") in deck.shared_road_sources
+        if (
+            shared := [
+                deck.pavement
+                for deck in road_decks.get(id(axis), ())
+                if tags.get("id") in deck.shared_road_sources
+            ]
+        )
     }
     road_gaps = unresolved_road_crossings(
         [
@@ -1724,15 +1725,26 @@ def _assemble(
                     level < 0 and ramp_links[level].covers(geometry)
                 ):
                     geometry = geometry.difference(ramp_links[level])
-            deck = road_decks.get(id(geom))
-            if deck is not None and geom.geom_type == "LineString":
-                joined = shore_road_levels.get(id(deck), {}).get(level)
-                if joined is not None:
-                    geometry = geometry.difference(joined)
+            decks = road_decks.get(id(geom), ())
+            if decks and geom.geom_type == "LineString":
+                joined = shapely.union_all(
+                    [
+                        areas[level]
+                        for deck in decks
+                        if level in (areas := shore_road_levels.get(id(deck), {}))
+                    ]
+                )
+                geometry = geometry.difference(joined)
                 gaps = tuple(
-                    unjoined_road_deck_ends(
+                    gap
+                    for deck in decks
+                    for gap in unjoined_road_deck_ends(
                         geom,
-                        geometry,
+                        geometry.difference(
+                            shapely.union_all(
+                                [other.pavement for other in decks if other is not deck]
+                            )
+                        ),
                         deck,
                         extent,
                         lambda xy: source.height(xy) + 0.035,
@@ -1746,7 +1758,8 @@ def _assemble(
                             [gap.fragment.buffer(DECK_END_SNAP_M) for gap in gaps]
                         )
                     )
-                geometry = geometry.difference(deck.pavement.buffer(DECK_END_SNAP_M))
+                paved = shapely.union_all([deck.pavement for deck in decks])
+                geometry = geometry.difference(paved.buffer(DECK_END_SNAP_M))
             clipped = geometry.intersection(extent)
             if (
                 kind == "pier"
