@@ -7,11 +7,11 @@ from itertools import pairwise
 import numpy as np
 import shapely
 
+from .modelling.prism_boundary import prism_boundary
 from .modelling.prism_union import (
     PrismVolume,
     primitive_mesh,
     triangle_bound,
-    union_prisms,
 )
 
 
@@ -184,35 +184,8 @@ def bay_surface(plan, *, method="parts", max_triangles=1024):
     if sum(triangle_bound(source) for source in sources) > max_triangles:
         raise ValueError("Window bay input exceeds triangle capacity before expansion")
     if method == "union":
-        import manifold3d as manifold
-
-        result = union_prisms(sources, max_triangles=max_triangles)
-        product = {
-            "vertices": result.mesh["vertices"].copy(),
-            "faces": result.mesh["faces"].astype(np.uint32),
-            "roles": result.mesh["materials"].astype(np.uint8),
-        }
-        _, first, inverse = np.unique(
-            result.vertex_roots, return_index=True, return_inverse=True
-        )
-        targets = first[inverse]
-        ids = np.arange(len(targets), dtype=np.uint64)
-        selected = ids != targets
-        replay = manifold.Manifold(
-            manifold.Mesh64(
-                product["vertices"],
-                product["faces"].astype(np.uint64),
-                merge_from_vert=ids[selected],
-                merge_to_vert=targets[selected].astype(np.uint64),
-            )
-        )
-        if (
-            replay.status() != manifold.Error.NoError
-            or abs(replay.volume() - result.volume_m3) > 1e-9
-        ):
-            raise ValueError(
-                "Window bay union loses topology or volume on mesh roundtrip"
-            )
+        product = prism_boundary(sources, max_triangles)
+        product["roles"] = product["roles"].astype(np.uint8)
         return product
     positions, faces, roles, parts, offset = [], [], [], [], 0
     for index, source in enumerate(sources):

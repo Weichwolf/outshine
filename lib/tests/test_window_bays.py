@@ -145,7 +145,7 @@ class WindowBays(unittest.TestCase):
         plan = WindowBay(2.8, 2.9)
         with (
             patch(
-                "outshine.architecture.buildings.window_bays.union_prisms",
+                "outshine.architecture.buildings.window_bays.prism_boundary",
                 side_effect=AssertionError("expanded"),
             ),
             patch(
@@ -180,16 +180,31 @@ class WindowBays(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "too short"):
             sections(WindowBay(2.8, 2.9, depth_m=0.45, front_fraction=1))
 
-    def test_union_mesh_roundtrip_rejects_known_chamfered_counterexamples(self):
-        for width in (1.8, 3.2):
-            with self.assertRaisesRegex(ValueError, "roundtrip"):
-                bay_surface(WindowBay(width, 2.9), method="union")
-        for fraction in (0.65, 1.0):
-            plan = WindowBay(2.8, 2.9, front_fraction=fraction)
+    def test_union_mesh_roundtrip_preserves_chamfered_bay_sections(self):
+        import shapely
+
+        for width, fraction, depth in (
+            *product((1.8, 2.8, 3.2), (0.65, 1.0), (0.65,)),
+            (1.6033333333333333, 0.75, 0.9),
+        ):
+            plan = WindowBay(width, 2.9, front_fraction=fraction, depth_m=depth)
             full = bay_surface(plan, method="union")
-            self.assertAlmostEqual(
-                native(full).volume(), native(bay_surface(plan)).volume(), places=10
-            )
+            solid = native(full)
+            sources = volumes(plan)
+            expected = sum(s.polygon.area * (s.high_m - s.low_m) for s in sources)
+            self.assertAlmostEqual(solid.volume(), expected, places=10)
+            self.assertEqual(set(full["roles"]), {0, 1, 2, 3})
+            section_solid = solid.scale((1000.0,) * 3)
+            for low, high in sorted({(s.low_m, s.high_m) for s in sources}):
+                section = shapely.union_all(
+                    [s.polygon for s in sources if s.low_m <= low and s.high_m >= high]
+                )
+                restored = shapely.Polygon()
+                for ring in section_solid.slice((low + high) * 500).to_polygons():
+                    restored = restored.symmetric_difference(
+                        shapely.Polygon(np.asarray(ring) / 1000)
+                    )
+                self.assertLess(restored.symmetric_difference(section).area, 1e-9)
 
 
 if __name__ == "__main__":
