@@ -87,6 +87,28 @@ class TramGradeFitTests(unittest.TestCase):
         self.assertGreater(np.abs(before).max(), TRAM_GRADE_LIMIT)
         self.assertLessEqual(np.abs(after).max(), TRAM_GRADE_LIMIT + 1e-7)
 
+    def test_grade_can_run_out_beyond_the_first_local_fit(self):
+        x = np.arange(-45, 46, dtype=float)
+        y = np.arange(-10, 11, dtype=float)
+        rise = 0.24
+        baseline = TRAM_GRADE_LIMIT - rise / 45
+        prior, quads = lattice(
+            x, y, lambda xy: baseline * xy[:, 0] + rise * np.clip(xy[:, 0], -2, 2) / 4
+        )
+        tram = shapely.LineString(((-37, 0), (37, 0)))
+        building = shapely.box(-4, 4, 4, 8)
+        fitted = fit_tram_grades(prior, quads, (tram,), (), (building,))
+        pinned = shapely.intersects_xy(building, *prior[:, :2].T)
+        pinned |= np.abs(prior[:, 0]) == 45
+        np.testing.assert_array_equal(fitted[pinned], prior[pinned])
+        samples = np.linspace(-34, 34, 273)
+        for side in (-1, 1):
+            head = np.column_stack(
+                (samples, np.full_like(samples, side * RAIL_HEAD_SPACING_M / 2))
+            )
+            grades = np.diff(terrain_height(fitted, head)) / np.diff(samples)
+            self.assertLessEqual(np.abs(grades).max(), TRAM_GRADE_LIMIT + 1e-7)
+
     def test_tram_grading_preserves_cover_between_tunnel_portals(self):
         axis = np.arange(-24, 25, dtype=float)
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.08, 0.015])
