@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cached_property
+from itertools import product
 from time import monotonic
 from types import SimpleNamespace
 
@@ -27,7 +28,7 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import terrain_height
 
-from .bridge_approaches import bridge_approach_sets, bridge_contact_kind
+from .bridge_approaches import bridge_approach_sets, bridge_contact_kind, road_tie_in
 from .bridge_ground_crossings import ordinary_crosswalk
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import slab
@@ -586,19 +587,74 @@ def _fit(
     claimed,
     transfers,
     decks=(),
+    *,
+    extended_approaches=False,
 ):
     width = carriageway_width(tags)
     mouths = np.asarray(line.coords)[[0, -1]]
-    leads = np.asarray([approach.points[1] for approach in approaches])
-    vectors = leads - mouths
-    lengths = np.linalg.norm(vectors, axis=1)
-    direction = vectors / lengths[:, None]
-    reach = np.minimum(18.0, lengths / 2)
-    anchors = mouths + reach[:, None] * direction
-    extensions = [
-        shapely.LineString(pair) for pair in zip(mouths, anchors, strict=True)
-    ]
-    extended = shapely.LineString(np.vstack((anchors[0], line.coords, anchors[1])))
+    paths = tuple(
+        shapely.LineString([mouth, *approach.points[1:]])
+        for mouth, approach in zip(mouths, approaches, strict=True)
+    )
+    ends = tuple(_bridge_seats(path, width, extended_approaches) for path in paths)
+    if not all(ends):
+        return None
+    pairs = product(*ends)
+    nominal = next(pairs)
+    evidence = tuple(source for approach in approaches for source in approach.sources)
+    for pair in pairs if extended_approaches else (nominal,):
+        bridge = _fit_course(
+            line,
+            tags,
+            paths,
+            pair,
+            evidence,
+            features,
+            occupied,
+            ground,
+            claimed,
+            transfers,
+            decks,
+        )
+        if bridge is not None:
+            return bridge
+    return None
+
+
+def _bridge_seats(path, width, extended_approaches):
+    tip, lead = np.asarray(path.coords)[:2]
+    difference = lead - tip
+    length = np.linalg.norm(difference)
+    if length == 0:
+        return ()
+    reach = min(18.0, length / 2)
+    nominal = shapely.LineString([tip, tip + reach / length * difference])
+    if not extended_approaches:
+        return (nominal,)
+    remote = road_tie_in(path, width, path.length)
+    if remote is not None and remote.length > nominal.length + ROAD_AXIS_SNAP_M:
+        return (nominal, remote)
+    return (nominal,)
+
+
+def _fit_course(
+    line,
+    tags,
+    paths,
+    extensions,
+    evidence,
+    features,
+    occupied,
+    ground,
+    claimed,
+    transfers,
+    decks,
+):
+    width = carriageway_width(tags)
+    mouths = np.asarray(line.coords)[[0, -1]]
+    extended = shapely.LineString(
+        np.vstack((extensions[0].coords[:0:-1], line.coords, extensions[1].coords[1:]))
+    )
     prepared = _sections(extended, width)
     if prepared is None:
         return None
@@ -608,10 +664,7 @@ def _fit(
     ground = ground.covering(footprint)
     if ground is None:
         return None
-    replacements = transfers.replacements(
-        extensions,
-        tuple(source for approach in approaches for source in approach.sources),
-    )
+    replacements = transfers.replacements(extensions, evidence)
     lower = tuple(
         _lower_routes(
             footprint,
@@ -634,8 +687,17 @@ def _fit(
         low, _ = pavement.offset_bounds()
         minimum, covered = _deck_floor_bounds(cells, low, overlapping)
         floor = ground.deck_floor(pavement, station, lower)
-        tangent = np.minimum(APPROACH_SLOPE_SAMPLE_M, lengths - reach)
-        beside = anchors + tangent[:, None] * direction
+        reaches = np.array([axis.length for axis in extensions])
+        tangent = np.minimum(
+            APPROACH_SLOPE_SAMPLE_M, [path.length for path in paths] - reaches
+        )
+        anchors = np.array([axis.coords[-1] for axis in extensions])
+        beside = np.array(
+            [
+                path.interpolate(reach + distance).coords[0]
+                for path, reach, distance in zip(paths, reaches, tangent, strict=True)
+            ]
+        )
         end_grade = (ground.height(beside) - ground.height(anchors)) / tangent * [-1, 1]
     except ValueError:
         return None
@@ -681,7 +743,9 @@ def _fit(
     )
 
 
-def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
+def plan_road_bridges(
+    source, vertices, quads, occupied, claimed, *, decks=(), extended_approaches=False
+):
     candidates = [
         (line, tags)
         for layer, line, tags in source.features
@@ -728,6 +792,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 frozenset({id(line)}),
                 transfers,
                 (*decks, *bridges),
+                extended_approaches=extended_approaches,
             )
             if bridge is not None:
                 bridges.append(bridge)
