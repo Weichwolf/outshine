@@ -140,16 +140,18 @@ def section_strip(sections, lateral, height):
     return np.dstack((xy, z)).reshape(-1, 3), profile_triangles(len(xy), xy.shape[1])
 
 
-def pavement_ground_overlay(pavement, terrain):
-    xy = pavement.points[pavement.triangles]
-    panels = shapely.polygons(xy)
+def pavement_ground_cells(pavement, terrain):
+    panels = shapely.polygons(pavement.points[pavement.triangles])
     face, ground = terrain.query(panels, "intersects")
-    points, owner = shapely.get_coordinates(
-        shapely.intersection(panels[face], terrain.geometries[ground]),
-        return_index=True,
-    )
-    weights = triangle_weights(xy[face[owner]], points)
-    return pavement.triangles[face[owner]], ground[owner], points, weights
+    return face, ground, shapely.intersection(panels[face], terrain.geometries[ground])
+
+
+def pavement_ground_overlay(pavement, terrain):
+    face, ground, cells = pavement_ground_cells(pavement, terrain)
+    points, owner = shapely.get_coordinates(cells, return_index=True)
+    corners = pavement.triangles[face[owner]]
+    weights = triangle_weights(pavement.points[corners], points)
+    return corners, ground[owner], points, weights
 
 
 def endpoint_crossfall(route, heights, centre):
