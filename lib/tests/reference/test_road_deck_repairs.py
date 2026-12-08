@@ -43,7 +43,11 @@ from outshine.world.road_connection_repairs import (
     fit_road_connection,
     replaced_bridge_outlines,
 )
-from outshine.world.road_overpass_replacements import _lower_roads
+from outshine.world.road_overpass_replacements import (
+    RetainedGroundRoute,
+    _keeps_lower_route,
+    _lower_roads,
+)
 from outshine.world.road_terminal_repairs import _shift_fork_arm
 
 
@@ -55,6 +59,27 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_lower_route_keeps_its_full_pavement_and_headroom(self):
+        axis = shapely.LineString([(0, 0), (8, 0)])
+        area = shapely.box(0, -1.5, 8, 1.5)
+        route = RetainedGroundRoute("sidewalk", axis, area, 2.7, pavement=area)
+        sections = np.array([-1.5, -0.5, 0.5, 1.5])
+        xy = np.column_stack((np.repeat([0, 8], len(sections)), np.tile(sections, 2)))
+        faces = np.array([[i, i + 4, i + 5, i, i + 5, i + 1] for i in range(3)])
+        faces = faces.reshape(-1, 3)
+        floor = Mesh(np.column_stack((xy, np.zeros(len(xy)))), faces)
+        soffit = Mesh(np.column_stack((xy, np.full(len(xy), 3.0))), faces)
+        self.assertTrue(_keeps_lower_route(soffit, floor, area, route))
+
+        narrow = Mesh(floor.vertices, faces[:4])
+        self.assertFalse(
+            _keeps_lower_route(soffit, narrow, shapely.box(0, -1.5, 8, 0.5), route)
+        )
+
+        low = soffit.vertices.copy()
+        low[xy[:, 1] == 1.5, 2] = 2.6
+        self.assertFalse(_keeps_lower_route(Mesh(low, faces), floor, area, route))
+
     def test_source_road_keeps_both_matching_decks_before_another_level(self):
         axis = shapely.LineString([(0, 0), (40, 0)])
         upper_route = shapely.LineString([(0, 1), (40, 1)])
@@ -440,20 +465,19 @@ class RoadDeckRepairTest(unittest.TestCase):
             cuts=shapely.box(-10, -5, -CONTACT_TOLERANCE_M / 2, 5),
             ground_sources=frozenset({1}),
         )
-        (_, remaining, inlet_floor, _), (_, through, crossing_floor, _) = _lower_roads(
-            source, layout
-        )
+        remaining, through = _lower_roads(source, layout)
+        self.assertEqual((remaining.source_way, through.source_way), (1, 2))
         inlet_floor_at_seam = shapely.box(0, -2, 10, 2)
-        self.assertTrue(inlet_floor_at_seam.covers(inlet_floor))
+        self.assertTrue(inlet_floor_at_seam.covers(remaining.area))
         self.assertLessEqual(
-            inlet_floor.hausdorff_distance(inlet_floor_at_seam), CONTACT_TOLERANCE_M
+            remaining.area.hausdorff_distance(inlet_floor_at_seam), CONTACT_TOLERANCE_M
         )
         self.assertLessEqual(
-            remaining.hausdorff_distance(shapely.LineString([(0, 0), (10, 0)])),
+            remaining.axis.hausdorff_distance(shapely.LineString([(0, 0), (10, 0)])),
             CONTACT_TOLERANCE_M,
         )
-        self.assertTrue(through.equals(shapely.LineString([(-5, -5), (-5, 5)])))
-        self.assertTrue(crossing_floor.equals(shapely.box(-7, -5, -3, 5)))
+        self.assertTrue(through.axis.equals(shapely.LineString([(-5, -5), (-5, 5)])))
+        self.assertTrue(through.area.equals(shapely.box(-7, -5, -3, 5)))
 
     def test_old_gap_is_resolved_only_on_the_source_section_the_transition_replaces(
         self,
@@ -737,10 +761,15 @@ class RoadDeckRepairTest(unittest.TestCase):
                 )
 
     def test_a_repair_that_breaks_the_previous_overpass_is_rolled_back(self):
-        baseline, draft, previous, mounted = (object() for _ in range(4))
+        baseline, draft, mounted = (object() for _ in range(3))
+        previous = SimpleNamespace(architecture=ArchitecturePlan())
         replacement, repaired, transition = Mock(), Mock(), Mock()
         replacement.rejoin.return_value = repaired
         repaired.accepts.side_effect = (True, False)
+        retained = RetainedGroundRoute(
+            "road", shapely.LineString([(0, 0), (8, 0)]), shapely.box(0, -2, 8, 2), 4.8
+        )
+        repaired.lower_roads = (retained,)
         with (
             patch.object(
                 mesh, "_assemble", side_effect=(baseline, draft, previous, mounted)
@@ -752,6 +781,7 @@ class RoadDeckRepairTest(unittest.TestCase):
             patch.object(mesh, "accepts_deck_transition", return_value=True),
         ):
             self.assertIs(mesh.assemble(None, 250), previous)
+        self.assertEqual(previous.architecture.overpass_lower_routes, (retained,))
         self.assertEqual(
             assemble.call_args.kwargs["planned_road_connections"],
             (repaired.connection, transition.connection),

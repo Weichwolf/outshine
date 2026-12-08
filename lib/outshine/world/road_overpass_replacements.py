@@ -1,7 +1,7 @@
 """Fit and verify isolated road ramps above retained ground routes."""
 
 from collections.abc import Callable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import chain
 
@@ -38,7 +38,6 @@ from outshine.geometry.surface_overlay import (
     surface_overlay,
 )
 from outshine.terrain.ground_surface import (
-    CARRIAGEWAY_MATERIALS,
     at_grade_width,
     carriageway_material,
     indexed_surface_elevations,
@@ -86,7 +85,10 @@ def _surface(
     pick &= (points.min(axis=1) <= bounds[1]).all(axis=1)
     faces = faces[pick]
     coverage = _coverage(vertices, faces, area)
-    return (Mesh(vertices, faces) if len(faces) else None), coverage
+    if not len(faces):
+        return None, coverage
+    used, remapped = np.unique(faces, return_inverse=True)
+    return Mesh(vertices[used], remapped.reshape(-1, 3)), coverage
 
 
 def _coverage(vertices, faces, area):
@@ -97,24 +99,31 @@ def _coverage(vertices, faces, area):
     )
 
 
-def _keeps_lower_route(soffit, floor, axis, area, clearance):
-    points, a, b = surface_overlay(soffit, floor, area)
-    if not len(points):
-        return False
-    gaps = face_height(soffit, a, points) - face_height(floor, b, points)
-    valid = np.setdiff1d(b, b[gaps < clearance - CONTACT_TOLERANCE_M])
-    occupied = _coverage(floor.vertices, floor.triangles[valid], area)
-    return (
-        axis.difference(occupied.buffer(CONTACT_TOLERANCE_M)).length
-        <= CONTACT_TOLERANCE_M
-    )
-
-
 def _fits_below(soffit, floor, area, clearance):
     points, a, b = surface_overlay(soffit, floor, area)
     return len(points) and np.all(
         face_height(soffit, a, points)
         >= face_height(floor, b, points) + clearance - CONTACT_TOLERANCE_M
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class RetainedGroundRoute:
+    material: str
+    axis: shapely.Geometry
+    area: shapely.Geometry
+    clearance_m: float
+    source_way: int | None = None
+    pavement: shapely.Geometry = field(default_factory=shapely.Polygon)
+
+
+def _keeps_lower_route(soffit, floor, coverage, route):
+    overhead = _coverage(soffit.vertices, soffit.triangles, route.area)
+    retained = coverage.intersection(overhead).buffer(CONTACT_TOLERANCE_M)
+    return (
+        retained.covers(route.axis)
+        and (route.pavement.is_empty or retained.covers(route.pavement))
+        and _fits_below(soffit, floor, route.area, route.clearance_m)
     )
 
 
@@ -137,6 +146,16 @@ def _keeps_road_headroom(world, road):
     return np.all(
         gaps[np.isin(b, above)] >= DEFAULT_ROAD_CLEARANCE_M - CONTACT_TOLERANCE_M
     )
+
+
+def _emitted_soffit(world, road):
+    for record in world.road_bridge_surfaces:
+        if record.network is road:
+            vertices, faces = map(np.asarray, world["bridge deck"])
+            emitted = {"bridge deck": (vertices, faces[record.faces["bridge deck"]])}
+            soffit, _ = _surface(emitted, "bridge deck", road.footprint, underside=True)
+            return soffit
+    return None
 
 
 def _unjoined(deck, axis, pavement, grade):
@@ -182,7 +201,7 @@ class RoadOverpassReplacement:
     axis: shapely.LineString
     maximum_grade: float
     rail_axes: tuple
-    lower_roads: tuple
+    lower_roads: tuple[RetainedGroundRoute, ...]
     port_heights: tuple[float, ...]
 
     def rejoin(self, baseline, assembled):
@@ -221,7 +240,9 @@ class RoadOverpassReplacement:
         return self._valid_grade(stations, height)
 
     def accepts(self, world):
-        if "road" not in world or "rail ballast" not in world:
+        if not all(
+            material in world for material in ("road", "rail ballast", "bridge deck")
+        ):
             return False
         road = self.connection.road
         stations, xy, target = self._profile()
@@ -232,7 +253,9 @@ class RoadOverpassReplacement:
             or not _keeps_road_headroom(world, road)
         ):
             return False
-        soffit = Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles)
+        soffit = _emitted_soffit(world, road)
+        if soffit is None:
+            return False
         rail, covered = _surface(world, "rail ballast", road.footprint)
         if (
             rail is None
@@ -244,13 +267,9 @@ class RoadOverpassReplacement:
             or not _fits_below(soffit, rail, road.footprint, RAIL_HEADROOM_M)
         ):
             return False
-        for material, axis, area, clearance in self.lower_roads:
-            floor, _ = _surface(
-                world, material, area, at_grade=material in CARRIAGEWAY_MATERIALS
-            )
-            if floor is None or not _keeps_lower_route(
-                soffit, floor, axis, area, clearance
-            ):
+        for route in self.lower_roads:
+            floor, coverage = _surface(world, route.material, route.area, at_grade=True)
+            if floor is None or not _keeps_lower_route(soffit, floor, coverage, route):
                 return False
         return True
 
@@ -277,7 +296,9 @@ def _lower_roads(source, layout):
                 if tags.get("class") == "path"
                 else carriageway_material(tags)
             )
-            yield material, crossing, area, clearance
+            yield RetainedGroundRoute(
+                material, crossing, area, clearance, tags.get("id")
+            )
 
 
 def road_overpass_replacements(source, world, viaducts, radius):
@@ -351,15 +372,20 @@ def road_overpass_replacements(source, world, viaducts, radius):
                 continue
             sweep = rail_clearance_sweep(rails, footprint)
             lower = [(mesh, coverage.union(sweep), RAIL_HEADROOM_M)]
-            local_roads = tuple(_lower_roads(source, layout))
-            for _, _, area, clearance in local_roads:
-                lower.append(
-                    (
-                        patch_mesh(area, ground.height, axis.coords[0], 2),
-                        area,
-                        clearance + BRIDGE_CLEARANCE_MARGIN_M,
+            local_roads = []
+            for route in _lower_roads(source, layout):
+                area = route.area
+                floor, existing = _surface(world, route.material, area, at_grade=True)
+                covered = existing.buffer(CONTACT_TOLERANCE_M)
+                required = existing if covered.covers(route.axis) else area
+                local_roads.append(replace(route, pavement=required))
+                gap = route.clearance_m + BRIDGE_CLEARANCE_MARGIN_M
+                if floor is not None and not existing.is_empty:
+                    lower.append((floor, existing, gap))
+                if not covered.covers(area):
+                    lower.append(
+                        (patch_mesh(area, ground.height, axis.coords[0], 2), area, gap)
                     )
-                )
             upper = tuple(
                 (
                     patch_mesh(area, deck.soffit, axis.coords[0], 2),
@@ -398,7 +424,7 @@ def road_overpass_replacements(source, world, viaducts, radius):
                     axis,
                     maximum_grade,
                     courses,
-                    local_roads,
+                    tuple(local_roads),
                     tuple(pavement(np.asarray(axis.coords)[[0, -1]])),
                 )
                 if replacement.has_plausible_grade():

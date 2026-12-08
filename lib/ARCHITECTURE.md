@@ -92,6 +92,9 @@ Fit dependent road surfaces together using shared pavement seams and
 clearance openings. Stage their cuts and any viaduct profile changes as
 one site edit. Accept the complete edit against the assembled surfaces
 before reserving the individual route sections.
+For a replacement overpass, fit against retained ground pavement and check
+the full retained width against the emitted soffit. Keep the source way and
+its clearance requirement in the accepted plan.
 
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are
