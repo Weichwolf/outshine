@@ -13,10 +13,55 @@ from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.wall_ground import WallGround
 
 
 class FacadeTest(unittest.TestCase):
+    def test_upper_windows_have_rooms_on_the_near_exposed_facade(self):
+        footprint = shapely.box(0, 0, 12, 10)
+
+        def build(eye, blocked=None):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                footprint,
+                0,
+                11,
+                FacadeView(eye, elevation=7),
+                [],
+                grounded=True,
+                wall="wall",
+                blocked_openings=blocked,
+            )
+            return mesh
+
+        def upper_panes(mesh):
+            glazed = np.asarray(mesh.get(WINDOW_GLAZING, ([], []))[0]).reshape(-1, 3)
+            return glazed[glazed[:, 2] > STREET_STOREY_M]
+
+        near = build((6, -5))
+        panes = upper_panes(near)
+        self.assertGreater(len(panes), 0)
+        np.testing.assert_allclose(panes[:, 1], 0.18)
+        floors = np.asarray(near["interior floor"][0])
+        floors = floors[floors[:, 2] > STREET_STOREY_M]
+        self.assertGreater(len(floors), 0)
+        self.assertTrue(
+            shapely.contains(footprint, shapely.points(floors[:, :2])).all()
+        )
+        self.assertEqual(len(upper_panes(build((6, -100)))), 0)
+
+        def blocked(a, b):
+            if a[1] == b[1] == 0:
+                return shapely.box(0, 7.5, 12, 11)
+            return None
+
+        clipped = upper_panes(build((6, -5), blocked))
+        self.assertGreater(len(clipped), 0)
+        self.assertLess(len(clipped), len(panes))
+        self.assertLess(clipped[:, 2].max(), 7.5)
+
     def test_sidewalk_contact_brings_the_door_and_landing_to_pavement_height(self):
         footprint = shapely.box(-6, 0, 6, 10)
         building = SimpleNamespace(

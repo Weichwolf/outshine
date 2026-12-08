@@ -296,6 +296,21 @@ def passage_ceiling(meshes, panel, boundary, storey_top, elevation, wall):
         vertical_faces(meshes, wall, edges, elevation(edges[:, :, :2]))
 
 
+def visible_room_side(polygon, eye):
+    exterior = np.asarray(polygon.exterior.coords)
+    edges = np.diff(exterior, axis=0)
+    lengths = np.linalg.norm(edges, axis=1)
+    axes = edges / np.maximum(lengths[:, None], 0.01)
+    offset = np.asarray(eye) - exterior[:-1]
+    facing = (offset[:, 0] * axes[:, 1] - offset[:, 1] * axes[:, 0]) > 0
+    candidates = (lengths > 2.0) & facing
+    if not candidates.any():
+        return None
+    along = np.clip(np.einsum("ij,ij->i", offset, axes), 0, lengths)
+    distance = np.linalg.norm(offset - along[:, None] * axes, axis=1)
+    return int(np.argmin(np.where(candidates, distance, np.inf)))
+
+
 def building_walls(
     meshes,
     polygon,
@@ -321,6 +336,9 @@ def building_walls(
     elif grounded and bays and top - bottom >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)
         room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
+    upper_room_side = (
+        visible_room_side(polygon, view.eye) if grounded and bays else None
+    )
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
         if foundation and not neighbours:
@@ -405,4 +423,10 @@ def building_walls(
                 wall=wall,
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),
                 buried=buried,
+                room_footprint=polygon
+                if ring_index == 0 and side == upper_room_side
+                else None,
+                room_floor_min=bottom + STREET_STOREY_M
+                if not street_floor
+                else floor_top,
             )

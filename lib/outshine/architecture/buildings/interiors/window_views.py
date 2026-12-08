@@ -1,4 +1,4 @@
-"""Build daylit street rooms behind neighboring fitted window openings."""
+"""Build daylit rooms behind neighboring fitted window openings."""
 
 from itertools import pairwise
 
@@ -11,9 +11,9 @@ WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
 
 
-def _room_outline(openings, a, axis, normal, footprint):
+def _room_outline(openings, a, axis, normal, footprint, recess):
     left, right = openings[0][0] - 0.25, openings[-1][2] + 0.25
-    near = -WINDOW_RECESS_M
+    near = -recess
     for back in (-3.0, -2.3, -1.65):
         xy = np.array([[left, near], [right, near], [right, back], [left, back]])
         room = shapely.Polygon(a + xy[:, :1] * axis + xy[:, 1:] * normal)
@@ -54,7 +54,18 @@ def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling):
     placed(meshes, "interior joinery", *cabinet, a, axis, normal, bottom)
 
 
-def draw_window_rooms(meshes, openings, a, axis, normal, bottom, height, footprint):
+def draw_window_rooms(
+    meshes,
+    openings,
+    a,
+    axis,
+    normal,
+    bottom,
+    height,
+    footprint,
+    *,
+    recess=WINDOW_RECESS_M,
+):
     if footprint is None:
         return frozenset()
     ceiling = min(height - 0.12, 3.0)
@@ -68,7 +79,7 @@ def draw_window_rooms(meshes, openings, a, axis, normal, bottom, height, footpri
             group = pending[first:stop]
             if not _neighboring(group):
                 continue
-            outline = _room_outline(group, a, axis, normal, footprint)
+            outline = _room_outline(group, a, axis, normal, footprint, recess)
             if outline is not None and outline[0, 0] >= occupied_right:
                 _draw_room(meshes, outline, group, a, axis, normal, bottom, ceiling)
                 glazed.update(group)
