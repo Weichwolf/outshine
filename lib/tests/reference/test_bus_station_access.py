@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.station_enclosures import station_enclosure_aliases
 from outshine.architecture.transport.bus_station_access import plan_bus_concourses
 from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
@@ -65,6 +66,44 @@ def _station():
 
 
 class BusStationAccessTest(unittest.TestCase):
+    def test_station_reuses_only_the_evidenced_untyped_enclosure(self):
+        deck, _ = _station()
+        concourse = SimpleNamespace(
+            footprint=shapely.box(-20, -8, -18, 8),
+            upper_walks=(shapely.box(-19, -8, 23, -6), shapely.box(-19, 6, 23, 8)),
+        )
+        entry = SimpleNamespace(
+            floor=SimpleNamespace(footprint=shapely.box(-21, -6, -17, 6), elevation=5)
+        )
+        form = SimpleNamespace(
+            polygon=shapely.box(-24, -11, 24, 11),
+            top=4.9,
+            minimum_height=0,
+            passages=(),
+            station=None,
+        )
+        independent = SimpleNamespace(
+            **(vars(form) | {"polygon": shapely.box(-24, -11, 24, 11.3)})
+        )
+        annex = SimpleNamespace(
+            **(vars(form) | {"polygon": shapely.box(-33, -11, 24, 11)})
+        )
+        stations = [(deck, concourse, entry)]
+        observations = [
+            (
+                "transportation",
+                deck.footprint,
+                {"class": "bridge", "layer": deck.outline_layer, "id": deck.outline_id},
+            )
+        ]
+        tags = [{"id": 15}, {"id": 16, "building": "office"}, {"id": 17}]
+        forms = (form, independent, annex)
+        aliases = station_enclosure_aliases(forms, tags, stations, observations)
+        (alias,) = aliases.values()
+        self.assertEqual(alias.observation.source_id, "building:15")
+        self.assertEqual(alias.covering, deck.footprint)
+        self.assertEqual(station_enclosure_aliases(forms, tags, stations, []), {})
+
     def test_skewed_station_apron_welds_the_full_street_edge(self):
         xy = np.array([[1.6, -1], [4.0, -1], [4.0, 3.0], [1.6, 3.0]])
         sidewalk = Mesh(np.c_[xy, xy @ [0.035, 0.02]], np.array([[0, 1, 2], [0, 2, 3]]))

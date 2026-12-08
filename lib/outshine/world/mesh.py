@@ -57,6 +57,7 @@ from outshine.architecture.service_access import (
     service_opening_bands,
 )
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.station_enclosures import station_enclosure_aliases
 from outshine.architecture.transport.access_selection import select_site_access
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
@@ -1115,7 +1116,7 @@ def _assemble(
     architecture.bus_concourses = tuple(
         item for access in concourses.values() for item in access
     )
-    entries = {}
+    entries, stations = {}, []
     if architecture.bus_concourses:
         ground_mesh = LocalGeometry(geometry=meshes, support=support)
         sidewalk = ground_mesh.ground_pavement_mesh(WALK_MATERIALS)
@@ -1136,7 +1137,23 @@ def _assemble(
                     )
                     if entry is not None:
                         entries[id(access)] = entry
+                        stations.append((deck, access, entry))
     architecture.bus_station_entries = tuple(entries.values())
+    enclosures = station_enclosure_aliases(forms, form_tags, stations, source.features)
+    if enclosures:
+        retained = [
+            (form, tags)
+            for form, tags in zip(forms, form_tags, strict=True)
+            if form.polygon not in enclosures
+        ]
+        forms = [form for form, _ in retained]
+        form_tags = tuple(tags for _, tags in retained)
+        architecture.building_footprints = tuple(
+            footprint
+            for footprint in architecture.building_footprints
+            if footprint not in enclosures
+        )
+        architecture.building_footprint_aliases += tuple(enclosures.values())
     bus_lights = []
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         bus_platforms = boarding.get(id(viaduct), ())
@@ -1367,7 +1384,7 @@ def _assemble(
             road_mesh,
             sidewalk,
             extent,
-            shapely.union_all([bodies, fitted.track_paving, *footprints]),
+            shapely.union_all([bodies, fitted.track_paving, *footprints, *enclosures]),
             solids,
             source.height,
         )
