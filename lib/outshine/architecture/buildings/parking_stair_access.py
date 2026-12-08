@@ -15,6 +15,7 @@ from outshine.architecture.transport.pedestrian_overpasses import (
     walking_deck_supports,
 )
 from outshine.architecture.transport.road_tunnels import wall_panels
+from outshine.architecture.transport.route_class import route_directions
 from outshine.architecture.transport.route_graph import NON_PUBLIC
 from outshine.architecture.transport.stair_guards import draw_stair_guards
 from outshine.architecture.transport.stairs import (
@@ -55,6 +56,7 @@ class RoutePart:
     geometry: shapely.LineString
     layer: int
     width: float
+    motor_directions: tuple[int, ...] = ()
 
     def from_port(self, port):
         return (
@@ -70,6 +72,7 @@ class StairObservation:
     lower: shapely.LineString
     upper: shapely.LineString
     parking: shapely.LineString
+    motor_directions: tuple[int, ...]
     outline: shapely.Polygon
     host: BuildingForm
     width: float
@@ -84,6 +87,7 @@ class ParkingStairAccess:
     stair: Stairway
     gallery: Corridor
     parking_axis: shapely.LineString
+    motor_directions: tuple[int, ...]
     parking_floor: shapely.Geometry
     piers: tuple[tuple[shapely.Polygon, float], ...]
     claims: tuple[tuple[int, shapely.Geometry], ...]
@@ -92,26 +96,33 @@ class ParkingStairAccess:
     def height(self, xy):
         return np.full(len(xy), self.gallery.height)
 
-    def light_drive_entries(self, entries):
+    def light_drive_entries(self, entries, circuit=None):
         fixtures = list(self.luminaires)
-        for entry in entries:
-            roof = self.parking_axis.intersection(
-                self.parking_floor.buffer(-0.25).intersection(
-                    entry.buffer(DRIVE_LIGHT_REACH_M)
-                )
+        lit_area = self.parking_floor.buffer(-0.25)
+        if circuit is None:
+            lit_area = lit_area.intersection(
+                shapely.union_all(list(entries)).buffer(DRIVE_LIGHT_REACH_M)
             )
-            for part in shapely.get_parts(roof):
-                if part.geom_type != "LineString":
-                    continue
-                for lamp in ceiling_luminaires(
-                    part, lambda xy: self.height(xy) + HEADROOM_M, spacing=6.0
+            circuit = self.parking_axis
+        else:
+            fixtures = [
+                lamp
+                for lamp in fixtures
+                if not circuit.dwithin(
+                    shapely.Point(lamp.position[:2]), AISLE_WIDTH_M / 2
+                )
+            ]
+        for part in shapely.get_parts(circuit.intersection(lit_area)):
+            if part.geom_type != "LineString":
+                continue
+            for lamp in ceiling_luminaires(
+                part, lambda xy: self.height(xy) + HEADROOM_M, spacing=6.0
+            ):
+                xy = np.asarray(lamp.position[:2])
+                if all(
+                    np.linalg.norm(xy - light.position[:2]) >= 2 for light in fixtures
                 ):
-                    xy = np.asarray(lamp.position[:2])
-                    if all(
-                        np.linalg.norm(xy - light.position[:2]) >= 2
-                        for light in fixtures
-                    ):
-                        fixtures.append(lamp)
+                    fixtures.append(lamp)
         return replace(self, luminaires=tuple(fixtures))
 
     def clearance(self):
@@ -174,6 +185,11 @@ def _observation_ports(features, extent):
                 continue
             item = RoutePart(id(geometry), part, layer, path_width(tags))
             if aisle and part.is_ring:
+                if not any(
+                    tags.get(mode) in NON_PUBLIC
+                    for mode in ("motor_vehicle", "motorcar")
+                ):
+                    item = replace(item, motor_directions=route_directions(tags))
                 for coord in part.coords[:-1]:
                     parking[_port(coord)].append(item)
             elif (
@@ -246,6 +262,7 @@ def _access_routes(features, extent, forms):
             source_low.from_port(low),
             walk,
             receiver.geometry,
+            receiver.motor_directions,
             outline,
             host,
             min(item.width, source_low.width, source_high.width),
@@ -378,6 +395,7 @@ def _fit_access(observation, world, extent, wall_ground, occupied, forbidden):
         stair,
         gallery,
         observation.parking,
+        observation.motor_directions,
         parking_floor,
         tuple(piers),
         observation.claims,
@@ -420,7 +438,9 @@ def plan_parking_stair_access(
     return tuple(result)
 
 
-def draw_parking_stair_access(meshes, plan, *, road_landings=(), road_openings=()):
+def draw_parking_stair_access(
+    meshes, plan, *, road_landings=(), road_openings=(), circulation=None
+):
     for part in polygons(plan.lower_floor):
         slab(
             meshes,
@@ -459,15 +479,14 @@ def draw_parking_stair_access(meshes, plan, *, road_landings=(), road_openings=(
     parking_floor = plan.parking_floor.union(landing)
     raised = plan.gallery.footprint.union(parking_floor)
     driveway = not landing.is_empty
-    paved = (
-        landing.union(
-            route_area(plan.parking_axis, AISLE_WIDTH_M).difference(
-                plan.gallery.footprint
-            )
+    paved = None
+    if driveway:
+        aisle = (
+            circulation.pavement()
+            if circulation is not None
+            else route_area(plan.parking_axis, AISLE_WIDTH_M)
         )
-        if driveway
-        else None
-    )
+        paved = landing.union(aisle.difference(plan.gallery.footprint))
     for part in polygons(raised):
         slab(
             meshes,

@@ -1324,13 +1324,20 @@ def _assemble(
             *(area for cut in mounted_clearances for area in cut.index.geometries),
         ),
     )
-    if planned_parking_drives:
-        architecture.parking_stair_access = tuple(
-            plan.light_drive_entries(
-                drive.opening for drive in planned_parking_drives if drive.serves(plan)
-            )
-            for plan in architecture.parking_stair_access
+    parking_levels = []
+    for plan in architecture.parking_stair_access:
+        drives = tuple(drive for drive in planned_parking_drives if drive.serves(plan))
+        circulation = next(
+            (drive.circulation for drive in drives if drive.circulation is not None),
+            None,
         )
+        if drives:
+            plan = plan.light_drive_entries(
+                (drive.opening for drive in drives),
+                circuit=circulation.circuit if circulation is not None else None,
+            )
+        parking_levels.append((plan, drives, circulation))
+    architecture.parking_stair_access = tuple(plan for plan, _, _ in parking_levels)
     indoor_clearances = (
         *mounted_clearances,
         *(plan.clearance() for plan in architecture.parking_stair_access),
@@ -1840,13 +1847,13 @@ def _assemble(
         draw_mounted_indoor_routes(
             meshes, architecture.indoor_routes, mounted_clearances
         )
-    for plan in architecture.parking_stair_access:
-        connected = [drive for drive in planned_parking_drives if drive.serves(plan)]
+    for plan, connected, circulation in parking_levels:
         draw_parking_stair_access(
             meshes,
             plan,
             road_landings=tuple(drive.landing for drive in connected),
             road_openings=tuple(drive.opening for drive in connected),
+            circulation=circulation,
         )
     if access_heads:
         underpass = fit_platform_underpass(

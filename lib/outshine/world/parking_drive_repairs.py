@@ -8,7 +8,12 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.bridges import cap_mesh
 from outshine.architecture.transport.horizontal import plan_horizontal_axis
+from outshine.architecture.transport.parking_circulation import (
+    ParkingCirculation,
+    fit_parking_circulation,
+)
 from outshine.architecture.transport.parking_decks import EXIT_ALIGNMENT_M
 from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_deck_connection import (
@@ -18,11 +23,12 @@ from outshine.architecture.transport.road_deck_connection import (
 from outshine.architecture.transport.road_grades import carriageway_width
 from outshine.architecture.transport.route_class import route_directions
 from outshine.architecture.transport.route_graph import NON_PUBLIC
-from outshine.architecture.transport.service_maneuver import ServiceManeuver
+from outshine.architecture.transport.service_maneuver import vehicle_sweep
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
 from outshine.contracts import Mesh
 from outshine.geometry.clearance_cut import ClearanceCut
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.polygons import polygons
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, face_height
 from outshine.terrain.ground_surface import (
     GroundRouteReplacement,
     at_grade_width,
@@ -50,6 +56,7 @@ class ParkingDriveRepair:
     landing: shapely.Polygon
     opening: shapely.Geometry
     elevation: float
+    circulation: ParkingCirculation | None = None
 
     @property
     def connection(self):
@@ -125,6 +132,8 @@ def _access_links(features, extent):
 
 
 def _drive_candidates(access, ports, bridges):
+    if not access.motor_directions:
+        return
     aisle = access.parking_axis
     for axis, tags, source_shape in bridges:
         for ramp in (axis, axis.reverse()):
@@ -178,20 +187,6 @@ def _branches(ramp, source_shape, access, bridges):
             yield branch
 
 
-def _passes_vehicle(axis, radius, domain):
-    points = shapely.get_coordinates(shapely.segmentize(axis, 0.22))
-    vectors = np.vstack(
-        (points[1] - points[0], points[2:] - points[:-2], points[-1] - points[-2])
-    )
-    headings = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
-    return all(
-        shapely.covers(
-            domain, ServiceManeuver(points, headings * direction, radius).envelope()
-        ).all()
-        for direction in (1, -1)
-    )
-
-
 def _fit_drive(source, world, access, candidate, bridges, terrain, pavement, extent):
     ramp, tags, source_shape, ground, ground_tags, target = candidate
     width = min(carriageway_width(tags), carriageway_width(ground_tags))
@@ -238,15 +233,17 @@ def _fit_drive(source, world, access, candidate, bridges, terrain, pavement, ext
         (seat,) = fit.contacts
         if not access.host.buffer(CONTACT_TOLERANCE_M).covers(seat.pavement):
             continue
+        deck = access.parking_floor.union(seat.pavement)
         support = shapely.union_all(
             [
                 fit.road.footprint,
-                seat.pavement,
-                access.parking_floor,
+                deck,
                 world.support.road_footprint,
             ]
         )
-        if not _passes_vehicle(axis, radius, support.buffer(CONTACT_TOLERANCE_M)):
+        if not shapely.covers(
+            support.buffer(CONTACT_TOLERANCE_M), vehicle_sweep(axis, (1, -1), radius)
+        ).all():
             continue
         roof_clearance = fit.road.footprint.intersection(access.host)
         if (
@@ -269,9 +266,19 @@ def _fit_drive(source, world, access, candidate, bridges, terrain, pavement, ext
             ),
         )
         repair = RoadConnectionRepair(connection, cut, floors)
-        yield ParkingDriveRepair(
+        drive = ParkingDriveRepair(
             repair, access.parking_axis, seat.pavement, seat.edge, access.gallery.height
         )
+        circulation = fit_parking_circulation(
+            access.parking_axis,
+            road.axes[0],
+            deck,
+            road.footprint,
+            access.motor_directions,
+        )
+        if circulation is not None:
+            yield replace(drive, circulation=circulation)
+        yield drive
 
 
 def parking_drive_repairs(source, world, radius):
@@ -292,10 +299,64 @@ def parking_drive_repairs(source, world, radius):
             )
 
 
+def _keeps_parking_floor(world, area, elevation):
+    panels = []
+    for material in ("road", "paving", "bridge structural concrete"):
+        if material in world:
+            vertices, faces = (np.asarray(part) for part in world[material])
+            level = np.all(
+                abs(vertices[faces, 2] - elevation) <= PAVEMENT_SEAM_M, axis=1
+            )
+            panels.extend(shapely.polygons(vertices[faces[level], :2]))
+    support = shapely.union_all(shapely.intersection(panels, area))
+    return (
+        area.difference(support.buffer(CONTACT_TOLERANCE_M)).area
+        <= CONTACT_TOLERANCE_M**2
+    )
+
+
+def _keeps_circulation(world, drive):
+    road = drive.connection.road
+    area = drive.circulation.swept
+    deck = area.difference(road.footprint)
+    if not _keeps_parking_floor(world, deck, drive.elevation):
+        return False
+    floors = []
+    for part in polygons(deck):
+        vertices, faces = cap_mesh(part, lambda xy: np.full(len(xy), drive.elevation))
+        floors.append(vertices[faces])
+    top = road.top
+    cells = shapely.polygons(top.vertices[top.triangles, :2])
+    for index in shapely.STRtree(cells).query(area, "intersects"):
+        for part in polygons(cells[index].intersection(area)):
+            if part.area <= 1e-9:
+                continue
+            vertices, faces = cap_mesh(
+                part,
+                lambda xy, index=index: face_height(top, np.full(len(xy), index), xy),
+            )
+            floors.append(vertices[faces])
+    triangles = np.concatenate(floors)
+    edges = triangles[:, 1:, :2] - triangles[:, :1, :2]
+    stable = (
+        abs(edges[:, 0, 0] * edges[:, 1, 1] - edges[:, 0, 1] * edges[:, 1, 0]) > 2e-10
+    )
+    paint_margin = 0.025
+    sweep = ClearanceCut(
+        triangles[stable] + [0, 0, paint_margin],
+        VEHICLE_CLEARANCE_M - paint_margin - CONTACT_TOLERANCE_M,
+    )
+    return not any(sweep.intersects_surface(*world[material]) for material in world)
+
+
 def accepts_parking_drive(world, drive):
     receivers = [
         access
         for access in world.architecture.parking_stair_access
         if drive.serves(access)
     ]
-    return len(receivers) == 1 and accepts_road_connection(world, drive.repair)
+    return (
+        len(receivers) == 1
+        and accepts_road_connection(world, drive.repair)
+        and (drive.circulation is None or _keeps_circulation(world, drive))
+    )
