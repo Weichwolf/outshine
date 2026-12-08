@@ -454,8 +454,11 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
     return result
 
 
-def pave_entrances(meshes, fronts):
-    approaches = [front.approach for front in fronts.values() if front.sill is None]
+def pave_entrances(meshes, fronts, *, connections=()):
+    approaches = [
+        *connections,
+        *(front.approach for front in fronts.values() if front.sill is None),
+    ]
     if not approaches:
         return
     paving = shapely.union_all(approaches)

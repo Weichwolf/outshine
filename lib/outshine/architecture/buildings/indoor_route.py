@@ -7,11 +7,14 @@ import numpy as np
 import shapely
 
 from outshine.architecture.buildings.escalators import draw_escalator
-from outshine.architecture.buildings.indoor_stairs import IndoorEscalator, corridor_level
-from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.architecture.buildings.indoor_stairs import (
+    IndoorEscalator,
+    corridor_level,
+)
 from outshine.architecture.transport.bridge_passages import route_sections
 from outshine.architecture.transport.bridges import cap_mesh, slab
 from outshine.architecture.transport.road_tunnels import wall_panels
+from outshine.geometry.clearance_cut import ClearanceCut
 
 SHAFT_SIDE_M = 0.22
 SLAB_DEPTH_M = 0.24
@@ -58,7 +61,7 @@ def _way_chain(ways, start, end, level):
     return nodes if current == end else ()
 
 
-def _corridor(points, width, height, edge, *, departure):
+def fit_corridor(points, width, height, edge, *, departure):
     path = shapely.LineString(points)
     layout = route_sections(path, width, spread_miters=True)
     if layout is None:
@@ -139,8 +142,8 @@ def fit_indoor_route(nodes, itinerary, transfer, project, *, width=1.8, headroom
     shaft = np.round(section + np.stack((-across, across), axis=1), 6)
     ends = shaft[[0, -1]][:: 1 if forward else -1]
     heights = [port.elevation for port in flight.ports][:: 1 if forward else -1]
-    before = _corridor(approach_points, width, heights[0], ends[0], departure=False)
-    after = _corridor(exit_points, width, heights[1], ends[1], departure=True)
+    before = fit_corridor(approach_points, width, heights[0], ends[0], departure=False)
+    after = fit_corridor(exit_points, width, heights[1], ends[1], departure=True)
     if before is None or after is None:
         return None
     shaft_plan = shapely.Polygon(np.r_[shaft[:, 0], shaft[::-1, 1]])
@@ -184,27 +187,28 @@ def _draw_corridor(meshes, corridor, headroom):
         wall_panels(meshes, bottom, bottom + [0, 0, headroom])
 
 
-def _draw_shaft(meshes, route):
-    flight = route.transfer.flight
-    xy = route.shaft
+def shaft_ceiling(flight, headroom):
     z = flight.heights
-    lower, upper = (
-        np.r_[z[0], operation(z[:-1], z[1:]), z[-1]]
-        for operation in (np.minimum, np.maximum)
-    )
+    return np.r_[z[0], np.maximum(z[:-1], z[1:]), z[-1]] + headroom
+
+
+def draw_shaft_lining(meshes, flight, xy, headroom, *, wall="retaining wall"):
+    z = flight.heights
+    lower = np.r_[z[0], np.minimum(z[:-1], z[1:]), z[-1]]
     bottom = np.dstack((xy, np.repeat(lower[:, None], 2, axis=1)))
-    ceiling = np.dstack((xy, np.repeat(upper[:, None], 2, axis=1))) + [
-        0,
-        0,
-        route.headroom,
-    ]
+    ceiling = np.dstack(
+        (xy, np.repeat(shaft_ceiling(flight, headroom)[:, None], 2, axis=1))
+    )
     for side in (0, 1):
         wall_panels(
             meshes,
             np.stack((bottom[:-1, side], bottom[1:, side]), axis=1),
             np.stack((ceiling[:-1, side], ceiling[1:, side]), axis=1),
             reverse=side == 0,
+            material=wall,
         )
+        if np.array_equal(xy[:, side], flight.sections[:, side]):
+            continue
         panel = np.stack(
             (
                 xy[:-1, side],
@@ -220,12 +224,12 @@ def _draw_shaft(meshes, route):
         meshes.add("bridge deck", bed.reshape(-1, 3), faces if side else faces[:, ::-1])
     faces = 2 * np.arange(len(z))[:, None] + [0, 1, 3, 0, 3, 2]
     meshes.add("bridge deck", ceiling.reshape(-1, 3), faces.reshape(-1, 3))
-    draw_escalator(meshes, flight)
 
 
 def draw_indoor_route(meshes, route):
     _draw_corridor(meshes, route.approach, route.headroom)
-    _draw_shaft(meshes, route)
+    draw_shaft_lining(meshes, route.transfer.flight, route.shaft, route.headroom)
+    draw_escalator(meshes, route.transfer.flight)
     _draw_corridor(meshes, route.exit, route.headroom)
 
 

@@ -29,6 +29,10 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.parking_stair_access import (
+    draw_parking_stair_access,
+    plan_parking_stair_access,
+)
 from outshine.architecture.buildings.platform_underpass import (
     draw_platform_underpass,
     fit_platform_underpass,
@@ -1261,8 +1265,24 @@ def _assemble(
     architecture.indoor_routes = plan_mounted_indoor_routes(
         meshes, source, extent, forms
     )
-    indoor_clearances = tuple(
+    mounted_clearances = tuple(
         cut for route in architecture.indoor_routes for cut in route.clearances()
+    )
+    ground_geometry = LocalGeometry(geometry=meshes, support=fitted.support)
+    architecture.parking_stair_access = plan_parking_stair_access(
+        source.features,
+        extent,
+        forms,
+        ground_geometry,
+        wall_ground,
+        bodies,
+        (
+            *fitted.surface_rail_corridors,
+            *(area for cut in mounted_clearances for area in cut.index.geometries),
+        ),
+    )
+    indoor_clearances = mounted_clearances + tuple(
+        plan.clearance() for plan in architecture.parking_stair_access
     )
     clearances.extend(indoor_clearances)
     if forms and (
@@ -1297,7 +1317,6 @@ def _assemble(
         footprints,
         [form.volumes(eave) for form, eave in zip(forms, eaves, strict=True)],
     )
-    ground_geometry = LocalGeometry(geometry=meshes, support=fitted.support)
     pavement = {
         material: ground_geometry.ground_pavement(material)
         for material in (*WALK_MATERIALS, *CARRIAGEWAY_MATERIALS)
@@ -1315,7 +1334,14 @@ def _assemble(
             )
         ):
             fronts.pop(index, None)
-    pave_entrances(meshes, fronts)
+    pave_entrances(
+        meshes,
+        fronts,
+        connections=(
+            plan.lower.footprint.difference(plan.lower_floor)
+            for plan in architecture.parking_stair_access
+        ),
+    )
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
         draw_building(
@@ -1522,6 +1548,10 @@ def _assemble(
         for source_id, area in path.blocked_caps:
             path_caps[source_id].append(area)
     path_caps = {key: shapely.union_all(areas) for key, areas in path_caps.items()}
+    access_claims = defaultdict(list)
+    for plan in architecture.parking_stair_access:
+        for owner, part in plan.claims:
+            access_claims[owner].append(part)
     retired_outlines = replaced_bridge_outlines(
         source.features, replaced_source_sections, extent
     )
@@ -1547,6 +1577,8 @@ def _assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if claims := access_claims.get(id(geom)):
+                geometry = geometry.difference(shapely.union_all(claims))
             if kind == "bridge":
                 owner = built_outlines.get((prop.get("layer", 1), prop.get("id")))
                 if owner is not None:
@@ -1754,8 +1786,10 @@ def _assemble(
     architecture.rejected_bridge_caps = tuple(rejected_bridge_caps)
     if architecture.indoor_routes:
         draw_mounted_indoor_routes(
-            meshes, architecture.indoor_routes, indoor_clearances
+            meshes, architecture.indoor_routes, mounted_clearances
         )
+    for plan in architecture.parking_stair_access:
+        draw_parking_stair_access(meshes, plan)
     if access_heads:
         underpass = fit_platform_underpass(
             access_heads,

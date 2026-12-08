@@ -11,6 +11,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.parking_stair_access import STAIR_LAMP_INTENSITY_CD
 from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_BEAM_DEG,
     LUMINAIRE_BLEND,
@@ -1190,6 +1191,10 @@ class SceneView:
                     for tunnel in self.local.architecture.tram_tunnels
                 ),
                 (underpass.luminaires if underpass else (), LUMINAIRE_CD / 2),
+                *(
+                    (access.luminaires, STAIR_LAMP_INTENSITY_CD)
+                    for access in self.local.architecture.parking_stair_access
+                ),
             )
             for light in lights
         )
