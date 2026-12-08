@@ -1,4 +1,4 @@
-"""Qualify mapped layered roads between a bridge and a ground junction."""
+"""Qualify mapped layered roads between a bridge and a ground or tunnel approach."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from itertools import pairwise
 from typing import TYPE_CHECKING
 
-from .route_portals import _spokes
+from .route_portals import _spokes, _structure_end
 from .route_tiles import opposing_spokes
 
 if TYPE_CHECKING:
@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 class RoadBridgeRelay:
     bridge: RouteNode
     course: tuple[RouteNode, ...]
-    ground: RouteNode
+    terminal: RouteNode
     tags: tuple
     inbound: frozenset[str]
     outbound: frozenset[str]
@@ -26,11 +26,11 @@ class RoadBridgeRelay:
 
     def connections(self, mode):
         if mode in self.inbound:
-            yield self.ground, self.course[-1]
+            yield self.terminal, self.course[-1]
             yield self.course[0], self.bridge
         if mode in self.outbound:
             yield self.bridge, self.course[0]
-            yield self.course[-1], self.ground
+            yield self.course[-1], self.terminal
 
 
 def _layered_roads(paths):
@@ -97,7 +97,17 @@ def road_bridge_relays(paths):
     decks_at_point = defaultdict(list)
     for node in bridge_ends:
         decks_at_point[node.point].append(node)
-    spokes = _spokes(roads, tips | bridge_ends)
+    tunnels_at_point = defaultdict(set)
+    for path in roads:
+        for node in (path.nodes[0], path.nodes[-1]):
+            if (
+                node.point in positions
+                and node.domain[2] == "tunnel"
+                and _structure_end(node)
+            ):
+                tunnels_at_point[node.point].add(node)
+    tunnel_ends = {node for nodes in tunnels_at_point.values() for node in nodes}
+    spokes = _spokes(roads, tips | bridge_ends | tunnel_ends)
     ground = {
         node.point: node for node in spokes if node.domain == ("land", 0, "", "", False)
     }
@@ -124,17 +134,30 @@ def road_bridge_relays(paths):
             if level < 0
             else (end.point, end.domain[1]) in deck
         )
-        if land is None or end.cut is not None or competing_deck:
+        if end.cut is not None or competing_deck:
+            continue
+        tunnels = tunnels_at_point.get(end.point, ())
+        if land is not None:
+            terminal = land
+        elif (
+            len(tunnels) == 1
+            and end.point not in decks_at_point
+            and start.point not in tunnels_at_point
+        ):
+            (terminal,) = tunnels
+            if len(spokes[terminal]) != 1:
+                continue
+        else:
             continue
         ((bridge_next, (arrive, depart)),) = spokes[bridge].items()
         if not opposing_spokes(start.point, course[1].point, bridge_next):
             continue
         into, out = set(), set()
         motor_receivers = []
-        for peer, (land_arrive, land_depart) in spokes[land].items():
+        for peer, (terminal_arrive, terminal_depart) in spokes[terminal].items():
             if opposing_spokes(end.point, course[-2].point, peer):
-                entry = land_arrive & incoming & depart
-                exit = land_depart & outgoing & arrive
+                entry = terminal_arrive & incoming & depart
+                exit = terminal_depart & outgoing & arrive
                 into.update(entry)
                 out.update(exit)
                 if "motor" in entry | exit:
@@ -144,18 +167,24 @@ def road_bridge_relays(paths):
                 RoadBridgeRelay(
                     bridge,
                     course,
-                    land,
+                    terminal,
                     tags,
                     frozenset(into),
                     frozenset(out),
-                    ground_next=motor_receivers[0] if level < 0 else None,
+                    ground_next=motor_receivers[0]
+                    if land is not None and level < 0
+                    else None,
                 )
             )
-    receiving = Counter(
-        relay.ground for relay in relays if relay.ground_next is not None
-    )
+
+    def unique_terminal(relay):
+        return relay.ground_next is not None or relay.terminal.domain[2] == "tunnel"
+
+    receiving = Counter(relay.terminal for relay in relays if unique_terminal(relay))
+    bridges = Counter(relay.bridge for relay in relays)
     return tuple(
         relay
         for relay in relays
-        if relay.ground_next is None or receiving[relay.ground] == 1
+        if (not unique_terminal(relay) or receiving[relay.terminal] == 1)
+        and (relay.terminal.domain[2] != "tunnel" or bridges[relay.bridge] == 1)
     )

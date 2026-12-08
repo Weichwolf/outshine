@@ -3,6 +3,7 @@
 from collections import defaultdict
 from dataclasses import dataclass
 from functools import cache
+from itertools import chain
 
 from .rail_route_contacts import RailGeometry, recover_rail_geometry
 from .road_bridge_contacts import RoadBridgeGeometry, recover_road_bridge_joins
@@ -109,6 +110,7 @@ class RouteGraph:
     rail_cut_links: tuple[RoutePortal, ...] = ()
     road_bridge_forks: tuple[RouteRoadBridgeFork, ...] = ()
     road_bridge_relays: tuple[RoadBridgeRelay, ...] = ()
+    road_tunnel_relays: tuple[RoadBridgeRelay, ...] = ()
 
     @property
     def rail_paths(self):
@@ -151,7 +153,7 @@ class RouteGraph:
                 yield portal.ground, portal.structure
             if mode in portal.exit_modes:
                 yield portal.structure, portal.ground
-        for relay in self.road_bridge_relays:
+        for relay in chain(self.road_bridge_relays, self.road_tunnel_relays):
             yield from relay.connections(mode)
         if mode == "motor":
             for fork in self.road_bridge_forks:
@@ -374,7 +376,8 @@ def route_graph(tiles, *, bounds=None):
         route_rail_layer_joins(paths, (*portals, *rail_cut_links)),
         rail_cut_links,
         road_bridge_forks,
-        road_relays,
+        tuple(relay for relay in road_relays if relay.terminal.domain[2] != "tunnel"),
+        tuple(relay for relay in road_relays if relay.terminal.domain[2] == "tunnel"),
     )
 
 

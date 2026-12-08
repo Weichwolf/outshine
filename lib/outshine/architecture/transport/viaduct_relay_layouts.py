@@ -61,7 +61,9 @@ def layered_ramp_groups(source, deck, graph, relay_landings):
         road = _metric_line(relay.course, source.metric)
         receiving_start, receiver, widening = 0.0, None, None
         if relay.ground_next is not None:
-            point = np.asarray(source.metric(*geography(relay.ground.point))).reshape(2)
+            point = np.asarray(source.metric(*geography(relay.terminal.point))).reshape(
+                2
+            )
             contact = relay_landings.get(
                 (relay.bridge.domain[1], tuple(np.round(point, 6)))
             )

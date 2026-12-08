@@ -1,10 +1,13 @@
 """Replay directed motorway evidence in two pinned Sydney source windows."""
 
 import json
+from collections import defaultdict
 from functools import partial
+from itertools import pairwise
 from pathlib import Path
 from unittest.mock import patch
 
+import numpy as np
 import shapely
 from outshine.architecture.transport.road_deck_joints import _joint_ways
 from outshine.architecture.transport.road_forks import (
@@ -34,6 +37,15 @@ WESTERN_DISTRIBUTOR = {
         9832,
     ): "a90d41f2bd5a2e7ec7ff1c71ee9f7d6d365afc2e2f46a6606e6d9094ce08ba42",
 }
+TUNNEL_APPROACH = (
+    471080262,
+    5529195232,
+    14837090002,
+    2076918642,
+    14837090012,
+    471080222,
+    13852709512,
+)
 
 
 def review(graph):
@@ -100,6 +112,61 @@ def review_linked(source, linked):
     return {"merging_ways": inlets, "ground_exit_ways": outlets, "planar_candidates": 0}
 
 
+def review_tunnel_approach(source, linked):
+    graph = source.road_bridge_graph
+    owners = _motorway_edges(graph)
+    (relay,) = [
+        candidate
+        for candidate in graph.road_tunnel_relays
+        if owners[(candidate.course[-1], candidate.course[-2])][0] == TUNNEL_APPROACH[1]
+    ]
+    (mouth,) = {
+        path.nodes[0]
+        for path in graph.bridge_road_paths
+        if path.source[1] == TUNNEL_APPROACH[0] and path.nodes[-1] == relay.terminal
+    }
+    (merge,) = [
+        end
+        for start, end in linked.inlets
+        if owners[start, end][0] == TUNNEL_APPROACH[-1]
+    ]
+    outgoing = defaultdict(set)
+    for start, end in graph.connections("motor"):
+        outgoing[start].add(end)
+    transitions = set(relay.connections("motor"))
+    course = [mouth]
+    while course[-1] != merge:
+        (following,) = (
+            node
+            for node in outgoing[course[-1]]
+            if (course[-1], node) in transitions
+            or owners.get((course[-1], node), (None,))[0] in TUNNEL_APPROACH
+        )
+        if course[-1] in outgoing[following] or following in course:
+            raise AssertionError(
+                "The directed tunnel entry must flow only toward the merge"
+            )
+        course.append(following)
+    ways = tuple(
+        dict.fromkeys(owners[edge][0] for edge in pairwise(course) if edge in owners)
+    )
+    if ways != TUNNEL_APPROACH:
+        raise AssertionError(
+            "The tunnel, ramp and raised approach must connect at the eastern merge"
+        )
+    length = shapely.LineString(
+        source.metric(*np.array([geography(node.point) for node in course]).T)
+    ).length
+    connector = shapely.LineString(
+        source.metric(*np.array([geography(node.point) for node in relay.course]).T)
+    )
+    return {
+        "tunnel_approach_ways": ways,
+        "tunnel_approach_m": length,
+        "open_connector_m": connector.length,
+    }
+
+
 def main():
     catalog = json.loads(Path(__file__).with_name("cases.json").read_text())
     pins = {
@@ -125,7 +192,12 @@ def main():
                 context.road_terrain.vectors[spec[1]] = decode_vector(
                     _offline(spec, cache, pins=pins), layers=("transportation",)
                 )
-            result = local | review_linked(context, linked_forks(context))
+            linked = linked_forks(context)
+            result = (
+                local
+                | review_linked(context, linked)
+                | review_tunnel_approach(context, linked)
+            )
         print(json.dumps(result), flush=True)
 
 

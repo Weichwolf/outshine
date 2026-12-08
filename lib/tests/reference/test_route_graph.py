@@ -1503,11 +1503,11 @@ class RouteGraphTest(unittest.TestCase):
             self.assertEqual(len(relay.course), 3)
             self.assertEqual(relay.course[-1].domain, ("land", 1, "", "", False))
             self.assertEqual(relay.bridge.domain[2], "bridge")
-            self.assertEqual(relay.ground.domain[1], 0)
+            self.assertEqual(relay.terminal.domain[1], 0)
             edges = set(graph.connections("motor"))
             outbound = (
                 (relay.bridge, relay.course[0]),
-                (relay.course[-1], relay.ground),
+                (relay.course[-1], relay.terminal),
             )
             for edge in outbound:
                 self.assertEqual(edge in edges, direction >= 0)
@@ -1537,6 +1537,47 @@ class RouteGraphTest(unittest.TestCase):
             path = next(p for p in graph.bridge_road_paths if p.source[1] == 2)
             self.assertEqual(path.attributes.domain[2], "")
 
+    def test_motorway_tunnel_reaches_bridge_through_a_mapped_layered_ramp(self):
+        for direction in (-1, 1):
+            tags = ROAD | {"class": "motorway", "oneway": direction, "ramp": 1}
+            tunnel = way(1, [(1, 8), (5, 8)], tags | {"layer": -1, "brunnel": "tunnel"})
+            ramp = way(2, [(5, 8), (8, 8), (11, 8)], tags | {"layer": 1})
+            bridge = way(
+                3, [(11, 8), (15, 8)], tags | {"layer": 1, "brunnel": "bridge"}
+            )
+            graph = route_graph({WEST: layer(tunnel, ramp, bridge)})
+            self.assertFalse(graph.road_bridge_relays)
+            self.assertFalse(graph.portals)
+            (relay,) = graph.road_tunnel_relays
+            edges = set(graph.connections("motor"))
+            self.assertEqual(relay.terminal.domain[2], "tunnel")
+            self.assertEqual(relay.bridge.domain[2], "bridge")
+            for edge in (
+                (relay.terminal, relay.course[-1]),
+                (relay.course[0], relay.bridge),
+            ):
+                self.assertEqual(edge in edges, direction == 1)
+                self.assertEqual(edge[::-1] in edges, direction == -1)
+            self.assertNotIn((relay.terminal, relay.bridge), edges)
+            self.assertFalse(set(relay.connections("walk")))
+
+    def test_motorway_tunnel_relay_rejects_unproven_transitions(self):
+        tags = ROAD | {"class": "motorway", "oneway": 1, "ramp": 1}
+        buried = tags | {"layer": -1, "brunnel": "tunnel"}
+        tunnel = way(1, [(1, 8), (5, 8)], buried)
+        ramp = way(2, [(5, 8), (11, 8)], tags | {"layer": 1})
+        bridge = way(3, [(11, 8), (15, 8)], tags | {"layer": 1, "brunnel": "bridge"})
+        for other_tunnel, extra in (
+            (way(1, [(1, 8), (5, 9)], buried), ()),
+            (way(1, [(8, 10), (5, 8)], buried), ()),
+            (way(1, [(1, 8), (5, 8)], buried | {"oneway": -1}), ()),
+            (tunnel, (way(4, [(1, 10), (5, 8)], buried | {"layer": -2}),)),
+            (tunnel, (way(4, [(1, 10), (5, 8)], buried),)),
+        ):
+            with self.subTest(tunnel=other_tunnel, extra=extra):
+                graph = route_graph({WEST: layer(other_tunnel, ramp, bridge, *extra)})
+                self.assertFalse(graph.road_tunnel_relays)
+
     def test_layered_road_requires_an_unbranched_relay_at_the_same_level(self):
         bridge = way(1, [(1, 8), (5, 8)], ROAD | {"layer": 1, "brunnel": "bridge"})
         approach = way(2, [(5, 8), (8, 8), (11, 8)], ROAD | {"layer": 1})
@@ -1558,7 +1599,7 @@ class RouteGraphTest(unittest.TestCase):
         self.assertEqual(relay.ground_next, graph.paths[2].nodes[-1].point)
         edges = set(graph.connections("motor"))
         self.assertIn((relay.bridge, relay.course[0]), edges)
-        self.assertIn((relay.course[-1], relay.ground), edges)
+        self.assertIn((relay.course[-1], relay.terminal), edges)
         self.assertNotIn((relay.course[0], relay.bridge), edges)
         reflected = tuple(
             row

@@ -58,9 +58,9 @@ def _metrics(axis, read, *, exclude_ends=False):
 
 def _ground_contact(source, relay, axis, edges, read):
     tails = {
-        b if a == relay.ground else a
+        b if a == relay.terminal else a
         for a, b in edges
-        if relay.ground in (a, b) and a.domain == b.domain
+        if relay.terminal in (a, b) and a.domain == b.domain
     }
     if not tails:
         raise ValueError("ground contact has no directed street")
@@ -72,7 +72,7 @@ def _ground_contact(source, relay, axis, edges, read):
         raise ValueError("approach pavement missing at the ground contact")
     step = 0.0
     for tail in sorted(tails, key=lambda node: node.point):
-        receiver = _line(source, (relay.ground, tail))
+        receiver = _line(source, (relay.terminal, tail))
         positions = shapely.get_coordinates(
             shapely.line_interpolate_point(receiver, PORT_PROBES_M)
         )
@@ -180,7 +180,7 @@ def review(source, world):
             "exit": directions[1],
         } | _metrics(axis, road, exclude_ends=True)
         ground[name] = _ground_contact(source, relay, axis, edges, road) | {
-            "longitude_latitude": list(geography(relay.ground.point))
+            "longitude_latitude": list(geography(relay.terminal.point))
         }
     if set(ports) != {"west", "east", "exit"}:
         raise ValueError(f"missing road connections: {sorted(ports)}")
