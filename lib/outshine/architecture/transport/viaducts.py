@@ -1632,7 +1632,7 @@ def draw_viaduct(
             top_holes=boarding,
         )
     for platform in bus_platforms:
-        draw_elevated_platform(meshes, platform, deck.height)
+        draw_elevated_platform(meshes, platform, deck.height, openings=access_openings)
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
         if deck.stayed_spans:

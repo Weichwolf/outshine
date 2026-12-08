@@ -9,7 +9,14 @@ from outshine.architecture.transport.bus_platforms import (
     KERB_M,
     plan_bus_platforms,
 )
-from outshine.architecture.transport.viaducts import Viaduct
+from outshine.architecture.transport.road_grade_contacts import (
+    pavement_edge_profile,
+    surface_index,
+)
+from outshine.architecture.transport.viaducts import Viaduct, draw_viaduct
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.surface_overlay import face_height, surface_overlay
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
@@ -41,6 +48,65 @@ def _site():
 
 
 class BusPlatformTest(unittest.TestCase):
+    def test_carrier_opening_cuts_the_raised_platform_without_refitting_its_surface(
+        self,
+    ):
+        deck, features = _site()
+        platforms = plan_bus_platforms((deck,), features, ())[id(deck)]
+        opening = shapely.box(-6.2, -4.8, -3.5, -2.2)
+        self.assertTrue(platforms[0].footprint.covers(opening))
+
+        def draw(access_openings):
+            vertex_buffers = MeshBuffers()
+            draw_viaduct(
+                vertex_buffers,
+                deck,
+                lambda xy: np.zeros(len(xy)),
+                bus_platforms=platforms,
+                access_openings=access_openings,
+            )
+            return vertex_buffers
+
+        baseline = draw(None)
+        cut = draw(opening)
+        centre = [[opening.centroid.x, opening.centroid.y]]
+        for material in ("station terrazzo", "bridge deck"):
+            self.assertTrue(
+                np.isneginf(indexed_surface_elevations(cut[material])(centre))
+            )
+        for material in ("platform tactile", "platform nosing"):
+            for original, retained in zip(
+                baseline[material], cut[material], strict=True
+            ):
+                np.testing.assert_array_equal(original, retained)
+
+        old_road, new_road = (
+            Mesh(*map(np.asarray, s["road"])) for s in (baseline, cut)
+        )
+        for road in (old_road, new_road):
+            area = shapely.union_all(
+                shapely.polygons(road.vertices[road.triangles, :2])
+            )
+            self.assertTrue(area.equals(deck.pavement))
+        xy, old, new = surface_overlay(old_road, new_road, deck.pavement)
+        self.assertTrue(len(xy))
+        np.testing.assert_allclose(
+            face_height(old_road, old, xy), face_height(new_road, new, xy), atol=1e-9
+        )
+
+        edge = shapely.LineString([(-6.2, -4.75), (-6.2, -2.25)])
+        trimmed = Mesh(*map(np.asarray, cut["station terrazzo"]))
+        profile = pavement_edge_profile(trimmed, surface_index(trimmed), edge)
+        self.assertIsNotNone(profile)
+        points = shapely.get_coordinates(profile, include_z=True)
+        self.assertGreater(len(points), 2)
+        np.testing.assert_allclose(
+            points[:, 2],
+            indexed_surface_elevations(baseline["station terrazzo"])(points[:, :2]),
+            atol=1e-9,
+            rtol=0,
+        )
+
     def test_raised_boarding_seats_on_the_rendered_deck_and_keeps_the_bus_lane(self):
         deck, features = _site()
         source = SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
