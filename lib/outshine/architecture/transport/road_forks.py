@@ -12,7 +12,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .buried_road import MAXIMUM_SECTIONS
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
-from .route_graph import RouteNode
+from .route_graph import RouteFrontier, RouteNode
 from .route_tiles import geography
 from .viaducts import Viaduct
 
@@ -30,6 +30,16 @@ class RoadFork:
     stem: ForkCourse
     exits: tuple[ForkCourse, ForkCourse]
     tags: tuple
+
+
+@dataclass(frozen=True, slots=True)
+class LinkedRoadFork:
+    upstream: RoadFork
+    direct: ForkCourse
+    connector: ForkCourse
+    branches: tuple[ForkCourse, ForkCourse]
+    inlets: tuple[tuple[RouteNode, RouteNode], ...]
+    frontiers: tuple[RouteFrontier, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +138,32 @@ def _course(nodes, owners, project):
     return ForkCourse(axis, tuple(sections), tuple(nodes))
 
 
+def _road_flow(graph):
+    upstream, downstream = defaultdict(set), defaultdict(set)
+    for start, end in graph.connections("motor"):
+        downstream[start].add(end)
+        upstream[end].add(start)
+    return upstream, downstream
+
+
+def _fork_branches(split, downstream, owners):
+    exits = downstream[split]
+    if len(exits) != 2 or not all((split, node) in owners for node in exits):
+        return ()
+    branches = tuple(
+        _trace((split, node), downstream, _outdoor_deck, owners)
+        for node in sorted(exits, key=lambda node: (node.point, node.domain))
+        if _outdoor_deck(node)
+    )
+    if (
+        len(branches) != 2
+        or not all(branches)
+        or set(branches[0][1:]) & set(branches[1][1:])
+    ):
+        return ()
+    return branches
+
+
 def mapped_road_forks(graph, project, extent):
     enters = tuple(
         portal
@@ -140,10 +176,7 @@ def mapped_road_forks(graph, project, extent):
     if not enters:
         return
     owners = _motorway_edges(graph)
-    upstream, downstream = defaultdict(set), defaultdict(set)
-    for start, end in graph.connections("motor"):
-        downstream[start].add(end)
-        upstream[end].add(start)
+    upstream, downstream = _road_flow(graph)
     for portal in enters:
         ground = [
             node
@@ -163,9 +196,8 @@ def mapped_road_forks(graph, project, extent):
             upstream[node] != {previous} for previous, node in pairwise(stem)
         ):
             continue
-        split = stem[-1]
-        exits = downstream[split]
-        if len(exits) != 2 or not all((split, node) in owners for node in exits):
+        branches = _fork_branches(stem[-1], downstream, owners)
+        if not branches:
             continue
         inlet = _trace(
             (portal.ground, ground[0]),
@@ -175,15 +207,7 @@ def mapped_road_forks(graph, project, extent):
             reverse=True,
             reciprocal=downstream,
         )
-        ordered = sorted(exits, key=lambda node: (node.point, node.domain))
-        branches = [
-            _trace((split, node), downstream, _outdoor_deck, owners) for node in ordered
-        ]
-        if (
-            not inlet
-            or not all(branches)
-            or set(branches[0][1:]) & set(branches[1][1:])
-        ):
+        if not inlet:
             continue
         entry, trunk, first, second = (
             _course(nodes, owners, project) for nodes in (inlet, stem, *branches)
@@ -192,6 +216,57 @@ def mapped_road_forks(graph, project, extent):
             yield RoadFork(
                 entry, trunk, (first, second), owners[portal.structure, raised[0]][2]
             )
+
+
+def mapped_linked_road_forks(graph, project, forks):
+    if not forks:
+        return
+    owners = _motorway_edges(graph)
+    upstream, downstream = _road_flow(graph)
+    frontiers = defaultdict(list)
+    for frontier in graph.frontiers:
+        frontiers[frontier.node, frontier.source[1]].append(frontier)
+    for fork in forks:
+        a, b = fork.exits
+        nested = (
+            _fork_branches(a.nodes[-1], downstream, owners),
+            _fork_branches(b.nodes[-1], downstream, owners),
+        )
+        if bool(nested[0]) == bool(nested[1]):
+            continue
+        direct, connector = (b, a) if nested[0] else (a, b)
+        branches = tuple(
+            _course(nodes, owners, project) for nodes in (nested[0] or nested[1])
+        )
+        if any(branch is None for branch in branches):
+            continue
+        courses = (fork.stem, direct, connector, *branches)
+        route_nodes = (
+            *fork.stem.nodes,
+            *(node for course in courses[1:] for node in course.nodes[1:]),
+        )
+        nodes = set(route_nodes)
+        if len(nodes) != len(route_nodes):
+            continue
+        internal_edges = {edge for course in courses for edge in pairwise(course.nodes)}
+        entry = fork.inlet.nodes[-1], fork.stem.nodes[0]
+        inlets = tuple(
+            sorted(
+                (
+                    (start, end)
+                    for end in nodes
+                    for start in upstream[end]
+                    if (start, end) not in internal_edges and (start, end) != entry
+                ),
+                key=lambda edge: tuple((node.point, node.domain) for node in edge),
+            )
+        )
+        boundaries = tuple(
+            frontier
+            for course in (direct, *branches)
+            for frontier in frontiers[course.nodes[-1], course.sections[-1][0]]
+        )
+        yield LinkedRoadFork(fork, direct, connector, branches, inlets, boundaries)
 
 
 def _deck_exit(course, pavements, width):
@@ -250,6 +325,10 @@ def _ground_exit(branch, portals, outgoing, owners, project):
 
 
 def road_fork_exits(fork, graph, project, decks, way_by_geometry, width):
+    return road_course_exits(fork.exits, graph, project, decks, way_by_geometry, width)
+
+
+def road_course_exits(courses, graph, project, decks, way_by_geometry, width):
     pavements = defaultdict(list)
     for deck in decks:
         if not isinstance(deck, Viaduct) or deck.outline_id is None:
@@ -259,7 +338,7 @@ def road_fork_exits(fork, graph, project, decks, way_by_geometry, width):
         }
         for way in ways:
             pavements[way, deck.outline_layer].append(deck)
-    exits = tuple(_deck_exit(course, pavements, width) for course in fork.exits)
+    exits = tuple(_deck_exit(course, pavements, width) for course in courses)
     if any(exit is None for exit in exits):
         outgoing = defaultdict(set)
         for start, end in graph.connections("motor"):
@@ -267,6 +346,6 @@ def road_fork_exits(fork, graph, project, decks, way_by_geometry, width):
         owners = _motorway_edges(graph)
         exits = tuple(
             exit or _ground_exit(branch, graph.portals, outgoing, owners, project)
-            for exit, branch in zip(exits, fork.exits, strict=True)
+            for exit, branch in zip(exits, courses, strict=True)
         )
     return exits if all(exit is not None for exit in exits) else ()
