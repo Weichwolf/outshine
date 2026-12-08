@@ -27,6 +27,7 @@ class ArchitecturePlan:
     pedestrian_overpasses: tuple = ()
     surface_platforms: tuple = ()
     bus_platforms: tuple = ()
+    bus_concourses: tuple = ()
     platform_underpass: object | None = None
     road_bridges: tuple = ()
     bridge_networks: tuple = ()

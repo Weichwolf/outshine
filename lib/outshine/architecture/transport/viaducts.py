@@ -1493,6 +1493,7 @@ def draw_viaduct(
     guard_openings=(),
     shared_rail_tracks=(),
     bus_platforms=(),
+    access_openings=None,
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1544,6 +1545,9 @@ def draw_viaduct(
             shapely.union_all([item.deck_cut for item in road_tunnels])
         )
     guarded = outline
+    if access_openings is not None:
+        flat = flat.difference(access_openings)
+        guarded = guarded.difference(access_openings)
     for shore in deck.shore_approaches:
         replaced = shore.replaced_surface
         shore_paint = (

@@ -1,0 +1,83 @@
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+
+import numpy as np
+import shapely
+from outshine.architecture.transport.bus_station_access import plan_bus_concourses
+from outshine.architecture.transport.viaducts import Viaduct
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.world.mesh import assemble
+
+
+def _walk(geometry, way, layer, subclass="footway"):
+    return (
+        "transportation",
+        geometry,
+        {
+            "class": "path",
+            "subclass": subclass,
+            "id": way,
+            "layer": layer,
+        },
+    )
+
+
+def _station():
+    deck = Viaduct(
+        shapely.box(-25, -12, 25, 12),
+        shapely.box(-25, -2, 25, 2),
+        1,
+        frozenset(),
+        shapely.Polygon(),
+        np.zeros(2),
+        np.array([1.0, 0.0]),
+        50.0,
+        11.0,
+        0.0,
+        outline_id=10,
+        carriageway_uses=frozenset({("busway", 1)}),
+    )
+    features = [
+        _walk(shapely.box(-23, -10, -16, 10), 1, 2, "pedestrian"),
+        _walk(shapely.LineString([(-19, -7), (-19, 7)]), 2, 2),
+    ]
+    for i, y in enumerate((-7, 7)):
+        features += [
+            _walk(shapely.LineString([(-19, y), (-1, y)]), 3 + i, 3, "steps"),
+            _walk(shapely.LineString([(-1, y), (24, y)]), 5 + i, 3),
+            ("poi", shapely.Point(15, y), {"class": "bus", "subclass": "bus_stop"}),
+        ]
+    return deck, SimpleNamespace(features=features, height=lambda xy: np.zeros(len(xy)))
+
+
+class BusStationAccessTest(unittest.TestCase):
+    def test_cross_concourse_joins_two_bus_sides_on_the_emitted_surfaces(self):
+        deck, source = _station()
+        world = assemble(source, 37, (deck,))
+        (concourse,) = world.architecture.bus_concourses
+        self.assertEqual(len(concourse.stairs), 2)
+        self.assertEqual(concourse.openings.intersection(deck.pavement).area, 0)
+        self.assertEqual(len(concourse.supports), 2)
+        floor = indexed_surface_elevations(world["station terrazzo"])
+        aisle = np.c_[np.full(13, -19), np.linspace(-6, 6, 13)]
+        np.testing.assert_allclose(floor(aisle), concourse.elevation, atol=1e-6)
+        for stair, landing in zip(concourse.stairs, concourse.landings, strict=True):
+            self.assertAlmostEqual(stair.ports[0].elevation, concourse.elevation)
+            self.assertAlmostEqual(stair.ports[-1].elevation, deck.elevation)
+            self.assertGreater(len(stair.heights), 10)
+            self.assertLessEqual(np.diff(stair.heights).max(), 0.20 + 1e-9)
+            centres = landing.vertices[landing.triangles].mean(axis=1)
+            np.testing.assert_allclose(floor(centres[:, :2]), centres[:, 2], atol=1e-6)
+
+        obstruction = replace(deck, pavement=shapely.box(-25, -8, 25, 8))
+        self.assertEqual(
+            plan_bus_concourses(
+                obstruction,
+                world.architecture.bus_platforms,
+                source.features,
+                source.height,
+                shapely.Polygon(),
+            ),
+            (),
+        )

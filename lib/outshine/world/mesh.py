@@ -69,6 +69,10 @@ from outshine.architecture.transport.bridges import (
 )
 from outshine.architecture.transport.buried_rail import plan_buried_rails
 from outshine.architecture.transport.bus_platforms import plan_bus_platforms
+from outshine.architecture.transport.bus_station_access import (
+    draw_bus_concourse,
+    plan_bus_concourses,
+)
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
@@ -1081,8 +1085,24 @@ def _assemble(
     architecture.bus_platforms = tuple(
         platform for rows in boarding.values() for platform in rows
     )
+    concourses = {
+        id(deck): plan_bus_concourses(
+            deck,
+            boarding[id(deck)],
+            source.features,
+            source.height,
+            support.road_footprint,
+            added_pavement=link_pavement.get(id(original)),
+        )
+        for original, deck in zip(original_viaducts, viaducts, strict=True)
+        if len(boarding.get(id(deck), ())) >= 2
+    }
+    architecture.bus_concourses = tuple(
+        item for access in concourses.values() for item in access
+    )
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         bus_platforms = boarding.get(id(viaduct), ())
+        bus_access = concourses.get(id(viaduct), ())
         lower = lower_decks.get(viaduct.stack_key) if viaduct.stack_spacing else None
         if (
             merge := planned_pavement.get(id(original))
@@ -1112,8 +1132,13 @@ def _assemble(
             water=truss_water,
             footing=bridge_footing,
             joined_pavement=link_pavement.get(id(original)),
-            joined_walks=tuple(
-                (material, seat.pavement) for material, seat in walk_connections
+            joined_walks=(
+                *((material, seat.pavement) for material, seat in walk_connections),
+                *(
+                    ("station terrazzo", path)
+                    for access in bus_access
+                    for path in access.upper_walks
+                ),
             ),
             road_tunnels=road_tunnels,
             guard_openings=(
@@ -1121,6 +1146,7 @@ def _assemble(
                 *(rail_portals.get(id(viaduct), ()) if viaduct is not original else ()),
                 *planned_openings.get(id(original), ()),
                 *(seat.opening for _, seat in walk_connections),
+                *(mouth for access in bus_access for mouth in access.mouths),
             ),
             shared_rail_tracks=shared_station_tracks.get(id(viaduct), ()),
             ground_minimum=lambda area: (
@@ -1133,6 +1159,11 @@ def _assemble(
             ),
             stairs=(a for a in architecture.viaduct_stairs if a.deck is original),
             bus_platforms=bus_platforms,
+            access_openings=shapely.union_all(
+                [access.openings for access in bus_access]
+            )
+            if bus_access
+            else None,
             towers=(
                 tuple(
                     tower
@@ -1143,6 +1174,8 @@ def _assemble(
                 else ()
             ),
         )
+        for access in bus_access:
+            draw_bus_concourse(meshes, access)
         viaduct_surfaces.append(
             ViaductSurface(
                 viaduct,
@@ -1290,6 +1323,7 @@ def _assemble(
     )
     building_meshes = meshes
     clearances = list(stacked_approach_clearances(viaducts)) if forms else []
+    clearances.extend(access.clearances() for access in architecture.bus_concourses)
     architecture.service_access = plan_service_access(
         source,
         extent,
@@ -1486,6 +1520,9 @@ def _assemble(
         bus_platform_claims[platform.source_way, platform.source_layer].append(
             platform.footprint
         )
+    for access in architecture.bus_concourses:
+        for way, layer, footprint in access.claims:
+            bus_platform_claims[way, layer].append(footprint)
     bus_platform_claims = {
         key: shapely.union_all(parts) for key, parts in bus_platform_claims.items()
     }
