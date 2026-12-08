@@ -2514,7 +2514,7 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(land(points), at_deck, atol=1e-7, rtol=0)
 
     def test_one_deck_shares_its_landing_terrain_and_keeps_the_stock_seam(self):
-        height = lambda xy: np.zeros(len(xy))
+        height = lambda xy: 0.05 * np.maximum(xy[:, 0] - 13, 0)
         source = SimpleNamespace(height=height)
         vertices, quads = lattice(np.arange(-65, 31, 5), np.arange(-10, 11, 5), height)
         ground = BridgeGround(source, vertices, quads)
@@ -2564,7 +2564,10 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(
             clipped_height(contacts), deck_height(contacts), atol=1e-7
         )
-        np.testing.assert_allclose(clipped_height([[11, 3], [11, 4]]), 0, atol=1e-7)
+        probes = np.array([(11, 3), (11, 4), (12.4, 2), (15, 2), (17.6, 2), (23.1, 2)])
+        np.testing.assert_allclose(
+            clipped_height(probes), ground.height(probes), atol=1e-7
+        )
         self.assertIsNone(
             fit_coupled_bridgeheads(inputs, ground, shapely.box(-1, 2, 12, 5))
         )
