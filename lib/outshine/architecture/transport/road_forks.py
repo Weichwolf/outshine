@@ -83,9 +83,11 @@ def _edge_in_domain(a, b, owners, belongs):
     )
 
 
-def _trace(first, next_nodes, belongs, owners, *, reverse=False):
+def _trace(first, next_nodes, belongs, owners, *, reverse=False, reciprocal=None):
     course, seen = list(first), set(first)
     while len(course) < MAXIMUM_SECTIONS:
+        if reciprocal is not None and reciprocal[course[-1]] != {course[-2]}:
+            break
         successors = next_nodes[course[-1]]
         if len(successors) != 1:
             break
@@ -167,7 +169,12 @@ def mapped_road_forks(graph, project, extent):
         if len(exits) != 2 or not all((split, node) in owners for node in exits):
             continue
         inlet = _trace(
-            (portal.ground, ground[0]), upstream, _at_grade, owners, reverse=True
+            (portal.ground, ground[0]),
+            upstream,
+            _at_grade,
+            owners,
+            reverse=True,
+            reciprocal=downstream,
         )
         ordered = sorted(exits, key=lambda node: (node.point, node.domain))
         branches = [

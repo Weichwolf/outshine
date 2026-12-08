@@ -100,7 +100,10 @@ def _source_fork(source, decks, design):
 
 def _plan(source, design, stations, observed):
     fork, tags, width, exits, inlets = observed
-    plan, _ = _fork_layout(fork, width, stations, exits, inlets)
+    offset = fork.inlet.axis.length - fork.inlet.sections[-1][2].length
+    plan, _ = _fork_layout(
+        fork, width, (stations[0] + offset, *stations[1:]), exits, inlets
+    )
     if plan is None:
         return None, tags
     owned = frozenset(design[name]["ways"][0] for name in ("approach", "north", "west"))

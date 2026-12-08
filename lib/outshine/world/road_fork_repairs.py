@@ -29,6 +29,14 @@ from outshine.terrain.ground_surface import (
 from .road_connection_repairs import fit_road_connection
 
 
+def _inlet_sources(sections, reach):
+    for way, _, axis in reversed(sections):
+        if reach <= CONTACT_TOLERANCE_M:
+            break
+        yield way
+        reach -= axis.length
+
+
 def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
     ports = iter(stations)
     station = next(ports)
@@ -45,7 +53,7 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
         arms.reverse()
     main, branch = exits
     (main_axis, main_cut), (branch_axis, branch_cut) = arms
-    inlet = fork.inlet.sections[-1][2]
+    inlet = fork.inlet.axis
     lead = substring(inlet, station, inlet.length)
     spine = shapely.LineString(
         [*lead.coords, *fork.stem.axis.coords[1:], *main_axis.coords[1:]]
@@ -69,6 +77,15 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
         deck_ends=(None, main.deck),
         feeders=feeders,
     )
+    if layout is not None:
+        sources = frozenset(
+            chain(
+                _inlet_sources(fork.inlet.sections, lead.length),
+                (exit.course.sections[-1][0] for exit in exits if exit.deck is None),
+                (extra.course.sections[0][0] for extra in inlets),
+            )
+        )
+        layout = replace(layout, ground_sources=sources)
     return layout, exits
 
 
@@ -96,14 +113,10 @@ def _replaced_sections(fork, seats, layout, inlets):
 
 
 def _layouts(fork, inlets, exits, pavement, width, grade):
-    inlet = fork.inlet.sections[-1]
-    start_sections = (inlet, *(extra.course.sections[0] for extra in inlets))
-    outbound = tuple(exit.course.sections[-1] for exit in exits if exit.deck is None)
-    sources = frozenset(way for way, _, _ in (*start_sections, *outbound))
     ground_runs = (
-        inlet[2],
-        *(axis.reverse() for _, _, axis in outbound),
-        *(axis for _, _, axis in start_sections[1:]),
+        fork.inlet.axis,
+        *(exit.course.sections[-1][2].reverse() for exit in exits if exit.deck is None),
+        *(extra.course.sections[0][2] for extra in inlets),
     )
     stations = tuple(
         ground_port_stations(axis, width, pavement, grade) for axis in ground_runs
@@ -112,7 +125,7 @@ def _layouts(fork, inlets, exits, pavement, width, grade):
         for swap in (False, True):
             layout, seats = _fork_layout(fork, width, ports, exits, inlets, swap=swap)
             if layout is not None:
-                yield replace(layout, ground_sources=sources), seats
+                yield layout, seats
 
 
 def road_fork_repairs(source, world, radius):

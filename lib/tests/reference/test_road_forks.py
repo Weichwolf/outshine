@@ -34,7 +34,7 @@ from outshine.world.road_connection_repairs import (
     _retained_floors,
     accepts_road_connection,
 )
-from outshine.world.road_fork_repairs import _fork_layout
+from outshine.world.road_fork_repairs import _fork_layout, _layouts
 
 
 def _path(way, coords, layer, direction=1):
@@ -78,6 +78,48 @@ class RoadForkTest(unittest.TestCase):
             (portal,),
             bridge_joints=(joint,),
         )
+
+    def test_fork_uses_the_preceding_ground_way_and_keeps_the_upstream_split(self):
+        entry, *decks = self.graph.paths
+        tip = _path(1, [(0, -5), (0, 0)], 0)
+        approach = _path(7, [(0, -50), (0, -5)], 0)
+        upstream = _path(8, [(0, -90), (0, -50)], 0)
+        downstream_branch = _path(9, [(0, -50), (25, -50)], 0)
+        (portal,) = self.graph.portals
+        self.assertEqual(entry.nodes[-1], tip.nodes[-1])
+        graph = replace(
+            self.graph,
+            paths=(upstream, downstream_branch, approach, tip, *decks),
+            portals=(replace(portal, ground_next=tip.nodes[0].point),),
+        )
+        (fork,) = mapped_road_forks(graph, _project, shapely.box(-100, -100, 100, 100))
+        self.assertEqual([way for way, _, _ in fork.inlet.sections], [7, 1])
+        exits = []
+        for index, branch in enumerate(fork.exits):
+            end = np.asarray(branch.axis.coords[-1])
+            area = shapely.Point(end).buffer(12)
+            deck = Viaduct(
+                area,
+                area,
+                branch.sections[-1][1],
+                frozenset(),
+                shapely.Polygon(),
+                end,
+                np.array([0, 1]),
+                24.0,
+                10.0,
+                0.0,
+                outline_id=index + 1,
+            )
+            exits.append(RoadForkExit(branch, branch.axis, deck))
+        ground = Mesh(
+            np.array([[-4, -50, 0], [4, -50, 0], [4, -15, 0], [-4, -15, 0]]),
+            [(0, 1, 2), (0, 2, 3)],
+        )
+        layout, _ = next(_layouts(fork, (), tuple(exits), ground, 3.75, 0.07))
+        self.assertEqual(layout.ground_sources, {1, 7})
+        self.assertTrue(-50 < layout.axes[0].coords[0][1] < -15)
+        self.assertFalse(layout.cuts.intersects(shapely.Point(0, -50)))
 
     def test_returning_fork_requires_one_crossing_and_two_retained_decks(self):
         extent = shapely.box(-100, -100, 100, 100)
