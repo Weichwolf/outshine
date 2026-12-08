@@ -121,12 +121,56 @@ class CrownEnvelope:
         y = self.transform[1] + (np.arange(rows.start * subdivisions, rows.stop * subdivisions) + 0.5) * pitch
         return np.stack(np.meshgrid(x, y), axis=-1)
 
-    def height(self, points):
-        depth, area_height = self.plan.moments(
-            points.reshape(-1, 2), CROWN_ENVELOPE_RADIUS_M, self.crown_height,
+    def height_grid(self, rows, cols, subdivisions):
+        """Distribute each nearby crown to the grid samples inside its support."""
+        pitch = CROWN_ENVELOPE_TEXEL_M / subdivisions
+        first = np.array([cols.start, rows.start]) * subdivisions
+        size = np.array([cols.stop - cols.start, rows.stop - rows.start]) * subdivisions
+        origin = np.asarray(self.transform[:2])
+        lower = origin + (first + 0.5) * pitch
+        upper = origin + (first + size - 0.5) * pitch
+        radius = CROWN_ENVELOPE_RADIUS_M
+        centre = (lower + upper) * 0.5
+        candidates = self.plan.roots.query_ball_point(
+            centre, (upper - centre).max() + radius, p=np.inf, return_sorted=True
         )
-        mean_height = np.divide(area_height, depth, out=np.zeros_like(depth), where=depth > 0)
-        return (-np.expm1(-depth) * mean_height).astype(np.float32).reshape(points.shape[:-1])
+        roots = self.plan.roots.data[candidates]
+        nearby = ((roots >= lower - radius) & (roots <= upper + radius)).all(axis=1)
+        candidates = np.asarray(candidates, dtype=np.intp)[nearby]
+        roots = roots[nearby]
+        depth, area_height = np.zeros((2, size.prod()))
+        offsets = np.arange(int(np.ceil(2 * radius / pitch)))
+        normalization = 3 / (pi * radius**2)
+        for start in range(0, len(roots), CROWN_QUERY_BATCH):
+            batch = slice(start, start + CROWN_QUERY_BATCH)
+            positions = roots[batch]
+            left = np.ceil((positions - lower - radius) / pitch).astype(int)
+            x = left[:, 0, None] + offsets
+            y = left[:, 1, None] + offsets
+            dx = origin[0] + (x + first[0] + 0.5) * pitch - positions[:, 0, None]
+            dy = origin[1] + (y + first[1] + 0.5) * pitch - positions[:, 1, None]
+            distance_squared = dy[:, :, None] ** 2 + dx[:, None, :] ** 2
+            inside = (
+                (distance_squared < radius**2)
+                & (x[:, None, :] >= 0)
+                & (x[:, None, :] < size[0])
+                & (y[:, :, None] >= 0)
+                & (y[:, :, None] < size[1])
+            )
+            i, j, k = np.nonzero(inside)
+            pixel = y[i, j] * size[0] + x[i, k]
+            root = candidates[batch][i]
+            weight = (
+                self.plan.area[root]
+                * normalization
+                * (1 - distance_squared[inside] / radius**2) ** 2
+            )
+            np.add.at(depth, pixel, weight)
+            np.add.at(area_height, pixel, weight * self.crown_height[root])
+        mean_height = np.divide(
+            area_height, depth, out=np.zeros_like(depth), where=depth > 0
+        )
+        return (-np.expm1(-depth) * mean_height).astype(np.float32).reshape(size[::-1])
 
     def weights(self, points):
         return self.support.weights(points.reshape(-1, 2)).reshape(points.shape[:-1])

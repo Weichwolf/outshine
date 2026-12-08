@@ -897,9 +897,13 @@ class HorizonCoverTest(unittest.TestCase):
         first = plan.envelope(height, shapely.box(-540, -540, 540, 540))
         second = plan.envelope(height, shapely.box(-480, -540, 540, 540))
         cells = int(60. / CROWN_ENVELOPE_TEXEL_M)
-        first_nodes = first.points(slice(0, first.shape[0]), slice(cells, first.shape[1]), 1)
-        second_nodes = second.points(slice(0, second.shape[0]), slice(0, second.shape[1]), 1)
-        np.testing.assert_array_equal(first.height(first_nodes), second.height(second_nodes))
+        first_grid = first.height_grid(
+            slice(0, first.shape[0]), slice(cells, first.shape[1]), 1
+        )
+        second_grid = second.height_grid(
+            slice(0, second.shape[0]), slice(0, second.shape[1]), 1
+        )
+        np.testing.assert_array_equal(first_grid, second_grid)
 
     def test_rooted_light_halo_keeps_tile_seams_continuous(self):
         roots = np.array([[3., 3.], [110., 125.], [230., 163.], [240., 180.]])
@@ -910,6 +914,26 @@ class HorizonCoverTest(unittest.TestCase):
         with patch("outshine.materials.canopy_material.ROOTED_SHADOW_TILE", 47):
             tiled = rooted_canopy_lighting(envelope, beam)
         np.testing.assert_array_equal(tiled, whole)
+
+    def test_crown_rasterization_matches_the_point_kernel_across_tile_halos(self):
+        rng = np.random.default_rng(4207)
+        roots = rng.uniform((-30, -60), (110, 55), (800, 2))
+        areas = rng.uniform(45, 110, len(roots))
+        heights = rng.uniform(9, 20, len(roots))
+        plan = CrownPlan(roots, areas)
+        envelope = plan.envelope(heights, shapely.box(-24, -36, 90, 42))
+        rows, cols = slice(-5, 17), slice(-7, 23)
+        points = envelope.points(rows, cols, 2)
+        depth, area_height = plan.moments(
+            points.reshape(-1, 2), CROWN_ENVELOPE_RADIUS_M, heights
+        )
+        mean_height = np.divide(
+            area_height, depth, out=np.zeros_like(depth), where=depth > 0
+        )
+        expected = (-np.expm1(-depth) * mean_height).reshape(points.shape[:-1])
+        np.testing.assert_allclose(
+            envelope.height_grid(rows, cols, 2), expected, atol=1e-6, rtol=1e-7
+        )
 
     def test_rooted_light_follows_small_changes_in_beam_azimuth(self):
         plan = CrownPlan(np.array([[3., 3.]]), np.array([86.]))
