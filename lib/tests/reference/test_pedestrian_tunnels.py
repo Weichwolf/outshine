@@ -76,13 +76,18 @@ class PedestrianTunnelTest(unittest.TestCase):
         self.assertGreater(len(support_height(world["sidewalk"], (-25, 0))), 0)
 
     def test_layered_path_and_bridge_share_a_crossing_with_separate_floors(self):
+        for lower_layer in (-1, -6):
+            with self.subTest(lower_layer=lower_layer):
+                self._check_layered_foot_crossing(lower_layer)
+
+    def _check_layered_foot_crossing(self, lower_layer):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         ways = [
             way(1, [(20, 64), (50, 64)], foot),
             way(2, [(50, 64), (78, 64)], foot | {"brunnel": "bridge"}),
             way(3, [(78, 64), (108, 64)], foot),
             way(4, [(64, 6), (64, 63)], foot),
-            way(5, [(64, 63), (64, 65)], foot | {"layer": -1}),
+            way(5, [(64, 63), (64, 65)], foot | {"layer": lower_layer}),
             way(6, [(64, 65), (64, 122)], foot),
         ]
 
@@ -107,13 +112,14 @@ class PedestrianTunnelTest(unittest.TestCase):
         scene = source()
         portals = scene.transport_graph.portals
         self.assertEqual(len(portals), 4)
-        self.assertEqual(sum(port.structure.domain[1] == -1 for port in portals), 2)
+        self.assertEqual(sum(port.structure.domain[1] == lower_layer for port in portals), 2)
         self.assertTrue(
             all(port.enter_modes == port.exit_modes == {"walk"} for port in portals)
         )
         world = assemble(scene, 60)
         (crossing,) = world.architecture.pedestrian_tunnels
-        self.assertTrue(world["bridge metal"][1])
+        self.assertGreater(len(world["bridge metal"][1]), 0)
+        self.assertEqual(crossing.bridge.lower_layer, lower_layer)
         for xy in ((0, 0), (0.5, 0), (-0.5, 0)):
             walkways = support_height(world["sidewalk"], xy)
             self.assertEqual(len(np.unique(walkways.round(6))), 2)

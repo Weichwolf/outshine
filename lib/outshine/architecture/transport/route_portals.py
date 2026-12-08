@@ -106,9 +106,13 @@ def _spokes(paths, ends, modes_in=_public_modes_in):
 
 def _lower_path(path):
     attributes = path.attributes
+    mode, layer, role, floor, indoor = attributes.domain
     return (
         attributes.kind == "path"
-        and attributes.domain == ("land", -1, "", "", False)
+        and mode == "land"
+        and layer is not None
+        and layer < 0
+        and not (role or floor or indoor)
         and "walk" in attributes.public_modes
         and dict(attributes.tags).get("subclass") in {"footway", "path", "pedestrian"}
     )

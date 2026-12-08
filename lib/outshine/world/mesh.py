@@ -1821,12 +1821,11 @@ def _assemble(
         if deck.steps is not None and deck.stair_route is not None
         for axis in deck.stair_route.axes
     }
-    layered_walks = {
-        axis
-        for passage in architecture.pedestrian_tunnels
-        if (bridge := passage.bridge) is not None
-        for axis in (bridge.upper, bridge.lower)
-    }
+    layered_walks = defaultdict(set)
+    for passage in architecture.pedestrian_tunnels:
+        if (bridge := passage.bridge) is not None:
+            layered_walks[bridge.upper_layer, "bridge"].add(bridge.upper)
+            layered_walks[bridge.lower_layer, ""].add(bridge.lower)
     bridgehead_claims = {
         layer: shapely.union_all(areas) for layer, areas in bridgehead_claims.items()
     }
@@ -1922,16 +1921,16 @@ def _assemble(
                 for gap in architecture.road_crossing_gaps
             ):
                 continue
-            if (
-                layered_walks
-                and kind == "path"
-                and (prop.get("brunnel") == "bridge" or prop.get("layer") == -1)
+            if kind == "path" and (
+                retired_walks := layered_walks.get(
+                    (prop.get("layer") or 0, prop.get("brunnel") or "")
+                )
             ):
                 geometry = shapely.union_all(
                     [
                         part
                         for part in shapely.get_parts(geometry)
-                        if shapely.normalize(part) not in layered_walks
+                        if shapely.normalize(part) not in retired_walks
                     ]
                 )
             if (
