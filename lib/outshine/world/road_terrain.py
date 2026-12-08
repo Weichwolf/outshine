@@ -36,7 +36,7 @@ from outshine.architecture.transport.tram_curves import tram_corners
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import TRAM_BED_WIDTH_M
 from outshine.geometry.geodesy import local_metric, metres_at
-from outshine.sources.tiles import covering_tiles, tile_geography
+from outshine.sources.tiles import covering_tiles, tile_geography, tiles_in_bounds
 from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 from outshine.terrain.lattice import lattice
 
@@ -104,9 +104,9 @@ def _geography(tile):
     return lon, lat
 
 
-def _enclosing(axis, radius):
-    left = max(0, np.searchsorted(axis, -radius, side="right") - 1)
-    right = np.searchsorted(axis, radius, side="left") + 1
+def _enclosing(axis, start, end):
+    left = max(0, np.searchsorted(axis, start, side="right") - 1)
+    right = np.searchsorted(axis, end, side="left") + 1
     return slice(left, right)
 
 
@@ -570,9 +570,22 @@ class RoadTerrain:
         return self.tiles[tile]
 
     def grid(self, radius):
+        keys = terrain_tiles(self.source.lat, self.source.lon, radius)
+        return self._grid(keys, (-radius, -radius, radius, radius))
+
+    def grid_for_bounds(self, bounds):
+        source = self.source
+        limits = np.asarray(bounds).reshape(2, 2) / source.metres + (
+            source.lon,
+            source.lat,
+        )
+        keys = tiles_in_bounds(limits.ravel(), TERRAIN_ZOOM)
+        return self._grid(keys, bounds)
+
+    def _grid(self, keys, bounds):
         source = self.source
         rows = {}
-        for key in terrain_tiles(source.lat, source.lon, radius):
+        for key in keys:
             tile = self._tile(key)
             if tile is None:
                 return None
@@ -596,5 +609,6 @@ class RoadTerrain:
             for row in strips
         ]
         height = np.vstack([z[:-1] for z in zs[:-1]] + zs[-1:])
-        x, y = _enclosing(east, radius), _enclosing(north, radius)
+        west, south, east_limit, north_limit = bounds
+        x, y = _enclosing(east, west, east_limit), _enclosing(north, south, north_limit)
         return lattice(east[x], north[y], height[y, x] - source.datum)
