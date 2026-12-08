@@ -27,10 +27,18 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
-from outshine.geometry.surface_overlay import face_height, surface_overlay
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    face_height,
+    surface_overlay,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
-from outshine.world.road_overpass_replacements import ground_port_heights
+from outshine.world.road_overpass_replacements import (
+    _emitted_soffit,
+    _surface,
+    ground_port_heights,
+)
 from shapely.ops import substring
 
 from .enoggera_diverge_review import _load_reference
@@ -271,7 +279,32 @@ def _run_automatic(case, design, snapshot, pins, cache):
     tracks = [
         line for line in source.surface_rail_lines if line.intersects(road.footprint)
     ]
-    return _measure(world, road, axis, tie, tracks), axis, world
+    passage = []
+    soffit = _emitted_soffit(world, road)
+    if soffit is None or not world.architecture.overpass_lower_routes:
+        raise ValueError(
+            "The native plan must publish the lower crossing and its soffit"
+        )
+    for route in world.architecture.overpass_lower_routes:
+        floor, area = _surface(world, route.material, route.area, at_grade=True)
+        if floor is None or not area.buffer(CONTACT_TOLERANCE_M).covers(route.pavement):
+            raise ValueError("The lower crossing loses retained pavement width")
+        points, a, b = surface_overlay(soffit, floor, route.pavement)
+        gaps = face_height(soffit, a, points) - face_height(floor, b, points)
+        if not len(gaps) or gaps.min() < route.clearance_m - CONTACT_TOLERANCE_M:
+            raise ValueError("The emitted soffit constricts the lower crossing")
+        passage.append(
+            {
+                "way": route.source_way,
+                "retained_area_m2": route.pavement.area,
+                "minimum_clearance_m": float(gaps.min()),
+            }
+        )
+    return (
+        _measure(world, road, axis, tie, tracks) | {"lower_crossings": passage},
+        axis,
+        world,
+    )
 
 
 def main():

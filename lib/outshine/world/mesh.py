@@ -446,9 +446,12 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
                 break
-        return finish_access(
+        scene = finish_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )
+        if scene is not None and accepted is not None:
+            scene.architecture.overpass_lower_routes = accepted.lower_roads
+        return scene
 
     baseline = build(options)
     if baseline is None or "planned_road_connections" in options:
