@@ -65,7 +65,7 @@ def enoggera_deck_join(source, decks, design, radius, floor, replaced):
         transition.connection,
         {
             "setbacks_m": transition.setbacks_m,
-            "lift_m": transition.lift_m,
+            "vertical_adjustment_m": transition.vertical_adjustment_m,
             "tested_pairs": transition.tested_pairs,
         },
     )
