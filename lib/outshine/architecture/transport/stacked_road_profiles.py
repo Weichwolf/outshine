@@ -2,7 +2,6 @@
 
 from collections import defaultdict
 from dataclasses import dataclass, replace
-from itertools import pairwise
 from time import monotonic
 
 import clarabel
@@ -24,7 +23,11 @@ from outshine.geometry.surface_overlay import surface_overlay
 
 from .crossing_profiles import height_difference_rows
 from .heights import solve_profile_heights
-from .road_grade_contacts import pavement_edge_profile, surface_index
+from .road_grade_contacts import (
+    pavement_contact_profiles,
+    pavement_seam_step,
+    surface_index,
+)
 
 STACKED_ROAD_TIME_LIMIT_S = 12.0
 COMPACT_PROFILE_VARIABLE_LIMIT = 2048
@@ -158,21 +161,16 @@ def _seam_constraints(roads, joins, columns):
 def _seam_profile(first, second, edge):
     surfaces = (first, second)
     indices = tuple(surface_index(mesh) for mesh in surfaces)
-    points = []
-    for start, end in pairwise(shapely.force_2d(edge).coords):
-        if start == end:
-            continue
-        segment = shapely.LineString((start, end))
-        profiles = [
-            pavement_edge_profile(mesh, index, segment)
-            for mesh, index in zip(surfaces, indices, strict=True)
-        ]
-        if any(profile is None for profile in profiles):
-            return None
-        points.extend(shapely.get_coordinates(profile) for profile in profiles)
-    if not points:
+    profiles = [
+        pavement_contact_profiles(mesh, index, edge)
+        for mesh, index in zip(surfaces, indices, strict=True)
+    ]
+    if not all(profiles):
         return None
-    xy = np.unique(np.concatenate(points), axis=0)
+    xy = np.unique(
+        shapely.get_coordinates([part for profile in profiles for part in profile]),
+        axis=0,
+    )
     samples = shapely.points(xy)
     return xy, *(index.nearest(samples) for index in indices)
 
@@ -297,9 +295,25 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
         )
         if separated is not None:
             return separated
-    return _fit_opening_group(
+    fitted = _fit_opening_group(
         problems, constraints, limits, deadline, optimize=optimize, seams=seams
     )
+    if fitted is None:
+        return None
+    indices = {}
+    for join in joins:
+        for i in (join.first, join.second):
+            if i not in indices:
+                indices[i] = surface_index(fitted[i])
+        gap = pavement_seam_step(
+            fitted[join.first],
+            fitted[join.second],
+            join.contact,
+            indices=(indices[join.first], indices[join.second]),
+        )
+        if gap is None or gap > CONTACT_TOLERANCE_M:
+            return None
+    return fitted
 
 
 def _fit_movable_road_groups(problems, openings, graph, clearances, columns, deadline):

@@ -1,5 +1,7 @@
 """Sample continuous road profiles through a fixed or fitted surface join."""
 
+from itertools import pairwise
+
 import numpy as np
 import shapely
 from scipy.sparse import csc_matrix
@@ -51,6 +53,48 @@ def pavement_edge_profile(mesh, index, edge):
     if not np.isfinite(high).all() or np.any(high - low > TOLERANCE_M):
         return None
     return shapely.LineString(np.c_[xy, (low + high) / 2])
+
+
+def pavement_contact_profiles(mesh, index, seam):
+    profiles = []
+    for line in shapely.get_parts(seam):
+        if line.geom_type != "LineString" or line.is_empty:
+            return ()
+        for start, end in pairwise(shapely.force_2d(line).coords):
+            if start == end:
+                continue
+            edge = shapely.LineString((start, end))
+            profile = pavement_edge_profile(mesh, index, edge)
+            if profile is None:
+                return ()
+            profiles.append(profile)
+    return tuple(profiles)
+
+
+def pavement_seam_step(first, second, seam, *, indices=None):
+    """Measure the maximum step at the union of both surfaces' seam breakpoints."""
+    if indices is None:
+        indices = surface_index(first), surface_index(second)
+    first, second = (
+        pavement_contact_profiles(mesh, index, seam)
+        for mesh, index in zip((first, second), indices, strict=True)
+    )
+    if not first or not second:
+        return None
+    maximum = 0.0
+    for a, b in zip(first, second, strict=True):
+        xyz_a, xyz_b = np.asarray(a.coords), np.asarray(b.coords)
+        ends = xyz_a[[0, -1], :2]
+        direction = ends[1] - ends[0]
+        direction /= np.linalg.norm(direction)
+        distances = [(xyz[:, :2] - ends[0]) @ direction for xyz in (xyz_a, xyz_b)]
+        stations = np.union1d(*distances)
+        heights = [
+            np.interp(stations, distance, xyz[:, 2])
+            for distance, xyz in zip(distances, (xyz_a, xyz_b), strict=True)
+        ]
+        maximum = max(maximum, np.max(np.abs(heights[0] - heights[1])))
+    return float(maximum)
 
 
 def intersection_points(path, index):
