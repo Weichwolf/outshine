@@ -11,6 +11,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
     face_height,
     surface_overlay,
     triangle_weights,
@@ -25,6 +26,7 @@ from .passage_pavement import MAXIMUM_GRADE, GroundSections
 from .rail_parameters import BALLAST_WIDTH
 from .rail_tunnels import _context_terrain
 from .road_grades import GRADE_LIMITS, carriageway_width
+from .road_tunnel_deck import elevated_tunnel_panels, split_tunnel_deck
 from .road_tunnels import (
     LINING_DEPTH,
     MINIMUM_CLEARANCE,
@@ -178,8 +180,9 @@ def _fit_bore(
     faces = terrain_triangles(quads)
     terrain = shapely.STRtree(shapely.polygons(xy[faces, :2]))
     ground = GroundSections(xy, quads, base, ())
+    ground_mesh = Mesh(xy, faces)
     support_floors = [
-        (Mesh(xy, faces), roads_below, ROAD_SOFFIT_CLEARANCE + APPROACH_SLAB_DEPTH)
+        (ground_mesh, roads_below, ROAD_SOFFIT_CLEARANCE + APPROACH_SLAB_DEPTH)
     ]
     for rail in rails_below:
         floor = Mesh(rail.bore.points.reshape(-1, 3), rail.bore.faces)
@@ -223,8 +226,18 @@ def _fit_bore(
             floor_minima=tuple(_minimum_floor(section, support_floors)),
             floor_maxima=tuple(_maximum_floor(section, deck, above)),
         )
-        if fit is not None and (bore := tunnel_surface(section, *fit[:2])) is not None:
-            return bore
+        if fit is None or (bore := tunnel_surface(section, *fit[:2])) is None:
+            continue
+        if bore.openings.intersection(roads_below).area <= CONTACT_TOLERANCE_M**2:
+            return bore, 0
+        count = elevated_tunnel_panels(bore, ground_mesh, APPROACH_SLAB_DEPTH)
+        if count:
+            retained, _ = split_tunnel_deck(bore, count)
+            if (
+                retained.openings.intersection(roads_below).area
+                <= CONTACT_TOLERANCE_M**2
+            ):
+                return replace(bore, openings=retained.openings), count
     return None
 
 
@@ -234,18 +247,6 @@ def _deck_clearance(deck, above, bore):
     under = shapely.intersects_xy(deck.footprint, *xy.T)
     clearance = above.soffit(xy[under]) - sections[:, :, 2].ravel()[under]
     return clearance.min(initial=np.inf) >= bore.clearance + 0.15
-
-
-def _overpass_prefix(bore, crossing):
-    if crossing.is_empty:
-        return 0, shapely.Polygon()
-    edges = bore.points[:, [0, -1], :2]
-    cells = shapely.polygons(np.concatenate((edges[:-1], edges[1:, ::-1]), axis=1))
-    touched = np.flatnonzero(shapely.intersects(cells, crossing))
-    if not len(touched):
-        return 0, shapely.Polygon()
-    stop = min(int(touched[-1] + 1), bore.covered[0])
-    return stop, shapely.union_all(cells[:stop])
 
 
 def plan_deck_road_tunnels(
@@ -316,7 +317,7 @@ def plan_deck_road_tunnels(
                 protected = roofs.difference(
                     route_area(lead, receiving_width).buffer(2e-6)
                 )
-                bore = _fit_bore(
+                construction = _fit_bore(
                     deck,
                     above,
                     route,
@@ -329,11 +330,11 @@ def plan_deck_road_tunnels(
                     roads_below,
                     rail_tunnels,
                 )
-                if bore is None or not _deck_clearance(deck, above, bore):
+                if construction is None:
                     continue
-                stop, raised = _overpass_prefix(bore, roads_below)
-                if stop:
-                    bore = replace(bore, openings=bore.openings.difference(raised))
+                bore, stop = construction
+                if not _deck_clearance(deck, above, bore):
+                    continue
                 local_cut = bore.footprint.intersection(deck.footprint)
                 approach = shapely.LineString([*previous.coords[-2:], route.coords[1]])
                 fill = route_area(approach, width).intersection(deck.footprint)
@@ -351,19 +352,9 @@ def draw_deck_road_tunnel(meshes, tunnel, height, extent):
 
     bore, stop = tunnel.bore, tunnel.elevated_sections
     if stop:
-        width = bore.points.shape[1]
-        seam = stop * width
-        first, last = bore.covered
-        before = bore.faces.min(axis=1) < seam
-        floor = Mesh(bore.points[: stop + 1].reshape(-1, 3), bore.faces[before, ::-1])
+        bore, floor = split_tunnel_deck(bore, stop)
         slab = close_surface(floor, APPROACH_SLAB_DEPTH)
         cap = len(floor.triangles)
         add("road", slab.vertices, slab.triangles[:cap])
         add("bridge deck", slab.vertices, slab.triangles[cap:])
-        bore = replace(
-            bore,
-            points=bore.points[stop:],
-            faces=bore.faces[~before] - seam,
-            covered=(first - stop, last - stop),
-        )
     draw_terrain_tunnel(SimpleNamespace(add=add), bore, height)
