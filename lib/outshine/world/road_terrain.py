@@ -420,7 +420,11 @@ class RoadTerrain:
             vertices, quads = lattice(axes[:, 0], axes[:, 1], heights)
             if roads:
                 vertices = fit_road_grades(
-                    vertices, quads, roads, tuple(_reservations(local))
+                    vertices,
+                    quads,
+                    roads,
+                    tuple(_reservations(local)),
+                    axes=carriageways,
                 ).vertices
             if trams:
                 protected, covered = _tram_reservations(local, plazas)

@@ -11,6 +11,7 @@ from scipy.optimize import linprog
 
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.elevated_rail import BALLAST_DEPTH, BALLAST_WIDTH
+from outshine.architecture.transport.grade_constraints import corridor_faces
 from outshine.architecture.transport.heights import _gradient_weights
 from outshine.architecture.transport.passage_pavement import triangle_weights
 from outshine.architecture.transport.rail_approaches import (
@@ -24,7 +25,6 @@ from outshine.architecture.transport.road_tunnels import (
     floor_constraints,
     tunnel_surface,
 )
-from outshine.architecture.transport.tram_grades import _corridor_faces
 from outshine.architecture.transport.viaducts import LOWER_CLEARANCE
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
@@ -346,7 +346,7 @@ def _ballast_system(
         constrain(rows, values + 1e-8)
         constrain(-rows, -values + 1e-8)
 
-    face, heading, _ = _corridor_faces(tree, courses, BALLAST_WIDTH)
+    face, heading, _ = corridor_faces(tree, courses, BALLAST_WIDTH)
     gradients = _gradient_weights(xy, faces)
     for axis in (heading, heading[:, [1, 0]] * [-1, 1]):
         rows = face_rows(face, np.einsum("fi,fij->fj", axis, gradients[face]))

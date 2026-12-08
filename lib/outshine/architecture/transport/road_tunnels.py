@@ -16,6 +16,7 @@ from outshine.architecture.transport.bridge_passages import (
     route_sections,
 )
 from outshine.architecture.transport.elevated_rail import TRACK_HALF_WIDTH
+from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.passage_pavement import (
     MAXIMUM_GRADE,
     GroundSections,
@@ -24,7 +25,6 @@ from outshine.architecture.transport.passage_pavement import (
     sample_profile,
     triangle_weights,
 )
-from outshine.architecture.transport.tram_grades import SHARED_ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.tunnel_earthworks import (
     CoverLift,
     cover_lift_patch,
@@ -787,7 +787,7 @@ def _fit_platform_cover(
         if end < lead.length:
             tail = substring(lead, end, lead.length).intersection(scope)
             upper.extend(
-                (part, width, MAXIMUM_GRADE, SHARED_ROAD_CROSSFALL_LIMIT)
+                (part, width, MAXIMUM_GRADE, ROAD_CROSSFALL_LIMIT)
                 for part in shapely.get_parts(tail)
                 if part.geom_type == "LineString"
             )

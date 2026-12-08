@@ -2,7 +2,10 @@ import unittest
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.crown_constraints import CrownConstraints
+from outshine.architecture.transport.crown_constraints import (
+    CrownConstraints,
+    crown_constraints,
+)
 from outshine.architecture.transport.road_crossfall import (
     GROUND,
     METRES_PER_CELL,
@@ -63,6 +66,25 @@ class RoadCrossfallTest(unittest.TestCase):
         run = np.diff(xy[64, -12:, 0])
         np.testing.assert_allclose(np.diff(crown[64, -12:]) / run, 0.04, atol=1e-7)
         np.testing.assert_array_equal(crown[:40], raw[:40])
+
+    def test_crown_constraints_reject_a_new_lateral_violation(self):
+        x, y = np.meshgrid(np.arange(5), np.arange(5))
+        xy = np.c_[x.ravel(), y.ravel()]
+        constraints = crown_constraints(
+            xy,
+            np.zeros(5),
+            np.zeros((5, 5)),
+            0.20 * y,
+            np.array([[[0.0, 2.0], [4.0, 2.0]]]),
+            np.array([3.0]),
+            np.array([0.12]),
+        )
+        self.assertIsNotNone(constraints)
+        self.assertTrue(np.all(constraints.lower <= 0))
+        self.assertTrue(np.all(constraints.upper >= 0))
+        self.assertTrue(
+            np.any(constraints.coefficients.sum(axis=1) > constraints.upper)
+        )
 
     def test_junctions_reserved_ground_and_unknown_neighbours_stay_fixed(self):
         main = self.road((-210, 0), (-65, 0), (150, 0))

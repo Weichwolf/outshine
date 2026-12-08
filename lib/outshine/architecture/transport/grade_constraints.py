@@ -1,0 +1,29 @@
+import numpy as np
+import shapely
+
+ROAD_CROSSFALL_LIMIT = 0.08
+
+
+def corridor_faces(index, lines, widths):
+    points, owners = shapely.get_coordinates(lines, return_index=True)
+    start = np.flatnonzero(owners[:-1] == owners[1:])
+    segments = points[start[:, None] + [0, 1]]
+    directions = segments[:, 1] - segments[:, 0]
+    length = np.linalg.norm(directions, axis=1)
+    valid = length > 0
+    directions = directions[valid] / length[valid, None]
+    owners = owners[start[valid]]
+    bed = shapely.buffer(
+        shapely.linestrings(segments[valid]),
+        np.broadcast_to(widths, (len(lines),))[owners] / 2,
+        quad_segs=2,
+    )
+    route, face = index.query(bed, predicate="intersects")
+    order = np.lexsort((route, face))
+    return face[order], directions[route[order]], owners[route[order]]
+
+
+def axial_frames(direction, limit):
+    frames = np.zeros((len(direction), 2, 2))
+    frames[:, 0] = direction / np.broadcast_to(limit, (len(direction),))[:, None]
+    return frames

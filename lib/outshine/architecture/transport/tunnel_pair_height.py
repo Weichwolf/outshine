@@ -5,9 +5,9 @@ import shapely
 from scipy import sparse
 from scipy.optimize import linprog
 
+from .grade_constraints import corridor_faces
 from .heights import HeightBudget, _gradient_weights
 from .passage_pavement import triangle_weights
-from .tram_grades import _corridor_faces
 from .tunnel_earthworks import CoverLift, _lift_matrix
 
 EARTHWORK_GRADE = 0.16
@@ -76,7 +76,7 @@ def _surface_limits(index, vertices, faces, eligible, roads):
     upper = [np.full(4 * len(active), EARTHWORK_GRADE / np.sqrt(2))]
     if roads:
         line, width, grade, crossfall = zip(*roads, strict=True)
-        face, direction, source = _corridor_faces(index, line, width)
+        face, direction, source = corridor_faces(index, line, width)
         moved = eligible[faces[face]].any(axis=1)
         face, direction, source = face[moved], direction[moved], source[moved]
         side = direction[:, [1, 0]] * [-1, 1]

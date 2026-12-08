@@ -9,10 +9,10 @@ from shapely.ops import substring
 from outshine.terrain.ground_surface import at_grade_width, route_area
 
 from .elevated_rail import TRACK_HALF_WIDTH
+from .grade_constraints import ROAD_CROSSFALL_LIMIT
 from .rail_approaches import MAXIMUM_RAIL_GRADE
 from .road_grades import GRADE_LIMITS
 from .tram_grades import (
-    SHARED_ROAD_CROSSFALL_LIMIT,
     TRAM_CROSSLEVEL_M,
     TRAM_GRADE_LIMIT,
 )
@@ -123,7 +123,7 @@ def upper_routes(features, domain, lower, *, platform_contact=None):
                     )
                 if kind in GRADE_LIMITS:
                     corridors.append(
-                        (part, width, GRADE_LIMITS[kind], SHARED_ROAD_CROSSFALL_LIMIT)
+                        (part, width, GRADE_LIMITS[kind], ROAD_CROSSFALL_LIMIT)
                     )
     return surfaces, corridors, stationary, widths
 
