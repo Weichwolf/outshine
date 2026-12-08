@@ -1142,6 +1142,37 @@ class RouteGraphTest(unittest.TestCase):
                     ).bridge_joints
                 )
 
+    def test_one_way_deck_branch_keeps_the_lower_through_carriageway(self):
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                lower = ROAD | {"brunnel": "bridge", "layer": 2, "oneway": direction}
+                receiver = way(1, [(8, 8), (3, 8)], lower)
+                stock = way(2, [(13, 9), (8, 8)], lower)
+                branch = way(3, [(14, 8), (8, 8)], lower | {"layer": 3})
+                graph = route_graph({WEST: layer(receiver, stock, branch)})
+                (joint,) = graph.bridge_joints
+                self.assertEqual(
+                    (joint.to_upper, joint.to_lower), (direction < 0, direction > 0)
+                )
+                receive, stock_path = graph.paths[:2]
+                self.assertEqual(joint.lower_next, receive.nodes[-1].point)
+                edges = set(graph.connections("motor"))
+                link = (joint.upper, joint.lower)
+                through = (stock_path.nodes[0], joint.lower)
+                if direction < 0:
+                    link, through = link[::-1], through[::-1]
+                self.assertIn(link, edges)
+                self.assertNotIn(link[::-1], edges)
+                self.assertIn(through, edges)
+
+                elbow = way(2, [(8, 14), (8, 8)], lower)
+                other_level = way(3, [(8, 3), (8, 8)], lower | {"layer": 3})
+                for invalid in (
+                    (receiver, elbow, branch),
+                    (receiver, stock, other_level),
+                ):
+                    self.assertFalse(route_graph({WEST: layer(*invalid)}).bridge_joints)
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})

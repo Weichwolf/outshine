@@ -275,6 +275,25 @@ def route_portals(paths, *, modes_in=_public_modes_in):
     return route_mouths(paths, modes_in=modes_in)[0]
 
 
+def _one_way_branch_keeps_through_route(
+    point, far, upper_flow, approaches, directions, mode
+):
+    if upper_flow[0] == upper_flow[1]:
+        return False
+    flows = {(mode in arrive, mode in leave) for arrive, leave in approaches.values()}
+    eligible = [joint for joint in directions if joint.to_upper or joint.to_lower]
+    if len(eligible) != 1 or flows != {(True, False), (False, True)}:
+        return False
+    (branch,) = eligible
+    stock = next(near for near in approaches if near != branch.lower_next)
+    return all(
+        opposing_spokes(
+            point, branch.lower_next, peer, minimum_opposition=THROUGH_TURN_COSINE
+        )
+        for peer in (far, stock)
+    )
+
+
 def route_bridge_joints(paths, *, mode="motor"):
     ends = {
         node
@@ -350,7 +369,13 @@ def route_bridge_joints(paths, *, mode="motor"):
                     for near in approaches
                 )
             )
-            if not (separate_directions or one_way):
+            if not (
+                separate_directions
+                or one_way
+                or _one_way_branch_keeps_through_route(
+                    point, far, upper_flow, approaches, directions, mode
+                )
+            ):
                 continue
         joints.extend(j for j in directions if j.to_upper or j.to_lower)
     return tuple(joints)
