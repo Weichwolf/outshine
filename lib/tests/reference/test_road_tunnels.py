@@ -8,6 +8,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport import road_tunnels
 from outshine.architecture.transport.buried_road import crop_road_bore, level_road_bore
+from outshine.architecture.transport.crossing_profiles import ProfileJoin
 from outshine.architecture.transport.deck_road_forks import plan_deck_road_forks
 from outshine.architecture.transport.deck_road_tunnels import plan_deck_road_tunnels
 from outshine.architecture.transport.passage_pavement import (
@@ -18,9 +19,14 @@ from outshine.architecture.transport.road_bore_approaches import (
     fit_open_road_approach,
     fit_road_bore_approach,
 )
+from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 from outshine.architecture.transport.road_connection import (
     cubic_road_connection,
     spline_road_connection,
+)
+from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
+    RoadDeckContact,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnel_deck import (
@@ -36,6 +42,7 @@ from outshine.architecture.transport.road_tunnels import (
 )
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import shared_tunnel_rails
+from outshine.architecture.transport.surface import close_surface
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
@@ -44,10 +51,86 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
 from outshine.world.mesh import assemble
+from outshine.world.road_approach_assembly import RoadApproachAssembly
 from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_world_mounts_tunnel_and_open_span_ends_together(self):
+        empty = shapely.Polygon()
+        across = [-2, 0, 2]
+
+        def points(stations, profile):
+            x, y = np.meshgrid(stations, across, indexing="ij")
+            z = np.broadcast_to(np.asarray(profile)[:, None], x.shape)
+            return np.stack((x, y, z), axis=-1)
+
+        tunnel = TerrainTunnel(
+            shapely.box(-30, -2, 20, 2),
+            shapely.box(-20, -2, 20, 2),
+            points([-30, -20, -10, 0, 10, 20], [-6, -6, -3, 3, 3, 3]),
+            profile_triangles(6),
+            (0, 1),
+            4.5,
+            buried_start=True,
+        )
+        bore, deck = split_tunnel_deck(tunnel, 2, at_end=True)
+
+        def span(top, lo, hi):
+            return FittedRoadConnection(
+                RoadBridgeNetwork(
+                    shapely.box(lo, -2, hi, 2),
+                    empty,
+                    empty,
+                    1,
+                    frozenset(),
+                    None,
+                    top,
+                    close_surface(top, 1),
+                    (),
+                    (),
+                    piers=(),
+                ),
+                (),
+            )
+
+        def approach(receiver):
+            return RoadApproachAssembly(
+                bore,
+                (span(deck, 0, 20), span(receiver, 20, 36)),
+                tuple(
+                    ProfileJoin(i, i + 1, shapely.LineString([(x, -2), (x, 2)]))
+                    for i, x in enumerate((0, 20))
+                ),
+            )
+
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        receiver = Mesh(points([20, 36], [3, 3]).reshape(-1, 3), profile_triangles(2))
+        world = assemble(source, 29, road_approach=approach(receiver))
+        self.assertEqual(len(world.road_bridge_surfaces), 2)
+        self.assertTrue(world.support.transport_openings.covers(shapely.Point(-10, 0)))
+        pavements = indexed_surface_elevations(world["road"])
+        np.testing.assert_allclose(pavements([[0, 0], [20, 0], [28, 0]]), 3)
+        bridge = indexed_surface_elevations(world["bridge deck"])
+        np.testing.assert_array_less(bridge([[0, 0], [20, 0]]), [3.001, 3.001])
+
+        shifted = Mesh(receiver.vertices + [0, 0, 0.1], receiver.triangles)
+        rejected = assemble(source, 29, road_approach=approach(shifted))
+        self.assertFalse(rejected.road_bridge_surfaces)
+        self.assertTrue(rejected.support.transport_openings is None)
+
+        plan = approach(receiver)
+        ramp, receiving = plan.spans
+        missing_deck = RoadDeckContact(
+            71, 1, receiving.road.footprint, plan.joins[-1].contact
+        )
+        incomplete = replace(
+            plan, spans=(ramp, replace(receiving, contacts=(missing_deck,)))
+        )
+        rejected = assemble(source, 29, road_approach=incomplete)
+        self.assertFalse(rejected.road_bridge_surfaces)
+        self.assertTrue(rejected.support.transport_openings is None)
+
     def test_tunnel_deck_starts_after_a_terrain_crest_inside_a_pavement_panel(self):
         station = np.arange(0, 26, 5)
         across = np.array([-2, 0, 2])
