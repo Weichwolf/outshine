@@ -1938,6 +1938,7 @@ def _assemble(
     if architecture.fitted_paths:
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)
+    meshes.pack()
     return LocalGeometry(
         meshes,
         architecture,
