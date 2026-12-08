@@ -127,4 +127,9 @@ def has_matching_surface(surface, other, area, height_tolerance):
         matching = np.ones(len(shared), dtype=bool)
         matching[owner[~(np.abs(delta) <= height_tolerance)]] = False
         covered.extend(shared[matching])
-    return shapely.union_all(covered).buffer(CONTACT_TOLERANCE_M).covers(area)
+    if not covered:
+        return False
+    coverage = shapely.union_all(covered).buffer(CONTACT_TOLERANCE_M)
+    return coverage.covers(area) or (
+        area.difference(coverage).area <= CONTACT_TOLERANCE_M**2
+    )
