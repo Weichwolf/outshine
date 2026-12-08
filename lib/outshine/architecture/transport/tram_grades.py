@@ -6,7 +6,7 @@ import shapely
 from outshine.terrain.ground_surface import terrain_triangles
 
 from .heights import _face_gradients, _gradient_weights
-from .road_grades import GRADE_BUDGET, SHOULDER_GRADE, _patches
+from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .weighted_heights._solve import solve
@@ -158,45 +158,50 @@ def fit_tram_grades(
     """Regrade shared pavement while retaining fixed terrain and structural contacts."""
     if not trams:
         return vertices
-    xy, prior = vertices[:, :2], vertices[:, 2]
+    xy = vertices[:, :2]
     faces = terrain_triangles(quads)
     index = shapely.STRtree(shapely.polygons(xy[faces]))
     tram_faces, frames = _tram_faces(index, trams)
-    gradients = _face_gradients(xy, faces, prior)
-    tram_slopes = np.linalg.norm(
-        np.einsum("fki,fi->fk", frames, gradients[tram_faces]), axis=1
-    )
-    violations = np.zeros(len(quads), dtype=bool)
-    violations[tram_faces[tram_slopes > 1 + GRADE_TOLERANCE] // 2] = True
-    if focus is not None:
-        violations &= focus
-    if not violations.any():
-        return vertices
-    roads = _road_faces(index, carriageways, gradients)
-    caps = np.maximum(np.linalg.norm(gradients, axis=1), SHOULDER_GRADE)
     border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
     cover_nodes = np.zeros(len(vertices), dtype=bool)
     if len(tunnel_cover):
         _, cover_faces = index.query(tunnel_cover, predicate="intersects")
         cover_nodes[faces[cover_faces].ravel()] = True
     result = vertices
-    for selected in _patches(vertices, quads, violations, protected):
-        fixed = border.copy()
-        fixed[faces[~selected].ravel()] = True
-        fit = _fit_patch(
-            vertices,
-            faces,
-            selected,
-            fixed,
-            caps,
-            roads,
-            (tram_faces, frames),
-            smooth_length,
-            cover_nodes,
+    # The local patch edge can pin a grade that has room to run out farther away.
+    for support_m in (GRADE_SUPPORT_M, 2 * GRADE_SUPPORT_M):
+        prior = result
+        gradients = _face_gradients(xy, faces, prior[:, 2])
+        slopes = np.linalg.norm(
+            np.einsum("fki,fi->fk", frames, gradients[tram_faces]), axis=1
         )
-        if fit is not None:
-            if result is vertices:
-                result = vertices.copy()
-            nodes, heights = fit
-            result[nodes, 2] = heights
+        violations = np.zeros(len(quads), dtype=bool)
+        violations[tram_faces[slopes > 1 + GRADE_TOLERANCE] // 2] = True
+        if focus is not None:
+            violations &= focus
+        if not violations.any():
+            break
+        roads = _road_faces(index, carriageways, gradients)
+        caps = np.maximum(np.linalg.norm(gradients, axis=1), SHOULDER_GRADE)
+        for selected in _patches(
+            prior, quads, violations, protected, support_m=support_m
+        ):
+            fixed = border.copy()
+            fixed[faces[~selected].ravel()] = True
+            fit = _fit_patch(
+                prior,
+                faces,
+                selected,
+                fixed,
+                caps,
+                roads,
+                (tram_faces, frames),
+                smooth_length,
+                cover_nodes,
+            )
+            if fit is not None:
+                if result is prior:
+                    result = prior.copy()
+                nodes, heights = fit
+                result[nodes, 2] = heights
     return result

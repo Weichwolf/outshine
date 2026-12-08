@@ -36,6 +36,7 @@ GRADE_LIMITS = {
 }
 SHOULDER_GRADE = 0.55
 GRADE_BUDGET = HeightBudget()
+GRADE_SUPPORT_M = 2 * max(ROAD_WIDTH.values())
 
 
 def carriageway_width(tags):
@@ -134,11 +135,11 @@ def _reserved_cells(vertices, quads, protected):
     return unsafe
 
 
-def _patches(vertices, quads, violations, protected):
+def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_M):
     columns = int(quads[0, 3] - quads[0, 0] - 1)
     shape = (len(quads) // columns, columns)
     spacing = vertices[1, 0] - vertices[0, 0]
-    reach = max(2, ceil(2 * max(ROAD_WIDTH.values()) / spacing))
+    reach = max(2, ceil(support_m / spacing))
     neighbors = np.ones((3, 3), dtype=bool)
     requested = binary_dilation(
         violations.reshape(shape), structure=neighbors, iterations=reach
