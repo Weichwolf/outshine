@@ -68,6 +68,7 @@ from outshine.architecture.transport.bridges import (
     plan_water_crossings,
 )
 from outshine.architecture.transport.buried_rail import plan_buried_rails
+from outshine.architecture.transport.bus_platforms import plan_bus_platforms
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
@@ -1061,7 +1062,27 @@ def _assemble(
             )
         draw_station_rail_link(meshes, link, grade)
     viaduct_surfaces = []
+    boarding = plan_bus_platforms(
+        tuple(deck for deck in viaducts if isinstance(deck, Viaduct)),
+        source.features,
+        lambda: tuple(volume for form in forms for volume in form.volumes(form.top)),
+        reserved={
+            id(deck): (
+                link_pavement.get(id(original)),
+                *(
+                    path.carrier.pavement
+                    for path in architecture.fitted_paths
+                    if path.carrier is not None and path.carrier.matches(deck)
+                ),
+            )
+            for original, deck in zip(original_viaducts, viaducts, strict=True)
+        },
+    )
+    architecture.bus_platforms = tuple(
+        platform for rows in boarding.values() for platform in rows
+    )
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
+        bus_platforms = boarding.get(id(viaduct), ())
         lower = lower_decks.get(viaduct.stack_key) if viaduct.stack_spacing else None
         if (
             merge := planned_pavement.get(id(original))
@@ -1111,6 +1132,7 @@ def _assemble(
                 if entry.deck is original
             ),
             stairs=(a for a in architecture.viaduct_stairs if a.deck is original),
+            bus_platforms=bus_platforms,
             towers=(
                 tuple(
                     tower
@@ -1459,6 +1481,14 @@ def _assemble(
             platform_claims[platform.source_way, platform.source_layer].append(
                 platform.footprint
             )
+    bus_platform_claims = defaultdict(list)
+    for platform in architecture.bus_platforms:
+        bus_platform_claims[platform.source_way, platform.source_layer].append(
+            platform.footprint
+        )
+    bus_platform_claims = {
+        key: shapely.union_all(parts) for key, parts in bus_platform_claims.items()
+    }
     platform_claims = {
         key: shapely.union_all(parts) for key, parts in platform_claims.items()
     }
@@ -1797,6 +1827,12 @@ def _assemble(
                     if geometry.geom_type.endswith("LineString"):
                         claim = claim.buffer(line_width / 2)
                     clipped = clipped.difference(claim)
+            if (
+                kind == "path"
+                and (claim := bus_platform_claims.get((prop.get("id"), level)))
+                is not None
+            ):
+                clipped = clipped.difference(claim)
             if bridge and (
                 kind == "bridge" or (kind in ROAD_WIDTH and material == "road")
             ):

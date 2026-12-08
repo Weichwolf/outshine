@@ -45,6 +45,7 @@ from outshine.architecture.transport.deck_grades import (
     fit_road_deck_lift,
 )
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
+from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
@@ -1491,6 +1492,7 @@ def draw_viaduct(
     road_tunnels=(),
     guard_openings=(),
     shared_rail_tracks=(),
+    bus_platforms=(),
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1595,6 +1597,11 @@ def draw_viaduct(
                 )
     columns = tuple(viaduct_columns(deck))
     bearings = tuple(area for _, area in columns)
+    boarding = (
+        shapely.union_all([platform.footprint for platform in bus_platforms])
+        if bus_platforms
+        else None
+    )
     for piece in polygons(flat):
         recess = None
         if deck.stack_spacing is not None:
@@ -1618,7 +1625,10 @@ def draw_viaduct(
             span=deck.deck_grade,
             recess=recess,
             recess_thickness=SLAB_DEPTH / 2,
+            top_holes=boarding,
         )
+    for platform in bus_platforms:
+        draw_elevated_platform(meshes, platform, deck.height)
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
         if deck.stayed_spans:

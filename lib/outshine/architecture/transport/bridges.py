@@ -152,20 +152,21 @@ def slab(
     recess_thickness=STAIR_SOFFIT_THICKNESS,
     span=None,
     paint=None,
+    top_holes=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     sections = _slab_sections(polygon, span) if span is not None else None
     cap = partial(cap_mesh, height=height, sections=sections)
     top, faces = cap(polygon)
     surfaces = []
-    remaining = polygon
+    remaining = polygon if top_holes is None else polygon.difference(top_holes)
     for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
         if area is not None and not area.is_empty:
             assigned = remaining.intersection(area)
             remaining = remaining.difference(assigned)
             if assigned.area > 0:
                 surfaces.append((surface, assigned))
-    if not surfaces:
+    if not surfaces and top_holes is None:
         meshes.add(material, top, faces)
     else:
         meshes.add(material, *cap(remaining))
