@@ -27,6 +27,7 @@ from .interiors.window_views import WINDOW_RECESS_M
 DOOR_WIDTH_M = 1.35
 DOOR_HEIGHT_M = 2.24
 APPROACH_WIDTH_M = 2.05
+APPROACH_WALL_GAP_M = 0.02
 WALK_WIDTH_M = 1.55
 PATH_OVERLAP_M = 0.45
 SUPPORT_SAMPLE_M = 0.25
@@ -184,7 +185,12 @@ def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall):
                 )
             end = point + APPROACH_DEPTH_M * normal
             apron = _entry_strip(
-                point, axis, normal, 0.02, APPROACH_DEPTH_M, APPROACH_WIDTH_M
+                point,
+                axis,
+                normal,
+                APPROACH_WALL_GAP_M,
+                APPROACH_DEPTH_M,
+                APPROACH_WIDTH_M,
             )
             if (
                 any(part.intersects(apron) for part in (polygon, reserved))

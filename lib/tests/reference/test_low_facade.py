@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.entrance_canopies import fit_entrance_canopy
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     DOOR_HEIGHT_M,
@@ -12,7 +13,9 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.street_facade import draw_low_front
+from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
@@ -60,6 +63,27 @@ class LowFacadeTest(unittest.TestCase):
         self.assertAlmostEqual(levels[-1], front.sill)
         self.assertLessEqual(
             np.max(np.abs(np.diff(levels) / np.diff(stations))), MAXIMUM_GRADE + 1e-7
+        )
+        canopy = fit_entrance_canopy(
+            model, front, model.top, (), shapely.STRtree([]), ()
+        )
+        self.assertIsNotNone(canopy)
+        self.assertAlmostEqual(
+            canopy.mesh.vertices[:, 2].min() - front.sill, PEDESTRIAN_HEADROOM_M
+        )
+        self.assertIsNone(
+            fit_entrance_canopy(
+                model, front, model.top, (), shapely.STRtree([canopy.footprint]), ()
+            )
+        )
+        points = np.column_stack(
+            (np.asarray(canopy.footprint.exterior.coords)[:4], np.zeros(4))
+        )
+        clearance = ClearanceCut(points[np.asarray(faces)], 3.1)
+        self.assertIsNone(
+            fit_entrance_canopy(
+                model, front, model.top, (), shapely.STRtree([]), (clearance,)
+            )
         )
 
         cut = {
