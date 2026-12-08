@@ -9,7 +9,7 @@ from outshine.world.mesh import assemble
 
 
 class ParkingStairAccessTest(unittest.TestCase):
-    def test_public_stair_reaches_parking_floor_through_its_host(self):
+    def parking_site(self):
         def path(points, source, layer, kind="footway"):
             return (
                 "transportation",
@@ -20,7 +20,7 @@ class ParkingStairAccessTest(unittest.TestCase):
         shell = shapely.Polygon(
             [(-26, 0), (-7, 0), (-7, -3), (5, -3), (5, 0), (24, 0), (24, 18), (-26, 18)]
         )
-        source = SimpleNamespace(
+        return SimpleNamespace(
             height=lambda xy: np.zeros(len(xy)),
             features=[
                 ("building", shell, {"render_height": 12}),
@@ -46,6 +46,10 @@ class ParkingStairAccessTest(unittest.TestCase):
                 ),
             ],
         )
+
+    def test_public_stair_reaches_parking_floor_through_its_host(self):
+        source = self.parking_site()
+        _, shell, _ = source.features[0]
         world = assemble(source, 42)
         (access,) = world.architecture.parking_stair_access
         self.assertTrue(shell.covers(access.parking_floor))
@@ -77,3 +81,37 @@ class ParkingStairAccessTest(unittest.TestCase):
 
         source.features.pop()
         self.assertFalse(assemble(source, 42).architecture.parking_stair_access)
+
+    def test_bidirectional_drive_reaches_the_same_parking_floor(self):
+        source = self.parking_site()
+        source.features.extend(
+            [
+                (
+                    "transportation",
+                    shapely.LineString([(5, 65), (5, 49)]),
+                    {"class": "service", "id": 6},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(5, 49), (5, 14)]),
+                    {"class": "service", "brunnel": "bridge", "layer": 1, "id": 7},
+                ),
+            ]
+        )
+        world = assemble(source, 70)
+        (access,) = world.architecture.parking_stair_access
+        (drive,) = world.architecture.parking_drives
+        self.assertTrue(drive.serves(access))
+        road = drive.connection.road
+        axis = road.axes[0]
+        points = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                axis, np.linspace(0.01, 0.99, 51), normalized=True
+            )
+        )
+        paving = indexed_surface_elevations(world["road"])
+        np.testing.assert_allclose(paving(points), road.height(points), atol=0.006)
+        self.assertTrue(access.parking_floor.covers(access.gallery.ports[-1]))
+
+        source.features[-1][2]["oneway"] = "yes"
+        self.assertFalse(assemble(source, 70).architecture.parking_drives)

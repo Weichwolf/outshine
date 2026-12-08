@@ -461,6 +461,7 @@ def approach_banks(
 
 
 def _fit_bands(path, ground, occupied, extent, bands, *, allow_fill, support=None):
+    occupied = polygonal_area(occupied)
     for edge, strip in bands:
         available = extent.difference(occupied, grid_size=BANK_OVERLAY_GRID_M)
         free = strip.intersection(available, grid_size=BANK_OVERLAY_GRID_M)
@@ -487,7 +488,9 @@ def _fit_bands(path, ground, occupied, extent, bands, *, allow_fill, support=Non
                 path, ground, area, contact, allow_fill=allow_fill, abutment=support
             )
             if slope is not None:
-                occupied = occupied.union(area, grid_size=BANK_OVERLAY_GRID_M)
+                occupied = polygonal_area(
+                    occupied.union(area, grid_size=BANK_OVERLAY_GRID_M)
+                )
                 yield slope
 
 

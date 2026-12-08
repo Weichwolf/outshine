@@ -284,6 +284,7 @@ def fit_road_deck_connection(
     ground_pavement=None,
     lower=(),
     upper=(),
+    direct_profile=False,
 ):
     width = carriageway_width(tags)
     if not (
@@ -313,7 +314,16 @@ def fit_road_deck_connection(
     footprint = ribbon.difference(fill)
     course = axis.difference(fill)
     toe = road_tie_edge(shapely.reverse(axis), width)
-    seam = footprint.boundary.intersection(fill.boundary)
+    outer_edge = ribbon.boundary.buffer(CONTACT_TOLERANCE_M)
+    seam = shapely.union_all(
+        [
+            edge
+            for edge in shapely.get_parts(
+                footprint.boundary.intersection(fill.boundary)
+            )
+            if edge.geom_type == "LineString" and not outer_edge.covers(edge)
+        ]
+    )
     if (
         footprint.geom_type != "Polygon"
         or fill.geom_type != "Polygon"
@@ -342,11 +352,18 @@ def fit_road_deck_connection(
                 return np.interp(station, distance, heights)
 
         def contact_height(xy):
+            points = shapely.points(xy)
             on_ground, on_deck = (
-                shapely.dwithin(shapely.points(xy), edge, CONTACT_TOLERANCE_M)
+                shapely.dwithin(points, edge, CONTACT_TOLERANCE_M)
                 for edge in (toe, seam)
             )
-            z = ground.height(xy)
+            if direct_profile:
+                t = shapely.line_locate_point(course, points, normalized=True)
+                blend = t * t * (3 - 2 * t)
+                seat = shapely.get_coordinates(seam.interpolate(0.5, normalized=True))
+                z = toe_height(xy) * (1 - blend) + receiver.height(seat)[0] * blend
+            else:
+                z = ground.height(xy)
             z[on_ground] = toe_height(xy[on_ground])
             z[on_deck] = receiver.height(xy[on_deck])
             return z
@@ -379,7 +396,7 @@ def fit_road_deck_connection(
             terrain_relief_m=cut_depth_m,
             terrain_relief_area=cut,
             limit_grade_change=True,
-            optimize=False,
+            optimize=direct_profile,
         )
         if top is None:
             return None

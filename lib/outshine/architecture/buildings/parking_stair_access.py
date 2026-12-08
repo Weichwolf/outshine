@@ -1,7 +1,7 @@
 """Fit a public stair and gallery between a ground path and a building's parking level."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 
 import numpy as np
@@ -9,6 +9,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.architecture.transport.bridges import cap_mesh, edge_guards, slab
+from outshine.architecture.transport.parking_decks import AISLE_WIDTH_M
 from outshine.architecture.transport.pedestrian_overpasses import (
     DECK_DEPTH_M,
     walking_deck_supports,
@@ -33,6 +34,7 @@ from outshine.terrain.ground_surface import (
     at_grade_width,
     indexed_surface_elevations,
     path_width,
+    route_area,
 )
 
 from .building_form import BuildingForm
@@ -44,6 +46,7 @@ LANDING_DEPTH_M = 0.95
 HEADROOM_M = 2.4
 MAX_RISERS = 18
 STAIR_LAMP_INTENSITY_CD = 460.0
+DRIVE_LIGHT_REACH_M = 16.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,6 +83,7 @@ class ParkingStairAccess:
     lower_floor: shapely.Geometry
     stair: Stairway
     gallery: Corridor
+    parking_axis: shapely.LineString
     parking_floor: shapely.Geometry
     piers: tuple[tuple[shapely.Polygon, float], ...]
     claims: tuple[tuple[int, shapely.Geometry], ...]
@@ -87,6 +91,28 @@ class ParkingStairAccess:
 
     def height(self, xy):
         return np.full(len(xy), self.gallery.height)
+
+    def light_drive_entries(self, entries):
+        fixtures = list(self.luminaires)
+        for entry in entries:
+            roof = self.parking_axis.intersection(
+                self.parking_floor.buffer(-0.25).intersection(
+                    entry.buffer(DRIVE_LIGHT_REACH_M)
+                )
+            )
+            for part in shapely.get_parts(roof):
+                if part.geom_type != "LineString":
+                    continue
+                for lamp in ceiling_luminaires(
+                    part, lambda xy: self.height(xy) + HEADROOM_M, spacing=6.0
+                ):
+                    xy = np.asarray(lamp.position[:2])
+                    if all(
+                        np.linalg.norm(xy - light.position[:2]) >= 2
+                        for light in fixtures
+                    ):
+                        fixtures.append(lamp)
+        return replace(self, luminaires=tuple(fixtures))
 
     def clearance(self):
         floors = []
@@ -351,6 +377,7 @@ def _fit_access(observation, world, extent, wall_ground, occupied, forbidden):
         foot,
         stair,
         gallery,
+        observation.parking,
         parking_floor,
         tuple(piers),
         observation.claims,
@@ -393,7 +420,7 @@ def plan_parking_stair_access(
     return tuple(result)
 
 
-def draw_parking_stair_access(meshes, plan):
+def draw_parking_stair_access(meshes, plan, *, road_landings=(), road_openings=()):
     for part in polygons(plan.lower_floor):
         slab(
             meshes,
@@ -428,7 +455,19 @@ def draw_parking_stair_access(meshes, plan):
                 wall_panels(
                     meshes, base, base + [0, 0, HEADROOM_M], material="interior plaster"
                 )
-    raised = plan.gallery.footprint.union(plan.parking_floor)
+    landing = shapely.union_all(road_landings)
+    parking_floor = plan.parking_floor.union(landing)
+    raised = plan.gallery.footprint.union(parking_floor)
+    driveway = not landing.is_empty
+    paved = (
+        landing.union(
+            route_area(plan.parking_axis, AISLE_WIDTH_M).difference(
+                plan.gallery.footprint
+            )
+        )
+        if driveway
+        else None
+    )
     for part in polygons(raised):
         slab(
             meshes,
@@ -436,16 +475,17 @@ def draw_parking_stair_access(meshes, plan):
             part,
             plan.height,
             DECK_DEPTH_M,
-            pedestrian=part,
+            paved=paved,
+            pedestrian=plan.gallery.footprint if driveway else part,
         )
         edge_guards(
             meshes,
             part,
             plan,
-            (plan.host.boundary, plan.gallery.ports[0]),
+            (plan.host.boundary, plan.gallery.ports[0], *road_openings),
             all_edges=True,
         )
-    for part in polygons(plan.parking_floor):
+    for part in polygons(parking_floor):
         roof = plan.gallery.height + HEADROOM_M + DECK_DEPTH_M
         slab(
             meshes,

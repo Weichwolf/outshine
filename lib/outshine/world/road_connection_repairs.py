@@ -308,12 +308,16 @@ def accepts_road_connection(world, repair):
         return False
     footprint = road.footprint
     slab, count = slab_for_rendering(road.solid, len(road.top.triangles))
-    surface, pavement_area = road.top, footprint
-    if slab is not road.solid:
-        surface = Mesh(slab.vertices, slab.triangles[:count])
-        pavement_area = shapely.coverage_union_all(
-            shapely.polygons(surface.vertices[surface.triangles, :2])
-        )
+    surface = (
+        road.top if slab is road.solid else Mesh(slab.vertices, slab.triangles[:count])
+    )
+    pavement_area = shapely.union_all(
+        shapely.polygons(surface.vertices[surface.triangles, :2])
+    )
+    if slab is road.solid:
+        uncovered = footprint.difference(pavement_area.buffer(CONTACT_TOLERANCE_M))
+        if uncovered.area > CONTACT_TOLERANCE_M**2:
+            return False
     pavement, _ = _surface(world, "road", pavement_area)
     if (
         pavement is None

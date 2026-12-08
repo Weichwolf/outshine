@@ -156,6 +156,10 @@ from outshine.world.layered_path_repairs import (
     accepts_layered_path,
     layered_path_repairs,
 )
+from outshine.world.parking_drive_repairs import (
+    accepts_parking_drive,
+    parking_drive_repairs,
+)
 from outshine.world.returning_road_repairs import coupled_road_fork_repairs
 from outshine.world.returning_terminal_repairs import returning_terminal_repairs
 from outshine.world.road_connection_repairs import (
@@ -201,6 +205,28 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
             )
         )
 
+    def preserve_access_context(before, candidate, overpass, transition):
+        architecture = before.architecture
+        if not (
+            keeps_road_repairs(before, candidate, overpass, transition)
+            and all(
+                accepts_road_connection(candidate, repair)
+                for repair in (
+                    *architecture.road_forks,
+                    *architecture.road_terminal_connections,
+                )
+            )
+        ):
+            return False
+        if transition is not None:
+            publish_deck_transition(candidate, transition)
+        candidate.architecture.ground_deck_ramps = architecture.ground_deck_ramps
+        candidate.architecture.road_forks = architecture.road_forks
+        candidate.architecture.road_terminal_connections = (
+            architecture.road_terminal_connections
+        )
+        return True
+
     def fit_access(scene, decks, ends, arguments, *, overpass=None, transition=None):
         if scene is None or "planned_paths" in arguments:
             return scene
@@ -211,24 +237,34 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         if (
             candidate is None
             or not all(accepts_layered_path(candidate, path) for path in paths)
-            or not keeps_road_repairs(scene, candidate, overpass, transition)
-            or not all(
-                accepts_road_connection(candidate, repair)
-                for repair in (
-                    *scene.architecture.road_forks,
-                    *scene.architecture.road_terminal_connections,
-                )
-            )
+            or not preserve_access_context(scene, candidate, overpass, transition)
         ):
             return scene
-        if transition is not None:
-            publish_deck_transition(candidate, transition)
-        candidate.architecture.ground_deck_ramps = scene.architecture.ground_deck_ramps
-        candidate.architecture.road_forks = scene.architecture.road_forks
-        candidate.architecture.road_terminal_connections = (
-            scene.architecture.road_terminal_connections
-        )
         return candidate
+
+    def finish_access(scene, decks, ends, arguments, *, overpass=None, transition=None):
+        scene = fit_access(
+            scene, decks, ends, arguments, overpass=overpass, transition=transition
+        )
+        if source is None or scene is None or "planned_parking_drives" in arguments:
+            return scene
+        paths = scene.architecture.fitted_paths
+        repairs = parking_drive_repairs(source, scene, radius)
+        for drive in itertools.islice(repairs, 3):
+            proposed = arguments | {
+                "planned_parking_drives": (drive,),
+                "planned_paths": paths,
+            }
+            candidate = build(proposed, decks, ends)
+            if (
+                candidate is None
+                or not accepts_parking_drive(candidate, drive)
+                or not all(accepts_layered_path(candidate, path) for path in paths)
+                or not preserve_access_context(scene, candidate, overpass, transition)
+            ):
+                continue
+            return candidate
+        return scene
 
     def finish(scene, decks, ends, arguments):
         repairs = road_fork_repairs(source, scene, radius)
@@ -380,13 +416,13 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 candidate.architecture.road_terminal_connections = terminals
                 scene, arguments = candidate, proposed
                 break
-        return fit_access(
+        return finish_access(
             scene, decks, ends, arguments, overpass=accepted, transition=transition
         )
 
     baseline = build(options)
     if baseline is None or "planned_road_connections" in options:
-        return fit_access(baseline, viaducts, approaches, options)
+        return finish_access(baseline, viaducts, approaches, options)
     current = baseline
     decks, ends = viaducts, approaches
     prior, coupled = (), ()
@@ -519,6 +555,7 @@ def _assemble(
     water_plan=None,
     planned_road_tunnels=(),
     planned_road_connections=(),
+    planned_parking_drives=(),
     planned_ground_roads=(),
     planned_paths=(),
     facade_view=None,
@@ -539,7 +576,9 @@ def _assemble(
 ):
     facade_view = facade_view or FacadeView()
     meshes = MeshBuffers()
-    architecture = ArchitecturePlan(fitted_paths=tuple(planned_paths))
+    architecture = ArchitecturePlan(
+        fitted_paths=tuple(planned_paths), parking_drives=tuple(planned_parking_drives)
+    )
     extent = box(-radius, -radius, radius, radius)
     surface = getattr(source, "road_terrain", None)
     ground = surface.grid(radius) if surface is not None else None
@@ -673,7 +712,11 @@ def _assemble(
     planned_pavement = defaultdict(shapely.Polygon)
     planned_openings = defaultdict(list)
     replaced_source_sections = defaultdict(list)
-    for connection in planned_road_connections:
+    connections = (
+        *planned_road_connections,
+        *(drive.connection for drive in planned_parking_drives),
+    )
+    for connection in connections:
         parents = []
         for contact in connection.contacts:
             matches = [deck for deck in viaducts if contact.matches_deck(deck)]
@@ -1281,8 +1324,17 @@ def _assemble(
             *(area for cut in mounted_clearances for area in cut.index.geometries),
         ),
     )
-    indoor_clearances = mounted_clearances + tuple(
-        plan.clearance() for plan in architecture.parking_stair_access
+    if planned_parking_drives:
+        architecture.parking_stair_access = tuple(
+            plan.light_drive_entries(
+                drive.opening for drive in planned_parking_drives if drive.serves(plan)
+            )
+            for plan in architecture.parking_stair_access
+        )
+    indoor_clearances = (
+        *mounted_clearances,
+        *(plan.clearance() for plan in architecture.parking_stair_access),
+        *(drive.clearance() for drive in planned_parking_drives),
     )
     clearances.extend(indoor_clearances)
     if forms and (
@@ -1789,7 +1841,13 @@ def _assemble(
             meshes, architecture.indoor_routes, mounted_clearances
         )
     for plan in architecture.parking_stair_access:
-        draw_parking_stair_access(meshes, plan)
+        connected = [drive for drive in planned_parking_drives if drive.serves(plan)]
+        draw_parking_stair_access(
+            meshes,
+            plan,
+            road_landings=tuple(drive.landing for drive in connected),
+            road_openings=tuple(drive.opening for drive in connected),
+        )
     if access_heads:
         underpass = fit_platform_underpass(
             access_heads,
