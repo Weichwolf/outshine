@@ -13,6 +13,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import face_height
 from outshine.terrain.ground_surface import (
     ROAD_AXIS_SNAP_M,
     ROAD_WIDTH,
@@ -43,7 +44,13 @@ from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .surface import close_surface
 from .tram_routes import TRAM_BED_WIDTH_M
-from .viaducts import DEFAULT_ROAD_CLEARANCE_M, LOWER_CLEARANCE, SLAB_DEPTH
+from .viaducts import (
+    DEFAULT_ROAD_CLEARANCE_M,
+    LOWER_CLEARANCE,
+    SLAB_DEPTH,
+    Viaduct,
+    carried_clearance,
+)
 
 ROAD_BRIDGE_TYPE = "bridge.concrete_slab"
 PIER_INTERVAL_M = 24.0
@@ -353,6 +360,37 @@ def _lower_routes(*args, **kwargs):
     return (route.clearance for route in lower_route_reservations(*args, **kwargs))
 
 
+def _maximum_mesh_heights(surface, cells):
+    projected = shapely.polygons(surface.vertices[surface.triangles, :2])
+    panel, face = shapely.STRtree(projected).query(cells, "intersects")
+    areas = shapely.intersection(cells[panel], projected[face])
+    positive = shapely.area(areas) > 0
+    xy, hit = shapely.get_coordinates(areas[positive], return_index=True)
+    high = np.full(len(cells), -np.inf)
+    np.maximum.at(
+        high, panel[positive][hit], face_height(surface, face[positive][hit], xy)
+    )
+    return high
+
+
+def _deck_panel_bounds(deck, cells, index):
+    if not isinstance(deck, Viaduct):
+        heights = _maximum_mesh_heights(deck.top, cells)
+        clearance = carried_clearance(getattr(deck, "tram_tracks", ()))
+        for panel in np.flatnonzero(np.isfinite(heights)):
+            yield panel, heights[panel], clearance
+        return
+    for panel in index.query(deck.footprint, "intersects"):
+        overlap = cells[panel].intersection(deck.footprint)
+        if overlap.area > 1e-7:
+            clearance = (
+                carried_clearance(deck.tracks)
+                if deck.tracks or overlap.intersects(deck.pavement)
+                else LOWER_CLEARANCE["path"]
+            )
+            yield panel, deck.height(shapely.get_coordinates(overlap)).max(), clearance
+
+
 def _floor(cells, lower, ground, offsets, beneath):
     index = shapely.STRtree(cells)
     floors = np.full(len(cells) + 1, -np.inf)
@@ -368,15 +406,8 @@ def _floor(cells, lower, ground, offsets, beneath):
             floors[rows] = np.maximum(floors[rows], required - offsets[rows])
     covered = np.zeros(len(cells), dtype=bool)
     for deck in beneath:
-        for panel in index.query(deck.footprint, "intersects"):
-            overlap = cells[panel].intersection(deck.footprint)
-            if overlap.area <= 1e-7:
-                continue
+        for panel, highest, clearance in _deck_panel_bounds(deck, cells, index):
             covered[panel] = True
-            clearance = (
-                4.8 if overlap.intersects(deck.pavement) else LOWER_CLEARANCE["path"]
-            )
-            highest = deck.height(shapely.get_coordinates(overlap)).max()
             rows = slice(panel, panel + 2)
             required = highest + clearance + SLAB_DEPTH + 0.15
             floors[rows] = np.maximum(floors[rows], required - offsets[rows])
@@ -656,7 +687,7 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
             ),
         ]
     )
-    for line, tags in candidates:
+    for line, tags in sorted(candidates, key=lambda entry: entry[1]["layer"]):
         keys = tuple(map(tuple, np.round(np.asarray(line.coords)[[0, -1]], 6)))
         portals = contacts[bridge_contact_kind(tags)]
         approaches = tuple(portals.get((tags["layer"], key)) for key in keys)
@@ -673,11 +704,10 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
                 ground,
                 frozenset({id(line)}),
                 transfers,
-                decks,
+                (*decks, *bridges),
             )
             if bridge is not None:
                 bridges.append(bridge)
-                occupied = occupied.union(bridge.footprint)
     return tuple(bridges)
 
 

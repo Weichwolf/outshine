@@ -803,20 +803,9 @@ def _assemble(
         source,
         vertices,
         quads,
-        shapely.union_all(
-            [
-                bodies,
-                crossing_space,
-                *(
-                    deck.footprint
-                    for deck in elevated
-                    if not isinstance(deck, Viaduct)
-                    or (deck.outline_layer, deck.footprint) in replaced
-                ),
-            ]
-        ),
+        bodies.union(crossing_space),
         {way for deck in elevated for way in deck.carriageways},
-        decks=planar_decks,
+        decks=(*planar_decks, *architecture.bridge_networks),
     )
     bridges_fitted = (*elevated, *architecture.road_bridges)
     architecture.bridge_networks += fit_remaining_road_crossings(
