@@ -6,7 +6,9 @@ from unittest.mock import Mock, patch
 import numpy as np
 import shapely
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.crossing_profiles import ProfileJoin
+from outshine.architecture.transport.passage_pavement import profile_triangles
 from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
 from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
 from outshine.architecture.transport.road_deck_connection import (
@@ -21,6 +23,11 @@ from outshine.architecture.transport.road_deck_joints import (
 from outshine.architecture.transport.road_deck_transition import (
     RoadDeckTransition,
     plan_deck_transition,
+)
+from outshine.architecture.transport.road_grade_contacts import pavement_seam_step
+from outshine.architecture.transport.road_merge_patch import (
+    RoadMergeContact,
+    fit_road_merge_patch,
 )
 from outshine.architecture.transport.stacked_road_profiles import (
     fit_stacked_road_profiles,
@@ -60,6 +67,85 @@ def _assembly_repair(start):
 
 
 class RoadDeckRepairTest(unittest.TestCase):
+    def test_seam_measurement_sees_a_narrow_step_on_different_mesh_knots(self):
+        def strip(x_extent, stations, height):
+            y, x = np.meshgrid(stations, x_extent, indexing="ij")
+            z = np.broadcast_to(np.asarray(height)[:, None], y.shape)
+            return Mesh(
+                np.c_[x.ravel(), y.ravel(), z.ravel()],
+                profile_triangles(len(stations), 2),
+            )
+
+        edge = shapely.LineString([(0, 0), (0, 4)])
+        first = strip((-1, 0), (0, 0.123, 0.124, 0.125, 4), (0, 0, 0.017, 0, 0))
+        second = strip((1e-7, 1), (0, 4), (0, 0))
+        self.assertAlmostEqual(pavement_seam_step(first, second, edge), 0.017)
+        short = strip((0, 1), (0, 3.9), (0, 0))
+        self.assertIsNone(pavement_seam_step(first, short, edge))
+
+    def test_shared_merge_patch_preserves_three_retained_pavement_contacts(self):
+        def terrain(xy):
+            return np.zeros(len(xy))
+
+        def road_height(xy):
+            return 8 + 0.01 * xy[:, 0] + 0.015 * xy[:, 1]
+
+        ground = BridgeGround(
+            SimpleNamespace(height=terrain),
+            *terrain_grid(SimpleNamespace(height=terrain), 35),
+        )
+        main = shapely.LineString([(-30, 0), (30, 0)])
+        ramp = shapely.LineString([(0, -28), (0, 0)])
+        patch = shapely.box(-10, -2, 10, 2).union(shapely.box(-2, -10, 2, 0))
+        outside = (
+            (
+                main,
+                shapely.box(-27, -2, -10, 2),
+                shapely.LineString([(-10, -2), (-10, 2)]),
+            ),
+            (
+                main.reverse(),
+                shapely.box(10, -2, 27, 2),
+                shapely.LineString([(10, -2), (10, 2)]),
+            ),
+            (
+                ramp,
+                shapely.box(-2, -26, 2, -10),
+                shapely.LineString([(-2, -10), (2, -10)]),
+            ),
+        )
+        contacts = tuple(
+            RoadMergeContact(
+                edge, patch_mesh(area, road_height, np.zeros(2), 1.7), area, axis, 4
+            )
+            for axis, area, edge in outside
+        )
+        lower = shapely.box(-3, -8, 3, 2)
+        courses = patch.intersection(main), patch.intersection(ramp)
+
+        def merge(lower_height):
+            crossing = patch_mesh(
+                lower, lambda xy: terrain(xy) + lower_height, np.zeros(2), 2
+            )
+            return fit_road_merge_patch(
+                patch,
+                courses,
+                (0.07, 0.07),
+                contacts,
+                ground,
+                occupied=shapely.Polygon(),
+                lower=((crossing, lower, 4.8),),
+            )
+
+        fitted = merge(1.5)
+        self.assertIsNotNone(fitted)
+        for contact in contacts:
+            self.assertLessEqual(
+                pavement_seam_step(fitted, contact.pavement, contact.edge),
+                CONTACT_TOLERANCE_M,
+            )
+        self.assertIsNone(merge(6.5))
+
     def test_lower_route_keeps_its_full_pavement_and_headroom(self):
         axis = shapely.LineString([(0, 0), (8, 0)])
         area = shapely.box(0, -1.5, 8, 1.5)
