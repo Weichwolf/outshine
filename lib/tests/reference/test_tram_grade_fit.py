@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.tram_grades import fit_tram_grades
 from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_routes import TRAM_GRADE_LIMIT
 from outshine.terrain.lattice import lattice, terrain_height
 
 
@@ -72,6 +73,19 @@ class TramGradeFitTests(unittest.TestCase):
         prior, quads = lattice(axis, axis, lambda xy: xy @ [0.03, 0.015])
         line = shapely.LineString(((-3, 0), (3, 0)))
         self.assertIs(fit_tram_grades(prior, quads, (line,), (), ()), prior)
+
+    def test_outer_rail_head_at_a_bend_uses_its_own_running_direction(self):
+        axis = np.arange(-24, 25, dtype=float)
+        prior, quads = lattice(axis, axis, lambda xy: xy[:, 0] * 0.061)
+        line = shapely.LineString(((-10, -2.7), (0, 0), (10, -2.7)))
+        fitted = fit_tram_grades(prior, quads, (line,), (), ())
+        head = line.offset_curve(RAIL_HEAD_SPACING_M / 2, join_style="round")
+        stations = np.linspace(0, head.length, 2001)
+        xy = shapely.get_coordinates(shapely.line_interpolate_point(head, stations))
+        before = np.diff(terrain_height(prior, xy)) / np.diff(stations)
+        after = np.diff(terrain_height(fitted, xy)) / np.diff(stations)
+        self.assertGreater(np.abs(before).max(), TRAM_GRADE_LIMIT)
+        self.assertLessEqual(np.abs(after).max(), TRAM_GRADE_LIMIT + 1e-7)
 
     def test_tram_grading_preserves_cover_between_tunnel_portals(self):
         axis = np.arange(-24, 25, dtype=float)

@@ -76,8 +76,10 @@ def solve(
     if excess_limits is not None:
         softened = np.flatnonzero(excess_limits > 0)
         slack_count = len(softened)
+        # Penalize the retained fraction of each prior violation.
+        permitted_excess = excess_limits[softened]
         slack_columns = sparse.csc_matrix(
-            (-np.ones(slack_count), (3 * softened, np.arange(slack_count))),
+            (-permitted_excess, (3 * softened, np.arange(slack_count))),
             shape=(matrix.shape[0], slack_count),
         )
         matrix = sparse.hstack((matrix, slack_columns))
@@ -89,7 +91,7 @@ def solve(
                 sparse.hstack((sparse.csc_matrix((2 * slack_count, count)), bounds)),
             )
         ).tocsc()
-        rhs = np.r_[rhs, np.zeros(slack_count), excess_limits[softened]]
+        rhs = np.r_[rhs, np.zeros(slack_count), np.ones(slack_count)]
         if slack_count:
             cones.append(clarabel.NonnegativeConeT(2 * slack_count))
         cost = sparse.block_diag(

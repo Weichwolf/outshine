@@ -7,7 +7,7 @@ from outshine.terrain.ground_surface import terrain_triangles
 
 from .heights import _face_gradients, _gradient_weights
 from .road_grades import GRADE_BUDGET, SHOULDER_GRADE, _patches
-from .tram_rails import RAIL_HEAD_SPACING_M
+from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .weighted_heights._solve import solve
 
@@ -42,11 +42,13 @@ def _axial_frames(direction, limit):
 
 
 def _tram_faces(index, lines):
-    faces, direction, _ = _corridor_faces(index, lines, TRAM_BED_WIDTH_M)
+    heads = shapely.get_parts(track_offsets(lines, RAIL_HEAD_SPACING_M / 2))
+    running_faces, bearing, _ = _corridor_faces(index, heads, RAIL_HEAD_WIDTH_M)
+    bed_faces, direction, _ = _corridor_faces(index, lines, TRAM_BED_WIDTH_M)
     side = direction[:, [1, 0]] * [-1, 1]
-    return np.tile(faces, 2), np.concatenate(
+    return np.concatenate((running_faces, bed_faces)), np.concatenate(
         (
-            _axial_frames(direction, TRAM_GRADE_LIMIT),
+            _axial_frames(bearing, TRAM_GRADE_LIMIT),
             _axial_frames(side, TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M),
         )
     )
