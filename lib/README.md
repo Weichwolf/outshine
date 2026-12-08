@@ -32,7 +32,7 @@ headless Linux. Its atmosphere supplies the background, surface lighting and
 water reflections.
 
 ```sh
-nice -n 10 python -m pip install -e './lib[render,assets,roofs]'
+nice -n 10 python -m pip install -e './lib[render,assets,roofs,atlas]'
 nice -n 10 python -m unittest discover -s lib/tests
 nice -n 10 python -m outshine --latitude 48.13737 --longitude 11.57574 --heading 290 \
   --absolute-height --height 565 --pitch -14 --time 2026-06-21T10:00:00Z --backend blender --output build/shots/Munich.png

@@ -22,7 +22,7 @@ from outshine.sources.tiles import (
 from outshine.terrain.horizon import horizon_heights
 from PIL import Image
 
-from .fixtures.native_camera import PlaceCamera, read_camera
+from lib.tests.fixtures.native_camera import PlaceCamera, read_camera
 
 
 def north_camera():

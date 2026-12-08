@@ -302,7 +302,7 @@ class StairwayTest(unittest.TestCase):
             )
             self.assertEqual(len(track.stops), 1)
             self.assertEqual(len(track.portals), 1)
-        self.assertTrue(world["rail buffer"][1])
+        self.assertGreater(len(world["rail buffer"][1]), 0)
         road = ("transportation", LineString([(-6, 0), (6, 0)]), {"class": "service"})
         source.features.append(road)
         self.assertFalse(assemble(source, 55).architecture.indoor_routes)

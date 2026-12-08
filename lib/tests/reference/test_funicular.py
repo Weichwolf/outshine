@@ -56,4 +56,4 @@ class FunicularTest(unittest.TestCase):
         self.assertGreater(bore.clearance - RAIL_TOP_ABOVE_BED, 3.0)
         for positions, _ in world.values():
             self.assertTrue(np.isfinite(positions).all())
-        self.assertTrue(world["rail head"][1])
+        self.assertGreater(len(world["rail head"][1]), 0)
