@@ -13,12 +13,12 @@ from outshine.terrain.lattice import terrain_height
 
 from .bridge_junctions import patch_mesh
 from .elevated_rail import BALLAST_DEPTH
+from .grade_constraints import corridor_faces
 from .heights import _gradient_weights
 from .passage_pavement import triangle_weights
 from .rail_approaches import MAXIMUM_GRADE_CHANGE, MAXIMUM_RAIL_GRADE
 from .rail_hardware import RailRecipe
 from .rail_hardware._geometry import SECTION
-from .tram_grades import _corridor_faces
 from .tram_rails import RAIL_HEAD_WIDTH_M
 
 RAIL_RISE_M = RailRecipe().sleeper_height_m + SECTION[6, 1]
@@ -77,7 +77,7 @@ def _grade_rows(mesh, tracks, pavement):
     gradients = _gradient_weights(xy, faces)
     rail_width = RailRecipe().gauge_m + 2 * RAIL_HEAD_WIDTH_M
     axes = [track.axis for track in tracks]
-    rail, along, _ = _corridor_faces(tree, axes, rail_width)
+    rail, along, _ = corridor_faces(tree, axes, rail_width)
     regions = [pavement.intersection(track.footprint) for track in tracks]
     track, road = tree.query(regions, "intersects")
     driving = np.asarray([track.road_direction for track in tracks])[track]

@@ -5,6 +5,7 @@ import shapely
 
 from outshine.terrain.ground_surface import terrain_triangles
 
+from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
 from .heights import _face_gradients, _gradient_weights
 from .road_grades import GRADE_BUDGET, GRADE_SUPPORT_M, SHOULDER_GRADE, _patches
 from .tram_rails import RAIL_HEAD_SPACING_M, RAIL_HEAD_WIDTH_M, track_offsets
@@ -12,44 +13,18 @@ from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT
 from .weighted_heights._solve import solve
 
 TRAM_CROSSLEVEL_M = 0.075
-SHARED_ROAD_CROSSFALL_LIMIT = 0.08
 GRADE_TOLERANCE = 1e-7
-
-
-def _corridor_faces(index, lines, widths):
-    points, owners = shapely.get_coordinates(lines, return_index=True)
-    start = np.flatnonzero(owners[:-1] == owners[1:])
-    segments = points[start[:, None] + [0, 1]]
-    directions = segments[:, 1] - segments[:, 0]
-    length = np.linalg.norm(directions, axis=1)
-    valid = length > 0
-    directions = directions[valid] / length[valid, None]
-    owners = owners[start[valid]]
-    bed = shapely.buffer(
-        shapely.linestrings(segments[valid]),
-        np.broadcast_to(widths, (len(lines),))[owners] / 2,
-        quad_segs=2,
-    )
-    route, face = index.query(bed, predicate="intersects")
-    order = np.lexsort((route, face))
-    return face[order], directions[route[order]], owners[route[order]]
-
-
-def _axial_frames(direction, limit):
-    frames = np.zeros((len(direction), 2, 2))
-    frames[:, 0] = direction / np.broadcast_to(limit, (len(direction),))[:, None]
-    return frames
 
 
 def _tram_faces(index, lines):
     heads = shapely.get_parts(track_offsets(lines, RAIL_HEAD_SPACING_M / 2))
-    running_faces, bearing, _ = _corridor_faces(index, heads, RAIL_HEAD_WIDTH_M)
-    bed_faces, direction, _ = _corridor_faces(index, lines, TRAM_BED_WIDTH_M)
+    running_faces, bearing, _ = corridor_faces(index, heads, RAIL_HEAD_WIDTH_M)
+    bed_faces, direction, _ = corridor_faces(index, lines, TRAM_BED_WIDTH_M)
     side = direction[:, [1, 0]] * [-1, 1]
     return np.concatenate((running_faces, bed_faces)), np.concatenate(
         (
-            _axial_frames(bearing, TRAM_GRADE_LIMIT),
-            _axial_frames(side, TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M),
+            axial_frames(bearing, TRAM_GRADE_LIMIT),
+            axial_frames(side, TRAM_CROSSLEVEL_M / RAIL_HEAD_SPACING_M),
         )
     )
 
@@ -58,14 +33,14 @@ def _road_faces(index, carriageways, gradients):
     if not carriageways:
         return np.empty(0, dtype=int), np.empty((0, 2, 2))
     lines, widths, limits = zip(*carriageways, strict=True)
-    faces, direction, source = _corridor_faces(index, lines, widths)
+    faces, direction, source = corridor_faces(index, lines, widths)
     side = direction[:, [1, 0]] * [-1, 1]
     grade = abs(np.einsum("fi,fi->f", direction, gradients[faces]))
     crossfall = abs(np.einsum("fi,fi->f", side, gradients[faces]))
     return np.tile(faces, 2), np.concatenate(
         (
-            _axial_frames(direction, np.maximum(grade, np.asarray(limits)[source])),
-            _axial_frames(side, np.maximum(crossfall, SHARED_ROAD_CROSSFALL_LIMIT)),
+            axial_frames(direction, np.maximum(grade, np.asarray(limits)[source])),
+            axial_frames(side, np.maximum(crossfall, ROAD_CROSSFALL_LIMIT)),
         )
     )
 

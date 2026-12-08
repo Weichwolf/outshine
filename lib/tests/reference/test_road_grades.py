@@ -5,6 +5,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_grades import (
     _reserved_cells,
@@ -217,6 +218,28 @@ class RoadGradeTest(unittest.TestCase):
         np.testing.assert_array_equal(result.vertices[:, :2], xy)
         grades = _face_gradients(xy, result.faces, result.vertices[:, 2])
         self.assertTrue(np.all(np.linalg.norm(grades, axis=1) <= result.limits + 1e-7))
+
+    def test_road_axis_can_correct_crossfall_below_the_longitudinal_limit(self):
+        vertices, quads = lattice(
+            np.arange(-32, 33),
+            np.arange(-18, 19),
+            lambda xy: 0.02 * xy[:, 0] + 0.13 * xy[:, 1],
+        )
+        axis = shapely.LineString([(-12, 0), (12, 0)])
+        pavement = axis.buffer(3)
+        limit = 0.16
+        prior = fit_road_grades(vertices, quads, {limit: pavement}, ())
+        self.assertIs(prior.vertices, vertices)
+        fitted = fit_road_grades(
+            vertices, quads, {limit: pavement}, (), axes=((axis, 6, limit),)
+        )
+        self.assertEqual(fitted.unresolved_faces, 0)
+        self.assertGreater(len(fitted.faces), 0)
+        gradients = _face_gradients(
+            vertices[:, :2], fitted.faces, fitted.vertices[:, 2]
+        )
+        self.assertLessEqual(abs(gradients[:, 0]).max(), limit + 1e-7)
+        self.assertLessEqual(abs(gradients[:, 1]).max(), ROAD_CROSSFALL_LIMIT + 1e-7)
 
     def test_steep_through_road_improves_even_when_boundary_grades_cannot_fit(self):
         vertices, quads = lattice(

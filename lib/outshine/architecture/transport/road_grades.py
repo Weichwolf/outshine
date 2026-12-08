@@ -20,6 +20,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
+from .grade_constraints import ROAD_CROSSFALL_LIMIT, axial_frames, corridor_faces
 from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
 from .route_tiles import geography
 from .weighted_heights._solve import solve
@@ -61,6 +62,19 @@ class RoadGradeFit:
     faces: np.ndarray
     limits: np.ndarray
     unresolved_faces: int
+
+
+@dataclass(frozen=True, slots=True)
+class _DirectionalGrades:
+    faces: np.ndarray
+    frames: np.ndarray
+
+    def violations(self, gradients):
+        return self.faces[_frame_grades(self.frames, gradients[self.faces]) > 1 + 1e-7]
+
+
+def _frame_grades(frames, gradients):
+    return np.linalg.norm(np.einsum("fki,fi->fk", frames, gradients), axis=1)
 
 
 def carriageway_axes(paths, project, extent):
@@ -159,43 +173,56 @@ def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_
         yield np.repeat(regions.ravel() == i, 2)
 
 
-def _fit_patch(vertices, faces, selected, exterior, prior, limits):
-    nodes, local = np.unique(faces[selected], return_inverse=True)
+def _fit_patch(vertices, faces, selected, exterior, prior, limits, directions):
+    framed = selected[directions.faces]
+    directed_faces = directions.faces[framed]
+    patch_faces = faces[selected]
+    face_count = len(patch_faces)
+    nodes, local = np.unique(
+        np.vstack((patch_faces, faces[directed_faces])), return_inverse=True
+    )
     local = local.reshape(-1, 3)
     if len(nodes) > GRADE_BUDGET.max_vertices or len(local) > GRADE_BUDGET.max_faces:
         return None
     fixed = exterior[nodes]
     body = ~fixed[local].any(axis=1)
-    original = prior[selected]
+    original = np.linalg.norm(prior[selected], axis=1)
     caps = np.maximum(original, SHOULDER_GRADE)
     road = np.isfinite(limits[selected])
-    perimeter = road & ~body
+    perimeter = road & ~body[:face_count]
     caps[perimeter] = np.maximum(original[perimeter], limits[selected][perimeter])
-    certified = body & road
+    certified = body[:face_count] & road
     caps[certified] = limits[selected][certified]
-    excess = np.where(certified, np.maximum(0.0, original - caps), 0.0)
+    axis_frames = directions.frames[framed]
+    axis_grades = _frame_grades(axis_frames, prior[directed_faces])
+    inner = body[face_count:]
+    axis_frames[~inner] /= np.maximum(1.0, axis_grades[~inner])[:, None, None]
+    excess = np.r_[
+        np.where(certified, np.maximum(0.0, original / caps - 1), 0.0),
+        np.where(inner, np.maximum(0.0, axis_grades - 1), 0.0),
+    ]
     if not np.any(excess > 1e-8):
         return None
-    frames = np.eye(2)[None, :, :] / caps[:, None, None]
+    frames = np.concatenate((np.eye(2)[None] / caps[:, None, None], axis_frames))
     xyz = vertices[nodes]
     coefficients = _gradient_weights(xyz[:, :2], local)
     deadline = monotonic() + GRADE_BUDGET.time_limit_s
     for fallback in (False, True):
         options = {}
         if fallback:
-            pavement = local[road]
+            pavement = local[:face_count][road]
             triangles = xyz[pavement, :2]
             area = 0.5 * np.median(
                 abs(np.linalg.det(triangles[:, 1:] - triangles[:, :1]))
             )
             smoothing_length = 2 * np.sqrt(2 * area)
             options = {
-                "excess_limits": excess / caps,
+                "excess_limits": excess,
                 "bending": surface_bends(
                     xyz[:, :2],
                     pavement,
                     triangles.mean(axis=1),
-                    coefficients[road],
+                    coefficients[:face_count][road],
                     weight=smoothing_length**4 / area,
                 ),
             }
@@ -216,50 +243,75 @@ def _fit_patch(vertices, faces, selected, exterior, prior, limits):
         if heights is None or not np.isfinite(heights).all():
             continue
         heights[fixed] = xyz[fixed, 2]
-        slopes = np.linalg.norm(_face_gradients(xyz[:, :2], local, heights), axis=1)
-        allowed = caps + excess if fallback else caps
+        slopes = _frame_grades(frames, _face_gradients(xyz[:, :2], local, heights))
+        allowed = 1 + excess if fallback else 1
         if np.any(slopes > allowed + 1e-7):
             continue
-        if fallback and np.maximum(0.0, slopes - caps).sum() >= excess.sum() - 1e-7:
+        if fallback and np.maximum(0.0, slopes - 1).sum() >= excess.sum() - 1e-7:
             continue
         return nodes[~fixed], heights[~fixed]
     return None
 
 
-def fit_road_grades(vertices, quads, carriageways, protected):
-    """Keep the original XY mesh and pin every exterior and reserved contact."""
-    faces = terrain_triangles(quads)
-    areas = shapely.polygons(vertices[faces, :2])
-    index = shapely.STRtree(areas)
-    limits = _base_limits(index, carriageways)
-    prior = np.linalg.norm(
-        _face_gradients(vertices[:, :2], faces, vertices[:, 2]), axis=1
-    )
-    needs_fit = prior > limits + 1e-8
+def _fit_surface(vertices, quads, faces, limits, protected, directions):
+    xy = vertices[:, :2]
+    prior = _face_gradients(xy, faces, vertices[:, 2])
+    needs_fit = np.linalg.norm(prior, axis=1) > limits + 1e-8
+    needs_fit[directions.violations(prior)] = True
     result = vertices
     if needs_fit.any():
-        xy = vertices[:, :2]
         border = ((xy == xy.min(axis=0)) | (xy == xy.max(axis=0))).any(axis=1)
         for selected in _patches(
             vertices, quads, needs_fit.reshape(-1, 2).any(axis=1), protected
         ):
             exterior = border.copy()
             exterior[faces[~selected].ravel()] = True
-            patch = _fit_patch(vertices, faces, selected, exterior, prior, limits)
+            patch = _fit_patch(
+                vertices, faces, selected, exterior, prior, limits, directions
+            )
             if patch is not None:
                 if result is vertices:
                     result = vertices.copy()
                 nodes, elevations = patch
                 result[nodes, 2] = elevations
-    grades = (
-        prior
-        if result is vertices
-        else np.linalg.norm(_face_gradients(result[:, :2], faces, result[:, 2]), axis=1)
+    gradients = (
+        prior if result is vertices else _face_gradients(xy, faces, result[:, 2])
     )
-    certified = np.isfinite(limits) & (grades <= limits + 1e-7)
+    certified = np.isfinite(limits) & (
+        np.linalg.norm(gradients, axis=1) <= limits + 1e-7
+    )
+    certified[directions.violations(gradients)] = False
     return RoadGradeFit(
         result,
         faces[certified],
         limits[certified],
         int((np.isfinite(limits) & ~certified).sum()),
     )
+
+
+def fit_road_grades(vertices, quads, carriageways, protected, *, axes=()):
+    """Keep the original XY mesh and pin every exterior and reserved contact."""
+    faces = terrain_triangles(quads)
+    index = shapely.STRtree(shapely.polygons(vertices[faces, :2]))
+    limits = _base_limits(index, carriageways)
+    empty = _DirectionalGrades(np.empty(0, dtype=int), np.empty((0, 2, 2)))
+    fitted = _fit_surface(vertices, quads, faces, limits, protected, empty)
+    if not axes:
+        return fitted
+    lines, widths, grades = zip(*axes, strict=True)
+    axis_faces, heading, owner = corridor_faces(index, lines, widths)
+    within = np.isfinite(limits[axis_faces])
+    if not within.any():
+        return fitted
+    axis_faces, heading, owner = axis_faces[within], heading[within], owner[within]
+    across = heading[:, ::-1] * [-1, 1]
+    directions = _DirectionalGrades(
+        np.tile(axis_faces, 2),
+        np.concatenate(
+            (
+                axial_frames(heading, np.asarray(grades)[owner]),
+                axial_frames(across, ROAD_CROSSFALL_LIMIT),
+            )
+        ),
+    )
+    return _fit_surface(fitted.vertices, quads, faces, limits, protected, directions)

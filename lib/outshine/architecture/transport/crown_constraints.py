@@ -1,10 +1,11 @@
-"""Keep the longitudinal grade of the emitted terrain triangles within bounds."""
+"""Keep both carriageway slopes of the emitted terrain triangles within bounds."""
 
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
 
+from .grade_constraints import ROAD_CROSSFALL_LIMIT
 from .heights import _gradient_weights
 
 
@@ -46,12 +47,17 @@ def crown_constraints(xy, latitude, prior, target, segments, widths, limits):
     nodes = faces[face]
     direction = segments[route, 1] - segments[route, 0]
     direction /= np.linalg.norm(direction, axis=1)[:, None]
+    across = direction[:, ::-1] * [-1, 1]
     scale = scales[nodes // prior.shape[1]].mean(axis=1)
-    weights = np.einsum(
-        "fki,fk->fi", _gradient_weights(xy, nodes), direction / scale[:, None]
+    axes = np.stack((direction, across), axis=1) / scale[:, None, None]
+    weights = np.einsum("fki,fak->fai", _gradient_weights(xy, nodes), axes).reshape(
+        -1, 3
     )
+    nodes = np.repeat(nodes, 2, axis=0)
     initial = (weights * (base[nodes] - base[nodes[:, :1]])).sum(axis=1)
-    bound = np.maximum(limits[route], abs(initial))
+    target_limits = np.tile(ROAD_CROSSFALL_LIMIT, (len(route), 2))
+    target_limits[:, 0] = limits[route]
+    bound = np.maximum(target_limits.ravel(), abs(initial))
     lower, upper = -bound - initial, bound - initial
     coefficients = weights * delta[nodes]
     possible = (coefficients.clip(max=0).sum(axis=1) < lower - 1e-10) | (
