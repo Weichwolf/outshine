@@ -17,6 +17,9 @@ PARKING_SERVICE = {"parking_aisle", "driveway"}
 EXIT_ALIGNMENT_M = 0.45
 AISLE_WIDTH_M = 3.4
 TWO_WAY_WIDTH_M = 5.5
+BAY_WIDTH_M = 2.55
+BAY_DEPTH_M = 4.8
+BAY_LINE_HALF_WIDTH_M = 0.055
 
 
 @dataclass(frozen=True)
@@ -261,7 +264,7 @@ def parking_deck_layouts(roads, approaches, *, tie_reaches=None):
 
 
 def parking_bay_lines(cells):
-    spacing, depth, aisle_margin = 2.55, 4.8, 2.8
+    spacing, depth, aisle_margin = BAY_WIDTH_M, BAY_DEPTH_M, 2.8
     for cell in cells:
         ring = np.asarray(cell.minimum_rotated_rectangle.exterior.coords)[:4]
         spans = np.roll(ring, -1, axis=0) - ring
@@ -281,7 +284,7 @@ def parking_bay_lines(cells):
             for along in np.arange(aisle_margin, length - aisle_margin, spacing):
                 start = origin + along * axis + edge * inside
                 stripe = shapely.LineString([start, start + depth * inside]).buffer(
-                    0.055, cap_style="flat"
+                    BAY_LINE_HALF_WIDTH_M, cap_style="flat"
                 )
                 if cell.covers(stripe):
                     yield stripe

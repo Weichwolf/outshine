@@ -6,7 +6,7 @@ import shapely
 from outshine.terrain.ground_surface import project_triangles
 
 
-def draw_projected_paint(meshes, regions, vertices, faces):
+def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
     if len(regions) == 0 or len(faces) == 0:
         return
     triangles = vertices[faces]
@@ -25,5 +25,5 @@ def draw_projected_paint(meshes, regions, vertices, faces):
         vertices, faces = project_triangles(
             cells[polygons], triangles[surface[parents[polygons]]]
         )
-        vertices[:, 2] += 0.008
+        vertices[:, 2] += offset_m
         meshes.add("pavement paint", vertices, faces)

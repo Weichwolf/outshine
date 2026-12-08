@@ -1,12 +1,17 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.parking_bays import BAY_PAINT_OFFSET_M
 from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
-from outshine.world.parking_drive_repairs import accepts_parking_drive
+from outshine.world.parking_drive_repairs import (
+    VEHICLE_CLEARANCE_M,
+    accepts_parking_drive,
+)
 
 
 class ParkingStairAccessTest(unittest.TestCase):
@@ -112,6 +117,56 @@ class ParkingStairAccessTest(unittest.TestCase):
                 circulation.circuit.distance(shapely.Point(turn.coords[-1])), 2e-6
             )
         self.assertGreater(len(access.luminaires), 2)
+        self.assertTrue(drive.bays)
+        bay_lights = [
+            lamp
+            for lamp in access.luminaires
+            if any(
+                bay.footprint.covers(shapely.Point(lamp.position[:2]))
+                for bay in drive.bays
+            )
+        ]
+        self.assertTrue(bay_lights)
+        self.assertGreater(
+            min(lamp.position[2] for lamp in bay_lights) - drive.elevation,
+            VEHICLE_CLEARANCE_M,
+        )
+        paint_vertices, paint_faces = map(np.asarray, world["pavement paint"])
+        parked_level = np.all(
+            abs(paint_vertices[paint_faces, 2] - drive.elevation - BAY_PAINT_OFFSET_M)
+            < 2e-6,
+            axis=1,
+        )
+        paint = shapely.union_all(
+            shapely.polygons(paint_vertices[paint_faces[parked_level], :2])
+        ).buffer(2e-6)
+        for index, bay in enumerate(drive.bays):
+            self.assertTrue(access.parking_floor.covers(bay.footprint))
+            self.assertTrue(paint.covers(bay.marking()))
+            self.assertFalse(access.gallery.footprint.intersects(bay.maneuver))
+            self.assertFalse(circulation.swept.intersects(bay.occupied))
+            for other in drive.bays[index + 1 :]:
+                self.assertFalse(bay.maneuver.intersects(other.occupied))
+                self.assertFalse(other.maneuver.intersects(bay.occupied))
+        spot = drive.bays[0].occupied.centroid
+
+        def add_bay_obstruction(candidate, planned_drive):
+            if not accepts_parking_drive(candidate, planned_drive):
+                return False
+            x, y = spot.coords[0]
+            floor = planned_drive.elevation
+            wall = [[x, y - 0.3, floor], [x, y + 0.3, floor], [x, y, floor + 2]]
+            candidate.geometry.add("bridge structural concrete", wall, [[0, 1, 2]])
+            return True
+
+        with patch(
+            "outshine.world.mesh.accepts_parking_drive", side_effect=add_bay_obstruction
+        ):
+            (partially_blocked,) = assemble(source, 70).architecture.parking_drives
+        self.assertTrue(partially_blocked.bays)
+        self.assertFalse(
+            any(bay.footprint.covers(spot) for bay in partially_blocked.bays)
+        )
         road = drive.connection.road
         axis = road.axes[0]
         points = shapely.get_coordinates(
@@ -134,6 +189,8 @@ class ParkingStairAccessTest(unittest.TestCase):
         source.features[5][2]["oneway"] = "-1"
         (reverse,) = assemble(source, 70).architecture.parking_drives
         self.assertEqual(reverse.circulation.directions, (-1,))
+        self.assertTrue(reverse.bays)
+        self.assertTrue(all(bay.aisle_direction == -1 for bay in reverse.bays))
 
         source.features[5][2]["motor_vehicle"] = "no"
         limited = assemble(source, 70)

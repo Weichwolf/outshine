@@ -158,6 +158,7 @@ from outshine.world.layered_path_repairs import (
 )
 from outshine.world.parking_drive_repairs import (
     accepts_parking_drive,
+    mount_parking_bays,
     parking_drive_repairs,
 )
 from outshine.world.returning_road_repairs import coupled_road_fork_repairs
@@ -263,6 +264,7 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 or not preserve_access_context(scene, candidate, overpass, transition)
             ):
                 continue
+            mount_parking_bays(candidate, drive)
             return candidate
         return scene
 
