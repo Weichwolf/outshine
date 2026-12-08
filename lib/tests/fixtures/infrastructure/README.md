@@ -949,6 +949,8 @@ arms share the same profiled deck junction. Each approach reaches the
 finished ground surface before crossing footway `27615490`. The emitted
 mesh covers all 1,551 road probes and all 303 footway probes. The maximum
 sampled road grade is 11.98%.
+The [two-crop Sydney deck replay](sydney_deck_review.py) checks motor
+direction, emitted pavement and ground joints on these three approaches.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),
