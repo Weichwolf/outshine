@@ -13,7 +13,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
-from outshine.geometry.surface_overlay import face_height
+from outshine.geometry.surface_overlay import face_height, triangle_weights
 from outshine.terrain.ground_surface import (
     ROAD_AXIS_SNAP_M,
     ROAD_WIDTH,
@@ -35,7 +35,7 @@ from .ground_road_transfers import GroundRoadTransfers
 from .horizontal import plan_horizontal_axis
 from .passage_pavement import (
     GroundSections,
-    pavement_ground_overlay,
+    pavement_ground_cells,
     profile_triangles,
     sample_profile,
 )
@@ -225,12 +225,45 @@ class BridgeGround:
         heights = self._area_heights(area)
         return float(heights.min(initial=np.inf)), float(heights.max(initial=-np.inf))
 
-    def deck_floor(self, pavement, station):
+    def section_clearance_floor(self, cells, lower):
+        index = shapely.STRtree(cells)
+        floors = np.full(len(cells) + 1, -np.inf)
+        for area, clearance, _ in lower:
+            for panel in index.query(area, "intersects"):
+                required = (
+                    self.maximum(area.intersection(cells[panel]))
+                    + clearance
+                    + SLAB_DEPTH
+                    + 0.15
+                )
+                rows = slice(panel, panel + 2)
+                floors[rows] = np.maximum(floors[rows], required)
+        return floors
+
+    def deck_floor(self, pavement, station, lower=()):
         # Both surfaces are affine over each overlap polygon.
-        road, _, points, weights = pavement_ground_overlay(pavement, self.index)
+        face, _, cells = pavement_ground_cells(pavement, self.index)
+        points, owner = shapely.get_coordinates(cells, return_index=True)
+        fitted_faces = face[owner]
+        clearance = np.zeros(len(points))
+        if lower:
+            areas, gaps, _ = zip(*lower, strict=True)
+            area, cell = shapely.STRtree(cells).query(areas, "intersects")
+            overlap = shapely.intersection(np.asarray(areas)[area], cells[cell])
+            valid = shapely.area(overlap) > 0
+            xy, hit = shapely.get_coordinates(overlap[valid], return_index=True)
+            points = np.vstack((points, xy))
+            fitted_faces = np.r_[fitted_faces, face[cell[valid][hit]]]
+            clearance = np.r_[
+                clearance, np.asarray(gaps)[area[valid][hit]] + SLAB_DEPTH + 0.15
+            ]
+        road = pavement.triangles[fitted_faces]
+        weights = triangle_weights(pavement.points[road], points)
         sections = pavement.sections[road]
         along = (station[sections] * weights).sum(axis=1)
-        margin = 0.035 * np.clip(np.minimum(along, station[-1] - along) / 5, 0, 1)
+        margin = np.maximum(
+            clearance, 0.035 * np.clip(np.minimum(along, station[-1] - along) / 5, 0, 1)
+        )
         offsets = (pavement.offsets[road] * weights).sum(axis=1)
         floor = self.height(points) + margin - offsets
         owners = np.broadcast_to(np.arange(len(road))[:, None], sections.shape)
@@ -391,20 +424,12 @@ def _deck_panel_bounds(deck, cells, index):
             yield panel, deck.height(shapely.get_coordinates(overlap)).max(), clearance
 
 
-def _floor(cells, lower, ground, offsets, beneath):
-    index = shapely.STRtree(cells)
+def _deck_floor_bounds(cells, offsets, beneath):
     floors = np.full(len(cells) + 1, -np.inf)
-    for area, clearance, _ in lower:
-        for panel in index.query(area, "intersects"):
-            required = (
-                ground.maximum(area.intersection(cells[panel]))
-                + clearance
-                + SLAB_DEPTH
-                + 0.15
-            )
-            rows = slice(panel, panel + 2)
-            floors[rows] = np.maximum(floors[rows], required - offsets[rows])
     covered = np.zeros(len(cells), dtype=bool)
+    if not beneath:
+        return floors, covered
+    index = shapely.STRtree(cells)
     for deck in beneath:
         for panel, highest, clearance in _deck_panel_bounds(deck, cells, index):
             covered[panel] = True
@@ -554,7 +579,6 @@ def _solve(guide, pavement, minimum, ground_floor, grade, end_grade, *, optimize
 def _fit(
     line,
     tags,
-    keys,
     approaches,
     features,
     occupied,
@@ -564,7 +588,7 @@ def _fit(
     decks=(),
 ):
     width = carriageway_width(tags)
-    mouths = np.asarray(keys)
+    mouths = np.asarray(line.coords)[[0, -1]]
     leads = np.asarray([approach.points[1] for approach in approaches])
     vectors = leads - mouths
     lengths = np.linalg.norm(vectors, axis=1)
@@ -608,8 +632,8 @@ def _fit(
     try:
         pavement = sample_profile(guide, ground.sections)
         low, _ = pavement.offset_bounds()
-        minimum, covered = _floor(cells, lower, ground, low, overlapping)
-        floor = ground.deck_floor(pavement, station)
+        minimum, covered = _deck_floor_bounds(cells, low, overlapping)
+        floor = ground.deck_floor(pavement, station, lower)
         tangent = np.minimum(APPROACH_SLOPE_SAMPLE_M, lengths - reach)
         beside = anchors + tangent[:, None] * direction
         end_grade = (ground.height(beside) - ground.height(anchors)) / tangent * [-1, 1]
@@ -697,7 +721,6 @@ def plan_road_bridges(source, vertices, quads, occupied, claimed, *, decks=()):
             bridge = _fit(
                 line,
                 tags,
-                keys,
                 approaches,
                 lower_context,
                 occupied,

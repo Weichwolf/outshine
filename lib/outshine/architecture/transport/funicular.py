@@ -17,7 +17,7 @@ from .bridges import slab, slab_walls
 from .passage_pavement import PavementProfile, profile_triangles
 from .rail_hardware import RailRecipe, bake_rail_sleepers, build_rail_hardware
 from .rail_profiles import ballast_profile
-from .road_bridges import BridgeGround, _floor, _lower_routes
+from .road_bridges import BridgeGround, _lower_routes
 from .road_tunnels import (
     LINING_DEPTH,
     TerrainTunnel,
@@ -135,9 +135,7 @@ def _fit_height(axis, roles, guide, ground, quads, lower, crop_ends):
     for start, stop in _runs(roles == "bridge"):
         footprint = shapely.union_all(cells[start:stop], grid_size=1e-6)
         crossings = tuple(_lower_routes(footprint, (), (), lower))
-        floor, _ = _floor(
-            cells[start:stop], crossings, ground, np.zeros(stop - start + 1), ()
-        )
+        floor = ground.section_clearance_floor(cells[start:stop], crossings)
         low[start : stop + 1] = np.maximum(low[start : stop + 1], floor)
         bridge_forbidden.extend(area for _, _, area in crossings)
     if (low > high).any():

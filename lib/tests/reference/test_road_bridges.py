@@ -26,7 +26,10 @@ from outshine.architecture.transport.bridge_lane_layout import DASH_M, DASH_PITC
 from outshine.architecture.transport.bridge_seats import fit_bridge_seat
 from outshine.architecture.transport.ground_road_transfers import GroundRoadTransfers
 from outshine.architecture.transport.heights import _face_gradients
-from outshine.architecture.transport.passage_pavement import triangle_weights
+from outshine.architecture.transport.passage_pavement import (
+    sample_profile,
+    triangle_weights,
+)
 from outshine.architecture.transport.profile_floor import pack_profile_floor
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED, RailRecipe
 from outshine.architecture.transport.rail_tunnels import RailTunnel
@@ -1743,6 +1746,49 @@ class RoadBridgeTest(unittest.TestCase):
             np.max(limits[:, None] - packed @ elevations, axis=0),
             atol=1e-10,
         )
+
+    def test_ground_road_clearance_is_constrained_only_on_the_overlap(self):
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)))
+        ground = BridgeGround(source, *terrain_grid(source, 85))
+        stations = np.array([0.0, 80.0])
+        sections = np.array([[[0.0, -2.0], [0.0, 2.0]], [[80.0, -2.0], [80.0, 2.0]]])
+        guide = SimpleNamespace(station=stations, sections=sections, stair_contacts=())
+        pavement = sample_profile(guide, ground.sections)
+        crossing = shapely.box(60, -1, 64, 1)
+        tangent = shapely.box(0, 2, 8, 5)
+        floors, limits = ground.deck_floor(
+            pavement, stations, ((crossing, 4.8, crossing), (tangent, 4.8, tangent))
+        )
+        np.testing.assert_array_less((limits - floors @ [0, 8]).max(), 1e-6)
+        self.assertAlmostEqual((limits - floors @ [0, 7]).max(), 5.95 - 5.25)
+
+    def test_standalone_bridge_clears_a_road_near_the_ascending_approach(self):
+        tags = {"class": "secondary"}
+        span = shapely.LineString([(-96, 0), (96, 0)])
+        crossing = shapely.LineString([(-55.125, -12), (-55.125, 12)])
+        below = tags | {"width": 3.5}
+        ports = {
+            (1, (x, 0.0)): BridgeApproach(np.array([[x, 0], [1.5 * x, 0]]), True, True)
+            for x in (-96.0, 96.0)
+        }
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", span, tags | {"brunnel": "bridge", "layer": 1}),
+                ("transportation", crossing, below),
+            ],
+            road_bridge_context=(ports, ((crossing, below),)),
+            optimize_bridge_surfaces=False,
+        )
+        world = assemble(source, 125)
+        (bridge,) = world.architecture.road_bridges
+        verts, faces = world.ground_pavement("road")
+        footprint = bridge.footprint.intersection(route_area(crossing, 3.5))
+        ground = Mesh(verts, faces)
+        xy, upper, lower = surface_overlay(bridge.top, ground, footprint)
+        self.assertGreater(len(xy), 0)
+        height = face_height(bridge.top, upper, xy) - face_height(ground, lower, xy)
+        self.assertGreaterEqual(height.min() - SLAB_DEPTH, 4.8)
 
     def test_remaining_bridge_keeps_clearance_off_its_ground_approach(self):
         bridge = shapely.LineString([(-80, 0), (80, 0)])
