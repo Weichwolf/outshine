@@ -1602,7 +1602,11 @@ def configure_cycles_reference(scene, samples, *, cpu=False):
     scene.cycles.adaptive_threshold = CYCLES_NOISE_THRESHOLD
     scene.cycles.adaptive_min_samples = min(8, samples)
     scene.cycles.use_denoising = True
-    scene.cycles.denoising_use_gpu = not cpu
+    metal = device["backend"] == "METAL"
+    # Metal GPU denoising corrupts mixed-geometry overcast reference images.
+    scene.cycles.denoising_use_gpu = not cpu and not metal
+    if metal:
+        scene.render.compositor_device = "CPU"
     return device
 
 
@@ -2058,6 +2062,11 @@ def render(world, place, config, args):
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
         timing = {"seconds_to_png": render_png(scene, image)}
+    postprocessing = {"compositor_device": scene.render.compositor_device}
+    if args.engine == "cycles":
+        postprocessing["denoising_device"] = (
+            "GPU" if scene.cycles.denoising_use_gpu else "CPU"
+        )
     parameters = render_parameters(
         world, place, config,
         renderer={
@@ -2066,6 +2075,7 @@ def render(world, place, config, args):
             "version": bpy.app.version_string,
             "graphics_api": device["backend"],
             "device": device["device"],
+            **postprocessing,
             "samples": scene.cycles.samples if args.engine == "cycles" else scene.eevee.taa_render_samples,
             "street_bounce": args.street_bounce,
             "street_sky": args.street_sky,
@@ -2121,6 +2131,7 @@ def render(world, place, config, args):
                 if world.submerged is not None
                 else None,
                 **device,
+                **postprocessing,
                 "sky_radiance": str(sky_path) if sky_path is not None else None,
                 "passage_irradiance_volumes": probes,
                 "passage_irradiance_bake_s": round(bake_s, 3),
