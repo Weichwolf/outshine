@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.support_products import SupportProducts
 
@@ -74,6 +75,18 @@ class LocalGeometry(Mapping):
             return np.empty((0, 3)), np.empty((0, 3), dtype=int)
         vertices, faces = map(np.asarray, self.geometry[material])
         return vertices, np.concatenate([faces[part] for part in sections])
+
+    def ground_pavement_mesh(self, materials):
+        triangles = [
+            vertices[faces]
+            for material in materials
+            for vertices, faces in (self.ground_pavement(material),)
+            if len(faces)
+        ]
+        points = (
+            np.concatenate(triangles).reshape(-1, 3) if triangles else np.empty((0, 3))
+        )
+        return Mesh(points, np.arange(len(points)).reshape(-1, 3))
 
     def raised_pavement(self):
         for material, faces in self.support.raised_pavement_faces.items():

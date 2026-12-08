@@ -91,6 +91,9 @@ from outshine.architecture.transport.funicular import (
     funicular_clearance,
     plan_funiculars,
 )
+from outshine.architecture.transport.lift_footbridge_geometry import (
+    draw_station_footbridge,
+)
 from outshine.architecture.transport.passage_guards import draw_passage_guards
 from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.pedestrian_overpasses import (
@@ -122,6 +125,7 @@ from outshine.architecture.transport.stacked_bridge_feeders import (
     draw_water_bridge_feeder,
     fit_stacked_bridges,
 )
+from outshine.architecture.transport.station_footbridges import plan_station_footbridges
 from outshine.architecture.transport.subway_corridors import (
     plan_subway_corridors,
     subway_obstructions,
@@ -143,7 +147,9 @@ from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
+    SOIL_MATERIALS,
     at_grade_width,
+    cut_terrain,
     terrain_triangles,
 )
 from outshine.terrain.lattice import terrain_grid, terrain_height
@@ -1112,23 +1118,12 @@ def _assemble(
     entries = {}
     if architecture.bus_concourses:
         ground_mesh = LocalGeometry(geometry=meshes, support=support)
-        walks = tuple(
-            vertices[faces]
-            for material in WALK_MATERIALS
-            for vertices, faces in (ground_mesh.ground_pavement(material),)
-            if len(faces)
-        )
+        sidewalk = ground_mesh.ground_pavement_mesh(WALK_MATERIALS)
+        road_mesh = ground_mesh.ground_pavement_mesh(CARRIAGEWAY_MATERIALS)
         road = shapely.union_all(
-            [
-                shapely.union_all(shapely.polygons(vertices[faces, :2]))
-                for material in CARRIAGEWAY_MATERIALS
-                for vertices, faces in (ground_mesh.ground_pavement(material),)
-                if len(faces)
-            ]
+            shapely.polygons(road_mesh.vertices[road_mesh.triangles, :2])
         )
-        if walks:
-            points = np.concatenate(walks).reshape(-1, 3)
-            sidewalk = Mesh(points, np.arange(len(points)).reshape(-1, 3))
+        if len(sidewalk.triangles):
             for deck in viaducts:
                 for access in concourses.get(id(deck), ()):
                     entry = plan_bus_station_entry(
@@ -1354,6 +1349,43 @@ def _assemble(
         for layer, footprint in deck.layer_footprints:
             bridges[layer] = footprint.union(bridges.get(layer, shapely.Polygon()))
     footprints = [form.polygon for form in forms]
+    if architecture.bus_station_entries and len(road_mesh.triangles):
+        solids = tuple(
+            Mesh(np.asarray(v), np.asarray(f))
+            for material in (
+                "bridge deck",
+                "bridge metal",
+                "painted iron",
+                "painted bridge steel",
+            )
+            for v, f in (meshes.get(material, ((), ())),)
+            if len(f)
+        )
+        architecture.station_footbridges = plan_station_footbridges(
+            architecture.bus_station_entries,
+            source.features,
+            road_mesh,
+            sidewalk,
+            extent,
+            shapely.union_all([bodies, fitted.track_paving, *footprints]),
+            solids,
+            source.height,
+        )
+    if architecture.station_footbridges:
+        earthworks = shapely.union_all(
+            [bridge.earthworks for bridge in architecture.station_footbridges]
+        )
+        for material in SOIL_MATERIALS:
+            if material in meshes:
+                vertices, faces = meshes[material]
+                meshes[material] = cut_terrain(
+                    np.asarray(vertices), np.asarray(faces), earthworks
+                )
+        support.transport_openings = shapely.union_all(
+            [support.transport_openings, earthworks]
+        )
+        for bridge in architecture.station_footbridges:
+            draw_station_footbridge(meshes, bridge)
     rail_enclosures = dict.fromkeys(
         (
             footprint
@@ -1413,6 +1445,7 @@ def _assemble(
             fitted.openings,
             *bridges.values(),
             *building_survey.geometries,
+            *(bridge.earthworks for bridge in architecture.station_footbridges),
         ],
     )
     wall_ground = fitted.wall_ground
@@ -1761,6 +1794,10 @@ def _assemble(
     retired_outlines = replaced_bridge_outlines(
         source.features, replaced_source_sections, extent
     )
+    retired_station_crossings = {
+        (bridge.source_way, bridge.source_layer, shapely.normalize(bridge.source))
+        for bridge in architecture.station_footbridges
+    }
     if architecture.bus_station_entries:
         planned_path_exclusions = shapely.union_all(
             [
@@ -1794,6 +1831,23 @@ def _assemble(
             ):
                 continue
             geometry = shapely.make_valid(geom) if not geom.is_valid else geom
+            if (
+                retired_station_crossings
+                and kind == "path"
+                and prop.get("brunnel") == "bridge"
+            ):
+                geometry = shapely.union_all(
+                    [
+                        part
+                        for part in shapely.get_parts(geometry)
+                        if (
+                            prop.get("id"),
+                            prop.get("layer") or 1,
+                            shapely.normalize(part),
+                        )
+                        not in retired_station_crossings
+                    ]
+                )
             if claims := access_claims.get(id(geom)):
                 geometry = geometry.difference(shapely.union_all(claims))
             if kind == "bridge":
