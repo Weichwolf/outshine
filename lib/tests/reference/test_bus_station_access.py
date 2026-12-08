@@ -9,7 +9,10 @@ from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
     plan_bus_station_entry,
 )
-from outshine.architecture.transport.bus_station_lighting import station_luminaires
+from outshine.architecture.transport.bus_station_lighting import (
+    StairPostLuminaire,
+    station_luminaires,
+)
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -67,14 +70,43 @@ class BusStationAccessTest(unittest.TestCase):
         lights = world.architecture.bus_station_luminaires
         self.assertGreaterEqual(len(lights), 2)
         self.assertEqual(len(world[TUNNEL_LIGHT_LENS][1]), 2 * len(lights))
-        roof = np.asarray([light.fixture.roof_seat for light in lights])
+        ceiling_lights = [light for light in lights if light.pitch_deg == -90]
+        self.assertGreaterEqual(len(ceiling_lights), 2)
+        roof = np.asarray([light.fixture.roof_seat for light in ceiling_lights])
         np.testing.assert_allclose(roof[..., 2], deck.soffit(roof[..., :2]), atol=1e-6)
-        for light in lights:
+        for light in ceiling_lights:
             self.assertGreaterEqual(
                 light.fixture.position[2] - concourse.elevation, 2.7
             )
             self.assertGreater(light.intensity_cd, 0.0)
         self.assertEqual(station_luminaires((concourse,), np.empty((0, 3, 3))), ())
+
+    def test_exposed_stair_lights_use_guard_posts_and_leave_the_aisle_clear(self):
+        deck, source = _station()
+        world = assemble(source, 37, (deck,))
+        (concourse,) = world.architecture.bus_concourses
+        lights = [
+            light
+            for light in world.architecture.bus_station_luminaires
+            if isinstance(light.fixture, StairPostLuminaire)
+        ]
+        self.assertTrue(lights)
+        centres = shapely.MultiLineString(
+            [stair.sections.mean(axis=1) for stair in concourse.stairs]
+        )
+        rail_points, _ = world["painted iron"]
+        for light in lights:
+            fixture = light.fixture
+            self.assertLessEqual(light.pitch_deg + light.beam_deg / 2, 0)
+            self.assertGreater(
+                centres.distance(shapely.Point(fixture.position[:2])), 0.6
+            )
+            self.assertTrue(
+                np.any(
+                    np.linalg.norm(rail_points[:, :2] - fixture.mount[:2], axis=1)
+                    < 0.07
+                )
+            )
 
     def test_cross_concourse_joins_two_bus_sides_on_the_emitted_surfaces(self):
         deck, source = _station()

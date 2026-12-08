@@ -265,7 +265,7 @@ def plan_bus_concourses(
     return tuple(access)
 
 
-def draw_bus_concourse(meshes, concourse, *, connections=()):
+def draw_bus_concourse(meshes, concourse, *, connections=(), post_seats=None):
     slab(
         meshes,
         "bridge deck",
@@ -296,6 +296,7 @@ def draw_bus_concourse(meshes, concourse, *, connections=()):
         [*contacts, *concourse.mouths],
         compact=True,
         inset=0.12,
+        post_seats=post_seats,
     )
     top = concourse.elevation - SLAB_DEPTH_M
     for pier, base in concourse.supports:

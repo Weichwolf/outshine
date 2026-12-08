@@ -1217,13 +1217,14 @@ def _assemble(
                 else ()
             ),
         )
-        lit_floors = []
+        lit_floors, stair_post_seats = [], []
         for access in bus_access:
             entry = entries.get(id(access))
             draw_bus_concourse(
                 meshes,
                 access,
                 connections=entry.upper_contacts if entry is not None else (),
+                post_seats=stair_post_seats,
             )
             lit_floors.append(access)
             if entry is not None:
@@ -1234,7 +1235,7 @@ def _assemble(
             structure = np.asarray(vertices)[
                 np.asarray(faces[surface_start["bridge deck"] :])
             ]
-            lights = station_luminaires(lit_floors, structure)
+            lights = station_luminaires(lit_floors, structure, stair_post_seats)
             draw_station_luminaires(meshes, lights)
             bus_lights.extend(lights)
         viaduct_surfaces.append(

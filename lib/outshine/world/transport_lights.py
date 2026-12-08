@@ -11,6 +11,31 @@ from outshine.materials.palette import TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
 
 
+def _spotlight(
+    frame,
+    position,
+    intensity,
+    *,
+    heading=0,
+    pitch=-90,
+    beam=LUMINAIRE_BEAM_DEG,
+    reach=LUMINAIRE_REACH_M,
+    radius=0.045,
+):
+    return Spotlight.from_local(
+        frame,
+        position,
+        heading_deg=heading,
+        pitch_deg=pitch,
+        beam_deg=beam,
+        intensity_cd=intensity,
+        reach_m=reach,
+        linear_rgb=TUNNEL_LIGHT_RGB,
+        blend=LUMINAIRE_BLEND,
+        radius_m=radius,
+    )
+
+
 def transport_spotlights(frame, architecture):
     underpass = architecture.platform_underpass
     fixtures = chain(
@@ -28,23 +53,23 @@ def transport_spotlights(frame, architecture):
             for access in architecture.parking_stair_access
             for light in access.luminaires
         ),
-        (
-            (light.fixture, light.intensity_cd)
+    )
+    return (
+        *(
+            _spotlight(frame, light.position, intensity)
+            for light, intensity in fixtures
+        ),
+        *(
+            _spotlight(
+                frame,
+                light.fixture.position,
+                light.intensity_cd,
+                heading=light.heading_deg,
+                pitch=light.pitch_deg,
+                beam=light.beam_deg,
+                reach=light.reach_m,
+                radius=light.radius_m,
+            )
             for light in architecture.bus_station_luminaires
         ),
-    )
-    return tuple(
-        Spotlight.from_local(
-            frame,
-            light.position,
-            heading_deg=0,
-            pitch_deg=-90,
-            beam_deg=LUMINAIRE_BEAM_DEG,
-            intensity_cd=intensity,
-            reach_m=LUMINAIRE_REACH_M,
-            linear_rgb=TUNNEL_LIGHT_RGB,
-            blend=LUMINAIRE_BLEND,
-            radius_m=0.045,
-        )
-        for light, intensity in fixtures
     )
