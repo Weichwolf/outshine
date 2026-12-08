@@ -23,6 +23,10 @@ from outshine.architecture.transport.road_connection import (
     spline_road_connection,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
+from outshine.architecture.transport.road_tunnel_deck import (
+    elevated_tunnel_panels,
+    split_tunnel_deck,
+)
 from outshine.architecture.transport.road_tunnels import (
     PREFERRED_CLEARANCE,
     TerrainTunnel,
@@ -33,6 +37,7 @@ from outshine.architecture.transport.road_tunnels import (
 from outshine.architecture.transport.route_graph import RouteNode
 from outshine.architecture.transport.shared_rail import shared_tunnel_rails
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.contracts import Mesh
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     terrain_triangles,
@@ -43,6 +48,45 @@ from outshine.world.view import support_height
 
 
 class RoadTunnelTest(unittest.TestCase):
+    def test_tunnel_deck_starts_after_a_terrain_crest_inside_a_pavement_panel(self):
+        station = np.arange(0, 26, 5)
+        across = np.array([-2, 0, 2])
+        floor = np.broadcast_to(np.array([-5, -5, -1, 3, 3, 3])[:, None], (6, 3))
+        x, y = np.meshgrid(station, across, indexing="ij")
+        points = np.stack((x, y, floor), axis=-1)
+        bore = TerrainTunnel(
+            shapely.box(0, -2, 25, 2),
+            shapely.box(5, -2, 25, 2),
+            points,
+            profile_triangles(6),
+            (0, 1),
+            4.5,
+            buried_start=True,
+        )
+        x, y = np.meshgrid([0, 16, 17, 18, 25], across, indexing="ij")
+        crest = np.where((x == 17) & (y == 0), 2.4, 0.0)
+        ground = Mesh(np.c_[x.ravel(), y.ravel(), crest.ravel()], profile_triangles(5))
+        self.assertEqual(elevated_tunnel_panels(bore, ground, 1.0, at_end=True), 1)
+        retained, deck = split_tunnel_deck(bore, 1, at_end=True)
+        cut = shapely.box(5, -2, 20, 2)
+        self.assertTrue(retained.openings.equals(cut))
+        self.assertEqual(retained.cover, ((0, 1),))
+        np.testing.assert_array_equal(retained.points[-1], deck.vertices[:3])
+        self.assertEqual(len(retained.faces) + len(deck.triangles), len(bore.faces))
+
+        mirrored = replace(
+            bore,
+            points=points[::-1],
+            covered=(4, 5),
+            buried_start=False,
+            buried_end=True,
+        )
+        self.assertEqual(elevated_tunnel_panels(mirrored, ground, 1.0), 1)
+        retained, deck = split_tunnel_deck(mirrored, 1)
+        self.assertEqual(retained.cover, ((3, 4),))
+        self.assertTrue(retained.openings.equals(cut))
+        np.testing.assert_array_equal(retained.points[0], deck.vertices[-3:])
+
     def test_tunnel_selection_reuses_the_section_and_prefers_natural_cover(self):
         line = shapely.LineString([(0, 0), (10, 0)])
         alignment = SimpleNamespace(bore=line, approaches=(line, line))
@@ -335,6 +379,35 @@ class RoadTunnelTest(unittest.TestCase):
                 features, (lower, upper), extent, protected, (across,), vertices, height
             )
         )
+
+        tunnel = shapely.LineString([(0, 0), (230, 0)])
+        receiving = shapely.LineString([(230, 0), (345, 0)])
+        features = (
+            features[0],
+            ("transportation", tunnel, features[1][2]),
+            ("transportation", receiving, road),
+        )
+        extent = shapely.box(-350, -350, 350, 350)
+        lower = replace(lower, elevation=7.5)
+        upper = replace(upper, elevation=15.5, stack_spacing=8.0)
+
+        def sloping_ground(xy):
+            return 0.07 * np.clip(xy[:, 0], 0, 120)
+
+        vertices, _ = terrain_grid(SimpleNamespace(height=sloping_ground), 350)
+        cross_street = shapely.box(5, -30, 9, 30)
+        (approach,) = plan_deck_road_tunnels(
+            features,
+            (lower, upper),
+            extent,
+            (receiving.buffer(1.375, cap_style="flat"),),
+            (),
+            vertices,
+            sloping_ground,
+            roads=(cross_street,),
+        )
+        self.assertGreater(approach.elevated_sections, 0)
+        self.assertTrue(approach.bore.openings.disjoint(cross_street))
 
     def test_tunnel_keeps_a_turnout_when_the_wider_rail_bed_conflicts(self):
         domain = ("land", 0, "", "", False)
