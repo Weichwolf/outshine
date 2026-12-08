@@ -42,6 +42,7 @@ def solve(
     excess_limits=None,
     smoothing=None,
     fill_only=(),
+    bending=None,
 ):
     import clarabel
     from scipy import sparse
@@ -73,6 +74,8 @@ def solve(
         cones.append(clarabel.NonnegativeConeT(len(fill_only)))
     cost = _height_cost(faces, weights, smoothing)
     objective = -cost @ (target - centre)
+    if bending is not None:
+        cost = cost + bending.T @ bending
     if excess_limits is not None:
         softened = np.flatnonzero(excess_limits > 0)
         slack_count = len(softened)
@@ -123,7 +126,9 @@ def solve(
         "matrix_shape": list(matrix.shape),
         "matrix_nonzeros": matrix.nnz,
         "hessian_nonzeros": cost.nnz,
-        "objective": (
+        "objective": "weighted vertex and surface bending least squares"
+        if bending is not None
+        else (
             "weighted vertex least squares"
             if smoothing is None
             else "weighted vertex and displacement-gradient least squares"
