@@ -2553,6 +2553,22 @@ class RoadBridgeTest(unittest.TestCase):
         )
         self.assertLess(deck_height(contacts).max(), 0.99)
 
+        protected = shapely.box(11, 2, 28, 15)
+        self.assertGreater(ground_patch.footprint.intersection(protected).area, 0)
+        inputs = ((problem, landings, courses, 0.085),)
+        (deck,), (clipped,) = fit_coupled_bridgeheads(inputs, ground, protected)
+        self.assertEqual(clipped.footprint.intersection(protected).area, 0)
+        deck_height = indexed_surface_elevations((deck.vertices, deck.triangles))
+        mesh = clipped.mesh
+        clipped_height = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+        np.testing.assert_allclose(
+            clipped_height(contacts), deck_height(contacts), atol=1e-7
+        )
+        np.testing.assert_allclose(clipped_height([[11, 3], [11, 4]]), 0, atol=1e-7)
+        self.assertIsNone(
+            fit_coupled_bridgeheads(inputs, ground, shapely.box(-1, 2, 12, 5))
+        )
+
     def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
         height = lambda xy: np.zeros(len(xy))
         source = SimpleNamespace(height=height)

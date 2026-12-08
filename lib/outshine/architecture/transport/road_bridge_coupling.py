@@ -9,6 +9,7 @@ import shapely
 from scipy.sparse import block_diag, coo_matrix, csc_matrix, diags, vstack
 
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import face_height, surface_overlay
 
 from .bridge_junctions import BridgeJunction, patch_mesh
@@ -153,8 +154,15 @@ class _TerrainProblem:
 
 def _terrain_problem(group, ground, protected):
     footprint = shapely.union_all([head.footprint for head in group])
+    breaks = tuple(head.breakline for head in group)
     if footprint.intersection(protected).area > 1e-7:
-        return None
+        ties = shapely.union_all([head.edge for head in group])
+        parts = shapely.get_parts(footprint.difference(protected))
+        nearby = shapely.dwithin(parts, ties, CONTACT_TOLERANCE_M)
+        footprint = polygonal_area(shapely.union_all(parts[nearby]))
+        if not footprint.buffer(CONTACT_TOLERANCE_M).covers(ties):
+            return None
+        breaks = (*breaks, *ground.sections.breaks_in(footprint))
     lattice_origin = min(
         (head.center for head in group), key=lambda point: tuple(point)
     )
@@ -163,7 +171,7 @@ def _terrain_problem(group, ground, protected):
         ground.height,
         lattice_origin,
         1.25,
-        breaks=tuple(head.breakline for head in group),
+        breaks=breaks,
     )
     xy, triangles = mesh.vertices[:, :2], mesh.triangles
     points = shapely.points(xy)
