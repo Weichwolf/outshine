@@ -18,6 +18,31 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class FacadeTest(unittest.TestCase):
+    def test_upper_rooms_keep_the_same_walls_as_the_camera_moves_along_the_facade(self):
+        footprint = shapely.box(0, 0, 86, 12)
+
+        def rooms_at(eye):
+            mesh = MeshBuffers()
+            draw_facade(
+                mesh,
+                np.array([0, 0]),
+                np.array([86, 0]),
+                0,
+                12,
+                FacadeView(eye, focal=300, elevation=7),
+                grounded=True,
+                bays=True,
+                room_footprint=footprint,
+                room_floor_min=4,
+            )
+            floors = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+            stations = floors[:, :, 0]
+            return floors[(stations.min(axis=1) < 36) & (stations.max(axis=1) > 36)]
+
+        first, second = rooms_at((29, -9)), rooms_at((31, -9))
+        self.assertGreater(len(first), 0)
+        np.testing.assert_allclose(first, second, atol=1e-12, rtol=0)
+
     def test_upper_windows_have_rooms_on_the_near_exposed_facade(self):
         footprint = shapely.box(0, 0, 12, 10)
 

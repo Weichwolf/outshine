@@ -1,6 +1,6 @@
 """Choose façade geometry by projected size while preserving the opening layout."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -232,9 +232,19 @@ def bay_detail(view, offset, axis, normal, pitch, columns, bottom, top):
 
 
 def storey_glazing(
-    meshes, repeat, origin, axis, normal, bottom, view, footprint, intact, floor_min
+    meshes,
+    repeat,
+    origin,
+    axis,
+    normal,
+    bottom,
+    view,
+    footprint,
+    intact,
+    detailed,
+    floor_min,
 ):
-    from .interiors.window_views import draw_window_rooms
+    from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
 
     u, v = opening_axes(repeat)
     _, height = repeat.cell_size_m
@@ -247,26 +257,35 @@ def storey_glazing(
     vertical = view.elevation - bottom - v.mean(axis=1)
     radius = view.focal * RELIEF_M / RELIEF_PIXELS
     near = along[:, None] ** 2 + vertical[None, :] ** 2 + cross**2 <= radius**2
-    near &= floors >= floor_min
-    if intact is not None:
-        near &= intact.reshape(repeat.columns, repeat.rows)
+    near &= (floors >= floor_min) & detailed[:, None]
+    available = (
+        np.ones_like(near)
+        if intact is None
+        else intact.reshape(repeat.columns, repeat.rows)
+    )
+    near &= available
     glazing = np.zeros_like(near)
+    recess = RecessPlan(repeat).depth_m
     for row in np.flatnonzero(near.any(axis=0)):
-        columns = np.flatnonzero(near[:, row])
         low, high = v[row] - row * height
-        windows = [(u[col, 0], low, u[col, 1], high) for col in columns]
-        accepted = draw_window_rooms(
-            meshes,
-            windows,
-            origin,
-            axis,
-            normal,
-            bottom + row * height,
-            height,
-            footprint,
-            recess=RecessPlan(repeat).depth_m,
-        )
-        glazing[columns, row] = [window in accepted for window in windows]
+        groups = np.unique(np.flatnonzero(near[:, row]) // MAX_ROOM_WINDOWS)
+        for group in groups:
+            start = group * MAX_ROOM_WINDOWS
+            stop = start + MAX_ROOM_WINDOWS
+            columns = start + np.flatnonzero(available[start:stop, row])
+            windows = [(u[col, 0], low, u[col, 1], high) for col in columns]
+            accepted = draw_window_rooms(
+                meshes,
+                windows,
+                origin,
+                axis,
+                normal,
+                bottom + row * height,
+                height,
+                footprint,
+                recess=recess,
+            )
+            glazing[columns, row] = [window in accepted for window in windows]
     return glazing if glazing.any() else None
 
 
@@ -314,6 +333,31 @@ def draw_facade(
     pitch = width / columns
     detail = bay_detail(view, offset, axis, normal, pitch, columns, bottom, top)
     boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
+    bands = []
+    detailed_columns = detail == 2
+    with_rooms = room_footprint is not None and detailed_columns.any()
+    for rise, band in facade_bands(width, height, columns, grounded):
+        glazing = None
+        if with_rooms:
+            available = (
+                None
+                if visible is None
+                else intact_windows(clear, band, 0.0, rise, True)[0]
+            )
+            glazing = storey_glazing(
+                meshes,
+                band,
+                a,
+                axis,
+                normal,
+                bottom + rise,
+                view,
+                room_footprint,
+                available,
+                detailed_columns,
+                room_floor_min,
+            )
+        bands.append((rise, band, glazing))
     holes = []
     for start, stop in pairwise(boundaries):
         offset_m = start * pitch
@@ -324,7 +368,8 @@ def draw_facade(
                 wall_panel(meshes, origin, a + stop * pitch * axis, bottom, top, wall)
             continue
         detailed = detail[start] == 2
-        for rise, repeat in facade_bands(span_m, height, int(stop - start), grounded):
+        for rise, band, room_glazing in bands:
+            repeat = replace(band, width_m=span_m, columns=int(stop - start))
             if visible is None:
                 intact = None
             else:
@@ -333,19 +378,8 @@ def draw_facade(
                 )
                 holes.extend(openings)
             glazing = (
-                storey_glazing(
-                    meshes,
-                    repeat,
-                    origin,
-                    axis,
-                    normal,
-                    bottom + rise,
-                    view,
-                    room_footprint,
-                    intact,
-                    room_floor_min,
-                )
-                if detailed and room_footprint is not None
+                room_glazing[start:stop]
+                if detailed and room_glazing is not None
                 else None
             )
             if visible is None:
