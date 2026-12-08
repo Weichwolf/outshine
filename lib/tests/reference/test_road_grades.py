@@ -159,6 +159,29 @@ class RoadGradeTest(unittest.TestCase):
             patch_height(edge), source.height(edge), atol=2e-6, rtol=0
         )
 
+    def test_road_bench_extends_through_the_steep_approach(self):
+        def height(xy):
+            x, y = xy.T
+            bank = 0.13 * np.clip(1 - ((x - 14) / 37) ** 8, 0, 1)
+            peak = 0.08 * np.exp(-(((x - 2) / 6) ** 2))
+            return 0.03 * x + (0.04 + bank + peak) * y
+
+        road = shapely.LineString([(-65, 0), (75, 0)])
+        source = SimpleNamespace(
+            height=height,
+            features=[("transportation", road, {"class": "minor"})],
+        )
+        vertices, quads = lattice(np.arange(-90, 92, 2), np.arange(-65, 67, 2), height)
+        source.road_terrain = SimpleNamespace(grid=lambda _: (vertices, quads))
+        product = assemble(source, 80)
+        sample = indexed_surface_elevations(product.ground_pavement("road"))
+        east = np.arange(-30, 55)
+        left, right = (np.c_[east, np.full(len(east), y)] for y in (-1, 1))
+        self.assertGreater(np.max(abs(height(left) - height(right))) / 2, 0.2)
+        self.assertLessEqual(
+            np.max(abs(sample(left) - sample(right))) / 2, ROAD_CROSSFALL_LIMIT + 1e-6
+        )
+
     def test_world_lattice_has_the_same_support_in_shifted_views(self):
         geo = np.array([[0.0009, 0.0012], [-0.0003, 0.0006], [0.0012, -0.0002]])
         world_height = lambda lat, lon: 300 + 2 * np.sin(lat * 500) + np.cos(lon * 600)

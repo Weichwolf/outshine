@@ -411,7 +411,7 @@ def fit_ground_profile(
     return BridgeJunction(footprint, fitted), grade
 
 
-def smooth_landing_shoulders(mesh, ground, grade, protected):
+def smooth_landing_shoulders(mesh, ground, grade, protected, *, match_boundary=False):
     xy, heights = mesh.vertices[:, :2], mesh.vertices[:, 2]
     correction = heights - ground(xy)
     points = shapely.points(xy)
@@ -438,6 +438,7 @@ def smooth_landing_shoulders(mesh, ground, grade, protected):
         xy[faces].mean(axis=1),
         _gradient_weights(xy, faces),
         weight=(2 * LANDING_MESH_SPACING_M) ** 4,
+        match_boundary=match_boundary,
     )
     penalty = bend.T @ bend
     fitted = fit_height_adjustment(

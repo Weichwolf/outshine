@@ -164,11 +164,16 @@ def _gradient_matrix(faces, coefficients, count):
     )
 
 
-def surface_bends(xy, faces, centres, coefficients, *, weight=1.0):
+def surface_bends(
+    xy, faces, centres, coefficients, *, weight=1.0, match_boundary=False
+):
+    from scipy.sparse import vstack
+
     edges = np.sort(faces[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1)
     order = np.lexsort(edges.T[::-1])
     edges = edges[order]
-    shared = np.flatnonzero(np.all(edges[1:] == edges[:-1], axis=1))
+    adjacent = np.all(edges[1:] == edges[:-1], axis=1)
+    shared = np.flatnonzero(adjacent)
     first, second = order[shared] // 3, order[shared + 1] // 3
     edge = xy[edges[shared, 1]] - xy[edges[shared, 0]]
     lengths = np.linalg.norm(edge, axis=1)
@@ -179,7 +184,23 @@ def surface_bends(xy, faces, centres, coefficients, *, weight=1.0):
         normal[:, 1:]
     )
     dual = np.maximum(0.25, np.linalg.norm(centres[first] - centres[second], axis=1))
-    return delta.multiply(np.sqrt(weight * lengths / dual)[:, None]).tocsc()
+    interior = delta.multiply(np.sqrt(weight * lengths / dual)[:, None])
+    if not match_boundary or not len(edges):
+        return interior.tocsc()
+    outline = np.flatnonzero(~(np.r_[adjacent, False] | np.r_[False, adjacent]))
+    outside = xy[edges[outline]]
+    edge = outside[:, 1] - outside[:, 0]
+    length = np.linalg.norm(edge, axis=1)
+    normal = edge[:, ::-1] * [-1, 1] / length[:, None]
+    face = order[outline] // 3
+    slope = gradient[2 * face].multiply(normal[:, :1])
+    slope += gradient[2 * face + 1].multiply(normal[:, 1:])
+    offset = centres[face] - outside.mean(axis=1)
+    reach = np.maximum(0.25, abs(np.einsum("ij,ij->i", offset, normal)))
+    return vstack(
+        (interior, slope.multiply(np.sqrt(weight * length / reach)[:, None])),
+        format="csc",
+    )
 
 
 def fit_height_adjustment(heights, constraints, limits, cost, free, linear, budget):
