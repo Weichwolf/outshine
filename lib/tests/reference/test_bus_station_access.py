@@ -5,6 +5,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.station_enclosures import station_enclosure_aliases
+from outshine.architecture.transport.boarding_lifts import _gallery
 from outshine.architecture.transport.bus_station_access import plan_bus_concourses
 from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
@@ -66,6 +67,21 @@ def _station():
 
 
 class BusStationAccessTest(unittest.TestCase):
+    def test_sloped_lift_gallery_stays_level_at_the_entry_and_turns(self):
+        entry = SimpleNamespace(
+            floor=SimpleNamespace(footprint=shapely.box(-4, -2, 0, 2), elevation=5)
+        )
+        axis = shapely.LineString([(-3, 0), (12, 0), (12, 9), (26, 9)])
+        gallery, _ = _gallery(axis, entry, 4)
+        sample = indexed_surface_elevations((gallery.vertices, gallery.triangles))
+        np.testing.assert_allclose(sample([[0, -0.8], [0, 0], [0, 0.8]]), 5)
+        for x, y in ((12, 0), (12, 9)):
+            xy = np.array([[x, y], [x - 0.55, y + 0.50], [x + 0.55, y - 0.50]])
+            height = sample(xy)
+            self.assertTrue(np.isfinite(height).all())
+            np.testing.assert_allclose(height, height[0], atol=1e-9)
+        np.testing.assert_allclose(sample([[26, 8.20], [26, 9.80]]), 4)
+
     def test_station_reuses_only_the_evidenced_untyped_enclosure(self):
         deck, _ = _station()
         concourse = SimpleNamespace(

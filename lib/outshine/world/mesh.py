@@ -59,6 +59,8 @@ from outshine.architecture.service_access import (
 from outshine.architecture.site_plan import ArchitecturePlan
 from outshine.architecture.station_enclosures import station_enclosure_aliases
 from outshine.architecture.transport.access_selection import select_site_access
+from outshine.architecture.transport.boarding_lift_geometry import draw_boarding_lifts
+from outshine.architecture.transport.boarding_lifts import plan_boarding_lifts
 from outshine.architecture.transport.bridgehead_fit import (
     bridgehead_deck_limit,
     draw_bridgehead,
@@ -1154,10 +1156,17 @@ def _assemble(
             if footprint not in enclosures
         )
         architecture.building_footprint_aliases += tuple(enclosures.values())
-    bus_lights = []
+    bus_lights, boarding_lifts = [], []
+    station_buildings = (
+        shapely.STRtree([form.polygon for form in forms]) if stations else None
+    )
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         bus_platforms = boarding.get(id(viaduct), ())
         bus_access = concourses.get(id(viaduct), ())
+        station_entries = tuple(
+            entries[id(access)] for access in bus_access if id(access) in entries
+        )
+        station = MeshBuffers() if station_entries else meshes
         lower = lower_decks.get(viaduct.stack_key) if viaduct.stack_spacing else None
         if (
             merge := planned_pavement.get(id(original))
@@ -1178,7 +1187,7 @@ def _assemble(
             for name in ("bridge deck", *raised_road_start)
         }
         draw_viaduct(
-            meshes,
+            station,
             viaduct,
             source.height,
             fitted.approaches,
@@ -1233,15 +1242,41 @@ def _assemble(
         for access in bus_access:
             entry = entries.get(id(access))
             draw_bus_concourse(
-                meshes,
+                station,
                 access,
                 connections=entry.upper_contacts if entry is not None else (),
                 post_seats=stair_post_seats,
             )
             lit_floors.append(access)
             if entry is not None:
-                draw_bus_station_entry(meshes, entry)
+                draw_bus_station_entry(station, entry)
                 lit_floors.append(entry.floor)
+        if station_entries:
+            zone = viaduct.footprint.buffer(2.0)
+            occupied = shapely.union_all(
+                [
+                    bodies.intersection(zone),
+                    fitted.track_paving.intersection(zone),
+                    *station_buildings.geometries[
+                        station_buildings.query(zone, "intersects")
+                    ],
+                ]
+            )
+            for entry in station_entries:
+                lifts = plan_boarding_lifts(
+                    viaduct,
+                    entry,
+                    bus_platforms,
+                    source.height,
+                    occupied,
+                    road,
+                    station,
+                )
+                if lifts and draw_boarding_lifts(station, viaduct, entry, lifts):
+                    boarding_lifts.extend(lifts)
+                    break
+            for material, (vertices, faces) in station.items():
+                meshes.add(material, vertices, faces)
         if lit_floors:
             vertices, faces = meshes["bridge deck"]
             structure = np.asarray(vertices)[
@@ -1265,6 +1300,7 @@ def _assemble(
         if lower is not None and viaduct.stayed_spans:
             draw_cable_stayed(meshes, viaduct, lower, extent, source, bridge_footing)
     architecture.bus_station_luminaires = tuple(bus_lights)
+    architecture.boarding_lifts = tuple(boarding_lifts)
     for deck in architecture.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     road_bridge_surfaces = []

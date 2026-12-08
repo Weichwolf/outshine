@@ -29,6 +29,7 @@ class ArchitecturePlan:
     bus_platforms: tuple = ()
     bus_concourses: tuple = ()
     bus_station_entries: tuple = ()
+    boarding_lifts: tuple = ()
     station_footbridges: tuple = ()
     bus_station_luminaires: tuple = ()
     platform_underpass: object | None = None
