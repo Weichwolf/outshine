@@ -37,8 +37,10 @@ def pavement_edge_profile(mesh, index, edge):
     direction = np.asarray(edge.coords)[-1] - edge.coords[0]
     origin = np.asarray(edge.coords)[0]
     distance = (contacts - origin) @ (direction / edge.length)
-    knots = np.unique(np.r_[0, edge.length, np.clip(distance.round(7), 0, edge.length)])
+    interior = (distance > TOLERANCE_M) & (distance < edge.length - TOLERANCE_M)
+    knots = np.unique(np.r_[0, distance[interior].round(7), edge.length])
     xy = origin + knots[:, None] * (direction / edge.length)
+    xy[-1] = edge.coords[-1]
     sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
     valid = shapely.area(index.geometries[face]) > 1e-10
     sample, face = sample[valid], face[valid]
