@@ -510,6 +510,10 @@ class RoadDeckRepairTest(unittest.TestCase):
             joint, 3.5, extent, (), empty, empty, retained_decks=(lower, upper)
         )
         self.assertIsNotNone(transition)
+        shared = lower.footprint.intersection(upper.footprint).intersection(
+            transition.connection.road.footprint
+        )
+        self.assertGreater(shared.area, 0.0)
         self.assertLess(transition.vertical_adjustment_m, 0.0)
         self.assertIsNone(
             plan_deck_transition(
