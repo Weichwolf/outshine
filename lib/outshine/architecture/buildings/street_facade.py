@@ -9,6 +9,7 @@ from shapely.affinity import translate
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     APPROACH_WIDTH_M,
+    ENTRY_SLAB_DEPTH_M,
     TREAD_DEPTH_M,
     door_opening,
     edge_frame,
@@ -107,7 +108,7 @@ def entrance_steps(front, bottom):
             [u[1], height, end],
             [u[0], height, end],
         ]
-        skirt = [[x, -rise - 0.16, n] for x, _, n in points]
+        skirt = [[x, -rise - ENTRY_SLAB_DEPTH_M, n] for x, _, n in points]
         faces = [
             [0, 2, 1],
             [0, 3, 2],

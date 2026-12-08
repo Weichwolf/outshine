@@ -12,6 +12,7 @@ from outshine.architecture.buildings.entrances import (
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.street_facade import draw_low_front
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
@@ -19,6 +20,85 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_step_free_entrance_joins_a_separate_sidewalk_on_supported_ground(self):
+        polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
+        model = SimpleNamespace(
+            foundation=SimpleNamespace(apron_m=6),
+            bottom=0.05,
+            top=4.05,
+            polygon=polygon,
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        soil = ([(-12, -10, 0), (12, -10, 0), (12, 0, 0), (-12, 0, 0)], faces)
+        walk = ([(-8, -8.9, 0), (8, -8.9, 0), (8, -7.1, 0), (-8, -7.1, 0)], faces)
+        paving = {"sidewalk": walk}
+        ground = {"ground": soil}
+        front = frontages(
+            [model], [[]], [], shapely.Polygon(), ground, paving, WallGround(ground)
+        )[0]
+        self.assertTrue(front.ramp)
+        self.assertAlmostEqual(front.sill, model.bottom)
+        self.assertTrue(front.needs_paving)
+        a, b = np.asarray(polygon.exterior.coords)[front.side : front.side + 2]
+        meshes = MeshBuffers()
+        meshes.add("ground", *soil)
+        meshes.add("sidewalk", *walk)
+        pave_entrances(meshes, {0: front})
+        draw_low_front(
+            meshes, a, b, model.bottom, model.top, "wall", FacadeView((0, -9)), front
+        )
+        stations = np.linspace(-8, 0, 161)
+        points = np.column_stack((np.zeros(len(stations)), stations))
+        levels = np.maximum(
+            surface_elevations(meshes["sidewalk"], points),
+            surface_elevations(meshes["paving"], points),
+        )
+        self.assertTrue(np.isfinite(levels).all())
+        self.assertAlmostEqual(levels[0], 0)
+        self.assertAlmostEqual(levels[-1], front.sill)
+        self.assertLessEqual(
+            np.max(np.abs(np.diff(levels) / np.diff(stations))), MAXIMUM_GRADE + 1e-7
+        )
+
+        cut = {
+            "ground": (
+                [(-12, -10, 0), (12, -10, 0), (12, -0.3, 0), (-12, -0.3, 0)],
+                faces,
+            )
+        }
+        self.assertFalse(
+            frontages(
+                [model], [[]], [], shapely.Polygon(), cut, paving, WallGround(cut)
+            )
+        )
+
+        above_floor = [
+            (-2, 0.03, 0.11),
+            (2, 0.03, 0.11),
+            (2, 0.085, 0.11),
+            (-2, 0.085, 0.11),
+        ]
+        raised_soil = (
+            [*soil[0], *above_floor],
+            [*faces, *[[i + 4 for i in face] for face in faces]],
+        )
+        terrain = {"ground": raised_soil}
+        with_cut = frontages(
+            [model], [[]], [], shapely.Polygon(), terrain, paving, WallGround(terrain)
+        )[0]
+        self.assertTrue(any(section.excavated for section in with_cut.floor))
+        surfaces = MeshBuffers()
+        surfaces.add("ground", *raised_soil)
+        self.assertTrue(pave_entrances(surfaces, {0: with_cut}))
+        self.assertFalse(
+            np.isfinite(surface_elevations(surfaces["ground"], [[0, 0.05]])[0])
+        )
+        self.assertAlmostEqual(
+            surface_elevations(surfaces["ground"], [[1.7, 0.05]])[0], 0.11
+        )
+
     def test_neighboring_panes_share_an_enclosed_room(self):
         first = (1.1, 0.9, 2.4, 2.3)
         second = (4.5, 0.9, 5.8, 2.3)
