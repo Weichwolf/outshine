@@ -9,7 +9,6 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 
-from .bridge_junctions import patch_mesh
 from .bus_access_routes import walk_observations
 from .bus_platforms import PEDESTRIAN_HEADROOM_M
 from .bus_station_access import (
@@ -21,9 +20,8 @@ from .bus_station_access import (
     draw_bus_concourse,
     stair_landing,
 )
-from .heights import HeightBudget, fit_surface_heights
-from .passage_pavement import MAXIMUM_GRADE
-from .road_grade_contacts import pavement_edge_profile, surface_index
+from .pedestrian_apron import fit_pedestrian_apron
+from .road_grade_contacts import surface_index
 from .route_graph import NON_PUBLIC
 from .stairs import fit_stairway_with_rest
 from .surface import close_surface
@@ -120,60 +118,6 @@ def _door_candidates(observations, lead, area, features):
     )
 
 
-def _fit_apron(footprint, inside, outer, level, sidewalk, index, height):
-    doorway, seam = shapely.LineString(inside), shapely.LineString(outer)
-    profile = pavement_edge_profile(sidewalk, index, seam)
-    if profile is None:
-        return None
-    reference = shapely.get_coordinates(profile, include_z=True)
-    axis = (outer[1] - outer[0]) / seam.length
-    span = np.linalg.norm(np.mean(outer - inside, axis=0))
-    along = np.mean(outer - inside, axis=0) / span
-    knots = (reference[:, :2] - outer[0]) @ axis
-
-    def prior(xy):
-        position = (xy - outer[0]) @ axis
-        move = np.clip(1 + (xy - outer[0]) @ along / span, 0, 1)
-        target = np.interp(position, knots, reference[:, 2])
-        return level + move * (target - level)
-
-    panels = index.geometries[index.query(footprint, "intersects")]
-    breaks = shapely.get_parts(
-        shapely.intersection(shapely.boundary(panels), footprint)
-    )
-    initial = patch_mesh(footprint, prior, inside[0], 0.30, breaks=breaks)
-    xy = initial.vertices[:, :2]
-    points = shapely.points(xy)
-    exterior = shapely.distance(points, seam)
-    start = shapely.dwithin(points, doorway, PORT_TOLERANCE_M)
-    finish = exterior <= PORT_TOLERANCE_M
-    pins = {
-        **{i: level for i in np.flatnonzero(start)},
-        **{
-            i: float(z)
-            for i, z in zip(np.flatnonzero(finish), prior(xy[finish]), strict=True)
-        },
-    }
-    existing = height(xy)
-    minimum = existing + 0.003 * np.clip(exterior / 0.30, 0, 1)
-    ranges = {
-        i: (float(z), float(max(z, initial.vertices[i, 2]) + 0.15))
-        for i, z in enumerate(minimum)
-        if np.isfinite(z) and i not in pins
-    }
-    if start.sum() < 2 or finish.sum() < 2 or (existing[start] > level + 2e-6).any():
-        return None
-    frame = np.broadcast_to(np.eye(2) / MAXIMUM_GRADE, (len(initial.triangles), 2, 2))
-    return fit_surface_heights(
-        initial,
-        frame,
-        budget=HeightBudget(time_limit_s=0.5),
-        fixed=pins,
-        ranges=ranges,
-        area_weighted=True,
-    ).mesh
-
-
 def _apron(way, street, sidewalk, index, height, road, upper):
     door = shapely.Point(way.coords[0])
     inner = shapely.get_coordinates(way.interpolate(0.8))[0]
@@ -198,7 +142,9 @@ def _apron(way, street, sidewalk, index, height, road, upper):
         area = shapely.Polygon([inside[0], outer[0], outer[-1], inside[-1]])
         if not area.is_valid or area.intersection(road).area > 1e-6:
             continue
-        apron = _fit_apron(area, inside, outer, level, sidewalk, index, height)
+        apron = fit_pedestrian_apron(
+            area, inside, outer, level, sidewalk, index, height
+        )
         if apron is not None:
             return (
                 level,

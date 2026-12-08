@@ -13,6 +13,8 @@ from outshine.architecture.transport.bus_station_lighting import (
     StairPostLuminaire,
     station_luminaires,
 )
+from outshine.architecture.transport.pedestrian_apron import fit_pedestrian_apron
+from outshine.architecture.transport.road_grade_contacts import surface_index
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -63,6 +65,26 @@ def _station():
 
 
 class BusStationAccessTest(unittest.TestCase):
+    def test_skewed_station_apron_welds_the_full_street_edge(self):
+        xy = np.array([[1.6, -1], [4.0, -1], [4.0, 3.0], [1.6, 3.0]])
+        sidewalk = Mesh(np.c_[xy, xy @ [0.035, 0.02]], np.array([[0, 1, 2], [0, 2, 3]]))
+        height = indexed_surface_elevations((sidewalk.vertices, sidewalk.triangles))
+        doorway = np.array([[0.0, 0.0], [0.0, 1.6]])
+        street = np.array([[3.0, 0.0], [2.1, 1.6]])
+        footprint = shapely.Polygon(np.vstack((doorway, street[::-1])))
+        apron = fit_pedestrian_apron(
+            footprint, doorway, street, 0.02, sidewalk, surface_index(sidewalk), height
+        )
+        self.assertIsNotNone(apron)
+        vertex = apron.vertices
+        seam = shapely.dwithin(
+            shapely.points(vertex[:, :2]), shapely.LineString(street), 2e-6
+        )
+        self.assertGreater(seam.sum(), 2)
+        np.testing.assert_allclose(
+            vertex[seam, 2], height(vertex[seam, :2]), atol=1e-6, rtol=0
+        )
+
     def test_station_lights_mount_to_drawn_soffits_with_pedestrian_clearance(self):
         deck, source = _station()
         world = assemble(source, 37, (deck,))
