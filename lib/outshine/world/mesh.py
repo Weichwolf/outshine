@@ -799,11 +799,12 @@ def _assemble(
         if (deck.outline_layer, deck.footprint) not in replaced
     )
     planar_decks = tuple(deck for deck in viaducts if isinstance(deck, Viaduct))
+    bridge_obstacles = bodies.union(crossing_space)
     architecture.road_bridges = plan_road_bridges(
         source,
         vertices,
         quads,
-        bodies.union(crossing_space),
+        bridge_obstacles,
         {way for deck in elevated for way in deck.carriageways},
         decks=(*planar_decks, *architecture.bridge_networks),
     )
@@ -822,6 +823,20 @@ def _assemble(
             ]
         ),
         {way for deck in bridges_fitted for way in deck.carriageways},
+    )
+    retained_bridges = (
+        *viaducts,
+        *architecture.bridge_networks,
+        *architecture.road_bridges,
+    )
+    architecture.road_bridges += plan_road_bridges(
+        source,
+        vertices,
+        quads,
+        bridge_obstacles,
+        {way for deck in retained_bridges for way in deck.carriageways},
+        decks=retained_bridges,
+        extended_approaches=True,
     )
     access_heads = ()
     if try_platform_access and not getattr(source, "buried_rails", ()):

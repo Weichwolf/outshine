@@ -79,6 +79,7 @@ from outshine.architecture.transport.road_deck_connection import (
     plan_road_span,
     reframe_fitted_span,
 )
+from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.road_tunnels import LINING_DEPTH, TerrainTunnel
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
@@ -1788,6 +1789,57 @@ class RoadBridgeTest(unittest.TestCase):
         xy, upper, lower = surface_overlay(bridge.top, ground, footprint)
         self.assertGreater(len(xy), 0)
         height = face_height(bridge.top, upper, xy) - face_height(ground, lower, xy)
+        self.assertGreaterEqual(height.min() - SLAB_DEPTH, 4.8)
+
+    def test_bridge_can_extend_its_seat_along_the_mapped_ground_course(self):
+        road = {"class": "motorway", "width": 7.5, "oneway": 1}
+        span = shapely.LineString([(0, 0), (150, 0)])
+        approach = shapely.LineString([(0, 0), (-20, 0), (-70, -4), (-110, -4)])
+        departure = shapely.LineString([(150, 0), (180, 0)])
+        retained = shapely.LineString([(6, -20), (6, 20)])
+        routes = (
+            (approach, road | {"id": 1}),
+            (departure, road | {"id": 2}),
+            (retained, {"class": "secondary", "width": 7.5, "id": 3}),
+        )
+        contacts = {
+            (1, axis.coords[0]): BridgeApproach(
+                np.asarray(axis.coords),
+                True,
+                True,
+                sources=(GroundRouteReplacement(way, axis),),
+            )
+            for way, axis in enumerate((approach, departure), 1)
+        }
+        source = SimpleNamespace(
+            features=[
+                (
+                    "transportation",
+                    span,
+                    road | {"brunnel": "bridge", "layer": 1, "id": 4},
+                ),
+                *(("transportation", axis, tags) for axis, tags in routes),
+            ],
+            height=lambda xy: np.zeros(len(xy)),
+            road_bridge_context=(contacts, routes),
+            optimize_bridge_surfaces=False,
+        )
+        world = assemble(source, 200)
+        (bridge,) = world.architecture.road_bridges
+        west = bridge.sections[0].mean(axis=0)
+        self.assertLess(west[0], -70)
+        self.assertLess(shapely.Point(west).distance(approach), 2e-6)
+        self.assertAlmostEqual(bridge.height(west[None, :])[0], 0.0)
+        fitted = bridge.height(bridge.sections.mean(axis=1))
+        grade = np.abs(np.diff(fitted) / np.diff(bridge.station)).max()
+        self.assertLessEqual(grade, GRADE_LIMITS["motorway"] + 1e-6)
+        footprint = bridge.footprint.intersection(route_area(retained, 7.5))
+        ground = Mesh(*world.ground_pavement("road"))
+        pavement = indexed_surface_elevations((ground.vertices, ground.triangles))
+        np.testing.assert_allclose(pavement([[-108, -4], [178, 0]]), 0, atol=1e-6)
+        xy, high, low = surface_overlay(bridge.top, ground, footprint)
+        self.assertGreater(len(xy), 0)
+        height = face_height(bridge.top, high, xy) - face_height(ground, low, xy)
         self.assertGreaterEqual(height.min() - SLAB_DEPTH, 4.8)
 
     def test_remaining_bridge_keeps_clearance_off_its_ground_approach(self):
