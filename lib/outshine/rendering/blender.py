@@ -1617,6 +1617,37 @@ def horizontal_beam_share(beam, energy, radiance, irradiance_scale):
     return beam_flux / max(1e-6, beam_flux + sky_flux)
 
 
+def upload_scene_surfaces(surface_draws, geometry):
+    for name, verts, faces, blend, rain, normals in surface_draws:
+        upload(
+            name,
+            verts,
+            faces,
+            collection=geometry,
+            smooth=name in (
+                BED_MATERIAL,
+                EVAPORITE_MAT_BED,
+                MATTE_BED,
+                OUTCROP_BED_MATERIAL,
+                BANK_MOSS,
+                MOSS_MAT,
+                nitida.ROOT,
+                *REEF_BED_MATERIALS,
+            )
+            or name in NATIVE_SOIL_ROADS
+            or name in VOLCANIC_TRACK_BLENDS
+            or name in SAND_RUT_BASES
+            or name in BEACH_SAND_SURFACES
+            or name in SANDSTONE_BLENDS
+            or name in SMOOTH_PLANT_SURFACES
+            or name.endswith(" rock")
+            or name.startswith("giant kelp "),
+            ground_blend=blend,
+            material=wet_pavement_material(name, rain),
+            shading_normals=normals,
+        )
+
+
 def render(world, place, config, args):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     scene = bpy.context.scene
@@ -1732,35 +1763,8 @@ def render(world, place, config, args):
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
-    surface_draws, crown_sites = world.rendered_surfaces
-    for name, verts, faces, blend, rain, normals in surface_draws:
-        upload(
-            name,
-            verts,
-            faces,
-            collection=geometry,
-            smooth=name in (
-                BED_MATERIAL,
-                EVAPORITE_MAT_BED,
-                MATTE_BED,
-                OUTCROP_BED_MATERIAL,
-                BANK_MOSS,
-                MOSS_MAT,
-                nitida.ROOT,
-                *REEF_BED_MATERIALS,
-            )
-            or name in NATIVE_SOIL_ROADS
-            or name in VOLCANIC_TRACK_BLENDS
-            or name in SAND_RUT_BASES
-            or name in BEACH_SAND_SURFACES
-            or name in SANDSTONE_BLENDS
-            or name in SMOOTH_PLANT_SURFACES
-            or name.endswith(" rock")
-            or name.startswith("giant kelp "),
-            ground_blend=blend,
-            material=wet_pavement_material(name, rain),
-            shading_normals=normals,
-        )
+    upload_scene_surfaces(world.take_surface_draws(), geometry)
+    crown_sites = world.rendered_crown_sites
     horizon = world.terrain_cover
     vegetation = horizon.regional
     crown_lighting = None

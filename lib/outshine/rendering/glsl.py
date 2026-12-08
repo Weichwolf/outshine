@@ -1883,7 +1883,6 @@ def render(
     prog["veil"].value = 1
     prog["eyeKm"].value = atmospheric_eye_km(world)
     ctx.enable(moderngl.DEPTH_TEST)
-    surface_draws, crown_sites = world.rendered_surfaces
     draws = [
         upload(
             ctx,
@@ -1897,7 +1896,7 @@ def render(
             shading_normals=normals,
         )
         for n, v, f, blend, rain, normals in chain(
-            surface_draws, world.understory_draws()
+            world.take_surface_draws(), world.understory_draws()
         )
     ]
     skylight_foliage = {}
@@ -1911,6 +1910,7 @@ def render(
                 caster = upload(ctx, prog, name, *grouped[1], plants)
                 if caster is not None:
                     skylight_foliage[id(batch)] = caster
+    crown_sites = world.rendered_crown_sites
     for _, meshes, plants in chain(
         crown_batches(crown_sites, deciduous_leaf_area=world.deciduous_leaf_area),
         world.aquatic.aquatic_plants(), world.paramo_tufts,

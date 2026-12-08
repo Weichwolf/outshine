@@ -1,6 +1,7 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
+from collections import deque
 from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
@@ -2049,10 +2050,20 @@ class SceneView:
         return self.local.architecture.fords
 
     @cached_property
-    def rendered_surfaces(self):
+    def _rendered_surface_data(self):
         crown_sites = []
-        draws = list(self.surface_draws(crown_sites=crown_sites))
+        draws = deque(self.surface_draws(crown_sites=crown_sites))
         return draws, crown_sites
+
+    @cached_property
+    def rendered_crown_sites(self):
+        return self._rendered_surface_data[1]
+
+    def take_surface_draws(self):
+        draws, self.rendered_crown_sites = self._rendered_surface_data
+        del self._rendered_surface_data
+        while draws:
+            yield draws.popleft()
 
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
@@ -3267,7 +3278,7 @@ class SceneView:
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
             crown_view=self.crown_view,
-            crown_sites=self.rendered_surfaces[1],
+            crown_sites=self.rendered_crown_sites,
             local_crown_radius=LOCAL_RADIUS_M,
             sparse_woodland=sparse_woodland,
             woodland_support=woodland_support,
