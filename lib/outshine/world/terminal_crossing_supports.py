@@ -46,6 +46,8 @@ def _deck_structure(deck):
     buffer.add("bridge deck", solid.vertices, solid.triangles[count:])
     draw_road_bridge_bents(buffer, deck.bents)
     draw_road_bridge_piers(buffer, deck.relocated_piers)
+    for truss in deck.through_trusses:
+        buffer.add("bridge deck", truss.mesh.vertices, truss.mesh.triangles)
     return buffer["bridge deck"]
 
 

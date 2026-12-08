@@ -205,6 +205,7 @@ def _raised_clearance(
     ceilings = [
         (soffit, domain, DEFAULT_ROAD_CLEARANCE_M) for _, soffit, domain, _ in overhead
     ]
+    columns = [column for _, _, _, piers in overhead for column in piers]
     floors = []
     for name, part in {
         "bridge deck": slice(None),
@@ -227,11 +228,28 @@ def _raised_clearance(
         floor, domain = _surface({"deck": (vertices, faces)}, "deck", area)
         if domain.area > CONTACT_TOLERANCE_M**2:
             floors.append((floor, domain, DEFAULT_ROAD_CLEARANCE_M))
-    return (
-        floors,
-        ceilings,
-        shapely.union_all([column for _, _, _, piers in overhead for column in piers]),
-    )
+    clearance_layer = layout.clearance_layer(layer)
+    for record in world.road_bridge_surfaces:
+        road = record.network
+        if not road.through_trusses or (road_supports and id(road) in road_supports):
+            continue
+        upper = road.outline_layer > clearance_layer or crosses_above_road_span(
+            road, layout, layer
+        )
+        for truss in road.through_trusses:
+            overlap = area.intersection(truss.footprint)
+            if overlap.area <= CONTACT_TOLERANCE_M**2:
+                continue
+            if not upper and road.outline_layer == clearance_layer:
+                columns.append(overlap)
+                continue
+            metal = {"truss": (truss.mesh.vertices, truss.mesh.triangles)}
+            surface, domain = _surface(metal, "truss", overlap, underside=upper)
+            if domain.area > CONTACT_TOLERANCE_M**2:
+                (ceilings if upper else floors).append(
+                    (surface, domain, DEFAULT_ROAD_CLEARANCE_M)
+                )
+    return floors, ceilings, shapely.union_all(columns)
 
 
 def fit_road_connection(
