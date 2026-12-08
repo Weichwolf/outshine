@@ -5,7 +5,13 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bus_station_access import plan_bus_concourses
+from outshine.architecture.transport.bus_station_entry import (
+    draw_bus_station_entry,
+    plan_bus_station_entry,
+)
 from outshine.architecture.transport.viaducts import Viaduct
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
@@ -59,6 +65,7 @@ class BusStationAccessTest(unittest.TestCase):
         self.assertEqual(len(concourse.stairs), 2)
         self.assertEqual(concourse.openings.intersection(deck.pavement).area, 0)
         self.assertEqual(len(concourse.supports), 2)
+        self.assertFalse(any(route.source_id == 1 for route in world.unfitted_routes))
         floor = indexed_surface_elevations(world["station terrazzo"])
         aisle = np.c_[np.full(13, -19), np.linspace(-6, 6, 13)]
         np.testing.assert_allclose(floor(aisle), concourse.elevation, atol=1e-6)
@@ -80,4 +87,57 @@ class BusStationAccessTest(unittest.TestCase):
                 shapely.Polygon(),
             ),
             (),
+        )
+
+    def test_lower_level_joins_the_upper_walk_and_a_public_sidewalk(self):
+        deck, source = _station()
+        world = assemble(source, 37, (deck,))
+        (upper,) = world.architecture.bus_concourses
+        features = [
+            *source.features,
+            _walk(shapely.box(-22, -10, 24, 10), 18, 1, "pedestrian"),
+            _walk(shapely.LineString([(-7, -3), (-7, 3)]), 19, 1),
+            _walk(
+                shapely.LineString([(24, -7), (16, -7), (-6, -7), (-7, -4.5)]), 20, 1
+            ),
+            _walk(shapely.LineString([(-7, -3), (-19, -3)]), 21, 2, "steps"),
+            _walk(shapely.LineString([(-7, 3), (-19, 3)]), 22, 2, "steps"),
+            _walk(shapely.LineString([(25, -7), (25, -20)]), 23, 0),
+        ]
+
+        sidewalk = Mesh(
+            np.array(
+                [[24.5, -20, 4.22], [27, -20, 4.22], [27, -5, 4.22], [24.5, -5, 4.22]]
+            ),
+            np.array([[0, 1, 2], [0, 2, 3]]),
+        )
+
+        entry = plan_bus_station_entry(
+            features, deck, upper, source.height, sidewalk, shapely.Polygon()
+        )
+        self.assertIsNotNone(entry)
+        self.assertEqual(len(entry.upper_contacts), 2)
+        self.assertTrue(
+            any(way == 18 and layer == 1 for way, layer, _ in entry.floor.claims)
+        )
+        for mouth in entry.upper_contacts:
+            self.assertTrue(upper.footprint.boundary.buffer(2e-6).covers(mouth))
+        self.assertGreaterEqual(upper.elevation - 0.30 - entry.floor.elevation, 2.7)
+        products = MeshBuffers()
+        draw_bus_station_entry(products, entry)
+        sample = indexed_surface_elevations(products["station terrazzo"])
+        vertices = entry.apron.vertices
+        tip = shapely.dwithin(shapely.points(vertices[:, :2]), entry.street_seam, 2e-6)
+        self.assertGreaterEqual(tip.sum(), 2)
+        np.testing.assert_allclose(vertices[tip, 2], 4.22, atol=1e-6)
+        inside = vertices[tip, :2] + 1e-4 * (
+            np.asarray(entry.doorway.centroid.coords[0])
+            - np.asarray(entry.street_seam.centroid.coords[0])
+        )
+        np.testing.assert_allclose(sample(inside), 4.22, atol=1e-4)
+        crossing = shapely.box(24.1, -10, 26, -5)
+        self.assertIsNone(
+            plan_bus_station_entry(
+                features, deck, upper, source.height, sidewalk, crossing
+            )
         )

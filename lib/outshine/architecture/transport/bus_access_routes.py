@@ -14,7 +14,7 @@ class WalkObservation:
     stairs: bool
 
 
-def _observations(features, footprint):
+def walk_observations(features, footprint):
     ways = set()
     areas = defaultdict(list)
     coverage = footprint.buffer(2e-6)
@@ -35,7 +35,7 @@ def _observations(features, footprint):
             if part.is_empty or not coverage.covers(part):
                 continue
             if part.geom_type == "Polygon" and kind == "pedestrian":
-                areas[layer].append(part)
+                areas[layer].append((tags["id"], layer, part))
             elif (
                 part.geom_type == "LineString"
                 and part.is_simple
@@ -55,7 +55,7 @@ def _observations(features, footprint):
 
 
 def bus_access_routes(features, deck, platforms):
-    observations, areas = _observations(features, deck.footprint)
+    observations, areas = walk_observations(features, deck.footprint)
     steps, paths = defaultdict(set), defaultdict(set)
     for way in observations:
         for endpoint in (way.line.coords[0], way.line.coords[-1]):
@@ -92,6 +92,16 @@ def bus_access_routes(features, deck, platforms):
     ):
         if len(links) != 2 or len({line.coords[0] for _, line, _, _ in links}) != 2:
             continue
-        area = shapely.union_all(areas.get(route.layer, ()))
+        claims = tuple(
+            claim
+            for claim in areas.get(route.layer, ())
+            if claim[2].intersects(route.line)
+        )
+        area = shapely.union_all([polygon for _, _, polygon in claims])
         if area.buffer(2e-6).covers(route.line):
-            yield route, area, tuple(sorted(links, key=lambda item: item[1].coords[0]))
+            yield (
+                route,
+                area,
+                claims,
+                tuple(sorted(links, key=lambda item: item[1].coords[0])),
+            )

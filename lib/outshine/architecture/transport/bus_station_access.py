@@ -65,6 +65,23 @@ def _platform_floor(platform, deck, xy):
     )
 
 
+def stair_landing(flight, head, heights):
+    port = flight.ports[-1]
+    if (port.edge[1] - port.edge[0]) @ (head[1] - head[0]) < 0:
+        head, heights = head[::-1], heights[::-1]
+    xy = np.r_[port.edge, head[::-1]]
+    area = shapely.Polygon(xy)
+    if not area.is_valid or area.is_empty:
+        return None
+    faces = np.array([[0, 1, 2], [0, 2, 3]])
+    if not shapely.is_ccw(area.exterior):
+        faces = faces[:, ::-1]
+    z = np.r_[[port.elevation, port.elevation], heights[::-1]]
+    if np.max(np.linalg.norm(_face_gradients(xy, faces, z), axis=1)) > MAXIMUM_GRADE:
+        return None
+    return Mesh(np.c_[xy, z], faces), area
+
+
 def _fit_upper_stair(axis, platform, deck, bottom):
     points = shapely.get_coordinates(axis)
     tip = points[-1]
@@ -84,19 +101,10 @@ def _fit_upper_stair(axis, platform, deck, bottom):
     )
     if flight is None:
         return None
-    port = flight.ports[-1]
-    if (port.edge[1] - port.edge[0]) @ (head[1] - head[0]) < 0:
-        head, heights = head[::-1], heights[::-1]
-    xy = np.r_[port.edge, head[::-1]]
-    area = shapely.Polygon(xy)
-    if not area.is_valid or area.is_empty:
+    landing = stair_landing(flight, head, heights)
+    if landing is None:
         return None
-    faces = np.array([[0, 1, 2], [0, 2, 3]])
-    if not shapely.is_ccw(area.exterior):
-        faces = faces[:, ::-1]
-    z = np.r_[[port.elevation, port.elevation], heights[::-1]]
-    if np.max(np.linalg.norm(_face_gradients(xy, faces, z), axis=1)) > MAXIMUM_GRADE:
-        return None
+    surface, area = landing
     stairwell = shapely.union_all(
         [
             area,
@@ -111,7 +119,7 @@ def _fit_upper_stair(axis, platform, deck, bottom):
         ],
         grid_size=1e-6,
     )
-    return flight, Mesh(np.c_[xy, z], faces), stairwell, shapely.LineString(head)
+    return flight, surface, stairwell, shapely.LineString(head)
 
 
 def _aisle_supports(axis, footprint, ground, blocked, elevation):
@@ -145,7 +153,9 @@ def _aisle_supports(axis, footprint, ground, blocked, elevation):
     return tuple(supports)
 
 
-def _fit_concourse(route, area, links, deck, platforms, ground, blocked, pavement):
+def _fit_concourse(
+    route, area, area_claims, links, deck, platforms, ground, blocked, pavement
+):
     floor = route.line.buffer(CONCOURSE_WIDTH_M / 2, cap_style="square").intersection(
         area
     )
@@ -214,7 +224,7 @@ def _fit_concourse(route, area, links, deck, platforms, ground, blocked, pavemen
     )
     if not supports:
         return None
-    claims = [(route.way, route.layer, footprint)]
+    claims = [(route.way, route.layer, footprint), *area_claims]
     for (mapped, _, walk, _), flight, landing, path in zip(
         links, stairs, landings, paths, strict=True
     ):
@@ -240,9 +250,9 @@ def plan_bus_concourses(
     pavement = shapely.union_all([deck.pavement, added_pavement])
     access = []
     used = shapely.Polygon()
-    for route, area, links in bus_access_routes(features, deck, platforms):
+    for route, area, area_claims, links in bus_access_routes(features, deck, platforms):
         item = _fit_concourse(
-            route, area, links, deck, platforms, ground, blocked, pavement
+            route, area, area_claims, links, deck, platforms, ground, blocked, pavement
         )
         if item is None:
             continue
@@ -253,7 +263,7 @@ def plan_bus_concourses(
     return tuple(access)
 
 
-def draw_bus_concourse(meshes, concourse):
+def draw_bus_concourse(meshes, concourse, *, connections=()):
     slab(
         meshes,
         "bridge deck",
@@ -270,7 +280,13 @@ def draw_bus_concourse(meshes, concourse):
             "bridge deck", solid.vertices, solid.triangles[len(landing.triangles) :]
         )
     contacts = [shapely.LineString(stair.ports[0].edge) for stair in concourse.stairs]
-    edge_guards(meshes, concourse.footprint, concourse, contacts, all_edges=True)
+    edge_guards(
+        meshes,
+        concourse.footprint,
+        concourse,
+        (*contacts, *connections),
+        all_edges=True,
+    )
     draw_stair_guards(
         meshes,
         concourse.stairs,

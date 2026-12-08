@@ -73,6 +73,10 @@ from outshine.architecture.transport.bus_station_access import (
     draw_bus_concourse,
     plan_bus_concourses,
 )
+from outshine.architecture.transport.bus_station_entry import (
+    draw_bus_station_entry,
+    plan_bus_station_entry,
+)
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
@@ -126,6 +130,7 @@ from outshine.architecture.transport.viaducts import (
     draw_viaduct,
     source_road_decks,
 )
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import (
     MeshBuffers,
     add_polygon_cap,
@@ -1100,6 +1105,39 @@ def _assemble(
     architecture.bus_concourses = tuple(
         item for access in concourses.values() for item in access
     )
+    entries = {}
+    if architecture.bus_concourses:
+        ground_mesh = LocalGeometry(geometry=meshes, support=support)
+        walks = tuple(
+            vertices[faces]
+            for material in WALK_MATERIALS
+            for vertices, faces in (ground_mesh.ground_pavement(material),)
+            if len(faces)
+        )
+        road = shapely.union_all(
+            [
+                shapely.union_all(shapely.polygons(vertices[faces, :2]))
+                for material in CARRIAGEWAY_MATERIALS
+                for vertices, faces in (ground_mesh.ground_pavement(material),)
+                if len(faces)
+            ]
+        )
+        if walks:
+            points = np.concatenate(walks).reshape(-1, 3)
+            sidewalk = Mesh(points, np.arange(len(points)).reshape(-1, 3))
+            for deck in viaducts:
+                for access in concourses.get(id(deck), ()):
+                    entry = plan_bus_station_entry(
+                        source.features,
+                        deck,
+                        access,
+                        source.height,
+                        sidewalk,
+                        road,
+                    )
+                    if entry is not None:
+                        entries[id(access)] = entry
+    architecture.bus_station_entries = tuple(entries.values())
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         bus_platforms = boarding.get(id(viaduct), ())
         bus_access = concourses.get(id(viaduct), ())
@@ -1175,7 +1213,14 @@ def _assemble(
             ),
         )
         for access in bus_access:
-            draw_bus_concourse(meshes, access)
+            entry = entries.get(id(access))
+            draw_bus_concourse(
+                meshes,
+                access,
+                connections=entry.upper_contacts if entry is not None else (),
+            )
+            if entry is not None:
+                draw_bus_station_entry(meshes, entry)
         viaduct_surfaces.append(
             ViaductSurface(
                 viaduct,
@@ -1324,6 +1369,9 @@ def _assemble(
     building_meshes = meshes
     clearances = list(stacked_approach_clearances(viaducts)) if forms else []
     clearances.extend(access.clearances() for access in architecture.bus_concourses)
+    clearances.extend(
+        cut for entry in architecture.bus_station_entries for cut in entry.clearances()
+    )
     architecture.service_access = plan_service_access(
         source,
         extent,
@@ -1520,7 +1568,10 @@ def _assemble(
         bus_platform_claims[platform.source_way, platform.source_layer].append(
             platform.footprint
         )
-    for access in architecture.bus_concourses:
+    for access in (
+        *architecture.bus_concourses,
+        *(entry.floor for entry in architecture.bus_station_entries),
+    ):
         for way, layer, footprint in access.claims:
             bus_platform_claims[way, layer].append(footprint)
     bus_platform_claims = {
@@ -1692,6 +1743,17 @@ def _assemble(
     retired_outlines = replaced_bridge_outlines(
         source.features, replaced_source_sections, extent
     )
+    if architecture.bus_station_entries:
+        planned_path_exclusions = shapely.union_all(
+            [
+                planned_path_exclusions,
+                *(
+                    area
+                    for entry in architecture.bus_station_entries
+                    for area in (entry.apron_footprint, entry.floor.footprint)
+                ),
+            ]
+        )
     for name, geom, prop in source.features:
         if (
             name == "transportation"
