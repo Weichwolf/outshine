@@ -58,11 +58,13 @@ from outshine.architecture.transport.road_bridges import (
     BridgeGround,
     LowerRouteIndex,
     _lower_routes,
+    _maximum_mesh_heights,
     plan_road_bridges,
     unjoined_road_deck_ends,
     unresolved_road_crossings,
 )
 from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
     RoadFeeder,
     cut_road_deck_terminal,
     fit_road_between_decks,
@@ -2594,6 +2596,80 @@ class RoadBridgeTest(unittest.TestCase):
 
         broad = replace(lower, footprint=shapely.box(-40, -60, 40, 60))
         self.assertFalse(assemble(source, 150, [broad]).architecture.road_bridges)
+
+    def test_crossing_clearance_includes_an_interior_deck_crest(self):
+        surface = Mesh(
+            np.array([(0, 0, 4), (8, 0, 4), (8, 6, 4), (0, 6, 4), (4, 3, 5)]),
+            np.array([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]),
+        )
+        panels = shapely.box([2, 9], [1, 1], [6, 10], [5, 5])
+        np.testing.assert_array_equal(
+            _maximum_mesh_heights(surface, panels), [5, -np.inf]
+        )
+
+    def test_two_bridges_without_outlines_cross_the_same_ground_road(self):
+        tags = {"class": "secondary", "brunnel": "bridge"}
+        axes = (
+            shapely.LineString([(0, -108), (0, 108)]),
+            shapely.LineString([(-145, 0), (145, 0)]),
+        )
+        ground_axis = shapely.LineString([(-65, -65), (65, 65)])
+        surface = {"class": "secondary"}
+        approaches = {
+            (layer, point): BridgeApproach(
+                np.array([point, np.asarray(point) * 1.2]), True, True
+            )
+            for layer, axis in enumerate(axes, 1)
+            for point in axis.coords
+        }
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", axes[1], tags | {"layer": 2, "id": 2}),
+                ("transportation", axes[0], tags | {"layer": 1, "id": 1}),
+                ("transportation", ground_axis, surface),
+            ],
+            road_bridge_context=(approaches, ((ground_axis, surface),)),
+        )
+        world = assemble(source, 180)
+        lower, upper = world.architecture.road_bridges
+        self.assertEqual((lower.outline_layer, upper.outline_layer), (1, 2))
+        xy, high, low = surface_overlay(
+            upper.top, lower.top, upper.footprint.intersection(lower.footprint)
+        )
+        self.assertGreater(len(xy), 0)
+        headroom = face_height(upper.top, high, xy) - face_height(lower.top, low, xy)
+        self.assertGreaterEqual(headroom.min() - SLAB_DEPTH, 4.8)
+        self.assertTrue(upper.pier_exclusions.covers(lower.footprint))
+        pavement = indexed_surface_elevations(world["road"])
+        lower_height = lower.height([[0, 0]])[0]
+        self.assertAlmostEqual(pavement([[0, 0]])[0], upper.height([[0, 0]])[0])
+        self.assertAlmostEqual(
+            pavement([[0, 0]], ceiling=lower_height + 0.001)[0], lower_height
+        )
+        self.assertTrue(
+            np.isfinite(
+                indexed_surface_elevations(world.ground_pavement("road"))([[0, 0]])[0]
+            )
+        )
+        network = RoadBridgeNetwork(
+            lower.footprint,
+            lower.lower_routes,
+            lower.pier_exclusions,
+            lower.outline_layer,
+            lower.carriageways,
+            None,
+            lower.top,
+            close_surface(lower.top, SLAB_DEPTH),
+            (),
+            (axes[0],),
+            ground_replacements=lower.ground_replacements,
+        )
+        over_network = assemble(
+            source, 180, planned_road_connections=(FittedRoadConnection(network, ()),)
+        )
+        (mounted,) = over_network.architecture.road_bridges
+        np.testing.assert_allclose(mounted.top.vertices, upper.top.vertices)
 
     def test_two_one_way_ramps_merge_on_one_deck_over_an_independent_road(self):
         west, northwest, east = (-90.0, -30.0), (-90.0, 30.0), (110.0, 0.0)
