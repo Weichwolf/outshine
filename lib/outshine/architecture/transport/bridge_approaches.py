@@ -271,7 +271,7 @@ def mapped_through_bridge_approaches(graph, project):
 def mapped_relay_landings(graph, project):
     portals = tuple(
         RoutePortal(
-            relay.ground,
+            relay.terminal,
             relay.bridge,
             relay.ground_next,
             relay.course[0].point,
