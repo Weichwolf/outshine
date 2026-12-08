@@ -17,6 +17,7 @@ class ArchitecturePlan:
     building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
     building_footprint_omissions: tuple[BuildingFootprintOmission, ...] = ()
     building_adjustments: tuple = ()
+    building_entrances: dict = field(default_factory=dict)
     service_access: tuple = ()
     covered_walks: tuple = ()
     fitted_paths: tuple = ()

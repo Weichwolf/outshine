@@ -96,6 +96,9 @@ before reserving the individual route sections.
 The site plan returns geometry, contacts and reservations. Terrain applies
 the resulting cuts and fills before natural relief and surface detail are
 added. Geometry and later placement query the same fitted surfaces.
+The building entrance plan binds a facade opening to its approach and floor.
+The same record supplies pavement, limited cuts in building soil and the
+recessed threshold for meshing.
 
 ### Shared habitat and cover
 

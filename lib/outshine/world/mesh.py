@@ -1604,14 +1604,25 @@ def _assemble(
             )
         ):
             fronts.pop(index, None)
-    pave_entrances(
+    architecture.building_entrances = {
+        footprints[index]: front for index, front in fronts.items()
+    }
+    approach_start = len(meshes.get("paving", ((), ()))[1])
+    if pave_entrances(
         meshes,
-        fronts,
+        architecture.building_entrances,
         connections=(
             plan.lower.footprint.difference(plan.lower_floor)
             for plan in architecture.parking_stair_access
         ),
-    )
+    ):
+        wall_ground = WallGround(meshes)
+    approach_stop = len(meshes.get("paving", ((), ()))[1])
+    if approach_start < approach_stop:
+        support.ground_pavement_faces["paving"] = (
+            *support.ground_pavement_faces.get("paving", ()),
+            slice(approach_start, approach_stop),
+        )
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
         draw_building(
@@ -1621,7 +1632,7 @@ def _assemble(
             grade,
             facade_view,
             adjacent,
-            fronts.get(index),
+            architecture.building_entrances.get(form.polygon),
             wall_ground,
             rail_enclosure=rail_enclosures.get(form.polygon),
             blocked_openings=partial(service_opening_bands, service)

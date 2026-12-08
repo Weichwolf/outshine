@@ -49,13 +49,33 @@ class WallGround:
         _, _, heights = self._intersection_heights(edge, hits)
         return float(heights.min(initial=np.inf))
 
-    def open_floor(self, footprint, origin, level, gradient):
+    def _covers(self, shape, hits):
+        return bool(len(hits)) and (
+            shapely.union_all(self.index.geometries[hits])
+            .buffer(CONTACT_TOLERANCE_M)
+            .covers(shape)
+        )
+
+    def height_range(self, shape):
+        hits = self.index.query(shape, "intersects")
+        if not self._covers(shape, hits):
+            return None
+        _, _, heights = self._intersection_heights(shape, hits)
+        return (float(heights.min()), float(heights.max())) if len(heights) else None
+
+    def open_floor(
+        self, footprint, origin, level, gradient, *, support_depth=None, cut_depth=0.0
+    ):
         hits = self.index.query(footprint, "intersects")
+        if support_depth is not None and not self._covers(footprint, hits):
+            return None
         if not len(hits):
             return footprint
         xy, owners, heights = self._intersection_heights(footprint, hits)
         offset = heights - (level + (xy - origin) @ gradient)
-        if np.any(offset > CONTACT_TOLERANCE_M):
+        if np.any(offset > cut_depth + CONTACT_TOLERANCE_M):
+            return None
+        if support_depth is not None and np.any(offset < -support_depth):
             return None
         deviation = np.zeros(len(hits))
         np.maximum.at(deviation, owners, abs(offset))
