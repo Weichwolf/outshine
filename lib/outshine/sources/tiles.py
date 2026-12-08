@@ -68,7 +68,6 @@ def covering_tiles(
         or not 1 <= max_tiles <= 65536
     ):
         raise ValueError("bounded geographic source window and tile budget required")
-    side = 1 << zoom
     latitude_margin = np.rad2deg(radius_m / (6378137 * (1 - 6.6943799901413165e-3)))
     furthest_latitude = abs(latitude) + latitude_margin
     longitude_margin = (
@@ -79,25 +78,40 @@ def covering_tiles(
             np.rad2deg(radius_m / (6378137 * np.cos(np.deg2rad(furthest_latitude)))),
         )
     )
-    south, north = np.clip(
-        (latitude - latitude_margin, latitude + latitude_margin),
-        -MERCATOR_LATITUDE_LIMIT,
-        MERCATOR_LATITUDE_LIMIT,
+    return _tile_rectangle(
+        longitude - longitude_margin,
+        latitude - latitude_margin,
+        longitude + longitude_margin,
+        latitude + latitude_margin,
+        zoom,
+        max_tiles,
     )
-    bounds = np.array(
-        (
-            (
-                (longitude - longitude_margin + 180) / 360,
-                (1 - np.arcsinh(np.tan(np.deg2rad(north))) / np.pi) / 2,
-            ),
-            (
-                (longitude + longitude_margin + 180) / 360,
-                (1 - np.arcsinh(np.tan(np.deg2rad(south))) / np.pi) / 2,
-            ),
-        )
+
+
+def tiles_in_bounds(bounds, zoom):
+    west, south, east, north = bounds
+    if (
+        not np.isfinite(bounds).all()
+        or not -360 <= west <= east <= 360
+        or east - west > 360
+        or not -90 <= south <= north <= 90
+        or type(zoom) is not int
+        or not 0 <= zoom <= 22
+    ):
+        raise ValueError("bounded geographic rectangle and tile zoom required")
+    return _tile_rectangle(west, south, east, north, zoom, SOURCE_WINDOW_TILE_LIMIT)
+
+
+def _tile_rectangle(west, south, east, north, zoom, max_tiles):
+    side = 1 << zoom
+    latitudes = np.clip(
+        (north, south), -MERCATOR_LATITUDE_LIMIT, MERCATOR_LATITUDE_LIMIT
     )
+    x = (np.array([west, east]) + 180) / 360
+    y = (1 - np.arcsinh(np.tan(np.deg2rad(latitudes))) / np.pi) / 2
+    bounds = np.column_stack((x, y))
     lower, upper = np.floor(bounds * side).astype(int)
-    lower[1], upper[1] = max(0, lower[1]), min(side - 1, upper[1])
+    lower[1], upper[1] = np.clip((lower[1], upper[1]), 0, side - 1)
     nx = min(side, int(upper[0] - lower[0] + 1))
     ny = int(upper[1] - lower[1] + 1)
     if nx * ny > max_tiles:

@@ -1702,7 +1702,9 @@ class RoadBridgeTest(unittest.TestCase):
             ),
             height=lambda xy: np.zeros(len(xy)),
             road_bridge_context=(contacts, ((lower, tags),)),
-            road_terrain=SimpleNamespace(grid=grid),
+            road_terrain=SimpleNamespace(
+                grid_for_bounds=lambda bounds: grid(max(abs(bounds)))
+            ),
         )
         (uncropped,) = plan_road_bridges(source, *grid(125), shapely.Polygon(), set())
         (cropped,) = plan_road_bridges(source, *grid(30), shapely.Polygon(), set())
@@ -1720,7 +1722,9 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(
             baseline.height(baseline.sections[[0, -1]].mean(axis=1)), 0, atol=1e-7
         )
-        source.road_terrain.grid = lambda radius: grid(radius, ridge=True)
+        source.road_terrain.grid_for_bounds = lambda bounds: grid(
+            max(abs(bounds)), ridge=True
+        )
         self.assertFalse(
             plan_road_bridges(source, *grid(125, ridge=True), shapely.Polygon(), set())
         )
@@ -2158,15 +2162,15 @@ class RoadBridgeTest(unittest.TestCase):
         cropped = shapely.box(-190, -190, 190, 190)
         horizons = []
 
-        def regional_ground(radius):
-            horizons.append(radius)
-            return terrain_grid(source, radius)
+        def regional_ground(bounds):
+            horizons.append(bounds)
+            return terrain_grid(source, max(abs(bounds)))
 
-        source.road_terrain = SimpleNamespace(grid=regional_ground)
+        source.road_terrain = SimpleNamespace(grid_for_bounds=regional_ground)
         [regional] = plan_road_bridge_networks(
             source, *terrain_grid(source, 190), (), (), occupied, extent=cropped
         )
-        self.assertGreater(horizons[0], 215.0)
+        self.assertGreater(horizons[0][2], 215.0)
         self.assertTrue(deck.footprint.equals_exact(regional.footprint, 1e-7))
         contacts[1, (120.0, 0.0)] = replace(contacts[1, (120.0, 0.0)], junction=())
         self.assertFalse(
@@ -2318,14 +2322,15 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertIsNone(fit_service_underpass(*cropped_args, shapely.Polygon()))
         requested = []
 
-        def support(radius):
-            requested.append(radius)
+        def support(bounds):
+            requested.append(bounds)
             return ground.vertices, ground.quads
 
-        source.road_terrain = SimpleNamespace(grid=support)
+        source.road_terrain = SimpleNamespace(grid_for_bounds=support)
         restored = fit_service_underpass(*cropped_args, shapely.Polygon())
         self.assertIsNotNone(restored)
-        self.assertEqual(requested, [73.5])
+        self.assertEqual(len(requested), 1)
+        self.assertEqual(max(abs(requested[0])), 73.5)
         np.testing.assert_allclose(restored.deck.vertices, result.deck.vertices)
         np.testing.assert_allclose(restored.pavement.mesh.vertices, pavement.vertices)
 

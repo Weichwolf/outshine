@@ -1,6 +1,7 @@
 import unittest
 from functools import partial
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -177,6 +178,23 @@ class RoadGradeTest(unittest.TestCase):
         xy = project(np.array([179.9998, 180.0, -179.9998]), np.zeros(3))
         expected = 2 * np.sin(np.deg2rad([179.9998, 180.0, -179.9998]))
         np.testing.assert_allclose(terrain_height(vertices, xy), expected, atol=1e-9)
+
+        available = {key for key in keys if key[2] < 1 << (key[0] - 1)}
+        fetch = terrain._tile
+        with patch.object(
+            terrain,
+            "_tile",
+            side_effect=lambda key: fetch(key) if key in available else None,
+        ) as request:
+            self.assertIsNone(terrain.grid(80))
+            request.reset_mock()
+            corridor, _ = terrain.grid_for_bounds((10, 5, 65, 20))
+        self.assertEqual({args[0] for args, _ in request.call_args_list}, available)
+        self.assertEqual(len(request.call_args_list), 2)
+        xy[:, 1] = 12
+        np.testing.assert_array_equal(
+            terrain_height(corridor, xy), terrain_height(vertices, xy)
+        )
 
     def test_steep_connected_pavement_uses_one_surface_with_fixed_terrain_edges(self):
         vertices, quads = lattice(

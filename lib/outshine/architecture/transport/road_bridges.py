@@ -182,8 +182,10 @@ class BridgeGround:
         if self.extent.covers(area):
             return self
         terrain = getattr(self.source, "road_terrain", None)
-        reach = max(map(abs, area.bounds)) + margin
-        grid = terrain.grid(reach) if terrain is not None else None
+        if terrain is None:
+            return None
+        bounds = np.asarray(area.bounds) + margin * np.array([-1, -1, 1, 1])
+        grid = terrain.grid_for_bounds(bounds)
         if grid is None:
             return None
         ground = BridgeGround(self.source, *grid, patch=self.patch)
@@ -661,7 +663,17 @@ def _fit_course(
     station, sections, cells, footprint = prepared
     if footprint.intersection(occupied).area > 1e-7:
         return None
-    ground = ground.covering(footprint)
+    reaches = np.array([axis.length for axis in extensions])
+    tangent = np.minimum(
+        APPROACH_SLOPE_SAMPLE_M, [path.length for path in paths] - reaches
+    )
+    anchors = np.array([axis.coords[-1] for axis in extensions])
+    beside = shapely.get_coordinates(
+        shapely.line_interpolate_point(paths, reaches + tangent)
+    )
+    sample_min = np.minimum(footprint.bounds[:2], beside.min(axis=0))
+    sample_max = np.maximum(footprint.bounds[2:], beside.max(axis=0))
+    ground = ground.covering(shapely.box(*sample_min, *sample_max), margin=0.0)
     if ground is None:
         return None
     replacements = transfers.replacements(extensions, evidence)
@@ -687,17 +699,6 @@ def _fit_course(
         low, _ = pavement.offset_bounds()
         minimum, covered = _deck_floor_bounds(cells, low, overlapping)
         floor = ground.deck_floor(pavement, station, lower)
-        reaches = np.array([axis.length for axis in extensions])
-        tangent = np.minimum(
-            APPROACH_SLOPE_SAMPLE_M, [path.length for path in paths] - reaches
-        )
-        anchors = np.array([axis.coords[-1] for axis in extensions])
-        beside = np.array(
-            [
-                path.interpolate(reach + distance).coords[0]
-                for path, reach, distance in zip(paths, reaches, tangent, strict=True)
-            ]
-        )
         end_grade = (ground.height(beside) - ground.height(anchors)) / tangent * [-1, 1]
     except ValueError:
         return None
