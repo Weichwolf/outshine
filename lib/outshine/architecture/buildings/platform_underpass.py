@@ -12,6 +12,10 @@ from outshine.architecture.transport.buried_concourse import (
     passage_surfaces,
     portal_cut,
 )
+from outshine.architecture.transport.platform_surfaces import (
+    PLATFORM_NOSING_WIDTH_M,
+    PLATFORM_WARNING_WIDTH_M,
+)
 from outshine.architecture.transport.rail_parameters import BALLAST_WIDTH
 from outshine.architecture.transport.road_tunnels import wall_panels
 from outshine.architecture.transport.route_class import route_storey
@@ -31,11 +35,7 @@ from outshine.materials.channel_bank import CHANNEL_BANK
 from outshine.terrain.ground_surface import SOIL_MATERIALS
 from outshine.terrain.wall_ground import WallGround
 
-from .surface_platforms import (
-    PLATFORM_NOSING_WIDTH_M,
-    PLATFORM_WARNING_WIDTH_M,
-    SurfacePlatform,
-)
+from .surface_platforms import SurfacePlatform
 
 WALK_WIDTH_M = 1.8
 BYPASS_WIDTH_M = 1.2

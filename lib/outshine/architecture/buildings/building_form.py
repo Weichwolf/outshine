@@ -9,6 +9,7 @@ import shapely
 
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_trim import draw_passage_trim
+from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
 from outshine.geometry.mesh_buffers import (
     add_polygon_cap,
@@ -25,7 +26,6 @@ from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import draw_facade
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
-from .surface_platforms import draw_elevated_platform
 
 
 @dataclass(frozen=True)
