@@ -385,6 +385,29 @@ class BridgePassageTest(unittest.TestCase):
         self.assertTrue(paint.intersects(box(36, -4, 60, 4)))
         self.assertFalse(paint.intersects(box(25, -4, 35, 4)))
 
+    def test_shallow_branch_keeps_edge_paint_out_of_the_shared_carriageway(self):
+        through = LineString([(0, 0), (70, 0)])
+        branch = LineString([(10, 0), (60, 9)])
+        tags = {"class": "secondary", "surface": "asphalt"}
+        pavement = shapely.union_all(
+            [axis.buffer(3.5, cap_style="flat") for axis in (through, branch)]
+        )
+        paint = network_lane_paint(
+            ((through, tags, 7), (branch, tags, 7)), pavement, edge_lines=True
+        )
+        self.assertTrue(paint.covers(shapely.Point(20, -3.3)))
+        self.assertFalse(paint.intersects(box(19, 3.24, 21, 3.36)))
+        self.assertTrue(paint.covers(shapely.Point(64, 3.3)))
+        window = box(18, -3.5, 28, 3.5)
+        cropped = network_lane_paint(
+            ((through, tags, 7), (branch, tags, 7)),
+            pavement.intersection(window),
+            edge_lines=True,
+        )
+        self.assertAlmostEqual(
+            cropped.symmetric_difference(paint.intersection(window)).area, 0
+        )
+
     def test_navigation_fit_uses_the_full_opening_across_water_crops(self):
         river = box(-65, -75, 65, 75)
         body = WaterBody(river, 0.5)
