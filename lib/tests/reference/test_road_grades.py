@@ -17,6 +17,7 @@ from outshine.geometry.geodesy import local_metric
 from outshine.terrain.ground_surface import (
     ROAD_WIDTH,
     at_grade_width,
+    indexed_surface_elevations,
     terrain_triangles,
 )
 from outshine.terrain.lattice import (
@@ -125,6 +126,38 @@ class RoadGradeTest(unittest.TestCase):
                 self.assertAlmostEqual(
                     road.max(), support_height(wider["road"], (x, edge)).max(), places=7
                 )
+
+    def test_road_bench_preserves_excluded_path_and_joins_the_native_slope(self):
+        axis = shapely.LineString([(-20, 0), (20, 0)])
+        path = shapely.LineString([(13, 6), (13, 15)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.04 * xy[:, 0] + 0.24 * xy[:, 1],
+            features=[
+                ("transportation", axis, {"class": "minor"}),
+                ("transportation", path, {"class": "path", "subclass": "footway"}),
+            ],
+        )
+        vertices, quads = lattice(
+            np.arange(-40, 42, 2), np.arange(-35, 37, 2), source.height
+        )
+        source.road_terrain = SimpleNamespace(grid=lambda _: (vertices, quads))
+        product = assemble(source, 30)
+        self.assertEqual(len(product.architecture.road_benches), 1)
+        patch = product.architecture.road_benches[0]
+        self.assertTrue(patch.footprint.intersects(axis))
+        self.assertLessEqual(patch.footprint.intersection(path).length, 2e-6)
+        pavement = indexed_surface_elevations(product.ground_pavement("road"))
+        east = np.linspace(-18, 1, 20)
+        left, right = (pavement(np.c_[east, np.full(len(east), y)]) for y in (-1, 1))
+        self.assertTrue(np.isfinite(np.r_[left, right]).all())
+        self.assertLessEqual(np.max(abs(left - right)) / 2, ROAD_CROSSFALL_LIMIT + 1e-6)
+        edge = shapely.get_coordinates(patch.footprint.boundary)
+        patch_height = indexed_surface_elevations(
+            (patch.mesh.vertices, patch.mesh.triangles)
+        )
+        np.testing.assert_allclose(
+            patch_height(edge), source.height(edge), atol=2e-6, rtol=0
+        )
 
     def test_world_lattice_has_the_same_support_in_shifted_views(self):
         geo = np.array([[0.0009, 0.0012], [-0.0003, 0.0006], [0.0012, -0.0002]])

@@ -128,6 +128,7 @@ from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
 )
+from outshine.architecture.transport.road_benches import fit_road_benches
 from outshine.architecture.transport.road_bridge_networks import (
     RoadBridgeNetwork,
     fit_road_deck_landings,
@@ -2099,6 +2100,34 @@ def fit_ground_contacts(
         surface, indices = replace_terrain_patch(
             surface, indices, vertices_in_crop, faces_in_crop
         )
+    if terrain_lattice is not None:
+        architecture.road_benches = fit_road_benches(
+            BridgeGround(source, vertices, quads),
+            paved,
+            roads["road"],
+            (
+                bodies,
+                cuts,
+                crossing_cuts,
+                junction_area,
+                reserved_decks,
+                track_paving,
+                *(roads[name] for name in roads if name != "road"),
+                *structures,
+                *(work.footprint for work, _ in earthworks),
+                *(stair.footprint for stair in stairs),
+                *(patch.footprint for patch in paved_rail_approaches.values()),
+                *(
+                    (architecture.landing_ground.patch.footprint,)
+                    if architecture.landing_ground
+                    else ()
+                ),
+            ),
+        )
+        for bench in architecture.road_benches:
+            surface, indices = replace_terrain_patch(
+                surface, indices, bench.mesh.vertices, bench.mesh.triangles
+            )
     seated = shapely.Polygon()
     if pending_seats:
         protected = shapely.union_all(

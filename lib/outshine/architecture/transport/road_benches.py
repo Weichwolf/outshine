@@ -1,0 +1,216 @@
+"""Fit carriageway benches where the underlying terrain is too steep."""
+
+from dataclasses import dataclass
+from time import monotonic
+
+import numpy as np
+import shapely
+from shapely.ops import substring
+
+from outshine.contracts import Mesh
+from outshine.geometry.geodesy import metres_at
+from outshine.terrain.ground_surface import (
+    at_grade_width,
+    carriageway_material,
+    ground_route_source,
+    route_area,
+)
+from outshine.terrain.lattice import axes as lattice_axes
+from outshine.terrain.lattice import lattice
+
+from .bridge_junctions import BridgeJunction
+from .grade_constraints import ROAD_CROSSFALL_LIMIT
+from .road_bridges import BridgeGround
+from .road_grades import GRADE_BUDGET, GRADE_LIMITS
+from .road_landing_grades import (
+    LANDING_MESH_SPACING_M,
+    PAVEMENT_EDGE_MARGIN_M,
+    fit_ground_profile,
+    smooth_landing_shoulders,
+)
+
+
+@dataclass(frozen=True, slots=True)
+class RoadFrame:
+    origin: np.ndarray
+    scale: np.ndarray
+
+    @classmethod
+    def at(cls, axis, source):
+        origin = np.asarray(axis.coords[0])
+        metres = getattr(source, "metres", None)
+        if metres is None:
+            return cls(origin, np.ones(2))
+        latitude = source.lat + origin[1] / metres[1]
+        return cls(origin, metres_at(latitude) / metres)
+
+    def from_view(self, xy):
+        return np.round((xy - self.origin) * self.scale, 6)
+
+    def to_view(self, xy):
+        return xy / self.scale + self.origin
+
+    def terrain(self, ground, bounds):
+        west, south, east, north = self.to_view(
+            np.asarray(bounds).reshape(2, 2)
+        ).ravel()
+        x, y = lattice_axes(ground.vertices)
+        ix = slice(max(0, x.searchsorted(west) - 1), x.searchsorted(east, "right") + 1)
+        iy = slice(
+            max(0, y.searchsorted(south) - 1), y.searchsorted(north, "right") + 1
+        )
+        heights = ground.vertices[:, 2].reshape(len(y), len(x))[iy, ix]
+        east = np.round((x[ix] - self.origin[0]) * self.scale[0], 6)
+        north = np.round((y[iy] - self.origin[1]) * self.scale[1], 6)
+        return BridgeGround(ground.source, *lattice(east, north, heights))
+
+
+def _crossfall(ground, frame, axis, stations, width):
+    before = shapely.get_coordinates(
+        shapely.line_interpolate_point(axis, np.maximum(0, stations - width / 8))
+    )
+    after = shapely.get_coordinates(
+        shapely.line_interpolate_point(
+            axis, np.minimum(axis.length, stations + width / 8)
+        )
+    )
+    centre = shapely.get_coordinates(shapely.line_interpolate_point(axis, stations))
+    side = (after - before)[:, ::-1] * [-1, 1]
+    length = np.linalg.norm(side, axis=1)
+    moving = length > 0
+    side[moving] *= (width / 4 / length[moving])[:, None]
+    return abs(
+        ground.height(frame.to_view(centre + side))
+        - ground.height(frame.to_view(centre - side))
+    ) / (width / 2)
+
+
+def _bench_candidates(ground, axes, pavement):
+    for view_axis, width, limit, owner in axes:
+        frame = RoadFrame.at(view_axis, ground.source)
+        axis = shapely.transform(view_axis, frame.from_view)
+        reach = 5 * width
+        spacing = min(LANDING_MESH_SPACING_M, width / 4)
+        for start in np.arange(0, axis.length, 2 * reach):
+            end = min(axis.length, start + 2 * reach)
+            segment = substring(axis, start, end)
+            if not shapely.transform(segment, frame.to_view).intersects(pavement):
+                continue
+            stations = np.linspace(
+                start, end, int(np.ceil((end - start) / spacing)) + 1
+            )
+            slopes = np.round(_crossfall(ground, frame, axis, stations, width), 6)
+            worst = int(np.argmax(slopes))
+            if slopes[worst] > ROAD_CROSSFALL_LIMIT:
+                yield slopes[worst], axis, width, limit, owner, stations[worst], frame
+
+
+def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
+    reach = 5 * width
+    core = substring(axis, max(0, station - reach), min(axis.length, station + reach))
+    target = route_area(core, width)
+    shoulder = target.buffer(width, quad_segs=2)
+    view_shoulder = shapely.transform(shoulder, frame.to_view)
+    if not ground.extent.covers(view_shoulder):
+        return None
+    reserved = shapely.transform(occupied(view_shoulder), frame.from_view)
+    if target.intersection(reserved).area > 1e-6:
+        clearance = reserved.buffer(width / 2 + PAVEMENT_EDGE_MARGIN_M)
+        apex = axis.interpolate(station)
+        core = next(
+            (
+                part
+                for part in shapely.get_parts(core.difference(clearance))
+                if part.geom_type == "LineString" and part.dwithin(apex, 1e-6)
+            ),
+            None,
+        )
+        if core is None or core.length < width:
+            return None
+        target = route_area(core, width)
+        shoulder = target.buffer(width, quad_segs=2)
+    area = shoulder.difference(reserved)
+    if (
+        not pavement.covers(shapely.transform(target, frame.to_view))
+        or target.difference(area).area > 1e-6
+    ):
+        return None
+    local = frame.terrain(ground, area.bounds)
+    fitted = fit_ground_profile(
+        local,
+        area,
+        (
+            (core, width, limit, target, True),
+            (axis, width, limit, route_area(axis, width), False),
+        ),
+        np.asarray(axis.coords[0]),
+        crossfall=ROAD_CROSSFALL_LIMIT,
+    )
+    if fitted is None:
+        return None
+    patch, grade = fitted
+    mesh = smooth_landing_shoulders(patch.mesh, local.height, grade, [reserved])
+    vertices = np.c_[frame.to_view(mesh.vertices[:, :2]), mesh.vertices[:, 2]]
+    return BridgeJunction(
+        shapely.transform(patch.footprint, frame.to_view),
+        Mesh(vertices, mesh.triangles),
+    )
+
+
+def fit_road_benches(ground, routes, pavement, protected):
+    if pavement.is_empty:
+        return ()
+    pavement = pavement.buffer(PAVEMENT_EDGE_MARGIN_M)
+    shapely.prepare(pavement)
+    axes, footprints, owners, seen = [], [], [], set()
+    for geometry, tags in routes:
+        width = at_grade_width(tags)
+        if width is None or geometry.is_empty:
+            continue
+        limit = GRADE_LIMITS.get(tags.get("class"))
+        for part in shapely.get_parts(geometry):
+            axis = shapely.normalize(part)
+            if axis.geom_type != "LineString" or axis.length < LANDING_MESH_SPACING_M:
+                continue
+            owner = ground_route_source(axis, tags)
+            key = owner, axis, width
+            if key in seen:
+                continue
+            seen.add(key)
+            footprints.append(route_area(axis, width))
+            owners.append(owner)
+            if limit is not None and carriageway_material(tags) == "road":
+                axes.append((axis, width, limit, owner))
+    fixed = shapely.STRtree(shapely.get_parts(tuple(protected)))
+    roads = shapely.STRtree(footprints)
+    candidates = sorted(
+        _bench_candidates(ground, axes, pavement),
+        key=lambda item: (-item[0], tuple(item[-1].origin), item[5]),
+    )
+    patches = []
+    deadline = monotonic() + GRADE_BUDGET.time_limit_s
+    for _, axis, width, limit, owner, station, frame in candidates:
+        if monotonic() >= deadline:
+            break
+
+        def occupied(area, owner=owner):
+            nearby = fixed.geometries[fixed.query(area, "intersects")]
+            other = [
+                roads.geometries[i]
+                for i in roads.query(area, "intersects")
+                if owners[i] != owner
+            ]
+            installed = [
+                patch.footprint for patch in patches if area.intersects(patch.footprint)
+            ]
+            return shapely.union_all([*nearby, *other, *installed])
+
+        try:
+            patch = _fit_bench(
+                ground, axis, width, limit, station, frame, pavement, occupied
+            )
+        except (ValueError, shapely.GEOSException):
+            continue
+        if patch is not None:
+            patches.append(patch)
+    return tuple(patches)

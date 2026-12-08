@@ -180,7 +180,7 @@ def _road_bands(axis, width, footprint):
     return bands, directions
 
 
-def _grade_rows(faces, gradients, prior, index, roads, junctions):
+def _grade_rows(faces, gradients, prior, index, roads, junctions, *, crossfall=None):
     points = faces.max() + 1
     rows, caps = [], []
     needs_fit = False
@@ -197,10 +197,10 @@ def _grade_rows(faces, gradients, prior, index, roads, junctions):
         forward = directions[lane]
         frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
         actual = np.abs(np.einsum("fki,fi->fk", frame, prior[face]))
-        bounds = np.tile(
-            [limit, ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL],
-            (len(face), 1),
-        )
+        lateral = crossfall
+        if lateral is None:
+            lateral = ROAD_CROSSFALL if limit <= 0.085 else LOCAL_ROAD_CROSSFALL
+        bounds = np.tile([limit, lateral], (len(face), 1))
         if not strict:
             key = shapely.normalize(axis)
             transitions = [
@@ -335,6 +335,24 @@ def _fit_region(
     area = area.difference(shapely.union_all([*protected, *reserves]))
     if area.is_empty or target.difference(area).area > 1e-6:
         return None
+    ground = ground_for(shapely.union_all([area, *(link.footprint for link in links)]))
+    if ground is None:
+        return None
+    origin = np.asarray(
+        min(axis.coords[0] for axis, _, _, _, strict in road_rows if strict)
+    )
+    fitted = fit_ground_profile(ground, area, road_rows, origin, junctions=junctions)
+    if fitted is None:
+        return None
+    patch, grade = fitted
+    return ground, patch, grade
+
+
+def fit_ground_profile(
+    ground, area, road_rows, origin, *, junctions=(), crossfall=None
+):
+    if area.is_empty or area.difference(ground.extent).area > 1e-6:
+        return None
     columns, rows = (
         np.ceil(
             np.ptp(np.asarray(area.bounds).reshape(2, 2), axis=0)
@@ -344,12 +362,6 @@ def _fit_region(
     )
     if 2 * columns * rows > GRADE_BUDGET.max_faces:
         return None
-    ground = ground_for(shapely.union_all([area, *(link.footprint for link in links)]))
-    if ground is None or area.difference(ground.extent).area > 1e-6:
-        return None
-    origin = np.asarray(
-        min(axis.coords[0] for axis, _, _, _, strict in road_rows if strict)
-    )
     mesh = _landing_mesh(
         area,
         [row[3] for row in road_rows],
@@ -372,7 +384,9 @@ def _fit_region(
     index = shapely.STRtree(panels)
     weights = _gradient_weights(vertices[:, :2], faces)
     prior = np.einsum("fij,fj->fi", weights, vertices[faces, 2])
-    system = _grade_rows(faces, weights, prior, index, road_rows, junctions)
+    system = _grade_rows(
+        faces, weights, prior, index, road_rows, junctions, crossfall=crossfall
+    )
     if system is None:
         return None
     pins = np.flatnonzero(
@@ -394,7 +408,7 @@ def _fit_region(
     fitted = _fit_heights(mesh, grade)
     if fitted is None:
         return None
-    return ground, BridgeJunction(footprint, fitted), grade
+    return BridgeJunction(footprint, fitted), grade
 
 
 def smooth_landing_shoulders(mesh, ground, grade, protected):
