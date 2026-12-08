@@ -11,30 +11,38 @@ from outshine.architecture.transport.road_deck_connection import FittedRoadConne
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
     RoadForkExit,
+    mapped_linked_road_forks,
     mapped_road_forks,
     road_fork_exits,
 )
 from outshine.architecture.transport.route_graph import (
     RouteAttributes,
+    RouteFrontier,
     RouteGraph,
     RouteNode,
     RoutePath,
 )
 from outshine.architecture.transport.route_portals import RouteBridgeJoint, RoutePortal
-from outshine.architecture.transport.route_tiles import grid_point
+from outshine.architecture.transport.route_tiles import geography, grid_point
 from outshine.architecture.transport.surface import close_surface, slab_for_rendering
 from outshine.architecture.transport.surface_rail import surface_rail_blockers
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.world.geometry_products import LocalGeometry, UnfittedRouteSurface
+from outshine.terrain.ground_surface import route_area
+from outshine.terrain.lattice import terrain_grid
+from outshine.world.geometry_products import (
+    LocalGeometry,
+    SupportProducts,
+    UnfittedRouteSurface,
+)
 from outshine.world.road_connection_repairs import (
     RoadConnectionRepair,
     _clearance_floors,
     _retained_floors,
     accepts_road_connection,
 )
-from outshine.world.road_fork_repairs import _fork_layout, _layouts
+from outshine.world.road_fork_repairs import _fork_layout, _layouts, road_fork_repairs
 
 
 def _path(way, coords, layer, direction=1):
@@ -42,13 +50,56 @@ def _path(way, coords, layer, direction=1):
     domain = ("land", layer, role, "", False)
     return RoutePath(
         ((14, 8192, 8192), way),
-        RouteAttributes("motorway", domain, (direction,), frozenset({"motor"}), ()),
+        RouteAttributes(
+            "motorway",
+            domain,
+            (direction,),
+            frozenset({"motor"}),
+            (("class", "motorway"),),
+        ),
         tuple(RouteNode(grid_point(x / 111000, y / 111000), domain) for x, y in coords),
     )
 
 
 def _project(lon, lat):
     return np.column_stack((lon, lat)) * 111000
+
+
+def _linked_fork_graph():
+    ground = _path(21, [(0, -170), (0, -80)], 0)
+    stem = _path(22, [(0, -80), (0, -40)], 1)
+    direct = _path(23, [(0, -40), (-70, 0)], 1)
+    link = _path(24, [(0, -40), (55, 0), (100, 60)], 1)
+    north = _path(25, [(100, 60), (100, 130)], 1)
+    east = _path(26, [(100, 60), (170, 85)], 1)
+    exits = (
+        _path(27, [(-70, 0), (-150, 46)], 0),
+        _path(28, [(100, 130), (100, 220)], 0),
+        _path(29, [(170, 85), (250, 114)], 0),
+    )
+    drive = frozenset({"motor"})
+    entry = RoutePortal(
+        ground.nodes[-1],
+        stem.nodes[0],
+        ground.nodes[0].point,
+        stem.nodes[1].point,
+        drive,
+        frozenset(),
+    )
+    portals = tuple(
+        RoutePortal(
+            route.nodes[0],
+            branch.nodes[-1],
+            route.nodes[1].point,
+            branch.nodes[-2].point,
+            frozenset(),
+            drive,
+        )
+        for branch, route in zip((direct, north, east), exits, strict=True)
+    )
+    return RouteGraph(
+        (ground, stem, direct, link, north, east, *exits), (), (), (), (entry, *portals)
+    )
 
 
 class RoadForkTest(unittest.TestCase):
@@ -222,6 +273,76 @@ class RoadForkTest(unittest.TestCase):
             ),
             (),
         )
+
+    def test_linked_forks_report_external_inlets_and_tile_frontiers(self):
+        graph = _linked_fork_graph()
+        link, east = graph.paths[3], graph.paths[5]
+        inlet = _path(30, [(85, -80), (55, 0)], 1)
+        cut = RouteFrontier(east.source, east.nodes[-1], ((14, 8193, 8192),))
+        graph = replace(
+            graph,
+            paths=(*graph.paths, inlet),
+            frontiers=(cut,),
+            portals=graph.portals[:-1],
+        )
+        forks = tuple(
+            mapped_road_forks(graph, _project, shapely.box(-260, -260, 260, 260))
+        )
+        (linked,) = mapped_linked_road_forks(graph, _project, forks)
+        self.assertEqual(linked.inlets, ((inlet.nodes[0], link.nodes[1]),))
+        self.assertEqual(linked.frontiers, (cut,))
+        self.assertEqual(
+            [
+                part.sections[0][0]
+                for part in (linked.direct, linked.connector, *linked.branches)
+            ],
+            [23, 24, 25, 26],
+        )
+
+    def test_world_fits_linked_forks_only_with_all_four_ground_ports(self):
+        graph = _linked_fork_graph()
+        radius = 270
+        source = SimpleNamespace(
+            metric=_project,
+            road_bridge_graph=graph,
+            features=[],
+            viaduct_context=(),
+            height=lambda xy: np.zeros(len(xy)),
+        )
+        source.road_terrain = SimpleNamespace(
+            grid=lambda radius: terrain_grid(source, radius)
+        )
+        mesh = MeshBuffers()
+        for path in (graph.paths[0], *graph.paths[-3:]):
+            axis = shapely.LineString(
+                _project(*np.asarray([geography(node.point) for node in path.nodes]).T)
+            )
+            vertices = np.asarray(route_area(axis, 9.0).exterior.coords)[:4]
+            mesh.add("road", np.c_[vertices, np.zeros(4)], [[0, 1, 2], [0, 2, 3]])
+        world = LocalGeometry(
+            mesh,
+            support=SupportProducts(ground_pavement_faces={"road": (slice(0, 8),)}),
+            unfitted_routes=(
+                UnfittedRouteSurface(22, shapely.Polygon(), "road", slice(0, 0)),
+            ),
+        )
+        repair = next(road_fork_repairs(source, world, radius))
+        road = repair.connection.road
+        self.assertEqual(len(road.anchors), 4)
+        self.assertEqual(
+            {
+                way
+                for way, layer, _ in repair.connection.replaced_source_sections
+                if layer
+            },
+            {22, 23, 24, 25, 26},
+        )
+        probes = np.array(
+            [(0, -60), (-35, -20), (55, 0), (100, 60), (100, 95), (135, 72.5)]
+        )
+        self.assertTrue(np.isfinite(road.height(probes)).all())
+        source.road_bridge_graph = replace(graph, portals=graph.portals[:-1])
+        self.assertIsNone(next(road_fork_repairs(source, world, radius), None))
 
     def test_road_fork_selects_owned_decks_and_directed_ground_exits(self):
         extent = shapely.box(-100, -100, 100, 100)

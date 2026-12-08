@@ -15,7 +15,9 @@ from outshine.architecture.transport.road_deck_connection import (
 )
 from outshine.architecture.transport.road_fork_inlets import road_fork_inlets
 from outshine.architecture.transport.road_forks import (
+    mapped_linked_road_forks,
     mapped_road_forks,
+    road_course_exits,
     road_fork_exits,
 )
 from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
@@ -51,14 +53,19 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
     if swap:
         exits = exits[::-1]
         arms.reverse()
-    main, branch = exits
-    (main_axis, main_cut), (branch_axis, branch_cut) = arms
+    main = exits[0]
+    main_axis, main_cut = arms[0]
     inlet = fork.inlet.axis
     lead = substring(inlet, station, inlet.length)
     spine = shapely.LineString(
         [*lead.coords, *fork.stem.axis.coords[1:], *main_axis.coords[1:]]
     )
-    feeders = [RoadFeeder(branch_axis.reverse(), branch_cut, deck=branch.deck)]
+    feeders = [
+        RoadFeeder(axis.reverse(), cut, deck=exit.deck, receiving_axis=index)
+        for index, (exit, (axis, cut)) in enumerate(
+            zip(exits[1:], arms[1:], strict=True)
+        )
+    ]
     for extra, port in zip(inlets, ports, strict=True):
         axis = extra.course.axis
         ground = extra.course.sections[0][2]
@@ -92,7 +99,7 @@ def _fork_layout(fork, width, stations, exits, inlets, *, swap=False):
 def _replaced_sections(fork, seats, layout, inlets):
     limits = (
         shapely.Point(layout.axes[0].coords[-1]),
-        shapely.Point(layout.axes[1].coords[0]),
+        *(shapely.Point(axis.coords[0]) for axis in layout.axes[1 : len(seats)]),
     )
     within = []
     for seat, endpoint in zip(seats, limits, strict=True):
@@ -122,10 +129,55 @@ def _layouts(fork, inlets, exits, pavement, width, grade):
         ground_port_stations(axis, width, pavement, grade) for axis in ground_runs
     )
     for ports in ground_port_combinations(stations, 6):
-        for swap in (False, True):
+        for swap in (False, True) if len(exits) == 2 else (False,):
             layout, seats = _fork_layout(fork, width, ports, exits, inlets, swap=swap)
             if layout is not None:
                 yield layout, seats
+
+
+def _linked_exits(fork, exits):
+    direct, *branches = exits
+    connector = fork.connector
+    for first, second in (branches, branches[::-1]):
+        course = first.course
+        via = replace(
+            course,
+            axis=shapely.LineString([*connector.axis.coords, *course.axis.coords[1:]]),
+            sections=(*connector.sections, *course.sections),
+            nodes=(*connector.nodes, *course.nodes[1:]),
+        )
+        axis = shapely.LineString([*connector.axis.coords, *first.axis.coords[1:]])
+        yield direct, replace(first, course=via, axis=axis), second
+
+
+def _fork_candidates(forks, graph, project, decks, ways):
+    unresolved = []
+    for fork in forks:
+        width = carriageway_width(dict(fork.tags))
+        if width is None:
+            continue
+        exits = road_fork_exits(fork, graph, project, decks, ways, width)
+        if exits:
+            incoming = road_fork_inlets(graph, fork, exits, project)
+            yield fork, width, exits, incoming
+        else:
+            unresolved.append(fork)
+    for linked in mapped_linked_road_forks(graph, project, unresolved):
+        fork = linked.upstream
+        courses = (linked.direct, linked.connector, *linked.branches, fork.stem)
+        if (
+            linked.inlets
+            or len({layer for course in courses for _, layer, _ in course.sections})
+            != 1
+        ):
+            continue
+        width = carriageway_width(dict(fork.tags))
+        exits = road_course_exits(
+            (linked.direct, *linked.branches), graph, project, decks, ways, width
+        )
+        if exits:
+            for configuration in _linked_exits(linked, exits):
+                yield fork, width, configuration, ()
 
 
 def road_fork_repairs(source, world, radius):
@@ -134,8 +186,12 @@ def road_fork_repairs(source, world, radius):
         for cap in getattr(world, "unfitted_routes", ())
         if cap.material in CARRIAGEWAY_MATERIALS
     }
-    graph = getattr(source, "transport_graph", None)
-    if not unfitted or graph is None or not hasattr(source, "road_terrain"):
+    if not unfitted or not hasattr(source, "road_terrain"):
+        return
+    graph = getattr(source, "road_bridge_graph", None)
+    if graph is None:
+        graph = getattr(source, "transport_graph", None)
+    if graph is None:
         return
     claimed = {
         (way, layer)
@@ -164,17 +220,10 @@ def road_fork_repairs(source, world, radius):
     ground = BridgeGround(source, *source.road_terrain.grid(radius))
     elevation = indexed_surface_elevations((pavement.vertices, pavement.triangles))
     occupied = shapely.union_all(world.architecture.building_footprints)
-    for fork in forks:
+    for fork, width, exits, incoming in _fork_candidates(
+        forks, graph, source.metric, world.architecture.viaducts, ways
+    ):
         tags = dict(fork.tags)
-        width = carriageway_width(tags)
-        if width is None:
-            continue
-        exits = road_fork_exits(
-            fork, graph, source.metric, world.architecture.viaducts, ways, width
-        )
-        if not exits:
-            continue
-        incoming = road_fork_inlets(graph, fork, exits, source.metric)
         variants = (incoming, ()) if incoming else ((),)
         for inlets in variants:
             for layout, seats in _layouts(
