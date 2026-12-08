@@ -6,7 +6,7 @@ from functools import cached_property, partial
 from itertools import chain
 from time import monotonic
 from types import SimpleNamespace
-from typing import NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 import clarabel
 import numpy as np
@@ -14,6 +14,7 @@ import shapely
 from scipy.sparse import csc_matrix, diags, triu, vstack
 
 from outshine.architecture.buildings.structures import suppressed
+from outshine.architecture.construction import default_surface
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.mesh_crop import crop_triangles
@@ -119,6 +120,9 @@ from .tram_rails import RAIL_HEAD_SPACING_M
 from .tram_routes import TRAM_BED_WIDTH_M, TRAM_GRADE_LIMIT, tram_network
 from .viaducts import LOWER_CLEARANCE, SLAB_DEPTH
 
+if TYPE_CHECKING:
+    from .road_through_truss import RoadThroughTruss
+
 PORTAL_GRADING_REACH_M = 16.0
 CROSSFALL_TRANSITION_M = 18.0
 BRIDGE_CROSSFALL = 0.045
@@ -178,6 +182,7 @@ class RoadBridgeNetwork:
     stepped_walks: tuple[SteppedWalkCut, ...] = ()
     bents: tuple[RoadBridgeBent, ...] = ()
     relocated_piers: tuple[RoadBridgePier, ...] = ()
+    through_trusses: tuple["RoadThroughTruss", ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -3067,6 +3072,12 @@ def draw_road_bridge_network(
         )
     draw_road_bridge_bents(meshes, deck.bents)
     draw_road_bridge_piers(meshes, deck.relocated_piers)
+    for truss in deck.through_trusses:
+        meshes.add(
+            default_surface("bridge.steel_truss", "truss"),
+            truss.mesh.vertices,
+            truss.mesh.triangles,
+        )
     supports = [
         pier.footprint
         for pier in deck.relocated_columns

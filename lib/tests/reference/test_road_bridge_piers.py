@@ -9,6 +9,7 @@ from outshine.architecture.building_clearances import (
     bridge_clearances,
 )
 from outshine.architecture.buildings.building_form import building_form
+from outshine.architecture.construction import default_surface
 from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.architecture.transport.road_bridge_bents import fit_road_bridge_bent
 from outshine.architecture.transport.road_bridge_networks import (
@@ -140,6 +141,76 @@ class RoadBridgePierTest(unittest.TestCase):
                 monotonic() + 5.0,
             )
         )
+
+    def test_blocked_pier_run_uses_steel_beside_the_lane_only_when_crossings_fit(self):
+        empty = shapely.Polygon()
+        area = shapely.box(0, -2, 100, 2)
+        extent = shapely.box(-3, -15, 103, 15)
+        corridor = shapely.box(21, -11, 63, 11)
+        axis = shapely.LineString([(0, 0), (100, 0)])
+
+        def plane(shape, level):
+            return patch_mesh(shape, lambda xy: np.full(len(xy), level), np.zeros(2), 4)
+
+        top = plane(area, 11)
+        ground = plane(extent, 0)
+        network = RoadBridgeNetwork(
+            area,
+            corridor,
+            empty,
+            2,
+            frozenset(),
+            None,
+            top,
+            close_surface(top, 1),
+            (),
+            (axis,),
+        )
+        old = tuple(foot for _, foot in network.supports)
+        removed = tuple(foot for foot in old if corridor.intersects(foot))
+        self.assertEqual(len(removed), 1)
+
+        def replace_support(clearance_floor):
+            return fit_road_support_layout(
+                network,
+                removed,
+                old,
+                ground,
+                corridor,
+                empty,
+                ((plane(corridor, clearance_floor), corridor, 4.8),),
+                monotonic() + 5,
+            )
+
+        revised = replace_support(1.0)
+        self.assertIsNotNone(revised)
+        (truss,) = revised.through_trusses
+        self.assertEqual(
+            [foot for _, foot in revised.supports],
+            [foot for foot in old if foot not in removed],
+        )
+        self.assertIs(revised.top, top)
+        self.assertIsNone(replace_support(5.7))
+        bearings = tuple(foot for _, foot in revised.supports)
+        self.assertIsNone(
+            fit_road_support_layout(
+                revised,
+                bearings[:1],
+                bearings,
+                ground,
+                corridor,
+                empty,
+                ((plane(corridor, 1), corridor, 4.8),),
+                monotonic() + 5,
+            )
+        )
+        meshes = MeshBuffers()
+        flat = lambda xy: np.zeros(len(xy))
+        draw_road_bridge_network(
+            meshes, revised, flat, flat, extent, water=empty, footing_height=flat
+        )
+        steel = default_surface("bridge.steel_truss", "truss")
+        self.assertEqual(len(meshes[steel][1]), len(truss.mesh.triangles))
 
     def test_transverse_support_spans_a_retained_road(self):
         footprint = shapely.box(0, -2, 40, 2)

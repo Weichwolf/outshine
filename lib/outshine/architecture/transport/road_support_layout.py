@@ -12,6 +12,7 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from .road_bridge_bents import fit_road_bridge_bent
 from .road_bridge_piers import fit_road_bridge_pier
 from .road_bridges import PIER_INTERVAL_M
+from .road_through_truss import fit_road_through_truss
 from .supports import SupportVolumeBuilder
 from .viaducts import SLAB_DEPTH
 
@@ -170,8 +171,17 @@ def fit_road_support_run(
 def fit_road_support_layout(
     deck, removed, emitted, ground, reserved, blocked, clearances, deadline
 ):
-    if not removed:
+    if not removed or any(
+        foot.covers(bearing)
+        for truss in deck.through_trusses
+        for bearing in truss.bearings
+        for foot in removed
+    ):
         return None
+    if deck.through_trusses:
+        blocked = shapely.union_all(
+            [blocked, *(truss.footprint for truss in deck.through_trusses)]
+        )
     retained = tuple(
         part for part in emitted if all(part is not old for old in removed)
     )
@@ -196,7 +206,23 @@ def fit_road_support_layout(
         deadline,
     )
     if fitted is None:
-        return None
+        truss = fit_road_through_truss(
+            deck,
+            axis,
+            stations,
+            ground,
+            blocked,
+            clearances,
+            maximum_span_m=2 * PIER_INTERVAL_M,
+            deadline=deadline,
+        )
+        if truss is None:
+            return None
+        return replace(
+            deck,
+            pier_exclusions=shapely.union_all([deck.pier_exclusions, *removed]),
+            through_trusses=(*deck.through_trusses, truss),
+        )
     piers, bents = fitted
     return replace(
         deck,
