@@ -283,9 +283,10 @@ def plan_deck_transition(
         None,
         top,
         close_surface(top, SLAB_DEPTH),
-        tuple(seat.edge for seat in seats),
+        (),
         (axis,),
         edge_markings=True,
+        deck_seams=tuple(seat.edge for seat in seats),
     )
     return RoadDeckTransition(
         joint,

@@ -164,7 +164,7 @@ def street_tram_surfaces(
         tracks = getattr(deck, "tram_tracks", ())
         if not tracks:
             continue
-        ends = shapely.union_all(shapely.buffer(deck.anchors, TRAM_BED_WIDTH_M))
+        ends = shapely.union_all(shapely.buffer(deck.ground_anchors, TRAM_BED_WIDTH_M))
         joined.extend(
             _clip_axes([track.course for track in tracks], ends.intersection(extent))
         )

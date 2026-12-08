@@ -137,6 +137,6 @@ def _with_open_deck_ends(span, edges):
     seams = tuple(edge for edge in edges if edge not in span.span_seams)
     return replace(
         span,
-        road=replace(span.road, anchors=(*span.road.anchors, *seams)),
+        road=replace(span.road, deck_seams=(*span.road.deck_seams, *seams)),
         span_seams=(*span.span_seams, *seams),
     )

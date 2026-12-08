@@ -112,11 +112,12 @@ def reframe_fitted_span(connection, source, target):
             carriageways=frozenset(map(id, axes)),
             top=mesh(road.top),
             solid=mesh(road.solid),
-            anchors=tuple(map(geometry, road.anchors)),
+            ground_anchors=tuple(map(geometry, road.ground_anchors)),
             axes=axes,
             lane_dividers=geometry(road.lane_dividers),
             ground_paint=geometry(road.ground_paint),
             ground_pavement=geometry(road.ground_pavement),
+            deck_seams=tuple(map(geometry, road.deck_seams)),
         ),
         tuple(
             replace(
@@ -172,6 +173,7 @@ class RoadSpanSurface:
         except (ValueError, shapely.GEOSException):
             return None
         layout = self.layout
+        contacts = tuple(contact for _, contact in layout.deck_joins)
         road = RoadBridgeNetwork(
             layout.footprint,
             self.lower_area,
@@ -181,16 +183,17 @@ class RoadSpanSurface:
             replaces,
             top,
             slab,
-            (*self.profile.anchors, *layout.span_seams),
+            layout.ground_edges,
             layout.axes,
             edge_markings=True,
             ground_pavement=polygonal_area(
                 self.profile.terrain_relief_area.intersection(layout.footprint)
             ),
+            deck_seams=(*(contact.edge for contact in contacts), *layout.span_seams),
         )
         return FittedRoadConnection(
             road,
-            tuple(contact for _, contact in layout.deck_joins),
+            contacts,
             span_seams=layout.span_seams,
         )
 
@@ -413,10 +416,11 @@ def fit_road_deck_connection(
         None,
         top,
         solid,
-        (toe, seam),
+        (toe,),
         (course,),
         ground_pavement=cut.intersection(footprint),
         edge_markings=True,
+        deck_seams=(seam,),
     )
     return FittedRoadConnection(
         road,
@@ -497,9 +501,10 @@ def fit_road_between_decks(
         None,
         top,
         solid,
-        seams,
+        (),
         (course,),
         edge_markings=True,
+        deck_seams=seams,
     )
     return FittedRoadConnection(
         road,
@@ -934,7 +939,7 @@ def prepare_road_span(
     if surface is None or not np.isfinite(surface.vertices).all():
         return None
     return RoadSpanSurface(
-        layout,
+        replace(layout, ground_edges=ground_edges),
         RoadSurface(
             surface,
             layout.axes,

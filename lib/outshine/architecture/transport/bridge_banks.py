@@ -58,7 +58,7 @@ class RoadBankContact:
         supported = road.ground_pavement
         if supported is None or supported.is_empty:
             return None
-        seams = shapely.union_all((*road.anchors, *road.ground_seams))
+        seams = shapely.union_all((*road.pavement_contacts, *road.ground_seams))
         edge = road.footprint.boundary.intersection(supported.buffer(2e-6))
         edge = edge.difference(seams.buffer(2e-6))
         if edge.length < END_TAPER_M:

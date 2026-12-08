@@ -654,7 +654,7 @@ class BridgePassageTest(unittest.TestCase):
             top=top,
             footprint=footprint,
             ground_pavement=box(-16, -2, 0, 2),
-            anchors=(LineString([(-16, -2), (-16, 2)]),),
+            pavement_contacts=(LineString([(-16, -2), (-16, 2)]),),
             ground_seams=(),
         )
         contact = RoadBankContact.from_network(road)

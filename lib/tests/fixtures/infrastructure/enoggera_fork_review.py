@@ -168,10 +168,7 @@ def _measure(world, connection, floors, grade_limit):
     if maximum_grade > grade_limit:
         raise ValueError("The built fork exceeds the grade limit")
 
-    ground_count = (
-        len(road.anchors) - len(connection.contacts) - len(connection.span_seams)
-    )
-    seams = [(edge, ground) for edge in road.anchors[:ground_count]]
+    seams = [(edge, ground) for edge in road.ground_anchors]
     seams.extend((contact.edge, pavement) for contact in connection.contacts)
     seams.extend((edge, pavement) for edge in connection.span_seams)
     seams = [
@@ -419,7 +416,7 @@ def _native_review(
     exits = {contact.outline_id for contact in fork.connection.contacts}
     if exits != {design[name]["outline"] for name in ("east_exit", "south_exit")}:
         raise ValueError("Ordinary assembly must preserve both deck exits")
-    inlets = len(fork.connection.road.anchors) - len(fork.connection.contacts)
+    inlets = len(fork.connection.road.ground_anchors)
     if inlets != 3:
         raise ValueError(
             "Ordinary assembly must tie all three inlets to ground pavement"
@@ -437,7 +434,7 @@ def _native_review(
     if airport:
         fork = _installed_fork(world, set(airport["sections"]))
         exits = {contact.outline_id for contact in fork.connection.contacts}
-        ground = len(fork.connection.road.anchors) - len(fork.connection.contacts)
+        ground = len(fork.connection.road.ground_anchors)
         if exits != {airport["deck_exit"]} or ground != 2:
             raise ValueError(
                 "The airport fork must retain both ground ties and its deck exit"
@@ -490,7 +487,10 @@ def _terminal_review(design, snapshot, pins, cache):
         if decks == {design["single_outlet_deck"]} and set(
             design["single_outlet_ground_ways"]
         ).issubset(ways):
-            if len(connection.contacts) != 1 or len(connection.road.anchors) != 2:
+            if (
+                len(connection.contacts) != 1
+                or len(connection.road.ground_anchors) != 1
+            ):
                 raise ValueError("The single deck outlet must reach level pavement")
             outlet = repair
         if decks != expected_decks:
