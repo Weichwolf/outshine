@@ -23,6 +23,10 @@ from outshine.architecture.buildings.building_foundations import (
     SINK_M,
 )
 from outshine.architecture.buildings.building_roofs import plan_roofs
+from outshine.architecture.buildings.entrance_canopies import (
+    CANOPY_MATERIAL,
+    plan_entrance_canopies,
+)
 from outshine.architecture.buildings.entrances import (
     WALK_MATERIALS,
     frontages,
@@ -1607,6 +1611,21 @@ def _assemble(
     architecture.building_entrances = {
         footprints[index]: front for index, front in fronts.items()
     }
+    architecture.entrance_canopies = plan_entrance_canopies(
+        forms,
+        fronts,
+        eaves,
+        neighbours,
+        form_tags,
+        itertools.chain(
+            bridges.values(),
+            (deck.footprint for deck in support.suspended_route_decks),
+            (canopy.footprint for canopy in building_survey.canopies),
+        ),
+        clearances,
+    )
+    for canopy in architecture.entrance_canopies.values():
+        meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
     approach_start = len(meshes.get("paving", ((), ()))[1])
     if pave_entrances(
         meshes,
