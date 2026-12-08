@@ -27,13 +27,15 @@ TRAM_SURFACE_OFFSETS = {
 }
 
 
-def track_strips(lines, centre, width):
-    offsets = shapely.offset_curve(
+def track_offsets(lines, centre):
+    return shapely.offset_curve(
         np.asarray(lines, dtype=object)[:, None], [-centre, centre], join_style="round"
-    )
-    return shapely.get_parts(
-        shapely.buffer(offsets.ravel(), width / 2, cap_style="flat")
-    )
+    ).ravel()
+
+
+def track_strips(lines, centre, width):
+    offsets = track_offsets(lines, centre)
+    return shapely.get_parts(shapely.buffer(offsets, width / 2, cap_style="flat"))
 
 
 def rail_head_footprints(routes):
