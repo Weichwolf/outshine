@@ -13,7 +13,11 @@ from outshine.architecture.transport.road_grades import (
 )
 from outshine.architecture.transport.roadside_clearances import fit_roadside_alignment
 from outshine.geometry.geodesy import local_metric
-from outshine.terrain.ground_surface import ROAD_WIDTH, at_grade_width
+from outshine.terrain.ground_surface import (
+    ROAD_WIDTH,
+    at_grade_width,
+    terrain_triangles,
+)
 from outshine.terrain.lattice import (
     boundary_stations,
     lattice,
@@ -213,6 +217,31 @@ class RoadGradeTest(unittest.TestCase):
         np.testing.assert_array_equal(result.vertices[:, :2], xy)
         grades = _face_gradients(xy, result.faces, result.vertices[:, 2])
         self.assertTrue(np.all(np.linalg.norm(grades, axis=1) <= result.limits + 1e-7))
+
+    def test_steep_through_road_improves_even_when_boundary_grades_cannot_fit(self):
+        vertices, quads = lattice(
+            np.arange(-32, 33),
+            np.arange(-10, 11),
+            lambda xy: 0.18 * xy[:, 0] + 1.1 * np.sin(xy[:, 0] * np.pi / 11),
+        )
+        road = shapely.box(-32, -2.5, 32, 2.5)
+        limit = 0.12
+        result = fit_road_grades(vertices, quads, {limit: road}, ())
+        xy = vertices[:, :2]
+        boundary = (abs(xy) == [32, 10]).any(axis=1)
+        np.testing.assert_array_equal(result.vertices[boundary], vertices[boundary])
+        panels = terrain_triangles(quads)
+        panels = panels[shapely.intersects(shapely.polygons(xy[panels]), road)]
+        before, after = (
+            np.linalg.norm(_face_gradients(xy, panels, points[:, 2]), axis=1)
+            for points in (vertices, result.vertices)
+        )
+        self.assertGreater(result.unresolved_faces, 0)
+        self.assertLess(result.unresolved_faces, (before > limit + 1e-7).sum())
+        self.assertTrue(np.all(after <= np.maximum(before, limit) + 1e-7))
+        self.assertLess(
+            np.maximum(after - limit, 0).sum(), np.maximum(before - limit, 0).sum()
+        )
 
     def test_existing_structure_contacts_keep_their_elevation(self):
         terrain = SimpleNamespace(height=lambda p: p[:, 0] * 0.32)

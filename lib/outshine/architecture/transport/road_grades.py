@@ -1,8 +1,9 @@
 """Fit carriageways and shoulders on a single continuous terrain lattice."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from math import ceil
+from time import monotonic
 
 import numpy as np
 import shapely
@@ -19,7 +20,7 @@ from outshine.terrain.ground_surface import (
     terrain_triangles,
 )
 
-from .heights import HeightBudget, _face_gradients, _gradient_weights
+from .heights import HeightBudget, _face_gradients, _gradient_weights, surface_bends
 from .route_tiles import geography
 from .weighted_heights._solve import solve
 
@@ -161,38 +162,68 @@ def _patches(vertices, quads, violations, protected, *, support_m=GRADE_SUPPORT_
 def _fit_patch(vertices, faces, selected, exterior, prior, limits):
     nodes, local = np.unique(faces[selected], return_inverse=True)
     local = local.reshape(-1, 3)
+    if len(nodes) > GRADE_BUDGET.max_vertices or len(local) > GRADE_BUDGET.max_faces:
+        return None
     fixed = exterior[nodes]
     body = ~fixed[local].any(axis=1)
-    caps = np.maximum(prior[selected], SHOULDER_GRADE)
+    original = prior[selected]
+    caps = np.maximum(original, SHOULDER_GRADE)
     road = np.isfinite(limits[selected])
     perimeter = road & ~body
-    caps[perimeter] = np.maximum(
-        prior[selected][perimeter], limits[selected][perimeter]
-    )
+    caps[perimeter] = np.maximum(original[perimeter], limits[selected][perimeter])
     certified = body & road
     caps[certified] = limits[selected][certified]
-    if not np.any(certified & (prior[selected] > caps + 1e-8)):
+    excess = np.where(certified, np.maximum(0.0, original - caps), 0.0)
+    if not np.any(excess > 1e-8):
         return None
     frames = np.eye(2)[None, :, :] / caps[:, None, None]
     xyz = vertices[nodes]
     coefficients = _gradient_weights(xyz[:, :2], local)
-    heights, _ = solve(
-        local,
-        xyz[:, 2],
-        frames,
-        coefficients,
-        np.flatnonzero(fixed),
-        xyz[fixed, 2],
-        np.ones(len(nodes)),
-        GRADE_BUDGET,
-    )
-    if heights is None or not np.isfinite(heights).all():
-        return None
-    heights[fixed] = xyz[fixed, 2]
-    slopes = np.linalg.norm(_face_gradients(xyz[:, :2], local, heights), axis=1)
-    if np.any(slopes > caps + 1e-7):
-        return None
-    return nodes[~fixed], heights[~fixed]
+    deadline = monotonic() + GRADE_BUDGET.time_limit_s
+    for fallback in (False, True):
+        options = {}
+        if fallback:
+            pavement = local[road]
+            triangles = xyz[pavement, :2]
+            area = 0.5 * np.median(
+                abs(np.linalg.det(triangles[:, 1:] - triangles[:, :1]))
+            )
+            smoothing_length = 2 * np.sqrt(2 * area)
+            options = {
+                "excess_limits": excess / caps,
+                "bending": surface_bends(
+                    xyz[:, :2],
+                    pavement,
+                    triangles.mean(axis=1),
+                    coefficients[road],
+                    weight=smoothing_length**4 / area,
+                ),
+            }
+        remaining = deadline - monotonic()
+        if remaining <= 0:
+            return None
+        heights, _ = solve(
+            local,
+            xyz[:, 2],
+            frames,
+            coefficients,
+            np.flatnonzero(fixed),
+            xyz[fixed, 2],
+            np.ones(len(nodes)),
+            replace(GRADE_BUDGET, time_limit_s=remaining),
+            **options,
+        )
+        if heights is None or not np.isfinite(heights).all():
+            continue
+        heights[fixed] = xyz[fixed, 2]
+        slopes = np.linalg.norm(_face_gradients(xyz[:, :2], local, heights), axis=1)
+        allowed = caps + excess if fallback else caps
+        if np.any(slopes > allowed + 1e-7):
+            continue
+        if fallback and np.maximum(0.0, slopes - caps).sum() >= excess.sum() - 1e-7:
+            continue
+        return nodes[~fixed], heights[~fixed]
+    return None
 
 
 def fit_road_grades(vertices, quads, carriageways, protected):
