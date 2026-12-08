@@ -17,7 +17,10 @@ from outshine.architecture.transport.road_bridge_networks import (
 )
 from outshine.architecture.transport.road_bridge_piers import fit_road_bridge_piers
 from outshine.architecture.transport.road_bridges import PIER_INTERVAL_M
-from outshine.architecture.transport.road_support_layout import fit_road_support_layout
+from outshine.architecture.transport.road_support_layout import (
+    fit_road_support_layout,
+    fit_road_support_run,
+)
 from outshine.architecture.transport.surface import close_surface
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
@@ -27,6 +30,47 @@ from outshine.world.road_deck_repairs import keeps_deck_headroom
 
 
 class RoadBridgePierTest(unittest.TestCase):
+    def test_support_run_spans_a_mesh_join_and_clears_the_road_below(self):
+        def plane(area, z):
+            return patch_mesh(area, lambda xy: np.full(len(xy), z), np.zeros(2), 4.0)
+
+        axis = shapely.LineString([(0, 0), (150, 0)])
+        area = shapely.box(0, -2, 150, 2)
+        halves = (
+            plane(shapely.box(0, -2, 75, 2), 11),
+            plane(shapely.box(75, -2, 150, 2), 11),
+        )
+        first, second = halves
+        top = Mesh(
+            np.vstack((first.vertices, second.vertices)),
+            np.vstack((first.triangles, second.triangles + len(first.vertices))),
+        )
+        obstacle = shapely.box(58, -3, 93, 3)
+        result = fit_road_support_run(
+            SimpleNamespace(top=top, footprint=area),
+            axis,
+            (0, 150),
+            plane(shapely.box(-2, -10, 152, 10), 0),
+            obstacle,
+            shapely.Polygon(),
+            ((plane(obstacle, 1), obstacle, 4.8),),
+            monotonic() + 5,
+        )
+        self.assertIsNotNone(result)
+        piers, bents = result
+        self.assertTrue(bents)
+        feet = (*piers, *(column for bent in bents for column in bent.columns))
+        self.assertTrue(all(pier.footprint.disjoint(obstacle) for pier in feet))
+        stations = sorted(
+            [
+                0,
+                150,
+                *(pier.footprint.centroid.x for pier in piers),
+                *(bent.bearing_area.centroid.x for bent in bents),
+            ]
+        )
+        self.assertLessEqual(float(np.max(np.diff(stations))), PIER_INTERVAL_M + 2e-6)
+
     def test_obstructing_columns_are_replaced_within_the_existing_span_limit(self):
         area = shapely.box(0, -2, 110, 2)
         extent = shapely.box(-2, -12, 112, 12)

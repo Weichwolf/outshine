@@ -1,4 +1,4 @@
-"""Replace a run of columns while retaining the existing deck and end supports."""
+"""Fit bridge supports between established bearings."""
 
 from dataclasses import replace
 from time import monotonic
@@ -25,15 +25,19 @@ MAX_COLUMN_REACH_M = 8.0
 def _station_chain(stations):
     scores = {stations[0]: (0, 0.0)}
     previous = {}
-    for station in stations[1:]:
-        parents = (
-            (count + 1, uneven + (PIER_INTERVAL_M - gap) ** 2, prior)
-            for prior, (count, uneven) in scores.items()
-            if 2 * PIER_RADIUS_M
-            < (gap := station - prior)
-            <= PIER_INTERVAL_M + CONTACT_TOLERANCE_M
-        )
-        choice = min(parents, default=None)
+    for i, station in enumerate(stations[1:], 1):
+        choice = None
+        for index in range(i - 1, -1, -1):
+            prior = stations[index]
+            gap = station - prior
+            if gap > PIER_INTERVAL_M + CONTACT_TOLERANCE_M:
+                break
+            if gap <= 2 * PIER_RADIUS_M or prior not in scores:
+                continue
+            count, uneven = scores[prior]
+            proposal = (count + 1, uneven + (PIER_INTERVAL_M - gap) ** 2, prior)
+            if choice is None or proposal < choice:
+                choice = proposal
         if choice is None:
             continue
         count, uneven, prior = choice
@@ -102,40 +106,29 @@ def _axis_interval(axis, removed, retained):
     return float(start), float(stop)
 
 
-def fit_road_support_layout(
-    deck, removed, emitted, ground, reserved, blocked, clearances, deadline
+def fit_road_support_run(
+    deck, axis, stations, ground, reserved, blocked, clearances, deadline
 ):
-    if not removed:
+    start, stop = stations
+    if not 0 <= start < stop <= axis.length:
         return None
-    retained = tuple(
-        part for part in emitted if all(part is not old for old in removed)
-    )
-    if len(retained) < 2:
-        return None
-    intervals = [
-        (axis, span)
-        for axis in deck.axes
-        if (span := _axis_interval(axis, removed, retained)) is not None
-    ]
-    if len(intervals) != 1:
-        return None
-    ((axis, (start, stop)),) = intervals
-    reserved = shapely.union_all([reserved, *retained])
-    blocked = shapely.union_all([blocked, *retained])
-    locations = {
-        station: candidate
-        for station in np.arange(start + STATION_STEP_M, stop, STATION_STEP_M)
-        if (candidate := _candidate(axis, station, deck, reserved, blocked)) is not None
-    }
+    locations = {}
+    for station in np.arange(start + STATION_STEP_M, stop, STATION_STEP_M):
+        if monotonic() >= deadline:
+            return None
+        if (
+            candidate := _candidate(axis, station, deck, reserved, blocked)
+        ) is not None:
+            locations[station] = candidate
     soffit = Mesh(deck.top.vertices - [0, 0, SLAB_DEPTH], deck.top.triangles)
     builder = SupportVolumeBuilder(ground, soffit)
     fitted = {}
     while monotonic() < deadline:
-        stations = _station_chain([start, *locations, stop])
-        if stations is None:
+        chain = _station_chain([start, *locations, stop])
+        if chain is None:
             return None
         bents, piers, footprints = [], [], []
-        for station in stations:
+        for station in chain:
             if monotonic() >= deadline:
                 return None
             candidate = locations[station]
@@ -170,11 +163,44 @@ def fit_road_support_layout(
             footprints.append(result.footprint)
             (piers if isinstance(candidate, shapely.Polygon) else bents).append(result)
         else:
-            excluded = shapely.union_all([deck.pier_exclusions, *removed])
-            return replace(
-                deck,
-                pier_exclusions=excluded,
-                bents=(*deck.bents, *bents),
-                relocated_piers=(*deck.relocated_piers, *piers),
-            )
+            return tuple(piers), tuple(bents)
     return None
+
+
+def fit_road_support_layout(
+    deck, removed, emitted, ground, reserved, blocked, clearances, deadline
+):
+    if not removed:
+        return None
+    retained = tuple(
+        part for part in emitted if all(part is not old for old in removed)
+    )
+    if len(retained) < 2:
+        return None
+    intervals = [
+        (axis, span)
+        for axis in deck.axes
+        if (span := _axis_interval(axis, removed, retained)) is not None
+    ]
+    if len(intervals) != 1:
+        return None
+    ((axis, stations),) = intervals
+    fitted = fit_road_support_run(
+        deck,
+        axis,
+        stations,
+        ground,
+        shapely.union_all([reserved, *retained]),
+        shapely.union_all([blocked, *retained]),
+        clearances,
+        deadline,
+    )
+    if fitted is None:
+        return None
+    piers, bents = fitted
+    return replace(
+        deck,
+        pier_exclusions=shapely.union_all([deck.pier_exclusions, *removed]),
+        bents=(*deck.bents, *bents),
+        relocated_piers=(*deck.relocated_piers, *piers),
+    )
