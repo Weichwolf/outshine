@@ -2514,7 +2514,7 @@ class RoadBridgeTest(unittest.TestCase):
         np.testing.assert_allclose(land(points), at_deck, atol=1e-7, rtol=0)
 
     def test_one_deck_shares_its_landing_terrain_and_keeps_the_stock_seam(self):
-        height = lambda xy: np.zeros(len(xy))
+        height = lambda xy: 0.05 * np.maximum(xy[:, 0] - 13, 0)
         source = SimpleNamespace(height=height)
         vertices, quads = lattice(np.arange(-65, 31, 5), np.arange(-10, 11, 5), height)
         ground = BridgeGround(source, vertices, quads)
@@ -2552,6 +2552,25 @@ class RoadBridgeTest(unittest.TestCase):
             deck_height(np.array([[-55, -3], [-55, 3]])), 1, atol=1e-7
         )
         self.assertLess(deck_height(contacts).max(), 0.99)
+
+        protected = shapely.box(11, 2, 28, 15)
+        self.assertGreater(ground_patch.footprint.intersection(protected).area, 0)
+        inputs = ((problem, landings, courses, 0.085),)
+        (deck,), (clipped,) = fit_coupled_bridgeheads(inputs, ground, protected)
+        self.assertEqual(clipped.footprint.intersection(protected).area, 0)
+        deck_height = indexed_surface_elevations((deck.vertices, deck.triangles))
+        mesh = clipped.mesh
+        clipped_height = indexed_surface_elevations((mesh.vertices, mesh.triangles))
+        np.testing.assert_allclose(
+            clipped_height(contacts), deck_height(contacts), atol=1e-7
+        )
+        probes = np.array([(11, 3), (11, 4), (12.4, 2), (15, 2), (17.6, 2), (23.1, 2)])
+        np.testing.assert_allclose(
+            clipped_height(probes), ground.height(probes), atol=1e-7
+        )
+        self.assertIsNone(
+            fit_coupled_bridgeheads(inputs, ground, shapely.box(-1, 2, 12, 5))
+        )
 
     def test_shared_shore_fit_preserves_clearance_above_a_sloped_ramp(self):
         height = lambda xy: np.zeros(len(xy))
