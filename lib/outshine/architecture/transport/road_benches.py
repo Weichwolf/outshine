@@ -29,6 +29,8 @@ from .road_landing_grades import (
     smooth_landing_shoulders,
 )
 
+BENCH_CORE_REACH_WIDTHS = 5
+
 
 @dataclass(frozen=True, slots=True)
 class RoadFrame:
@@ -89,7 +91,7 @@ def _bench_candidates(ground, axes, pavement):
     for view_axis, width, limit, owner in axes:
         frame = RoadFrame.at(view_axis, ground.source)
         axis = shapely.transform(view_axis, frame.from_view)
-        reach = 5 * width
+        reach = BENCH_CORE_REACH_WIDTHS * width
         spacing = min(LANDING_MESH_SPACING_M, width / 4)
         for start in np.arange(0, axis.length, 2 * reach):
             end = min(axis.length, start + 2 * reach)
@@ -105,9 +107,22 @@ def _bench_candidates(ground, axes, pavement):
                 yield slopes[worst], axis, width, limit, owner, stations[worst], frame
 
 
+def _bench_core(ground, frame, axis, station, width):
+    reach = BENCH_CORE_REACH_WIDTHS * width
+    offsets = np.linspace(
+        reach, 2 * reach, int(np.ceil(reach / LANDING_MESH_SPACING_M)) + 1
+    )
+    ends = np.clip(station + np.array([[-1], [1]]) * offsets, 0, axis.length)
+    slopes = np.round(_crossfall(ground, frame, axis, ends.ravel(), width), 6)
+    within_target = slopes.reshape(ends.shape) <= ROAD_CROSSFALL_LIMIT
+    stop = np.where(
+        within_target.any(axis=1), within_target.argmax(axis=1), len(offsets) - 1
+    )
+    return substring(axis, *ends[[0, 1], stop])
+
+
 def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
-    reach = 5 * width
-    core = substring(axis, max(0, station - reach), min(axis.length, station + reach))
+    core = _bench_core(ground, frame, axis, station, width)
     target = route_area(core, width)
     shoulder = target.buffer(width, quad_segs=2)
     view_shoulder = shapely.transform(shoulder, frame.to_view)
@@ -149,7 +164,9 @@ def _fit_bench(ground, axis, width, limit, station, frame, pavement, occupied):
     if fitted is None:
         return None
     patch, grade = fitted
-    mesh = smooth_landing_shoulders(patch.mesh, local.height, grade, [reserved])
+    mesh = smooth_landing_shoulders(
+        patch.mesh, local.height, grade, [reserved], match_boundary=True
+    )
     vertices = np.c_[frame.to_view(mesh.vertices[:, :2]), mesh.vertices[:, 2]]
     return BridgeJunction(
         shapely.transform(patch.footprint, frame.to_view),
