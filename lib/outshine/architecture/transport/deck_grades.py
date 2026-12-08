@@ -120,6 +120,66 @@ class RoadDeckLift:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class TerminalDeckGrade:
+    origin: np.ndarray
+    direction: np.ndarray
+    reach: float
+    lift: float
+    gradient_change: np.ndarray
+
+    def _terms(self, points):
+        offset = points - self.origin
+        station = offset @ self.direction
+        fraction = np.clip(1 + station / self.reach, 0, 1)
+        lateral = offset - np.expand_dims(station, -1) * self.direction
+        height_change = self.lift + lateral @ self.gradient_change
+        slope_change = self.gradient_change @ self.direction
+        return station, fraction, height_change, slope_change
+
+    def height(self, points):
+        station, fraction, height_change, slope_change = self._terms(points)
+        return (
+            fraction**2 * (3 - 2 * fraction) * height_change
+            + fraction**2 * (fraction - 1) * self.reach * slope_change
+            + np.maximum(station, 0) * slope_change
+        )
+
+    def gradient_at(self, point):
+        _, fraction, height_change, slope_change = self._terms(point)
+        profile = fraction**2 * (3 - 2 * fraction)
+        along = (
+            6 * fraction * (1 - fraction) * height_change / self.reach
+            + (3 * fraction**2 - 2 * fraction) * slope_change
+        )
+        return (
+            self.direction * (along - profile * slope_change)
+            + profile * self.gradient_change
+        )
+
+    def deck_breaks(self):
+        return np.linspace(-self.reach, 0, int(np.ceil(self.reach / 2)) + 1)
+
+
+def terminal_deck_grade(origin, direction, before, after, lift, reach, sides, limit):
+    normal = direction[::-1] * [-1, 1]
+    change = after - before
+    heights = lift + np.asarray(sides) * (change @ normal)
+    rate = change @ direction
+    if heights.min() < 0 or reach * rate > 3 * heights.min():
+        return None
+    quadratic = 3 * rate - 6 * heights / reach
+    linear = 6 * heights / reach - 2 * rate
+    extrema = np.clip(-linear / np.where(quadratic != 0, 2 * quadratic, 1), 0, 1)
+    samples = np.vstack([np.zeros(2), np.ones(2), extrema])
+    along = np.max(abs(before @ direction + samples * (quadratic * samples + linear)))
+    cross = max(abs(before @ normal), abs(after @ normal))
+    curvature = np.max(abs(np.r_[linear, 2 * quadratic + linear])) / reach
+    if np.hypot(along, cross) > limit or curvature > GRADE_CHANGE_PER_M:
+        return None
+    return TerminalDeckGrade(origin, direction, reach, lift, change)
+
+
 def fit_road_deck_lift(
     origin, direction, gradient, extent, plateau, rise, maximum_grade
 ):

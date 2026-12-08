@@ -49,7 +49,8 @@ def parent_join_curvature(link, parent, top):
             return False
         if (span := parent.deck_grade) is not None:
             station = (shapely.get_coordinates(track) - span.origin) @ span.direction
-            if station.max() > 0 and station.min() < span.transition:
+            breaks = span.deck_breaks()
+            if station.max() > breaks[0] and station.min() < breaks[-1]:
                 return False
         return True
 

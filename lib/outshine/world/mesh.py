@@ -1489,7 +1489,15 @@ def _assemble(
         }
     road_levels = (
         *((deck.layer, deck.pavement) for deck in crossings),
-        *((deck.outline_layer, deck.pavement) for deck in viaducts),
+        *(
+            (
+                deck.carriageway_layer
+                if isinstance(deck, Viaduct)
+                else deck.outline_layer,
+                deck.pavement,
+            )
+            for deck in viaducts
+        ),
         *(pair for levels in shore_road_levels.values() for pair in levels.items()),
         *(
             (feeder.source_layer, feeder.pavement)

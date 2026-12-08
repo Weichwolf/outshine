@@ -32,6 +32,7 @@ from outshine.architecture.transport.bridges import (
     retaining_edge_guards,
     slab,
 )
+from outshine.architecture.transport.bus_deck_joints import join_bus_decks
 from outshine.architecture.transport.cable_stayed_bridges import (
     CableStayedDesign,
     concrete_start_approach,
@@ -39,6 +40,7 @@ from outshine.architecture.transport.cable_stayed_bridges import (
 from outshine.architecture.transport.deck_grades import (
     DeckGrade,
     RoadDeckLift,
+    TerminalDeckGrade,
     fit_deck_grade,
     fit_road_deck_lift,
 )
@@ -132,11 +134,19 @@ class Viaduct:
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
-    deck_grade: DeckGrade | RoadDeckLift | None = None
+    deck_grade: DeckGrade | RoadDeckLift | TerminalDeckGrade | None = None
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
     shared_road_sources: frozenset[int] = frozenset()
     stack_footprint: shapely.Geometry | None = None
+    road_layer: int | None = None
+    guard_contacts: tuple[shapely.Geometry, ...] = ()
+    carriageway_uses: frozenset[tuple[str, int]] = frozenset()
+    uncut_footprint: shapely.Geometry | None = None
+
+    @property
+    def carriageway_layer(self):
+        return self.outline_layer if self.road_layer is None else self.road_layer
 
     @property
     def stack_key(self):
@@ -496,6 +506,9 @@ def fit_viaduct(
         road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
         walk_materials=walk_materials,
         shared_road_sources=frozenset(tags["id"] for _, _, tags, _ in shared),
+        carriageway_uses=frozenset(
+            (tags["class"], tags.get("layer", 1)) for _, _, tags, _ in carried
+        ),
     )
     return _seat_light_rail(deck, upper, carried)
 
@@ -1261,7 +1274,7 @@ def local_viaducts(
                         carriageways=deck.carriageways | aliases,
                     )
                 )
-    return candidate_decks
+    return join_bus_decks(candidate_decks, local_routes[0], viaduct_columns)
 
 
 def elevated_outline(geometry, layer, viaducts):
@@ -1285,7 +1298,7 @@ def source_road_decks(decks, routes):
             continue
         options = claimed[owner]
         layer = tags.get("layer", 1)
-        exact = tuple(deck for deck in options if deck.outline_layer == layer)
+        exact = tuple(deck for deck in options if deck.carriageway_layer == layer)
         shared = tuple(
             deck for deck in options if tags.get("id") in deck.shared_road_sources
         )
@@ -1348,7 +1361,8 @@ def viaduct_columns(deck):
     if deck.supports is not None:
         yield from deck.supports
         return
-    width = deck.footprint.area / deck.length
+    original = deck.footprint if deck.uncut_footprint is None else deck.uncut_footprint
+    width = original.area / deck.length
     divisions = int(np.ceil(deck.length / max(24.0, 0.75 * width)))
     side = deck.direction[::-1] * [1, -1]
     stations = np.linspace(0, deck.length, divisions + 1)[1:-1]
@@ -1615,6 +1629,7 @@ def draw_viaduct(
             flat_deck,
             [
                 *_guard_openings(piece, deck, approaches, track_beds, joined_pavement),
+                *deck.guard_contacts,
                 *(a.mouth_edge for a in stairs),
                 *guard_openings,
             ],
