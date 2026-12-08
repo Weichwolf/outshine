@@ -8,6 +8,7 @@ import shapely
 from shapely.ops import substring
 
 from outshine.geometry.clearance_cut import ClearanceCut
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import project_triangles, terrain_triangles
 
 from .heights import _face_gradients
@@ -214,6 +215,9 @@ def _fits_running_rails(bore, tracks):
             unit = directions[valid] / lengths[valid, None]
             slope = np.einsum("ij,ij->i", grade[face[covered]], unit[course[covered]])
             if np.any(abs(slope) > TRAM_GRADE_LIMIT + GRADE_TOLERANCE):
+                return False
+            support = shapely.union_all(shared[covered])
+            if not support.buffer(CONTACT_TOLERANCE_M).covers(curve):
                 return False
     return True
 
