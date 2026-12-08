@@ -10,7 +10,6 @@ from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
-from .bridge_passages import PROFILE_SPACING_M
 from .buried_road import MAXIMUM_SECTIONS
 from .road_grade_contacts import APPROACH_SLOPE_SAMPLE_M
 from .route_graph import RouteNode
@@ -117,7 +116,7 @@ def _course(nodes, owners, project):
         ).T
     )
     axis = shapely.LineString(projected)
-    if not axis.is_simple or axis.length > PROFILE_SPACING_M * MAXIMUM_SECTIONS:
+    if not axis.is_simple:
         return None
     sections = []
     for (way, layer), group in groupby(
@@ -197,15 +196,17 @@ def mapped_road_forks(graph, project, extent):
 
 def _deck_exit(course, pavements, width):
     seats = []
+    station = 0.0
     for way, layer, section in course.sections:
         for deck in pavements.get((way, layer), ()):
             for contact in shapely.get_parts(section.intersection(deck.pavement)):
                 if contact.geom_type != "LineString" or contact.length < 2 * width:
                     continue
                 ends = shapely.points((contact.coords[0], contact.coords[-1]))
-                at = shapely.line_locate_point(course.axis, ends).min()
+                at = station + shapely.line_locate_point(section, ends).min()
                 inset = min(6 * APPROACH_SLOPE_SAMPLE_M, contact.length / 2)
                 seats.append((at, deck, at + inset))
+        station += section.length
     if not seats:
         return None
     start, deck, finish = min(seats, key=lambda seat: (seat[0], -seat[2]))

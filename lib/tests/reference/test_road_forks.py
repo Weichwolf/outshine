@@ -254,6 +254,15 @@ class RoadForkTest(unittest.TestCase):
                 for seat in seats
             )
         )
+        continued = replace(
+            self.graph, paths=(*self.graph.paths, _path(15, [(45, 80), (81, 1300)], 3))
+        )
+        (long_fork,) = mapped_road_forks(continued, _project, extent)
+        self.assertGreater(long_fork.exits[1].axis.length, 1200)
+        long_seats = road_fork_exits(long_fork, continued, _project, decks, ways, 3.75)
+        self.assertEqual(long_seats[1].deck.outline_id, 12)
+        self.assertTrue(long_seats[1].axis.equals_exact(seats[1].axis, 1e-8))
+
         western_end = shapely.Point(fork.exits[0].axis.coords[-1]).buffer(15)
         west_deck = replace(decks[0], footprint=western_end, pavement=western_end)
         retained = west_deck, wrong
