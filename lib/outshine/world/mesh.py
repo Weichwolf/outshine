@@ -77,6 +77,10 @@ from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
     plan_bus_station_entry,
 )
+from outshine.architecture.transport.bus_station_lighting import (
+    draw_station_luminaires,
+    station_luminaires,
+)
 from outshine.architecture.transport.cable_stayed_bridges import draw_cable_stayed
 from outshine.architecture.transport.elevated_rail import (
     draw_elevated_rail,
@@ -1138,6 +1142,7 @@ def _assemble(
                     if entry is not None:
                         entries[id(access)] = entry
     architecture.bus_station_entries = tuple(entries.values())
+    bus_lights = []
     for original, viaduct in zip(original_viaducts, viaducts, strict=True):
         bus_platforms = boarding.get(id(viaduct), ())
         bus_access = concourses.get(id(viaduct), ())
@@ -1212,6 +1217,7 @@ def _assemble(
                 else ()
             ),
         )
+        lit_floors = []
         for access in bus_access:
             entry = entries.get(id(access))
             draw_bus_concourse(
@@ -1219,8 +1225,18 @@ def _assemble(
                 access,
                 connections=entry.upper_contacts if entry is not None else (),
             )
+            lit_floors.append(access)
             if entry is not None:
                 draw_bus_station_entry(meshes, entry)
+                lit_floors.append(entry.floor)
+        if lit_floors:
+            vertices, faces = meshes["bridge deck"]
+            structure = np.asarray(vertices)[
+                np.asarray(faces[surface_start["bridge deck"] :])
+            ]
+            lights = station_luminaires(lit_floors, structure)
+            draw_station_luminaires(meshes, lights)
+            bus_lights.extend(lights)
         viaduct_surfaces.append(
             ViaductSurface(
                 viaduct,
@@ -1235,6 +1251,7 @@ def _assemble(
         )
         if lower is not None and viaduct.stayed_spans:
             draw_cable_stayed(meshes, viaduct, lower, extent, source, bridge_footing)
+    architecture.bus_station_luminaires = tuple(bus_lights)
     for deck in architecture.road_bridges:
         draw_road_bridge(meshes, deck, grade, extent)
     road_bridge_surfaces = []

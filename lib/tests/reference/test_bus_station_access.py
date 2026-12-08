@@ -9,9 +9,11 @@ from outshine.architecture.transport.bus_station_entry import (
     draw_bus_station_entry,
     plan_bus_station_entry,
 )
+from outshine.architecture.transport.bus_station_lighting import station_luminaires
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
 
@@ -58,6 +60,22 @@ def _station():
 
 
 class BusStationAccessTest(unittest.TestCase):
+    def test_station_lights_mount_to_drawn_soffits_with_pedestrian_clearance(self):
+        deck, source = _station()
+        world = assemble(source, 37, (deck,))
+        (concourse,) = world.architecture.bus_concourses
+        lights = world.architecture.bus_station_luminaires
+        self.assertGreaterEqual(len(lights), 2)
+        self.assertEqual(len(world[TUNNEL_LIGHT_LENS][1]), 2 * len(lights))
+        roof = np.asarray([light.fixture.roof_seat for light in lights])
+        np.testing.assert_allclose(roof[..., 2], deck.soffit(roof[..., :2]), atol=1e-6)
+        for light in lights:
+            self.assertGreaterEqual(
+                light.fixture.position[2] - concourse.elevation, 2.7
+            )
+            self.assertGreater(light.intensity_cd, 0.0)
+        self.assertEqual(station_luminaires((concourse,), np.empty((0, 3, 3))), ())
+
     def test_cross_concourse_joins_two_bus_sides_on_the_emitted_surfaces(self):
         deck, source = _station()
         world = assemble(source, 37, (deck,))

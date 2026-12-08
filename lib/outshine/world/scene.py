@@ -11,13 +11,6 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.buildings.parking_stair_access import STAIR_LAMP_INTENSITY_CD
-from outshine.architecture.transport.tunnel_lighting import (
-    LUMINAIRE_BEAM_DEG,
-    LUMINAIRE_BLEND,
-    LUMINAIRE_CD,
-    LUMINAIRE_REACH_M,
-)
 from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
@@ -49,7 +42,7 @@ from outshine.materials.mangrove_floor import (
     MangroveFloor,
 )
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
-from outshine.materials.palette import SECONDARY_GROUND_BLENDS, TUNNEL_LIGHT_RGB
+from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.materials.salt_crust import SALT_CRUST
@@ -617,6 +610,7 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
+from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import (
     CAMERA_CLIP_FAR_M,
     DEFAULT_CLIP_NEAR_M,
@@ -1171,33 +1165,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.water_plan += self.local.channel_approaches
-        underpass = self.local.architecture.platform_underpass
-        self.spotlights += tuple(
-            Spotlight.from_local(
-                self.frame,
-                light.position,
-                heading_deg=0,
-                pitch_deg=-90,
-                beam_deg=LUMINAIRE_BEAM_DEG,
-                intensity_cd=intensity,
-                reach_m=LUMINAIRE_REACH_M,
-                linear_rgb=TUNNEL_LIGHT_RGB,
-                blend=LUMINAIRE_BLEND,
-                radius_m=0.045,
-            )
-            for lights, intensity in (
-                *(
-                    (tunnel.luminaires, LUMINAIRE_CD)
-                    for tunnel in self.local.architecture.tram_tunnels
-                ),
-                (underpass.luminaires if underpass else (), LUMINAIRE_CD / 2),
-                *(
-                    (access.luminaires, STAIR_LAMP_INTENSITY_CD)
-                    for access in self.local.architecture.parking_stair_access
-                ),
-            )
-            for light in lights
-        )
+        self.spotlights += transport_spotlights(self.frame, self.local.architecture)
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None
         self.coastal_stacks = ()

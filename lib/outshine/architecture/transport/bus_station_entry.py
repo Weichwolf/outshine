@@ -320,6 +320,7 @@ def _fit_entry(
     floor = BusConcourse(
         footprint,
         level,
+        (walk.line, link, lead.line),
         stairs,
         landings,
         shapely.Polygon(),

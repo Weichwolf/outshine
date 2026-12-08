@@ -31,6 +31,7 @@ PIER_SPAN_M = 8.0
 class BusConcourse:
     footprint: shapely.Polygon
     elevation: float
+    aisles: tuple[shapely.LineString, ...]
     stairs: tuple[Stairway, ...]
     landings: tuple[Mesh, ...]
     openings: shapely.Geometry
@@ -234,6 +235,7 @@ def _fit_concourse(
     return BusConcourse(
         footprint,
         level,
+        (route.line,),
         stairs,
         landings,
         cuts,
