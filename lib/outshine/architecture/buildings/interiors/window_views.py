@@ -11,13 +11,15 @@ WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
 
 
-def _room_outline(openings, a, axis, normal, footprint, recess):
+def _room_outline(openings, a, axis, normal, footprint, recess, other_walls):
     left, right = openings[0][0] - 0.25, openings[-1][2] + 0.25
     near = -recess
     for back in (-3.0, -2.3, -1.65):
         xy = np.array([[left, near], [right, near], [right, back], [left, back]])
         room = shapely.Polygon(a + xy[:, :1] * axis + xy[:, 1:] * normal)
-        if footprint.contains_properly(room):
+        if footprint.contains_properly(room) and (
+            other_walls is None or not other_walls.dwithin(room, -back)
+        ):
             return xy
     return None
 
@@ -65,6 +67,7 @@ def draw_window_rooms(
     footprint,
     *,
     recess=WINDOW_RECESS_M,
+    other_walls=None,
 ):
     if footprint is None:
         return frozenset()
@@ -79,7 +82,9 @@ def draw_window_rooms(
             group = pending[first:stop]
             if not _neighboring(group):
                 continue
-            outline = _room_outline(group, a, axis, normal, footprint, recess)
+            outline = _room_outline(
+                group, a, axis, normal, footprint, recess, other_walls
+            )
             if outline is not None and outline[0, 0] >= occupied_right:
                 _draw_room(meshes, outline, group, a, axis, normal, bottom, ceiling)
                 glazed.update(group)

@@ -18,6 +18,38 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class FacadeTest(unittest.TestCase):
+    def test_upper_rooms_are_stable_and_disjoint_on_both_sides_of_a_corner(self):
+        footprint = shapely.box(0, 0, 18, 16)
+
+        def corner(eye):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                footprint,
+                0,
+                12,
+                FacadeView(eye, elevation=7),
+                [],
+                grounded=True,
+                wall="wall",
+            )
+            glazing = np.asarray(mesh[WINDOW_GLAZING][0])
+            panes = glazing[glazing[:, 2] > STREET_STOREY_M]
+            self.assertTrue(np.isclose(panes[:, 0], 0.18).any())
+            self.assertTrue(np.isclose(panes[:, 1], 0.18).any())
+            rooms = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+            upper = rooms[:, 0, 2] > STREET_STOREY_M
+            return rooms[upper]
+
+        first, second = corner((-6, -8)), corner((-8, -6))
+        np.testing.assert_allclose(first, second, atol=1e-12, rtol=0)
+        floors = shapely.polygons(first[:, :, :2])
+        near_wall = np.isclose(first[:, :, :2].min(axis=1), 0.18)
+        west, south = floors[near_wall[:, 0]], floors[near_wall[:, 1]]
+        self.assertTrue(len(west) and len(south))
+        overlap = shapely.intersection(west[:, None], south)
+        self.assertLess(shapely.area(overlap).max(), 1e-10)
+
     def test_upper_rooms_keep_the_same_walls_as_the_camera_moves_along_the_facade(self):
         footprint = shapely.box(0, 0, 86, 12)
 
