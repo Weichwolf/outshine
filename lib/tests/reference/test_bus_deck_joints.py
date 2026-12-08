@@ -181,3 +181,25 @@ class BusDeckJointTest(unittest.TestCase):
             self.assertTrue(
                 all(a is b for a, b in zip(result, candidates, strict=True))
             )
+
+    def test_bus_lane_keeps_its_way_identity_across_tile_fragments(self):
+        decks, routes = _split_station(0.56)
+        fragments = tuple(
+            (axis, tags | {"id": tags["id"] // 2}) for axis, tags in routes
+        )
+        first, second = join_bus_decks(
+            decks, fragments, viaduct_columns, lambda *_: True
+        )
+        self.assertEqual(second.guard_contacts, (first.guard_contacts[-1],))
+        self.assertEqual(
+            set(source_road_decks((first, second), fragments)),
+            {id(axis) for axis, _ in fragments},
+        )
+        source = SimpleNamespace(features=[], height=lambda xy: np.zeros(len(xy)))
+        world = assemble(source, 55, (first, second))
+        sample = indexed_surface_elevations(world["road"])
+        stations = np.linspace(-1, 1, 41)
+        for lateral in (-2.0, 2.0):
+            levels = sample(np.c_[stations, np.full(len(stations), lateral)])
+            self.assertTrue(np.isfinite(levels).all())
+            self.assertLessEqual(np.max(abs(np.diff(levels) / np.diff(stations))), 0.1)

@@ -72,7 +72,7 @@ def connected_bus_lanes(routes, layer, contact):
             continue
         ((first, (arrival, first_tags, first_owners)),) = incoming[node].items()
         ((second, (departure, second_tags, second_owners)),) = outgoing[node].items()
-        if first[0] == second[0] or first[2:] != second[2:]:
+        if arrival == departure or first[2:] != second[2:]:
             continue
         inbound = np.subtract(node, arrival.coords[-2])
         outbound = np.subtract(departure.coords[1], node)
