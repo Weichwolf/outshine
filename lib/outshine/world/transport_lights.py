@@ -6,6 +6,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_BLEND,
     LUMINAIRE_CD,
     LUMINAIRE_REACH_M,
+    PEDESTRIAN_LUMINAIRE_CD,
 )
 from outshine.materials.palette import TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
@@ -47,6 +48,11 @@ def transport_spotlights(frame, architecture):
         (
             (light, LUMINAIRE_CD / 2)
             for light in (underpass.luminaires if underpass else ())
+        ),
+        (
+            (light, PEDESTRIAN_LUMINAIRE_CD)
+            for tunnel in architecture.pedestrian_tunnels
+            for light in tunnel.luminaires
         ),
         (
             (light, STAIR_LAMP_INTENSITY_CD)

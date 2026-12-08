@@ -13,10 +13,14 @@ from outshine.architecture.transport.pedestrian_tunnels import (
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
+from outshine.architecture.transport.tunnel_lighting import PEDESTRIAN_LUMINAIRE_CD
 from outshine.architecture.transport.walk_landings import LANDING_CROSSFALL
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
+from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -246,6 +250,25 @@ class PedestrianTunnelTest(unittest.TestCase):
         roof = support_height(meshes["bridge deck"], (0, 0)).min()
         self.assertAlmostEqual(roof - floor, HEADROOM)
         self.assertGreater(support_height(meshes["rail ballast"], (0, 0)).max(), roof)
+        self.assertTrue(passage.luminaires)
+        vertices, faces = meshes[TUNNEL_LIGHT_LENS]
+        self.assertEqual(len(faces), 2 * len(passage.luminaires))
+        under_lens = indexed_surface_elevations(passage.bore.lining_floor())(
+            vertices[:, :2]
+        )
+        np.testing.assert_allclose(
+            vertices[:, 2] - under_lens, HEADROOM - 0.002, atol=1e-7
+        )
+        frame = SimpleNamespace(lon=0, lat=0, datum=0, metres=(111000, 111000))
+        lights = transport_spotlights(frame, meshes.architecture)
+        self.assertEqual(len(lights), len(passage.luminaires))
+        self.assertTrue(
+            all(light.intensity_cd == PEDESTRIAN_LUMINAIRE_CD for light in lights)
+        )
+        ways[1]["properties"]["lit"] = "no"
+        [unlit] = assemble(source(), 58).architecture.pedestrian_tunnels
+        self.assertFalse(unlit.luminaires)
+        del ways[1]["properties"]["lit"]
         for flight, landing in zip(passage.stairs, passage.landings, strict=True):
             rise = np.abs(np.diff(flight.heights))
             self.assertGreater(np.count_nonzero(rise > 0), 0)

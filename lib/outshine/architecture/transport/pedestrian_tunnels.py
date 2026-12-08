@@ -50,6 +50,11 @@ from .route_graph import NON_PUBLIC
 from .route_tiles import geography
 from .stairs import fit_stairway
 from .tunnel_guards import draw_retaining_edge_guards, draw_tunnel_approach_guards
+from .tunnel_lighting import (
+    TunnelLuminaire,
+    draw_tunnel_luminaires,
+    pedestrian_luminaires,
+)
 from .tunnel_pair_layout import approach_lengths, tunnel_routes
 
 HEADROOM = 2.4
@@ -84,6 +89,7 @@ class PedestrianTunnel:
     bridge: WalkBridgeCover | None = None
     vault: MasonryVault | None = None
     ramps: tuple[Passage, ...] = ()
+    luminaires: tuple[TunnelLuminaire, ...] = ()
 
 
 def _walk_layers(features, extent):
@@ -107,10 +113,11 @@ def _walk_layers(features, extent):
             if role == "bridge" and level >= 0 and extent.covers(line):
                 upper[level, key] = path_material(tags), tags.get("id")
             elif not role and level < 0 and extent.covers(line):
-                lower[level, key] = any(
+                step_free = any(
                     tags.get(mode) in {1, "yes", "designated"}
                     for mode in ("wheelchair", "bicycle", "horse")
                 )
+                lower[level, key] = step_free, tags.get("lit") != "no"
             elif not role and level == 0:
                 ground[line.coords[0]][key] = line
                 ground[line.coords[-1]][key] = shapely.reverse(line)
@@ -149,7 +156,7 @@ def _layered_paths(features, extent, graph, project):
 
     bridge_routes = tuple(upper)
     bridges = shapely.STRtree([axis for _, axis in bridge_routes])
-    for (lower_layer, axis), step_free in lower.items():
+    for (lower_layer, axis), (step_free, lit) in lower.items():
         if not connected(axis, lower_layer, ""):
             continue
         hits = bridges.query(axis, "crosses")
@@ -175,7 +182,7 @@ def _layered_paths(features, extent, graph, project):
             way,
             _walk_approaches(bridge, ground),
         )
-        yield axis, approaches, cover, step_free
+        yield axis, approaches, cover, step_free, lit
 
 
 def _outside_bridge(line, footprint):
@@ -504,7 +511,7 @@ def plan_pedestrian_tunnels(
                 (vertices, faces),
             )
             if ramped is not None:
-                tunnels.append(ramped)
+                tunnels.append((ramped, route.lit))
                 occupied = occupied.union(ramped.bore.footprint)
                 continue
         lengths = [
@@ -514,10 +521,10 @@ def plan_pedestrian_tunnels(
         for line, _ in tunnel_routes(bore, lengths, start, end):
             tunnel = _fit(line, domain, protected, occupied, terrain, ground)
             if tunnel is not None:
-                tunnels.append(tunnel)
+                tunnels.append((tunnel, route.lit))
                 occupied = occupied.union(tunnel.bore.footprint).union(tunnel.openings)
                 break
-    for axis, approaches, bridge, step_free in layered:
+    for axis, approaches, bridge, step_free, lit in layered:
         context = (
             domain,
             protected,
@@ -536,11 +543,16 @@ def plan_pedestrian_tunnels(
             (vaults or {}).get(bridge.way_id),
         )
         if fitted is not None:
-            tunnels.append(fitted)
+            tunnels.append((fitted, lit))
             occupied = shapely.union_all(
                 [occupied, bridge.footprint, fitted.bore.footprint, fitted.openings]
             )
-    return tuple(tunnels)
+    return tuple(
+        replace(tunnel, luminaires=pedestrian_luminaires(tunnel.bore))
+        if lit and tunnel.vault is None
+        else tunnel
+        for tunnel, lit in tunnels
+    )
 
 
 def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
@@ -561,6 +573,7 @@ def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
                 wall_panels(meshes, low, high, reverse=side == 0)
         return
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
+    draw_tunnel_luminaires(meshes, tunnel.luminaires)
     draw_tunnel_approach_guards(meshes, tunnel.bore, height, tunnel.guard_exclusion)
     for ramp in tunnel.ramps:
         surface = ramp.surface.mesh
