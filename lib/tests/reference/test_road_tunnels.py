@@ -113,6 +113,9 @@ class RoadTunnelTest(unittest.TestCase):
         np.testing.assert_allclose(pavements([[0, 0], [20, 0], [28, 0]]), 3)
         bridge = indexed_surface_elevations(world["bridge deck"])
         np.testing.assert_array_less(bridge([[0, 0], [20, 0]]), [3.001, 3.001])
+        ground = indexed_surface_elevations(world["ground"])
+        np.testing.assert_allclose(ground([[2, 0], [19, 0], [21, 0]]), 0)
+        self.assertEqual(ground([[-10, 0]])[0], -np.inf)
 
         shifted = Mesh(receiver.vertices + [0, 0, 0.1], receiver.triangles)
         rejected = assemble(source, 29, road_approach=approach(shifted))

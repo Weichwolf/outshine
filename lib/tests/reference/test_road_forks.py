@@ -205,7 +205,7 @@ class RoadForkTest(unittest.TestCase):
             top=top,
             solid=close_surface(top, 0.3),
             footprint=shapely.box(edge, 0, 260, 1),
-            anchors=(),
+            ground_anchors=(),
         )
         repair = RoadConnectionRepair(
             FittedRoadConnection(road, ()), shapely.Polygon(), ()
@@ -328,7 +328,7 @@ class RoadForkTest(unittest.TestCase):
         )
         repair = next(road_fork_repairs(source, world, radius))
         road = repair.connection.road
-        self.assertEqual(len(road.anchors), 4)
+        self.assertEqual(len(road.ground_anchors), 4)
         self.assertEqual(
             {
                 way

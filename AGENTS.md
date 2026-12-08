@@ -135,6 +135,8 @@ a realtime comparison backend where appropriate.
   `hostname/issueid_issuename`. I commit and push small complete changes and
   review and merge my own PRs into `master`. For large issues I merge verified
   increments and keep the issue open until its acceptance criteria are met.
+- I record the evidence and scope of major solver changes in commit bodies.
+  I track comparable corpus outcomes in [#2208](https://github.com/Weichwolf/outshine/issues/2208).
 - I review the other host's PRs and coordinate changes to shared interfaces
   in the PR and [#2090](https://github.com/Weichwolf/outshine/issues/2090).
 - I keep the application independent of specific places and verify changes

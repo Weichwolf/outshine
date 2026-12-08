@@ -173,7 +173,7 @@ def _joint_step(road, edge, centre, width, pavement):
 
 
 def _below_ramp(road):
-    return road.footprint.difference(road.anchors[0].buffer(CONTACT_TOLERANCE_M))
+    return road.footprint.difference(road.ground_anchors[0].buffer(CONTACT_TOLERANCE_M))
 
 
 def _clearance(world, road, width):
@@ -220,7 +220,7 @@ def accepts_ground_deck_ramp(ramp, before, after):
     steps = (
         _joint_step(road, edge, centre, width, surface)
         for edge, centre, surface in zip(
-            road.anchors,
+            road.pavement_contacts,
             (axis.coords[0], axis.coords[-1]),
             (native, pavement),
             strict=True,

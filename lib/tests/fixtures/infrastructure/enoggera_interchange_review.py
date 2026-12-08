@@ -261,7 +261,8 @@ def _project_plan(plan, source, target, retired):
             outline=retired.footprint,
             top=_project_mesh(road.top, scale, offset, datum_shift),
             solid=_project_mesh(road.solid, scale, offset, datum_shift),
-            anchors=tuple(map(project_shape, road.anchors)),
+            ground_anchors=tuple(map(project_shape, road.ground_anchors)),
+            deck_seams=tuple(map(project_shape, road.deck_seams)),
             axes=axes,
             carriageways=frozenset(map(id, axes)),
             ground_pavement=project_shape(road.ground_pavement),
@@ -272,7 +273,7 @@ def _project_plan(plan, source, target, retired):
 def _seam_jump(road, pavement):
     roof = surface_index(road.top)
     jumps = []
-    for edge in road.anchors:
+    for edge in road.pavement_contacts:
         points = shapely.get_coordinates(shapely.segmentize(edge, 0.05))
         sample = shapely.points(points)
         if not shapely.dwithin(

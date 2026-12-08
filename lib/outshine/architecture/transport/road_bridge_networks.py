@@ -161,7 +161,7 @@ class RoadBridgeNetwork:
     outline: shapely.Geometry | None
     top: Mesh
     solid: Mesh
-    anchors: tuple
+    ground_anchors: tuple
     axes: tuple
     parking_cells: tuple = ()
     inferred_connections: tuple = ()
@@ -183,6 +183,11 @@ class RoadBridgeNetwork:
     bents: tuple[RoadBridgeBent, ...] = ()
     relocated_piers: tuple[RoadBridgePier, ...] = ()
     through_trusses: tuple["RoadThroughTruss", ...] = ()
+    deck_seams: tuple[shapely.LineString, ...] = ()
+
+    @property
+    def pavement_contacts(self):
+        return (*self.ground_anchors, *self.deck_seams)
 
     @cached_property
     def _elevations(self):
@@ -228,7 +233,9 @@ class RoadBridgeNetwork:
 
     @cached_property
     def earthworks(self):
-        pads = shapely.union_all(shapely.buffer(self.anchors, PORTAL_GRADING_REACH_M))
+        pads = shapely.union_all(
+            shapely.buffer(self.ground_anchors, PORTAL_GRADING_REACH_M)
+        )
         if self.ground_pavement is not None:
             pads = pads.union(self.ground_pavement)
         return self.footprint.intersection(pads).difference(self.lower_routes)
@@ -2782,10 +2789,11 @@ def _fit_bridge_deck_link(
         None,
         top,
         close_surface(top, SLAB_DEPTH),
-        anchors,
+        (link.ground_edge,),
         (link.axis,),
         lane_dividers=paint,
         ground_paint=ground_paint,
+        deck_seams=(link.deck_edge,),
     )
     return candidate, problem
 
@@ -2953,7 +2961,9 @@ def _draw_pavement_paint(meshes, deck, extent):
     markings = list(parking_bay_lines(deck.parking_cells))
     if deck.edge_markings:
         markings.extend(
-            shapely.get_parts(_bridge_edge_paint(deck.footprint, deck.anchors))
+            shapely.get_parts(
+                _bridge_edge_paint(deck.footprint, deck.pavement_contacts)
+            )
         )
     if deck.lane_dividers is not None:
         markings.extend(shapely.get_parts(deck.lane_dividers))
@@ -3043,7 +3053,9 @@ def draw_road_bridge_network(
     edges = _sorted_boundary(deck.solid.triangles[:top_count])
     ab = deck.solid.vertices[edges]
     xy = ab[:, :, :2]
-    openings = shapely.union_all((*deck.anchors, *deck.ground_seams)).buffer(0.25)
+    openings = shapely.union_all((*deck.pavement_contacts, *deck.ground_seams)).buffer(
+        0.25
+    )
     segments = shapely.linestrings(xy)
     useful = shapely.dwithin(segments, extent, ROAD_DECK_GUARD_WIDTH_M)
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])

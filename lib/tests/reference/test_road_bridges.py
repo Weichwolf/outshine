@@ -396,7 +396,7 @@ class RoadBridgeTest(unittest.TestCase):
         )
         self.assertEqual(moved.road.carriageways, frozenset(map(id, moved.road.axes)))
         self.assertEqual(moved.contacts[0].outline_id, result.contacts[0].outline_id)
-        self.assertTrue(moved.road.anchors[-1].equals(moved.contacts[0].edge))
+        self.assertTrue(moved.road.deck_seams[0].equals(moved.contacts[0].edge))
 
     def test_ground_span_reuses_the_pavement_crown_and_rejects_a_missing_strip(self):
         crown = lambda xy: 0.08 - 0.025 * abs(xy[:, 1] + 0.35)
@@ -804,7 +804,7 @@ class RoadBridgeTest(unittest.TestCase):
         fitted = assemble(source, 160)
         (deck,) = fitted.architecture.bridge_networks
         self.assertEqual(len(deck.tram_tracks), 2)
-        self.assertGreater(deck.anchors[0].length, 7.0)
+        self.assertGreater(deck.ground_anchors[0].length, 7.0)
         self.assertTrue(
             np.isfinite(indexed_surface_elevations(fitted["road"])([[0, 0]])).all()
         )
@@ -861,7 +861,7 @@ class RoadBridgeTest(unittest.TestCase):
             (16 + 65) * TRAM_GRADE_LIMIT, LOWER_CLEARANCE["rail"] + SLAB_DEPTH
         )
         self.assertEqual(len(deck.tram_tracks), 2)
-        limits = np.sort([anchor.centroid.x for anchor in deck.anchors])
+        limits = np.sort([anchor.centroid.x for anchor in deck.ground_anchors])
         self.assertLess(limits[0], -120)
         self.assertGreater(limits[1], 120)
         x = np.linspace(limits[0] - 4, limits[1] + 4, 1001)
@@ -1880,7 +1880,7 @@ class RoadBridgeTest(unittest.TestCase):
         self.assertFalse(deck.lower_routes.intersects(side))
         self.assertTrue(deck.lower_routes.intersects(lower))
         self.assertGreaterEqual(deck.height([[0, 0]])[0] - SLAB_DEPTH, 4.8)
-        ties = shapely.get_coordinates(shapely.centroid(deck.anchors))
+        ties = shapely.get_coordinates(shapely.centroid(deck.ground_anchors))
         np.testing.assert_allclose(deck.height(ties), 0, atol=2e-6)
         with patch(
             "outshine.architecture.transport.road_bridge_networks._network_top",
@@ -2149,7 +2149,7 @@ class RoadBridgeTest(unittest.TestCase):
             source, *grid, (), (), occupied, extent=extent
         )
         self.assertEqual(deck.carriageways, frozenset({id(bridge)}))
-        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(len(deck.ground_anchors), 3)
         self.assertGreaterEqual(deck.height([[97, 0]])[0] - SLAB_DEPTH, 4.8)
         self.assertFalse(deck.earthworks.covers(shapely.Point(97, 0)))
         self.assertTrue(deck.earthworks.covers(shapely.Point(151, 0)))
@@ -2382,7 +2382,7 @@ class RoadBridgeTest(unittest.TestCase):
             outline=None,
             top=top,
             solid=close_surface(top, SLAB_DEPTH),
-            anchors=(),
+            ground_anchors=(),
             axes=(shapely.LineString([(0, 0), (65, 0)]),),
         )
         source = SimpleNamespace(
@@ -2426,7 +2426,7 @@ class RoadBridgeTest(unittest.TestCase):
             outline=None,
             top=top,
             solid=close_surface(top, SLAB_DEPTH),
-            anchors=(footprint.boundary,),
+            ground_anchors=(footprint.boundary,),
             axes=(),
         )
         meshes = MeshBuffers()
@@ -2848,7 +2848,7 @@ class RoadBridgeTest(unittest.TestCase):
         )
         meshes = assemble(scene, 185.0, viaducts=[candidate])
         [deck] = meshes.architecture.bridge_networks
-        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(len(deck.ground_anchors), 3)
         self.assertEqual(deck.carriageways, candidate.carriageways)
         port = np.array([node])
         for road in axes:
@@ -2969,7 +2969,7 @@ class RoadBridgeTest(unittest.TestCase):
         model = assemble(source, 80.0)
         [deck] = model.architecture.bridge_networks
         self.assertEqual(len(deck.axes), 3)
-        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(len(deck.ground_anchors), 3)
         self.assertEqual(deck.carriageways, frozenset({id(first)}))
         self.assertIn("pavement paint", model)
         self.assertGreaterEqual(deck.height([[0.0, 0.0]])[0] - SLAB_DEPTH, 4.80)
@@ -3021,7 +3021,7 @@ class RoadBridgeTest(unittest.TestCase):
         model = assemble(source, 115.0)
         (deck,) = model.architecture.bridge_networks
         self.assertEqual(deck.carriageways, frozenset({id(first), id(second)}))
-        self.assertEqual(len(deck.anchors), 2)
+        self.assertEqual(len(deck.ground_anchors), 2)
         route = np.c_[np.linspace(-44, 44, 177), np.zeros(177)]
         self.assertTrue(np.isfinite(deck.height(route)).all())
         self.assertGreaterEqual(deck.height([[6.0, 0.0]])[0] - SLAB_DEPTH, 4.8)
@@ -3064,7 +3064,7 @@ class RoadBridgeTest(unittest.TestCase):
             ),
         )
         (deck,) = assemble(source, 370).architecture.bridge_networks
-        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(len(deck.ground_anchors), 3)
         self.assertEqual(deck.carriageways, {id(features[i][0]) for i in (2, 3)})
         for axis in deck.axes:
             points = shapely.get_coordinates(shapely.segmentize(axis, 0.25))[1:-1]
@@ -3076,7 +3076,7 @@ class RoadBridgeTest(unittest.TestCase):
             self.assertLessEqual(grades.max(), 0.10001)
         crossing = features[3][0].intersection(features[6][0])
         self.assertGreaterEqual(deck.height(crossing.coords)[0] - SLAB_DEPTH, 4.8)
-        for gate in deck.anchors:
+        for gate in deck.ground_anchors:
             np.testing.assert_allclose(deck.height(gate.centroid.coords), 0, atol=1e-7)
 
     def test_ground_approach_connects_to_two_bridge_arms(self):
@@ -3135,7 +3135,7 @@ class RoadBridgeTest(unittest.TestCase):
         )
         model = assemble(source, 285)
         (deck,) = model.architecture.bridge_networks
-        self.assertEqual(len(deck.anchors), 3)
+        self.assertEqual(len(deck.ground_anchors), 3)
         self.assertEqual(deck.carriageways, {id(features[i][0]) for i in (2, 3)})
         for i in (2, 3):
             point = features[i][0].intersection(features[6][0])
@@ -3168,7 +3168,7 @@ class RoadBridgeTest(unittest.TestCase):
         cutting = features[2][0].intersection(features[8][0])
         self.assertTrue(deck.pier_exclusions.covers(cutting))
         self.assertFalse(deck.lower_routes.covers(cutting))
-        for anchor in deck.anchors:
+        for anchor in deck.ground_anchors:
             np.testing.assert_allclose(
                 deck.height(anchor.centroid.coords), 0, atol=1e-7
             )

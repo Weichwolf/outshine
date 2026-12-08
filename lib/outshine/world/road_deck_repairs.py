@@ -298,7 +298,7 @@ def measure_deck_transition(world, connection, required_width):
 
     maximum_step = 0.0
     for edge, centre in zip(
-        road.anchors, (axis.coords[0], axis.coords[-1]), strict=True
+        road.deck_seams, (axis.coords[0], axis.coords[-1]), strict=True
     ):
         station = shapely.line_locate_point(edge, shapely.Point(centre))
         lane = station + np.linspace(-required_width / 2, required_width / 2, 65)
