@@ -27,6 +27,7 @@ from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriagewa
 from outshine.architecture.transport.route_tiles import geography
 from outshine.architecture.transport.stacked_road_profiles import (
     RoadOpening,
+    crossing_area,
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.viaducts import (
@@ -38,7 +39,6 @@ from outshine.architecture.transport.viaducts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
-from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -175,9 +175,8 @@ def _deck_lifts(world, layout, layer, source, graph):
 def _openings(layouts):
     result = []
     for a, b in ((0, 1), (0, 2), (1, 2)):
-        overlap = polygonal_area(
-            layouts[a].footprint.intersection(layouts[b].footprint)
-        )
+        seam = shapely.union_all(layouts[a].span_seams) if (a, b) == (0, 1) else None
+        overlap = crossing_area(layouts[a].footprint, layouts[b].footprint, seam=seam)
         if overlap.area > CONTACT_TOLERANCE_M**2:
             result.append(
                 RoadOpening(a, b, overlap, DEFAULT_ROAD_CLEARANCE_M + SLAB_DEPTH)

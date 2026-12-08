@@ -17,6 +17,7 @@ from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.stacked_road_profiles import (
     RoadOpening,
     RoadSurface,
+    crossing_area,
     fit_stacked_road_profiles,
 )
 from outshine.architecture.transport.viaducts import SLAB_DEPTH
@@ -76,6 +77,16 @@ def _crossing_grid(upper, lower, opening, deck_stations, lower_stations):
 
 
 class StackedRoadProfilesTest(unittest.TestCase):
+    def test_crossing_footprint_keeps_an_overpass_away_from_the_shared_edge(self):
+        deck = shapely.box(0, -3, 90, 3)
+        other = shapely.MultiPolygon(
+            [shapely.box(-50, -3, 1e-6, 3), shapely.box(17, -15, 23, 15)]
+        )
+        seam = shapely.LineString([(0, -3), (0, 3)])
+        opening = shapely.box(17, -3, 23, 3)
+        self.assertGreater(crossing_area(deck, other).area, opening.area)
+        self.assertTrue(crossing_area(deck, other, seam=seam).equals(opening))
+
     def test_middle_span_inherits_the_height_ties_through_joined_pavement(self):
         def height(xy):
             return np.zeros(len(xy))

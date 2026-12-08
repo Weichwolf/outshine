@@ -19,6 +19,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     _longitudinal_profile,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import surface_overlay
 
 from .crossing_profiles import height_difference_rows
@@ -54,6 +55,13 @@ class RoadOpening:
     lower: int
     footprint: shapely.Polygon
     pavement_separation_m: float
+
+
+def crossing_area(upper, lower, *, seam=None):
+    overlap = upper.intersection(lower)
+    if seam is not None:
+        overlap = overlap.difference(seam.buffer(CONTACT_TOLERANCE_M))
+    return polygonal_area(overlap)
 
 
 def _road_problem(road, ground, source):
