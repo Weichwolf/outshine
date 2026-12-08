@@ -9,6 +9,8 @@ import shapely
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_tiles import geography
+from outshine.architecture.transport.viaducts import SLAB_DEPTH
+from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
@@ -21,6 +23,7 @@ TWO_WAY = 1724112420
 EXIT = 2259086842
 SPACING_M = 0.10
 PORT_PROBES_M = np.array([0.002, 0.005, 0.010])
+BUILDING_CLEARANCE_M = 4.8
 
 
 def _line(source, nodes):
@@ -125,6 +128,23 @@ def _way_geometries(source):
     }
 
 
+def _check_buildings(carrier, world):
+    def triangles(material):
+        vertices, faces = map(np.asarray, world[material])
+        return vertices[faces[carrier.faces[material]]]
+
+    road = triangles("road")
+    deck = triangles("bridge deck")
+    facing = np.cross(deck[:, 1] - deck[:, 0], deck[:, 2] - deck[:, 0])
+    soffit = deck[facing[:, 2] < -1e-10]
+    for surface, height in ((road, BUILDING_CLEARANCE_M), (soffit, SLAB_DEPTH - 0.004)):
+        area = shapely.area(shapely.polygons(surface[:, :, :2]))
+        volume = ClearanceCut(surface[area > 1e-10] + [0, 0, 0.002], height)
+        for material in ("wall", "roof", "roof tile", "window glazing"):
+            if material in world and volume.intersects_surface(*world[material]):
+                raise ValueError(f"the fitted deck intersects emitted {material}")
+
+
 def review(source, world):
     (carrier,) = (
         surface for surface in world.viaduct_surfaces if surface.deck.outline_id == DECK
@@ -172,10 +192,12 @@ def review(source, world):
     wanted = {("west", "east"), ("east", "west"), ("west", "exit"), ("east", "exit")}
     if pairs.keys() != wanted:
         raise ValueError(f"unexpected upper connections: {sorted(pairs)}")
+    _check_buildings(carrier, world)
     return {
         "approaches": leads,
         "ground_contacts": ground,
         "upper_connections": {f"{a}->{b}": row for (a, b), row in pairs.items()},
+        "building_clearance_m": BUILDING_CLEARANCE_M,
     }
 
 
