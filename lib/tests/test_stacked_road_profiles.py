@@ -76,6 +76,60 @@ def _crossing_grid(upper, lower, opening, deck_stations, lower_stations):
 
 
 class StackedRoadProfilesTest(unittest.TestCase):
+    def test_middle_span_inherits_the_height_ties_through_joined_pavement(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-130.0, 131.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+
+        def edge(x):
+            return shapely.LineString([(x, -3), (x, 3)])
+
+        def road(start, end, anchors):
+            return RoadSurface(
+                patch_mesh(shapely.box(start, -3, end, 3), height, np.zeros(2), 5.0),
+                (shapely.LineString([(start, 0), (end, 0)]),),
+                anchors,
+                np.array([0.10]),
+                0.0,
+            )
+
+        _, lower = _crossing(height)[0]
+        roads = (
+            road(-110, -35, (edge(-110),)),
+            road(-35, 35, ()),
+            road(35, 110, (edge(110),)),
+            replace(lower, ground_relief_m=0.0),
+        )
+        opening = RoadOpening(1, 3, shapely.box(-3, -3, 3, 3), 4.8 + SLAB_DEPTH)
+        joins = (ProfileJoin(0, 1, edge(-35)), ProfileJoin(1, 2, edge(35)))
+        fitted = fit_stacked_road_profiles(
+            roads, (opening,), ground, source, joins=joins
+        )
+        self.assertIsNotNone(fitted)
+        for join in joins:
+            left, right = fitted[join.first], fitted[join.second]
+            xy, a, b = surface_overlay(left, right, join.contact, boundary=True)
+            self.assertGreaterEqual(len(xy), 2)
+            self.assertGreater(face_height(left, a, xy).min(), 1.0)
+            np.testing.assert_allclose(
+                face_height(left, a, xy), face_height(right, b, xy), atol=2e-6
+            )
+        xy, a, b = surface_overlay(fitted[1], fitted[3], opening.footprint)
+        clearance = face_height(fitted[1], a, xy) - face_height(fitted[3], b, xy)
+        self.assertGreaterEqual(clearance.min(), opening.pavement_separation_m - 2e-6)
+
+        unanchored = tuple(replace(road, anchors=()) for road in roads[:3]) + (
+            roads[3],
+        )
+        self.assertIsNone(
+            fit_stacked_road_profiles(
+                unanchored, (opening,), ground, source, joins=joins
+            )
+        )
+
     def test_joint_profile_keeps_the_whole_seam_and_crossing_clearance(self):
         def height(xy):
             return np.zeros(len(xy))
