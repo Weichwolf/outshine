@@ -265,6 +265,24 @@ def clearance_surfaces(footprint, lower, mouths=None):
             yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
 
 
+def _deck_extension_clears(deck, extension, lower, water, height):
+    if extension.is_empty or extension.area <= 1e-9:
+        return True
+    wet = polygonal_area(extension.intersection(water))
+    dry = polygonal_area(extension.difference(wet))
+    checks = [
+        (shapely.get_coordinates(shapely.segmentize(area, 0.5)), clearance)
+        for area, clearance in ((dry, 0.0), (wet, WATERWAY_HEADROOM_M))
+        if not area.is_empty
+    ]
+    checks.extend(
+        (xy, clearance) for _, xy, clearance in clearance_surfaces(extension, lower)
+    )
+    return all(
+        np.all(deck.soffit(xy) >= height(xy) + clearance) for xy, clearance in checks
+    )
+
+
 def _closed_service_aliases(track, upper, footprint):
     by_layer = defaultdict(list)
     for line, layer in track.source_parts:
@@ -1274,7 +1292,14 @@ def local_viaducts(
                         carriageways=deck.carriageways | aliases,
                     )
                 )
-    return join_bus_decks(candidate_decks, local_routes[0], viaduct_columns)
+    return join_bus_decks(
+        candidate_decks,
+        local_routes[0],
+        viaduct_columns,
+        lambda deck, extension: _deck_extension_clears(
+            deck, extension, local_routes[1], local_routes[4], height
+        ),
+    )
 
 
 def elevated_outline(geometry, layer, viaducts):
