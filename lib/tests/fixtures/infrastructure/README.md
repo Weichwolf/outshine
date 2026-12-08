@@ -55,10 +55,10 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
 ```
 
 The JSON lines retain alternative source traces, join their fragments and
-sample the generated surfaces along the actual curves. Embedded tram support
-can come from shared paving where both rail heads sit within 5 cm of the
-sampled pavement level. Use a support gap to
-choose a candidate for inspection. A matching material in plan can belong
+sample the generated surfaces along the actual curves. Tram slabs and shared
+paving both require two rail heads within 5 cm of their expected height above
+the bed. A higher rail cannot mask a matching head below it. Use a support gap
+to choose a candidate for inspection. A matching material in plan can belong
 to another level. A relocated but functional route can lie outside the
 observed alignment. Verify levels, direction, grades, physical clearances,
 connections and the visual result on the fitted plan. The command leaves
@@ -97,6 +97,63 @@ unfitted source caps displaced by the accepted pavement.
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
   -m lib.tests.fixtures.infrastructure.enoggera_road_review
+```
+
+The six-port Enoggera study rebuilds its authored alignments from the same
+pinned source ways. It fits the motorway, both exits and all three additional
+approaches once, then assembles the same plan in two shifted windows. It
+checks the emitted pavement, grades, seams against retained roads, railway
+continuity and lower clearances. It reports the difference between the
+assembled road elevations across the two windows.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_interchange_review
+```
+
+Pass `--upper-join` to resolve the directed motorway joint in the shifted
+window. The review assigns both source ways to pavement, searches terminal
+cuts within 130 m of the joint and derives the profile lift from the lower
+road mesh. At the study's 4.50 m width the 5 m search step allows at most
+676 pairs. The mounted result is checked at both deck seams and above the
+lower emitted roads.
+
+The Enoggera fork review fits three mapped approaches to two retained deck
+exits in a window with a 420 m half-width. It checks pavement, grades, five
+seams and slab clearance against retained crossing surfaces after assembly.
+Pass `--shifted` to mount the same fit in the shifted 426 m window and repeat
+the checks against its pavement. Pass `--search` to select ground contacts
+from the built approaches with up to 24 trials. The source graph supplies the
+split, both outgoing courses and the nested ground feeders. Expected ways and
+deck identities are pinned for the replay. Pass `--path-contacts` to discover
+lower access corridors from the route graph and verify both contacts against
+the built walkway and ground pavement. The replay reports source identity,
+supported width and permitted travel modes in each direction.
+Pass `--mount-paths` to require automatic access fitting in both the original
+and fork scenes. The replay reports installed pavement area, route length,
+supports and displaced unfitted caps. Use `--mesh` to export the fitted surfaces.
+Pass `--native-fork` to require the ordinary scene assembler to select and fit
+three ground inlets and both deck exits.
+Pass `--airport --shifted --mount-paths` to verify both motorway forks and
+the cycleway in the 390 m window. The airport fork ties to the retained deck
+and ground pavement and checks its clearance over the retained railway.
+Pass `--west-coupled` to check the returning terminal, lower inlet, north merge
+and their two independent crossings. Pass `--east-terminals` to check the
+eastern split, merge and single outlet on ordinary assembly. Each accepts
+`--shifted` to repeat the checks in the overlapping window.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_fork_review
+```
+
+The ordinary Enoggera review uses two 250 m camera windows with automatic
+assembly. It checks that the mounted transition is published with its deck
+seats and that sampled pavement stays fixed when the camera moves.
+
+```sh
+PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
+  -m lib.tests.fixtures.infrastructure.enoggera_normal_deck_review
 ```
 
 [`supplemental.json`](supplemental.json) adds cases outside the fixed 300 and
@@ -896,6 +953,8 @@ arms share the same profiled deck junction. Each approach reaches the
 finished ground surface before crossing footway `27615490`. The emitted
 mesh covers all 1,551 road probes and all 303 footway probes. The maximum
 sampled road grade is 11.98%.
+The [two-crop Sydney deck replay](sydney_deck_review.py) checks motor
+direction, emitted pavement and ground joints on these three approaches.
 [#2219](https://github.com/Weichwolf/outshine/issues/2219)
 
 On the Melbourne rail viaduct approach (`-37.81952684, 144.96164918`),

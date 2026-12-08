@@ -27,11 +27,13 @@ from outshine.architecture.transport.bridge_banks import (
     BANK_REACH_M,
     RAIL_BANK_REACH_M,
     BankSlope,
+    RoadBankContact,
     approach_banks,
     bank_protection,
     bank_rim,
     bank_slopes,
     refine_bank_surface,
+    road_approach_banks,
 )
 from outshine.architecture.transport.bridge_contacts import bank_cuts
 from outshine.architecture.transport.bridge_junctions import (
@@ -371,6 +373,7 @@ def fit_ground_contacts(
     crossings=(),
     *,
     architecture,
+    planned_ground_roads=(),
     terrain_lattice=None,
     planned_road_tunnels=(),
     water=(),
@@ -406,6 +409,7 @@ def fit_ground_contacts(
     support = SupportProducts(terrain_lattice=terrain_lattice)
     surface_stations = surface_stations or {}
     transport = [(g, p) for layer, g, p in source.features if layer == "transportation"]
+    transport.extend(planned_ground_roads)
     paved = [
         *(
             (part, tags)
@@ -425,10 +429,18 @@ def fit_ground_contacts(
             for walk in deck.relocated_walks
         ),
     ]
-    ground_replacements = tuple(
-        part
-        for deck in (*architecture.bridge_networks, *architecture.road_bridges)
-        for part in deck.ground_replacements
+    ground_replacements = (
+        *architecture.access_omissions,
+        *(
+            route
+            for path in architecture.fitted_paths
+            for route in path.replaced_routes
+        ),
+        *(
+            part
+            for deck in (*architecture.bridge_networks, *architecture.road_bridges)
+            for part in deck.ground_replacements
+        ),
     )
     bridge_widths = {
         axis: width
@@ -511,6 +523,7 @@ def fit_ground_contacts(
     joined_spans = water_site.joined_spans
     joined_road_spans = {id(span) for span in joined_spans}
     passages = list(water_site.passages)
+    fitted_passages = [path.ground for path in architecture.fitted_paths]
     approaches = list(water_site.approaches)
     junctions = list(water_site.junctions)
     architecture.water_bridge_feeders = water_site.feeders
@@ -694,6 +707,7 @@ def fit_ground_contacts(
     )
     earthworks = (
         [(passage, passage.route.material) for passage in passages]
+        + [(passage, passage.route.material) for passage in fitted_passages]
         + [(walk.floor, walk.floor.route.material) for walk in stepped_walks]
         + [(walk.floor, walk.floor.route.material) for walk in bridge_walks]
         + [(landing.path, landing.path.route.material) for landing in cycleways]
@@ -1604,6 +1618,7 @@ def fit_ground_contacts(
                 source.features, architecture.rail_tunnels
             ),
             existing_decks=viaducts,
+            building_sites=structures,
         )
         if crossings_over_rail:
             options = {"replaced_paths": replaced_paths, "road_widths": road_widths}
@@ -1955,14 +1970,22 @@ def fit_ground_contacts(
         if tunnel.vault is not None
     )
     vault_paths = [approach for vault in vaults for approach in vault.approaches]
-    if cycleways or rail_paths or vault_paths:
+    road_banks = [
+        contact
+        for road, _ in profiled_bridge_cuts
+        if (contact := RoadBankContact.from_network(road)) is not None
+    ]
+    if cycleways or rail_paths or vault_paths or road_banks:
         paths = (
             [*(landing.path for landing in cycleways), *lower_cycleways]
             if cycleways
             else []
         )
         nearby = shapely.union_all(
-            [path.footprint for path in (*paths, *rail_paths, *vault_paths)]
+            [
+                *(path.footprint for path in (*paths, *rail_paths, *vault_paths)),
+                *(contact.retaining_edge for contact in road_banks),
+            ]
         ).buffer(RAIL_BANK_REACH_M if rail_paths else BANK_REACH_M, quad_segs=2)
         shapely.prepare(nearby)
         protected = shapely.union_all(
@@ -2015,6 +2038,18 @@ def fit_ground_contacts(
             )
             dry_banks.extend(
                 approach_banks(rail_paths, bridge_ground(), occupied, extent, rail=True)
+            )
+        if road_banks:
+            occupied = shapely.union_all(
+                [
+                    protected,
+                    *(bank.footprint for bank in dry_banks),
+                    *(road.footprint for road in architecture.bridge_networks),
+                ],
+                grid_size=1e-6,
+            )
+            dry_banks.extend(
+                road_approach_banks(road_banks, bridge_ground(), occupied, extent)
             )
         bank_grades.extend(dry_banks)
         earthworks.extend((bank, "ground") for bank in dry_banks)
@@ -2311,9 +2346,7 @@ def fit_ground_contacts(
                     for key, geom in footprints.items()
                     if key != 1 and margin.intersects(geom)
                 ),
-                *(
-                    geom for geom in structures if margin.intersects(geom)
-                ),
+                *(geom for geom in structures if margin.intersects(geom)),
             ],
             grid_size=1e-6,
         )
@@ -2335,6 +2368,7 @@ def fit_ground_contacts(
             edge
             for shape in [
                 *passages,
+                *fitted_passages,
                 *(landing.path for landing in cycleways),
                 *lower_cycleways,
                 *bank_grades,
@@ -2544,6 +2578,20 @@ def fit_ground_contacts(
             ]
         ).intersection(extent)
     )
+    ground_pavement = {}
+    fitted_path_cut = shapely.union_all(
+        [passage.footprint for passage in fitted_passages]
+    )
+    separately_drawn = bridge_floors | {id(passage) for passage in fitted_passages}
+
+    def add_ground_surface(material, points, faces):
+        if material in ROUTE_MATERIALS and len(faces):
+            start = len(meshes.get(material, ((), ()))[1])
+            ground_pavement.setdefault(material, []).append(
+                slice(start, start + len(faces))
+            )
+        meshes.add(material, points, faces)
+
     for name, points, faces in partition_triangles(
         surface,
         indices,
@@ -2563,6 +2611,8 @@ def fit_ground_contacts(
             continue
         # Boundary noding can leave a terrain face across a pavement cut.
         points, faces = cut_terrain(points, faces, road_cut)
+        if name in SOIL_MATERIALS:
+            points, faces = cut_terrain(points, faces, fitted_path_cut)
         if name in TRAM_SURFACE_OFFSETS:
             draw_embedded_tram_surface(meshes, name, points, faces, tram[name])
             continue
@@ -2595,7 +2645,7 @@ def fit_ground_contacts(
                     else "bridge deck",
                 )
             for material, graded_vertices, indices in surfaces:
-                if id(earthwork) in bridge_floors and material == ground_material:
+                if id(earthwork) in separately_drawn and material == ground_material:
                     continue
                 meshes.add(material, graded_vertices, indices)
                 if shore.contacts:
@@ -2626,7 +2676,7 @@ def fit_ground_contacts(
                     ]
                 )
             triangles = inverse.reshape(-1, 3)
-            meshes.add(name, terrain, triangles)
+            add_ground_surface(name, terrain, triangles)
             if name == "road" and len(ground_paint):
                 draw_projected_paint(meshes, ground_paint, terrain, triangles)
             if shore.contacts:
@@ -2700,7 +2750,10 @@ def fit_ground_contacts(
             meshes.add(name, points, triangles)
     for crossing in level_crossings:
         for name, points, triangles in crossing.products:
-            meshes.add(name, points, triangles)
+            add_ground_surface(name, points, triangles)
+    support.ground_pavement_faces = {
+        name: tuple(parts) for name, parts in ground_pavement.items()
+    }
     support.grass_bank = draw_bank_cover(meshes, bank_grades, vegetation)
     wall_ground = WallGround(meshes) if track_wall_ground else None
     for link in links:
@@ -2732,14 +2785,17 @@ def fit_ground_contacts(
     banks = np.concatenate(dry_banks) if dry_banks else np.empty((0, 2, 3))
     stations = (
         shapely.MultiPoint(np.unique(banks[..., :2].reshape(-1, 2), axis=0))
-        if len(banks) else None
+        if len(banks)
+        else None
     )
     stages = water_stage_contacts(water_plan)
     for body, footprint in water:
         contacts = stages.get(id(body), ())
         rim_stations = stations
         if contacts:
-            nodes = shapely.MultiPoint(shapely.get_coordinates([rim for _, rim in contacts]))
+            nodes = shapely.MultiPoint(
+                shapely.get_coordinates([rim for _, rim in contacts])
+            )
             rim_stations = nodes if stations is None else stations.union(nodes)
         cap = body.mesh(source, footprint, bank_stations=rim_stations)
         meshes.add("water", *cap)

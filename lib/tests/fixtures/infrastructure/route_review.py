@@ -10,7 +10,10 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.tram_rails import RAIL_HEAD_SPACING_M
+from outshine.architecture.transport.tram_rails import (
+    RAIL_HEAD_RISE_M,
+    RAIL_HEAD_SPACING_M,
+)
 from outshine.architecture.transport.viaducts import local_viaducts
 from outshine.sources.tiles import acquire
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -23,7 +26,7 @@ from .catalog import CONTINENTS, family
 HERE = Path(__file__).parent
 ENDPOINT_TOLERANCE_M = 0.02
 SAMPLE_SPACING_M = 0.5
-EMBEDDED_RAIL_HEIGHT_TOLERANCE_M = 0.05
+RAIL_LEVEL_TOLERANCE_M = 0.05
 MATERIALS = {
     "road": ("road", "unpaved road"),
     "rail": ("rail ballast",),
@@ -44,7 +47,15 @@ def _offline(spec, cache, *, pins, optional=False, **_):
 
 
 def _assemble(
-    case, snapshot, pins, cache, *, planned_tunnels=None, planned_connections=None
+    case,
+    snapshot,
+    pins,
+    cache,
+    *,
+    planned_tunnels=None,
+    planned_connections=None,
+    revise_decks=None,
+    automatic_overpasses=False,
 ):
     lat, lon = case["at"]
     radius = case["radius_m"]
@@ -70,6 +81,15 @@ def _assemble(
             water_bridge_profiles=source.water_bridge_profiles,
             bridge_context=lambda: source.viaduct_context,
         )
+        planned = (
+            () if planned_connections is None else planned_connections(source, decks)
+        )
+        extra = ()
+        if revise_decks is not None:
+            decks, extra = revise_decks(source, decks)
+        roads = {}
+        if planned_connections is not None or extra or not automatic_overpasses:
+            roads["planned_road_connections"] = (*planned, *extra)
         local = assemble(
             source,
             radius,
@@ -77,9 +97,7 @@ def _assemble(
             planned_road_tunnels=()
             if planned_tunnels is None
             else planned_tunnels(source),
-            planned_road_connections=()
-            if planned_connections is None
-            else planned_connections(source, decks),
+            **roads,
         )
     return source, local
 
@@ -148,22 +166,24 @@ def _support(trace, sampler):
 def _tram_support(support, xy):
     slab = support(MATERIALS["tram"], xy)
     pavement = support(("road", "unpaved road", "paving", "station terrazzo"), xy)
-    needs_paving = ~np.isfinite(slab) & np.isfinite(pavement)
-    if not needs_paving.any():
-        return slab
-    tangent = np.gradient(xy, axis=0)[needs_paving]
+    tangent = np.gradient(xy, axis=0)
     normal = tangent[:, ::-1] * [-1, 1]
-    normal *= RAIL_HEAD_SPACING_M / (2 * np.linalg.norm(normal, axis=1)[:, None])
-    axis = xy[needs_paving]
-    left = support(("rail head",), axis - normal)
-    right = support(("rail head",), axis + normal)
-    level = pavement[needs_paving]
-    supported = (
-        np.maximum(abs(left - level), abs(right - level))
-        <= EMBEDDED_RAIL_HEIGHT_TOLERANCE_M
-    )
-    slab[needs_paving] = np.where(supported, level, -np.inf)
-    return slab
+    length = np.linalg.norm(normal, axis=1)
+    located = length > 0
+    normal[located] *= RAIL_HEAD_SPACING_M / (2 * length[located, None])
+    levels = np.full(len(xy), -np.inf)
+    for bed in (slab, pavement):
+        active = located & np.isfinite(bed) & (bed > levels)
+        if not active.any():
+            continue
+        axis, offset = xy[active], normal[active]
+        expected = bed[active] + RAIL_HEAD_RISE_M
+        ceiling = expected + RAIL_LEVEL_TOLERANCE_M
+        left = support(("rail head",), axis - offset, ceiling=ceiling)
+        right = support(("rail head",), axis + offset, ceiling=ceiling)
+        supported = np.minimum(left, right) >= expected - RAIL_LEVEL_TOLERANCE_M
+        levels[active] = np.where(supported, bed[active], levels[active])
+    return levels
 
 
 def replay(case, *, snapshot, pins, cache):
@@ -175,14 +195,14 @@ def replay(case, *, snapshot, pins, cache):
     axes = _source_axes(case, source.features)
     samplers = {}
 
-    def support(materials, xy):
+    def support(materials, xy, *, ceiling=None):
         heights = np.full(len(xy), -np.inf)
         for name in materials:
             if name not in mesh or not len(mesh[name][1]):
                 continue
             if name not in samplers:
                 samplers[name] = indexed_surface_elevations(mesh[name])
-            np.maximum(heights, samplers[name](xy), out=heights)
+            np.maximum(heights, samplers[name](xy, ceiling=ceiling), out=heights)
         return heights
 
     legs = []

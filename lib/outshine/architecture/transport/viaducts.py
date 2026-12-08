@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from scipy.optimize import linprog
+from shapely.ops import substring
 
 from outshine.architecture.transport.bridge_junctions import bridge_routes
 from outshine.architecture.transport.bridge_lane_layout import network_lane_paint
@@ -17,6 +18,7 @@ from outshine.architecture.transport.bridge_truss import (
     draw_through_truss,
     draw_tower_truss,
     longitudinal_edges,
+    truss_floor_recesses,
 )
 from outshine.architecture.transport.bridges import (
     DECK_EDGE_ALIGNMENT,
@@ -30,15 +32,23 @@ from outshine.architecture.transport.bridges import (
     retaining_edge_guards,
     slab,
 )
+from outshine.architecture.transport.bus_deck_joints import join_bus_decks
 from outshine.architecture.transport.cable_stayed_bridges import (
     CableStayedDesign,
     concrete_start_approach,
 )
-from outshine.architecture.transport.deck_grades import DeckGrade, fit_deck_grade
+from outshine.architecture.transport.deck_grades import (
+    DeckGrade,
+    RoadDeckLift,
+    TerminalDeckGrade,
+    fit_deck_grade,
+    fit_road_deck_lift,
+)
 from outshine.architecture.transport.pavement_paint import draw_projected_paint
+from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
-from outshine.architecture.transport.road_grades import carriageway_width
+from outshine.architecture.transport.road_grades import GRADE_LIMITS, carriageway_width
 from outshine.architecture.transport.shared_deck_roads import shared_deck_carriageways
 from outshine.architecture.transport.suspension_bridges import (
     ConcreteApproach,
@@ -63,6 +73,7 @@ from outshine.architecture.transport.water_span import (
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
+    ROAD_AXIS_SNAP_M,
     ROAD_WIDTH,
     clip_route_areas,
     mapped_carriageway_width,
@@ -94,6 +105,10 @@ def carried_clearance(tracks):
     )
 
 
+def _stack_clearance(tracks):
+    return carried_clearance(tracks) + SLAB_DEPTH + 0.15
+
+
 @dataclass(frozen=True)
 class Viaduct:
     footprint: shapely.Geometry
@@ -120,10 +135,28 @@ class Viaduct:
     road_paint: shapely.Geometry | None = None
     stayed_spans: tuple[tuple[CableStayedDesign, shapely.Geometry], ...] = ()
     stayed_approach: shapely.Geometry = field(default_factory=shapely.Polygon)
-    deck_grade: DeckGrade | None = None
+    deck_grade: DeckGrade | RoadDeckLift | TerminalDeckGrade | None = None
     walk_materials: tuple[tuple[int, str], ...] = ()
     water_crossing: shapely.Geometry = field(default_factory=shapely.Polygon)
     shared_road_sources: frozenset[int] = frozenset()
+    stack_footprint: shapely.Geometry | None = None
+    road_layer: int | None = None
+    guard_contacts: tuple[shapely.Geometry, ...] = ()
+    carriageway_uses: frozenset[tuple[str, int]] = frozenset()
+    uncut_footprint: shapely.Geometry | None = None
+
+    @property
+    def carriageway_layer(self):
+        return self.outline_layer if self.road_layer is None else self.road_layer
+
+    @property
+    def stack_key(self):
+        if self.stack_spacing is None:
+            return None
+        outline = (
+            self.footprint if self.stack_footprint is None else self.stack_footprint
+        )
+        return self.outline_id, self.outline_layer - bool(self.stack_spacing), outline
 
     @cached_property
     def gradient(self):
@@ -233,6 +266,24 @@ def clearance_surfaces(footprint, lower, mouths=None):
             yield overlap, points, LOWER_CLEARANCE.get(kind, DEFAULT_ROAD_CLEARANCE_M)
 
 
+def _deck_extension_clears(deck, extension, lower, water, height):
+    if extension.is_empty or extension.area <= 1e-9:
+        return True
+    wet = polygonal_area(extension.intersection(water))
+    dry = polygonal_area(extension.difference(wet))
+    checks = [
+        (shapely.get_coordinates(shapely.segmentize(area, 0.5)), clearance)
+        for area, clearance in ((dry, 0.0), (wet, WATERWAY_HEADROOM_M))
+        if not area.is_empty
+    ]
+    checks.extend(
+        (xy, clearance) for _, xy, clearance in clearance_surfaces(extension, lower)
+    )
+    return all(
+        np.all(deck.soffit(xy) >= height(xy) + clearance) for xy, clearance in checks
+    )
+
+
 def _closed_service_aliases(track, upper, footprint):
     by_layer = defaultdict(list)
     for line, layer in track.source_parts:
@@ -306,6 +357,42 @@ def _viaduct_carriageways(footprint, layer, along, length, upper, tracks):
     return (*carried, *shared), shared
 
 
+def _contained_carriageways(footprint, layer, upper, carried, occupied):
+    owned = {key for _, key, _, _ in carried}
+    rim = footprint.boundary
+    interior = footprint.buffer(ROAD_AXIS_SNAP_M)
+    candidates = sorted(upper, key=lambda row: (row[1].get("id") or 0, row[0].wkb))
+    for axis, tags in candidates:
+        if (
+            id(axis) in owned
+            or tags.get("class") not in GRADE_LIMITS
+            or tags.get("brunnel") != "bridge"
+            or tags.get("layer", 1) != layer
+            or axis.geom_type != "LineString"
+            or axis.is_empty
+            or not axis.is_simple
+        ):
+            continue
+        width = carriageway_width(tags)
+        ends = shapely.points(np.asarray(axis.coords)[[0, -1]])
+        if not shapely.dwithin(ends, rim, width / 2).all():
+            continue
+        span = axis.intersection(footprint)
+        if span.geom_type != "LineString" or span.length <= 2 * width:
+            continue
+        core = substring(axis, width, axis.length - width)
+        if not interior.covers(route_area(core, width)):
+            continue
+        paving = route_area(span, width).intersection(footprint)
+        if (
+            paving.intersection(occupied.buffer(-ROAD_AXIS_SNAP_M)).area
+            > ROAD_AXIS_SNAP_M**2
+        ):
+            continue
+        occupied = occupied.union(paving)
+        yield span, id(axis), tags, width
+
+
 def _route_key(tags):
     return tags.get("id"), tags.get("layer", 1), tags["class"]
 
@@ -377,19 +464,42 @@ def fit_viaduct(
         else shapely.Polygon()
     )
     walks, walk_materials = _carried_walks(footprint, along, upper, layer, lane_space)
+    occupied = shapely.union_all(
+        [
+            pavement,
+            *(area for _, area in walks),
+            *(route_area(track.axis, BALLAST_WIDTH) for track in tracks),
+        ]
+    )
+    additional = tuple(
+        _contained_carriageways(footprint, layer, upper, carried, occupied)
+    )
+    if additional:
+        carried = (*carried, *additional)
+        added = shapely.union_all(
+            [route_area(axis, width) for axis, _, _, width in additional]
+        ).intersection(footprint)
+        pavement = pavement.union(added)
+        if tracks:
+            lane_space = lane_space.union(added)
     owners = {key for _, key, _, _ in carried}
     if visible_routes is not None:
         assigned = {_route_key(tags) for _, _, tags, _ in carried}
+        surfaced = pavement.buffer(ROAD_AXIS_SNAP_M)
         local = (
             (axis, tags)
             for axis, tags in visible_routes
             if _route_key(tags) in assigned
         )
-        owners.update(
-            key
-            for axis, key, _, _ in _aligned_routes(footprint, along, local)
-            if pavement.covers(axis)
-        )
+        for axis, _ in local:
+            fragments = shapely.get_parts(axis.intersection(footprint))
+            if any(
+                part.geom_type == "LineString"
+                and part.length > ROAD_AXIS_SNAP_M
+                and surfaced.covers(part)
+                for part in fragments
+            ):
+                owners.add(id(axis))
         local_walks, local_materials = _carried_walks(
             footprint, along, visible_routes, layer, lane_space
         )
@@ -415,6 +525,9 @@ def fit_viaduct(
         road_paint=_viaduct_road_paint(carried, upper, pavement, lane_space),
         walk_materials=walk_materials,
         shared_road_sources=frozenset(tags["id"] for _, _, tags, _ in shared),
+        carriageway_uses=frozenset(
+            (tags["class"], tags.get("layer", 1)) for _, _, tags, _ in carried
+        ),
     )
     return _seat_light_rail(deck, upper, carried)
 
@@ -643,7 +756,7 @@ def _fit_stacked_crossing(
         if evidenced_stack
         or track.axis.intersection(waterway).length >= 2 * BALLAST_WIDTH
     )
-    separation = carried_clearance(tracks) + SLAB_DEPTH + 0.15
+    separation = _stack_clearance(tracks)
     transverse = direction[::-1] * [-1, 1]
     ferry_parts = tuple(
         part
@@ -701,6 +814,7 @@ def _fit_stacked_crossing(
                 deck_grade=deck_grade,
                 walk_materials=walk_materials,
                 water_crossing=waterway,
+                stack_footprint=footprint,
             )
         )
     return tuple(result)
@@ -1179,7 +1293,14 @@ def local_viaducts(
                         carriageways=deck.carriageways | aliases,
                     )
                 )
-    return candidate_decks
+    return join_bus_decks(
+        candidate_decks,
+        local_routes[0],
+        viaduct_columns,
+        lambda deck, extension: _deck_extension_clears(
+            deck, extension, local_routes[1], local_routes[4], height
+        ),
+    )
 
 
 def elevated_outline(geometry, layer, viaducts):
@@ -1188,6 +1309,28 @@ def elevated_outline(geometry, layer, viaducts):
         and geometry.intersection(deck.footprint).area >= 0.8 * geometry.area
         for deck in viaducts
     )
+
+
+def source_road_decks(decks, routes):
+    claimed = defaultdict(list)
+    for deck in decks:
+        if isinstance(deck, Viaduct):
+            for owner in deck.carriageways:
+                claimed[owner].append(deck)
+    result = {}
+    for axis, tags in routes:
+        owner = id(axis)
+        if owner not in claimed:
+            continue
+        options = claimed[owner]
+        layer = tags.get("layer", 1)
+        exact = tuple(deck for deck in options if deck.carriageway_layer == layer)
+        shared = tuple(
+            deck for deck in options if tags.get("id") in deck.shared_road_sources
+        )
+        if exact or shared or len(options) == 1:
+            result[owner] = exact or shared or tuple(options)
+    return result
 
 
 def _truss_pier_centres(deck, axes, side):
@@ -1200,11 +1343,52 @@ def _truss_pier_centres(deck, axes, side):
     return shapely.get_coordinates(xy)
 
 
+def lift_road_viaduct(deck, area, rise_m, maximum_grade, *, fixed_contacts=()):
+    if (
+        deck.deck_grade is not None
+        or deck.prescribed_profile
+        or deck.pavement.is_empty
+        or deck.tracks
+        or deck.shore_approaches
+        or deck.stack_spacing is not None
+        or deck.steel_truss
+        or deck.stayed_spans
+    ):
+        return None
+    points = shapely.get_coordinates(deck.footprint.intersection(area))
+    if not len(points):
+        return None
+
+    def stations(xy):
+        return (xy - deck.origin) @ deck.direction
+
+    limits = stations(points)
+    footprint = stations(shapely.get_coordinates(deck.footprint))
+    profile = fit_road_deck_lift(
+        deck.origin,
+        deck.direction,
+        deck.gradient,
+        (footprint.min(), footprint.max()),
+        (limits.min(), limits.max()),
+        rise_m,
+        maximum_grade,
+    )
+    if profile is None:
+        return None
+    start, _, _, end = profile.stations
+    for contact in fixed_contacts:
+        reach = stations(shapely.get_coordinates(contact))
+        if len(reach) and reach.min() < end and reach.max() > start:
+            return None
+    return replace(deck, deck_grade=profile)
+
+
 def viaduct_columns(deck):
     if deck.supports is not None:
         yield from deck.supports
         return
-    width = deck.footprint.area / deck.length
+    original = deck.footprint if deck.uncut_footprint is None else deck.uncut_footprint
+    width = original.area / deck.length
     divisions = int(np.ceil(deck.length / max(24.0, 0.75 * width)))
     side = deck.direction[::-1] * [1, -1]
     stations = np.linspace(0, deck.length, divisions + 1)[1:-1]
@@ -1304,9 +1488,12 @@ def draw_viaduct(
     ground_minimum=None,
     rail_landings=(),
     joined_pavement=None,
+    joined_walks=(),
     road_tunnels=(),
     guard_openings=(),
     shared_rail_tracks=(),
+    bus_platforms=(),
+    access_openings=None,
 ):
     if deck.supports is not None and extent is not None:
         target = meshes
@@ -1358,6 +1545,9 @@ def draw_viaduct(
             shapely.union_all([item.deck_cut for item in road_tunnels])
         )
     guarded = outline
+    if access_openings is not None:
+        flat = flat.difference(access_openings)
+        guarded = guarded.difference(access_openings)
     for shore in deck.shore_approaches:
         replaced = shore.replaced_surface
         shore_paint = (
@@ -1409,7 +1599,24 @@ def draw_viaduct(
                 guarded = polygonal_area(
                     guarded.union(shore.footprint.difference(unguarded), grid_size=1e-6)
                 )
+    columns = tuple(viaduct_columns(deck))
+    bearings = tuple(area for _, area in columns)
+    boarding = (
+        shapely.union_all([platform.footprint for platform in bus_platforms])
+        if bus_platforms
+        else None
+    )
     for piece in polygons(flat):
+        recess = None
+        if deck.stack_spacing is not None:
+            recess = truss_floor_recesses(
+                piece,
+                deck,
+                extent,
+                SLAB_DEPTH,
+                spacing=deck.stack_spacing or _stack_clearance(deck.tracks),
+                bearings=bearings,
+            )
         slab(
             meshes,
             "bridge deck",
@@ -1417,10 +1624,15 @@ def draw_viaduct(
             flat_deck.height,
             SLAB_DEPTH,
             paved=paved,
-            walk_surfaces=walk_surfaces,
+            walk_surfaces=(*walk_surfaces, *joined_walks),
             paint=paint,
             span=deck.deck_grade,
+            recess=recess,
+            recess_thickness=SLAB_DEPTH / 2,
+            top_holes=boarding,
         )
+    for platform in bus_platforms:
+        draw_elevated_platform(meshes, platform, deck.height, openings=access_openings)
     if deck.stack_spacing:
         open_sides = outline.difference(deck.concrete_approach)
         if deck.stayed_spans:
@@ -1456,6 +1668,7 @@ def draw_viaduct(
             flat_deck,
             [
                 *_guard_openings(piece, deck, approaches, track_beds, joined_pavement),
+                *deck.guard_contacts,
                 *(a.mouth_edge for a in stairs),
                 *guard_openings,
             ],
@@ -1463,7 +1676,6 @@ def draw_viaduct(
             join_corners=True,
             section_length=1.8 if follows_grade or deck.deck_grade else None,
         )
-    columns = tuple(viaduct_columns(deck))
     if deck.steel_truss:
         draw_through_truss(
             meshes,

@@ -1,6 +1,7 @@
 """Camera-driven world products shared by both reference renderers."""
 
 import math
+from collections import deque
 from dataclasses import replace
 from datetime import datetime
 from functools import cached_property, partial
@@ -11,12 +12,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.buildings.facade import FacadeView
-from outshine.architecture.transport.tunnel_lighting import (
-    LUMINAIRE_BEAM_DEG,
-    LUMINAIRE_BLEND,
-    LUMINAIRE_CD,
-    LUMINAIRE_REACH_M,
-)
+from outshine.architecture.transport.viaducts import DEFAULT_ROAD_CLEARANCE_M
 from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw, index_triangles
 from outshine.geometry.normals import vertex_normals, welded_vertex_normals
 from outshine.materials.aeolian_sand import (
@@ -47,7 +43,7 @@ from outshine.materials.mangrove_floor import (
     MangroveFloor,
 )
 from outshine.materials.needle_litter import NEEDLE_FLOOR, NEEDLE_TRAIL
-from outshine.materials.palette import SECONDARY_GROUND_BLENDS, TUNNEL_LIGHT_RGB
+from outshine.materials.palette import SECONDARY_GROUND_BLENDS
 from outshine.materials.pavement_rain import PAVEMENT_DRY, rain_surfaces
 from outshine.materials.posidonia_matte import MATTE_BED
 from outshine.materials.salt_crust import SALT_CRUST
@@ -481,6 +477,7 @@ from outshine.vegetation.regional_canopy import (
 )
 from outshine.vegetation.regional_woody import savanna_woody, steppe_shrubs
 from outshine.vegetation.riparian_ferns import riparian_fern_stands
+from outshine.vegetation.road_clearance import RoadClearance
 from outshine.vegetation.rock_ferns import ROCK_FERN, ROCK_FERN_REACH_M, fern_contacts
 from outshine.vegetation.rocky_grassland import RockyGrassland
 from outshine.vegetation.saldanha_strandveld import Strandveld
@@ -614,6 +611,7 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
+from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import (
     CAMERA_CLIP_FAR_M,
     DEFAULT_CLIP_NEAR_M,
@@ -1168,29 +1166,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.water_plan += self.local.channel_approaches
-        underpass = self.local.architecture.platform_underpass
-        self.spotlights += tuple(
-            Spotlight.from_local(
-                self.frame,
-                light.position,
-                heading_deg=0,
-                pitch_deg=-90,
-                beam_deg=LUMINAIRE_BEAM_DEG,
-                intensity_cd=intensity,
-                reach_m=LUMINAIRE_REACH_M,
-                linear_rgb=TUNNEL_LIGHT_RGB,
-                blend=LUMINAIRE_BLEND,
-                radius_m=0.045,
-            )
-            for lights, intensity in (
-                *(
-                    (tunnel.luminaires, LUMINAIRE_CD)
-                    for tunnel in self.local.architecture.tram_tunnels
-                ),
-                (underpass.luminaires if underpass else (), LUMINAIRE_CD / 2),
-            )
-            for light in lights
-        )
+        self.spotlights += transport_spotlights(self.frame, self.local.architecture)
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None
         self.coastal_stacks = ()
@@ -1308,13 +1284,8 @@ class SceneView:
         self.stone_treads = trail_treads(
             self.local, np.asarray(xy), self.rocky_trails, self.canopy_seed,
         )
-        replaced = {
-            network.outline
-            for network in self.local.architecture.bridge_networks
-            if network.outline is not None
-        }
         self.viaducts = (
-            *(deck for deck in self.viaducts if deck.footprint not in replaced),
+            *self.local.architecture.viaducts,
             *self.local.architecture.bridge_networks,
             *self.local.architecture.road_bridges,
         )
@@ -2079,10 +2050,20 @@ class SceneView:
         return self.local.architecture.fords
 
     @cached_property
-    def rendered_surfaces(self):
+    def _rendered_surface_data(self):
         crown_sites = []
-        draws = list(self.surface_draws(crown_sites=crown_sites))
+        draws = deque(self.surface_draws(crown_sites=crown_sites))
         return draws, crown_sites
+
+    @cached_property
+    def rendered_crown_sites(self):
+        return self._rendered_surface_data[1]
+
+    def take_surface_draws(self):
+        draws, self.rendered_crown_sites = self._rendered_surface_data
+        del self._rendered_surface_data
+        while draws:
+            yield draws.popleft()
 
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
@@ -3297,7 +3278,7 @@ class SceneView:
             deciduous_leaf_area=self.deciduous_leaf_area,
             woodland_habitat=self.woodland_habitat,
             crown_view=self.crown_view,
-            crown_sites=self.rendered_surfaces[1],
+            crown_sites=self.rendered_crown_sites,
             local_crown_radius=LOCAL_RADIUS_M,
             sparse_woodland=sparse_woodland,
             woodland_support=woodland_support,
@@ -4647,7 +4628,18 @@ class SceneView:
             self.open_cover, self.swashes, self.local, self.eye[:2], self.canopy_seed,
         ))
 
+    @cached_property
+    def raised_road_clearance(self):
+        roads = tuple(self.local.raised_pavement())
+        return RoadClearance(roads, DEFAULT_ROAD_CLEARANCE_M) if roads else None
+
     def woody_plants(self, seed, *, eye_route=None, skylight=False):
+        plants = self._woody_batches(seed, eye_route=eye_route, skylight=skylight)
+        if self.raised_road_clearance is not None:
+            plants = self.raised_road_clearance.prune(plants)
+        yield from plants
+
+    def _woody_batches(self, seed, *, eye_route=None, skylight=False):
         yield from self.recorded_trees
         for sparse in self.sparse_stands:
             yield from sparse_trees(

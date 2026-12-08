@@ -9,7 +9,7 @@ from shapely.geometry import shape
 
 from outshine.geometry.geodesy import metres_at
 from outshine.sources.tiles import tile_geography
-from outshine.terrain.ground_surface import at_grade_width
+from outshine.terrain.ground_surface import GroundRouteReplacement, at_grade_width
 
 
 @dataclass(frozen=True, slots=True)
@@ -21,18 +21,23 @@ class AccessOmission:
     replacement_ids: tuple[int, ...] = ()
 
 
-def auxiliary_parking_aisle(feature):
-    tags = feature["properties"]
+def _optional_parking(tags):
     return (
-        feature.get("id")
-        and tags.get("class") == "service"
+        tags.get("class") == "service"
         and tags.get("service") == "parking_aisle"
         and tags.get("subclass") != "corridor"
-        and not any(tags.get(key) for key in ("level", "indoor"))
+        and not any(tags.get(key) for key in ("level", "indoor", "junction"))
         and all(
             tags.get(mode) in (None, "no", "private")
             for mode in ("foot", "bicycle", "horse", "wheelchair")
         )
+    )
+
+
+def auxiliary_parking_aisle(feature):
+    return (
+        feature.get("id")
+        and _optional_parking(feature["properties"])
         and feature["geometry"]["type"] == "LineString"
     )
 
@@ -58,19 +63,26 @@ def tile_cell_metres(tile, extent):
     )
 
 
+def _tile_geometry(layer, extent):
+    if layer and layer["features"]:
+        scale = extent / layer["extent"]
+        return shapely.transform(
+            [shape(f["geometry"]) for f in layer["features"]], lambda xy: xy * scale
+        )
+    return ()
+
+
 def building_index(data, extent):
-    buildings = data.get("building")
-    if not buildings or not buildings["features"]:
-        return shapely.STRtree(())
-    scale = extent / buildings["extent"]
-    footprints = shapely.transform(
-        [shape(f["geometry"]) for f in buildings["features"]], lambda xy: xy * scale
-    )
-    return shapely.STRtree(footprints)
+    return shapely.STRtree(_tile_geometry(data.get("building"), extent))
 
 
 def building_access(data, tile, extent, candidates, features):
-    index = building_index(data, extent)
+    index = shapely.STRtree(
+        [
+            *_tile_geometry(data.get("building"), extent),
+            *_tile_geometry(data.get("poi"), extent),
+        ]
+    )
     if not len(index):
         return ()
     metres_per_cell = tile_cell_metres(tile, extent)
@@ -118,7 +130,16 @@ def select_transport_access(data, tile):
         for i in building_access(data, tile, extent, candidates, features):
             del candidates[i]
     omitted = (
-        _unused_branches(candidates, features, buffer_copies) if candidates else set()
+        _unused_branches(
+            candidates,
+            (
+                (line_vertices(feature), feature["properties"])
+                for i, feature in enumerate(features)
+                if i not in candidates and i not in buffer_copies
+            ),
+        )
+        if candidates
+        else set()
     )
     excluded = omitted | buffer_copies
     if not excluded:
@@ -133,18 +154,49 @@ def select_transport_access(data, tile):
     )
 
 
-def _unused_branches(candidates, features, buffer_copies):
+def select_site_access(routes, destinations, domain):
+    candidates = {}
+    sites = shapely.STRtree(destinations)
+    boundary = domain.boundary
+    for i, (axis, tags) in enumerate(routes):
+        if (
+            not tags.get("id")
+            or not _optional_parking(tags)
+            or axis.geom_type != "LineString"
+            or tags.get("brunnel")
+            or (width := at_grade_width(tags)) is None
+            or not domain.contains_properly(axis)
+            or boundary.distance(axis) <= width
+            or len(sites.query(axis, "dwithin", distance=width))
+        ):
+            continue
+        vertices = tuple(map(tuple, shapely.get_coordinates(axis)))
+        if len(vertices) >= 2:
+            candidates[i] = vertices
+    if not candidates:
+        return ()
+    required = (
+        (map(tuple, shapely.get_coordinates(axis)), tags)
+        for i, (axis, tags) in enumerate(routes)
+        if i not in candidates and axis.geom_type in ("LineString", "MultiLineString")
+    )
+    retired = _unused_branches(candidates, required)
+    return tuple(
+        GroundRouteReplacement(tags["id"], axis)
+        for i in sorted(retired)
+        for axis, tags in (routes[i],)
+    )
+
+
+def _unused_branches(candidates, required):
     incident = defaultdict(set)
     for i, vertices in candidates.items():
         for point in vertices:
             incident[point].add(i)
     fixed, protected_arms = set(), set()
-    for i, feature in enumerate(features):
-        if i in candidates or i in buffer_copies:
-            continue
-        anchors = {point for point in line_vertices(feature) if point in incident}
+    for vertices, tags in required:
+        anchors = {point for point in vertices if point in incident}
         fixed.update(anchors)
-        tags = feature["properties"]
         if (
             tags.get("brunnel")
             or tags.get("layer")
@@ -172,4 +224,19 @@ def _unused_branches(candidates, features, buffer_copies):
                 degree[peer] -= 1
                 if degree[peer] == 1 and peer not in protected_arms:
                     pending.append(peer)
+    remaining = candidates.keys() - omitted
+    while remaining:
+        seed = remaining.pop()
+        component, points = {seed}, set()
+        pending = [seed]
+        while pending:
+            fresh = set(candidates[pending.pop()]) - points
+            points.update(fresh)
+            for point in fresh - fixed:
+                peers = incident[point] & remaining
+                remaining.difference_update(peers)
+                pending.extend(peers)
+                component.update(peers)
+        if len(points & fixed) <= 1 and component.isdisjoint(protected_arms):
+            omitted.update(component)
     return omitted

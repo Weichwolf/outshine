@@ -25,7 +25,7 @@ def without_render_metadata(payload):
     while start < len(payload):
         length, kind = struct.unpack_from(">I4s", payload, start)
         end = start + 12 + length
-        name = payload[start + 8:end - 4].partition(b"\0")[0]
+        name = payload[start + 8 : end - 4].partition(b"\0")[0]
         if kind != b"iTXt" or name != PNG_KEYWORD.encode("ascii"):
             chunks.append(payload[start:end])
         start = end
@@ -47,7 +47,10 @@ class RenderMetadataTest(TestCase):
                 self.assertEqual(image.text["Comment"], "retained")
                 self.assertEqual(
                     json.loads(image.text[PNG_KEYWORD]),
-                    {"place": "Grüne Au", "image": {"width": 3, "height": 1, "bit_depth": 16}},
+                    {
+                        "place": "Grüne Au",
+                        "image": {"width": 3, "height": 1, "bit_depth": 16},
+                    },
                 )
                 np.testing.assert_array_equal(image, pixels)
             self.assertEqual(without_render_metadata(path.read_bytes()), original)
@@ -64,7 +67,10 @@ class RenderMetadataTest(TestCase):
                 self.assertEqual(read_linear_parameters(path, frame), {"seed": 2083})
                 self.assertEqual(frame.tell(), 0)
             np.save(path, np.ones((1, 1, 3), dtype="f4"))
-            with path.open("rb") as frame, self.assertRaisesRegex(ValueError, "do not match"):
+            with (
+                path.open("rb") as frame,
+                self.assertRaisesRegex(ValueError, "do not match"),
+            ):
                 read_linear_parameters(path, frame)
 
     def test_records_placed_camera_and_resolved_sources(self):
@@ -77,10 +83,21 @@ class RenderMetadataTest(TestCase):
                 canopy_seed=2083,
                 utc=datetime(2026, 12, 2, 10, tzinfo=UTC),
                 source_coverage=SourceCoverage.collect(
-                    "resolved", [{"tile": [14, 1, 2], "sha256": "a" * 64}],
+                    "resolved",
+                    [{"tile": [14, 1, 2], "sha256": "a" * 64}],
                 ),
                 eye=np.array([20.0, -10.0, 5.0]),
-                source=SimpleNamespace(lat=20.0, lon=30.0, metres=(100_000.0, 100_000.0)),
+                source=SimpleNamespace(
+                    lat=20.0,
+                    lon=30.0,
+                    metres=(100_000.0, 100_000.0),
+                    source_level_overlaps=(
+                        {
+                            "tile": (14, 1, 2),
+                            "sources_by_level": ((-1, (7,)), (0, (8,)), (1, (9,))),
+                        },
+                    ),
+                ),
                 frame=SimpleNamespace(datum=100.0),
                 support="forest floor",
                 fov=48.0,
@@ -96,8 +113,13 @@ class RenderMetadataTest(TestCase):
             )
             place = {"id": "test", "heading_deg": 270, "pitch_deg": -10}
             parameters = render_parameters(
-                world, place,
-                {"vegetation_atlas": root, "source_cache": "/tmp/cache", "source_snapshot": "latest"},
+                world,
+                place,
+                {
+                    "vegetation_atlas": root,
+                    "source_cache": "/tmp/cache",
+                    "source_snapshot": "latest",
+                },
                 renderer={"backend": "glsl"},
                 sky_path=sky,
             )
@@ -114,9 +136,20 @@ class RenderMetadataTest(TestCase):
             self.assertEqual(decoded["resolved"]["camera"]["clip_near_m"], 0.0075)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["latitude"], 19.9999)
             self.assertAlmostEqual(decoded["resolved"]["camera"]["longitude"], 30.0002)
-            self.assertEqual(decoded["resolved"]["regional_terrain_camera"], {
-                "eye_m": [0.0, 0.0, 4.0], "look_enu": [0.0, 0.0, 1.0], "focal_pixels": 900.0,
-            })
+            self.assertEqual(
+                decoded["resolved"]["regional_terrain_camera"],
+                {
+                    "eye_m": [0.0, 0.0, 4.0],
+                    "look_enu": [0.0, 0.0, 1.0],
+                    "focal_pixels": 900.0,
+                },
+            )
             self.assertEqual(decoded["sources"]["snapshot"], "resolved")
             self.assertEqual(decoded["sources"]["receipts"][0]["tile"], [14, 1, 2])
-            self.assertEqual(decoded["sources"]["vegetation_atlas"]["name"], "atlas.json")
+            (overlap,) = decoded["sources"]["source_level_overlaps"]
+            self.assertEqual(
+                overlap["sources_by_level"], [[-1, [7]], [0, [8]], [1, [9]]]
+            )
+            self.assertEqual(
+                decoded["sources"]["vegetation_atlas"]["name"], "atlas.json"
+            )

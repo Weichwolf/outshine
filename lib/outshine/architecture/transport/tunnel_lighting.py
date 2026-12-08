@@ -18,6 +18,8 @@ LUMINAIRE_CD = 1700.0
 LUMINAIRE_REACH_M = 11.0
 LUMINAIRE_BEAM_DEG = 124.0
 LUMINAIRE_BLEND = 0.32
+PEDESTRIAN_LUMINAIRE_CD = 180.0
+PEDESTRIAN_LIGHT_SPACING_M = 4.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,14 +30,29 @@ class TunnelLuminaire:
 
 
 def tram_luminaires(bore, single_track):
-    first, last = bore.lining or bore.covered
-    if first >= last:
+    return _bore_luminaires(bore, 0.73 if single_track else 0.5, MAX_SPACING_M, 0.0)
+
+
+def pedestrian_luminaires(bore):
+    return _bore_luminaires(bore, 0.5, PEDESTRIAN_LIGHT_SPACING_M, LUMINAIRE_DEPTH_M)
+
+
+def _bore_luminaires(bore, offset, spacing, recess):
+    if not bore.roof:
         return ()
-    rows = bore.points[first : last + 1, :, :2]
-    offset = 0.73 if single_track else 0.5
-    axis = shapely.LineString(rows[:, 0] * (1 - offset) + rows[:, -1] * offset)
     floor = indexed_surface_elevations(bore.lining_floor())
-    return ceiling_luminaires(axis, lambda xy: floor(xy) + bore.clearance)
+    luminaires = []
+    for first, last in bore.roof:
+        if first >= last:
+            continue
+        rows = bore.points[first : last + 1, :, :2]
+        axis = shapely.LineString(rows[:, 0] * (1 - offset) + rows[:, -1] * offset)
+        luminaires.extend(
+            ceiling_luminaires(
+                axis, lambda xy: floor(xy) + bore.clearance + recess, spacing
+            )
+        )
+    return tuple(luminaires)
 
 
 def ceiling_luminaires(axis, height, spacing=MAX_SPACING_M):

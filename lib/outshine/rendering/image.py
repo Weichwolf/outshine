@@ -1,5 +1,6 @@
 """Render one camera to one PNG with Blender or the GLSL reference backend."""
 
+import gc
 import json
 import os
 import shutil
@@ -302,6 +303,9 @@ def render_scene(
             )
             with gl_context() as ctx:
                 export_sky(ctx, view, place, Path(sky_dir))
+            if backend == "blender":
+                del view
+                gc.collect()
         sky_dir = Path(sky_dir).resolve() if sky_dir is not None else None
         if backend == "glsl":
             from .glsl import render

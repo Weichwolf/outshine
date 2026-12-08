@@ -7,7 +7,7 @@ from weakref import ref
 import numpy as np
 import shapely
 from outshine.contracts import Mesh
-from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_buffers import MeshBuffers, SurfaceDraw
 from outshine.materials.aeolian_sand import (
     SAND_DETAIL,
     SAND_PROFILES,
@@ -118,13 +118,39 @@ from outshine.world.regional import (
     partition_bank_cover,
     tile_surface,
 )
-from outshine.world.scene import SceneView, SurfaceDraw
+from outshine.world.scene import SceneView
 from outshine.world.view import support_height
 from shapely.affinity import translate
 from shapely.geometry import LineString, Point, Polygon, box
 
 
 class GroundSurfaceTest(unittest.TestCase):
+    def test_surface_upload_releases_consumed_arrays_and_preserves_the_crowns(self):
+        scene = object.__new__(SceneView)
+        builds = []
+
+        def generate(*, crown_sites):
+            builds.append(crown_sites)
+            crown_sites.append(("crown", np.zeros((1, 5))))
+            faces = np.array([[0, 1, 2]])
+            for name in ("sidewalk", "regional wood", "distant terrain"):
+                yield SurfaceDraw(name, np.zeros((3, 3)), faces)
+
+        scene.surface_draws = generate
+        crown_sites = scene.rendered_crown_sites
+        draws = scene.take_surface_draws()
+        sidewalk = next(draws)
+        vertices = ref(sidewalk.vertices)
+        del sidewalk
+        self.assertIsNone(vertices())
+        self.assertEqual(
+            [draw.material for draw in draws], ["regional wood", "distant terrain"]
+        )
+        self.assertIs(scene.rendered_crown_sites, crown_sites)
+        self.assertEqual(len(builds), 1)
+        self.assertEqual(len(list(scene.take_surface_draws())), 3)
+        self.assertEqual(len(builds), 2)
+
     def test_partition_preserves_the_exact_corners_along_uncut_faces(self):
         x, y = -101.890727626, -250.76052935
         vertices = np.array([

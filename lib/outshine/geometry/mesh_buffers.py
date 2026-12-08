@@ -22,8 +22,28 @@ class MeshBuffers(dict):
 
     def add(self, name, vertices, faces):
         points, triangles = self.setdefault(name, ([], []))
-        triangles.extend((np.asarray(faces) + len(points)).tolist())
-        points.extend(np.asarray(vertices).tolist())
+        vertices = np.asarray(vertices)
+        faces = np.asarray(faces) + len(points)
+        if isinstance(points, np.ndarray):
+            self[name] = (
+                _append_rows(points, vertices),
+                _append_rows(np.asarray(triangles), faces),
+            )
+            return
+        triangles.extend(faces.tolist())
+        points.extend(vertices.tolist())
+
+    def pack(self):
+        for name, (vertices, faces) in self.items():
+            self[name] = np.asarray(vertices), np.asarray(faces)
+
+
+def _append_rows(rows, added):
+    if not len(added):
+        return rows
+    if not len(rows):
+        return added.copy()
+    return np.concatenate((rows, added))
 
 
 def add_polygon_cap(meshes, name, polygon, elevation, *, underside=False):

@@ -325,7 +325,7 @@ def plan_deck_road_forks(
     ]
     if not parents:
         return ()
-    uppers = {deck.footprint: deck for deck in decks if deck.stack_spacing}
+    uppers = {deck.stack_key: deck for deck in decks if deck.stack_spacing}
     tunnels, ground = _tunnel_rows(features)
     if not tunnels:
         return ()
@@ -349,7 +349,7 @@ def plan_deck_road_forks(
     ]
     output = []
     for deck in parents:
-        above = uppers.get(deck.footprint)
+        above = uppers.get(deck.stack_key)
         if above is None:
             continue
         stations = shapely.union_all([area for _, area in deck.supports or ()])

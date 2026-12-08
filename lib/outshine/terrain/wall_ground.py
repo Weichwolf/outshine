@@ -3,6 +3,7 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import ROUTE_MATERIALS, SOIL_MATERIALS
 
 # The ribbon includes both the recess behind the wall and the projecting sill.
@@ -29,7 +30,7 @@ class WallGround:
         normals = np.cross(xyz[:, 1] - xyz[:, 0], xyz[:, 2] - xyz[:, 0])
         valid = np.abs(normals[:, 2]) > 1e-10
         self.origins = xyz[valid, 0]
-        self.maximum = xyz[valid, :, 2].max(axis=1) + GROUND_GAP_M
+        self.maximum = xyz[valid, :, 2].max(axis=1)
         self.slopes = -normals[valid, :2] / normals[valid, 2, None]
         self.index = shapely.STRtree(shapely.polygons(xyz[valid, :, :2]))
 
@@ -48,7 +49,24 @@ class WallGround:
         _, _, heights = self._intersection_heights(edge, hits)
         return float(heights.min(initial=np.inf))
 
-    def buried(self, a, b, bottom, top):
+    def open_floor(self, footprint, origin, level, gradient):
+        hits = self.index.query(footprint, "intersects")
+        if not len(hits):
+            return footprint
+        xy, owners, heights = self._intersection_heights(footprint, hits)
+        offset = heights - (level + (xy - origin) @ gradient)
+        if np.any(offset > CONTACT_TOLERANCE_M):
+            return None
+        deviation = np.zeros(len(hits))
+        np.maximum.at(deviation, owners, abs(offset))
+        contact = self.index.geometries[hits[deviation <= CONTACT_TOLERANCE_M]]
+        return (
+            footprint.difference(shapely.union_all(contact))
+            if len(contact)
+            else footprint
+        )
+
+    def buried(self, a, b, bottom, top, *, clearance=GROUND_GAP_M):
         length = np.linalg.norm(b - a)
         if length < 0.01 or not len(self.index):
             return None
@@ -56,14 +74,14 @@ class WallGround:
         across = axis[::-1] * [1, -1] * OPENING_DEPTH_M
         strip = shapely.Polygon([a + across, b + across, b - across, a - across])
         hits = self.index.query(strip, "intersects")
-        hits = hits[self.maximum[hits] > bottom]
+        hits = hits[self.maximum[hits] + clearance > bottom]
         if not len(hits):
             return None
         xy, owners, heights = self._intersection_heights(strip, hits)
         if not len(owners):
             return None
         u = np.clip((xy - a) @ axis, 0, length)
-        profile = np.column_stack((u, heights + GROUND_GAP_M))
+        profile = np.column_stack((u, heights + clearance))
         cuts = []
         for points in np.split(profile, np.flatnonzero(np.diff(owners)) + 1):
             if points[:, 1].max() <= bottom:

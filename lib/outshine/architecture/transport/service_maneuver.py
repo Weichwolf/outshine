@@ -38,7 +38,24 @@ class ServiceManeuver:
         return shapely.buffer(hulls, SWEEP_MARGIN_M)
 
 
-def _turn(direction, drive, pivot, parked, radius):
+def vehicle_sweep(axis, directions, radius):
+    points = shapely.get_coordinates(shapely.segmentize(axis, 0.22))
+    middle = points[2:] - points[:-2]
+    if axis.is_ring:
+        first = last = points[1] - points[-2]
+    else:
+        first, last = points[1] - points[0], points[-1] - points[-2]
+    vectors = np.vstack([first, middle, last])
+    headings = vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+    return np.concatenate(
+        [
+            ServiceManeuver(points, headings * sign, radius).envelope()
+            for sign in directions
+        ]
+    )
+
+
+def fit_service_turn(direction, drive, pivot, parked, radius):
     normal = direction[::-1] * [-1, 1]
     angle = atan2(normal @ drive, direction @ drive)
     trim = radius * tan(abs(angle) / 2)
@@ -82,7 +99,7 @@ def service_maneuver(axis, width, port, mouth, street, approach, bay, parking):
                     station, _ = np.linalg.solve(transform, portal - entry)
                     pivot = entry + station * forward
                     for radius in FIRST_TURN_RADIUS_M + np.arange(3):
-                        path = _turn(forward, drive, pivot, parked, radius)
+                        path = fit_service_turn(forward, drive, pivot, parked, radius)
                         if (
                             path is not None
                             and parking.covers(shapely.Polygon(path.corners()[-1]))

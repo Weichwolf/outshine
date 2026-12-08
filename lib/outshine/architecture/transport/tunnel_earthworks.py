@@ -28,8 +28,10 @@ def cover_lift_patch(vertices, faces, required, guides, frozen, width):
     diagonal = np.linalg.norm(delta.sum(axis=1), axis=1).max()
     end_sections = shapely.linestrings(guides.sections[[0, 1, -2, -1]])
     pins = shapely.union_all([frozen, *end_sections])
-    eligible = shapely.dwithin(centre, supports, reach)
-    eligible &= ~shapely.dwithin(pins, supports, diagonal)
+    near = np.flatnonzero(shapely.dwithin(centre, supports, reach))
+    shapely.prepare(pins)
+    eligible = np.zeros(len(supports), dtype=bool)
+    eligible[near] = ~shapely.dwithin(pins, supports[near], diagonal)
     return eligible, maximum_fill
 
 

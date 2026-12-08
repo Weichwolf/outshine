@@ -25,6 +25,23 @@ from lib.tests.reference.test_route_graph import ROAD, WEST, layer, way
 
 
 class TramTunnelTest(unittest.TestCase):
+    def test_running_rails_require_continuous_support_on_both_sides(self):
+        panels = [
+            shapely.box(0, 0, 12, 6),
+            shapely.box(0, 6, 5, 12),
+            shapely.box(7, 6, 12, 12),
+        ]
+        triangles = shapely.get_parts(shapely.constrained_delaunay_triangles(panels))
+        xy = shapely.get_coordinates(triangles).reshape(-1, 4, 2)[:, :3].reshape(-1, 2)
+        bore = SimpleNamespace(
+            footprint=shapely.box(0, 0, 12, 12),
+            points=np.column_stack((xy, np.zeros(len(xy)))),
+            faces=np.arange(len(xy)).reshape(-1, 3),
+        )
+        self.assertFalse(
+            _fits_running_rails(bore, (shapely.LineString([(1, 6), (11, 6)]),))
+        )
+
     def test_running_rails_reject_a_steep_diagonal_on_a_level_shell_axis(self):
         bore = SimpleNamespace(
             footprint=shapely.box(0, 0, 12, 12),

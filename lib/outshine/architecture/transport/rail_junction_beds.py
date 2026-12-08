@@ -1,9 +1,11 @@
-"""Fit the ballast and preserve the rails beyond each diamond contact."""
+"""Fit the ballast and preserve the rails beyond each junction contact."""
 
 from dataclasses import dataclass
 
 import numpy as np
 import shapely
+
+from outshine.geometry.polygons import polygonal_area
 
 from .rail_approaches import RAIL_CONTACT_TOLERANCE_M
 from .rail_ballast import RailBallastAnchor
@@ -17,7 +19,7 @@ from .tram_rails import track_strips
 
 
 @dataclass(frozen=True, slots=True)
-class DiamondContact:
+class RailJunctionContact:
     owner: int
     continuation: shapely.LineString
     tail: shapely.LineString
@@ -31,7 +33,7 @@ def _anchor(axis, surface):
     return RailBallastAnchor(axis, section, surface)
 
 
-def fit_diamond_bed(
+def fit_rail_junction_bed(
     layout,
     formations,
     owner,
@@ -43,6 +45,8 @@ def fit_diamond_bed(
     tunnels,
     overpasses,
     recipe,
+    *,
+    formation_areas=None,
 ):
     axes = layout.axes
     domain = ballast_area(axes)
@@ -52,10 +56,15 @@ def fit_diamond_bed(
     if hardware is None:
         return None
     claimed = set(consumed).union(contact.owner for contact in contacts)
+    nearby = (
+        range(len(formations))
+        if formation_areas is None
+        else formation_areas.query(domain, "intersects")
+    )
     others = shapely.union_all(
         [
-            blocked,
-            *(f.footprint for i, (f, _) in enumerate(formations) if i not in claimed),
+            polygonal_area(blocked),
+            *(formations[i][0].footprint for i in nearby if i not in claimed),
         ]
     )
     outline = domain.difference(others, grid_size=1e-6)

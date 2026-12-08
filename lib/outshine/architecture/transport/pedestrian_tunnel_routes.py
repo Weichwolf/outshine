@@ -19,6 +19,7 @@ class WalkTunnelRoute:
     layer: int
     width: float
     material: str
+    lit: bool
 
 
 def walk_tunnel_routes(graph, project):
@@ -86,4 +87,5 @@ def walk_tunnel_routes(graph, project):
                     domain[1] or -1,
                     min(path_width(lines[part]) for part in parts),
                     path_material(lines[max(parts, key=lambda part: part.length)]),
+                    all(lines[part].get("lit") != "no" for part in parts),
                 )

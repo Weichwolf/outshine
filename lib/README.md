@@ -9,7 +9,7 @@ renderers. Blender Cycles provides the visual reference.
 The Python reference shares the application's external world input contract.
 World generation uses only elevation data, OpenStreetMap and weather. Tests
 and experiments may use additional evidence for procedural recipe calibration
-and comparison. [World input boundary](ARCHITECTURE.md#world-inputs-and-development-evidence)
+and comparison. [World input boundary](ARCHITECTURE.md#world-inputs)
 
 Install the optional `bathymetry` extra alongside `render` to load surveyed
 GeoTIFFs for coastal references such as Weedon Island.
@@ -32,7 +32,7 @@ headless Linux. Its atmosphere supplies the background, surface lighting and
 water reflections.
 
 ```sh
-nice -n 10 python -m pip install -e './lib[render,assets,roofs]'
+nice -n 10 python -m pip install -e './lib[render,assets,roofs,atlas]'
 nice -n 10 python -m unittest discover -s lib/tests
 nice -n 10 python -m outshine --latitude 48.13737 --longitude 11.57574 --heading 290 \
   --absolute-height --height 565 --pitch -14 --time 2026-06-21T10:00:00Z --backend blender --output build/shots/Munich.png

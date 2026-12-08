@@ -50,6 +50,14 @@ def _empty_overlay():
     return np.empty((0, 2)), np.empty(0, dtype=int), np.empty(0, dtype=int)
 
 
+def _overlap_batches(first, second, area, boundary):
+    for i, j in _pair_batches(first, second):
+        shared = shapely.intersection(shapely.intersection(second[j], first[i]), area)
+        valid = ~shapely.is_empty(shared) if boundary else shapely.area(shared) > 1e-9
+        if valid.any():
+            yield shared[valid], i[valid], j[valid]
+
+
 def surface_overlay(surface, other, area, *, boundary=False):
     """Return contact coordinates with their original face indices on both meshes."""
     if area.is_empty:
@@ -75,18 +83,13 @@ def surface_overlay(surface, other, area, *, boundary=False):
         return _empty_overlay()
 
     points, from_first, from_second, boundary_parts = [], [], [], []
-    for i, j in _pair_batches(first, second):
-        shared = shapely.intersection(shapely.intersection(second[j], first[i]), area)
-        valid = ~shapely.is_empty(shared) if boundary else shapely.area(shared) > 1e-9
-        shared = shared[valid]
-        if not len(shared):
-            continue
+    for shared, i, j in _overlap_batches(first, second, area, boundary):
         if boundary:
             boundary_parts.append(shared)
         xy, owner = shapely.get_coordinates(shared, return_index=True)
         points.append(xy)
-        from_first.append(original_first[i[valid][owner]])
-        from_second.append(original_second[j[valid][owner]])
+        from_first.append(original_first[i[owner]])
+        from_second.append(original_second[j[owner]])
     if not points or (
         boundary
         and not shapely.union_all(np.concatenate(boundary_parts))
@@ -106,3 +109,22 @@ def surface_overlay(surface, other, area, *, boundary=False):
 def face_height(surface, faces, xy):
     triangle = surface.vertices[surface.triangles[faces]]
     return (triangle_weights(triangle[:, :, :2], xy) * triangle[:, :, 2]).sum(axis=1)
+
+
+def has_matching_surface(surface, other, area, height_tolerance):
+    if area.is_empty:
+        return False
+    lower, upper = np.asarray(area.bounds).reshape(2, 2)
+    first, f1 = _local_panels(surface, lower, upper)
+    second, f2 = _local_panels(other, lower, upper)
+    if not len(first) or not len(second):
+        return False
+    covered = []
+    for shared, i, j in _overlap_batches(first, second, area, False):
+        xy, owner = shapely.get_coordinates(shared, return_index=True)
+        delta = face_height(surface, f1[i[owner]], xy)
+        delta -= face_height(other, f2[j[owner]], xy)
+        matching = np.ones(len(shared), dtype=bool)
+        matching[owner[~(np.abs(delta) <= height_tolerance)]] = False
+        covered.extend(shared[matching])
+    return shapely.union_all(covered).buffer(CONTACT_TOLERANCE_M).covers(area)

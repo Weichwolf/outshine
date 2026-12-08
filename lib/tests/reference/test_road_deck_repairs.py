@@ -1,0 +1,758 @@
+import unittest
+from dataclasses import replace
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+import numpy as np
+import shapely
+from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.crossing_profiles import ProfileJoin
+from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
+from outshine.architecture.transport.road_bridges import BridgeGround, RoadDeckEndGap
+from outshine.architecture.transport.road_deck_connection import (
+    FittedRoadConnection,
+    plan_road_span,
+    prepare_road_span,
+)
+from outshine.architecture.transport.road_deck_joints import (
+    RoadDeckApproach,
+    RoadDeckJoint,
+)
+from outshine.architecture.transport.road_deck_transition import (
+    RoadDeckTransition,
+    plan_deck_transition,
+)
+from outshine.architecture.transport.stacked_road_profiles import (
+    fit_stacked_road_profiles,
+)
+from outshine.architecture.transport.surface import close_surface
+from outshine.architecture.transport.viaducts import (
+    SLAB_DEPTH,
+    Viaduct,
+    source_road_decks,
+)
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.lattice import terrain_grid
+from outshine.world import ground_deck_repairs, mesh, road_deck_repairs
+from outshine.world.returning_terminal_repairs import ReturningTerminalRepair
+from outshine.world.road_connection_repairs import (
+    RoadConnectionRepair,
+    accepts_road_connection,
+    fit_road_connection,
+    replaced_bridge_outlines,
+)
+from outshine.world.road_overpass_replacements import _lower_roads
+from outshine.world.road_terminal_repairs import _shift_fork_arm
+
+
+def _assembly_repair(start):
+    road = SimpleNamespace(
+        footprint=shapely.box(start, 0, start + 10, 4), ground_replacements=()
+    )
+    return RoadConnectionRepair(FittedRoadConnection(road, ()), shapely.Polygon(), ())
+
+
+class RoadDeckRepairTest(unittest.TestCase):
+    def test_source_road_keeps_both_matching_decks_before_another_level(self):
+        axis = shapely.LineString([(0, 0), (40, 0)])
+        upper_route = shapely.LineString([(0, 1), (40, 1)])
+        unshared_route = shapely.LineString([(0, -1), (40, -1)])
+        area = shapely.box(0, -3, 20, 3)
+        first = Viaduct(
+            area,
+            area,
+            1,
+            frozenset((id(axis), id(upper_route), id(unshared_route))),
+            shapely.Polygon(),
+            np.zeros(2),
+            np.array([1.0, 0.0]),
+            20,
+            5,
+            0,
+            shared_road_sources=frozenset({2}),
+        )
+        next_area = shapely.box(20, -3, 40, 3)
+        second = replace(first, footprint=next_area, pavement=next_area)
+        guessed = replace(
+            first, outline_layer=3, elevation=11, shared_road_sources=frozenset()
+        )
+        routes = [
+            (axis, {"id": 1, "layer": 1}),
+            (upper_route, {"id": 2, "layer": 2}),
+            (unshared_route, {"id": 3, "layer": 4}),
+        ]
+        self.assertEqual(
+            source_road_decks((first, guessed, second), routes),
+            {id(axis): (first, second), id(upper_route): (first, second)},
+        )
+
+    def test_shifted_ground_fork_arm_retains_both_port_tangents(self):
+        source = shapely.LineString([(0, 0), (18, 0), (39, 0.8)])
+        shifted = _shift_fork_arm(source, 0.5)
+        original = np.asarray(source.coords)
+        revised = np.asarray(shifted.coords)
+        np.testing.assert_array_equal(revised[[0, -1]], original[[0, -1]])
+        for points in (slice(0, 2), slice(-2, None)):
+            tangent = np.diff(original[points], axis=0)[0]
+            chord = np.diff(revised[points], axis=0)[0]
+            np.testing.assert_allclose(
+                chord / np.linalg.norm(chord),
+                tangent / np.linalg.norm(tangent),
+                atol=2e-12,
+                rtol=0,
+            )
+        self.assertGreater(source.hausdorff_distance(shifted), 0.35)
+
+    def test_ground_replacement_revises_only_carriageway_reservations(self):
+        repair = _assembly_repair(0)
+        domain = repair.connection.road.footprint
+        repair = replace(
+            repair,
+            floors=tuple(
+                (name, None, domain, 5) for name in ("road", "sidewalk", "water")
+            ),
+        )
+        replaced_ground = shapely.box(0, 0, 3, 4)
+        revised = repair.with_ground_replaced(replaced_ground)
+        self.assertTrue(revised.cuts.equals(replaced_ground))
+        self.assertTrue(revised.floors[0][2].equals(shapely.box(3, 0, 10, 4)))
+        self.assertEqual(revised.floors[1:], repair.floors[1:])
+
+    def test_bridge_outline_retires_after_all_same_level_carriers_are_replaced(self):
+        outline = shapely.box(0, -4, 20, 4)
+        extent = shapely.box(-10, -10, 30, 10)
+        ramp = shapely.LineString([(-5, 0), (25, 0)])
+        walk = shapely.LineString([(-5, 2), (25, 2)])
+        features = (
+            ("transportation", outline, {"class": "bridge", "brunnel": "bridge"}),
+            (
+                "transportation",
+                ramp,
+                {"class": "motorway", "brunnel": "bridge", "id": 1},
+            ),
+            ("transportation", walk, {"class": "path", "layer": 2, "id": 2}),
+        )
+        full = {(1, 1): ramp.buffer(CONTACT_TOLERANCE_M)}
+        partial = {
+            (1, 1): shapely.LineString([(-5, 0), (15, 0)]).buffer(CONTACT_TOLERANCE_M)
+        }
+        self.assertEqual(
+            replaced_bridge_outlines(features, full, extent), {id(outline)}
+        )
+        self.assertFalse(replaced_bridge_outlines(features, partial, extent))
+        shared = features[:2] + (
+            ("transportation", walk, {"class": "path", "layer": 1, "id": 2}),
+        )
+        self.assertFalse(replaced_bridge_outlines(shared, full, extent))
+        self.assertFalse(replaced_bridge_outlines(features[:1], full, extent))
+
+    def test_coupled_spans_mount_with_a_drivable_shared_seam(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        ground = BridgeGround(source, *terrain_grid(source, 50))
+        decks = tuple(
+            Viaduct(
+                area,
+                area,
+                1,
+                frozenset(),
+                empty,
+                np.asarray(area.centroid.coords[0]),
+                np.array([1.0, 0.0]),
+                20.0,
+                height,
+                0.0,
+                supports=(),
+                outline_id=identifier,
+            )
+            for identifier, (area, height) in enumerate(
+                ((shapely.box(-42, -5, -22, 5), 4.0), (shapely.box(22, -5, 42, 5), 6.0))
+            )
+        )
+        layouts = (
+            plan_road_span(
+                shapely.LineString([(-30, 0), (0, 0)]),
+                3.75,
+                (0, 5),
+                deck_ends=(decks[0], None),
+            ),
+            plan_road_span(
+                shapely.LineString([(0, 0), (30, 0)]),
+                3.75,
+                (5, 0),
+                deck_ends=(None, decks[1]),
+            ),
+        )
+        seam = layouts[0].ground_edges[0]
+        prepared = tuple(
+            prepare_road_span(
+                replace(layout, ground_edges=(), cuts=empty, span_seams=(seam,)),
+                {"class": "motorway"},
+                ground,
+                source.height,
+                cut_depth_m=0.0,
+                occupied=empty,
+            )
+            for layout in layouts
+        )
+        fitted = fit_stacked_road_profiles(
+            tuple(span.profile for span in prepared),
+            (),
+            ground,
+            source,
+            joins=(ProfileJoin(0, 1, seam),),
+        )
+        self.assertIsNotNone(fitted)
+        connections = tuple(
+            span.connection(top, 1) for span, top in zip(prepared, fitted, strict=True)
+        )
+        repairs = tuple(RoadConnectionRepair(item, empty, ()) for item in connections)
+        mounted = mesh.assemble(source, 50, decks, planned_road_connections=connections)
+        for repair in repairs:
+            self.assertTrue(accepts_road_connection(mounted, repair))
+        partial = mesh.assemble(
+            source, 50, decks, planned_road_connections=connections[:1]
+        )
+        self.assertFalse(accepts_road_connection(partial, repairs[0]))
+
+    def test_span_under_an_owned_deck_keeps_headroom_and_avoids_piers(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+
+        def deck(identity, area, layer, elevation, *, supports=()):
+            return Viaduct(
+                area,
+                area,
+                layer,
+                frozenset(),
+                empty,
+                np.asarray(area.centroid.coords[0]),
+                np.array([1.0, 0.0] if identity != 3 else [0.0, 1.0]),
+                20.0,
+                elevation,
+                0.0,
+                supports=supports,
+                outline_id=identity,
+            )
+
+        west = deck(1, shapely.box(-42, -5, -22, 5), 1, 6.0)
+        east = deck(2, shapely.box(22, -5, 42, 5), 1, 6.0)
+        crossing = shapely.box(-4, -10, 4, 10)
+        route = shapely.LineString([(-30, 0), (30, 0)])
+        layout = plan_road_span(route, 3.75, (0, 0), deck_ends=(west, east))
+        ground = BridgeGround(source, *terrain_grid(source, 50))
+        tags = {"class": "motorway", "layer": 1}
+        pier = (np.zeros(2), shapely.Point(0, 0).buffer(0.5))
+
+        for layer, level, supports, valid in (
+            (3, 12.5, (), True),
+            (3, 10.0, (), False),
+            (3, 12.5, (pier,), False),
+            (0, 3.0, (), False),
+        ):
+            with self.subTest(layer=layer, level=level, pier=bool(supports)):
+                upper = deck(3, crossing, layer, level, supports=supports)
+                decks = (west, east, upper)
+                world = mesh.assemble(source, 50, decks)
+                repair = fit_road_connection(
+                    source, world, layout, tags, ground, None, source.height, empty
+                )
+                if not valid:
+                    self.assertIsNone(repair)
+                    continue
+                self.assertIsNotNone(repair)
+                mounted = mesh.assemble(
+                    source, 50, decks, planned_road_connections=(repair.connection,)
+                )
+                self.assertTrue(accepts_road_connection(mounted, repair))
+                lower_z = indexed_surface_elevations(mounted["road"])(
+                    [[0, 0]], ceiling=8
+                )
+                upper_z = indexed_surface_elevations(mounted["road"])([[0, 0]])
+                self.assertTrue(np.isfinite(lower_z).all())
+                np.testing.assert_allclose(upper_z, level)
+
+    def test_span_under_an_assembled_road_network_uses_the_emitted_soffit(self):
+        empty = shapely.Polygon()
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        ground = BridgeGround(source, *terrain_grid(source, 50))
+        sides = (shapely.box(-42, -5, -22, 5), shapely.box(22, -5, 42, 5))
+        west, east = tuple(
+            Viaduct(
+                bounds,
+                bounds,
+                1,
+                frozenset(),
+                empty,
+                np.asarray(bounds.centroid.coords[0]),
+                np.array([1.0, 0.0]),
+                20.0,
+                6.0,
+                0.0,
+                supports=(),
+                outline_id=identity,
+            )
+            for identity, bounds in enumerate(sides, 1)
+        )
+        route = shapely.LineString([(-30, 0), (30, 0)])
+        layout = plan_road_span(route, 3.75, (0, 0), deck_ends=(west, east))
+        axis = shapely.LineString([(0, -18), (0, 18)])
+        footprint = shapely.box(-4, -18, 4, 18)
+        xy = np.asarray(footprint.exterior.coords)[:4]
+        for layer, level, piers, ground_approach, accepted in (
+            (2, 12.5, (), False, True),
+            (2, 10.0, (), False, False),
+            (2, 12.5, None, False, False),
+            (1, 12.5, (), False, False),
+            (1, 12.5, (), True, True),
+            (1, 10.0, (), True, False),
+        ):
+            with self.subTest(
+                layer=layer, level=level, piers=piers, ground_approach=ground_approach
+            ):
+                top = Mesh(
+                    np.c_[xy, np.full(4, level)], np.array([[0, 1, 2], [0, 2, 3]])
+                )
+                road = RoadBridgeNetwork(
+                    footprint,
+                    empty,
+                    empty,
+                    layer,
+                    frozenset(),
+                    None,
+                    top,
+                    close_surface(top, SLAB_DEPTH),
+                    (),
+                    (axis,),
+                    piers=piers,
+                )
+                upper = FittedRoadConnection(road, (), ())
+                world = mesh.assemble(
+                    source, 50, (west, east), planned_road_connections=(upper,)
+                )
+                plan = (
+                    replace(layout, cuts=shapely.box(-8, -6, 8, 6))
+                    if ground_approach
+                    else layout
+                )
+                repair = fit_road_connection(
+                    source,
+                    world,
+                    plan,
+                    {"class": "motorway", "layer": 1},
+                    ground,
+                    None,
+                    source.height,
+                    empty,
+                )
+                if not accepted:
+                    self.assertIsNone(repair)
+                    continue
+                self.assertIsNotNone(repair)
+                mounted = mesh.assemble(
+                    source,
+                    50,
+                    (west, east),
+                    planned_road_connections=(upper, repair.connection),
+                )
+                self.assertTrue(accepts_road_connection(mounted, repair))
+                heights = indexed_surface_elevations(mounted["road"])
+                self.assertLess(heights([[0, 0]], ceiling=8)[0], level - 4.8)
+                self.assertEqual(heights([[0, 0]])[0], level)
+
+    def test_mounted_transition_consumes_only_its_replaced_source_sections(self):
+        layer = 1
+        approach_axes = (
+            shapely.LineString([(-36, 0), (0, 0)]),
+            shapely.LineString([(0, 0), (36, 0)]),
+        )
+        empty = shapely.Polygon()
+        decks = tuple(
+            Viaduct(
+                bounds,
+                bounds,
+                layer,
+                frozenset(),
+                empty,
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                32.0,
+                6.0,
+                0.0,
+                outline_id=identifier,
+            )
+            for identifier, bounds in (
+                (101, shapely.box(-36, -3.5, -4, 3.5)),
+                (102, shapely.box(4, -3.5, 36, 3.5)),
+            )
+        )
+        tags = {"class": "motorway", "brunnel": "bridge", "layer": layer}
+        ways = (11, 12)
+        approaches = tuple(
+            RoadDeckApproach(deck, axis, way, empty, 0, "motorway", 3.5)
+            for deck, axis, way in zip(decks, approach_axes, ways, strict=True)
+        )
+        transition = plan_deck_transition(
+            RoadDeckJoint(*approaches, (0, 0), 0.0),
+            3.5,
+            shapely.box(-40, -40, 40, 40),
+            (),
+            empty,
+            empty,
+        )
+        self.assertIsNotNone(transition)
+        side_route = shapely.LineString([(-10, 10), (10, 10)])
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("transportation", axis, tags | {"id": way})
+                for axis, way in zip(approach_axes, ways, strict=True)
+            ]
+            + [("transportation", side_route, tags | {"id": 13})],
+        )
+        options = {"planned_road_connections": (transition.connection,)}
+        world = mesh.assemble(source, 40, transition.replace_decks(decks), **options)
+        pavement = indexed_surface_elevations(world["road"])
+        probes = [[-1.0, 0.0], [1.0, 0.0]]
+        np.testing.assert_allclose(pavement(probes), 6.0)
+        self.assertFalse(np.isfinite(pavement(probes, ceiling=0.5)).any())
+        self.assertAlmostEqual(pavement([[0.0, 10.0]])[0], 0.035)
+
+        unmounted = mesh.assemble(source, 40, **options)
+        self.assertFalse(unmounted.architecture.bridge_networks)
+        old = indexed_surface_elevations(unmounted["road"])
+        np.testing.assert_allclose(old(probes), 0.035)
+
+    def test_cut_excludes_only_the_replaced_part_of_its_own_clearance_floor(self):
+        inlet = shapely.LineString([(-20, 0), (20, 0)])
+        cross_street = shapely.LineString([(-5, -10), (-5, 10)])
+        tags = {"class": "minor", "width": 4}
+        source = SimpleNamespace(
+            road_bridge_context=(
+                {},
+                ((inlet, tags | {"id": 1}), (cross_street, tags | {"id": 2})),
+            )
+        )
+        layout = SimpleNamespace(
+            footprint=shapely.box(-10, -5, 10, 5),
+            cuts=shapely.box(-10, -5, -CONTACT_TOLERANCE_M / 2, 5),
+            ground_sources=frozenset({1}),
+        )
+        (_, remaining, inlet_floor, _), (_, through, crossing_floor, _) = _lower_roads(
+            source, layout
+        )
+        inlet_floor_at_seam = shapely.box(0, -2, 10, 2)
+        self.assertTrue(inlet_floor_at_seam.covers(inlet_floor))
+        self.assertLessEqual(
+            inlet_floor.hausdorff_distance(inlet_floor_at_seam), CONTACT_TOLERANCE_M
+        )
+        self.assertLessEqual(
+            remaining.hausdorff_distance(shapely.LineString([(0, 0), (10, 0)])),
+            CONTACT_TOLERANCE_M,
+        )
+        self.assertTrue(through.equals(shapely.LineString([(-5, -5), (-5, 5)])))
+        self.assertTrue(crossing_floor.equals(shapely.box(-7, -5, -3, 5)))
+
+    def test_old_gap_is_resolved_only_on_the_source_section_the_transition_replaces(
+        self,
+    ):
+        section = shapely.LineString([(20, 0), (30, 0)])
+        transition = RoadDeckTransition(
+            None,
+            (),
+            FittedRoadConnection(None, (), ((21, 2, section),)),
+            4.0,
+            (10, 10),
+            0.0,
+            1,
+        )
+        raw = shapely.LineString([(25, 0), (30, 0)])
+        straddling = shapely.LineString([(19, 0), (30, 0)])
+        gaps = (
+            RoadDeckEndGap(2, raw, 3.0, 21),
+            RoadDeckEndGap(3, raw, 3.0, 21),
+            RoadDeckEndGap(2, raw, 3.0, 23),
+            RoadDeckEndGap(2, straddling, 3.0, 21),
+        )
+        world = SimpleNamespace(architecture=ArchitecturePlan(road_deck_end_gaps=gaps))
+        road_deck_repairs.publish_deck_transition(world, transition)
+        self.assertEqual(world.architecture.road_deck_transitions, (transition,))
+        self.assertEqual(world.architecture.road_deck_end_gaps, gaps[1:])
+
+    def test_deck_join_checks_the_lane_across_a_segmented_seam(self):
+        axis = shapely.LineString([(-20, 0), (0, 0)])
+        road = SimpleNamespace(axes=(axis,), height=lambda xy: np.zeros(len(xy)))
+        seam = shapely.MultiLineString(
+            [[(0, -2), (0, 0)], [(0, 0), (0, 2)], [(0, -2), (3, -2)]]
+        )
+
+        def pavement(xy, *, ceiling):
+            return np.where(xy[:, 0] > 0, 0.0, -np.inf)
+
+        step = ground_deck_repairs._joint_step
+        self.assertEqual(step(road, seam, (0, 0), 4.0, pavement), 0.0)
+        broken = seam.difference(shapely.box(-1, 1, 1, 3))
+        self.assertEqual(step(road, broken, (0, 0), 4.0, pavement), np.inf)
+
+    def test_retiring_a_terminal_cannot_erase_the_path_beyond_the_new_span(self):
+        class World(dict):
+            def __init__(self, architecture, **surfaces):
+                super().__init__(surfaces)
+                self.architecture = architecture
+
+        road = SimpleNamespace(footprint=shapely.box(0, 0, 10, 4))
+        transition = SimpleNamespace(
+            connection=SimpleNamespace(road=road),
+            width=4.5,
+            terminals=(SimpleNamespace(retired=shapely.box(10, 0, 20, 4)),),
+        )
+        sidewalk = (
+            np.array([[12, 1, 0], [16, 1, 0], [12, 3, 0]]),
+            np.array([[0, 1, 2]]),
+        )
+        before = World(ArchitecturePlan(), sidewalk=sidewalk)
+        after = World(ArchitecturePlan(bridge_networks=(road,)))
+        with patch.object(road_deck_repairs, "measure_deck_transition"):
+            self.assertFalse(
+                road_deck_repairs.accepts_deck_transition(transition, before, after)
+            )
+            after["sidewalk"] = sidewalk
+            self.assertTrue(
+                road_deck_repairs.accepts_deck_transition(transition, before, after)
+            )
+
+    def test_mounted_repair_publishes_the_transition(self):
+        baseline = SimpleNamespace(architecture=ArchitecturePlan())
+        mounted = SimpleNamespace(architecture=ArchitecturePlan())
+        transition = Mock()
+        transition.replace_decks.return_value = ("new decks",)
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, mounted)
+            ) as assemble,
+            patch.object(mesh, "road_overpass_replacements", return_value=iter(())),
+            patch.object(
+                mesh, "motorway_deck_repair", return_value=(transition, ("new mouths",))
+            ),
+            patch.object(mesh, "accepts_deck_transition", return_value=True),
+        ):
+            self.assertIs(mesh.assemble(None, 250, ("old decks",)), mounted)
+        self.assertEqual(mounted.architecture.road_deck_transitions, (transition,))
+        self.assertEqual(assemble.call_args.args[2:], (("new decks",), ("new mouths",)))
+
+    def test_new_pedestrian_connection_preserves_a_measured_deck_joint(self):
+        baseline, mounted, blocked = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        transition = Mock()
+        transition.replace_decks.return_value = ("new deck",)
+        path = object()
+        with (
+            patch.object(mesh, "_assemble", side_effect=(baseline, mounted, blocked)),
+            patch.object(mesh, "road_overpass_replacements", return_value=iter(())),
+            patch.object(mesh, "motorway_deck_repair", return_value=(transition, ())),
+            patch.object(mesh, "accepts_deck_transition", side_effect=(True, False)),
+            patch.object(mesh, "layered_path_repairs", return_value=(path,)),
+            patch.object(mesh, "accepts_layered_path", return_value=True),
+        ):
+            self.assertIs(mesh.assemble(None, 250, ("old decks",)), mounted)
+        self.assertEqual(mounted.architecture.road_deck_transitions, (transition,))
+
+    def test_unusable_additional_inlets_keep_the_previously_feasible_fork(self):
+        baseline, rejected, fallback = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        full = SimpleNamespace(connection="three inlets")
+        simple = SimpleNamespace(connection="one inlet")
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, rejected, fallback)
+            ) as build,
+            patch.object(mesh, "road_fork_repairs", return_value=iter((full, simple))),
+            patch.object(mesh, "accepts_road_connection", side_effect=(False, True)),
+        ):
+            self.assertIs(mesh.assemble(None, 250), fallback)
+        self.assertEqual(fallback.architecture.road_forks, (simple,))
+        self.assertEqual(
+            [
+                call.kwargs.get("planned_road_connections")
+                for call in build.call_args_list
+            ],
+            [None, (full.connection,), (simple.connection,)],
+        )
+
+    def test_failed_terminal_leaves_other_terminals_eligible_for_assembly(self):
+        baseline, combined, retained = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        first, second = _assembly_repair(0), _assembly_repair(10)
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, combined, retained)
+            ) as build,
+            patch.object(
+                mesh, "road_terminal_repairs", side_effect=((first, second), ())
+            ),
+            patch.object(
+                mesh, "accepts_road_connection", side_effect=(True, False, True)
+            ) as accepts,
+        ):
+            self.assertIs(mesh.assemble(None, 250), retained)
+        self.assertEqual(retained.architecture.road_terminal_connections, (first,))
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"], (first.connection,)
+        )
+        self.assertIs(accepts.call_args.args[0], retained)
+
+    def test_returning_terminal_installs_both_sections_together(self):
+        baseline, rejected, fitted = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        first = tuple(
+            SimpleNamespace(connection=label) for label in ("low A", "high A")
+        )
+        second = tuple(
+            SimpleNamespace(connection=label) for label in ("low B", "high B")
+        )
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, rejected, fitted)
+            ) as build,
+            patch.object(
+                mesh,
+                "returning_terminal_repairs",
+                return_value=iter(
+                    ReturningTerminalRepair(spans, {}) for spans in (first, second)
+                ),
+            ),
+            patch.object(
+                mesh, "accepts_road_connection", side_effect=(True, False, True, True)
+            ),
+        ):
+            self.assertIs(mesh.assemble(None, 250), fitted)
+        self.assertFalse(rejected.architecture.road_terminal_connections)
+        self.assertEqual(fitted.architecture.road_terminal_connections, second)
+        self.assertEqual(
+            [
+                call.kwargs.get("planned_road_connections")
+                for call in build.call_args_list
+            ],
+            [None, ("low A", "high A"), ("low B", "high B")],
+        )
+
+    def test_terminal_assembly_preserves_a_previously_accepted_crossing(self):
+        paired, intact, uncertain = map(_assembly_repair, (0, 10, 20))
+        baseline = SimpleNamespace(architecture=ArchitecturePlan(road_forks=(paired,)))
+        combined, retained = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(2)
+        )
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, combined, retained)
+            ) as build,
+            patch.object(
+                mesh,
+                "road_terminal_repairs",
+                side_effect=((intact,), (uncertain,)),
+            ) as plan,
+            patch.object(
+                mesh,
+                "accepts_road_connection",
+                side_effect=(True, True, False, True, True),
+            ),
+        ):
+            self.assertIs(mesh.assemble(None, 250), retained)
+        self.assertEqual(retained.architecture.road_terminal_connections, (intact,))
+        self.assertEqual(retained.architecture.road_forks, (paired,))
+        self.assertEqual(
+            [call.kwargs for call in plan.call_args_list],
+            [{}, {"reserved": (intact,), "crossings_only": True}],
+        )
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"], (intact.connection,)
+        )
+
+    def test_connected_road_forks_are_verified_together(self):
+        baseline, first, combined = (
+            SimpleNamespace(architecture=ArchitecturePlan()) for _ in range(3)
+        )
+        a = SimpleNamespace(connection="first fork")
+        b = SimpleNamespace(connection="next fork")
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, first, combined)
+            ) as build,
+            patch.object(
+                mesh,
+                "road_fork_repairs",
+                side_effect=(iter((a,)), iter((b,)), iter(())),
+            ) as planned,
+            patch.object(mesh, "accepts_road_connection", return_value=True) as accepts,
+        ):
+            self.assertIs(mesh.assemble(None, 250), combined)
+        self.assertEqual(combined.architecture.road_forks, (a, b))
+        self.assertIs(planned.call_args_list[1].args[1], first)
+        self.assertEqual(
+            build.call_args.kwargs["planned_road_connections"],
+            (a.connection, b.connection),
+        )
+        self.assertEqual(
+            [entry.args for entry in accepts.call_args_list[-2:]],
+            [(combined, a), (combined, b)],
+        )
+
+    def test_a_coupled_fork_keeps_the_lift_only_when_all_spans_pass(self):
+        spans = tuple(SimpleNamespace(connection=object()) for _ in range(3))
+        repair = Mock(spans=spans)
+        old_deck, new_deck = object(), object()
+        repair.replace_decks.return_value = (new_deck,)
+        for third_span_passes in (True, False):
+            with self.subTest(third_span_passes=third_span_passes):
+                before = SimpleNamespace(architecture=ArchitecturePlan())
+                trial = SimpleNamespace(architecture=ArchitecturePlan())
+                with (
+                    patch.object(
+                        mesh, "_assemble", side_effect=(before, trial)
+                    ) as build,
+                    patch.object(
+                        mesh, "coupled_road_fork_repairs", return_value=iter((repair,))
+                    ),
+                    patch.object(
+                        mesh,
+                        "accepts_road_connection",
+                        side_effect=(True, True, third_span_passes),
+                    ),
+                ):
+                    result = mesh.assemble(None, 250, (old_deck,))
+                self.assertIs(result, trial if third_span_passes else before)
+                self.assertEqual(
+                    result.architecture.road_forks, spans if third_span_passes else ()
+                )
+                self.assertEqual(build.call_args.args[2], (new_deck,))
+                self.assertEqual(
+                    build.call_args.kwargs["planned_road_connections"],
+                    tuple(span.connection for span in spans),
+                )
+
+    def test_a_repair_that_breaks_the_previous_overpass_is_rolled_back(self):
+        baseline, draft, previous, mounted = (object() for _ in range(4))
+        replacement, repaired, transition = Mock(), Mock(), Mock()
+        replacement.rejoin.return_value = repaired
+        repaired.accepts.side_effect = (True, False)
+        with (
+            patch.object(
+                mesh, "_assemble", side_effect=(baseline, draft, previous, mounted)
+            ) as assemble,
+            patch.object(
+                mesh, "road_overpass_replacements", return_value=iter((replacement,))
+            ),
+            patch.object(mesh, "motorway_deck_repair", return_value=(transition, ())),
+            patch.object(mesh, "accepts_deck_transition", return_value=True),
+        ):
+            self.assertIs(mesh.assemble(None, 250), previous)
+        self.assertEqual(
+            assemble.call_args.kwargs["planned_road_connections"],
+            (repaired.connection, transition.connection),
+        )

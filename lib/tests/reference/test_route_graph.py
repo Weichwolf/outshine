@@ -14,6 +14,7 @@ from outshine.architecture.transport.bridgehead_roads import (
 )
 from outshine.architecture.transport.busway_bypasses import select_busway_bypasses
 from outshine.architecture.transport.driveway_bypasses import select_driveway_bypasses
+from outshine.architecture.transport.layered_path_routes import layered_path_routes
 from outshine.architecture.transport.rail_cutting_sites import rail_cutting_sites
 from outshine.architecture.transport.rail_design import (
     index_rail_designs,
@@ -33,9 +34,10 @@ from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
 )
-from outshine.architecture.transport.transport_levels import select_transport_levels
+from outshine.architecture.transport.transport_levels import transport_level_overlaps
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
+from outshine.geometry.geodesy import local_metric, metres_at
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -56,6 +58,37 @@ def layer(*features, extent=16):
 
 
 class RouteGraphTest(unittest.TestCase):
+    def test_layered_cycleway_recovers_one_ground_port_and_preserves_direction(self):
+        tags = {"class": "path", "subclass": "cycleway", "foot": "yes"}
+        bridge = way(
+            81, [(1700, 2000), (1800, 2000)], tags | {"brunnel": "bridge", "layer": 3}
+        )
+        passage = way(
+            82, [(1800, 2000), (1900, 2000)], tags | {"layer": -2, "oneway": 1}
+        )
+        ground = way(83, [(1901, 2000), (2000, 2000)], tags)
+        extra = way(84, [(1900, 2001), (2000, 2001)], tags)
+
+        def recover(*ways):
+            graph = route_graph({WEST: layer(*ways, extent=4096)})
+            centre = geography(graph.paths[0].nodes[0].point)
+            metres = metres_at(centre[1])
+            project = lambda lon, lat: local_metric(lon, lat, centre, metres)
+            return list(
+                layered_path_routes(graph, project, shapely.box(-300, -300, 300, 300))
+            )
+
+        for ways in ((bridge, passage, ground), (ground, bridge, passage)):
+            (route,) = recover(*ways)
+            self.assertEqual(route.bridge.route.source[1], 81)
+            self.assertEqual(route.source.source[1], 82)
+            self.assertEqual(route.ground.route.source[1], 83)
+            self.assertGreater(route.ground_gap_m, 0)
+            self.assertLess(route.ground_gap_m, route.width_m / 2)
+            self.assertEqual(route.toward_ground, {"walk", "bicycle"})
+            self.assertEqual(route.toward_bridge, {"walk"})
+        self.assertEqual(recover(bridge, passage, ground, extra), [])
+
     def test_parallel_bus_approach_uses_the_public_street_and_keeps_boarding_access(
         self,
     ):
@@ -150,99 +183,92 @@ class RouteGraphTest(unittest.TestCase):
             data = extra | {"transportation": layer(*rows, extent=4096)}
             self.assertEqual(select_driveway_bypasses(data, WEST), (data, ()))
 
-    def test_parking_structure_yields_only_at_a_local_three_level_conflict(self):
-        parking = {
+    def test_stacked_routes_keep_distinct_layers_and_optional_fragments(self):
+        parking = ROAD | {
             "class": "service",
             "service": "parking_aisle",
             "brunnel": "tunnel",
             "layer": -1,
         }
-        upper = ROAD | {"brunnel": "bridge", "layer": 1}
-        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
-        bridge = way(2, [(2000, 1900), (2000, 2100)], upper)
-        stub = way(3, [(1950, 1950), (2050, 2050)], parking)
-        port = way(4, [(1850, 1950), (1950, 1950)], {"class": "service"})
-        other_port = way(5, [(2050, 2050), (2080, 2080)], {"class": "service"})
-        displaced = way(2, [(2030, 1900), (2030, 2100)], upper)
-        water = layer(
-            way(99, [(1900, 2020), (2100, 2020)], {"class": "stream"}), extent=4096
-        )
-        for kept, expected_ids in (
-            ((ground, bridge, stub, port), {1, 2, 4}),
-            ((ground, bridge, stub, port, other_port), {1, 2, 3, 4, 5}),
-            ((ground, displaced, stub, port), {1, 2, 3, 4}),
-        ):
-            for ordered in (kept, kept[::-1]):
-                data = {
-                    "transportation": layer(*ordered, extent=4096),
-                    "waterway": water,
-                }
-                planned, reductions = select_transport_levels(data, WEST)
-                self.assertEqual(
-                    {row["id"] for row in planned["transportation"]["features"]},
-                    expected_ids,
-                )
-                self.assertIs(planned["waterway"], water)
-                if 3 not in expected_ids:
-                    (reduction,) = reductions
-                    self.assertEqual(
-                        [record.source_id for record in reduction.omitted], [3]
-                    )
-                    self.assertGreater(reduction.conflict_area_m2, 0)
-                else:
-                    self.assertFalse(reductions)
-
-    def test_level_selection_removes_only_the_unneeded_siding_fragment(self):
-        tunnel = RAIL | {"brunnel": "tunnel", "layer": -1}
-        ground = way(1, [(1900, 2000), (2100, 2000)], ROAD)
-        bridge = way(
-            2, [(2000, 1900), (2000, 2100)], ROAD | {"brunnel": "bridge", "layer": 1}
-        )
-        branch = [(1950, 1950), (2050, 2050)]
-        open_end = [(0, 1900), (100, 1800)]
         siding = {
-            "id": 3,
-            "properties": tunnel | {"service": "siding"},
-            "geometry": {"type": "MultiLineString", "coordinates": [branch, open_end]},
+            "id": 4,
+            "properties": RAIL
+            | {"service": "siding", "brunnel": "tunnel", "layer": -2},
+            "geometry": {
+                "type": "MultiLineString",
+                "coordinates": [
+                    [(1930, 1930), (2070, 2070)],
+                    [(0, 1950), (100, 1850)],
+                ],
+            },
         }
-        stock = way(4, [(1800, 1950), (1950, 1950), (2200, 1950)], tunnel)
-        exit_track = way(5, [(2050, 2050), (2100, 2050)], tunnel)
-        other_level = way(7, [(1950, 1950), (1950, 1800)], tunnel | {"layer": -2})
-        platform = way(
-            6, [(1975, 1978), (2025, 2028)], {"class": "path", "subclass": "platform"}
+        rows = (
+            way(1, [(1900, 2000), (2100, 2000)], ROAD),
+            way(
+                2,
+                [(2000, 1900), (2000, 2100)],
+                ROAD | {"brunnel": "bridge", "layer": 1},
+            ),
+            way(3, [(1900, 2100), (2100, 1900)], parking),
+            siding,
         )
-        wide_platform = way(
-            6,
-            [(1975, 1993), (2025, 2043)],
-            {"class": "path", "subclass": "platform", "width": 12},
-        )
-        rows = (ground, bridge, siding, stock)
-        for order in (rows, rows[::-1]):
-            data = {"transportation": layer(*order, extent=4096)}
-            planned, (reduction,) = select_transport_levels(data, WEST)
-            (record,) = reduction.omitted
-            self.assertEqual((record.source_id, record.vertices), (3, tuple(branch)))
-            self.assertGreater(reduction.conflict_area_m2, 0)
-            other_tracks = route_graph({WEST: planned["transportation"]})
-            original = route_graph({WEST: data["transportation"]})
+        for ordered in (rows, rows[::-1]):
+            transportation = layer(*ordered, extent=4096)
+            (overlap,) = transport_level_overlaps(transportation, WEST)
+            self.assertTrue(overlap.footprint.covers(shapely.Point(2000, 2000)))
             self.assertEqual(
-                tuple(path for path in original.paths if path.source[1] != 3),
-                tuple(path for path in other_tracks.paths if path.source[1] != 3),
+                overlap.sources_by_level,
+                ((-2, (4,)), (-1, (3,)), (0, (1,)), (1, (2,))),
             )
-            kept = next(
-                row for row in planned["transportation"]["features"] if row["id"] == 3
+            graph = route_graph({WEST: transportation})
+            self.assertEqual(
+                sorted((p.source[1], p.attributes.domain[1]) for p in graph.paths),
+                [(1, 0), (2, 1), (3, -1), (4, -2), (4, -2)],
             )
-            self.assertEqual(kept["geometry"]["coordinates"], [open_end])
-            self.assertEqual(siding["geometry"]["coordinates"], [branch, open_end])
-        for kept in (
-            (*rows, exit_track),
-            (*rows, platform),
-            (*rows, wide_platform),
-            (*rows, other_level),
-            (ground, siding, stock),
-        ):
-            data = {"transportation": layer(*kept, extent=4096)}
-            self.assertEqual(select_transport_levels(data, WEST), (data, ()))
+
+    def test_fixed_three_level_crossings_report_local_overlap(self):
+        ground = way(11, [(1900, 2000), (2200, 2000)], ROAD)
+        same_level = way(12, [(1950, 1980), (2000, 2030)], ROAD)
+        bridge = way(
+            21, [(2000, 1900), (2000, 2100)], {"class": "path", "brunnel": "bridge"}
+        )
+        tunnel = way(31, [(1900, 1900), (2150, 2150)], RAIL | {"brunnel": "tunnel"})
+        distant_tunnel = way(
+            32, [(2100, 1900), (2100, 2100)], RAIL | {"brunnel": "tunnel"}
+        )
+        data = {
+            "transportation": layer(
+                ground, same_level, bridge, tunnel, distant_tunnel, extent=4096
+            )
+        }
+        (conflict,) = transport_level_overlaps(data["transportation"], WEST)
+        self.assertEqual(
+            conflict.sources_by_level, ((-1, (31,)), (0, (11,)), (1, (21,)))
+        )
+        self.assertTrue(conflict.footprint.contains(shapely.Point(2000, 2000)))
+        self.assertEqual(
+            conflict.footprint.intersection(shapely.box(2090, 1900, 2110, 2100)).area, 0
+        )
+        self.assertEqual(
+            transport_level_overlaps(
+                layer(distant_tunnel, tunnel, bridge, same_level, ground, extent=4096),
+                WEST,
+            ),
+            (conflict,),
+        )
+        clipped = (2000, 1900, 2100, 2100)
+        (half,) = transport_level_overlaps(data["transportation"], WEST, window=clipped)
+        self.assertTrue(
+            half.footprint.equals(
+                conflict.footprint.intersection(shapely.box(*clipped))
+            )
+        )
+        self.assertEqual(half.sources_by_level, conflict.sources_by_level)
+        self.assertFalse(
+            transport_level_overlaps(
+                data["transportation"], WEST, window=(2040, 1900, 2200, 2100)
+            )
+        )
 
     def test_optional_parking_arms_are_pruned_before_preparing_the_route_graph(self):
         aisle = {"class": "service", "service": "parking_aisle"}
@@ -280,6 +306,51 @@ class RouteGraphTest(unittest.TestCase):
             self.assertEqual(
                 {path.source[1] for path in graph.paths}, {1, 2, 5, 6, 8, 9, 10, 11}
             )
+
+    def test_unserved_parking_loops_yield_without_removing_distinct_ports(self):
+        parking = {"class": "service", "service": "parking_aisle", "oneway": 1}
+        first, second, third = (1000, 2000), (1200, 2200), (800, 2200)
+        main = way(1, [(0, 2000), first, (4096, 2000)], ROAD | {"oneway": 1})
+        loop = (
+            way(2, [first, second], parking),
+            way(3, [second, third], parking),
+            way(4, [third, first], parking),
+        )
+        exit_road = way(5, [second, (1800, 2500)], {"class": "service"})
+        destination = {
+            "id": 6,
+            "geometry": shapely.geometry.mapping(shapely.Point(third)),
+            "properties": {"class": "parking"},
+        }
+        for routes, additional, accepted in (
+            ((main, *loop), {}, {1}),
+            ((main, *loop, exit_road), {}, {1, 2, 3, 4, 5}),
+            ((main, *loop), {"poi": layer(destination, extent=4096)}, {1, 2, 3, 4}),
+        ):
+            for ordered in (routes, routes[::-1]):
+                data = additional | {"transportation": layer(*ordered, extent=4096)}
+                planned, omissions = select_transport_access(data, WEST)
+                self.assertEqual(
+                    {row["id"] for row in planned["transportation"]["features"]},
+                    accepted,
+                )
+                if accepted == {1}:
+                    self.assertCountEqual(
+                        [row.source_id for row in omissions], [2, 3, 4]
+                    )
+                    physical = route_graph({WEST: planned["transportation"]})
+                    source = route_graph({WEST: data["transportation"]})
+                    main_nodes = frozenset(physical.paths[0].nodes)
+                    self.assertEqual(
+                        set(physical.connections("motor")),
+                        {
+                            (a, b)
+                            for a, b in source.connections("motor")
+                            if a in main_nodes and b in main_nodes
+                        },
+                    )
+                else:
+                    self.assertFalse(omissions)
 
     def test_measured_bridge_road_has_one_axis_across_a_vector_seam(self):
         tags = ROAD | {"brunnel": "bridge", "layer": 1, "oneway": 1, "width": "1"}
@@ -1012,6 +1083,65 @@ class RouteGraphTest(unittest.TestCase):
                 graph = route_graph({WEST: layer(entering, other, deck, lower_road)})
                 self.assertFalse(graph.bridge_joints)
 
+    def test_one_way_bridge_fork_connects_across_observed_levels(self):
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                road = ROAD | {"oneway": direction, "brunnel": "bridge"}
+                trunk = way(1, [(3, 8), (8, 8)], road | {"layer": 1})
+                upper = road | {"layer": 3}
+                straight = way(2, [(8, 8), (14, 7)], upper)
+                branch = way(3, [(8, 8), (14, 10)], upper)
+                graph = route_graph({WEST: layer(trunk, straight, branch)})
+                (joint,) = graph.bridge_joints
+                self.assertEqual(
+                    (joint.to_upper, joint.to_lower), (direction == 1, direction == -1)
+                )
+                edges = set(graph.connections("motor"))
+                expected = (joint.lower, joint.upper)
+                if direction == -1:
+                    expected = expected[::-1]
+                self.assertIn(expected, edges)
+                self.assertNotIn(expected[::-1], edges)
+
+                for other in (
+                    way(3, [(8, 8), (14, 10)], upper | {"oneway": -direction}),
+                    way(3, [(8, 8), (8, 14)], upper),
+                ):
+                    invalid = route_graph({WEST: layer(trunk, straight, other)})
+                    self.assertFalse(invalid.bridge_joints)
+
+    def test_bridge_merge_keeps_both_one_way_legs_on_source_layer_zero(self):
+        for direction in (1, -1):
+            with self.subTest(direction=direction):
+                lower = ROAD | {"brunnel": "bridge", "layer": 0, "oneway": direction}
+                first = way(1, [(3, 7), (8, 8)], lower)
+                second = way(2, [(3, 9), (8, 8)], lower)
+                higher = way(3, [(8, 8), (14, 8)], lower | {"layer": 1})
+                graph = route_graph({WEST: layer(first, second, higher)})
+                a, b = graph.bridge_joints
+                self.assertNotEqual(a.lower_next, b.lower_next)
+                self.assertEqual(a.lower, b.lower)
+                self.assertEqual(a.upper, b.upper)
+                expected = (a.lower, a.upper)
+                if direction == -1:
+                    expected = expected[::-1]
+                edges = list(graph.connections("motor"))
+                self.assertEqual(edges.count(expected), 1)
+                self.assertNotIn(expected[::-1], edges)
+
+                reversed_leg = way(2, [(3, 9), (8, 8)], lower | {"oneway": -direction})
+                self.assertFalse(
+                    route_graph(
+                        {WEST: layer(first, reversed_leg, higher)}
+                    ).bridge_joints
+                )
+                surface = way(4, [(7, 3), (8, 8)], ROAD)
+                self.assertFalse(
+                    route_graph(
+                        {WEST: layer(first, second, higher, surface)}
+                    ).bridge_joints
+                )
+
     def test_outgoing_rail_legs_at_a_deck_end_stay_separate(self):
         stock = way(1, [(32, 32), (96, 32)], RAIL)
         branch = way(2, [(32, 32), (96, 48)], RAIL | {"service": "crossover"})
@@ -1351,6 +1481,30 @@ class RouteGraphTest(unittest.TestCase):
             for edge in outbound:
                 self.assertEqual(edge in edges, direction >= 0)
                 self.assertEqual(edge[::-1] in edges, direction <= 0)
+
+    def test_motorway_continues_between_same_level_bridge_ends(self):
+        raised = ROAD | {"class": "motorway", "layer": 1, "oneway": 1}
+        bridge = raised | {"brunnel": "bridge"}
+        first = way(1, [(1, 8), (5, 8)], bridge)
+        connector = way(2, [(5, 8), (8, 8), (11, 8)], raised)
+        last = way(3, [(11, 8), (15, 8)], bridge)
+        graph = route_graph({WEST: layer(first, connector, last)})
+        mapped = {path.source[1]: path for path in graph.paths}
+        joined = {path.source[1]: path for path in graph.bridge_road_paths}
+        self.assertEqual(mapped[2].attributes.domain[2], "")
+        self.assertEqual(joined[2].attributes.tags, mapped[2].attributes.tags)
+        self.assertEqual(joined[2].nodes[0], joined[1].nodes[-1])
+        self.assertEqual(joined[2].nodes[-1], joined[3].nodes[0])
+        self.assertNotIn(tuple(joined[2].nodes[:2][::-1]), graph.connections("motor"))
+
+        for ways in (
+            (first, connector, way(3, [(11, 8), (15, 8)], bridge | {"layer": 2})),
+            (first, connector, way(3, [(11, 8), (15, 8)], bridge | {"oneway": -1})),
+            (first, connector, last, way(4, [(8, 8), (8, 12)], raised)),
+        ):
+            graph = route_graph({WEST: layer(*ways)})
+            path = next(p for p in graph.bridge_road_paths if p.source[1] == 2)
+            self.assertEqual(path.attributes.domain[2], "")
 
     def test_layered_road_requires_an_unbranched_relay_at_the_same_level(self):
         bridge = way(1, [(1, 8), (5, 8)], ROAD | {"layer": 1, "brunnel": "bridge"})

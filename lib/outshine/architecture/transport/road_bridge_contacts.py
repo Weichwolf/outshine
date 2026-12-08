@@ -11,6 +11,7 @@ import numpy as np
 import shapely
 
 from .route_geometry import insert_route_nodes, route_axis
+from .route_tiles import opposing_spokes
 
 if TYPE_CHECKING:
     from .route_graph import RouteNode, RoutePath
@@ -46,6 +47,81 @@ def _ramp(path):
     return dict(path.attributes.tags).get("ramp") in (1, "1", "yes", "true")
 
 
+def _bridge_continuations(paths):
+    """Carry a confirmed deck domain across an untagged section between decks."""
+    candidates = {
+        i
+        for i, path in enumerate(paths)
+        if (domain := path.attributes.domain)[0] == "land"
+        and domain[1] is not None
+        and domain[1] > 0
+        and domain[2:] == ("", "", False)
+        and "motor" in path.attributes.public_modes
+        and len(path.nodes) > 1
+        and path.nodes[0] != path.nodes[-1]
+        and path.nodes[0].cut is None
+        and path.nodes[-1].cut is None
+    }
+    if not candidates:
+        return paths
+    points = {
+        (node.point, node.domain[1]) for i in candidates for node in paths[i].nodes
+    }
+    incidence = defaultdict(list)
+    for i, path in enumerate(paths):
+        if "motor" not in path.attributes.public_modes:
+            continue
+        for at, node in enumerate(path.nodes):
+            key = (node.point, node.domain[1])
+            if node.cut is None and key in points:
+                incidence[key].append((i, at))
+
+    def joins_bridge(i, end):
+        path = paths[i]
+        node = path.nodes[end]
+        peers = incidence[node.point, node.domain[1]]
+        if len(peers) != 2:
+            return False
+        match = [(j, at) for j, at in peers if j != i]
+        if len(match) != 1:
+            return False
+        ((j, at),) = match
+        other = paths[j]
+        if (
+            not _motor_bridge(other)
+            or other.attributes.kind != path.attributes.kind
+            or at not in (0, len(other.nodes) - 1)
+            or len(other.nodes) < 2
+        ):
+            return False
+        direction = 1 if end == 0 else -1
+        opposite = 1 if at == 0 else -1
+        near = path.nodes[end + direction].point
+        far = other.nodes[at + opposite].point
+        return opposing_spokes(node.point, near, far) and all(
+            ("motor" in path.attributes.modes_in(sign * direction))
+            == ("motor" in other.attributes.modes_in(-sign * opposite))
+            for sign in (-1, 1)
+        )
+
+    revised = None
+    for i in sorted(candidates):
+        path = paths[i]
+        if any(
+            len(incidence[node.point, node.domain[1]]) != 1 for node in path.nodes[1:-1]
+        ) or not (joins_bridge(i, 0) and joins_bridge(i, -1)):
+            continue
+        if revised is None:
+            revised = list(paths)
+        domain = ("land", path.attributes.domain[1], "bridge", "", False)
+        revised[i] = replace(
+            path,
+            attributes=replace(path.attributes, domain=domain),
+            nodes=tuple(replace(node, domain=domain) for node in path.nodes),
+        )
+    return tuple(revised) if revised is not None else paths
+
+
 def _terminal_join(axis, end, reach, receiver_ids, cells, index, largest):
     xy = np.asarray(axis.coords)
     point = xy[end]
@@ -77,10 +153,12 @@ def _terminal_join(axis, end, reach, receiver_ids, cells, index, largest):
 
 
 def recover_road_bridge_joins(paths, cells, protected):
+    original = paths
+    paths = _bridge_continuations(paths)
     bridges = [i for i, path in enumerate(paths) if _motor_bridge(path)]
     ramps = {i for i in bridges if _ramp(paths[i])}
     if not ramps:
-        return None
+        return RoadBridgeGeometry(paths, ()) if paths is not original else None
     incidence = Counter(
         node.point
         for path in paths
@@ -127,7 +205,10 @@ def recover_road_bridge_joins(paths, cells, protected):
             if incidence[target.point] and target not in paths[receiver].nodes:
                 continue
             candidates.append((i, end, receiver, station, target))
-    return _joined_paths(paths, indices, candidates)
+    geometry = _joined_paths(paths, indices, candidates)
+    if geometry is None and paths is not original:
+        return RoadBridgeGeometry(paths, ())
+    return geometry
 
 
 def _joined_paths(paths, indices, candidates):

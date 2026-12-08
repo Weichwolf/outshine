@@ -1,6 +1,8 @@
 import os
 import tempfile
 import unittest
+import weakref
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from unittest.mock import patch
@@ -10,6 +12,41 @@ from outshine.rendering.image import _needs_sky_archive, blender_run
 
 
 class RenderCameraTest(unittest.TestCase):
+    def test_blender_launch_releases_the_scene_used_for_sky_export(self):
+        class SkyView:
+            pass
+
+        def prepare(_place, _config):
+            nonlocal retained
+            view = SkyView()
+            view.owner = view
+            retained = weakref.ref(view)
+            return view
+
+        def export(_context, view, _place, sky_dir):
+            self.assertIs(view, retained())
+            (sky_dir / "sky").touch()
+
+        def launch(_expression, request, _binary):
+            self.assertIsNone(retained())
+            options = request[2]
+            self.assertTrue((Path(options["sky_dir"]) / "sky").is_file())
+            Path(options["output"]).touch()
+
+        retained = None
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("outshine.world.scene.prepare_view", new=prepare),
+            patch("outshine.rendering.image.gl_context", new=nullcontext),
+            patch("outshine.rendering.glsl.export_sky", new=export),
+            patch("outshine.rendering.image.blender_run", new=launch),
+        ):
+            output = Path(directory) / "view.png"
+            render_png(
+                Camera(48.2, 16.4, 45), output, weather="overcast", engine="cycles"
+            )
+            self.assertTrue(output.is_file())
+
     def test_clear_glsl_night_gets_the_shared_sky_archive(self):
         place = {"latitude": 0, "longitude": 0, "weather": "clear"}
         config = {"utc": "2025-03-20T00:00:00Z"}
@@ -76,7 +113,7 @@ class RenderCameraTest(unittest.TestCase):
             output = Path(directory) / "view.png"
             self.assertEqual(
                 render_png(camera, output, time=clock, engine="cycles", cycles_device="cpu"),
-                output,
+                output.resolve(),
             )
             self.assertTrue(output.is_file())
 

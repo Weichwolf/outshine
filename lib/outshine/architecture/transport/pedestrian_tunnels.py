@@ -50,6 +50,11 @@ from .route_graph import NON_PUBLIC
 from .route_tiles import geography
 from .stairs import fit_stairway
 from .tunnel_guards import draw_retaining_edge_guards, draw_tunnel_approach_guards
+from .tunnel_lighting import (
+    TunnelLuminaire,
+    draw_tunnel_luminaires,
+    pedestrian_luminaires,
+)
 from .tunnel_pair_layout import approach_lengths, tunnel_routes
 
 HEADROOM = 2.4
@@ -68,6 +73,8 @@ class WalkBridgeCover:
     footprint: shapely.Polygon
     ends: tuple[shapely.LineString, shapely.LineString]
     material: str
+    upper_layer: int
+    lower_layer: int
     way_id: int | None = None
     land_paths: tuple[shapely.LineString, ...] = ()
 
@@ -82,6 +89,7 @@ class PedestrianTunnel:
     bridge: WalkBridgeCover | None = None
     vault: MasonryVault | None = None
     ramps: tuple[Passage, ...] = ()
+    luminaires: tuple[TunnelLuminaire, ...] = ()
 
 
 def _walk_layers(features, extent):
@@ -97,18 +105,19 @@ def _walk_layers(features, extent):
             or tags.get("level") is not None
         ):
             continue
-        level, role = tags.get("layer", 0), tags.get("brunnel")
+        level, role = tags.get("layer") or 0, tags.get("brunnel")
         for line in shapely.get_parts(geometry):
             if line.geom_type != "LineString" or line.is_empty or line.is_closed:
                 continue
             key = shapely.normalize(line)
             if role == "bridge" and level >= 0 and extent.covers(line):
-                upper[key] = path_material(tags), tags.get("id")
-            elif not role and level == -1 and extent.covers(line):
-                lower[key] = any(
+                upper[level, key] = path_material(tags), tags.get("id")
+            elif not role and level < 0 and extent.covers(line):
+                step_free = any(
                     tags.get(mode) in {1, "yes", "designated"}
                     for mode in ("wheelchair", "bicycle", "horse")
                 )
+                lower[level, key] = step_free, tags.get("lit") != "no"
             elif not role and level == 0:
                 ground[line.coords[0]][key] = line
                 ground[line.coords[-1]][key] = shapely.reverse(line)
@@ -132,43 +141,48 @@ def _layered_paths(features, extent, graph, project):
     portals = defaultdict(set)
     for portal in graph.portals:
         _, layer, role, _, _ = portal.structure.domain
-        if (role == "bridge" or (layer == -1 and not role)) and (
+        if (role == "bridge" or (layer is not None and layer < 0 and not role)) and (
             "walk" in portal.enter_modes and "walk" in portal.exit_modes
         ):
             lon, lat = geography(portal.structure.point)
             xy = project(np.asarray([lon]), np.asarray([lat]))[0]
-            portals[role].add(tuple(np.round(xy, 6)))
+            portals[layer, role].add(tuple(np.round(xy, 6)))
 
-    def connected(axis, role):
+    def connected(axis, layer, role):
         return all(
-            tuple(np.round(end, 6)) in portals[role]
+            tuple(np.round(end, 6)) in portals[layer, role]
             for end in (axis.coords[0], axis.coords[-1])
         )
 
-    bridges = shapely.STRtree(list(upper))
-    for axis, step_free in lower.items():
-        if not connected(axis, ""):
+    bridge_routes = tuple(upper)
+    bridges = shapely.STRtree([axis for _, axis in bridge_routes])
+    for (lower_layer, axis), (step_free, lit) in lower.items():
+        if not connected(axis, lower_layer, ""):
             continue
         hits = bridges.query(axis, "crosses")
         if len(hits) != 1:
             continue
-        bridge = bridges.geometries[hits[0]]
+        upper_layer, bridge = bridge_routes[hits[0]]
         approaches = _walk_approaches(axis, ground)
-        if not approaches or not connected(bridge, "bridge"):
+        if not approaches or not connected(bridge, upper_layer, "bridge"):
             continue
         layout = route_sections(bridge, WIDTH, spread_miters=True)
         if layout is None:
             continue
         _, sections, _, footprint = layout
+        material, way = upper[upper_layer, bridge]
         cover = WalkBridgeCover(
             bridge,
             axis,
             footprint,
             (shapely.LineString(sections[0]), shapely.LineString(sections[-1])),
-            *upper[bridge],
+            material,
+            upper_layer,
+            lower_layer,
+            way,
             _walk_approaches(bridge, ground),
         )
-        yield axis, approaches, cover, step_free
+        yield axis, approaches, cover, step_free, lit
 
 
 def _outside_bridge(line, footprint):
@@ -497,7 +511,7 @@ def plan_pedestrian_tunnels(
                 (vertices, faces),
             )
             if ramped is not None:
-                tunnels.append(ramped)
+                tunnels.append((ramped, route.lit))
                 occupied = occupied.union(ramped.bore.footprint)
                 continue
         lengths = [
@@ -507,10 +521,10 @@ def plan_pedestrian_tunnels(
         for line, _ in tunnel_routes(bore, lengths, start, end):
             tunnel = _fit(line, domain, protected, occupied, terrain, ground)
             if tunnel is not None:
-                tunnels.append(tunnel)
+                tunnels.append((tunnel, route.lit))
                 occupied = occupied.union(tunnel.bore.footprint).union(tunnel.openings)
                 break
-    for axis, approaches, bridge, step_free in layered:
+    for axis, approaches, bridge, step_free, lit in layered:
         context = (
             domain,
             protected,
@@ -529,11 +543,16 @@ def plan_pedestrian_tunnels(
             (vaults or {}).get(bridge.way_id),
         )
         if fitted is not None:
-            tunnels.append(fitted)
+            tunnels.append((fitted, lit))
             occupied = shapely.union_all(
                 [occupied, bridge.footprint, fitted.bore.footprint, fitted.openings]
             )
-    return tuple(tunnels)
+    return tuple(
+        replace(tunnel, luminaires=pedestrian_luminaires(tunnel.bore))
+        if lit and tunnel.vault is None
+        else tunnel
+        for tunnel, lit in tunnels
+    )
 
 
 def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
@@ -554,6 +573,7 @@ def draw_pedestrian_tunnel(meshes, tunnel, height, *, bank_height=None):
                 wall_panels(meshes, low, high, reverse=side == 0)
         return
     draw_terrain_tunnel(meshes, tunnel.bore, height, floor_material="sidewalk")
+    draw_tunnel_luminaires(meshes, tunnel.luminaires)
     draw_tunnel_approach_guards(meshes, tunnel.bore, height, tunnel.guard_exclusion)
     for ramp in tunnel.ramps:
         surface = ramp.surface.mesh

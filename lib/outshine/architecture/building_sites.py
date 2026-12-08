@@ -15,6 +15,8 @@ from .buildings.building_colours import facade_colours, facade_material
 from .buildings.building_envelope import building_groups
 from .buildings.building_footprints import (
     BuildingFootprintAlias,
+    BuildingFootprintOmission,
+    building_footprint_omission,
     canonical_building_footprints,
 )
 from .buildings.building_form import building_form
@@ -36,6 +38,7 @@ class BuildingSurvey:
     footprints: tuple
     canopies: tuple
     aliases: tuple[BuildingFootprintAlias, ...] = ()
+    omissions: tuple[BuildingFootprintOmission, ...] = ()
 
     @property
     def geometries(self):
@@ -72,19 +75,29 @@ def survey_buildings(features, radius, rail_lines, *, observations=None):
         )
     footprints, aliases = canonical_building_footprints(observations)
     footprints = tuple(row for row in footprints if row[0].distance(centre) <= radius)
-    outlines = {outline for outline, _ in footprints}
-    aliases = tuple(alias for alias in aliases if alias.covering in outlines)
     canopies = platform_canopies(features, footprints, rail_lines)
     canopy_plans = tuple(dict.fromkeys(canopies.values()))
+    retained, omissions = [], []
+    for outline, tags in footprints:
+        if outline in canopies:
+            continue
+        omission = building_footprint_omission(outline, tags)
+        if omission is None:
+            retained.append((outline, tags))
+        else:
+            omissions.append(omission)
+    outlines = {outline for outline, _ in footprints}
+    aliases = tuple(alias for alias in aliases if alias.covering in outlines)
     return BuildingSurvey(
         fit_platform_annexes(
             features,
-            tuple((g, tags) for g, tags in footprints if g not in canopies),
+            tuple(retained),
             canopy_plans,
             rail_lines,
         ),
         canopy_plans,
         aliases,
+        tuple(omissions),
     )
 
 

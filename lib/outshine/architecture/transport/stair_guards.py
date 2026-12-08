@@ -34,7 +34,9 @@ def exposed_runs(side, exterior, stations):
     return runs
 
 
-def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=False):
+def draw_guard_run(
+    meshes, knots, position, transverse, stations, *, compact=False, post_seats=None
+):
     start, end = knots[0], knots[-1]
     length = end - start
     if length < MIN_RUN_M:
@@ -83,6 +85,8 @@ def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=Fal
             COMPACT_POST_WIDTH_M if compact else 0.22,
             post_material,
         )
+        if post_seats is not None:
+            post_seats.append((p, transverse_at))
         if not compact:
             rectangular_member(
                 meshes,
@@ -110,13 +114,16 @@ def draw_guard_run(meshes, knots, position, transverse, stations, *, compact=Fal
             )
 
 
-def _draw_stair_sides(meshes, stair, exterior, *, compact=False):
+def _draw_stair_sides(
+    meshes, stair, exterior, *, compact=False, inset=None, post_seats=None
+):
     z = np.r_[
         stair.heights[0],
         (stair.heights[:-1] + stair.heights[1:]) / 2,
         stair.heights[-1],
     ]
-    inset = 0.22 if compact else 0.14
+    if inset is None:
+        inset = 0.22 if compact else 0.14
     for side_index in range(2):
         side = stair.sections[:, side_index]
         opposite = stair.sections[:, 1 - side_index]
@@ -136,7 +143,15 @@ def _draw_stair_sides(meshes, stair, exterior, *, compact=False):
                 if hi - lo < MIN_RUN_M:
                     return False
                 knots = [lo, *(k for k in knots[1:-1] if lo < k < hi), hi]
-            draw_guard_run(meshes, knots, position, inward, stations, compact=compact)
+            draw_guard_run(
+                meshes,
+                knots,
+                position,
+                inward,
+                stations,
+                compact=compact,
+                post_seats=None if post_seats is None else post_seats[side_index],
+            )
     return True
 
 
@@ -158,7 +173,16 @@ def _fit_guard_clearance(meshes, stair, exterior, clearance):
 
 
 def draw_stair_guards(
-    meshes, stairs, landings, attached=(), *, keep_clear=(), headroom=2.4
+    meshes,
+    stairs,
+    landings,
+    attached=(),
+    *,
+    keep_clear=(),
+    headroom=2.4,
+    compact=False,
+    inset=None,
+    post_seats=None,
 ):
     if not stairs:
         return
@@ -172,7 +196,12 @@ def draw_stair_guards(
             continue
         nearby = clearances.query(stair.footprint.buffer(0.1), "intersects")
         if not len(nearby):
-            _draw_stair_sides(meshes, stair, exterior)
+            sides = ([], []) if post_seats is not None else None
+            _draw_stair_sides(
+                meshes, stair, exterior, compact=compact, inset=inset, post_seats=sides
+            )
+            if sides is not None:
+                post_seats.extend(sides[0] or sides[1])
             continue
         panels = [keep_clear[i].surface.mesh for i in nearby]
         floor = np.concatenate([m.vertices[m.triangles] for m in panels])

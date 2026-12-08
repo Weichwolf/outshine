@@ -149,22 +149,24 @@ def slab(
     pedestrian=None,
     walk_surfaces=(),
     recess=None,
+    recess_thickness=STAIR_SOFFIT_THICKNESS,
     span=None,
     paint=None,
+    top_holes=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     sections = _slab_sections(polygon, span) if span is not None else None
     cap = partial(cap_mesh, height=height, sections=sections)
     top, faces = cap(polygon)
     surfaces = []
-    remaining = polygon
+    remaining = polygon if top_holes is None else polygon.difference(top_holes)
     for surface, area in (("road", paved), ("paving", pedestrian), *walk_surfaces):
         if area is not None and not area.is_empty:
             assigned = remaining.intersection(area)
             remaining = remaining.difference(assigned)
             if assigned.area > 0:
                 surfaces.append((surface, assigned))
-    if not surfaces:
+    if not surfaces and top_holes is None:
         meshes.add(material, top, faces)
     else:
         meshes.add(material, *cap(remaining))
@@ -175,22 +177,22 @@ def slab(
                 draw_projected_paint(
                     meshes, shapely.get_parts(paint), vertices, triangles
                 )
-    if recess is None or thickness <= STAIR_SOFFIT_THICKNESS:
+    if recess is None or recess.is_empty or thickness <= recess_thickness:
         meshes.add(material, top - [0, 0, thickness], faces[:, ::-1])
         slab_walls(meshes, material, polygon, height, thickness, span=span)
         return
     shoulder = polygon.difference(recess)
     shallow = polygon.intersection(recess)
-    slab_walls(meshes, material, polygon, height, STAIR_SOFFIT_THICKNESS, span=span)
+    slab_walls(meshes, material, polygon, height, recess_thickness, span=span)
     slab_walls(
         meshes,
         material,
         shoulder,
-        lambda xy: height(xy) - STAIR_SOFFIT_THICKNESS,
-        thickness - STAIR_SOFFIT_THICKNESS,
+        lambda xy: height(xy) - recess_thickness,
+        thickness - recess_thickness,
         span=span,
     )
-    for area, depth in [(shoulder, thickness), (shallow, STAIR_SOFFIT_THICKNESS)]:
+    for area, depth in [(shoulder, thickness), (shallow, recess_thickness)]:
         vertices, triangles = cap(area)
         meshes.add(material, vertices - [0, 0, depth], triangles[:, ::-1])
 
@@ -1323,9 +1325,11 @@ def draw_pier(meshes, footprint, top, bearing):
     sites = np.vstack((shapely.get_coordinates(footprint), footprint.centroid.coords))
     bed = bearing(sites)
     supported = np.isfinite(bed)
-    if supported.any():
-        depth = max(
-            1.0,
-            float(np.max(top(sites[supported]) - bed[supported])) + FOOTING_EMBED_M,
-        )
-        slab(meshes, "bridge deck", footprint, top, depth)
+    if not supported.any():
+        return False
+    depth = max(
+        1.0,
+        float(np.max(top(sites[supported]) - bed[supported])) + FOOTING_EMBED_M,
+    )
+    slab(meshes, "bridge deck", footprint, top, depth)
+    return True

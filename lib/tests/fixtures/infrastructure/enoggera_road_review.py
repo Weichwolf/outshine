@@ -179,12 +179,13 @@ def main():
             *list(substring(collector, end, exit_station).coords)[1:],
         ]
     )
-    select = sources.select_transport_levels
+    vector_layers = sources.LocalScene.vector_layers
 
-    def revise(data, tile):
-        data, report = select(data, tile)
+    def revise(scene, receipt, *, layers=None):
+        data = vector_layers(scene, receipt, layers=layers)
+        tile = tuple(receipt["tile"])
         if tile != tuple(west["tile"]):
-            return data, report
+            return data
         data = replace_west_features(data, tile, frame, west, kept)
         layer = data["transportation"]
         rows = [
@@ -195,7 +196,7 @@ def main():
             for feature in layer["features"]
             if feature["id"] != west["landing"]
         ]
-        return data | {"transportation": layer | {"features": rows}}, report
+        return data | {"transportation": layer | {"features": rows}}
 
     for i, window in enumerate(design["windows"]):
         centre = np.asarray(window["offset_m"]) / frame.metres + [frame.lon, frame.lat]
@@ -254,7 +255,7 @@ def main():
             captures[:] = [(plan, parent)]
             return (plan,)
 
-        with patch.object(sources, "select_transport_levels", revise):
+        with patch.object(sources.LocalScene, "vector_layers", revise):
             source, world = _assemble(
                 case, snapshot, pins, cache, planned_connections=prepare
             )

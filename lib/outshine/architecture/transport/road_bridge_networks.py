@@ -65,6 +65,7 @@ from .pavement_paint import draw_projected_paint
 from .rail_foundations import RailFoundationIndex
 from .rail_hardware import RAIL_TOP_ABOVE_BED
 from .rail_parameters import BALLAST_DEPTH
+from .road_bridge_bents import RoadBridgeBent, draw_road_bridge_bents
 from .road_bridge_components import contextual_bridge_roads
 from .road_bridge_coupling import (
     TERRAIN_BLEND_M,
@@ -123,6 +124,7 @@ CROSSFALL_TRANSITION_M = 18.0
 BRIDGE_CROSSFALL = 0.045
 CHANNEL_CLEARANCE_M = 5.0
 BRIDGE_CLEARANCE_MARGIN_M = 0.15
+ROAD_DECK_GUARD_WIDTH_M = 0.15
 CONTACT_TOLERANCE_M = 2e-6
 BRIDGEHEAD_TIE_ADJUSTMENT_M = 0.65
 SMOOTHING_LENGTH_M = 12.0
@@ -174,6 +176,8 @@ class RoadBridgeNetwork:
     tram_tracks: tuple[RoadBridgeTram, ...] = ()
     relocated_walks: tuple[RelocatedWalk, ...] = ()
     stepped_walks: tuple[SteppedWalkCut, ...] = ()
+    bents: tuple[RoadBridgeBent, ...] = ()
+    relocated_piers: tuple[RoadBridgePier, ...] = ()
 
     @cached_property
     def _elevations(self):
@@ -193,13 +197,24 @@ class RoadBridgeNetwork:
         return triangles
 
     @cached_property
+    def bent_columns(self):
+        return tuple(pier for bent in self.bents for pier in bent.columns)
+
+    @cached_property
+    def relocated_columns(self):
+        return (*self.bent_columns, *self.relocated_piers)
+
+    @cached_property
     def supports(self):
+        columns = tuple(
+            (pier.footprint.centroid, pier.footprint) for pier in self.relocated_columns
+        )
         if self.piers is not None:
-            return tuple(
+            return columns + tuple(
                 (pier.footprint.centroid, pier.footprint) for pier in self.piers
             )
         seats = shapely.union_all([seat.footprint for seat in self.ground_seats])
-        return tuple(_pier_candidates(self, self.footprint, seats))
+        return columns + tuple(_pier_candidates(self, self.footprint, seats))
 
     @cached_property
     def lower_reservation(self):
@@ -1948,6 +1963,7 @@ def plan_road_bridge_networks(
     extent=None,
     rail_clearances=None,
     existing_decks=(),
+    building_sites=None,
 ):
     mapped = [
         (line, tags)
@@ -1980,15 +1996,15 @@ def plan_road_bridge_networks(
     )
     if not any(all_contacts.values()) and not contextual:
         return ()
-    buildings = shapely.STRtree(
-        [
+    if building_sites is None:
+        building_sites = [
             shape
             for name, shape, tags in source.features
             if name == "building"
             and tags.get("render_height", 0) > 0
             and not suppressed(tags)
         ]
-    )
+    buildings = shapely.STRtree(building_sites)
     ground = BridgeGround(source, vertices, quads)
     decks, claimed, contextual_inputs = [], set(), {}
     if rail_clearances is not None:
@@ -2580,14 +2596,6 @@ def fit_remaining_road_crossings(source, vertices, quads, extent, occupied, clai
     contacts, context = getattr(source, "road_bridge_context", ({}, ()))
     lower_context = getattr(source, "road_clearance_index", context)
     transfers = GroundRoadTransfers([*context, *transport])
-    buildings = shapely.union_all(
-        [
-            axis
-            for name, axis, tags in source.features
-            if name == "building" and not suppressed(tags)
-        ]
-    )
-    occupied = occupied.union(buildings)
     local = BridgeGround(source, vertices, quads)
     ground_axes = {
         shapely.normalize(part)
@@ -2946,10 +2954,15 @@ def _draw_wet_pier(meshes, pier, surface, panels, bed):
     if len(heights):
         seat = float(heights.max()) - SLAB_DEPTH
         if seat <= heights.min():
-            draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
+            return draw_pier(meshes, pier, lambda xy: np.full(len(xy), seat), bed)
+    return False
 
 
 def _pier_candidates(deck, extent, seats):
+    if deck.relocated_columns:
+        seats = shapely.union_all(
+            [seats, *(pier.footprint for pier in deck.relocated_columns)]
+        )
     for axis in deck.axes:
         points = shapely.get_coordinates(
             shapely.line_interpolate_point(
@@ -3014,7 +3027,7 @@ def draw_road_bridge_network(
     xy = ab[:, :, :2]
     openings = shapely.union_all((*deck.anchors, *deck.ground_seams)).buffer(0.25)
     segments = shapely.linestrings(xy)
-    useful = shapely.dwithin(segments, extent, 0.15)
+    useful = shapely.dwithin(segments, extent, ROAD_DECK_GUARD_WIDTH_M)
     seats = shapely.union_all([seat.footprint for seat in deck.ground_seats])
     guard_cuts = openings.union(seats.buffer(CONTACT_TOLERANCE_M))
     guards = shapely.difference(segments[useful], guard_cuts)
@@ -3026,7 +3039,7 @@ def draw_road_bridge_network(
         vector = b[:2] - a[:2]
         length = np.linalg.norm(vector)
         run = vector / length
-        side = run[::-1] * [1, -1] * 0.15
+        side = run[::-1] * [1, -1] * ROAD_DECK_GUARD_WIDTH_M
         first, last = np.asarray(line.coords)[[0, -1]]
         footprint = shapely.Polygon([first, last, last + side, first + side])
         grade = (b[2] - a[2]) / length
@@ -3039,16 +3052,27 @@ def draw_road_bridge_network(
             ),
             0.92,
         )
+    draw_road_bridge_bents(meshes, deck.bents)
+    draw_road_bridge_piers(meshes, deck.relocated_piers)
+    supports = [
+        pier.footprint
+        for pier in deck.relocated_columns
+        if extent.intersects(pier.footprint)
+    ]
     if deck.piers is not None:
         draw_road_bridge_piers(meshes, deck.piers)
-        return
+        supports.extend(
+            pier.footprint for pier in deck.piers if extent.intersects(pier.footprint)
+        )
+        return tuple(supports)
     wet_panels = None
     for point, pier in _pier_candidates(deck, extent, seats):
         if water.intersects(pier):
             if wet_panels is None:
                 xy = deck.top.vertices[deck.top.triangles, :2]
                 wet_panels = shapely.STRtree(shapely.polygons(xy))
-            _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height)
+            if _draw_wet_pier(meshes, pier, deck.top, wet_panels, footing_height):
+                supports.append(pier)
         elif pier_heights := _dry_pier_height(
             deck, point, pier, height, regional_height, extent
         ):
@@ -3060,3 +3084,5 @@ def draw_road_bridge_network(
                 lambda xy, z=upper: np.full(len(xy), z),
                 upper - lower,
             )
+            supports.append(pier)
+    return tuple(supports)

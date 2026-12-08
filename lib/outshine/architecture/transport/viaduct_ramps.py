@@ -11,6 +11,7 @@ from outshine.terrain.ground_surface import ROAD_WIDTH, route_area
 
 from .bridge_approaches import mapped_bridge_fork_courses, mapped_relay_landings
 from .bridge_junctions import patch_mesh
+from .bridge_lane_layout import network_lane_paint
 from .bridge_passages import GRADE_CHANGE_PER_M, route_sections
 from .bridges import ROAD_GUARD_SHOULDER_M
 from .road_bridge_networks import BRIDGE_CLEARANCE_MARGIN_M, fit_bridge_surface
@@ -312,6 +313,11 @@ def _fit_ramp(
         replaced_surface=replacement,
         walks=crossing_walks,
         guard_runs=_raised_edges(top, ground, shapely.union_all(openings)),
+        road_paint=network_lane_paint(
+            zip(axes, tags, widths, strict=True),
+            pavement.difference(deck.pavement),
+            edge_lines=True,
+        ),
     )
     return replace(
         deck,

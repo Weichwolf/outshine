@@ -300,7 +300,9 @@ def _ground_route_parts(axis, carried_axis_strips):
     if not coincident:
         return (axis,)
     taken = shapely.union_all(coincident).buffer(ROAD_AXIS_SNAP_M, cap_style="flat")
-    return shapely.get_parts(axis.difference(taken))
+    return tuple(
+        part for part in shapely.get_parts(axis.difference(taken)) if not part.is_empty
+    )
 
 
 def _unreplaced_route_axes(axis, tags, strips):

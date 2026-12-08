@@ -22,10 +22,9 @@ from .passage_pavement import MAXIMUM_GRADE
 from .road_grades import GRADE_LIMITS, carriageway_width
 from .route_graph import NON_PUBLIC, ROADS
 from .route_portals import RoutePortal, _public_modes_in, _spokes, route_portals
-from .route_tiles import geography
+from .route_tiles import THROUGH_TURN_COSINE, geography
 
 DESIGN_TIE_IN_M = 65.0
-THROUGH_TURN_COSINE = np.sqrt(3) / 2
 
 
 @dataclass(frozen=True)
@@ -328,7 +327,7 @@ def mapped_bridge_fork_courses(graph, project):
         if path.attributes.kind not in GRADE_LIMITS:
             continue
         for nodes in (path.nodes, path.nodes[::-1]):
-            ends[nodes[0], nodes[1].point].append((nodes, path.attributes.tags))
+            ends[nodes[0], nodes[1].point].append((nodes, path))
     for fork in forks:
         keys = (
             (fork.structure, fork.structure_next),
@@ -339,11 +338,11 @@ def mapped_bridge_fork_courses(graph, project):
             matches = ends.get(key, ())
             if len(matches) != 1:
                 break
-            ((nodes, tags),) = matches
+            ((nodes, path),) = matches
             axis = shapely.LineString(
                 project(*np.asarray([geography(n.point) for n in nodes]).T)
             )
-            courses.append((axis, dict(tags)))
+            courses.append((axis, dict(path.attributes.tags) | {"id": path.source[1]}))
         if len(courses) == len(keys):
             yield fork, courses
 

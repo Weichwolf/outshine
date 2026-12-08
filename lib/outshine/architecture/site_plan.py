@@ -2,22 +2,44 @@
 
 from dataclasses import dataclass, field
 
-from .buildings.building_footprints import BuildingFootprintAlias
+from outshine.terrain.ground_surface import GroundRouteReplacement
+
+from .buildings.building_footprints import (
+    BuildingFootprintAlias,
+    BuildingFootprintOmission,
+)
 
 
 @dataclass(slots=True)
 class ArchitecturePlan:
+    access_omissions: tuple[GroundRouteReplacement, ...] = ()
+    building_footprints: tuple = ()
     building_footprint_aliases: tuple[BuildingFootprintAlias, ...] = ()
+    building_footprint_omissions: tuple[BuildingFootprintOmission, ...] = ()
     building_adjustments: tuple = ()
     service_access: tuple = ()
     covered_walks: tuple = ()
+    fitted_paths: tuple = ()
     indoor_routes: tuple = ()
+    parking_stair_access: tuple = ()
+    parking_drives: tuple = ()
     pedestrian_tunnels: tuple = ()
     pedestrian_overpasses: tuple = ()
     surface_platforms: tuple = ()
+    bus_platforms: tuple = ()
+    bus_concourses: tuple = ()
+    bus_station_entries: tuple = ()
+    boarding_lifts: tuple = ()
+    station_footbridges: tuple = ()
+    bus_station_luminaires: tuple = ()
     platform_underpass: object | None = None
     road_bridges: tuple = ()
     bridge_networks: tuple = ()
+    viaducts: tuple = ()
+    road_deck_transitions: tuple = ()
+    ground_deck_ramps: tuple = ()
+    road_forks: tuple = ()
+    road_terminal_connections: tuple = ()
     deck_landings: tuple[tuple, dict] = field(default_factory=lambda: ((), {}))
     landing_ground: object | None = None
     water_bridgeheads: tuple = ()

@@ -6,13 +6,18 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+import numpy as np
+
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.support_products import SupportProducts
 
 if TYPE_CHECKING:
     from shapely.geometry.base import BaseGeometry
 
+    from outshine.architecture.transport.road_bridge_networks import RoadBridgeNetwork
+    from outshine.architecture.transport.viaducts import Viaduct
     from outshine.terrain.wall_ground import WallGround
     from outshine.water.water_surface import WaterBody
 
@@ -24,12 +29,36 @@ class RejectedBridgeCap:
     footprint: BaseGeometry
 
 
+@dataclass(frozen=True, slots=True)
+class UnfittedRouteSurface:
+    source_id: int
+    footprint: BaseGeometry
+    material: str
+    faces: slice
+
+
+@dataclass(frozen=True, slots=True)
+class ViaductSurface:
+    deck: Viaduct
+    faces: dict[str, slice]
+
+
+@dataclass(frozen=True, slots=True)
+class RoadBridgeSurface:
+    network: RoadBridgeNetwork
+    faces: dict[str, slice]
+    piers: tuple[BaseGeometry, ...]
+
+
 @dataclass(frozen=True, slots=True, eq=False)
 class LocalGeometry(Mapping):
     geometry: MeshBuffers = field(default_factory=MeshBuffers)
     architecture: ArchitecturePlan = field(default_factory=ArchitecturePlan)
     support: SupportProducts = field(default_factory=SupportProducts)
     channel_approaches: tuple[WaterBody, ...] = ()
+    unfitted_routes: tuple[UnfittedRouteSurface, ...] = ()
+    viaduct_surfaces: tuple[ViaductSurface, ...] = ()
+    road_bridge_surfaces: tuple[RoadBridgeSurface, ...] = ()
 
     def __getitem__(self, name):
         return self.geometry[name]
@@ -39,6 +68,30 @@ class LocalGeometry(Mapping):
 
     def __len__(self):
         return len(self.geometry)
+
+    def ground_pavement(self, material):
+        sections = self.support.ground_pavement_faces.get(material)
+        if not sections:
+            return np.empty((0, 3)), np.empty((0, 3), dtype=int)
+        vertices, faces = map(np.asarray, self.geometry[material])
+        return vertices, np.concatenate([faces[part] for part in sections])
+
+    def ground_pavement_mesh(self, materials):
+        triangles = [
+            vertices[faces]
+            for material in materials
+            for vertices, faces in (self.ground_pavement(material),)
+            if len(faces)
+        ]
+        points = (
+            np.concatenate(triangles).reshape(-1, 3) if triangles else np.empty((0, 3))
+        )
+        return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+    def raised_pavement(self):
+        for material, faces in self.support.raised_pavement_faces.items():
+            vertices, topology = self.geometry[material]
+            yield vertices, topology[faces]
 
 
 @dataclass(frozen=True, slots=True)

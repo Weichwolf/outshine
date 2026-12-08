@@ -7,14 +7,197 @@ from outshine.architecture.buildings.building_envelope import (
     BuildingVolume,
     building_neighbours,
 )
+from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrances import STREET_STOREY_M, frontages
 from outshine.architecture.buildings.facade import FacadeView, draw_facade, flat_bays
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.street_facade import draw_street_storey
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
+from outshine.terrain.wall_ground import WallGround
 
 
 class FacadeTest(unittest.TestCase):
+    def test_upper_rooms_are_stable_and_disjoint_on_both_sides_of_a_corner(self):
+        footprint = shapely.box(0, 0, 18, 16)
+
+        def corner(eye):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                footprint,
+                0,
+                12,
+                FacadeView(eye, elevation=7),
+                [],
+                grounded=True,
+                wall="wall",
+            )
+            glazing = np.asarray(mesh[WINDOW_GLAZING][0])
+            panes = glazing[glazing[:, 2] > STREET_STOREY_M]
+            self.assertTrue(np.isclose(panes[:, 0], 0.18).any())
+            self.assertTrue(np.isclose(panes[:, 1], 0.18).any())
+            rooms = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+            upper = rooms[:, 0, 2] > STREET_STOREY_M
+            return rooms[upper]
+
+        first, second = corner((-6, -8)), corner((-8, -6))
+        np.testing.assert_allclose(first, second, atol=1e-12, rtol=0)
+        floors = shapely.polygons(first[:, :, :2])
+        near_wall = np.isclose(first[:, :, :2].min(axis=1), 0.18)
+        west, south = floors[near_wall[:, 0]], floors[near_wall[:, 1]]
+        self.assertTrue(len(west) and len(south))
+        overlap = shapely.intersection(west[:, None], south)
+        self.assertLess(shapely.area(overlap).max(), 1e-10)
+
+    def test_upper_rooms_keep_the_same_walls_as_the_camera_moves_along_the_facade(self):
+        footprint = shapely.box(0, 0, 86, 12)
+
+        def rooms_at(eye):
+            mesh = MeshBuffers()
+            draw_facade(
+                mesh,
+                np.array([0, 0]),
+                np.array([86, 0]),
+                0,
+                12,
+                FacadeView(eye, focal=300, elevation=7),
+                grounded=True,
+                bays=True,
+                room_footprint=footprint,
+                room_floor_min=4,
+            )
+            floors = np.asarray(mesh["interior floor"][0]).reshape(-1, 4, 3)
+            stations = floors[:, :, 0]
+            return floors[(stations.min(axis=1) < 36) & (stations.max(axis=1) > 36)]
+
+        first, second = rooms_at((29, -9)), rooms_at((31, -9))
+        self.assertGreater(len(first), 0)
+        np.testing.assert_allclose(first, second, atol=1e-12, rtol=0)
+
+    def test_upper_windows_have_rooms_on_the_near_exposed_facade(self):
+        footprint = shapely.box(0, 0, 12, 10)
+
+        def build(eye, blocked=None):
+            mesh = MeshBuffers()
+            building_walls(
+                mesh,
+                footprint,
+                0,
+                11,
+                FacadeView(eye, elevation=7),
+                [],
+                grounded=True,
+                wall="wall",
+                blocked_openings=blocked,
+            )
+            return mesh
+
+        def upper_panes(mesh):
+            glazed = np.asarray(mesh.get(WINDOW_GLAZING, ([], []))[0]).reshape(-1, 3)
+            return glazed[glazed[:, 2] > STREET_STOREY_M]
+
+        near = build((6, -5))
+        panes = upper_panes(near)
+        self.assertGreater(len(panes), 0)
+        np.testing.assert_allclose(panes[:, 1], 0.18)
+        floors = np.asarray(near["interior floor"][0])
+        floors = floors[floors[:, 2] > STREET_STOREY_M]
+        self.assertGreater(len(floors), 0)
+        self.assertTrue(
+            shapely.contains(footprint, shapely.points(floors[:, :2])).all()
+        )
+        self.assertEqual(len(upper_panes(build((6, -100)))), 0)
+
+        def blocked(a, b):
+            if a[1] == b[1] == 0:
+                return shapely.box(0, 7.5, 12, 11)
+            return None
+
+        clipped = upper_panes(build((6, -5), blocked))
+        self.assertGreater(len(clipped), 0)
+        self.assertLess(len(clipped), len(panes))
+        self.assertLess(clipped[:, 2].max(), 7.5)
+
+    def test_sidewalk_contact_brings_the_door_and_landing_to_pavement_height(self):
+        footprint = shapely.box(-6, 0, 6, 10)
+        building = SimpleNamespace(
+            polygon=footprint,
+            bottom=0.0,
+            top=10.0,
+            foundation=SimpleNamespace(apron_m=0.0),
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        for height, obstacle, expected in (
+            (0.0, False, True),
+            (0.07, False, True),
+            (0.12, False, False),
+            (0.07, True, False),
+        ):
+            with self.subTest(height=height, obstacle=obstacle):
+                pavement = {
+                    "sidewalk": (
+                        [
+                            (-7, -3, height),
+                            (7, -3, height),
+                            (7, 0, height),
+                            (-7, 0, height),
+                        ],
+                        faces,
+                    ),
+                }
+                surfaces = dict(pavement)
+                if obstacle:
+                    surfaces["ground"] = (
+                        [
+                            (-6, 0.95, 0.2),
+                            (6, 0.95, 0.2),
+                            (6, 1.03, 0.2),
+                            (-6, 1.03, 0.2),
+                        ],
+                        faces,
+                    )
+                ground = WallGround(surfaces)
+                entries = frontages(
+                    [building], [[]], [], shapely.Polygon(), {}, pavement, ground
+                )
+                if not expected:
+                    self.assertEqual(entries, {})
+                    continue
+                entry = entries[0]
+                self.assertAlmostEqual(entry.sill, height)
+                mesh = MeshBuffers()
+                building_walls(
+                    mesh,
+                    footprint,
+                    building.bottom,
+                    building.top,
+                    FacadeView((0, -8)),
+                    [],
+                    wall="wall",
+                    front=entry,
+                    street=True,
+                    wall_ground=ground,
+                )
+                self.assertAlmostEqual(
+                    np.asarray(mesh["entrance door"][0])[:, 2].min(), height
+                )
+                reveal, reveal_faces = map(np.asarray, mesh["window sill"])
+                self.assertFalse(
+                    np.isclose(reveal[reveal_faces, 2], height).all(axis=1).any()
+                )
+                vertices, triangles = map(np.asarray, mesh["foundation"])
+                self.assertAlmostEqual(vertices[:, 1].min(), 0.0)
+                self.assertAlmostEqual(vertices[vertices[:, 1] == 0.0, 2].min(), height)
+                self.assertGreater(vertices[:, 1].max(), 0.0)
+                self.assertAlmostEqual(vertices[:, 2].min(), 0.0)
+                a, b, c = vertices[triangles].transpose(1, 0, 2)
+                normals = np.cross(b - a, c - a)
+                self.assertTrue((normals[:, 2] > 0).all())
+                self.assertLessEqual(np.max(abs(normals[:, 1] / normals[:, 2])), 0.08)
+
     def test_parts_of_one_street_front_share_an_entrance(self):
         shapes = [
             shapely.orient_polygons(shapely.box(x, 0, x + 14, 12)) for x in (-14, 0)
@@ -46,14 +229,25 @@ class FacadeTest(unittest.TestCase):
                 [[0, 1, 2], [0, 2, 3]],
             )
         }
-        entries = frontages(homes, neighbours, road, shapely.Polygon(), ground)
+        walkways = {
+            "sidewalk": (
+                [(-24, -6.9, 0), (24, -6.9, 0), (24, -5.1, 0), (-24, -5.1, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        }
+        entries = frontages(
+            homes, neighbours, road, shapely.Polygon(), ground, walkways
+        )
         self.assertEqual(len(entries), 1)
         index, entry = next(iter(entries.items()))
         self.assertFalse(entry.low)
         # Separate outlines can have distinct doors along the same continuous street.
         homes[1].group = 2
         self.assertEqual(
-            len(frontages(homes, neighbours, road, shapely.Polygon(), ground)), 2
+            len(
+                frontages(homes, neighbours, road, shapely.Polygon(), ground, walkways)
+            ),
+            2,
         )
         a, b = np.asarray(shapes[index].exterior.coords)[entry.side : entry.side + 2]
         mesh = MeshBuffers()

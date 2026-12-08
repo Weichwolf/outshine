@@ -10,13 +10,44 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.street_facade import draw_low_front
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_neighboring_panes_share_an_enclosed_room(self):
+        first = (1.1, 0.9, 2.4, 2.3)
+        second = (4.5, 0.9, 5.8, 2.3)
+        wall = (np.zeros(2), np.array([1.0, 0.0]), np.array([0.0, -1.0]))
+        recipe = MeshBuffers()
+        glazed = draw_window_rooms(
+            recipe, [first, second], *wall, 0.0, 3.35, shapely.box(0, 0, 7, 6)
+        )
+        self.assertEqual(glazed, {first, second})
+        points, triangles = map(np.asarray, recipe["interior plaster"])
+        faces = points[triangles]
+        separators = (np.ptp(faces[:, :, 0], axis=1) < 1e-8) & (
+            np.ptp(faces[:, :, 1], axis=1) > 1.0
+        )
+        self.assertTrue(separators.any())
+        self.assertFalse(
+            (
+                (faces[separators, 0, 0] > first[2])
+                & (faces[separators, 0, 0] < second[0])
+            ).any()
+        )
+        wall_near = faces[
+            (np.ptp(faces[:, :, 1], axis=1) < 1e-8) & (faces[:, 0, 1] < 0.2)
+        ]
+        projected = shapely.union_all(shapely.polygons(wall_near[:, :, [0, 2]]))
+        self.assertTrue(projected.covers(shapely.Point(3.5, 1.5)))
+        for opening in (first, second):
+            self.assertTrue(projected.disjoint(shapely.box(*opening).buffer(-0.01)))
+
     def test_frontage_uses_a_clear_path_and_lands_on_the_solved_pad(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(
@@ -40,31 +71,51 @@ class LowFacadeTest(unittest.TestCase):
                 [[0, 1, 2], [0, 2, 3]],
             )
         }
+        walkways = {
+            "sidewalk": (
+                [(-8, -8.9, 0), (8, -8.9, 0), (8, -7.1, 0), (-8, -7.1, 0)],
+                [[0, 1, 2], [0, 2, 3]],
+            )
+        }
+        self.assertFalse(frontages([model], [[]], path, shapely.Polygon(), ground, {}))
         self.assertFalse(
-            frontages([model], [[]], path, shapely.box(-10, -6, 10, -3), ground)
+            frontages(
+                [model], [[]], path, shapely.box(-10, -6, 10, -3), ground, walkways
+            )
         )
-        (front,) = frontages([model], [[]], path, shapely.Polygon(), ground).values()
+        (front,) = frontages(
+            [model], [[]], path, shapely.Polygon(), ground, walkways
+        ).values()
+        reverse = SimpleNamespace(
+            **(vars(model) | {"polygon": shapely.reverse(polygon)})
+        )
+        (reversed_front,) = frontages(
+            [reverse], [[]], path, shapely.Polygon(), ground, walkways
+        ).values()
+        self.assertTrue(reversed_front.approach.equals(front.approach))
         raised = ground | {
             "sidewalk": (
                 [(-0.08, -0.15, 0), (0.08, -0.15, 0), (0, -0.12, 0.9)],
                 [[0, 1, 2]],
             )
         }
-        self.assertFalse(
-            frontages(
-                [model], [[]], path, shapely.Polygon(), raised, WallGround(raised)
-            )
-        )
+        (alternate,) = frontages(
+            [model], [[]], path, shapely.Polygon(), raised, walkways, WallGround(raised)
+        ).values()
+        self.assertGreater(abs(alternate.station - front.station), 1.0)
+        self.assertFalse(alternate.approach.covers(shapely.Point(0, -0.15)))
         corners = np.array(polygon.exterior.coords)
         a, b = corners[front.side : front.side + 2]
         meshes = MeshBuffers()
         draw_low_front(meshes, a, b, 0.50, 4.50, "wall", FacadeView((0, -9)), front)
         door = np.asarray(meshes["entrance door"][0])
         stairs = np.asarray(meshes["foundation"][0])
+        hardware = np.asarray(meshes["stainless steel"][0])
         np.testing.assert_allclose(
             [door[:, 2].min(), door[:, 2].max()], [0.50, 0.50 + DOOR_HEIGHT_M]
         )
         self.assertGreater(door[:, 1].min(), 0)
+        self.assertLess(hardware[:, 1].min(), door[:, 1].min())
         self.assertAlmostEqual(float(stairs[:, 1].min()), -APPROACH_DEPTH_M)
         self.assertAlmostEqual(float(stairs[:, 2].max()), 0.50)
         self.assertLess(stairs[:, 2].min(), front.ground)
@@ -75,3 +126,40 @@ class LowFacadeTest(unittest.TestCase):
         pave_entrances(meshes, {0: front})
         self.assertEqual(surface_elevations(meshes["paving"], [[0, -5]])[0], 0)
         self.assertEqual(surface_elevations(meshes["ground"], [[0, -5]])[0], -np.inf)
+
+        detailed = MeshBuffers()
+        draw_low_front(
+            detailed,
+            a,
+            b,
+            0.50,
+            4.50,
+            "wall",
+            FacadeView((0, -9)),
+            front,
+            footprint=polygon,
+        )
+        pane = np.asarray(detailed[WINDOW_GLAZING][0])
+        room = np.asarray(detailed["interior plaster"][0])
+        floor = np.asarray(detailed["interior floor"][0])
+        self.assertTrue(shapely.contains_xy(polygon, *room[:, :2].T).all())
+        self.assertGreater(room[:, 1].max() - pane[:, 1].min(), 2.0)
+        self.assertLess(floor[:, 2].max(), pane[:, 2].min())
+        self.assertGreater(room[:, 2].max(), pane[:, 2].max())
+        self.assertIn("interior joinery", detailed)
+
+        shallow = MeshBuffers()
+        draw_low_front(
+            shallow,
+            a,
+            b,
+            0.50,
+            4.50,
+            "wall",
+            FacadeView((0, -9)),
+            front,
+            footprint=shapely.box(-7, 0, 7, 1),
+        )
+        self.assertIn("glass", shallow)
+        self.assertNotIn(WINDOW_GLAZING, shallow)
+        self.assertNotIn("interior plaster", shallow)

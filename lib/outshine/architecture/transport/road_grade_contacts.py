@@ -5,7 +5,7 @@ import shapely
 from scipy.sparse import csc_matrix
 from shapely.ops import substring
 
-from outshine.geometry.surface_overlay import triangle_weights
+from outshine.geometry.surface_overlay import face_height, triangle_weights
 
 APPROACH_SLOPE_SAMPLE_M = 2.0
 GRADE_CHANGE_PER_M = 0.006
@@ -15,6 +15,42 @@ TRACKS_PER_SIDE = 10
 
 def surface_index(mesh):
     return shapely.STRtree(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
+
+
+def pavement_edge_profile(mesh, index, edge):
+    faces = index.query(edge, "intersects")
+    triangles = index.geometries[faces]
+    pieces = shapely.intersection(triangles[shapely.area(triangles) > 1e-10], edge)
+    contacts = shapely.get_coordinates(pieces)
+    if not shapely.union_all(pieces).buffer(TOLERANCE_M).covers(edge):
+        triangles = index.geometries[index.query(edge, "dwithin", TOLERANCE_M)]
+        triangles = triangles[shapely.area(triangles) > 1e-10]
+        nearby = shapely.intersection(
+            shapely.buffer(triangles, TOLERANCE_M, quad_segs=1), edge
+        )
+        if not shapely.union_all(nearby).buffer(TOLERANCE_M).covers(edge):
+            return None
+        points = shapely.get_coordinates(triangles)
+        on_edge = shapely.dwithin(shapely.points(points), edge, TOLERANCE_M)
+        contacts = np.r_[contacts, points[on_edge]]
+
+    direction = np.asarray(edge.coords)[-1] - edge.coords[0]
+    origin = np.asarray(edge.coords)[0]
+    distance = (contacts - origin) @ (direction / edge.length)
+    interior = (distance > TOLERANCE_M) & (distance < edge.length - TOLERANCE_M)
+    knots = np.unique(np.r_[0, distance[interior].round(7), edge.length])
+    xy = origin + knots[:, None] * (direction / edge.length)
+    xy[-1] = edge.coords[-1]
+    sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
+    valid = shapely.area(index.geometries[face]) > 1e-10
+    sample, face = sample[valid], face[valid]
+    z = face_height(mesh, face, xy[sample])
+    low, high = np.full(len(xy), np.inf), np.full(len(xy), -np.inf)
+    np.minimum.at(low, sample, z)
+    np.maximum.at(high, sample, z)
+    if not np.isfinite(high).all() or np.any(high - low > TOLERANCE_M):
+        return None
+    return shapely.LineString(np.c_[xy, (low + high) / 2])
 
 
 def intersection_points(path, index):

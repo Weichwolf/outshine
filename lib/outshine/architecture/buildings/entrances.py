@@ -8,24 +8,47 @@ import shapely
 
 from outshine.architecture.buildings.building_envelope import exposed_wall
 from outshine.architecture.buildings.facade import BAY_PITCH_M
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.route_graph import NON_PUBLIC
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
-    ROUTE_MATERIALS,
+    CARRIAGEWAY_MATERIALS,
     SOIL_MATERIALS,
     at_grade_width,
+    indexed_surface_elevations,
     partition_triangles,
     route_area,
-    surface_elevations,
 )
+
+from .interiors.window_views import WINDOW_RECESS_M
 
 DOOR_WIDTH_M = 1.35
 DOOR_HEIGHT_M = 2.24
 APPROACH_WIDTH_M = 2.05
+WALK_WIDTH_M = 1.55
+PATH_OVERLAP_M = 0.45
+SUPPORT_SAMPLE_M = 0.25
 LANDING_DEPTH_M = 0.72
 TREAD_DEPTH_M = 0.30
 APPROACH_DEPTH_M = LANDING_DEPTH_M + 3 * TREAD_DEPTH_M
+SILL_MAX_STEP_M = 0.02
+ENTRY_LANDING_M = 1.70
+ENTRY_RAMP_M = 1.25
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
+WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
+
+
+@dataclass(frozen=True)
+class EntranceFloor:
+    footprint: shapely.Geometry
+    origin: np.ndarray
+    level: float
+    gradient: np.ndarray
+
+    def elevation(self, xy):
+        return self.level + (xy - self.origin) @ self.gradient
 
 
 @dataclass(frozen=True)
@@ -35,6 +58,21 @@ class Frontage:
     ground: float
     approach: shapely.Polygon
     low: bool
+    sill: float | None = None
+    floor: tuple[EntranceFloor, ...] = ()
+
+
+@dataclass(frozen=True, slots=True)
+class EntryCandidate:
+    score: float
+    side: int
+    station: float
+    point: np.ndarray
+    axis: np.ndarray
+    normal: np.ndarray
+    approach: shapely.Polygon
+    tie: np.ndarray
+    direct: bool = False
 
 
 def edge_frame(a, b):
@@ -42,6 +80,11 @@ def edge_frame(a, b):
     length = np.linalg.norm(span)
     axis = span / length
     return length, axis, axis[::-1] * [1, -1]
+
+
+def door_opening(station, threshold):
+    half = DOOR_WIDTH_M / 2
+    return station - half, threshold, station + half, threshold + DOOR_HEIGHT_M
 
 
 def has_street_storey(form):
@@ -52,8 +95,40 @@ def has_street_storey(form):
     )
 
 
-def at_path(form, paths, obstacles, reserved, neighbours, tall):
-    polygon = form.polygon
+def _entry_strip(point, axis, normal, start, end, width):
+    across = axis * (width / 2)
+    first = point + start * normal
+    last = point + end * normal
+    return shapely.Polygon(
+        [first - across, first + across, last + across, last - across]
+    )
+
+
+def _direct_entry(polygon, point, axis, normal, paths, nearby, reserved, obstacles):
+    landing = _entry_strip(
+        point, axis, normal, CONTACT_TOLERANCE_M, LANDING_DEPTH_M, WALK_WIDTH_M
+    )
+    if (
+        not any(paths.geometries[index].covers(landing) for index in nearby)
+        or reserved.intersects(landing)
+        or obstacles.query(landing, "intersects").size
+        or not polygon.covers(
+            _entry_strip(
+                point,
+                axis,
+                normal,
+                -ENTRY_LANDING_M - ENTRY_RAMP_M,
+                -CONTACT_TOLERANCE_M,
+                WALK_WIDTH_M,
+            )
+        )
+    ):
+        return None
+    return landing
+
+
+def _entry_candidates(form, paths, obstacles, reserved, neighbours, tall):
+    polygon = shapely.orient_polygons(form.polygon)
     candidates = []
     for side, (a, b) in enumerate(pairwise(np.asarray(polygon.exterior.coords))):
         if np.linalg.norm(b - a) < 3.2:
@@ -80,18 +155,34 @@ def at_path(form, paths, obstacles, reserved, neighbours, tall):
             nearby = paths.query(centre, "dwithin", 18.0)
             if not len(nearby):
                 continue
-            across = axis * (APPROACH_WIDTH_M / 2)
-            start = point + 0.02 * normal
+            if (
+                landing := _direct_entry(
+                    polygon, point, axis, normal, paths, nearby, reserved, obstacles
+                )
+            ) is not None:
+                candidates.append(
+                    EntryCandidate(
+                        0.2 * abs(u - length / 2),
+                        side,
+                        u,
+                        point,
+                        axis,
+                        normal,
+                        landing,
+                        point + LANDING_DEPTH_M * normal,
+                        direct=True,
+                    )
+                )
             end = point + APPROACH_DEPTH_M * normal
-            apron = shapely.Polygon(
-                [start - across, start + across, end + across, end - across]
+            apron = _entry_strip(
+                point, axis, normal, 0.02, APPROACH_DEPTH_M, APPROACH_WIDTH_M
             )
             if (
                 any(part.intersects(apron) for part in (polygon, reserved))
                 or obstacles.query(apron, "intersects").size
             ):
                 continue
-            if paths.query(apron, "dwithin", 0.9).size:
+            if paths.query(apron, "intersects").size:
                 continue
             for index in nearby:
                 route = paths.geometries[index]
@@ -100,19 +191,103 @@ def at_path(form, paths, obstacles, reserved, neighbours, tall):
                 distance = np.linalg.norm(delta)
                 if distance < 2.35 or delta @ normal < 0.55 * distance:
                     continue
-                access = shapely.LineString([end - 0.35 * normal, point + delta])
-                approach = apron.union(route_area(access, 1.55))
+                tie = point + delta * (1 + PATH_OVERLAP_M / distance)
+                access = shapely.LineString([end - 0.35 * normal, tie])
+                along = tie - end
+                lateral = along[::-1] * [-1, 1] / np.linalg.norm(along)
+                edge = shapely.LineString(
+                    tie + np.outer([-0.5, 0.5], lateral * WALK_WIDTH_M)
+                )
+                if not route.covers(edge):
+                    continue
+                approach = apron.union(route_area(access, WALK_WIDTH_M))
                 if polygon.intersects(approach) or reserved.intersects(approach):
                     continue
                 if obstacles.query(approach, "intersects").size:
                     continue
                 score = distance + abs(u - length / 2) * 0.20
-                candidates.append((score, side, u, point, axis, normal, approach))
-    if candidates:
-        return min(candidates, key=lambda row: row[:3])
+                candidates.append(
+                    EntryCandidate(score, side, u, point, axis, normal, approach, tie)
+                )
+    return candidates
 
 
-def frontages(forms, neighbours, features, water, ground, wall_ground=None):
+def _surface_areas(mesh):
+    if not len(mesh[1]):
+        return []
+    vertices, faces = map(np.asarray, mesh)
+    panels = shapely.polygons(vertices[faces, :2])
+    return panels[shapely.area(panels) > CONTACT_TOLERANCE_M**2]
+
+
+def _entry_ground(candidate, support):
+    end = candidate.point + candidate.normal * APPROACH_DEPTH_M
+    landing = end + np.outer([-0.5, 0, 0.5], candidate.axis * APPROACH_WIDTH_M)
+    delta = candidate.tie - end
+    length = np.linalg.norm(delta)
+    sections = np.linspace(0.0, 1.0, 1 + int(np.ceil(length / SUPPORT_SAMPLE_M)))
+    across = delta[::-1] * [-1, 1] / length
+    walk = end + np.outer(sections, delta)
+    strip = walk[:, None, :] + np.outer([-0.45, 0.0, 0.45], across * WALK_WIDTH_M)
+    points = np.vstack((landing, strip.reshape(-1, 2)))
+    z = np.maximum.reduce([sample(points) for sample in support])
+    if not np.isfinite(z).all() or np.ptp(z[:3]) >= 0.18:
+        return None
+    heights = z[3:].reshape(-1, 3)
+    grade = np.abs(np.diff(heights, axis=0)) * (len(sections) - 1) / length
+    if np.any(grade > MAXIMUM_GRADE + CONTACT_TOLERANCE_M):
+        return None
+    return float(z[:3].max())
+
+
+def _direct_sill(candidate, samples, bottom):
+    along = np.linspace(CONTACT_TOLERANCE_M, LANDING_DEPTH_M, 4)
+    across = np.linspace(-DOOR_WIDTH_M / 2, DOOR_WIDTH_M / 2, 5)
+    points = (
+        candidate.point
+        + along[:, None, None] * candidate.normal
+        + across[None, :, None] * candidate.axis
+    )
+    heights = np.maximum.reduce([sample(points.reshape(-1, 2)) for sample in samples])
+    heights = heights.reshape(len(along), len(across))
+    if not np.isfinite(heights).all():
+        return None
+    sill = max(bottom, float(heights[0].max()))
+    if (
+        sill - bottom > ENTRY_RAMP_M * MAXIMUM_GRADE
+        or sill - heights[0].min() > SILL_MAX_STEP_M
+        or np.max(abs(np.diff(heights, axis=0))) > MAXIMUM_GRADE * (along[1] - along[0])
+        or np.max(abs(np.diff(heights, axis=1)))
+        > MAXIMUM_GRADE * (across[1] - across[0])
+    ):
+        return None
+    return sill
+
+
+def _entrance_floor(candidate, bottom, sill, ground):
+    profile = [(-WINDOW_RECESS_M, sill), (0.0, sill)]
+    if sill > bottom:
+        profile = [
+            (-ENTRY_LANDING_M - ENTRY_RAMP_M, bottom),
+            (-ENTRY_LANDING_M, sill),
+            (0.0, sill),
+        ]
+    point, axis, normal = candidate.point, candidate.axis, candidate.normal
+    floors = []
+    for (start, lower), (end, higher) in pairwise(profile):
+        floor = _entry_strip(point, axis, normal, start, end, DOOR_WIDTH_M)
+        origin = point + start * normal
+        gradient = normal * ((higher - lower) / (end - start))
+        if ground is not None:
+            floor = ground.open_floor(floor, origin, lower, gradient)
+            if floor is None:
+                return None
+        if not floor.is_empty:
+            floors.append(EntranceFloor(floor, origin, lower, gradient))
+    return tuple(floors)
+
+
+def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
     eligible = [
         (index, form, tall)
         for index, (form, nearby) in enumerate(zip(forms, neighbours, strict=True))
@@ -135,23 +310,41 @@ def frontages(forms, neighbours, features, water, ground, wall_ground=None):
     transport = [
         (shape, tags) for layer, shape, tags in features if layer == "transportation"
     ]
-    paths = shapely.STRtree(
+    restrictions = shapely.union_all(
         [
-            shape
+            route_area(shape, width)
             for shape, tags in transport
             if tags.get("class") == "path"
-            and tags.get("subclass") not in {"steps", "bridleway"}
-            and tags.get("foot") not in {"no", "private"}
-            and at_grade_width(tags)
+            and (
+                tags.get("subclass") in {"steps", "bridleway"}
+                or tags.get("foot") in NON_PUBLIC
+                or tags.get("access") in NON_PUBLIC
+            )
+            and (width := at_grade_width(tags))
         ]
     )
+    walkways = tuple(pavement[name] for name in WALK_MATERIALS if name in pavement)
+    destinations = shapely.union_all(
+        [panel for mesh in walkways for panel in _surface_areas(mesh)]
+    )
+    paths = shapely.STRtree(
+        list(shapely.get_parts(destinations.difference(restrictions)))
+    )
+    if not len(paths.geometries):
+        return {}
     reserved = shapely.union_all(
         [
             water,
             *(
-                route_area(shape, width)
-                for shape, tags in transport
-                if tags.get("class") != "path" and (width := at_grade_width(tags))
+                _surface_areas(ground["rail ballast"])
+                if "rail ballast" in ground
+                else ()
+            ),
+            *(
+                panel
+                for name in CARRIAGEWAY_MATERIALS
+                if name in pavement
+                for panel in _surface_areas(pavement[name])
             ),
         ]
     )
@@ -160,66 +353,115 @@ def frontages(forms, neighbours, features, water, ground, wall_ground=None):
     for index, form, tall in eligible:
         nearby = footprints.query(form.polygon, "dwithin", 20.0)
         barriers = shapely.STRtree(footprints.geometries[nearby[nearby != index]])
-        match = at_path(form, paths, barriers, reserved, neighbours[index], tall)
-        if match is not None:
-            matches.append((index, tall, *match))
+        matches.extend(
+            (index, tall, row)
+            for row in _entry_candidates(
+                form, paths, barriers, reserved, neighbours[index], tall
+            )
+        )
     if not matches:
         return {}
-    samples = np.array(
-        [
-            point + normal * APPROACH_DEPTH_M + lateral * axis
-            for _, _, _, _, _, point, axis, normal, _ in matches
-            for lateral in (-APPROACH_WIDTH_M / 2, 0.0, APPROACH_WIDTH_M / 2)
-        ]
-    )
-    supports = [
-        surface_elevations(ground[name], samples)
-        for name in (*SOIL_MATERIALS, *ROUTE_MATERIALS)
-        if name in ground
+    walk_support = [
+        indexed_surface_elevations(mesh) for mesh in walkways if len(mesh[1])
     ]
-    if not supports:
+    support = [
+        *walk_support,
+        *(
+            indexed_surface_elevations(ground[name])
+            for name in SOIL_MATERIALS
+            if name in ground and len(ground[name][1])
+        ),
+    ]
+    if not support:
         return {}
-    z = np.max(supports, axis=0).reshape(-1, 3)
     grouped = {}
     result = {}
-    for match, heights in sorted(
-        zip(matches, z, strict=True), key=lambda row: row[0][2]
+    decided = set()
+    for i, tall, candidate in sorted(
+        matches,
+        key=lambda row: (
+            not row[2].direct,
+            row[2].score,
+            row[0],
+            row[2].side,
+            row[2].station,
+        ),
     ):
-        i, tall, _, side, station, point, _, normal, approach = match
-        if not np.isfinite(heights).all() or np.ptp(heights) >= 0.18:
+        if i in decided:
             continue
-        ground_z = float(heights.max())
-        min_rise = 0.015 if tall else 0.12
-        if not min_rise < forms[i].bottom - ground_z <= 0.61:
-            continue
-        if wall_ground is not None:
-            bottom = forms[i].bottom
-            a, b = np.asarray(forms[i].polygon.exterior.coords)[side : side + 2]
-            below = wall_ground.buried(a, b, bottom, bottom + DOOR_HEIGHT_M)
-            half = DOOR_WIDTH_M / 2
-            opening = shapely.box(
-                station - half, bottom, station + half, bottom + DOOR_HEIGHT_M
-            )
-            if below is not None and below.intersects(opening):
+        side, station = candidate.side, candidate.station
+        bottom = forms[i].bottom
+        floor = ()
+        if candidate.direct:
+            sill = _direct_sill(candidate, walk_support, bottom)
+            if sill is None:
                 continue
+            floor = _entrance_floor(candidate, bottom, sill, wall_ground)
+            if floor is None:
+                continue
+            ground_z = sill
+        else:
+            sill = None
+            ground_z = _entry_ground(candidate, support)
+            min_rise = 0.015 if tall else 0.12
+            if ground_z is None or not min_rise < bottom - ground_z <= 0.61:
+                continue
+        if wall_ground is not None:
+            corners = np.asarray(
+                shapely.orient_polygons(forms[i].polygon).exterior.coords
+            )
+            a, b = corners[side : side + 2]
+            if sill is None:
+                below = wall_ground.buried(a, b, bottom, bottom + DOOR_HEIGHT_M)
+                if below is not None and below.intersects(
+                    shapely.box(*door_opening(station, bottom))
+                ):
+                    continue
+            else:
+                edges = a + np.outer(
+                    station + np.array([-0.5, 0.5]) * DOOR_WIDTH_M, candidate.axis
+                )
+                if (
+                    wall_ground.buried(
+                        *edges,
+                        sill + CONTACT_TOLERANCE_M,
+                        sill + DOOR_HEIGHT_M,
+                        clearance=0.0,
+                    )
+                    is not None
+                ):
+                    continue
+        decided.add(i)
         group = forms[i].group
         if group is not None:
             siblings = grouped.setdefault(group, [])
             if any(
-                np.linalg.norm(point - old_point) < SHARED_ENTRY_SPACING_M
-                and normal @ old_normal > 0.5
+                np.linalg.norm(candidate.point - old_point) < SHARED_ENTRY_SPACING_M
+                and candidate.normal @ old_normal > 0.5
                 for old_point, old_normal in siblings
             ):
                 continue
-            siblings.append((point, normal))
-        result[i] = Frontage(side, station, ground_z, approach, low=not tall)
+            siblings.append((candidate.point, candidate.normal))
+        result[i] = Frontage(
+            side,
+            station,
+            ground_z,
+            candidate.approach,
+            low=not tall,
+            sill=sill,
+            floor=floor,
+        )
     return result
 
 
-def pave_entrances(meshes, fronts):
-    if not fronts:
+def pave_entrances(meshes, fronts, *, connections=()):
+    approaches = [
+        *connections,
+        *(front.approach for front in fronts.values() if front.sill is None),
+    ]
+    if not approaches:
         return
-    paving = shapely.union_all([front.approach for front in fronts.values()])
+    paving = shapely.union_all(approaches)
     for material in SOIL_MATERIALS:
         if material not in meshes:
             continue

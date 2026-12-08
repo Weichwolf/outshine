@@ -22,7 +22,11 @@ from outshine.terrain.ground_surface import (
 )
 from outshine.water.connected_water import OPEN_CHANNEL, STILL_WATER
 
-from .buildings.building_foundations import SINK_M
+from .buildings.building_foundations import (
+    SINK_M,
+    building_foundations,
+    uses_foundation,
+)
 from .buildings.building_passages import PORTAL_WIDTH_M
 from .buildings.structures import classify_structure_marker
 from .transport.bridges import cap_mesh
@@ -66,6 +70,21 @@ def _source_key(kind, observed, shape, source):
     )
 
 
+def _bent_reservations(owner, bent):
+    yield from (support_reservation(owner, pier) for pier in bent.columns)
+    for shape, mesh in (
+        (bent.footprint, bent.crosshead),
+        (bent.bearing_area, bent.bearing.body),
+    ):
+        z = mesh.vertices[:, 2]
+        yield Reservation(
+            owner,
+            shape,
+            HeightInterval(float(z.min()), float(z.max())),
+            "bridge support",
+        )
+
+
 def _through_axis(axis, outline):
     return (
         axis.crosses(outline)
@@ -107,6 +126,11 @@ def bridge_clearances(
                     SLAB_DEPTH,
                     DEFAULT_ROAD_CLEARANCE_M,
                 )
+            )
+            for bent in deck.bents:
+                supports.extend(_bent_reservations(owner, bent))
+            supports.extend(
+                support_reservation(owner, pier) for pier in deck.relocated_piers
             )
             if deck.piers is not None:
                 supports.extend(support_reservation(owner, pier) for pier in deck.piers)
@@ -183,6 +207,108 @@ def _heights(form):
     return HeightInterval(
         form.foundation.sole_m if form.foundation else form.bottom, form.top
     )
+
+
+def _shared_support_building(tags):
+    return classify_structure_marker(tags) or tags.get("building") in {
+        "boathouse",
+        "floating",
+        "stilt_house",
+        "transportation",
+        "train_station",
+    }
+
+
+def _footprint_adjustment(source, outline, tags, heights, exclusions, reason):
+    free = shapely.difference(outline, exclusions, grid_size=OVERLAY_GRID_M)
+    remaining = sorted(
+        (
+            part
+            for part in polygons(free)
+            if not part.buffer(-PORTAL_WIDTH_M / 2).is_empty
+        ),
+        key=lambda part: (*part.bounds, shapely.normalize(part).wkb),
+    )
+    original = BuildingFootprint(
+        _source_key("building", tags.get("id"), outline, source),
+        outline,
+        heights,
+        (_outline_key(outline, source),),
+        tags,
+    )
+    return FootprintAdjustment(
+        original,
+        tuple(
+            replace(original, geometry=part, part=(*original.part, i))
+            for i, part in enumerate(remaining)
+        ),
+        reason,
+    )
+
+
+def select_dry_building_lots(source, footprints, water, ground_height, supported_sites):
+    bodies = tuple(body for body in water if body.water_class in OPEN_WATER_COVER)
+    wet = shapely.STRtree([body.footprint for body in bodies])
+    if not len(wet):
+        return footprints, ()
+    supported = shapely.STRtree(supported_sites)
+    lots, adjustments = [], []
+    for outline, tags in footprints:
+        indices = wet.query(outline, "intersects")
+        if (
+            not len(indices)
+            or not uses_foundation(tags)
+            or _shared_support_building(tags)
+            or len(supported.query(outline, "intersects"))
+        ):
+            lots.append((outline, tags))
+            continue
+        overlapping = [
+            body
+            for index in indices
+            if (body := bodies[index]).footprint.relate_pattern(outline, "2********")
+        ]
+        original_pad = (
+            building_foundations((outline,), ground_height) if overlapping else ()
+        )
+        if not original_pad:
+            lots.append((outline, tags))
+            continue
+        pad = original_pad[0]
+        change = _footprint_adjustment(
+            source,
+            outline,
+            tags,
+            HeightInterval(pad.sole_m, pad.seat_m + tags["render_height"]),
+            shapely.union_all(
+                [body.footprint for body in overlapping], grid_size=OVERLAY_GRID_M
+            ),
+            "; ".join(
+                sorted(
+                    {
+                        f"open water {_source_key('water', body.source_id, body.footprint, source)}"
+                        for body in overlapping
+                    }
+                )
+            ),
+        )
+        pads = {
+            pad.footprint: pad
+            for pad in building_foundations(
+                [part.geometry for part in change.adjusted], ground_height
+            )
+        }
+        dry = tuple(
+            replace(
+                part,
+                heights=HeightInterval(pad.sole_m, pad.seat_m + tags["render_height"]),
+            )
+            for part in change.adjusted
+            if (pad := pads.get(part.geometry)) is not None
+        )
+        lots.extend((part.geometry, tags) for part in dry)
+        adjustments.append(replace(change, adjusted=dry))
+    return tuple(lots), tuple(adjustments)
 
 
 class BuildingClearances:
@@ -348,15 +474,7 @@ class BuildingClearances:
         return False
 
     def adjustment(self, form, tags):
-        if form.passages or form.station is not None or classify_structure_marker(tags):
-            return None
-        if tags.get("building") in {
-            "boathouse",
-            "floating",
-            "stilt_house",
-            "transportation",
-            "train_station",
-        }:
+        if form.passages or form.station is not None or _shared_support_building(tags):
             return None
         outline = form.polygon
         heights = _heights(form)
@@ -376,30 +494,9 @@ class BuildingClearances:
         exclusions = shapely.union_all(
             [r.geometry for r in conflicts], grid_size=OVERLAY_GRID_M
         )
-        free = shapely.difference(outline, exclusions, grid_size=OVERLAY_GRID_M)
-        remaining = sorted(
-            (
-                part
-                for part in polygons(free)
-                if not part.buffer(-PORTAL_WIDTH_M / 2).is_empty
-            ),
-            key=lambda part: (*part.bounds, shapely.normalize(part).wkb),
-        )
-        original = BuildingFootprint(
-            _source_key("building", tags.get("id"), outline, self.source),
-            outline,
-            heights,
-            (_outline_key(outline, self.source),),
-            tags,
-        )
         reason = "; ".join(
             dict.fromkeys(f"{r.purpose} {r.owner_id}" for r in conflicts)
         )
-        return FootprintAdjustment(
-            original,
-            tuple(
-                replace(original, geometry=part, part=(*original.part, i))
-                for i, part in enumerate(remaining)
-            ),
-            reason,
+        return _footprint_adjustment(
+            self.source, outline, tags, heights, exclusions, reason
         )

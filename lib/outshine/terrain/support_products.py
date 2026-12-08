@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -28,6 +28,8 @@ class SupportProducts:
     terrain_lattice: np.ndarray | None = None
     transport_openings: BaseGeometry | None = None
     suspended_route_decks: tuple[SuspendedRouteDeck, ...] = ()
+    raised_pavement_faces: dict[str, slice] = field(default_factory=dict)
+    ground_pavement_faces: dict[str, tuple[slice, ...]] = field(default_factory=dict)
     bank_boundary: tuple = ()
     trail_litter_edges: BaseGeometry | None = None
     trail_shoulders: object | None = None

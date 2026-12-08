@@ -21,8 +21,10 @@ from outshine.architecture.transport.bridge_passages import (
 from outshine.architecture.transport.bridges import (
     SOFFIT_EDGE_MARGIN,
     STAIR_SOFFIT_THICKNESS,
+    cap_mesh,
 )
 from outshine.architecture.transport.passage_pavement import sample_profile
+from outshine.contracts import Mesh
 from outshine.geometry.polygons import occupied_in
 from outshine.terrain.ground_surface import at_grade_width, path_material
 
@@ -98,21 +100,30 @@ def fit_underdeck_path(path, width, material, ports, crossing, ground, domain, b
     level = np.unique(np.concatenate([cover, *(c.sections for c in contacts)]))
     if level[0] == 0 or level[-1] == len(station) - 1:
         return None
-    ceiling = (
-        crossing.span.height(sections[cover]).min(axis=1)
-        - STAIR_SOFFIT_THICKNESS
-        - CLEARANCE_M
-        - 0.002
-    )
+    ceilings, clearance = (), ()
+    if crossing.steps is None and crossing.span.crown is None:
+        under_roof = roof.intersection(footprint)
+        vertices, faces = cap_mesh(under_roof, crossing.span.height)
+        vertices[:, 2] -= STAIR_SOFFIT_THICKNESS
+        clearance = ((Mesh(vertices, faces), under_roof, CLEARANCE_M + 0.002),)
+    else:
+        ceiling = (
+            crossing.span.height(sections[cover]).min(axis=1)
+            - STAIR_SOFFIT_THICKNESS
+            - CLEARANCE_M
+            - 0.002
+        )
+        ceilings = ((0, cover, ceiling),)
     route = PassageRoute(
         path,
         station,
         sections,
         footprint,
-        ((0, cover, ceiling),),
+        ceilings,
         np.full(len(station), -np.inf),
         material,
         tuple(contacts),
+        clearance_ceilings=clearance,
     )
     sample = ground_end_offsets(sample_profile(route, ground), station, level)
     solution = solve_profiles(

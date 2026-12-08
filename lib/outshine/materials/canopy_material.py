@@ -150,8 +150,11 @@ def rooted_canopy_lighting(envelope, beam):
             weight = envelope.weights(support_points)
             if not weight.any():
                 continue
-            points = envelope.points(slice(row - halo, bottom + halo), slice(col - halo, right + halo), subdivisions)
-            height = envelope.height(points)
+            height = envelope.height_grid(
+                slice(row - halo, bottom + halo),
+                slice(col - halo, right + halo),
+                subdivisions,
+            )
             centre = np.s_[pad:height.shape[0] - pad, pad:height.shape[1] - pad]
             horizon = partial(rooted_crown_horizon, height, centre, pitch)
             sun, sky = canopy_visibility(height[centre], beam, horizon)

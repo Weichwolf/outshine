@@ -78,6 +78,7 @@ from outshine.materials.palette import (
     TREAD_EDGE_BLEND,
     WATER_IOR,
     WATER_MATERIALS,
+    WINDOW_GLAZING,
     surface_properties,
 )
 from outshine.materials.pavement_rain import (
@@ -777,6 +778,30 @@ def surface_material(name):
         bsdf.inputs["Specular IOR Level"].default_value = 0.5 * SPECULAR_WEIGHT[name]
     if name == "glass":
         bsdf.inputs["IOR"].default_value = GLASS_IOR
+    elif name == WINDOW_GLAZING:
+        tree = material.node_tree
+        fresnel = tree.nodes.new("ShaderNodeFresnel")
+        back = tree.nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"]
+        # Both sides of this sheet receive rays from air.
+        reverse_eta = scalar(tree, "MULTIPLY", back, 1 / GLASS_IOR - GLASS_IOR)
+        tree.links.new(
+            scalar(tree, "ADD", GLASS_IOR, reverse_eta), fresnel.inputs["IOR"]
+        )
+        interface = fresnel.outputs[0]
+        reflectance = scalar(
+            tree, "DIVIDE",
+            scalar(tree, "MULTIPLY", interface, 2),
+            scalar(tree, "ADD", interface, 1),
+        )
+        reflection = tree.nodes.new("ShaderNodeBsdfAnisotropic")
+        reflection.inputs["Roughness"].default_value = roughness
+        transmission = tree.nodes.new("ShaderNodeBsdfTransparent")
+        transmission.inputs["Color"].default_value = (0.97, 0.985, 0.98, 1.0)
+        mix = tree.nodes.new("ShaderNodeMixShader")
+        tree.links.new(reflectance, mix.inputs[0])
+        tree.links.new(transmission.outputs[0], mix.inputs[1])
+        tree.links.new(reflection.outputs[0], mix.inputs[2])
+        tree.links.new(mix.outputs[0], tree.nodes["Material Output"].inputs["Surface"])
     if name in WATER_MATERIALS:
         bsdf.inputs["IOR"].default_value = WATER_IOR
     detail = SURFACE_DETAIL.get(base)
@@ -1577,7 +1602,11 @@ def configure_cycles_reference(scene, samples, *, cpu=False):
     scene.cycles.adaptive_threshold = CYCLES_NOISE_THRESHOLD
     scene.cycles.adaptive_min_samples = min(8, samples)
     scene.cycles.use_denoising = True
-    scene.cycles.denoising_use_gpu = not cpu
+    metal = device["backend"] == "METAL"
+    # Metal GPU denoising corrupts mixed-geometry overcast reference images.
+    scene.cycles.denoising_use_gpu = not cpu and not metal
+    if metal:
+        scene.render.compositor_device = "CPU"
     return device
 
 
@@ -1590,6 +1619,37 @@ def horizontal_beam_share(beam, energy, radiance, irradiance_scale):
         sky_y = radiance.mean(axis=1) @ (0.2126, 0.7152, 0.0722)
         sky_flux = 2 * np.pi**2 * np.mean(solid_angle * sky_y)
     return beam_flux / max(1e-6, beam_flux + sky_flux)
+
+
+def upload_scene_surfaces(surface_draws, geometry):
+    for name, verts, faces, blend, rain, normals in surface_draws:
+        upload(
+            name,
+            verts,
+            faces,
+            collection=geometry,
+            smooth=name in (
+                BED_MATERIAL,
+                EVAPORITE_MAT_BED,
+                MATTE_BED,
+                OUTCROP_BED_MATERIAL,
+                BANK_MOSS,
+                MOSS_MAT,
+                nitida.ROOT,
+                *REEF_BED_MATERIALS,
+            )
+            or name in NATIVE_SOIL_ROADS
+            or name in VOLCANIC_TRACK_BLENDS
+            or name in SAND_RUT_BASES
+            or name in BEACH_SAND_SURFACES
+            or name in SANDSTONE_BLENDS
+            or name in SMOOTH_PLANT_SURFACES
+            or name.endswith(" rock")
+            or name.startswith("giant kelp "),
+            ground_blend=blend,
+            material=wet_pavement_material(name, rain),
+            shading_normals=normals,
+        )
 
 
 def render(world, place, config, args):
@@ -1707,35 +1767,8 @@ def render(world, place, config, args):
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
-    surface_draws, crown_sites = world.rendered_surfaces
-    for name, verts, faces, blend, rain, normals in surface_draws:
-        upload(
-            name,
-            verts,
-            faces,
-            collection=geometry,
-            smooth=name in (
-                BED_MATERIAL,
-                EVAPORITE_MAT_BED,
-                MATTE_BED,
-                OUTCROP_BED_MATERIAL,
-                BANK_MOSS,
-                MOSS_MAT,
-                nitida.ROOT,
-                *REEF_BED_MATERIALS,
-            )
-            or name in NATIVE_SOIL_ROADS
-            or name in VOLCANIC_TRACK_BLENDS
-            or name in SAND_RUT_BASES
-            or name in BEACH_SAND_SURFACES
-            or name in SANDSTONE_BLENDS
-            or name in SMOOTH_PLANT_SURFACES
-            or name.endswith(" rock")
-            or name.startswith("giant kelp "),
-            ground_blend=blend,
-            material=wet_pavement_material(name, rain),
-            shading_normals=normals,
-        )
+    upload_scene_surfaces(world.take_surface_draws(), geometry)
+    crown_sites = world.rendered_crown_sites
     horizon = world.terrain_cover
     vegetation = horizon.regional
     crown_lighting = None
@@ -2029,6 +2062,11 @@ def render(world, place, config, args):
         timing = {"seconds_to_npy": perf_counter() - start}
     else:
         timing = {"seconds_to_png": render_png(scene, image)}
+    postprocessing = {"compositor_device": scene.render.compositor_device}
+    if args.engine == "cycles":
+        postprocessing["denoising_device"] = (
+            "GPU" if scene.cycles.denoising_use_gpu else "CPU"
+        )
     parameters = render_parameters(
         world, place, config,
         renderer={
@@ -2037,6 +2075,7 @@ def render(world, place, config, args):
             "version": bpy.app.version_string,
             "graphics_api": device["backend"],
             "device": device["device"],
+            **postprocessing,
             "samples": scene.cycles.samples if args.engine == "cycles" else scene.eevee.taa_render_samples,
             "street_bounce": args.street_bounce,
             "street_sky": args.street_sky,
@@ -2092,6 +2131,7 @@ def render(world, place, config, args):
                 if world.submerged is not None
                 else None,
                 **device,
+                **postprocessing,
                 "sky_radiance": str(sky_path) if sky_path is not None else None,
                 "passage_irradiance_volumes": probes,
                 "passage_irradiance_bake_s": round(bake_s, 3),

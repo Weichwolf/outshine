@@ -9,6 +9,7 @@ import shapely
 from shapely.geometry import box, shape
 
 from outshine.architecture.buildings.building_footprints import (
+    building_footprint_omission,
     building_footprints,
     canonical_building_footprints,
 )
@@ -39,7 +40,11 @@ from outshine.architecture.transport.road_bridge_components import canonical_wid
 from outshine.architecture.transport.road_bridges import LowerRouteIndex
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_graph import route_graph
-from outshine.architecture.transport.route_tiles import geography, grid_point
+from outshine.architecture.transport.route_tiles import (
+    geography,
+    grid_point,
+    tile_local_bounds,
+)
 from outshine.architecture.transport.source_attributes import (
     enrich_transportation,
     transport_attributes_by_id,
@@ -47,7 +52,7 @@ from outshine.architecture.transport.source_attributes import (
 from outshine.architecture.transport.suspension_bridges import (
     suspension_designs_by_outline,
 )
-from outshine.architecture.transport.transport_levels import select_transport_levels
+from outshine.architecture.transport.transport_levels import transport_level_overlaps
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import water_bridge_profiles_by_outline
 from outshine.geometry.geodesy import local_metric
@@ -163,7 +168,8 @@ class LocalScene:
             if detail_raster.get("preserve_surveyed_banks", False):
                 self.surveyed_bank_weight = self.raster_coverage
         transport_tiles, waterway_tiles = {}, {}
-        access_omissions, level_reductions = [], []
+        self._observed_transport_tiles = {}
+        access_omissions = []
         vectors = {}
         ground_tiles = terrain_halo(terrain_tiles(self.lat, self.lon, radius))
         support = {
@@ -190,19 +196,20 @@ class LocalScene:
                     if tile not in local and receipt.get("missing"):
                         continue
                     data = self.vector_layers(
-                        receipt, layers=LOCAL_LAYERS if tile in local else ROAD_LAYERS
+                        receipt,
+                        layers=LOCAL_LAYERS if tile in local else (*ROAD_LAYERS, "poi"),
                     )
                     data = enrich_transportation(
                         data, self._transport_attributes, self._rail_designs
                     )
+                    if tile in local and "transportation" in data:
+                        self._observed_transport_tiles[tile] = data["transportation"]
                     data, omitted = select_transport_access(data, tile)
                     access_omissions.extend(omitted)
                     data, bypasses = select_driveway_bypasses(data, tile)
                     access_omissions.extend(bypasses)
                     data, busways = select_busway_bypasses(data, tile)
                     access_omissions.extend(busways)
-                    data, reductions = select_transport_levels(data, tile)
-                    level_reductions.extend(reductions)
                     vectors[tile] = {
                         name: data[name] for name in ROAD_LAYERS if name in data
                     }
@@ -215,7 +222,6 @@ class LocalScene:
             if kind == "elevation":
                 self.dem = self.elevation(self.receipts)
         self.access_omissions = tuple(access_omissions)
-        self.level_reductions = tuple(level_reductions)
         if detail_raster is not None and "route_protection" in detail_raster:
             corridors = shapely.union_all(
                 [
@@ -242,8 +248,39 @@ class LocalScene:
             *grid_point(self.lon - east, self.lat + north),
             *grid_point(self.lon + east, self.lat - north),
         )
+        self.transport_bounds = bounds
         self.transport_graph = route_graph(transport_tiles, bounds=bounds)
         self.road_terrain = RoadTerrain(self, vectors)
+
+    @cached_property
+    def source_level_overlaps(self):
+        extent = box(-self._radius, -self._radius, self._radius, self._radius)
+        overlaps = []
+        for tile, layer in self._observed_transport_tiles.items():
+
+            def project(xy, tilesize=layer["extent"], key=tile):
+                latitude, longitude = tile_geography(xy, tilesize, key)
+                return self.metric(longitude, latitude)
+
+            window = tile_local_bounds(tile, layer["extent"], self.transport_bounds)
+            for observed in transport_level_overlaps(layer, tile, window=window):
+                area = shapely.transform(observed.footprint, project).intersection(
+                    extent
+                )
+                if area.area > 0:
+                    x, y = area.representative_point().coords[0]
+                    overlaps.append(
+                        {
+                            "tile": tile,
+                            "at": (
+                                self.lat + y / self.metres[1],
+                                float(dem_longitude(self.lon + x / self.metres[0])),
+                            ),
+                            "overlap_m2": area.area,
+                            "sources_by_level": observed.sources_by_level,
+                        }
+                    )
+        return tuple(overlaps)
 
     def elevation(self, receipts, *, for_water_level=False):
         detail = self.water_level_detail if for_water_level else self.terrain_detail
@@ -302,12 +339,11 @@ class LocalScene:
             receipt,
             LOCAL_LAYERS,
             data,
-            select=lambda name, tags: (
-                name not in WATER_CONTROL_LAYERS or is_water_control(tags)
-            ),
+            select=lambda name, tags: name != "landuse" or is_water_control(tags),
         ):
             if name == "waterway" and geometry.geom_type in (
-                "LineString", "MultiLineString"
+                "LineString",
+                "MultiLineString",
             ):
                 continue
             if not extent.intersects(geometry):
@@ -388,7 +424,12 @@ class LocalScene:
         outlines, _ = canonical_building_footprints(
             self.building_observations(extent, select=select)
         )
-        yield from (outline for outline, _ in outlines if extent.intersects(outline))
+        yield from (
+            outline
+            for outline, tags in outlines
+            if extent.intersects(outline)
+            and building_footprint_omission(outline, tags) is None
+        )
 
     @cached_property
     def road_tunnel_approaches(self):
@@ -777,9 +818,12 @@ class LocalScene:
                 if select is not None and not select(name, tags):
                     continue
                 geom = shapely.transform(shape(feature["geometry"]), local)
-                preserves_id = name in {"building", "transportation", "water", "waterway"} or (
-                    name in WATER_CONTROL_LAYERS and is_water_control(tags)
-                )
+                preserves_id = name in {
+                    "building",
+                    "transportation",
+                    "water",
+                    "waterway",
+                } or (name in WATER_CONTROL_LAYERS and is_water_control(tags))
                 if (
                     (preserve_ids or preserves_id)
                     and "id" not in tags

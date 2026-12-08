@@ -1830,7 +1830,7 @@ class ElevatedRailTest(unittest.TestCase):
         annex = shapely.box(0, 1.3, 3, 4)
         platform = shapely.box(-20, 1.3, 0, 4)
         axis = shapely.LineString([(-25, 0), (25, 0)])
-        plan = PlatformCanopy(platform, platform, (1, 0), 5, axis.buffer(2.2), 1)
+        plan = PlatformCanopy(platform, platform, 5, axis.buffer(2.2), 1)
         tags = {"render_height": 5, "render_min_height": 0}
         [(fitted, _)] = fit_platform_annexes((), ((annex, tags),), (plan,), (axis,))
         self.assertAlmostEqual(fitted.distance(axis), 2.2)
@@ -1913,7 +1913,7 @@ class ElevatedRailTest(unittest.TestCase):
                     )
         self.assertTrue(support_height(world["rail ballast"], (0, 0)).size)
 
-    def test_wide_platform_canopy_preserves_the_track_sweep_and_small_buildings(self):
+    def test_omitting_platform_canopies_preserves_tracks_and_small_buildings(self):
         low = {"render_height": 5}
         roof = shapely.box(-16, -5, 16, 5)
         alias = shapely.box(-16, -5, -3, 5)
@@ -1940,14 +1940,14 @@ class ElevatedRailTest(unittest.TestCase):
         world = assemble(source, 48)
         for station in np.linspace(-18, 18, 37):
             for head in (-3.65, 3.65):
-                rail = support_height(world["rail head"], (station, head)).max()
-                if abs(station) < 16:
-                    soffit = support_height(world["bridge deck"], (station, head)).min()
-                    self.assertGreaterEqual(soffit - rail, 5.4 - 1e-6)
+                self.assertTrue(
+                    support_height(world["rail head"], (station, head)).size
+                )
+        self.assert_open_boarding(world)
         self.assertTrue(support_height(world["roof"], (4, 0)).size)
         self.assertFalse(support_height(world["roof"], (-9, 0)).size)
 
-    def test_layered_platform_canopy_uses_the_adjacent_surface_tracks(self):
+    def test_omitting_a_layered_canopy_preserves_boarding_on_surface_tracks(self):
         roof = shapely.box(-16, -5, 16, 5)
         platform = shapely.box(-17, -3.0, 17, 3.0)
         buildings = [(roof, {"render_height": 5})]
@@ -1977,9 +1977,10 @@ class ElevatedRailTest(unittest.TestCase):
         for station in (-13.0, 2.0, 13.0):
             for y in (-4.9, 4.9):
                 head = y - np.sign(y) * RAIL_HEAD_SPACING_M / 2
-                rail = support_height(world["rail head"], (station, head)).max()
-                soffit = support_height(world["bridge deck"], (station, head)).min()
-                self.assertGreaterEqual(soffit - rail, 5.4 - 1e-6)
+                self.assertTrue(
+                    support_height(world["rail head"], (station, head)).size
+                )
+        self.assert_open_boarding(world)
         elevated = (
             "transportation",
             shapely.LineString([(-40, 4.9), (40, 4.9)]),
@@ -2018,8 +2019,13 @@ class ElevatedRailTest(unittest.TestCase):
         )
         world = assemble(source, 48)
         self.assertNotIn("roof", world)
+        self.assert_open_boarding(world)
         for y in (-4.4, 4.4):
             head = y - np.sign(y) * RAIL_HEAD_SPACING_M / 2
-            rail_z = support_height(world["rail head"], (0, head)).max()
-            roof_z = support_height(world["bridge deck"], (0, head)).min()
-            self.assertGreaterEqual(roof_z - rail_z, 5.4 - 1e-6)
+            self.assertTrue(support_height(world["rail head"], (0, head)).size)
+
+    def assert_open_boarding(self, world):
+        (platform,) = world.architecture.surface_platforms
+        self.assertTrue(platform.boarding_edges)
+        vertices = np.asarray(world["bridge deck"][0])
+        self.assertLessEqual(vertices[:, 2].max(), platform.elevation.max() + 1e-6)

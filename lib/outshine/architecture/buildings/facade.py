@@ -1,6 +1,6 @@
 """Choose façade geometry by projected size while preserving the opening layout."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
@@ -9,6 +9,7 @@ from shapely.affinity import translate
 
 from outshine.architecture.buildings.facades import FacadeRepeat
 from outshine.architecture.buildings.recessed_facades import RecessPlan, recess_surface
+from outshine.materials.palette import WINDOW_GLAZING
 
 OPENING_PIXELS = 1.5
 RELIEF_M = 0.12
@@ -100,11 +101,22 @@ def members(u, v, setback, projection):
     return points.reshape(-1, 3), faces.reshape(-1, 3)
 
 
-def detailed_bays(repeat):
+def detailed_bays(repeat, glazing=None):
     plan = RecessPlan(repeat)
     surface = recess_surface(plan)
-    for role, name in enumerate(("wall", "glass", "frame")):
-        faces = surface["faces"][surface["roles"] == role]
+    roles = surface["roles"]
+    materials = [
+        (name, roles == role) for role, name in enumerate(("wall", "glass", "frame"))
+    ]
+    if glazing is not None:
+        cells = surface["cells"].T
+        transparent = (roles == 1) & glazing[tuple(cells)]
+        materials[1] = ("glass", (roles == 1) & ~transparent)
+        materials.append((WINDOW_GLAZING, transparent))
+    for name, mask in materials:
+        faces = surface["faces"][mask]
+        if not len(faces):
+            continue
         used, inverse = np.unique(faces, return_inverse=True)
         yield name, surface["vertices"][used], inverse.reshape(-1, 3)
     u, v = opening_axes(repeat)
@@ -166,7 +178,7 @@ def opening_area(face, buried, bottom):
     return face.difference(translate(buried, yoff=-bottom))
 
 
-def isolated_bays(repeat, intact, quads, start, rise, *, detailed):
+def isolated_bays(repeat, intact, quads, start, rise, *, detailed, glazing=None):
     if not len(quads):
         return
     if not detailed:
@@ -186,11 +198,22 @@ def isolated_bays(repeat, intact, quads, start, rise, *, detailed):
     for name, points, faces in detailed_bays(cell):
         if name == "wall":
             faces = faces[np.any(points[faces, 2] != 0.0, axis=1)]
-        vertices = points[None, :, :] + offsets[:, None, :]
-        indices = faces[None, :, :] + np.arange(len(offsets))[:, None, None] * len(
-            points
-        )
-        yield name, vertices.reshape(-1, 3), indices.reshape(-1, 3)
+        if name == "glass" and glazing is not None:
+            transparent = glazing.ravel()[intact]
+            batches = (
+                ("glass", offsets[~transparent]),
+                (WINDOW_GLAZING, offsets[transparent]),
+            )
+        else:
+            batches = ((name, offsets),)
+        for material, positions in batches:
+            if not len(positions):
+                continue
+            vertices = points[None, :, :] + positions[:, None, :]
+            indices = faces[None, :, :] + np.arange(len(positions))[
+                :, None, None
+            ] * len(points)
+            yield material, vertices.reshape(-1, 3), indices.reshape(-1, 3)
 
 
 def bay_detail(view, offset, axis, normal, pitch, columns, bottom, top):
@@ -208,6 +231,66 @@ def bay_detail(view, offset, axis, normal, pitch, columns, bottom, top):
     return np.where(visible, np.where(detailed, 2, 1), 0)
 
 
+def storey_glazing(
+    meshes,
+    repeat,
+    origin,
+    axis,
+    normal,
+    bottom,
+    view,
+    footprint,
+    other_walls,
+    intact,
+    detailed,
+    floor_min,
+):
+    from .interiors.window_views import MAX_ROOM_WINDOWS, draw_window_rooms
+
+    u, v = opening_axes(repeat)
+    _, height = repeat.cell_size_m
+    eye = np.asarray(view.eye) - origin
+    cross = eye @ normal
+    if cross <= 0:
+        return None
+    along = eye @ axis - u.mean(axis=1)
+    floors = bottom + np.arange(repeat.rows) * height
+    vertical = view.elevation - bottom - v.mean(axis=1)
+    radius = view.focal * RELIEF_M / RELIEF_PIXELS
+    near = along[:, None] ** 2 + vertical[None, :] ** 2 + cross**2 <= radius**2
+    near &= (floors >= floor_min) & detailed[:, None]
+    available = (
+        np.ones_like(near)
+        if intact is None
+        else intact.reshape(repeat.columns, repeat.rows)
+    )
+    near &= available
+    glazing = np.zeros_like(near)
+    recess = RecessPlan(repeat).depth_m
+    for row in np.flatnonzero(near.any(axis=0)):
+        low, high = v[row] - row * height
+        groups = np.unique(np.flatnonzero(near[:, row]) // MAX_ROOM_WINDOWS)
+        for group in groups:
+            start = group * MAX_ROOM_WINDOWS
+            stop = start + MAX_ROOM_WINDOWS
+            columns = start + np.flatnonzero(available[start:stop, row])
+            windows = [(u[col, 0], low, u[col, 1], high) for col in columns]
+            accepted = draw_window_rooms(
+                meshes,
+                windows,
+                origin,
+                axis,
+                normal,
+                bottom + row * height,
+                height,
+                footprint,
+                recess=recess,
+                other_walls=other_walls,
+            )
+            glazing[columns, row] = [window in accepted for window in windows]
+    return glazing if glazing.any() else None
+
+
 def draw_facade(
     meshes,
     a,
@@ -221,6 +304,8 @@ def draw_facade(
     wall="wall",
     exposed=None,
     buried=None,
+    room_footprint=None,
+    room_floor_min=-np.inf,
 ):
     span = b - a
     width = np.linalg.norm(span)
@@ -250,6 +335,39 @@ def draw_facade(
     pitch = width / columns
     detail = bay_detail(view, offset, axis, normal, pitch, columns, bottom, top)
     boundaries = np.r_[0, np.flatnonzero(detail[1:] != detail[:-1]) + 1, columns]
+    bands = []
+    detailed_columns = detail == 2
+    with_rooms = (
+        room_footprint is not None and offset @ normal > 0 and detailed_columns.any()
+    )
+    other_walls = (
+        room_footprint.boundary.difference(shapely.LineString((a, b)))
+        if with_rooms
+        else None
+    )
+    for rise, band in facade_bands(width, height, columns, grounded):
+        glazing = None
+        if with_rooms:
+            available = (
+                None
+                if visible is None
+                else intact_windows(clear, band, 0.0, rise, True)[0]
+            )
+            glazing = storey_glazing(
+                meshes,
+                band,
+                a,
+                axis,
+                normal,
+                bottom + rise,
+                view,
+                room_footprint,
+                other_walls,
+                available,
+                detailed_columns,
+                room_floor_min,
+            )
+        bands.append((rise, band, glazing))
     holes = []
     for start, stop in pairwise(boundaries):
         offset_m = start * pitch
@@ -260,10 +378,23 @@ def draw_facade(
                 wall_panel(meshes, origin, a + stop * pitch * axis, bottom, top, wall)
             continue
         detailed = detail[start] == 2
-        emit = detailed_bays if detailed else flat_bays
-        for rise, repeat in facade_bands(span_m, height, int(stop - start), grounded):
+        for rise, band, room_glazing in bands:
+            repeat = replace(band, width_m=span_m, columns=int(stop - start))
             if visible is None:
-                for name, points, faces in emit(repeat):
+                intact = None
+            else:
+                intact, quads, openings = intact_windows(
+                    clear, repeat, offset_m, rise, detailed
+                )
+                holes.extend(openings)
+            glazing = (
+                room_glazing[start:stop]
+                if detailed and room_glazing is not None
+                else None
+            )
+            if visible is None:
+                emit = detailed_bays(repeat, glazing) if detailed else flat_bays(repeat)
+                for name, points, faces in emit:
                     placed(
                         meshes,
                         wall if name == "wall" else name,
@@ -275,12 +406,14 @@ def draw_facade(
                         bottom + rise,
                     )
             else:
-                intact, quads, openings = intact_windows(
-                    clear, repeat, offset_m, rise, detailed
-                )
-                holes.extend(openings)
                 for name, points, faces in isolated_bays(
-                    repeat, intact, quads, offset_m, rise, detailed=detailed
+                    repeat,
+                    intact,
+                    quads,
+                    offset_m,
+                    rise,
+                    detailed=detailed,
+                    glazing=glazing,
                 ):
                     placed(
                         meshes,

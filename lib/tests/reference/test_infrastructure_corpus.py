@@ -102,16 +102,24 @@ class InfrastructureCorpusTest(unittest.TestCase):
         self.assertEqual(report["longest_support_gap_m"], 0)
         self.assertGreater(_support(chord, elevations)["longest_support_gap_m"], 10)
 
-    def test_tram_pavement_support_requires_two_heads_at_the_pavement_level(self):
+    def test_tram_slabs_and_pavement_require_both_heads_at_their_level(self):
         xy = np.c_[np.arange(8), np.zeros(8)]
 
-        def surfaces(materials, points):
+        def surfaces(materials, points, *, ceiling=None):
+            station = points[:, 0]
             if "road" in materials:
-                return np.zeros(len(points))
+                return np.where(station < 4, 0, 3)
+            if materials == ("tram slab",):
+                return np.where(station >= 4, 0, -np.inf)
             if materials == ("rail head",):
-                left = points[:, 1] < 0
-                return np.where(left, 0.007, np.where(points[:, 0] < 4, 0.007, 4))
+                lower = (points[:, 1] < 0) | (station % 4 < 2)
+                upper = (station == 1) | (station == 5)
+                return np.where(
+                    upper & (4.007 <= ceiling),
+                    4.007,
+                    np.where(lower & (0.007 <= ceiling), 0.007, -np.inf),
+                )
             return np.full(len(points), -np.inf)
 
         observed = _tram_support(surfaces, xy)
-        np.testing.assert_array_equal(np.isfinite(observed), np.arange(8) < 4)
+        np.testing.assert_array_equal(observed, [0, 0, -np.inf, -np.inf] * 2)

@@ -14,8 +14,9 @@ use, clearances, connections and grades. Physically based rendering sets the loo
 level, in motion and across long views. I use dated habitat photos to assess
 plant form, size and stand structure.
 
-I solve terrain and natural watercourses first. Architecture fits routes
-and buildings, then returns cut, fill and contacts. Rock, sediment and
+I use terrain and natural watercourses to establish the site's physical
+constraints. Architecture fits routes, traffic levels and buildings to the
+site and returns cut, fill and contacts. Rock, sediment and
 growth use the finished supports. Lichens, mosses and low plants query the
 same natural and built surfaces. Shade and litter inform the understory.
 Shared rules apply worldwide and adapt to local conditions.
@@ -116,9 +117,12 @@ a realtime comparison backend where appropriate.
   of cover, visible seams and unstable anchors. Include buildings and
   infrastructure where they meet natural surfaces. Verify shared improvements
   at a second site under comparable conditions.
-- I keep reviewed PNGs in `build/shots/places/` and publish images on request.
-  Retain validated recipes, pinned inputs and useful counterexamples. Record
-  visible defects and findings in the issues.
+- I keep the latest 3D GLSL progress renders per view in `build/shots/places/`.
+  I keep selected Cycles renders that show the visual target in
+  `build/shots/showcase/` and 2D and 3D diagnostic plots in
+  `build/shots/experiments/`. I publish images on request. Retain validated
+  recipes, pinned inputs and useful counterexamples. Record visible defects
+  and findings in the issues.
 
 ## Work and acceptance
 

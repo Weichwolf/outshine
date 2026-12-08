@@ -9,6 +9,7 @@ import shapely
 
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_trim import draw_passage_trim
+from outshine.architecture.transport.platform_surfaces import draw_elevated_platform
 from outshine.architecture.transport.rail_parameters import BALLAST_DEPTH
 from outshine.geometry.mesh_buffers import (
     add_polygon_cap,
@@ -21,11 +22,10 @@ from .building_colours import facade_material, wall_material
 from .building_envelope import BuildingVolume, exposed_cap, exposed_wall
 from .building_foundations import BuildingFoundation
 from .building_passages import vault_panels
-from .entrances import STREET_STOREY_M, has_street_storey
+from .entrances import STREET_STOREY_M, door_opening, has_street_storey
 from .facade import draw_facade
 from .rail_station import StationHall
 from .street_facade import draw_low_front, draw_street_storey
-from .surface_platforms import draw_elevated_platform
 
 
 @dataclass(frozen=True)
@@ -314,6 +314,13 @@ def building_walls(
     wall_ground=None,
     blocked_openings=None,
 ):
+    polygon = shapely.orient_polygons(polygon)
+    room_side = None
+    if bays and front is not None:
+        room_side = front.side
+    elif grounded and bays and top - bottom >= 2.75:
+        exterior = np.asarray(polygon.exterior.coords)
+        room_side = int(np.argmax(np.linalg.norm(np.diff(exterior, axis=0), axis=1)))
     for ring_index, ring in enumerate([polygon.exterior, *polygon.interiors]):
         corners = np.asarray(ring.coords)
         if foundation and not neighbours:
@@ -321,6 +328,7 @@ def building_walls(
             edges = np.stack((support[:-1], support[1:]), axis=1)
             vertical_faces(meshes, foundation_material, edges, foundation.sole_m)
         for side, (a, b) in enumerate(itertools.pairwise(corners)):
+            room_footprint = polygon if ring_index == 0 and side == room_side else None
             if foundation and neighbours:
                 sole = foundation.sole_m
                 draw_facade(
@@ -345,15 +353,31 @@ def building_walls(
                 if bays and wall_ground is not None
                 else None
             )
+            if buried is not None and entry is not None and entry.sill is not None:
+                buried = buried.difference(
+                    shapely.box(*door_opening(entry.station, entry.sill))
+                )
             if blocked_openings is not None and ring_index == 0:
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
                     buried = reserved if buried is None else buried.union(reserved)
             if entry is not None and entry.low:
-                draw_low_front(meshes, a, b, bottom, top, wall, view, entry, buried)
+                draw_low_front(
+                    meshes,
+                    a,
+                    b,
+                    bottom,
+                    top,
+                    wall,
+                    view,
+                    entry,
+                    buried,
+                    footprint=polygon if bays else None,
+                )
                 continue
-            floor_top = bottom + STREET_STOREY_M if street else bottom
-            if street:
+            street_floor = street or room_footprint is not None
+            floor_top = min(top, bottom + STREET_STOREY_M) if street_floor else bottom
+            if street_floor:
                 draw_street_storey(
                     meshes,
                     a,
@@ -365,7 +389,10 @@ def building_walls(
                     exposed_wall(a, b, bottom, floor_top, neighbours),
                     entry,
                     buried,
+                    footprint=room_footprint,
                 )
+            if floor_top >= top:
+                continue
             draw_facade(
                 meshes,
                 a,
@@ -378,4 +405,10 @@ def building_walls(
                 wall=wall,
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),
                 buried=buried,
+                room_footprint=polygon
+                if ring_index == 0 and grounded and bays
+                else None,
+                room_floor_min=bottom + STREET_STOREY_M
+                if not street_floor
+                else floor_top,
             )

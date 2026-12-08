@@ -97,9 +97,12 @@ class RoadDeckEndGap:
     layer: int
     fragment: shapely.LineString
     height_step_m: float
+    source_way: int | None = None
 
 
-def unjoined_road_deck_ends(axis, remaining, deck, extent, ground_height):
+def unjoined_road_deck_ends(
+    axis, remaining, deck, extent, ground_height, *, source_way=None
+):
     for fragment in shapely.get_parts(remaining.difference(deck.footprint)):
         if fragment.geom_type != "LineString" or fragment.is_empty:
             continue
@@ -114,7 +117,7 @@ def unjoined_road_deck_ends(axis, remaining, deck, extent, ground_height):
         xy = shapely.get_coordinates(contact)
         step = float(abs(deck.height(xy)[0] - ground_height(xy)[0]))
         if step > DECK_END_STEP_M:
-            yield RoadDeckEndGap(deck.outline_layer, fragment, step)
+            yield RoadDeckEndGap(deck.outline_layer, fragment, step, source_way)
 
 
 def _sections(line, width):
@@ -348,6 +351,7 @@ def lower_route_reservations(
 
 def _lower_routes(*args, **kwargs):
     return (route.clearance for route in lower_route_reservations(*args, **kwargs))
+
 
 def _floor(cells, lower, ground, offsets, beneath):
     index = shapely.STRtree(cells)

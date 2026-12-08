@@ -13,6 +13,7 @@ from outshine.materials.palette import (
     DIFFUSE_TRANSMISSION,
     METALLIC,
     SURFACES,
+    WINDOW_GLAZING,
     surface_properties,
 )
 from outshine.materials.pavement_rain import PAVEMENT_ALBEDO, PAVEMENT_BASE
@@ -150,7 +151,9 @@ def surface_scattering(name, albedo=1.0):
     if name is None:
         return np.zeros((2, 3))
     base = name.partition(" #")[0]
-    if base not in SURFACES or base in {"glass", "water", "regional water"}:
+    if base not in SURFACES or base in {
+        "glass", WINDOW_GLAZING, "water", "regional water"
+    }:
         return np.zeros((2, 3))
     _, colour, _ = surface_properties(name)
     colour = np.asarray(colour) * albedo

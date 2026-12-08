@@ -7,6 +7,7 @@ import clarabel
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.crossing_profiles import ProfileJoin
 from outshine.architecture.transport.heights import pack_height_constraints
 from outshine.architecture.transport.road_bridge_networks import (
     face_height,
@@ -75,6 +76,63 @@ def _crossing_grid(upper, lower, opening, deck_stations, lower_stations):
 
 
 class StackedRoadProfilesTest(unittest.TestCase):
+    def test_joint_profile_keeps_the_whole_seam_and_crossing_clearance(self):
+        def height(xy):
+            return np.zeros(len(xy))
+
+        source = SimpleNamespace(height=height, optimize_bridge_surfaces=False)
+        grid = np.arange(-100.0, 101.0, 5.0)
+        ground = BridgeGround(source, *lattice(grid, grid, height))
+
+        def road(start, end, tie, z, spacing):
+            return RoadSurface(
+                patch_mesh(
+                    shapely.box(start, -3, end, 3),
+                    lambda xy: height(xy) + z,
+                    np.zeros(2),
+                    spacing,
+                ),
+                (shapely.LineString([(start, 0), (end, 0)]),),
+                (shapely.LineString([(tie, -3), (tie, 3)]),),
+                np.array([0.1]),
+                0.0,
+            )
+
+        left = road(-80, 0, -80, 0, 4)
+        right = road(0, 80, 80, 6, 5)
+        (_, lower), _ = _crossing(height)
+        lower = replace(_shift_road(lower, 20), ground_relief_m=0.0)
+        area = shapely.box(17, -3, 23, 3)
+        opening = RoadOpening(1, 2, area, 4.8 + SLAB_DEPTH)
+        edge = shapely.LineString([(0, -3), (0, 3)])
+        join = ProfileJoin(0, 1, edge)
+        roads = (left, right, lower)
+        fitted = fit_stacked_road_profiles(
+            roads, (opening,), ground, source, joins=(join,)
+        )
+        self.assertIsNotNone(fitted)
+        a, b, c = fitted
+        xy, first, second = surface_overlay(a, b, edge, boundary=True)
+        self.assertGreater(len(np.unique(xy, axis=0)), 2)
+        np.testing.assert_allclose(
+            face_height(a, first, xy), face_height(b, second, xy), atol=2e-6, rtol=0
+        )
+        xy, high, low = surface_overlay(b, c, area)
+        gap = face_height(b, high, xy) - face_height(c, low, xy)
+        self.assertGreaterEqual(gap.min(), opening.pavement_separation_m - 2e-6)
+        broken = replace(join, contact=shapely.LineString([(0, -3), (0, 4)]))
+        self.assertIsNone(
+            fit_stacked_road_profiles(
+                roads, (opening,), ground, source, joins=(broken,)
+            )
+        )
+        for offset, valid in ((1e-7, True), (0.001, False)):
+            shifted = (left, _shift_road(right, offset), lower)
+            result = fit_stacked_road_profiles(
+                shifted, (opening,), ground, source, joins=(join,)
+            )
+            self.assertEqual(result is not None, valid)
+
     def test_constraint_packing_keeps_the_tightest_bound_and_whole_cones(self):
         matrix = csc_matrix(
             [

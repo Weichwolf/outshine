@@ -1,14 +1,16 @@
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import numpy as np
 import shapely
 from outshine.architecture.transport.viaducts import Viaduct
 from outshine.terrain.ground_surface import at_grade_width, route_area
 from outshine.water.water_surface import WaterBody
+from outshine.world import mesh
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
-from shapely.geometry import LineString, box
+from shapely.geometry import LineString, Point, box
 
 
 def building(ident, footprint, minimum=0):
@@ -214,6 +216,69 @@ class BuildingClearanceTests(unittest.TestCase):
         self.assertGreater(len(support_height(surfaces["roof"], (-6, 0))), 0)
         self.assertEqual(len(support_height(surfaces["roof"], (0, 0))), 0)
         self.assertGreater(len(support_height(surfaces["water"], (0, 0))), 0)
+
+    def test_crossing_plan_reserves_only_the_dry_building_lot(self):
+        mixed = box(-8, -5, 6, 5)
+        lake = box(-5, -12, 25, 12)
+        with patch.object(
+            mesh, "plan_road_bridge_networks", wraps=mesh.plan_road_bridge_networks
+        ) as plan:
+            site(
+                [building(90, mixed), building(91, box(1, -4, 6, 4))],
+                (
+                    WaterBody(
+                        box(-5, -12, 25, 0), 0, water_class="lake", source_id="17"
+                    ),
+                    WaterBody(
+                        box(-5, 0, 25, 12), 0, water_class="lake", source_id="17"
+                    ),
+                ),
+            )
+        (lot,) = plan.call_args.kwargs["building_sites"]
+        self.assertTrue(lot.equals(box(-8, -5, -5, 5)))
+        self.assertEqual(lot.intersection(lake).area, 0)
+
+    def test_access_keeps_selected_destinations_and_routes_out_of_the_window(self):
+        parking = {"class": "service", "service": "parking_aisle"}
+        features = [
+            building(90, box(-3, 15, 3, 25)),
+            building(91, box(17, 15, 23, 25)),
+            ("poi", Point(-20, -15), {"class": "parking"}),
+            (
+                "transportation",
+                LineString([(-35, 0), (-20, 0), (0, 0), (20, 0), (35, 0)]),
+                {"id": 1, "class": "minor"},
+            ),
+            ("transportation", LineString([(0, 0), (0, 14)]), parking | {"id": 2}),
+            ("transportation", LineString([(20, 0), (20, 14)]), parking | {"id": 3}),
+            ("transportation", LineString([(-20, 0), (-20, -14)]), parking | {"id": 4}),
+            ("transportation", LineString([(-20, 0), (-20, 44)]), parking | {"id": 5}),
+            (
+                "transportation",
+                LineString([(0, 0), (0, -12), (20, -12), (20, 0)]),
+                parking | {"id": 6, "oneway": 1},
+            ),
+            (
+                "transportation",
+                LineString([(0, 14), (7, 12), (7, 6)]),
+                parking | {"id": 7, "oneway": 1},
+            ),
+            (
+                "transportation",
+                LineString([(7, 6), (4, 6), (0, 14)]),
+                parking | {"id": 8, "oneway": 1},
+            ),
+        ]
+        water = (WaterBody(box(-9, 15, 8, 39), 0, water_class="lake"),)
+        for ordered in (features, features[::-1]):
+            world = site(ordered, water)
+            self.assertCountEqual(
+                [row.source for row in world.architecture.access_omissions], [2, 7, 8]
+            )
+            for point in [(0, 10), (7, 10)]:
+                self.assertEqual(support_height(world["road"], point).size, 0)
+            for point in [(20, 10), (-20, -10), (-20, 25), (10, -12)]:
+                self.assertGreater(support_height(world["road"], point).size, 0)
 
     def test_driveway_ending_inside_a_building_preserves_the_mapped_outline(self):
         roof = box(-8, -5, 6, 5)

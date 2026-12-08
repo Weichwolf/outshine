@@ -13,10 +13,14 @@ from outshine.architecture.transport.pedestrian_tunnels import (
 from outshine.architecture.transport.rail_routes import surface_rail_courses
 from outshine.architecture.transport.route_graph import route_graph
 from outshine.architecture.transport.route_tiles import WORLD_CELLS, grid_point
+from outshine.architecture.transport.tunnel_lighting import PEDESTRIAN_LUMINAIRE_CD
 from outshine.architecture.transport.walk_landings import LANDING_CROSSFALL
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.materials.palette import TUNNEL_LIGHT_LENS
+from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
+from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -76,13 +80,18 @@ class PedestrianTunnelTest(unittest.TestCase):
         self.assertGreater(len(support_height(world["sidewalk"], (-25, 0))), 0)
 
     def test_layered_path_and_bridge_share_a_crossing_with_separate_floors(self):
+        for lower_layer in (-1, -6):
+            with self.subTest(lower_layer=lower_layer):
+                self._check_layered_foot_crossing(lower_layer)
+
+    def _check_layered_foot_crossing(self, lower_layer):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         ways = [
             way(1, [(20, 64), (50, 64)], foot),
             way(2, [(50, 64), (78, 64)], foot | {"brunnel": "bridge"}),
             way(3, [(78, 64), (108, 64)], foot),
             way(4, [(64, 6), (64, 63)], foot),
-            way(5, [(64, 63), (64, 65)], foot | {"layer": -1}),
+            way(5, [(64, 63), (64, 65)], foot | {"layer": lower_layer}),
             way(6, [(64, 65), (64, 122)], foot),
         ]
 
@@ -107,13 +116,14 @@ class PedestrianTunnelTest(unittest.TestCase):
         scene = source()
         portals = scene.transport_graph.portals
         self.assertEqual(len(portals), 4)
-        self.assertEqual(sum(port.structure.domain[1] == -1 for port in portals), 2)
+        self.assertEqual(sum(port.structure.domain[1] == lower_layer for port in portals), 2)
         self.assertTrue(
             all(port.enter_modes == port.exit_modes == {"walk"} for port in portals)
         )
         world = assemble(scene, 60)
         (crossing,) = world.architecture.pedestrian_tunnels
-        self.assertTrue(world["bridge metal"][1])
+        self.assertGreater(len(world["bridge metal"][1]), 0)
+        self.assertEqual(crossing.bridge.lower_layer, lower_layer)
         for xy in ((0, 0), (0.5, 0), (-0.5, 0)):
             walkways = support_height(world["sidewalk"], xy)
             self.assertEqual(len(np.unique(walkways.round(6))), 2)
@@ -240,6 +250,25 @@ class PedestrianTunnelTest(unittest.TestCase):
         roof = support_height(meshes["bridge deck"], (0, 0)).min()
         self.assertAlmostEqual(roof - floor, HEADROOM)
         self.assertGreater(support_height(meshes["rail ballast"], (0, 0)).max(), roof)
+        self.assertTrue(passage.luminaires)
+        vertices, faces = meshes[TUNNEL_LIGHT_LENS]
+        self.assertEqual(len(faces), 2 * len(passage.luminaires))
+        under_lens = indexed_surface_elevations(passage.bore.lining_floor())(
+            vertices[:, :2]
+        )
+        np.testing.assert_allclose(
+            vertices[:, 2] - under_lens, HEADROOM - 0.002, atol=1e-7
+        )
+        frame = SimpleNamespace(lon=0, lat=0, datum=0, metres=(111000, 111000))
+        lights = transport_spotlights(frame, meshes.architecture)
+        self.assertEqual(len(lights), len(passage.luminaires))
+        self.assertTrue(
+            all(light.intensity_cd == PEDESTRIAN_LUMINAIRE_CD for light in lights)
+        )
+        ways[1]["properties"]["lit"] = "no"
+        [unlit] = assemble(source(), 58).architecture.pedestrian_tunnels
+        self.assertFalse(unlit.luminaires)
+        del ways[1]["properties"]["lit"]
         for flight, landing in zip(passage.stairs, passage.landings, strict=True):
             rise = np.abs(np.diff(flight.heights))
             self.assertGreater(np.count_nonzero(rise > 0), 0)

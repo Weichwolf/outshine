@@ -34,7 +34,8 @@ def render_parameters(world, place, config, *, renderer, sky_path):
         "schema": SCHEMA,
         "place": dict(place),
         "config": {
-            key: value for key, value in config.items()
+            key: value
+            for key, value in config.items()
             if key not in ("source_cache", "vegetation_atlas")
         },
         "renderer": renderer,
@@ -42,7 +43,9 @@ def render_parameters(world, place, config, *, renderer, sky_path):
             "utc": world.utc.isoformat(),
             "seed": world.canopy_seed,
             "natural_terrain_relief": config.get("natural_terrain_relief", True),
-            "regional_ground_transitions": config.get("regional_ground_transitions", True),
+            "regional_ground_transitions": config.get(
+                "regional_ground_transitions", True
+            ),
             "camera": {
                 "latitude": latitude,
                 "longitude": longitude,
@@ -55,7 +58,9 @@ def render_parameters(world, place, config, *, renderer, sky_path):
                 "exposure_ev": world.exposure_ev,
             },
             "weather": world.weather,
-            "observed_weather": asdict(world.weather_state) if world.weather_state is not None else None,
+            "observed_weather": asdict(world.weather_state)
+            if world.weather_state is not None
+            else None,
         },
         "sources": {
             "snapshot": coverage.snapshot,
@@ -75,8 +80,12 @@ def render_parameters(world, place, config, *, renderer, sky_path):
         }
     if hasattr(world, "deciduous_leaf_area"):
         parameters["resolved"]["deciduous_leaf_area"] = world.deciduous_leaf_area
+    if overlaps := getattr(world.source, "source_level_overlaps", ()):
+        parameters["sources"]["source_level_overlaps"] = overlaps
     if (atlas := config.get("vegetation_atlas")) is not None:
-        parameters["sources"]["vegetation_atlas"] = file_receipt(Path(atlas) / "atlas.json")
+        parameters["sources"]["vegetation_atlas"] = file_receipt(
+            Path(atlas) / "atlas.json"
+        )
     if sky_path is not None:
         parameters["sources"]["sky_archive"] = file_receipt(sky_path)
     return parameters
@@ -96,7 +105,10 @@ def json_default(value):
 
 def encode(parameters):
     return json.dumps(
-        parameters, default=json_default, ensure_ascii=False, allow_nan=False,
+        parameters,
+        default=json_default,
+        ensure_ascii=False,
+        allow_nan=False,
         separators=(",", ":"),
     ).encode("utf-8")
 
@@ -126,19 +138,27 @@ def png_chunks_with_parameters(original, parameters):
         end = position + 12 + length
         if end > len(original):
             break
-        data = memoryview(original)[position + 8:end - 4]
+        data = memoryview(original)[position + 8 : end - 4]
         if first and (kind != b"IHDR" or length != 13):
             raise ValueError("PNG header required")
-        if not (kind == b"iTXt" and data[:len(_TEXT_PREFIX)] == _TEXT_PREFIX):
+        if not (kind == b"iTXt" and data[: len(_TEXT_PREFIX)] == _TEXT_PREFIX):
             yield memoryview(original)[position:end]
         if first:
             width, height, bit_depth = struct.unpack_from(">IIB", data)
-            document = parameters | {"image": {"width": width, "height": height, "bit_depth": bit_depth}}
+            document = parameters | {
+                "image": {"width": width, "height": height, "bit_depth": bit_depth}
+            }
             # iTXt fields are keyword, compression flag and method, language,
             # translated keyword, and UTF-8 text. Preserve every other chunk.
-            payload = _TEXT_PREFIX + b"\x01\x00\x00\x00" + zlib.compress(encode(document))
+            payload = (
+                _TEXT_PREFIX + b"\x01\x00\x00\x00" + zlib.compress(encode(document))
+            )
             chunk = b"iTXt" + payload
-            yield struct.pack(">I", len(payload)) + chunk + struct.pack(">I", zlib.crc32(chunk))
+            yield (
+                struct.pack(">I", len(payload))
+                + chunk
+                + struct.pack(">I", zlib.crc32(chunk))
+            )
             first = False
         if kind == b"IEND":
             yield memoryview(original)[end:]
@@ -169,5 +189,7 @@ def read_linear_parameters(path, source):
     digest = file_digest(source, "sha256").hexdigest()
     source.seek(0)
     if document["linear_source"]["sha256"] != digest:
-        raise ValueError(f"Render parameters do not match the scene-linear image {path}")
+        raise ValueError(
+            f"Render parameters do not match the scene-linear image {path}"
+        )
     return document["render"]

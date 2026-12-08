@@ -29,6 +29,7 @@ from outshine.architecture.transport.rail_hardware import (
 )
 from outshine.architecture.transport.rail_profiles import fit_ballast, profile_floor
 from outshine.architecture.transport.rail_routes import surface_rail_courses
+from outshine.architecture.transport.rail_turnout_seats import connect_turnout_routes
 from outshine.architecture.transport.rail_turnouts import (
     ALIGNMENT_ALLOWANCE_M,
     MINIMUM_TURN_RADIUS_M,
@@ -682,16 +683,32 @@ def plan_surface_rail(
             design_for=design_for,
         )
         found.extend(recovered.values())
-    if found and network is not None and network.diamonds:
+    if not found or network is None:
+        return found
+    reserved = polygonal_area(shapely.union_all([blocked, beds, platforms]))
+    if network.diamonds:
         seat_ground_diamonds(
             found,
             network.diamonds,
             extent,
             height,
-            shapely.union_all([blocked, beds, platforms]),
+            reserved,
             tunnels,
             overpasses,
             design_for,
             courses=courses,
+        )
+    if network.turnouts:
+        connect_turnout_routes(
+            found,
+            network.turnouts,
+            courses,
+            extent,
+            height,
+            reserved,
+            tunnels,
+            overpasses,
+            rail_tunnel_leads(courses, graph),
+            design_for,
         )
     return found

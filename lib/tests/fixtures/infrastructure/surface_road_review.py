@@ -175,18 +175,19 @@ def main():
     }
     north = layout["north_approach"]
     pins.update(north["source_pins"])
-    selection = sources.select_transport_levels
+    vector_layers = sources.LocalScene.vector_layers
 
-    def replace_selected(data, tile):
-        data, reductions = selection(data, tile)
+    def replace_selected(scene, receipt, *, layers=None):
+        data = vector_layers(scene, receipt, layers=layers)
+        tile = tuple(receipt["tile"])
         if tile == tuple(layout["tile"]):
             data = surface_features(data, tile, layout)
-        return data, reductions
+        return data
 
     cache = Path("build/reference-sources")
     centre = layout["windows"][0]["at"]
     with (
-        patch.object(sources, "select_transport_levels", replace_selected),
+        patch.object(sources.LocalScene, "vector_layers", replace_selected),
         patch.object(sources, "acquire", partial(_offline, pins=pins)),
     ):
         context = sources.LocalScene(
@@ -217,14 +218,14 @@ def main():
         proposal = layout["west_ramp"]
         axis, kept = west_courses(terminal, proposal)
 
-        def select_west(data, tile):
-            data, reductions = replace_selected(data, tile)
+        def select_west(scene, receipt, *, layers=None):
+            data = replace_selected(scene, receipt, layers=layers)
             return replace_west_features(
-                data, tile, terminal, proposal, kept
-            ), reductions
+                data, tuple(receipt["tile"]), terminal, proposal, kept
+            )
 
         snapshot = catalog["source_snapshot"]
-        with patch.object(sources, "select_transport_levels", select_west):
+        with patch.object(sources.LocalScene, "vector_layers", select_west):
             _, prepared = _assemble(
                 portal_window, snapshot, pins, cache, planned_tunnels=project_tunnels
             )

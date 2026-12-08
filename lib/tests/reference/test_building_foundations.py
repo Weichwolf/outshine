@@ -12,6 +12,31 @@ from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_simplifying_narrow_untyped_shapes_preserves_long_halls_and_typed_forms(
+        self,
+    ):
+        strip = shapely.affinity.rotate(shapely.box(-9, -1.4, 9, 1.4), 26)
+        hall = shapely.box(-16, 11, 16, 17)
+        typed = shapely.box(12, -6, 13.3, -3)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", strip, {"id": 1, "render_height": 5}),
+                ("building", hall, {"id": 2, "render_height": 5}),
+                ("building", typed, {"id": 3, "building": "shed", "render_height": 3}),
+            ],
+        )
+        world = assemble(source, 25)
+        (omission,) = world.architecture.building_footprint_omissions
+        self.assertEqual(omission.observation.source_id, "building:1")
+        self.assertAlmostEqual(omission.width_m, 2.8)
+        self.assertAlmostEqual(omission.length_m, 18)
+        self.assertAlmostEqual(omission.minimum_width_m, 3.5)
+        self.assertEqual(support_height(world["roof"], (0, 0)).size, 0)
+        self.assertEqual(support_height(world["foundation"], (0, 0)).size, 0)
+        self.assertTrue(support_height(world["roof"], (0, 14)).size)
+        self.assertTrue(support_height(world["roof"], (12.6, -4.5)).size)
+
     def test_cut_fill_tapers_outside_the_building_and_reserves_the_street(self):
         footprint = shapely.box(0, 0, 24, 24).difference(shapely.box(4, 4, 20, 20))
         (foundation,) = building_foundations([footprint], lambda xy: xy[:, 0] * 0.04)
