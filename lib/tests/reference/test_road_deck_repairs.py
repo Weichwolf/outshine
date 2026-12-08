@@ -49,6 +49,7 @@ from outshine.world.road_overpass_replacements import (
     _lower_roads,
 )
 from outshine.world.road_terminal_repairs import _shift_fork_arm
+from shapely.affinity import rotate
 
 
 def _assembly_repair(start):
@@ -449,6 +450,117 @@ class RoadDeckRepairTest(unittest.TestCase):
         self.assertFalse(unmounted.architecture.bridge_networks)
         old = indexed_surface_elevations(unmounted["road"])
         np.testing.assert_allclose(old(probes), 0.035)
+
+    def test_transition_fits_between_two_retained_carriageways(self):
+        empty = shapely.Polygon()
+        parents = tuple(
+            Viaduct(
+                outline,
+                outline,
+                2,
+                frozenset(),
+                empty,
+                np.zeros(2),
+                np.array([1.0, 0.0]),
+                36.0,
+                7.5,
+                0.0,
+                outline_id=identifier,
+            )
+            for identifier, outline in (
+                (101, shapely.box(-45, -3.5, -4, 3.5)),
+                (102, shapely.box(4, -3.5, 45, 3.5)),
+            )
+        )
+        approaches = tuple(
+            RoadDeckApproach(
+                deck, shapely.LineString(axis), way, empty, 0, "motorway", 3.5
+            )
+            for deck, axis, way in (
+                (parents[0], [(-45, 0), (0, 0)], 11),
+                (parents[1], [(0, 0), (45, 0)], 12),
+            )
+        )
+        joint = RoadDeckJoint(*approaches, (0, 0), 0.0)
+        extent = shapely.box(-50, -50, 50, 50)
+        footprint = shapely.box(-2.5, -31, 2.5, 31)
+        axis = shapely.LineString([(0, -30), (0, 30)])
+        keep_open = footprint.union(shapely.box(-50, -3.5, 50, 3.5))
+
+        def crossing(layer, height, angle=0):
+            deck_area = rotate(footprint, angle, origin=(0, 0))
+            course = rotate(axis, angle, origin=(0, 0))
+            xy = shapely.get_coordinates(deck_area)[:4]
+            top = Mesh(np.c_[xy, np.full(4, height)], np.array([[0, 1, 2], [0, 2, 3]]))
+            return RoadBridgeNetwork(
+                deck_area,
+                empty,
+                keep_open,
+                layer,
+                frozenset(),
+                None,
+                top,
+                close_surface(top, SLAB_DEPTH),
+                (),
+                (course,),
+            )
+
+        lower, upper = crossing(1, 0.8), crossing(3, 12.8, 30)
+        transition = plan_deck_transition(
+            joint, 3.5, extent, (), empty, empty, retained_decks=(lower, upper)
+        )
+        self.assertIsNotNone(transition)
+        shared = lower.footprint.intersection(upper.footprint).intersection(
+            transition.connection.road.footprint
+        )
+        self.assertGreater(shared.area, 0.0)
+        self.assertLess(transition.vertical_adjustment_m, 0.0)
+        self.assertIsNone(
+            plan_deck_transition(
+                joint,
+                3.5,
+                extent,
+                (),
+                empty,
+                empty,
+                retained_decks=(lower, crossing(3, 12.3, 30)),
+            )
+        )
+        source = SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=[])
+        world = mesh.assemble(
+            source,
+            50,
+            transition.replace_decks(parents),
+            planned_road_connections=(
+                FittedRoadConnection(lower, (), ()),
+                transition.connection,
+                FittedRoadConnection(upper, (), ()),
+            ),
+        )
+        report = road_deck_repairs.measure_deck_transition(
+            world, transition.connection, transition.width
+        )
+        self.assertGreaterEqual(
+            report["minimum_road_clearance_m"], 4.8 - CONTACT_TOLERANCE_M
+        )
+        self.assertGreaterEqual(
+            report["minimum_overhead_road_clearance_m"], 4.8 - CONTACT_TOLERANCE_M
+        )
+        pavement = indexed_surface_elevations(world["road"])
+        for deck, height in ((upper, 12.8), (lower, 0.8)):
+            stations = shapely.get_coordinates(
+                shapely.line_interpolate_point(deck.axes[0], np.linspace(0, 60, 121))
+            )
+            np.testing.assert_allclose(
+                pavement(stations, ceiling=height + 0.01), height
+            )
+        self.assertTrue(
+            next(
+                record.piers
+                for record in world.road_bridge_surfaces
+                if record.network is upper
+            )
+        )
 
     def test_cut_excludes_only_the_replaced_part_of_its_own_clearance_floor(self):
         inlet = shapely.LineString([(-20, 0), (20, 0)])

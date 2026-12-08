@@ -11,11 +11,7 @@ from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.polygons import polygonal_area
-from outshine.geometry.surface_overlay import (
-    CONTACT_TOLERANCE_M,
-    face_height,
-    surface_overlay,
-)
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 from .bridge_approaches import DESIGN_TIE_IN_M
 from .bridges import GUARD_INSET_M, GUARD_POST_HALF_WIDTH_M
@@ -29,7 +25,7 @@ from .road_deck_connection import (
     cut_road_deck_terminal,
 )
 from .road_deck_joints import RoadDeckJoint
-from .road_deck_profiles import minimum_deck_lift
+from .road_deck_profiles import minimum_deck_adjustment, retained_deck_is_lower
 from .road_grades import GRADE_LIMITS
 from .surface import close_surface
 from .viaducts import DEFAULT_ROAD_CLEARANCE_M, SLAB_DEPTH
@@ -42,7 +38,7 @@ class RoadDeckTransition:
     connection: FittedRoadConnection
     width: float
     setbacks_m: tuple[int, int]
-    lift_m: float
+    vertical_adjustment_m: float
     tested_pairs: int
 
     def replace_decks(self, decks):
@@ -90,22 +86,18 @@ def _terminal(deck, road, station, toward, protected, pavement_width):
     return terminal, (shapely.get_coordinates(edge.interpolate(inset))[0], tangent)
 
 
-def _stacked_floors(surface, area, retained_decks, clearance):
-    floors = []
+def _stacked_clearances(surface, area, retained_decks, clearance):
+    floors, ceilings = [], []
     for deck in retained_decks:
         overlap = area.intersection(deck.footprint)
         if overlap.area <= CONTACT_TOLERANCE_M**2:
             continue
-        xy, upper, lower = surface_overlay(surface, deck.top, overlap, boundary=True)
-        if not len(xy) or np.any(
-            face_height(surface, upper, xy)
-            <= face_height(deck.top, lower, xy) + CONTACT_TOLERANCE_M
-        ):
-            raise ValueError(
-                "A retained road deck is not wholly below the proposed crossing"
-            )
-        floors.append((deck.top, clearance))
-    return floors
+        if retained_deck_is_lower(surface, deck.top, overlap):
+            floors.append((deck.top, clearance))
+        else:
+            ceiling = Mesh(deck.top.vertices - [0, 0, SLAB_DEPTH], deck.top.triangles)
+            ceilings.append((ceiling, clearance))
+    return floors, ceilings
 
 
 def _ribbon(
@@ -158,17 +150,19 @@ def _ribbon(
     triangles = np.stack((a, c, b, b, c, d), axis=-1).reshape(-1, 3)
     shape = 16 * fraction**2 * (1 - fraction) ** 2
     surface = Mesh(vertices, triangles)
-    crossed = _stacked_floors(surface, area, retained_decks, road_clearance)
-    lift = minimum_deck_lift(
-        surface, np.repeat(shape, 3), area, (*lower, *crossed), SLAB_DEPTH
+    crossed, ceilings = _stacked_clearances(
+        surface, area, retained_decks, road_clearance
     )
-    if lift is None:
+    adjustment = minimum_deck_adjustment(
+        surface, np.repeat(shape, 3), area, (*lower, *crossed), ceilings, SLAB_DEPTH
+    )
+    if adjustment is None:
         raise ValueError("The required headroom conflicts with a fixed deck contact")
-    height += lift * shape[:, None]
+    height += adjustment * shape[:, None]
     grade = np.diff(height, axis=0) / np.linalg.norm(np.diff(xy, axis=0), axis=2)
     if np.max(abs(grade)) > GRADE_LIMITS["motorway"]:
-        raise ValueError("The raised motorway tracks exceed the grade limit")
-    return area, Mesh(np.dstack((xy, height)).reshape(-1, 3), triangles), lift
+        raise ValueError("The adjusted motorway tracks exceed the grade limit")
+    return area, Mesh(np.dstack((xy, height)).reshape(-1, 3), triangles), adjustment
 
 
 def _seat_candidates(approach, flow, width):
@@ -203,7 +197,7 @@ def _find_ribbon(
         if axis is None:
             continue
         try:
-            footprint, top, lift = _ribbon(
+            footprint, top, adjustment = _ribbon(
                 axis,
                 terminals,
                 ports,
@@ -221,7 +215,7 @@ def _find_ribbon(
             footprint,
             top,
             (before, after),
-            lift,
+            adjustment,
             tested,
         )
     return None
@@ -249,7 +243,7 @@ def plan_deck_transition(
     )
     if result is None:
         return None
-    terminals, axis, footprint, top, setbacks, lift, tested = result
+    terminals, axis, footprint, top, setbacks, adjustment, tested = result
     pier_exclusions = shapely.union_all(
         [pier_exclusions, *(deck.footprint for deck in retained_decks)]
     )
@@ -299,6 +293,6 @@ def plan_deck_transition(
         FittedRoadConnection(road, seats, replaced),
         width,
         setbacks,
-        lift,
+        adjustment,
         tested,
     )

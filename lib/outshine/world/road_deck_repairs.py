@@ -10,6 +10,7 @@ from outshine.architecture.transport.bridge_approaches import DESIGN_TIE_IN_M
 from outshine.architecture.transport.road_bridge_networks import CHANNEL_CLEARANCE_M
 from outshine.architecture.transport.road_deck_connection import PAVEMENT_SEAM_M
 from outshine.architecture.transport.road_deck_joints import road_deck_joints
+from outshine.architecture.transport.road_deck_profiles import retained_deck_is_lower
 from outshine.architecture.transport.road_deck_transition import plan_deck_transition
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.architecture.transport.route_tiles import geography
@@ -32,7 +33,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
-from .road_overpass_replacements import RAIL_HEADROOM_M, _surface
+from .road_overpass_replacements import RAIL_HEADROOM_M, _emitted_soffit, _surface
 
 HEADROOM_ALLOWANCE_M = 0.03
 
@@ -224,25 +225,56 @@ def keeps_deck_headroom(world, road, swept):
     return True
 
 
-def _deck_floors(world, road):
-    for record in getattr(world, "road_bridge_surfaces", ()):
-        lower = record.network
-        if lower is road or lower.road_material not in CARRIAGEWAY_MATERIALS:
+def _retained_deck_patch(
+    world, record, material, expected, overlap, *, underside=False
+):
+    section = record.faces.get(material)
+    if material not in world or section is None:
+        raise ValueError("The crossing has no emitted retained deck surface")
+    vertices, faces = map(np.asarray, world[material])
+    surface, _ = _surface(
+        {material: (vertices, faces[section])}, material, overlap, underside=underside
+    )
+    if surface is None or not has_matching_surface(
+        surface, expected, overlap, PAVEMENT_SEAM_M
+    ):
+        raise ValueError("The crossing loses part of a retained road deck")
+    return surface
+
+
+def _deck_clearances(world, road, pavement, soffit, swept):
+    for record in world.road_bridge_surfaces:
+        deck = record.network
+        if deck is road or deck.road_material not in CARRIAGEWAY_MATERIALS:
             continue
-        overlap = road.footprint.intersection(lower.footprint)
+        overlap = road.footprint.intersection(deck.footprint)
         if overlap.area <= CONTACT_TOLERANCE_M**2:
             continue
-        material = lower.road_material
-        section = record.faces.get(material)
-        if material not in world or section is None:
-            raise ValueError("The crossing has no emitted retained road surface")
-        vertices, faces = map(np.asarray, world[material])
-        floor, _ = _surface({material: (vertices, faces[section])}, material, overlap)
-        if floor is None or not has_matching_surface(
-            floor, lower.top, overlap, PAVEMENT_SEAM_M
-        ):
-            raise ValueError("The crossing loses part of a retained road deck")
-        yield material, floor, overlap, DEFAULT_ROAD_CLEARANCE_M
+        below = retained_deck_is_lower(road.top, deck.top, overlap)
+        retained = _retained_deck_patch(
+            world, record, deck.road_material, deck.top, overlap
+        )
+        if below:
+            yield _minimum_clearance(soffit, retained, overlap), True
+            continue
+        if any(pier.intersects(swept) for pier in record.piers):
+            raise ValueError("A retained pier blocks the transition")
+        ceiling = _retained_deck_patch(
+            world,
+            record,
+            "bridge deck",
+            Mesh(deck.top.vertices - [0, 0, SLAB_DEPTH], deck.top.triangles),
+            overlap,
+            underside=True,
+        )
+        yield _minimum_clearance(ceiling, pavement, overlap), False
+
+
+def _minimum_clearance(ceiling, floor, domain):
+    xy, a, b = surface_overlay(ceiling, floor, domain)
+    return float(
+        (face_height(ceiling, a, xy) - face_height(floor, b, xy)).min(initial=np.inf)
+    )
 
 
 def measure_deck_transition(world, connection, required_width):
@@ -288,23 +320,35 @@ def measure_deck_transition(world, connection, required_width):
             raise ValueError("A deck seam loses usable pavement or structural contact")
         maximum_step = max(maximum_step, float(np.max(abs(before - after))))
 
-    slab = Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles)
-    minimum_road_clearance = None
-    for material, lower, domain, gap in chain(
-        _lower_surfaces(world, road.footprint), _deck_floors(world, road)
+    soffit = _emitted_soffit(world, road)
+    if soffit is None or not has_matching_surface(
+        soffit,
+        Mesh(road.top.vertices - [0, 0, SLAB_DEPTH], road.top.triangles),
+        road.footprint,
+        PAVEMENT_SEAM_M,
     ):
-        xy, a, b = surface_overlay(slab, lower, domain)
-        clearance = face_height(slab, a, xy) - face_height(lower, b, xy)
-        if clearance.min(initial=np.inf) < gap - CONTACT_TOLERANCE_M:
-            raise ValueError(f"The emitted ramp does not clear {material}")
-        if material == "road" and len(clearance):
-            actual = float(clearance.min())
-            minimum_road_clearance = (
-                actual
-                if minimum_road_clearance is None
-                else min(minimum_road_clearance, actual)
-            )
+        raise ValueError("The transition must emit its complete soffit")
+    record = next(item for item in world.road_bridge_surfaces if item.network is road)
+    emitted = _retained_deck_patch(
+        world, record, road.road_material, road.top, road.footprint
+    )
     swept = route_area(axis, required_width)
+    lower_road, upper_road = np.inf, np.inf
+    for material, floor, domain, gap in _lower_surfaces(world, road.footprint):
+        clearance = _minimum_clearance(soffit, floor, domain)
+        if clearance < gap - CONTACT_TOLERANCE_M:
+            raise ValueError(f"The emitted ramp does not clear {material}")
+        if material == "road":
+            lower_road = min(lower_road, clearance)
+    for clearance, below in _deck_clearances(world, road, emitted, soffit, swept):
+        if clearance < DEFAULT_ROAD_CLEARANCE_M - CONTACT_TOLERANCE_M:
+            raise ValueError(
+                "The emitted ramp has insufficient clearance at a retained deck"
+            )
+        if below:
+            lower_road = min(lower_road, clearance)
+        else:
+            upper_road = min(upper_road, clearance)
     if not keeps_deck_headroom(world, road, swept):
         raise ValueError("A bridge surface intrudes into the new ramp's usable width")
     return {
@@ -312,5 +356,8 @@ def measure_deck_transition(world, connection, required_width):
         "pavement_probes": len(stations),
         "maximum_grade": float(grade),
         "maximum_seam_step_m": maximum_step,
-        "minimum_road_clearance_m": minimum_road_clearance,
+        "minimum_road_clearance_m": lower_road if np.isfinite(lower_road) else None,
+        "minimum_overhead_road_clearance_m": upper_road
+        if np.isfinite(upper_road)
+        else None,
     }
