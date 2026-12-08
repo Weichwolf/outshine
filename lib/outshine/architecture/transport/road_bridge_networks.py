@@ -396,8 +396,10 @@ def _floor_constraints(
     floor, base = ground.index.query(panels, "intersects")
     ground_overlay = shapely.intersection(panels[floor], ground.index.geometries[base])
     points, owner = shapely.get_coordinates(ground_overlay, return_index=True)
-    reach = shapely.distance(shapely.points(points), anchors)
-    allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
+    allowance = 0.0
+    if not anchors.is_empty:
+        reach = shapely.distance(shapely.points(points), anchors)
+        allowance = 0.105 * np.clip(1 - reach / PORTAL_GRADING_REACH_M, 0, 1)
     systems = [_contact_matrix(xy, faces, floor[owner], points)]
     relief = terrain_relief_m
     if terrain_relief_area is not None:
@@ -467,7 +469,11 @@ def _grade_limits(xy, faces, centres, axes, road_limits, anchors, coefficients):
     frame = np.stack((forward, forward[:, ::-1] * [1, -1]), axis=1)
     directed = np.einsum("fij,fjk->fik", frame, coefficients)
     grades = _gradient_matrix(faces, directed, len(xy))[:, : len(xy)]
-    crossfall = _contact_crossfall(BRIDGE_CROSSFALL, points, anchors)
+    crossfall = (
+        np.full(len(points), BRIDGE_CROSSFALL)
+        if anchors.is_empty
+        else _contact_crossfall(BRIDGE_CROSSFALL, points, anchors)
+    )
     limits = np.c_[road_limits[best], crossfall].ravel()
 
     # Junction faces carry every crossing lane's grade, including turning lanes.
@@ -614,6 +620,12 @@ class _BridgeSurfaceProblem:
         )
 
     def constraints(self, tie_adjustment_m):
+        if not len(self.fixed):
+            return (
+                self.grades_and_clearance,
+                self.limits,
+                [clarabel.NonnegativeConeT(len(self.limits))],
+            )
         heights = self.surface.vertices[self.fixed, 2]
         pins = csc_matrix(
             (np.ones(len(self.fixed)), (np.arange(len(self.fixed)), self.fixed)),
@@ -704,11 +716,12 @@ def _bridge_surface_problem(
     terrain_relief_area=None,
     locked_contacts=(),
     graded_walk=None,
+    allow_unanchored=False,
 ):
     xy, faces = surface.vertices[:, :2], surface.triangles
     anchor = shapely.union_all(anchor_edges)
     fixed = np.flatnonzero(shapely.dwithin(shapely.points(xy), anchor, 3e-6))
-    if not len(fixed) or any(
+    if (not len(fixed) and not allow_unanchored) or any(
         shapely.dwithin(shapely.points(xy[fixed]), line, 3e-6).sum() < 2
         for line in anchor_edges
     ):

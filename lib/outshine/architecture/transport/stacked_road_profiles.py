@@ -19,6 +19,7 @@ from outshine.architecture.transport.road_bridge_networks import (
     _longitudinal_profile,
 )
 from outshine.contracts import Mesh
+from outshine.geometry.polygons import polygonal_area
 from outshine.geometry.surface_overlay import surface_overlay
 
 from .crossing_profiles import height_difference_rows
@@ -44,6 +45,8 @@ class RoadSurface:
     terrain_relief_area: shapely.Geometry | None = None
     clearance_floors: tuple = ()
     clearance_ceilings: tuple = ()
+    lower_routes: tuple = ()
+    water_crossings: tuple = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +57,13 @@ class RoadOpening:
     pavement_separation_m: float
 
 
+def crossing_area(upper, lower, *, seam=None):
+    overlap = upper.intersection(lower)
+    if seam is not None:
+        overlap = overlap.difference(seam.buffer(CONTACT_TOLERANCE_M))
+    return polygonal_area(overlap)
+
+
 def _road_problem(road, ground, source):
     if not np.isfinite(road.ground_relief_m) or road.ground_relief_m < 0:
         raise ValueError("nonnegative finite ground relief required")
@@ -62,14 +72,15 @@ def _road_problem(road, ground, source):
         road.axes,
         road.grade_limits,
         road.anchors,
-        (),
-        (),
+        road.lower_routes,
+        road.water_crossings,
         ground,
         source,
         clearance_floors=road.clearance_floors,
         clearance_ceilings=road.clearance_ceilings,
         terrain_relief_m=road.ground_relief_m,
         terrain_relief_area=road.terrain_relief_area,
+        allow_unanchored=not road.anchors,
     )
     if problem is None:
         return None
@@ -170,7 +181,7 @@ def _contact_graph(roads, openings, joins):
     pairs = [(o.upper, o.lower) for o in openings] + [
         (join.first, join.second) for join in joins
     ]
-    indices = tuple(zip(*pairs, strict=True))
+    indices = tuple(np.asarray(pairs, dtype=int).reshape(-1, 2).T)
     graph = coo_matrix((np.ones(len(pairs)), indices), shape=(len(roads), len(roads)))
     return (graph + graph.T).tocsr()
 
@@ -261,6 +272,13 @@ def _fit_opening_component(roads, openings, joins, ground, source, graph, deadli
     deadline = local_deadline if deadline is None else min(deadline, local_deadline)
     if now >= deadline:
         return None
+    anchored = np.array([bool(road.anchors) for road in roads])
+    if not anchored.all():
+        _, owners = connected_components(
+            _contact_graph(roads, (), joins), directed=False
+        )
+        if not np.isin(owners, owners[anchored]).all():
+            return None
     problems = [_road_problem(road, ground, source) for road in roads]
     if any(problem is None for problem in problems):
         return None
