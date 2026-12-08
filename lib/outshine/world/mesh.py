@@ -208,8 +208,15 @@ from outshine.world.road_terminal_repairs import (
 )
 
 
-def assemble(source, radius, viaducts=(), approaches=(), **options):
+def assemble(
+    source, radius, viaducts=(), approaches=(), *, road_approach=None, **options
+):
+    if road_approach is not None:
+        road_approach = road_approach.ready_to_mount()
+
     def build(arguments, decks=viaducts, ends=approaches):
+        if road_approach is not None:
+            arguments = road_approach.mount_options(arguments)
         scene = _assemble(source, radius, decks, ends, **arguments)
         if scene is None and arguments.get("try_platform_access", True):
             scene = _assemble(
@@ -219,6 +226,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
                 ends,
                 **(arguments | {"try_platform_access": False}),
             )
+        if road_approach is not None and not road_approach.accepts(scene, radius):
+            return None
         return scene
 
     def keeps_road_repairs(before, candidate, overpass, transition):
@@ -454,6 +463,8 @@ def assemble(source, radius, viaducts=(), approaches=(), **options):
         return scene
 
     baseline = build(options)
+    if baseline is None and road_approach is not None:
+        return assemble(source, radius, viaducts, approaches, **options)
     if baseline is None or "planned_road_connections" in options:
         return finish_access(baseline, viaducts, approaches, options)
     current = baseline
