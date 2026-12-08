@@ -9,6 +9,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     MARKED_GROUND_LANE_WIDTH_M,
     at_grade_width,
@@ -123,12 +124,15 @@ def _fork_pavement(point, arms):
 
 def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None):
     routes, ports = defaultdict(list), defaultdict(list)
+    carriageway_areas = []
     for axis, tags, width in carriageways:
         count = _lane_count((tags,), route_class(tags), width)
         edges = edge_lines and width >= MINIMUM_LANE_WIDTH_M and _marked_pavement(tags)
         for part in shapely.get_parts(axis):
             if part.geom_type != "LineString" or part.is_empty:
                 continue
+            if edge_lines:
+                carriageway_areas.append(route_area(part, width))
             if count >= 2 or edges:
                 routes[width, count if count >= 2 else 0, edges].append(
                     shapely.normalize(part)
@@ -137,7 +141,7 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None
                 ports[tuple(point)].append((part, width))
     if not routes:
         return None
-    paint = []
+    paint, edges_to_paint = [], []
     for (width, count, edges), axes in routes.items():
         for course in shapely.get_parts(
             shapely.line_merge(shapely.MultiLineString(axes))
@@ -145,7 +149,12 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None
             course = shapely.normalize(course)
             paint.extend(lane_divider_paint(course, width, count, origin=origin))
             if edges:
-                paint.extend(_edge_paint(course, width))
+                edges_to_paint.extend(_edge_paint(course, width))
+    if edges_to_paint:
+        paved_area = shapely.union_all([footprint, *carriageway_areas])
+        reach = EDGE_PAINT_INSET_M + PAINT_WIDTH_M / 2 + CONTACT_TOLERANCE_M
+        interior = paved_area.buffer(-reach)
+        paint.append(shapely.union_all(edges_to_paint).difference(interior))
     junctions = shapely.union_all(
         [_fork_pavement(point, arms) for point, arms in ports.items() if len(arms) > 2]
     )
