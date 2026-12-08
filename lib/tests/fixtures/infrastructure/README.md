@@ -55,10 +55,10 @@ PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
 ```
 
 The JSON lines retain alternative source traces, join their fragments and
-sample the generated surfaces along the actual curves. Embedded tram support
-can come from shared paving where both rail heads sit within 5 cm of the
-sampled pavement level. Use a support gap to
-choose a candidate for inspection. A matching material in plan can belong
+sample the generated surfaces along the actual curves. Tram slabs and shared
+paving both require two rail heads within 5 cm of their expected height above
+the bed. A higher rail cannot mask a matching head below it. Use a support gap
+to choose a candidate for inspection. A matching material in plan can belong
 to another level. A relocated but functional route can lie outside the
 observed alignment. Verify levels, direction, grades, physical clearances,
 connections and the visual result on the fitted plan. The command leaves
@@ -137,6 +137,10 @@ three ground inlets and both deck exits.
 Pass `--airport --shifted --mount-paths` to verify both motorway forks and
 the cycleway in the 390 m window. The airport fork ties to the retained deck
 and ground pavement and checks its clearance over the retained railway.
+Pass `--west-coupled` to check the returning terminal, lower inlet, north merge
+and their two independent crossings. Pass `--east-terminals` to check the
+eastern split, merge and single outlet on ordinary assembly. Each accepts
+`--shifted` to repeat the checks in the overlapping window.
 
 ```sh
 PYTHONPATH=.:lib nice -n 10 build/blender-python/bin/python \
