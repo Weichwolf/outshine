@@ -3,14 +3,18 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
-from outshine.architecture.transport.bridge_junctions import BridgeJunction
+from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
+from outshine.architecture.transport.heights import _gradient_weights, surface_bends
 from outshine.architecture.transport.junction_grade_constraints import (
     GradeSubdivision,
     junction_grade_constraints,
 )
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
+from outshine.architecture.transport.pavement_junction_fit import (
+    _solve as solve_junction_correction,
+)
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -24,6 +28,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.world.mesh import assemble
+from scipy.sparse import eye
 
 
 def pavement(west, south, east, north, intercept=0.0):
@@ -617,6 +622,26 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertEqual(
                 bool(np.all(constraints @ change <= bounds + 1e-9)), permitted
             )
+
+    def test_junction_softens_the_correction_at_fixed_boundary(self):
+        area = shapely.box(-2, -2, 2, 2)
+        mesh = patch_mesh(area, lambda xy: np.zeros(len(xy)), np.zeros(2), 1.0)
+        xy, faces = mesh.vertices[:, :2], mesh.triangles
+        grid = shapely.polygons(xy[faces])
+        pinned = shapely.intersects(area.boundary, shapely.points(xy))
+        minimum = np.where(pinned, 0.0, 0.02)
+        minimum[(xy == 0).all(axis=1)] = 0.2
+        system = -eye(len(xy), len(xy) + 1, format="csc")
+        fit = solve_junction_correction(
+            mesh, grid, system, -minimum, np.ones(len(xy)), pinned, 0.3
+        )
+        self.assertIsNotNone(fit)
+        np.testing.assert_array_equal(fit[pinned], 0)
+        self.assertTrue(np.all((fit >= minimum - 1e-7) & (fit <= 0.3)))
+        bend = surface_bends(
+            xy, faces, xy[faces].mean(axis=1), _gradient_weights(xy, faces)
+        )
+        self.assertLess(np.linalg.norm(bend @ fit), np.linalg.norm(bend @ minimum))
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
