@@ -20,7 +20,43 @@ def _offset_window(case, offset):
     return case | {"at": centre[::-1].tolist(), "ports_enu_m": ports.tolist()}
 
 
-def replay(case, snapshot, pins, cache):
+def _route_traces(world, ports, window, case):
+    traces = {}
+    for name, crossfall in (
+        ("longitudinal_trace_m", None),
+        ("swept_trace_m", case["maximum_crossfall"]),
+    ):
+        route = world.paved_walk_route(
+            *ports,
+            window,
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=crossfall,
+        )
+        traces[name] = None if route is None else round(route.length, 3)
+    return traces
+
+
+def _approach_traces(world, crossing, guides, ports, case):
+    ends = np.asarray(crossing.course.coords)[[0, -1], :2]
+    outer = np.asarray(ports)
+    if (
+        np.linalg.norm(outer - ends[::-1], axis=1).sum()
+        < np.linalg.norm(outer - ends, axis=1).sum()
+    ):
+        ends = ends[::-1]
+    width = case["width_m"]
+    reports = []
+    for start, end in zip(outer, ends, strict=True):
+        # Include both landings so that the independent check does not cut the
+        # shared pavement exactly at a crossing port.
+        line = shapely.LineString([start, end])
+        window = shapely.union_all([*guides, line]).buffer(5 * width)
+        reports.append(_route_traces(world, (start, end), window, case))
+    return reports
+
+
+def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
     _, world = _assemble(case, snapshot, pins, cache)
     architecture = world.architecture
     approaches = tuple(
@@ -67,19 +103,11 @@ def replay(case, snapshot, pins, cache):
         }
         guides.append(crossing.course)
     window = shapely.union_all(guides).buffer(5 * case["width_m"])
-    courses = {
-        "longitudinal_trace_m": None,
-        "swept_trace_m": case["maximum_crossfall"],
-    }
-    for name, crossfall in courses.items():
-        route = world.paved_walk_route(
-            *ports,
-            window,
-            width=case["width_m"],
-            maximum_grade=case["maximum_grade"],
-            maximum_crossfall=crossfall,
+    report.update(_route_traces(world, ports, window, case))
+    if diagnose_approaches:
+        report["approach_traces"] = (
+            _approach_traces(world, crossing, guides, ports, case) if crossing else None
         )
-        report[name] = None if route is None else round(route.length, 3)
     return report
 
 
@@ -89,6 +117,9 @@ def main():
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
     parser.add_argument("--case", choices=[case["id"] for case in cases])
     parser.add_argument("--offset-m", nargs=2, type=float, metavar=("EAST", "NORTH"))
+    parser.add_argument(
+        "--diagnose-approaches", action="store_true", help="Check both sides separately"
+    )
     args = parser.parse_args()
     catalog = json.loads((HERE / "cases.json").read_text())
     pins = {
@@ -100,7 +131,13 @@ def main():
         if args.case is None or case["id"] == args.case:
             if args.offset_m is not None:
                 case = _offset_window(case, np.asarray(args.offset_m))
-            report = replay(case, catalog["source_snapshot"], pins, args.cache)
+            report = replay(
+                case,
+                catalog["source_snapshot"],
+                pins,
+                args.cache,
+                diagnose_approaches=args.diagnose_approaches,
+            )
             if args.offset_m is not None:
                 report["offset_m"] = args.offset_m
             print(json.dumps(report), flush=True)
