@@ -28,9 +28,9 @@ class EntranceCanopy:
     mesh: Mesh
 
 
-def fit_entrance_canopy(form, front, top, neighbours, overhead, clearances):
-    if not front.ramp:
-        return None
+def fit_entrance_canopy(
+    form, front, top, neighbours, overhead, clearances, ground=None
+):
     corners = np.asarray(shapely.orient_polygons(form.polygon).exterior.coords)
     a, b = corners[front.side : front.side + 2]
     length, axis, normal = edge_frame(a, b)
@@ -46,7 +46,27 @@ def fit_entrance_canopy(form, front, top, neighbours, overhead, clearances):
         or overhead.query(exposed, "intersects").size
     ):
         return None
-    underside = max(front.sill, front.ground) + PEDESTRIAN_HEADROOM_M
+    standing_level = form.bottom if front.sill is None else front.sill
+    for section in front.ramp:
+        patch = section.footprint.intersection(exposed)
+        if not patch.is_empty:
+            standing_level = max(
+                standing_level, section.elevation(shapely.get_coordinates(patch)).max()
+            )
+    if ground is not None:
+        apron = _entry_strip(
+            point,
+            axis,
+            normal,
+            APPROACH_WALL_GAP_M,
+            CANOPY_PROJECTION_M,
+            CANOPY_WIDTH_M,
+        )
+        levels = ground.height_range(apron)
+        if levels is None:
+            return None
+        standing_level = max(standing_level, levels[1])
+    underside = max(standing_level, front.ground) + PEDESTRIAN_HEADROOM_M
     rim = underside + CANOPY_THICKNESS_M + CANOPY_CROSSFALL * CANOPY_WIDTH_M
     if rim >= top:
         return None
@@ -76,9 +96,9 @@ def fit_entrance_canopy(form, front, top, neighbours, overhead, clearances):
 
 
 def plan_entrance_canopies(
-    forms, fronts, eaves, neighbours, tags, reserved, clearances
+    forms, fronts, eaves, neighbours, tags, reserved, clearances, ground
 ):
-    if not any(front.ramp for front in fronts.values()):
+    if not fronts:
         return {}
     overhead = shapely.STRtree(tuple(reserved))
     canopies = {}
@@ -96,6 +116,7 @@ def plan_entrance_canopies(
             neighbours[index],
             overhead,
             clearances,
+            ground,
         )
         if canopy is not None and not any(
             other.footprint.intersects(canopy.footprint) for other in canopies.values()

@@ -1642,6 +1642,7 @@ def _assemble(
             (canopy.footprint for canopy in building_survey.canopies),
         ),
         clearances,
+        wall_ground,
     )
     for canopy in architecture.entrance_canopies.values():
         meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
