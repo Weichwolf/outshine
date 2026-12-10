@@ -1,0 +1,162 @@
+"""Find a width- and grade-constrained trace on emitted pavement."""
+
+import numpy as np
+import shapely
+from scipy.sparse import csr_matrix
+from scipy.sparse.csgraph import dijkstra
+
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import indexed_surface_elevations
+
+from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
+
+
+def _walk_grid(centre, ends, spacing, maximum_sites):
+    bounds = np.asarray(centre.bounds).reshape(2, 2)
+    low = np.ceil(bounds[0] / spacing)
+    high = np.floor(bounds[1] / spacing)
+    shape = high - low + 1
+    if np.any(shape <= 0) or np.prod(shape) > maximum_sites:
+        return None
+    columns, rows = shape.astype(int)
+    east, north = (low[0] + np.arange(columns)), (low[1] + np.arange(rows))
+    lattice = spacing * np.stack(np.meshgrid(east, north), axis=2)
+    flat = lattice.reshape(-1, 2)
+    keep = shapely.intersects_xy(centre, *flat.T)
+    numbering = np.full(len(flat), -1, dtype=int)
+    numbering[keep] = np.arange(2, np.count_nonzero(keep) + 2)
+    ids = numbering.reshape(rows, columns)
+    edges = [
+        np.column_stack((ids[:, :-1].ravel(), ids[:, 1:].ravel())),
+        np.column_stack((ids[:-1].ravel(), ids[1:].ravel())),
+        np.column_stack((ids[:-1, :-1].ravel(), ids[1:, 1:].ravel())),
+        np.column_stack((ids[:-1, 1:].ravel(), ids[1:, :-1].ravel())),
+    ]
+    points = np.vstack((ends, flat[keep]))
+    for endpoint in (0, 1):
+        near = np.flatnonzero(
+            np.linalg.norm(points[2:] - ends[endpoint], axis=1) <= spacing * np.sqrt(2)
+        )
+        edges.append(np.column_stack((np.full(len(near), endpoint), near + 2)))
+    edges = np.concatenate(edges)
+    edges = edges[(edges >= 0).all(axis=1)]
+    return points, edges
+
+
+def find_paved_walk(
+    surface,
+    domain,
+    start,
+    finish,
+    *,
+    width,
+    maximum_grade,
+    maximum_sites,
+    maximum_traces,
+):
+    """Return a 3D centreline within the domain and the longitudinal grade limit."""
+    ends = np.asarray([start, finish], dtype=float)
+    if (
+        ends.shape != (2, 2)
+        or not np.isfinite(ends).all()
+        or not np.isfinite([width, maximum_grade]).all()
+        or width <= 0
+        or maximum_grade < 0
+        or type(maximum_sites) is not int
+        or maximum_sites < 2
+        or type(maximum_traces) is not int
+        or maximum_traces < 1
+    ):
+        raise ValueError(
+            "finite walk endpoints, dimensions and positive work limits required"
+        )
+    if not len(surface.triangles) or domain.is_empty:
+        return None
+    if np.linalg.norm(ends[1] - ends[0]) <= CONTACT_TOLERANCE_M:
+        return None
+    segments_per_quadrant = 16
+    radius = width / (2 * np.cos(np.pi / (4 * segments_per_quadrant)))
+    index = surface_index(surface)
+    panels = index.geometries[shapely.area(index.geometries) > 1e-10]
+    coverage = domain.intersection(shapely.union_all(panels)).buffer(
+        CONTACT_TOLERANCE_M
+    )
+    centre = coverage.buffer(-radius, quad_segs=segments_per_quadrant)
+    if centre.is_empty or not shapely.covers(centre, shapely.points(ends)).all():
+        return None
+    shapely.prepare(coverage)
+
+    def trace(edge):
+        if not coverage.covers(edge.buffer(radius, quad_segs=segments_per_quadrant)):
+            return None
+        profile = pavement_edge_profile(surface, index, edge)
+        if profile is not None and profile_grade(profile) <= maximum_grade + 1e-7:
+            return profile
+        return None
+
+    direct = trace(shapely.LineString(ends))
+    if direct is not None:
+        return direct
+    grid = _walk_grid(centre, ends, width / 2, maximum_sites)
+    if grid is None:
+        return None
+    points, edges = grid
+    spans = points[edges]
+    lengths = np.linalg.norm(spans[:, 1] - spans[:, 0], axis=1)
+    nonzero = lengths > CONTACT_TOLERANCE_M
+    if not nonzero.any():
+        return None
+    edges, spans, lengths = edges[nonzero], spans[nonzero], lengths[nonzero]
+    lines = shapely.linestrings(spans)
+    shapely.prepare(centre)
+    heights = indexed_surface_elevations((surface.vertices, surface.triangles))(points)
+    finite = np.isfinite(heights[edges]).all(axis=1)
+    eligible = finite & shapely.covers(centre, lines)
+    eligible[finite] &= (
+        abs(np.diff(heights[edges[finite]], axis=1)[:, 0])
+        <= maximum_grade * lengths[finite] + CONTACT_TOLERANCE_M
+    )
+    edges, lengths, lines = edges[eligible], lengths[eligible], lines[eligible]
+    open_edges = np.ones(len(edges), dtype=bool)
+    edge_ids = {tuple(pair): i for i, pair in enumerate(edges)}
+    profiles = {}
+    remaining = maximum_traces - 1
+    while remaining:
+        source, target = edges[open_edges].T
+        graph = csr_matrix(
+            (lengths[open_edges], (source, target)), shape=(len(points), len(points))
+        )
+        distance, parent = dijkstra(
+            graph, directed=False, indices=0, return_predecessors=True
+        )
+        if not np.isfinite(distance[1]):
+            return None
+        nodes = [1]
+        while nodes[-1] != 0:
+            nodes.append(parent[nodes[-1]])
+        pieces = []
+        for a, b in zip(nodes[:0:-1], nodes[-2::-1], strict=True):
+            forward = (a, b) in edge_ids
+            edge = edge_ids[(a, b) if forward else (b, a)]
+            if edge not in profiles:
+                remaining -= 1
+                profiles[edge] = trace(lines[edge])
+            profile = profiles[edge]
+            if profile is None:
+                open_edges[edge] = False
+                break
+            xyz = shapely.get_coordinates(profile, include_z=True)
+            if not forward:
+                xyz = xyz[::-1]
+            if pieces and abs(pieces[-1][-1, 2] - xyz[0, 2]) > CONTACT_TOLERANCE_M:
+                open_edges[(edges == a).any(axis=1)] = False
+                break
+            pieces.append(xyz if not pieces else xyz[1:])
+            if remaining <= 0 and b != 1:
+                return None
+        else:
+            profile = shapely.LineString(np.concatenate(pieces))
+            if profile_grade(profile) <= maximum_grade + 1e-7:
+                return profile
+            return None
+    return None
