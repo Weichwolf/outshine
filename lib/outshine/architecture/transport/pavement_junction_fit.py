@@ -200,6 +200,7 @@ def fit_junction_crossing(
     *,
     ramps=(),
     plinths=(),
+    simplify_road_edge=False,
 ):
     if not crossing.marked:
         return None
@@ -293,6 +294,9 @@ def fit_junction_crossing(
     )
     if not bounds["road"].union(walk_ground).buffer(CONTACT_TOLERANCE_M).covers(walk):
         return None
+    road_edge = bounds["road"].boundary
+    if simplify_road_edge:
+        road_edge = shapely.simplify(road_edge, CONTACT_TOLERANCE_M)
     mesh = patch_mesh(
         area,
         lambda xy: np.zeros(len(xy)),
@@ -301,7 +305,7 @@ def fit_junction_crossing(
         breaks=(
             walk.boundary,
             blocked.boundary,
-            bounds["road"].boundary,
+            road_edge,
             walk_ground.boundary,
         ),
     )
