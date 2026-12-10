@@ -35,6 +35,7 @@ from outshine.architecture.transport.walk_end_alignment import realigned_walk_la
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     replace_terrain_patch,
@@ -108,6 +109,27 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_ponding_grid_fits_a_diagonal_corridor_without_losing_its_pit(self):
+        area = shapely.LineString([(-25, -25), (25, 25)]).buffer(1, cap_style="flat")
+
+        def before(xy):
+            self.assertLessEqual(len(xy), 550)
+            return np.ones(len(xy))
+
+        def after(xy):
+            return before(xy) - 0.25 * (np.linalg.norm(xy, axis=1) < 0.9)
+
+        depth = added_ponding_depth(
+            before,
+            after,
+            area,
+            shapely.Polygon(),
+            pitch_m=1,
+            margin_m=2,
+            max_samples=550,
+        )
+        self.assertEqual(depth, 0.25)
+
     def test_vehicle_grade_grid_resolves_a_pavement_edge_contact(self):
         mesh = pavement(0, 0, 2, 2).mesh
         faces = shapely.polygons(mesh.vertices[mesh.triangles, :2])

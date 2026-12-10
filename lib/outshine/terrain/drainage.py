@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from outshine.geometry.sampling import SURFACE_QUERY_LIMIT
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
@@ -45,21 +46,52 @@ def spill_elevations(height, *, rise_per_cell_m=0.0):
     return filled
 
 
+def _drainage_grid(area, pitch_m, margin_m, max_samples):
+    lower, upper = np.asarray(area.bounds).reshape(2, 2)
+    lower = lower - margin_m
+    columns, rows = np.ceil((upper + margin_m - lower) / pitch_m).astype(int) + 1
+    frame = None
+    if columns * rows > max_samples:
+        hull = area.convex_hull
+        orientation = shapely.minimum_rotated_rectangle(
+            hull.simplify(CONTACT_TOLERANCE_M)
+        )
+        corners = shapely.get_coordinates(orientation)
+        if len(corners) != 5:
+            return None
+        origin = corners[0]
+        edges = np.diff(corners, axis=0)
+        lengths = np.linalg.norm(edges, axis=1)
+        longest = int(np.argmax(lengths))
+        along = edges[longest] / lengths[longest]
+        frame = np.stack((along, along[::-1] * [-1, 1]))
+        projected = (shapely.get_coordinates(hull) - origin) @ frame.T
+        lower = projected.min(axis=0) - margin_m
+        upper = projected.max(axis=0) + margin_m
+        columns, rows = np.ceil((upper - lower) / pitch_m).astype(int) + 1
+        if columns * rows > max_samples:
+            return None
+    x, y = np.meshgrid(
+        lower[0] + np.arange(columns) * pitch_m, lower[1] + np.arange(rows) * pitch_m
+    )
+    if frame is None:
+        return x, y
+    return (
+        origin[0] + x * frame[0, 0] + y * frame[1, 0],
+        origin[1] + x * frame[0, 1] + y * frame[1, 1],
+    )
+
+
 def added_ponding_depth(
     before, after, area, obstacles, *, pitch_m, margin_m, max_samples
 ):
     """Compare spill depths on common samples with an open window perimeter."""
     if area.is_empty:
         return 0.0
-    x0, y0, x1, y1 = area.bounds
-    lower = np.array([x0, y0]) - margin_m
-    span = np.array([x1, y1]) + margin_m - lower
-    columns, rows = np.ceil(span / pitch_m).astype(int) + 1
-    if columns * rows > max_samples:
+    grid = _drainage_grid(area, pitch_m, margin_m, max_samples)
+    if grid is None:
         return None
-    x, y = np.meshgrid(
-        lower[0] + np.arange(columns) * pitch_m, lower[1] + np.arange(rows) * pitch_m
-    )
+    x, y = grid
     xy = np.column_stack((x.ravel(), y.ravel()))
     exterior = ~shapely.intersects_xy(obstacles, x, y)
     edited = exterior & shapely.intersects_xy(area, x, y)
