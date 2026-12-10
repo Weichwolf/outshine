@@ -59,6 +59,28 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_sparse_walk_search_counts_sites_inside_a_long_corridor(self):
+        for end in ((44, 15.5), (15.5, 44)):
+            start = (0, 0)
+            guide = shapely.LineString([start, (22, 22), end])
+            corridor = guide.buffer(0.95)
+            road = pavement(*corridor.bounds).mesh
+            limits = {
+                "width": 0.8,
+                "maximum_grade": 0.08,
+                "maximum_crossfall": 0.08,
+                "maximum_traces": 2048,
+            }
+            self.assertIsNone(
+                find_paved_walk(road, corridor, start, end, maximum_sites=64, **limits)
+            )
+            trace = find_paved_walk(
+                road, corridor, start, end, maximum_sites=512, **limits
+            )
+            self.assertIsNotNone(trace)
+            self.assertTrue(corridor.covers(shapely.force_2d(trace).buffer(0.4)))
+            self.assertAlmostEqual(trace.length, guide.length, delta=4)
+
     def test_wide_walk_rejects_a_step_beside_its_centreline(self):
         main = pavement(0, -0.6, 6, 0.2).mesh
         raised = pavement(0, 0.2, 6, 0.6, intercept=0.05).mesh
