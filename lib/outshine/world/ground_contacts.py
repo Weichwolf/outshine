@@ -87,6 +87,10 @@ from outshine.architecture.transport.funicular import (
     draw_funicular,
     funicular_owned_way,
 )
+from outshine.architecture.transport.ground_crosswalks import (
+    PAVED_WALK_MATERIALS,
+    ground_crosswalks,
+)
 from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
 from outshine.architecture.transport.level_crossings import plan_level_crossings
 from outshine.architecture.transport.passage_pavement import GroundSections
@@ -2618,12 +2622,6 @@ def fit_ground_contacts(
             *ground_paint,
         ]
     )
-    ground_paint = (
-        *ground_paint,
-        *ground_lane_markings(
-            paved, roads["road"], reserved_paint, road_widths, ground_replacements
-        ),
-    )
     ground_pavement = {}
     fitted_path_cut = shapely.union_all(
         [passage.footprint for passage in fitted_passages]
@@ -2723,10 +2721,55 @@ def fit_ground_contacts(
                 )
             triangles = inverse.reshape(-1, 3)
             add_ground_surface(name, terrain, triangles)
-            if name == "road" and len(ground_paint):
-                draw_projected_paint(meshes, ground_paint, terrain, triangles)
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
+
+    def ground_mesh(material):
+        if material not in ground_pavement:
+            return np.empty((0, 3)), np.empty((0, 3), dtype=int)
+        points, faces = map(np.asarray, meshes[material])
+        return points, np.concatenate(
+            [faces[part] for part in ground_pavement[material]]
+        )
+
+    walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
+    road_mesh = ground_mesh("road")
+    architecture.ground_crosswalks = ground_crosswalks(
+        paved,
+        roads["road"],
+        walk_areas,
+        shapely.union_all([reserved_paint, road_cut, fitted_path_cut, *structures]),
+        road_mesh,
+        tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS),
+    )
+    crosswalk_paint = shapely.get_parts(
+        shapely.union_all(
+            [
+                stripe
+                for crossing in architecture.ground_crosswalks
+                for stripe in crossing.stripes()
+            ]
+        )
+    )
+    marked_crossings = shapely.union_all(
+        [
+            crossing.footprint
+            for crossing in architecture.ground_crosswalks
+            if crossing.marked
+        ]
+    )
+    ground_paint = (
+        *ground_paint,
+        *crosswalk_paint,
+        *ground_lane_markings(
+            paved,
+            roads["road"],
+            reserved_paint.union(marked_crossings),
+            road_widths,
+            ground_replacements,
+        ),
+    )
+    draw_projected_paint(meshes, ground_paint, *road_mesh)
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
     if planned_road_tunnels:

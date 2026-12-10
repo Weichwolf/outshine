@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
+from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -23,6 +24,82 @@ def pavement(west, south, east, north, intercept=0.0):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_crosswalk_joins_two_walks_and_owns_its_pavement_markings(self):
+        road = shapely.LineString([(-30, 0), (30, 0)])
+        walk = shapely.LineString([(0, -12), (0, 12)])
+        road_tags = {"class": "secondary", "surface": "paved", "id": 11}
+        walk_tags = {
+            "class": "path",
+            "subclass": "footway",
+            "footway": "crossing",
+            "id": 21,
+        }
+        source = SimpleNamespace(
+            height=lambda xy: 0.03 * xy[:, 0] - 0.04 * xy[:, 1],
+            features=[
+                ("transportation", road, road_tags),
+                ("transportation", walk, walk_tags),
+            ],
+        )
+        world = assemble(source, 25)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual(
+            (crossing.source, crossing.road, crossing.marked), (21, 11, True)
+        )
+        self.assertEqual(crossing.marking_evidence, "inferred")
+        paint = indexed_surface_elevations(world["pavement paint"])
+        road_z = indexed_surface_elevations(world.ground_pavement("road"))
+        stations = shapely.get_coordinates(
+            [stripe.centroid for stripe in crossing.stripes()]
+        )
+        self.assertGreater(len(stations), 4)
+        np.testing.assert_allclose(paint(stations) - road_z(stations), 0.008, atol=2e-6)
+        source.features[1] = (
+            "transportation",
+            walk,
+            walk_tags | {"crossing:markings": "zebra"},
+        )
+        (mapped,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertEqual(mapped.marking_evidence, "mapped")
+        source.features[1] = (
+            "transportation",
+            walk,
+            walk_tags | {"crossing": "unmarked"},
+        )
+        (unmarked,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertFalse(unmarked.marked)
+        self.assertEqual(unmarked.stripes(), ())
+        source.features[1] = (
+            "transportation",
+            shapely.LineString([(0, -2), (0, 12)]),
+            walk_tags,
+        )
+        self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
+
+    def test_crosswalk_rejects_a_step_between_drive_and_walk_surfaces(self):
+        road = pavement(-10, -3.25, 10, 3.25)
+        near = pavement(-0.9, -10, 0.9, -3.25)
+        far = pavement(-0.9, 3.25, 0.9, 10, intercept=0.12)
+        routes = (
+            (shapely.LineString([(-10, 0), (10, 0)]), {"class": "secondary"}),
+            (
+                shapely.LineString([(0, -10), (0, 10)]),
+                {"class": "path", "subclass": "footway"},
+            ),
+        )
+        fit = ground_crosswalks(
+            routes,
+            road.footprint,
+            near.footprint.union(far.footprint),
+            shapely.Polygon(),
+            (road.mesh.vertices, road.mesh.triangles),
+            tuple(
+                (approach.mesh.vertices, approach.mesh.triangles)
+                for approach in (near, far)
+            ),
+        )
+        self.assertEqual(fit, ())
+
     def test_ground_lane_markings_follow_the_road_and_leave_a_junction_clear(self):
         main = shapely.LineString([(-43, 0), (43, 0)])
         crossing = shapely.LineString([(0, -40), (0, 40)])
