@@ -43,8 +43,7 @@ class CrossingApproach:
     width: float
 
 
-def observed_crossing_approaches(crossing, routes):
-    ends = shapely.get_point(crossing.course, [0, -1])
+def _observed_footway(crossing, ends, routes):
     observed = {
         shapely.normalize(axis)
         for geometry, tags in routes
@@ -57,9 +56,24 @@ def observed_crossing_approaches(crossing, routes):
         and ground_route_source(axis, tags) == crossing.source
         and shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all()
     }
-    if len(observed) != 1:
+    return next(iter(observed)) if len(observed) == 1 else None
+
+
+def has_short_observed_approach(crossing, routes):
+    ends = shapely.get_point(crossing.course, [0, -1])
+    axis = _observed_footway(crossing, ends, routes)
+    if axis is None:
+        return False
+    stations = shapely.line_locate_point(axis, ends)
+    reach = MINIMUM_END_CROSSFALL_REACH_M + crossing.width / 2
+    return min(stations.min(), axis.length - stations.max()) < reach
+
+
+def observed_crossing_approaches(crossing, routes):
+    ends = shapely.get_point(crossing.course, [0, -1])
+    axis = _observed_footway(crossing, ends, routes)
+    if axis is None:
         return ()
-    (axis,) = observed
     stations = shapely.line_locate_point(axis, ends)
     direction = np.sign(stations[1] - stations[0])
     reach = MINIMUM_END_CROSSFALL_REACH_M + crossing.width / 2

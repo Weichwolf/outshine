@@ -15,6 +15,7 @@ from outshine.architecture.transport.crossing_approaches import (
     fit_outer_walk_approach,
 )
 from outshine.architecture.transport.crossing_corridor import (
+    has_short_observed_approach,
     observed_crossing_approaches,
     plan_crossing_corridor,
 )
@@ -849,11 +850,13 @@ def install_crossing_fits(
                         reserved = reserved.union(footprint)
                         edited.update(patch)
         if (
-            swept_recovered
+            plinths is not None
+            and crossing.marked
             and crossing.connected_course is None
             and not any(
                 _crossing_serves_approach(crossing, item) for item in approaches
             )
+            and (swept_recovered or has_short_observed_approach(crossing, routes))
         ):
             link_candidates.append(len(built))
         built.append(crossing)

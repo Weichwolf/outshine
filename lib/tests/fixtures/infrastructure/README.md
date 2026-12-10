@@ -75,8 +75,9 @@ The two Cordillera cases distinguish separate road crossings within one
 grouped vector footway. The upper case fixes the tested ports six metres
 beyond the two landings on the same observed footway. The lower case has a
 short mapped crossing and checks that ordinary assembly finds and builds
-a connection to separate paving. The report measures the connected trace
-on the final surface.
+a connection to separate paving. The Adelaide station crop checks the
+same outcome between pinned ports at an already usable local crossing.
+The report measures the connected traces on the final surface.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.

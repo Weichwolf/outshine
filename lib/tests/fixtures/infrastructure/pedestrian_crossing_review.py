@@ -118,6 +118,9 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         assert connected is not None and connected >= minimum, report
     window = shapely.union_all(guides).buffer(5 * case["width_m"])
     report.update(_route_traces(world, ports, window, case))
+    if (minimum := case.get("minimum_swept_trace_m")) is not None:
+        trace_length = report["swept_trace_m"]
+        assert trace_length is not None and trace_length >= minimum, report
     if diagnose_approaches:
         report["approach_traces"] = (
             _approach_traces(world, crossing, guides, ports, case) if crossing else None
