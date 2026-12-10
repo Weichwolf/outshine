@@ -19,6 +19,20 @@ def strip(stations, heights, half_width):
 
 
 class RetainingContactTest(unittest.TestCase):
+    def test_wall_seats_on_exterior_ground_at_a_discontinuous_contact(self):
+        pavement = strip([-4, 4], [0.8, 0.8], 1)
+        inside = strip([-5, 5], [0.4, 0.4], 1)
+        lower = strip([-5, 5], [-0.2, -0.2], 1)
+        ground = Mesh(
+            np.vstack((inside.vertices, lower.vertices + [0, -2, 0])),
+            np.vstack((inside.triangles, lower.triangles + len(inside.vertices))),
+        )
+        side = shapely.box(-3, -1.5, 3, -0.5)
+        edges, heights = pavement_retaining_contacts(pavement, ground, side)
+        np.testing.assert_allclose(edges[:, :, 2], 0.8)
+        np.testing.assert_allclose(heights, -0.2)
+        self.assertIsNone(pavement_retaining_contacts(pavement, inside, side))
+
     def test_faces_follow_ground_breaks_and_keep_opening_clear(self):
         pavement = strip([-4, 4], [0.5, 0.5], 1)
         ground = strip([-5, 0, 5], [-0.5, 0.25, 2.0], 3)

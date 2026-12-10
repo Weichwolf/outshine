@@ -26,7 +26,7 @@ from .bridge_passages import (
     solve_profiles,
 )
 from .passage_pavement import MAXIMUM_GRADE, sample_profile
-from .retaining_contacts import retaining_heights, split_retaining_edges
+from .retaining_contacts import retaining_ground_contacts
 from .road_grade_contacts import (
     GRADE_CHANGE_PER_M,
     pavement_edge_profile,
@@ -127,7 +127,7 @@ def _fit_profile(
     return replace(floor, joined_edge=ties[0], side_openings=(ties[1],))
 
 
-def _retaining_sections(floor, index, height):
+def _retaining_sections(floor, ground, index):
     walls = []
     sections = floor.route.sections
     for side in (sections[:, 0], sections[::-1, 1]):
@@ -135,8 +135,8 @@ def _retaining_sections(floor, index, height):
         if not np.isfinite(edge_z).all():
             return None
         line = np.c_[side, edge_z]
-        edges = split_retaining_edges(np.stack((line[:-1], line[1:]), axis=1), index)
-        contacts = retaining_heights(edges, height)
+        edges = np.stack((line[:-1], line[1:]), axis=1)
+        contacts = retaining_ground_contacts(edges, ground, index)
         if contacts is None:
             return None
         walls.append(contacts)
@@ -201,7 +201,7 @@ def _seated_walk(approach, ground, index, height, occupied, crossing_approaches)
             floor = _fit_profile(approach, line, layout, ground, index, height, levels)
             if floor is None:
                 continue
-            walls = _retaining_sections(floor, index, height)
+            walls = _retaining_sections(floor, ground, index)
             if walls is not None:
                 return floor, walls
     return None
@@ -348,7 +348,7 @@ def _realign_walk_end(
         )
         if fitted is None or fitted.footprint.intersection(occupied).area > 1e-5:
             continue
-        walls = _retaining_sections(fitted, index, height)
+        walls = _retaining_sections(fitted, ground, index)
         if walls is None:
             continue
         coords = list(guide.coords)
