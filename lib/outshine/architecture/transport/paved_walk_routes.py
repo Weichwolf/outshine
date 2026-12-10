@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
+from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -44,6 +45,35 @@ def _walk_grid(centre, ends, spacing, maximum_sites):
     return points, edges
 
 
+def _planned_courses(guides, centre, ends, width, maximum_sites):
+    segments = sum(shapely.get_num_coordinates(guides)) - len(guides)
+    if segments == 0 or segments * segments > maximum_sites:
+        return ()
+    joined = shapely.union_all(guides, grid_size=CONTACT_TOLERANCE_M)
+    lines = shapely.get_parts(shapely.line_merge(joined))
+    sites = shapely.points(ends)
+    candidates = []
+    for line in lines:
+        if not shapely.dwithin(line, sites, width / 2).all():
+            continue
+        start, stop = shapely.line_locate_point(line, sites)
+        section = substring(line, start, stop)
+        if section.geom_type != "LineString":
+            continue
+        points = np.vstack((ends[:1], shapely.get_coordinates(section), ends[1:]))
+        distinct = np.r_[
+            True, np.linalg.norm(np.diff(points, axis=0), axis=1) > CONTACT_TOLERANCE_M
+        ]
+        points = points[distinct]
+        if len(points) < 2:
+            continue
+        points[-1] = ends[1]
+        candidate = shapely.LineString(points)
+        if centre.covers(candidate):
+            candidates.append(candidate)
+    return sorted(candidates, key=lambda line: (line.length, line.wkb))
+
+
 def find_paved_walk(
     surface,
     domain,
@@ -55,6 +85,7 @@ def find_paved_walk(
     maximum_sites,
     maximum_traces,
     maximum_crossfall=None,
+    guides=(),
 ):
     """Trace a supported walk. With a crossfall limit, check both grades across its width."""
     ends = np.asarray([start, finish], dtype=float)
@@ -123,6 +154,28 @@ def find_paved_walk(
     direct = trace(shapely.LineString(ends))
     if direct is not None:
         return direct
+    remaining = maximum_traces - 1
+    for candidate in _planned_courses(guides, centre, ends, width, maximum_sites):
+        points = shapely.get_coordinates(candidate)
+        edges = shapely.linestrings(np.stack((points[:-1], points[1:]), axis=1))
+        if len(edges) > remaining:
+            continue
+        sections = []
+        for edge in edges:
+            remaining -= 1
+            profile = trace(edge)
+            if profile is None:
+                break
+            xyz = shapely.get_coordinates(profile, include_z=True)
+            if sections and abs(sections[-1][-1, 2] - xyz[0, 2]) > CONTACT_TOLERANCE_M:
+                break
+            sections.append(xyz if not sections else xyz[1:])
+        else:
+            profile = shapely.LineString(np.concatenate(sections))
+            if profile_grade(profile) <= maximum_grade + 1e-7:
+                return profile
+    if not remaining:
+        return None
     grid = _walk_grid(centre, ends, width / 2, maximum_sites)
     if grid is None:
         return None
@@ -146,7 +199,6 @@ def find_paved_walk(
     open_edges = np.ones(len(edges), dtype=bool)
     edge_ids = {tuple(pair): i for i, pair in enumerate(edges)}
     profiles = {}
-    remaining = maximum_traces - 1
     while remaining:
         source, target = edges[open_edges].T
         graph = csr_matrix(

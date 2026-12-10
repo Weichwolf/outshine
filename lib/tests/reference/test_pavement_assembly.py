@@ -52,6 +52,37 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_planned_walk_keeps_its_bearing_between_grid_directions(self):
+        heading = np.deg2rad([12.5, 32.5])
+        coordinates = np.vstack(
+            (
+                np.zeros(2),
+                np.cumsum(12 * np.c_[np.cos(heading), np.sin(heading)], axis=0),
+            )
+        )
+        guide = shapely.LineString(coordinates)
+        domain = guide.buffer(0.55)
+        xy = np.asarray(shapely.box(*domain.bounds).exterior.coords)[:-1]
+        slope = 0.079 * np.array([np.cos(np.pi / 8), np.sin(np.pi / 8)])
+        surface = Mesh(np.c_[xy, xy @ slope], [[0, 1, 2], [0, 2, 3]])
+        bounds = {
+            "width": 0.8,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.02,
+            "maximum_sites": 10_000,
+            "maximum_traces": 128,
+        }
+        endpoints = coordinates[[0, -1]]
+        self.assertIsNone(find_paved_walk(surface, domain, *endpoints, **bounds))
+        guides = tuple(shapely.LineString(coordinates[i : i + 2]) for i in (0, 1))
+        path = find_paved_walk(surface, domain, *endpoints, guides=guides, **bounds)
+        self.assertIsNotNone(path)
+        self.assertAlmostEqual(path.length, 24, delta=2e-6)
+        tighter = bounds | {"maximum_crossfall": 0.01}
+        self.assertIsNone(
+            find_paved_walk(surface, domain, *endpoints, guides=guides, **tighter)
+        )
+
     def test_bent_crossing_limits_crossfall_along_both_legs(self):
         mesh = Mesh([[0, 0, 0], [2, 0, 0.16], [0, 2, 0]], [[0, 1, 2]])
         area = shapely.Polygon(mesh.vertices[:, :2])
