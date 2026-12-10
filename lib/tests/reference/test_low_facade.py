@@ -128,6 +128,13 @@ class LowFacadeTest(unittest.TestCase):
         self.assertAlmostEqual(
             canopy.mesh.vertices[:, 2].min() - model.bottom, PEDESTRIAN_HEADROOM_M
         )
+        lens = canopy.lens
+        self.assertTrue(
+            shapely.covers(canopy.footprint, shapely.points(lens.vertices[:, :2])).all()
+        )
+        self.assertGreater(lens.vertices[:, 2].min(), canopy.mesh.vertices[:, 2].min())
+        self.assertLess(canopy.light_position[2], lens.vertices[:, 2].min())
+        self.assertTrue((vertex_normals(lens.vertices, lens.triangles)[:, 2] < 0).all())
         self.assertIsNone(
             fit_entrance_canopy(
                 model,

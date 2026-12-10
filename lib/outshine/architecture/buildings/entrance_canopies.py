@@ -10,6 +10,7 @@ from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.materials.palette import ENTRANCE_LIGHT_LENS
 
 from .building_envelope import exposed_wall
 from .entrances import APPROACH_WALL_GAP_M, STREET_STOREY_M, _entry_strip, edge_frame
@@ -20,12 +21,19 @@ CANOPY_SOCKET_M = 0.08
 CANOPY_THICKNESS_M = 0.12
 CANOPY_CROSSFALL = 0.025
 CANOPY_MATERIAL = "bridge structural concrete"
+CANOPY_LIGHT_CD = 180.0
+CANOPY_LIGHT_BEAM_DEG = 100.0
+CANOPY_LIGHT_REACH_M = 4.5
+LENS_HALF_WIDTH_M = 0.11
+LENS_RECESS_M = 0.018
 
 
 @dataclass(frozen=True, slots=True)
 class EntranceCanopy:
     footprint: shapely.Polygon
     mesh: Mesh
+    lens: Mesh
+    light_position: tuple[float, float, float]
 
 
 def fit_entrance_canopy(
@@ -89,12 +97,42 @@ def fit_entrance_canopy(
     def roof(xy):
         return centre - ((xy - point) @ axis) * CANOPY_CROSSFALL
 
+    mounting = point + normal * (CANOPY_PROJECTION_M * 0.58)
+    corners = mounting + LENS_HALF_WIDTH_M * np.array(
+        [-axis - normal, axis - normal, axis + normal, -axis + normal]
+    )
+    if not shapely.is_ccw(shapely.LinearRing(corners)):
+        corners = corners[::-1]
+    opening = shapely.Polygon(corners)
+    soffit = roof(corners) - CANOPY_THICKNESS_M
+    lens = Mesh(
+        np.c_[corners, soffit + 0.003],
+        [[0, 2, 1], [0, 3, 2]],
+    )
+    source = (*mounting, float(roof(mounting) - CANOPY_THICKNESS_M - 0.010))
     meshes = MeshBuffers()
-    slab(meshes, CANOPY_MATERIAL, footprint, roof, CANOPY_THICKNESS_M)
+    slab(
+        meshes,
+        CANOPY_MATERIAL,
+        footprint,
+        roof,
+        CANOPY_THICKNESS_M,
+        recess=opening,
+        recess_thickness=CANOPY_THICKNESS_M - LENS_RECESS_M,
+    )
     vertices, faces = map(np.asarray, meshes[CANOPY_MATERIAL])
-    if any(clearance.intersects_surface(vertices, faces) for clearance in clearances):
+    if any(
+        clearance.intersects_surface(vertices, faces)
+        or clearance.intersects_surface(lens.vertices, lens.triangles)
+        for clearance in clearances
+    ):
         return None
-    return EntranceCanopy(exposed, Mesh(vertices, faces))
+    return EntranceCanopy(exposed, Mesh(vertices, faces), lens, source)
+
+
+def draw_entrance_canopy(meshes, canopy):
+    meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
+    meshes.add(ENTRANCE_LIGHT_LENS, canopy.lens.vertices, canopy.lens.triangles)
 
 
 def plan_entrance_canopies(
