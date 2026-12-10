@@ -21,6 +21,11 @@ from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
     refit_ramp,
 )
+from outshine.architecture.transport.receiving_walks import (
+    join_receiving_ramp,
+    receiving_walk_layouts,
+    stage_receiving_walk,
+)
 from outshine.architecture.transport.relative_walk_approaches import _clearance_radius
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
@@ -33,8 +38,10 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
+    cut_terrain,
     replace_terrain_patch,
 )
+from outshine.terrain.wall_ground import WallGround
 
 
 def _rebuild_ramps(ramps, fit, pavement):
@@ -147,6 +154,72 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
     return staged, ramps, work
 
 
+def _install_receivers(crossings, routes, surfaces, ramps, extent, reserved, accepts):
+    marked = shapely.union_all([c.footprint for c in crossings if c.marked])
+    crossings = shapely.union_all([c.footprint for c in crossings])
+    ramps = list(ramps)
+    edited = set()
+    for index, (ramp, walls) in enumerate(ramps):
+        line = ramp.route.line
+        width = np.linalg.norm(ramp.route.sections[0, 1] - ramp.route.sections[0, 0])
+        ends = shapely.get_point(line, [0, -1])
+        attached = shapely.dwithin(ends, marked, 2 * width)
+        if attached.sum() != 1:
+            continue
+        reverse = bool(attached[0])
+        remote = ends[1 if reverse else 0]
+        vicinity = remote.buffer(9 * width)
+        local = {
+            name: crop_triangles(*mesh, vicinity.bounds)
+            for name, mesh in surfaces.items()
+        }
+        walked = np.concatenate(
+            [local[name][0][local[name][1]] for name in PAVED_WALK_MATERIALS]
+        )
+        panels = shapely.polygons(walked[:, :, :2])
+        walks = shapely.union_all(panels[shapely.area(panels) > AREA_TOLERANCE_M2])
+        points, faces = local["road"]
+        occupied = shapely.union_all(
+            [
+                reserved.intersection(vicinity),
+                crossings.intersection(vicinity),
+                *shapely.polygons(points[faces, :2]),
+                *(floor.footprint for i, (floor, _) in enumerate(ramps) if i != index),
+            ]
+        ).buffer(0)
+        ground = WallGround(local)
+        for layout in receiving_walk_layouts(ramp, routes, walks, occupied, reverse):
+            if not extent.covers(layout.footprint):
+                continue
+            candidate = stage_receiving_walk(layout, ramp, ground, walks, local)
+            if candidate is None:
+                continue
+            revised = join_receiving_ramp(ramp, walls, candidate, extent, reverse)
+            if revised is None:
+                continue
+            staged = {
+                name: cut_terrain(*surfaces[name], layout.footprint)
+                for name in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+                if name != ramp.route.material and len(local[name][1])
+            }
+            material = ramp.route.material
+            staged[material] = replace_terrain_patch(
+                *surfaces[material],
+                candidate.floor.vertices,
+                candidate.floor.triangles,
+                footprint=layout.footprint,
+            )
+            combined = surfaces | staged
+            if not accepts(surfaces, combined, layout.footprint):
+                continue
+            ramps[index] = revised
+            surfaces = combined
+            edited.update(staged)
+            reserved = reserved.union(layout.footprint)
+            break
+    return surfaces, tuple(ramps), edited
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -251,6 +324,19 @@ def install_crossing_fits(
                 reserved = reserved.union(area)
                 edited.update(staged)
         built.append(crossing)
+    if ramps and plinths is not None:
+        surfaces, ramps, revised = _install_receivers(
+            built,
+            routes,
+            surfaces,
+            ramps,
+            extent,
+            reserved.union(plinths.reserved),
+            lambda before, after, area: plinths.accepts(
+                before, after, area, meshes, ground_faces
+            ),
+        )
+        edited.update(revised)
     for name in sorted(edited):
         vertices, faces = surfaces[name]
         if name in other_faces:

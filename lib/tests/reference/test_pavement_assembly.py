@@ -933,6 +933,19 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertIsNotNone(route)
         self.assertAlmostEqual(route.length, 8.2)
+        for sign in (-1, 1):
+            with self.subTest(side=sign):
+                receiver = world.paved_walk_route(
+                    (0, sign * 18),
+                    (0, sign * 25.25),
+                    shapely.box(
+                        -2, min(16 * sign, 27 * sign), 2, max(16 * sign, 27 * sign)
+                    ),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                )
+                self.assertIsNotNone(receiver)
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
