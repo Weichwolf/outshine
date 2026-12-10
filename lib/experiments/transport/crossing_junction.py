@@ -8,6 +8,7 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.junction_grade_constraints import (
     junction_grade_constraints,
@@ -274,16 +275,13 @@ def main():
             paved.boundary,
         ),
     )
-    d = np.subtract(course.coords[-1], course.coords[0])
-    u = d / np.linalg.norm(d)
-    heading = np.stack((u, u[::-1] * [-1, 1]))
+    bands = walking_grade_bands(course, walk, crossing.width)
     system, rhs, scale, samples = junction_grade_constraints(
         mesh,
         area,
         junction_road_sections(trial["routes"], project, area, surfaces["road"]),
-        walk,
         paved,
-        heading,
+        bands,
         args.grade,
         args.crossfall,
     )
@@ -343,9 +341,16 @@ def main():
             }
     vertices, faces = mesh.vertices, mesh.triangles
     panels = shapely.polygons(vertices[faces, :2])
-    hit = shapely.area(shapely.intersection(panels, walk)) > 1e-8
-    gradient = _face_gradients(vertices[:, :2], faces[hit], vertices[:, 2] + correction)
-    report["measured_walking_grades"] = abs(gradient @ heading.T).max(axis=0).tolist()
+    gradient = _face_gradients(vertices[:, :2], faces, vertices[:, 2] + correction)
+    report["measured_walking_grades"] = np.maximum.reduce(
+        [
+            abs(
+                gradient[shapely.area(shapely.intersection(panels, band)) > 1e-8]
+                @ heading.T
+            ).max(axis=0, initial=0)
+            for band, heading in bands
+        ]
+    ).tolist()
     np.savez(
         args.output,
         vertices=mesh.vertices,

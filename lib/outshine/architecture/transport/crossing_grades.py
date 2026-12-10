@@ -11,6 +11,28 @@ STATION_SPACING_M = 0.25
 AREA_TOLERANCE_M2 = 1e-10
 
 
+def walking_grade_bands(course, walk, width):
+    xy = shapely.get_coordinates(course)
+    direction = xy[-1] - xy[0]
+    along = direction / np.linalg.norm(direction)
+    heading = np.stack((along, along[::-1] * [-1, 1]))
+    segments = np.stack((xy[:-1], xy[1:]), axis=1)
+    steps = segments[:, 1] - segments[:, 0]
+    lengths = np.linalg.norm(steps, axis=1)
+    turning = abs(steps @ heading[1]) > lengths * 1e-7
+    directions = steps[turning] / lengths[turning, None]
+    bands = shapely.intersection(
+        shapely.buffer(shapely.linestrings(segments[turning]), width / 2), walk
+    )
+    return (
+        (walk, heading),
+        *(
+            (band, np.stack((u, u[::-1] * [-1, 1])))
+            for band, u in zip(bands, directions, strict=True)
+        ),
+    )
+
+
 def clip_grade_cells(areas, regions):
     region, face = shapely.STRtree(areas).query(regions, "intersects")
     pieces = shapely.intersection(areas[face], regions[region])
@@ -19,7 +41,13 @@ def clip_grade_cells(areas, regions):
 
 
 def grade_intervals(
-    stations, road, road_width, road_grade, walk, approaches, heading, limits
+    stations,
+    road,
+    road_width,
+    road_grade,
+    approaches,
+    walk_bands,
+    limits,
 ):
     bands = shapely.box(stations[:-1], -road_width / 2, stations[1:], road_width / 2)
     road_xyz, road_faces, road_panels = road
@@ -31,23 +59,24 @@ def grade_intervals(
     high = np.full(len(bands), np.inf)
     np.maximum.at(low, at, -cap - grade)
     np.minimum.at(high, at, cap - grade)
+    walk = walk_bands[0][0]
     reach = max(abs(walk.bounds[1]), abs(walk.bounds[3])) + road_width
-    strips = shapely.intersection(
-        shapely.box(stations[:-1], -reach, stations[1:], reach), walk
-    )
-    for xyz, faces, areas in (road, *approaches):
-        at, face, _ = clip_grade_cells(areas, strips)
-        grades = _face_gradients(xyz[:, :2], faces[face], xyz[:, 2]) @ heading.T
-        for gradient, control, limit in zip(
-            grades.T, heading[:, 0], limits, strict=True
-        ):
-            if abs(control) <= 1e-10:
-                if np.any(abs(gradient) > limit):
-                    return None
-                continue
-            a, b = (-limit - gradient) / control, (limit - gradient) / control
-            np.maximum.at(low, at, np.minimum(a, b))
-            np.minimum.at(high, at, np.maximum(a, b))
+    strips = shapely.box(stations[:-1], -reach, stations[1:], reach)
+    for region, direction in walk_bands:
+        cells = shapely.intersection(strips, region)
+        for xyz, faces, areas in (road, *approaches):
+            at, face, _ = clip_grade_cells(areas, cells)
+            grades = _face_gradients(xyz[:, :2], faces[face], xyz[:, 2]) @ direction.T
+            for gradient, control, limit in zip(
+                grades.T, direction[:, 0], limits, strict=True
+            ):
+                if abs(control) <= 1e-10:
+                    if np.any(abs(gradient) > limit):
+                        return None
+                    continue
+                a, b = (-limit - gradient) / control, (limit - gradient) / control
+                np.maximum.at(low, at, np.minimum(a, b))
+                np.minimum.at(high, at, np.maximum(a, b))
     if not np.isfinite([low, high]).all() or np.any(low > high):
         return None
     return np.column_stack((low, high))

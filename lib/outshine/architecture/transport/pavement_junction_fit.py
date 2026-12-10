@@ -20,7 +20,7 @@ from outshine.terrain.ground_surface import (
 )
 
 from .bridge_junctions import patch_mesh
-from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
+from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells, walking_grade_bands
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
 from .heights import (
     HeightBudget,
@@ -195,8 +195,8 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
 
     width = at_grade_width(tags)
     course = project(crossing.course)
-    heading = _frame(np.subtract(course.coords[-1], course.coords[0]))
     walk = route_area(course, crossing.width)
+    walk_bands = walking_grade_bands(course, walk, crossing.width)
     reach = CORRECTION_REACH_WIDTHS * width
     left, south, right, north = walk.bounds
     area = shapely.box(
@@ -221,9 +221,10 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
     needs_fit = False
     for name in ("road", *PAVED_WALK_MATERIALS):
         xyz, faces, panels = local[name]
-        hit = shapely.area(shapely.intersection(panels, walk)) > AREA_TOLERANCE_M2
-        slope = _face_gradients(xyz[:, :2], faces[hit], xyz[:, 2])
-        needs_fit |= bool(np.any(abs(slope @ heading.T) > limits + 1e-7))
+        for band, direction in walk_bands:
+            hit = shapely.area(shapely.intersection(panels, band)) > AREA_TOLERANCE_M2
+            slope = _face_gradients(xyz[:, :2], faces[hit], xyz[:, 2])
+            needs_fit |= bool(np.any(abs(slope @ direction.T) > limits + 1e-7))
     if not needs_fit:
         return None
     supported = shapely.union_all(
@@ -279,9 +280,8 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
             mesh,
             area,
             junction_road_sections(routes, project, area, bounds["road"]),
-            walk,
             walk_ground,
-            heading,
+            walk_bands,
             *limits,
             subdivision=subdivision,
             ramp_bands=ramp_bands,

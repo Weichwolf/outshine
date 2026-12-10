@@ -22,6 +22,7 @@ from .crossing_grades import (
     clip_grade_cells,
     fit_grade_correction,
     grade_intervals,
+    walking_grade_bands,
 )
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
 from .heights import _face_gradients
@@ -120,7 +121,7 @@ def _vehicle_fit(road, stations, correction, width):
     )
 
 
-def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk, heading):
+def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk_bands):
     band = np.array([-taper, -plateau, plateau, taper])
     x, y = np.meshgrid(stations, band, indexing="ij")
     corners = np.stack((x, y), axis=-1)
@@ -149,15 +150,21 @@ def _patch(surfaces, stations, correction, plateau, taper, axes, origin, walk, h
         used = shapely.area(panels) > AREA_TOLERANCE_M2
         before = _face_gradients(vertices[:, :2], topology[used], vertices[:, 2])
         after = _face_gradients(vertices[:, :2], topology[used], vertices[:, 2] + shift)
+        walk = walk_bands[0][0]
         crossing = (
             shapely.area(shapely.intersection(panels[used], walk)) > AREA_TOLERANCE_M2
         )
         if name in ("road", *PAVED_WALK_MATERIALS):
-            crossing_grades = abs(after[crossing] @ heading.T)
-            if np.any(
-                crossing_grades > np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL]) + 1e-6
-            ):
-                return None
+            limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL]) + 1e-6
+            for region, heading in walk_bands:
+                selected = (
+                    crossing
+                    if region is walk
+                    else shapely.area(shapely.intersection(panels[used], region))
+                    > AREA_TOLERANCE_M2
+                )
+                if np.any(abs(after[selected] @ heading.T) > limits):
+                    return None
         if name != "road":
             grade = MAXIMUM_GRADE if name in PAVED_WALK_MATERIALS else SHOULDER_GRADE
             limit = np.maximum(grade, np.linalg.norm(before, axis=1))
@@ -187,9 +194,8 @@ def fit_pavement_crossing(crossing, routes, surfaces, extent, reserved):
     path = shapely.transform(
         crossing.course, lambda xy: _transform(xy - origin, axes.T)
     )
-    a, b = path.coords[0], path.coords[-1]
-    heading = _frame(np.subtract(b, a))
     walk = route_area(path, crossing.width)
+    bands = walking_grade_bands(path, walk, crossing.width)
     if not left < walk.bounds[0] < walk.bounds[2] < right:
         return None
     plateau = max(abs(walk.bounds[1]), abs(walk.bounds[3]), width / 2)
@@ -216,9 +222,8 @@ def fit_pavement_crossing(crossing, routes, surfaces, extent, reserved):
         road,
         width,
         GRADE_LIMITS[route_class(tags)],
-        walk,
         walks,
-        heading,
+        bands,
         limits,
     )
     if allowed is None or np.all((allowed[:, 0] <= 0) & (allowed[:, 1] >= 0)):
@@ -261,8 +266,7 @@ def fit_pavement_crossing(crossing, routes, surfaces, extent, reserved):
         taper,
         axes,
         origin,
-        walk,
-        heading,
+        bands,
     )
     if patches is None:
         return None
