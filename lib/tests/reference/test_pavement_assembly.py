@@ -253,6 +253,13 @@ class PavementAssemblyTest(unittest.TestCase):
         path = find_paved_walk(surface, domain, *endpoints, guides=guides, **bounds)
         self.assertIsNotNone(path)
         self.assertAlmostEqual(path.length, 24, delta=2e-6)
+        junction = coordinates[1]
+        branch = shapely.LineString([junction, junction + (0, 4)])
+        branched = find_paved_walk(
+            surface, domain, *endpoints, guides=(*guides, branch), **bounds
+        )
+        self.assertIsNotNone(branched)
+        self.assertAlmostEqual(branched.length, 24, delta=2e-6)
         tighter = bounds | {"maximum_crossfall": 0.01}
         self.assertIsNone(
             find_paved_walk(surface, domain, *endpoints, guides=guides, **tighter)

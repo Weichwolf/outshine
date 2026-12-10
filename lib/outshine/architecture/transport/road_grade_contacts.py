@@ -52,7 +52,12 @@ def pavement_edge_profile(mesh, index, edge):
     np.maximum.at(high, sample, z)
     if not np.isfinite(high).all() or np.any(high - low > TOLERANCE_M):
         return None
-    return shapely.LineString(np.c_[xy, (low + high) / 2])
+    on_face = shapely.intersects_xy(index.geometries[face], *xy[sample].T)
+    actual = np.full(len(xy), np.inf)
+    np.minimum.at(actual, sample[on_face], z[on_face])
+    return shapely.LineString(
+        np.c_[xy, np.where(np.isfinite(actual), actual, (low + high) / 2)]
+    )
 
 
 def pavement_contact_profiles(mesh, index, seam):

@@ -121,12 +121,15 @@ def _walk_grid(centre, ends, spacing, maximum_sites):
     return points, np.concatenate(edges)
 
 
-def _planned_courses(guides, centre, ends, width, maximum_sites):
+def _planned_lines(guides, maximum_sites):
     segments = sum(shapely.get_num_coordinates(guides)) - len(guides)
     if segments == 0 or segments * segments > maximum_sites:
         return ()
     joined = shapely.union_all(guides, grid_size=CONTACT_TOLERANCE_M)
-    lines = shapely.get_parts(shapely.line_merge(joined))
+    return shapely.get_parts(shapely.line_merge(joined))
+
+
+def _planned_courses(lines, centre, ends, width):
     sites = shapely.points(ends)
     candidates = []
     for line in lines:
@@ -148,6 +151,69 @@ def _planned_courses(guides, centre, ends, width, maximum_sites):
         if centre.covers(candidate):
             candidates.append(candidate)
     return sorted(candidates, key=lambda line: (line.length, line.wkb))
+
+
+def _planned_walk_graph(lines, ends, width, maximum_sites):
+    if len(lines) < 2:
+        return None
+    xy, parents = shapely.get_coordinates(lines, return_index=True)
+    use = parents[:-1] == parents[1:]
+    start, stop = xy[:-1][use], xy[1:][use]
+    direction = stop - start
+    squared = np.einsum("ij,ij->i", direction, direction)
+    use = squared > CONTACT_TOLERANCE_M**2
+    start, stop, direction, squared = (
+        start[use],
+        stop[use],
+        direction[use],
+        squared[use],
+    )
+    if not len(start):
+        return None
+    along = np.clip(
+        np.einsum("fei,fi->fe", ends - start[:, None], direction) / squared[:, None],
+        0,
+        1,
+    )
+    nearest = start[:, None] + along[..., None] * direction[:, None]
+    nearest = np.where(along[..., None] == 1, stop[:, None], nearest)
+    near = np.linalg.norm(nearest - ends, axis=-1) <= width / 2
+    if not near.any(axis=0).all():
+        return None
+    cuts = np.concatenate(
+        (
+            start[:, None],
+            np.where(near[..., None], nearest, start[:, None]),
+            stop[:, None],
+        ),
+        axis=1,
+    )
+    order = np.argsort(
+        np.column_stack((np.zeros(len(start)), along * near, np.ones(len(start)))),
+        axis=1,
+    )
+    cuts = np.take_along_axis(cuts, order[..., None], axis=1)
+    requested = np.broadcast_to(ends, nearest.shape)
+    spans = np.concatenate(
+        (
+            np.stack((cuts[:, :-1], cuts[:, 1:]), axis=2).reshape(-1, 2, 2),
+            np.stack((nearest[near], requested[near]), axis=1),
+        )
+    )
+    for end in ends:
+        spans[np.linalg.norm(spans - end, axis=-1) <= CONTACT_TOLERANCE_M] = end
+    nodes, order, ids = np.unique(
+        np.vstack((ends, spans.reshape(-1, 2))),
+        axis=0,
+        return_index=True,
+        return_inverse=True,
+    )
+    if len(nodes) > maximum_sites:
+        return None
+    order = np.argsort(order)
+    rank = np.argsort(order)
+    edges = np.unique(np.sort(rank[ids[2:]].reshape(-1, 2), axis=1), axis=0)
+    return nodes[order], edges[edges[:, 0] != edges[:, 1]]
 
 
 def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining):
@@ -309,7 +375,10 @@ def find_paved_walk(
     if direct is not None:
         return direct
     remaining = maximum_traces - 1
-    for candidate in _planned_courses(guides, centre, ends, width, maximum_sites):
+    if not remaining:
+        return None
+    planned_lines = _planned_lines(guides, maximum_sites)
+    for candidate in _planned_courses(planned_lines, centre, ends, width):
         points = shapely.get_coordinates(candidate)
         edges = shapely.linestrings(np.stack((points[:-1], points[1:]), axis=1))
         if len(edges) > remaining:
@@ -330,12 +399,23 @@ def find_paved_walk(
                 return profile
     if not remaining:
         return None
+    sample = indexed_surface_elevations((surface.vertices, surface.triangles))
+    shapely.prepare(centre)
+    planned = _planned_walk_graph(planned_lines, ends, width, maximum_sites)
+    if planned is not None:
+        points, edges = planned
+        profile, remaining = _search_grid(
+            points, edges, centre, sample(points), maximum_grade, trace, remaining
+        )
+        if profile is not None:
+            return profile
+    if not remaining:
+        return None
     grid = _walk_grid(centre, ends, width / 2, maximum_sites)
     if grid is None:
         return None
     points, edges = grid
-    shapely.prepare(centre)
-    heights = indexed_surface_elevations((surface.vertices, surface.triangles))(points)
+    heights = sample(points)
     profile, remaining = _search_grid(
         points, edges, centre, heights, maximum_grade, trace, remaining
     )
