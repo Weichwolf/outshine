@@ -1,6 +1,6 @@
 """Building pads and smooth aprons using the native earthwork profile."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
@@ -88,6 +88,18 @@ def building_foundations(footprints, height):
         )
         if np.isfinite(top)
     ]
+
+
+def seat_foundation_soles(foundations, ground_bounds):
+    if ground_bounds is None:
+        return foundations
+    seated = []
+    for foundation in foundations:
+        low, _ = ground_bounds(foundation.footprint.boundary)
+        if np.isfinite(low) and low - SINK_M < foundation.sole_m:
+            foundation = replace(foundation, sole_m=low - SINK_M)
+        seated.append(foundation)
+    return seated
 
 
 def smoothstep(fraction):
