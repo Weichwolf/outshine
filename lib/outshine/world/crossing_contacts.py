@@ -237,6 +237,66 @@ def _install_receivers(
     return surfaces, tuple(ramps), edited
 
 
+def _measure_crossing(crossing, pavement, surfaces):
+    return remeasure_crosswalk(
+        crossing,
+        pavement,
+        surfaces["road"],
+        tuple(surfaces[name] for name in PAVED_WALK_MATERIALS),
+    )
+
+
+def _stage_crossing(crossing, pavement, surfaces, fit):
+    staged = {
+        name: replace_terrain_patch(
+            *surfaces[name], mesh.vertices, mesh.triangles, footprint=fit.affected
+        )
+        for name, mesh in fit.surface.items()
+    }
+    product = _measure_crossing(crossing, pavement, surfaces | staged)
+    if product is not None:
+        product = replace(product, profile_change_m=fit.maximum_change_m)
+    return staged, product
+
+
+def _fit_connected_crossing(
+    crossing,
+    pair,
+    routes,
+    surfaces,
+    extent,
+    fixed,
+    pavement,
+    accepts,
+    *,
+    simplify=False,
+):
+    staged = {}
+    work = shapely.Polygon()
+    if simplify:
+        junction = fit_junction_crossing(
+            crossing, routes, surfaces, extent, fixed, simplify_road_edge=True
+        )
+        if junction is None:
+            return None
+        staged, crossing = _stage_crossing(crossing, pavement, surfaces, junction)
+        if crossing is None:
+            return None
+        work = junction.affected
+    fit = fit_crossing_approaches(
+        crossing, pair, routes, surfaces | staged, extent, fixed
+    )
+    if fit is None:
+        return None
+    staged.update(fit.pavement)
+    work = work.union(fit.footprint)
+    revised = surfaces | staged
+    product = _measure_crossing(crossing, pavement, revised)
+    if product is None or not accepts(surfaces, revised, work):
+        return None
+    return product, staged, work, fit.approaches
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -281,6 +341,8 @@ def install_crossing_fits(
             protected.union(plinths.reserved) if plinths is not None else protected
         )
         fixed = fixed_plinths.union(ramp_areas)
+        original_crossing, original_surfaces = crossing, surfaces
+        original_reserved, original_ramps = reserved, ramps
         candidates = [
             (fit_pavement_crossing, fixed, False),
             (fit_junction_crossing, fixed, False),
@@ -294,26 +356,13 @@ def install_crossing_fits(
                 fit_junction_crossing, ramps=floors, plinths=tuple(plinths.eligible)
             )
             candidates.append((joint, protected.union(plinths.fixed), True))
+        accepted_planner = None
         for planner, edge_reservations, bearing_check in candidates:
             fit = planner(crossing, routes, surfaces, extent, edge_reservations)
             if fit is None:
                 continue
-            staged = {
-                name: replace_terrain_patch(
-                    *surfaces[name],
-                    mesh.vertices,
-                    mesh.triangles,
-                    footprint=fit.affected,
-                )
-                for name, mesh in fit.surface.items()
-            }
+            staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
             revised = surfaces | staged
-            product = remeasure_crosswalk(
-                crossing,
-                pavement,
-                revised["road"],
-                tuple(revised[name] for name in PAVED_WALK_MATERIALS),
-            )
             if product is None:
                 continue
             revised_ramps = _rebuild_ramps(ramps, fit, revised)
@@ -327,7 +376,8 @@ def install_crossing_fits(
             ramps = revised_ramps
             reserved = reserved.union(fit.affected)
             edited.update(staged)
-            crossing = replace(product, profile_change_m=fit.maximum_change_m)
+            crossing = product
+            accepted_planner = planner
             break
         approach_fit = _grade_crossing_approaches(
             crossing, approaches, surfaces, ramps, fixed_plinths
@@ -339,35 +389,45 @@ def install_crossing_fits(
                 if _crossing_serves_approach(crossing, item)
             ]
             pair = tuple(approaches[index] for index in linked)
-            fit = None
             if len(pair) == 2 and not any(
                 item.footprint.intersects(ramp_areas) for item in pair
             ):
-                fit = fit_crossing_approaches(
+
+                def accepts(before, after, area):
+                    return plinths.accepts(before, after, area, meshes, ground_faces)
+
+                connected = _fit_connected_crossing(
                     crossing,
                     pair,
                     routes,
                     surfaces,
                     extent,
-                    fixed_plinths.union(ramp_areas),
-                )
-            if fit is not None:
-                revised = surfaces | fit.pavement
-                product = remeasure_crosswalk(
-                    crossing,
+                    fixed,
                     pavement,
-                    revised["road"],
-                    tuple(revised[name] for name in PAVED_WALK_MATERIALS),
+                    accepts,
                 )
-                if product is not None and plinths.accepts(
-                    surfaces, revised, fit.footprint, meshes, ground_faces
-                ):
-                    for index, item in zip(linked, fit.approaches, strict=True):
+                if connected is None and accepted_planner is fit_junction_crossing:
+                    connected = _fit_connected_crossing(
+                        original_crossing,
+                        pair,
+                        routes,
+                        original_surfaces,
+                        extent,
+                        fixed,
+                        pavement,
+                        accepts,
+                        simplify=True,
+                    )
+                    if connected is not None:
+                        surfaces, reserved = original_surfaces, original_reserved
+                        ramps = original_ramps
+                if connected is not None:
+                    crossing, staged, area, revised_approaches = connected
+                    for index, item in zip(linked, revised_approaches, strict=True):
                         approaches[index] = item
-                    crossing = product
-                    surfaces = revised
-                    reserved = reserved.union(fit.footprint)
-                    edited.update(fit.pavement)
+                    surfaces = surfaces | staged
+                    reserved = reserved.union(area)
+                    edited.update(staged)
         if approach_fit is not None:
             staged, revised_ramps, area, aprons = approach_fit
             revised = surfaces | staged
