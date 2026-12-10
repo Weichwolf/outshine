@@ -87,6 +87,7 @@ from outshine.architecture.transport.funicular import (
     draw_funicular,
     funicular_owned_way,
 )
+from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
 from outshine.architecture.transport.level_crossings import plan_level_crossings
 from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.paved_rail_approaches import (
@@ -2606,6 +2607,22 @@ def fit_ground_contacts(
                 *(link.ground_paint for link in architecture.deck_landings[0]),
             ]
         ).intersection(extent)
+    )
+    reserved_paint = shapely.union_all(
+        [
+            bodies,
+            junction_area,
+            reserved_decks,
+            crossing_cuts,
+            track_paving,
+            *ground_paint,
+        ]
+    )
+    ground_paint = (
+        *ground_paint,
+        *ground_lane_markings(
+            paved, roads["road"], reserved_paint, road_widths, ground_replacements
+        ),
     )
     ground_pavement = {}
     fitted_path_cut = shapely.union_all(

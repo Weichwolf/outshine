@@ -1,4 +1,5 @@
 import unittest
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -9,6 +10,8 @@ from outshine.architecture.transport.profile_junction_surface import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
+from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.world.mesh import assemble
 
 
 def pavement(west, south, east, north, intercept=0.0):
@@ -20,6 +23,27 @@ def pavement(west, south, east, north, intercept=0.0):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_ground_lane_markings_follow_the_road_and_leave_a_junction_clear(self):
+        main = shapely.LineString([(-43, 0), (43, 0)])
+        crossing = shapely.LineString([(0, -40), (0, 40)])
+        unmarked = shapely.LineString([(-43, 14), (43, 14)])
+        tags = {"class": "secondary", "surface": "paved"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.03 * xy[:, 0] - 0.04 * xy[:, 1],
+            features=[
+                ("transportation", main, tags),
+                ("transportation", crossing, {"class": "minor", "surface": "paved"}),
+                ("transportation", unmarked, tags | {"lane_markings": "no"}),
+            ],
+        )
+        for radius in (21, 40):
+            world = assemble(source, radius)
+            paint = indexed_surface_elevations(world["pavement paint"])
+            road = indexed_surface_elevations(world.ground_pavement("road"))
+            active = [[-15, 0], [12, 0]]
+            np.testing.assert_allclose(paint(active) - road(active), 0.008, atol=2e-6)
+            self.assertFalse(np.isfinite(paint([[-20, 0], [2.5, 0], [12, 14]])).any())
+
     def test_route_keeps_both_junctions_in_one_continuous_mesh(self):
         road = pavement(-25, -2, 25, 2)
         west = pavement(-18, -4, -7, 4)
