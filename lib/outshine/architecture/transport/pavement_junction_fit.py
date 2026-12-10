@@ -9,6 +9,7 @@ from scipy.optimize import linprog
 from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
+from outshine.geometry.sampling import SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -80,11 +81,21 @@ def _subdivision(grid, local):
         return None, {}
     points, faces, _ = local["road"]
     xyz = points[faces].reshape(-1, 3)
-    sampler = indexed_surface_elevations((xyz, np.arange(len(xyz)).reshape(-1, 3)))
+    triangles = np.arange(len(xyz)).reshape(-1, 3)
+    sampler = indexed_surface_elevations((xyz, triangles))
+    contact = None
 
     def sample_height(xy):
+        nonlocal contact
         z = sampler(xy)
-        if not np.isfinite(z).all():
+        missing = ~np.isfinite(z)
+        if missing.any():
+            if contact is None:
+                contact = SurfaceSampler(
+                    Mesh(xyz, triangles), xy_tolerance_m=CONTACT_TOLERANCE_M
+                )
+            z[missing] = contact.partition_heights(xy[missing])
+        if not np.isfinite(z[missing]).all():
             raise ValueError(
                 "A vehicle track is missing contact with the built carriageway"
             )

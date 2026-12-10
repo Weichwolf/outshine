@@ -18,6 +18,7 @@ from outshine.architecture.transport.pavement_assembly import join_profiled_pave
 from outshine.architecture.transport.pavement_junction_fit import (
     _solve as solve_junction_correction,
 )
+from outshine.architecture.transport.pavement_junction_fit import _subdivision
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -107,6 +108,15 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_vehicle_grade_grid_resolves_a_pavement_edge_contact(self):
+        mesh = pavement(0, 0, 2, 2).mesh
+        faces = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+        grid, _ = _subdivision(faces, {"road": (mesh.vertices, mesh.triangles, faces)})
+        heights = grid.sample_height(np.array([[-0.2e-6, 1.0], [0.5, 1.0]]))
+        np.testing.assert_allclose(heights, [-6e-9, 0.015], atol=1e-12)
+        with self.assertRaisesRegex(ValueError, "missing contact"):
+            grid.sample_height(np.array([[-0.02, 1.0]]))
+
     def test_runoff_bank_keeps_protected_ground_intact(self):
         walk = pavement(-0.9, 0, 0.9, 8).mesh
         ground = pavement(-4, -1, 4, 9).mesh
