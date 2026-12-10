@@ -73,15 +73,17 @@ limit across its walking width. Use `--offset-m 4 3` to rebuild an overlapping
 scene while holding the ports at their original geographic positions.
 The two Cordillera cases distinguish separate road crossings within one
 grouped vector footway. The upper case fixes the tested ports six metres
-beyond the two landings on the same observed footway. The lower case has
-only a mapped local crossing.
+beyond the two landings on the same observed footway. The lower case has a
+short mapped crossing and checks that ordinary assembly finds and builds
+a connection to separate paving. The report measures the connected trace
+on the final surface.
 
 Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
 replay the lower Cordillera link proposal against the assembled native scene.
 The fixed plan checks both pavement seams, a swept trace over the crossing
 and added sidewalk, drainage, and seated retaining faces. `--mesh` exports
-both crops for inspection. The proposal exercises the grade solver separately
-from automatic link placement.
+both crops for inspection. The proposal starts from the original pavement
+and exercises the grade solver separately from automatic link placement.
 
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.
