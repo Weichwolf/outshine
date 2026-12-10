@@ -99,6 +99,10 @@ At a marked local crossing, fit a shared correction to the road and
 adjoining walks. Taper it to the unchanged ground on a common surface,
 check the vehicle profile and recheck the built crossing contacts before
 updating the pavement and markings.
+When a crossing shares a junction with other local roads, solve on a
+common height grid. Check each overlap against the original surface and
+hold reservations and unsupported ground edges fixed. Use one cut boundary
+for the rebuilt road, walks and terrain.
 For a replacement overpass, fit against retained ground pavement and check
 the full retained width against the emitted soffit. Keep the source way and
 its clearance requirement in the accepted plan.

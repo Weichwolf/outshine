@@ -8,30 +8,21 @@ from unittest.mock import patch
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import patch_mesh
-from outshine.architecture.transport.heights import (
-    _face_gradients,
-    _gradient_matrix,
-    _gradient_weights,
+from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.junction_grade_constraints import (
+    junction_grade_constraints,
+    junction_road_sections,
 )
-from outshine.architecture.transport.pavement_crossing_fit import (
-    LOCAL_CROSSING_SPEED_M_S,
-    VEHICLE_WHEELBASE_M,
-    VERTICAL_ACCELERATION_M_S2,
-)
-from outshine.architecture.transport.road_grades import GRADE_LIMITS, SHOULDER_GRADE
-from outshine.architecture.transport.road_landing_grades import _road_bands
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, triangle_weights
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
-    at_grade_width,
     height_on_triangles,
     indexed_surface_elevations,
-    route_area,
 )
 from outshine.world import ground_contacts
 from scipy.optimize import linprog
-from scipy.sparse import csc_matrix, csr_matrix, eye, hstack, vstack
+from scipy.sparse import csr_matrix, eye, hstack, vstack
 
 from lib.tests.fixtures.infrastructure.route_review import _assemble
 
@@ -133,116 +124,6 @@ def _support(surfaces, frame, area):
         return result
 
     return heights, boundaries
-
-
-def _roads(routes, project, area, pavement):
-    for geometry, tags in routes:
-        kind = tags.get("class")
-        if kind not in GRADE_LIMITS or (width := at_grade_width(tags)) is None:
-            continue
-        for axis in shapely.get_parts(
-            project(geometry).intersection(area.buffer(width))
-        ):
-            if axis.geom_type != "LineString" or axis.is_empty:
-                continue
-            footprint = route_area(axis, width).intersection(pavement)
-            if footprint.area > AREA_TOLERANCE_M2:
-                yield axis, width, footprint, GRADE_LIMITS[kind]
-
-
-def _vehicle_rows(index, mesh, axis, width, footprint, area):
-    samples = []
-    step = VEHICLE_WHEELBASE_M / 2
-    for offset in (-width / 3, 0, width / 3):
-        track = shapely.offset_curve(axis, offset).intersection(area)
-        for line in shapely.get_parts(track):
-            if line.geom_type != "LineString" or line.length <= 2 * step:
-                continue
-            stations = np.arange(step, line.length - step, 0.25)
-            at = (stations[:, None] + [-step, 0, step]).ravel()
-            xy = shapely.get_coordinates(
-                shapely.line_interpolate_point(line, at)
-            ).reshape(-1, 3, 2)
-            supported = shapely.covers(
-                footprint.buffer(CONTACT_TOLERANCE_M), shapely.linestrings(xy)
-            )
-            samples.extend(xy[supported])
-    if not samples:
-        return csr_matrix((0, len(mesh.vertices)))
-    xy = np.asarray(samples).reshape(-1, 2)
-    faces = mesh.triangles[index.nearest(shapely.points(xy))]
-    weights = triangle_weights(mesh.vertices[faces, :2], xy)
-    weights *= np.tile([1, -2, 1], len(samples))[:, None] / step**2
-    return csr_matrix(
-        (weights.ravel(), (np.repeat(np.arange(len(samples)), 9), faces.ravel())),
-        shape=(len(samples), len(mesh.vertices)),
-    )
-
-
-def _constraints(mesh, area, roads, walk, walk_areas, heading, grade, crossfall):
-    v, f = mesh.vertices, mesh.triangles
-    index = shapely.STRtree(shapely.polygons(v[f, :2]))
-    weights = _gradient_weights(v[:, :2], f)
-    rows, limits, elastic = [], [], []
-
-    def faces_in(region):
-        hit = index.query(region, "intersects")
-        return hit[
-            shapely.area(shapely.intersection(index.geometries[hit], region)) > 1e-8
-        ]
-
-    def add(matrix, cap, target=False):
-        limits.append(np.broadcast_to(cap, (matrix.shape[0],)))
-        rows.append(matrix)
-        relax = np.zeros(matrix.shape[0])
-        if target:
-            relax[1::2] = 1
-        elastic.append(relax)
-
-    def slopes(faces, axes, maximum, target=False):
-        coefficient = np.einsum("ij,fjk->fik", axes, weights[faces])
-        matrix = _gradient_matrix(f[faces], coefficient, len(v))[:, : len(v)]
-        cap = np.tile(maximum, len(faces))
-        if not target:
-            cap = np.maximum(cap, abs(matrix @ v[:, 2]))
-        add(matrix, cap, target)
-
-    slopes(np.arange(len(f)), np.eye(2), [SHOULDER_GRADE, SHOULDER_GRADE])
-    vehicle_count = 0
-    for line, width, footprint, limit in roads:
-        bands, directions = _road_bands(line, width, footprint)
-        for band, u in zip(bands, directions, strict=True):
-            slopes(
-                faces_in(band.intersection(footprint)),
-                np.stack((u, u[::-1] * [-1, 1])),
-                [limit, 0.08],
-            )
-        vehicle = _vehicle_rows(index, mesh, line, width, footprint, area)
-        cap = np.maximum(
-            abs(vehicle @ v[:, 2]),
-            VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
-        )
-        add(vehicle, cap)
-        vehicle_count += len(cap)
-
-    slopes(faces_in(walk), heading, [grade, crossfall], target=True)
-    adjacent = shapely.contains_xy(
-        walk_areas.difference(walk), *v[f, :2].mean(axis=1).T
-    )
-    slopes(np.flatnonzero(adjacent), heading, [grade, crossfall])
-    matrix = vstack(rows, format="csc")
-    baseline = matrix @ v[:, 2]
-    caps = np.concatenate(limits)
-    system = hstack(
-        (
-            vstack((matrix, -matrix)),
-            csc_matrix(-np.tile(np.concatenate(elastic), 2)[:, None]),
-        ),
-        format="csc",
-    )
-    scale = 1 / np.clip(abs(system).max(axis=1).toarray().ravel(), 1, 1000)
-    bounds = np.r_[caps - baseline, caps + baseline]
-    return system.multiply(scale[:, None]).tocsc(), bounds * scale, scale, vehicle_count
 
 
 def _minimum_crossfall(system, rhs, scale, fixed, height_limit, crossfall):
@@ -396,10 +277,10 @@ def main():
     d = np.subtract(course.coords[-1], course.coords[0])
     u = d / np.linalg.norm(d)
     heading = np.stack((u, u[::-1] * [-1, 1]))
-    system, rhs, scale, samples = _constraints(
+    system, rhs, scale, samples = junction_grade_constraints(
         mesh,
         area,
-        _roads(trial["routes"], project, area, surfaces["road"]),
+        junction_road_sections(trial["routes"], project, area, surfaces["road"]),
         walk,
         paved,
         heading,
