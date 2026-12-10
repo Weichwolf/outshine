@@ -289,7 +289,7 @@ def stage_receiving_walk(layout, ramp, ground, walks, surfaces):
     bounds = area.buffer(layout.width).bounds
     panels = []
     for name, mesh in surfaces.items():
-        if name in (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
+        if name in ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS):
             v, f = crop_triangles(*mesh, bounds)
             panels.append(v[f])
     p = np.concatenate(panels)
