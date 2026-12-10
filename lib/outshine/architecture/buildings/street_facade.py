@@ -141,6 +141,7 @@ def draw_low_front(
     grounded=True,
     bays=True,
     room_floor_min=-np.inf,
+    entrance_light_seats=None,
 ):
     width, axis, normal = edge_frame(a, b)
     height = top - bottom
@@ -183,6 +184,7 @@ def draw_low_front(
                 height,
                 footprint,
                 doorway=door,
+                entrance_light_seats=entrance_light_seats,
             )
             if _daylit_entry(front, threshold, detail)
             else ()
@@ -228,6 +230,7 @@ def draw_street_storey(
     buried=None,
     *,
     footprint=None,
+    entrance_light_seats=None,
 ):
     if np.linalg.norm(b - a) < 0.01:
         return
@@ -287,6 +290,7 @@ def draw_street_storey(
         height,
         footprint,
         doorway=doorway,
+        entrance_light_seats=entrance_light_seats,
     )
     for opening, material, relief in openings:
         if material == "glass" and opening in glazed:

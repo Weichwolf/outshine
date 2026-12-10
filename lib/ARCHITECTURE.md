@@ -105,6 +105,8 @@ recessed threshold for meshing.
 Ground-floor points of interest can identify public use within an unambiguous
 building footprint. A fitted entrance can share a daylit room with adjacent
 windows when the room fits behind its threshold.
+A public entrance room can mount a luminaire at the fitted ceiling.
+Its lens and photometric source share the same accepted placement.
 Fit cantilevered entrance covers to the paved landing, available wall and
 reserved space above the approach before adding the cover to the geometry.
 

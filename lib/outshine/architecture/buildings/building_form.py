@@ -105,6 +105,7 @@ def draw_building(
     *,
     rail_enclosure: Literal["portal", "crossing"] | None = None,
     blocked_openings=None,
+    entrance_light_seats=None,
 ):
     if wall_top == form.top:
         for roof in polygons(exposed_cap(form.polygon, form.top, neighbours)):
@@ -167,6 +168,7 @@ def draw_building(
             wall=wall,
             foundation_material=wall if portal else "foundation",
             front=front,
+            entrance_light_seats=entrance_light_seats,
             street=not portal
             and has_street_storey(form)
             and wall_top - form.bottom > STREET_STOREY_M,
@@ -313,6 +315,7 @@ def building_walls(
     street=False,
     wall_ground=None,
     blocked_openings=None,
+    entrance_light_seats=None,
 ):
     polygon = shapely.orient_polygons(polygon)
     room_side = None
@@ -378,6 +381,7 @@ def building_walls(
                     grounded=grounded,
                     bays=bays,
                     room_floor_min=bottom + STREET_STOREY_M,
+                    entrance_light_seats=entrance_light_seats,
                 )
                 continue
             floor_top = min(top, bottom + STREET_STOREY_M) if street_floor else bottom
@@ -394,6 +398,7 @@ def building_walls(
                     entry,
                     buried,
                     footprint=room_footprint,
+                    entrance_light_seats=entrance_light_seats,
                 )
             if floor_top >= top:
                 continue

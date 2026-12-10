@@ -15,6 +15,10 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    FIXTURE_DEPTH_M,
+    install_entrance_luminaires,
+)
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
 from outshine.architecture.buildings.street_facade import draw_low_front, entrance_steps
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
@@ -22,7 +26,7 @@ from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.geometry.normals import vertex_normals
-from outshine.materials.palette import WINDOW_GLAZING
+from outshine.materials.palette import ENTRANCE_LIGHT_LENS, WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
 
@@ -404,6 +408,7 @@ class LowFacadeTest(unittest.TestCase):
                 front.side : front.side + 2
             ]
             drawn = MeshBuffers()
+            rooms = []
             draw_low_front(
                 drawn,
                 a,
@@ -415,8 +420,10 @@ class LowFacadeTest(unittest.TestCase):
                 front,
                 footprint=polygon,
                 bays=False,
+                entrance_light_seats=rooms,
             )
             self.assertIn("entrance door", drawn)
+            lamps = install_entrance_luminaires(drawn, rooms, ())
             if backed:
                 pane, _ = drawn[WINDOW_GLAZING]
                 floor, _ = drawn["interior floor"]
@@ -427,8 +434,24 @@ class LowFacadeTest(unittest.TestCase):
                         polygon, shapely.points(np.asarray(floor)[:, :2])
                     ).all()
                 )
+                (room,) = rooms
+                (lamp,) = lamps
+                lens = np.asarray(drawn[ENTRANCE_LIGHT_LENS][0])
+                self.assertTrue(
+                    shapely.covers(polygon, shapely.points(lens[:, :2])).all()
+                )
+                self.assertLess(lamp[2], float(lens[:, 2].min()))
+                self.assertAlmostEqual(
+                    room.ceiling_seat[2] - lens[0, 2], FIXTURE_DEPTH_M + 0.002
+                )
+                clear_span = np.array([[[-2, 0, 0], [2, 0, 0], [0, 4, 0]]], float)
+                blocked = install_entrance_luminaires(
+                    MeshBuffers(), rooms, (ClearanceCut(clear_span, model.top),)
+                )
+                self.assertFalse(blocked)
             else:
                 self.assertNotIn(WINDOW_GLAZING, drawn)
+                self.assertFalse(lamps)
 
     def test_frontage_uses_a_clear_path_and_lands_on_the_solved_pad(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
