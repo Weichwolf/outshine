@@ -48,6 +48,14 @@ def replay(case, snapshot, pins, cache):
             nearest = min(approaches, key=lambda item: item.course.distance(port))
             guides.append(nearest.course)
     if crossing is not None:
+        local = world.paved_walk_route(
+            crossing.course.coords[0],
+            crossing.course.coords[-1],
+            crossing.course.buffer(5 * case["width_m"]),
+            width=case["width_m"],
+            maximum_grade=case["maximum_grade"],
+            maximum_crossfall=case["maximum_crossfall"],
+        )
         report["crossing"] = {
             "span_m": round(crossing.span.length, 3),
             "centreline_grade": round(crossing.centreline_grade, 5),
@@ -55,6 +63,7 @@ def replay(case, snapshot, pins, cache):
             "linked_approaches": sum(
                 _crossing_serves_approach(crossing, item) for item in approaches
             ),
+            "swept_trace_m": None if local is None else round(local.length, 3),
         }
         guides.append(crossing.course)
     window = shapely.union_all(guides).buffer(5 * case["width_m"])

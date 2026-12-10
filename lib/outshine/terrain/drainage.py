@@ -88,12 +88,7 @@ def _drainage_grid(area, pitch_m, margin_m, max_samples):
     )
 
 
-def added_ponding_depth(
-    before, after, area, obstacles, *, pitch_m, margin_m, max_samples
-):
-    """Compare spill depths on common samples with an open window perimeter."""
-    if area.is_empty:
-        return 0.0
+def _compare_drainage(before, after, area, obstacles, pitch_m, margin_m, max_samples):
     grid = _drainage_grid(area, pitch_m, margin_m, max_samples)
     if grid is None:
         return None
@@ -117,9 +112,82 @@ def added_ponding_depth(
     draining = covered & np.isfinite(previous) & np.isfinite(proposed)
     if not np.any(draining & edited) or np.any(edited & covered & ~draining):
         return None
-    previous_depth = previous[draining] - old[draining]
-    proposed_depth = proposed[draining] - new[draining]
-    return float(np.max(proposed_depth - previous_depth, initial=0))
+    depth_change = np.zeros_like(old)
+    depth_change[draining] = (proposed[draining] - new[draining]) - (
+        previous[draining] - old[draining]
+    )
+    return xy.reshape(*x.shape, 2), old, new, covered, edited, previous, depth_change
+
+
+def added_ponding_depth(
+    before, after, area, obstacles, *, pitch_m, margin_m, max_samples
+):
+    """Compare spill depths on common samples with an open window perimeter."""
+    if area.is_empty:
+        return 0.0
+    result = _compare_drainage(
+        before, after, area, obstacles, pitch_m, margin_m, max_samples
+    )
+    return None if result is None else float(result[-1].max(initial=0))
+
+
+def retained_drainage_outlet(
+    before,
+    after,
+    area,
+    obstacles,
+    *,
+    pitch_m,
+    margin_m,
+    max_samples,
+    maximum_depth_change,
+):
+    """Constrain the least-changed old outlet for the deepest new obstruction."""
+    if area.is_empty:
+        return None
+    survey = _compare_drainage(
+        before, after, area, obstacles, pitch_m, margin_m, max_samples
+    )
+    if survey is None:
+        return None
+    xy, old, new, covered, edited, previous, depth_change = survey
+    source = np.unravel_index(depth_change.argmax(), depth_change.shape)
+    if depth_change[source] <= maximum_depth_change:
+        return None
+    level = previous[source] + new[source] - old[source] + maximum_depth_change
+    level -= 4 * CONTACT_TOLERANCE_M
+    passable = covered & (old <= level) & (edited | (new <= level))
+    if not passable[source]:
+        return None
+    rows, columns = old.shape
+    pending = [(0.0, 0, *source)]
+    costs = {source: (0.0, 0)}
+    parent = {}
+    while pending:
+        change, distance, row, column = heappop(pending)
+        here = row, column
+        if costs[here] != (change, distance):
+            continue
+        if row in (0, rows - 1) or column in (0, columns - 1):
+            path = [here]
+            while path[-1] != source:
+                path.append(parent[path[-1]])
+            cells = tuple(np.asarray(path).T)
+            return xy[cells][edited[cells]], level
+        for dr, dc in NEIGHBOURS:
+            there = row + dr, column + dc
+            if not passable[there] or (
+                dr
+                and dc
+                and not (covered[row + dr, column] or covered[row, column + dc])
+            ):
+                continue
+            cost = (change + max(0.0, new[there] - level), distance + 1)
+            if cost < costs.get(there, (np.inf, 0)):
+                costs[there] = cost
+                parent[there] = here
+                heappush(pending, (*cost, *there))
+    return None
 
 
 def drainage_guide(height):

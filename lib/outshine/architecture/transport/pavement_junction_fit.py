@@ -10,7 +10,7 @@ from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, triangle_weights
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     at_grade_width,
@@ -19,6 +19,7 @@ from outshine.terrain.ground_surface import (
     project_triangles,
     route_area,
 )
+from outshine.terrain.wall_ground import WallGround
 
 from .bridge_junctions import patch_mesh
 from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells, walking_grade_bands
@@ -61,25 +62,7 @@ def _pavement_areas(local, area):
     }
 
 
-def _subdivision(grid, local):
-    regions, owners, gradients, fragments = [], [], [], {}
-    total = 0
-    for name, (points, faces, panels) in local.items():
-        owner, source, pieces = clip_grade_cells(panels, grid)
-        total += len(pieces)
-        if total > JUNCTION_BUDGET.max_faces:
-            return None, {}
-        native = points[faces[source]]
-        if not len(native):
-            continue
-        slope = _face_gradients(points[:, :2], faces[source], points[:, 2])
-        regions.append(pieces)
-        owners.append(owner)
-        gradients.append(slope)
-        fragments[name] = owner, pieces, native
-    if not regions:
-        return None, {}
-    points, faces, _ = local["road"]
+def _road_height(points, faces):
     xyz = points[faces].reshape(-1, 3)
     triangles = np.arange(len(xyz)).reshape(-1, 3)
     sampler = indexed_surface_elevations((xyz, triangles))
@@ -101,12 +84,34 @@ def _subdivision(grid, local):
             )
         return z
 
+    return sample_height
+
+
+def _subdivision(grid, local):
+    regions, owners, gradients, fragments = [], [], [], {}
+    total = 0
+    for name, (points, faces, panels) in local.items():
+        owner, source, pieces = clip_grade_cells(panels, grid)
+        total += len(pieces)
+        if total > JUNCTION_BUDGET.max_faces:
+            return None, {}
+        native = points[faces[source]]
+        if not len(native):
+            continue
+        slope = _face_gradients(points[:, :2], faces[source], points[:, 2])
+        regions.append(pieces)
+        owners.append(owner)
+        gradients.append(slope)
+        fragments[name] = owner, pieces, native
+    if not regions:
+        return None, {}
+    points, faces, _ = local["road"]
     return (
         GradeSubdivision(
             np.concatenate(regions),
             np.concatenate(owners),
             np.concatenate(gradients),
-            sample_height,
+            _road_height(points, faces),
         ),
         fragments,
     )
@@ -202,6 +207,133 @@ def _solve(
     return result
 
 
+def _crossing_lattice(area, local, breaks, spacing):
+    if area.is_empty:
+        return None
+    triangles = np.concatenate([points[faces] for points, faces, _ in local.values()])
+    panels = shapely.polygons(triangles[..., :2])
+    rim = area.boundary
+    collar = rim.buffer(spacing / 80)
+    edges = shapely.boundary(panels[shapely.dwithin(panels, rim, spacing / 128)])
+    joins = tuple(
+        line
+        for line in shapely.get_parts(shapely.intersection(edges, collar))
+        if line.geom_type == "LineString" and line.length > CONTACT_TOLERANCE_M
+    )
+    mesh = patch_mesh(
+        area,
+        lambda xy: np.zeros(len(xy)),
+        np.zeros(2),
+        spacing,
+        breaks=(*joins, *breaks),
+    )
+    if not 0 < len(mesh.vertices) <= JUNCTION_BUDGET.max_vertices:
+        return None
+    xy = mesh.vertices[:, :2]
+    z = WallGround.from_triangles(triangles).heights(
+        xy, tolerance=4 * CONTACT_TOLERANCE_M
+    )
+    if not np.isfinite(z).all():
+        return None
+    return Mesh(np.c_[xy, z], mesh.triangles)
+
+
+def _preserve_outlet(mesh, grid, system, rhs, scale, outlet):
+    xy, level = outlet
+    cells = shapely.STRtree(grid).query(shapely.points(xy), "intersects")
+    if not cells.size:
+        return system, rhs, scale
+    used, first = np.unique(cells[0], return_index=True)
+    nodes = mesh.triangles[cells[1, first]]
+    weights = triangle_weights(mesh.vertices[nodes, :2], xy[used])
+    rows = csr_matrix(
+        (weights.ravel(), (np.repeat(np.arange(len(nodes)), 3), nodes.ravel())),
+        shape=(len(nodes), system.shape[1]),
+    )
+    return (
+        vstack((system, rows), format="csc"),
+        np.r_[rhs, level - np.sum(weights * mesh.vertices[nodes, 2], axis=1)],
+        np.r_[scale, np.ones(len(nodes))],
+    )
+
+
+def _rebuild_seam(area, local, grid, points):
+    seam = shapely.get_parts(area.boundary)
+    source = np.concatenate([vertices[faces] for vertices, faces, _ in local.values()])
+    native = shapely.STRtree(shapely.polygons(source[..., :2]))
+    edge, panel = native.query(seam, "intersects")
+    shared = shapely.intersection(seam[edge], native.geometries[panel])
+    sample, owner = shapely.get_coordinates(shared, return_index=True)
+    if not len(sample):
+        return False
+    new = shapely.STRtree(grid).nearest(shapely.points(sample))
+    sample = sample[:, None, :]
+    before = height_on_triangles(sample, source[panel[owner]])
+    after = height_on_triangles(sample, points[new])
+    return bool(np.all(abs(after - before) <= CONTACT_TOLERANCE_M))
+
+
+def _rebuild_crossing(
+    mesh,
+    area,
+    local,
+    sections,
+    walk_ground,
+    walk_bands,
+    limits,
+    height_limit,
+    outlet,
+):
+    xy, faces = mesh.vertices[:, :2], mesh.triangles
+    grid = shapely.polygons(xy[faces])
+    fixed = shapely.dwithin(shapely.points(xy), area.boundary, 3 * CONTACT_TOLERANCE_M)
+    remeshed = ~fixed[faces].all(axis=1)
+    road_points, road_faces, _ = local["road"]
+    try:
+        system, rhs, scale, _ = junction_grade_constraints(
+            mesh,
+            area,
+            sections,
+            walk_ground,
+            walk_bands,
+            *limits,
+            remeshed_faces=remeshed,
+            original_road_height=_road_height(road_points, road_faces),
+        )
+    except ValueError:
+        return None
+    if outlet is not None:
+        system, rhs, scale = _preserve_outlet(mesh, grid, system, rhs, scale, outlet)
+    change = _solve(mesh, grid, system, rhs, scale, fixed, height_limit)
+    if change is None:
+        return None
+    points = np.c_[xy, mesh.vertices[:, 2] + change][faces[remeshed]]
+    grid = grid[remeshed]
+    affected = shapely.union_all(grid)
+    if not _rebuild_seam(affected, local, grid, points):
+        return None
+    patches = {}
+    total = 0
+    maximum_change = 0.0
+    for name, (native, faces, panels) in local.items():
+        owner, source, pieces = clip_grade_cells(panels, grid)
+        total += len(pieces)
+        if total > JUNCTION_BUDGET.max_faces:
+            return None
+        if not len(pieces):
+            continue
+        sample, part = shapely.get_coordinates(pieces, return_index=True)
+        sample = sample[:, None, :]
+        before = height_on_triangles(sample, native[faces[source[part]]])
+        after = height_on_triangles(sample, points[owner[part]])
+        maximum_change = max(maximum_change, float(abs(after - before).max()))
+        if maximum_change > height_limit + CONTACT_TOLERANCE_M:
+            return None
+        vertices, topology = project_triangles(pieces, points[owner])
+        patches[name] = Mesh(vertices, topology)
+    return CrossingGroundFit(patches, affected, maximum_change)
+
+
 def fit_junction_crossing(
     crossing,
     routes,
@@ -212,6 +344,8 @@ def fit_junction_crossing(
     ramps=(),
     plinths=(),
     simplify_road_edge=False,
+    rebuild_width=None,
+    outlet=None,
 ):
     if not crossing.marked:
         return None
@@ -229,8 +363,14 @@ def fit_junction_crossing(
 
     width = at_grade_width(tags)
     course = project(crossing.course)
-    walk = route_area(course, crossing.width)
-    walk_bands = walking_grade_bands(course, walk, crossing.width)
+    if rebuild_width is None:
+        walk = route_area(course, crossing.width)
+        walk_bands = walking_grade_bands(course, walk, crossing.width)
+    else:
+        # Include the swept ends and leave room for its contact sampling.
+        band = rebuild_width * 1.05
+        walk = course.buffer(band / 2, quad_segs=16)
+        walk_bands = walking_grade_bands(course, walk, band)
     reach = CORRECTION_REACH_WIDTHS * width
     left, south, right, north = walk.bounds
     area = shapely.box(
@@ -240,6 +380,9 @@ def fit_junction_crossing(
         north + width,
     )
     spacing = JUNCTION_SPACING_M
+    if rebuild_width is not None:
+        area = area.buffer(-VEHICLE_WHEELBASE_M, join_style="mitre")
+        spacing = rebuild_width / 2
     if plinths:
         # Extend beyond the local junction so the grade can return to both approaches.
         along = (np.array([start, end]) - origin) @ axes[0]
@@ -306,6 +449,41 @@ def fit_junction_crossing(
     if not bounds["road"].union(walk_ground).buffer(CONTACT_TOLERANCE_M).covers(walk):
         return None
     road_edge = bounds["road"].boundary
+    if rebuild_width is not None:
+        editable = area.difference(blocked, grid_size=1e-6).buffer(0)
+        mesh = _crossing_lattice(
+            editable, local, (walk.boundary, road_edge, walk_ground.boundary), spacing
+        )
+        if mesh is None:
+            return None
+        if outlet is not None:
+            samples, level = outlet
+            outlet = _transform(samples - origin, axes.T), level
+        sections = junction_road_sections(routes, project, editable, bounds["road"])
+        result = _rebuild_crossing(
+            mesh,
+            editable,
+            local,
+            sections,
+            walk_ground,
+            walk_bands,
+            limits,
+            width * MAXIMUM_GRADE,
+            outlet,
+        )
+        if result is None:
+            return None
+        patches = {
+            name: Mesh(
+                np.c_[
+                    _transform(patch.vertices[:, :2], axes) + origin,
+                    patch.vertices[:, 2],
+                ],
+                patch.triangles,
+            )
+            for name, patch in result.surface.items()
+        }
+        return replace(result, surface=patches, affected=unproject(result.affected))
     if simplify_road_edge:
         road_edge = shapely.simplify(road_edge, CONTACT_TOLERANCE_M)
     mesh = patch_mesh(

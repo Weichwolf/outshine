@@ -41,6 +41,7 @@ class GroundCrosswalk:
     warning_pavers: tuple[shapely.Polygon, ...]
     landings: tuple[shapely.Polygon, ...] = ()
     profile_change_m: float = 0.0
+    requires_grade_fit: bool = False
 
     @property
     def marked(self):
@@ -290,6 +291,7 @@ def ground_crosswalks(
     connections=(),
     connection_reserved=None,
     soil_meshes=(),
+    plan_steep=False,
 ):
     if pavement.is_empty or walks.is_empty:
         return ()
@@ -389,7 +391,9 @@ def ground_crosswalks(
             landings,
         )
         if linked and product.centreline_grade > MAXIMUM_GRADE:
-            return None
+            if not plan_steep or not product.marked:
+                return None
+            product = replace(product, requires_grade_fit=True)
         return product, approaches
 
     for path, tags, width, source, linked in paths:
@@ -417,6 +421,7 @@ def ground_crosswalks(
             if linked and not ground_turns_clear_landings(
                 roads, road_tags, contact, pavement, approaches
             ):
+                pending = None
                 for candidate in _shifted_crossing_courses(
                     course, span, axes[contact], centre, width, widths[contact]
                 ):
@@ -448,9 +453,15 @@ def ground_crosswalks(
                     if shifted_fit is not None and ground_turns_clear_landings(
                         roads, road_tags, contact, pavement, shifted_fit[1]
                     ):
+                        if shifted_fit[0].requires_grade_fit:
+                            if pending is None:
+                                pending = shifted_fit[0]
+                            continue
                         product, _ = shifted_fit
                         break
                 else:
-                    continue
+                    if pending is None:
+                        continue
+                    product = pending
             products.append(product)
     return tuple(products)
