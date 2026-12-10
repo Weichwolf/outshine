@@ -39,7 +39,7 @@ VEHICLE_WHEELBASE_M = 2.0
 @dataclass(frozen=True, slots=True)
 class CrossingGroundFit:
     surface: dict[str, Mesh]
-    affected: shapely.Polygon
+    affected: shapely.Geometry
     maximum_change_m: float
 
 

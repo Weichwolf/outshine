@@ -553,10 +553,11 @@ def cut_terrain(vertices, faces, area):
     )
 
 
-def replace_terrain_patch(vertices, faces, patch_vertices, patch_faces):
+def replace_terrain_patch(vertices, faces, patch_vertices, patch_faces, *, footprint=None):
     if not len(patch_faces):
         return vertices, faces
-    footprint = shapely.union_all(shapely.polygons(patch_vertices[patch_faces, :2]))
+    if footprint is None:
+        footprint = shapely.union_all(shapely.polygons(patch_vertices[patch_faces, :2]))
     ground, remaining = cut_terrain(vertices, faces, footprint)
     return np.vstack((ground, patch_vertices)), np.vstack(
         (remaining, patch_faces + len(ground))

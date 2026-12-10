@@ -1,0 +1,253 @@
+"""Fit a shared height correction on the built surfaces around a crossing."""
+
+import numpy as np
+import shapely
+from scipy.optimize import linprog
+from scipy.sparse import csr_matrix, eye, hstack, vstack
+
+from outshine.contracts import Mesh
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import (
+    PAVED_WALK_MATERIALS,
+    at_grade_width,
+    height_on_triangles,
+    indexed_surface_elevations,
+    project_triangles,
+    route_area,
+)
+
+from .bridge_junctions import patch_mesh
+from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
+from .ground_crosswalks import LOCAL_CROSSING_ROADS
+from .heights import HeightBudget, _face_gradients
+from .junction_grade_constraints import (
+    GradeSubdivision,
+    junction_grade_constraints,
+    junction_road_sections,
+)
+from .passage_pavement import MAXIMUM_GRADE
+from .pavement_crossing_fit import (
+    CORRECTION_REACH_WIDTHS,
+    CROSSING_CROSSFALL,
+    CrossingGroundFit,
+    _frame,
+    _local_panels,
+    _road_segment,
+    _transform,
+)
+from .road_grades import GRADE_LIMITS
+
+JUNCTION_BUDGET = HeightBudget(time_limit_s=1, max_vertices=4096, max_faces=32768)
+JUNCTION_SPACING_M = 0.70
+
+
+def _pavement_areas(local, area):
+    return {
+        name: shapely.union_all(panels, grid_size=1e-6).intersection(area)
+        for name, (_, _, panels) in local.items()
+        if name in ("road", *PAVED_WALK_MATERIALS)
+    }
+
+
+def _subdivision(grid, local):
+    regions, owners, gradients, fragments = [], [], [], {}
+    total = 0
+    for name, (points, faces, panels) in local.items():
+        owner, source, pieces = clip_grade_cells(panels, grid)
+        total += len(pieces)
+        if total > JUNCTION_BUDGET.max_faces:
+            return None, {}
+        native = points[faces[source]]
+        if not len(native):
+            continue
+        slope = _face_gradients(points[:, :2], faces[source], points[:, 2])
+        regions.append(pieces)
+        owners.append(owner)
+        gradients.append(slope)
+        fragments[name] = owner, pieces, native
+    if not regions:
+        return None, {}
+    points, faces, _ = local["road"]
+    xyz = points[faces].reshape(-1, 3)
+    sampler = indexed_surface_elevations((xyz, np.arange(len(xyz)).reshape(-1, 3)))
+
+    def sample_height(xy):
+        z = sampler(xy)
+        if not np.isfinite(z).all():
+            raise ValueError(
+                "A vehicle track is missing contact with the built carriageway"
+            )
+        return z
+
+    return (
+        GradeSubdivision(
+            np.concatenate(regions),
+            np.concatenate(owners),
+            np.concatenate(gradients),
+            sample_height,
+        ),
+        fragments,
+    )
+
+
+def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
+    free = np.flatnonzero(~pinned)
+    if not len(free):
+        return None
+    weight = np.bincount(
+        mesh.triangles.ravel(),
+        np.repeat(shapely.area(grid) / 3, 3),
+        minlength=len(mesh.vertices),
+    )
+    directions = system[:, :-1]
+    local = directions[:, free]
+    unit = eye(len(free), format="csc")
+    inequalities = vstack(
+        (
+            hstack((local, csr_matrix(local.shape))),
+            hstack((unit, -unit)),
+            hstack((-unit, -unit)),
+        ),
+        format="csc",
+    )
+    fit = linprog(
+        np.r_[np.zeros(len(free)), weight[free]],
+        A_ub=inequalities,
+        b_ub=np.r_[rhs, np.zeros(2 * len(free))],
+        bounds=[(-vertical_limit, vertical_limit)] * len(free)
+        + [(0, None)] * len(free),
+        method="highs-ds",
+        options={
+            "time_limit": JUNCTION_BUDGET.time_limit_s,
+            "primal_feasibility_tolerance": 1e-10,
+        },
+    )
+    if not fit.success:
+        return None
+    result = np.zeros(len(mesh.vertices))
+    result[free] = fit.x[: len(free)]
+    return result if ((directions @ result - rhs) / scale).max() <= 1e-7 else None
+
+
+def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
+    if not crossing.marked:
+        return None
+    contact = _road_segment(crossing, routes)
+    if contact is None:
+        return None
+    origin, start, end, tags = contact
+    axes = _frame(end - start)
+
+    def project(geometry):
+        return shapely.transform(geometry, lambda xy: _transform(xy - origin, axes.T))
+
+    def unproject(geometry):
+        return shapely.transform(geometry, lambda xy: _transform(xy, axes) + origin)
+
+    width = at_grade_width(tags)
+    course = project(crossing.course)
+    heading = _frame(np.subtract(course.coords[-1], course.coords[0]))
+    walk = route_area(course, crossing.width)
+    reach = CORRECTION_REACH_WIDTHS * width
+    left, south, right, north = walk.bounds
+    area = shapely.box(
+        min(left - width, -reach),
+        south - width,
+        max(right + width, reach),
+        north + width,
+    )
+    work = unproject(area)
+    if not extent.covers(work):
+        return None
+    local = dict(_local_panels(surfaces, origin, axes, work))
+    limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL])
+    needs_fit = False
+    for name in ("road", *PAVED_WALK_MATERIALS):
+        xyz, faces, panels = local[name]
+        hit = shapely.area(shapely.intersection(panels, walk)) > AREA_TOLERANCE_M2
+        slope = _face_gradients(xyz[:, :2], faces[hit], xyz[:, 2])
+        needs_fit |= bool(np.any(abs(slope @ heading.T) > limits + 1e-7))
+    if not needs_fit:
+        return None
+    supported = shapely.union_all(
+        np.concatenate([panels for _, _, panels in local.values()]), grid_size=1e-6
+    )
+    openings = area.difference(supported.buffer(CONTACT_TOLERANCE_M))
+    faster_roads = shapely.union_all(
+        [
+            route_area(project(axis), breadth)
+            for axis, tags in routes
+            if tags.get("class") in GRADE_LIMITS
+            and tags.get("class") not in LOCAL_CROSSING_ROADS
+            and (breadth := at_grade_width(tags)) is not None
+            and axis.dwithin(work, breadth / 2)
+        ]
+    )
+    blocked = shapely.union_all(
+        [project(reserved), faster_roads, openings]
+    ).intersection(area)
+    bounds = _pavement_areas(local, area)
+    walk_ground = shapely.union_all(
+        [bounds.get(name, shapely.Polygon()) for name in PAVED_WALK_MATERIALS]
+    )
+    if not bounds["road"].union(walk_ground).buffer(CONTACT_TOLERANCE_M).covers(walk):
+        return None
+    mesh = patch_mesh(
+        area,
+        lambda xy: np.zeros(len(xy)),
+        np.zeros(2),
+        JUNCTION_SPACING_M,
+        breaks=(
+            walk.boundary,
+            blocked.boundary,
+            bounds["road"].boundary,
+            walk_ground.boundary,
+        ),
+    )
+    if len(mesh.vertices) > JUNCTION_BUDGET.max_vertices:
+        return None
+    grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+    subdivision, fragments = _subdivision(grid, local)
+    if subdivision is None:
+        return None
+    fixed = shapely.dwithin(
+        shapely.points(mesh.vertices[:, :2]), area.boundary, CONTACT_TOLERANCE_M
+    )
+    blocked_faces = (
+        shapely.area(shapely.intersection(grid, blocked)) > AREA_TOLERANCE_M2
+    )
+    fixed[mesh.triangles[blocked_faces]] = True
+    try:
+        system, rhs, scale, _ = junction_grade_constraints(
+            mesh,
+            area,
+            junction_road_sections(routes, project, area, bounds["road"]),
+            walk,
+            walk_ground,
+            heading,
+            *limits,
+            subdivision=subdivision,
+        )
+    except ValueError:
+        return None
+    correction = _solve(mesh, grid, system, rhs, scale, fixed, width * MAXIMUM_GRADE)
+    if correction is None:
+        return None
+    delta = np.c_[mesh.vertices[:, :2], correction][mesh.triangles]
+    active = np.any(delta[:, :, 2] != 0, axis=1)
+    patches = {}
+    for name, (owner, pieces, native) in fragments.items():
+        keep = active[owner]
+        if not keep.any():
+            continue
+        corrected = native[keep].copy()
+        corrected[:, :, 2] += height_on_triangles(
+            corrected[:, :, :2], delta[owner[keep]]
+        )
+        v, f = project_triangles(pieces[keep], corrected)
+        v[:, :2] = _transform(v[:, :2], axes) + origin
+        patches[name] = Mesh(v, f)
+    if not patches:
+        return None
+    affected = unproject(shapely.union_all(grid[active]))
+    return CrossingGroundFit(patches, affected, float(abs(correction).max()))

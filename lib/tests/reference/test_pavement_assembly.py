@@ -586,6 +586,47 @@ class PavementAssemblyTest(unittest.TestCase):
             atol=2e-6,
         )
 
+    def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
+        road = {"class": "minor", "surface": "paved", "width": "5.0"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.05 * xy[:, 0] - 0.005 * xy[:, 1],
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 0), (30, 0)]),
+                    road | {"id": 11},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(4.5, 0), (4.5, 30)]),
+                    road | {"id": 12},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -12), (0, 12)]),
+                    {"class": "path", "subclass": "footway", "footway": "crossing"},
+                ),
+            ],
+        )
+        world = assemble(source, 26)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual(crossing.road, 11)
+        self.assertGreater(crossing.profile_change_m, 0.01)
+        route = world.paved_walk_route(
+            (0, -3),
+            (0, 3),
+            shapely.box(-4, -6, 4, 6),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+        stations = np.array([[-21, 0], [21, 0], [4.5, 22]])
+        pavement = indexed_surface_elevations(world.ground_pavement("road"))
+        np.testing.assert_allclose(
+            pavement(stations), source.height(stations), atol=2e-6
+        )
+
     def test_crosswalk_joins_two_walks_and_owns_its_pavement_markings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(0, -12), (0, 12)])

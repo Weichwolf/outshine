@@ -7,6 +7,7 @@ import shapely
 
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.pavement_crossing_fit import fit_pavement_crossing
+from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
@@ -41,11 +42,16 @@ def install_crossing_fits(
                 *(other.footprint for other in crossings if other is not crossing),
             ]
         )
-        fit = fit_pavement_crossing(crossing, routes, surfaces, extent, protected)
-        if fit is not None:
+        for planner in (fit_pavement_crossing, fit_junction_crossing):
+            fit = planner(crossing, routes, surfaces, extent, protected)
+            if fit is None:
+                continue
             staged = {
                 name: replace_terrain_patch(
-                    *surfaces[name], mesh.vertices, mesh.triangles
+                    *surfaces[name],
+                    mesh.vertices,
+                    mesh.triangles,
+                    footprint=fit.affected,
                 )
                 for name, mesh in fit.surface.items()
             }
@@ -61,6 +67,7 @@ def install_crossing_fits(
                 reserved = reserved.union(fit.affected)
                 edited.update(staged)
                 crossing = replace(product, profile_change_m=fit.maximum_change_m)
+                break
         built.append(crossing)
     for name in sorted(edited):
         vertices, faces = surfaces[name]
