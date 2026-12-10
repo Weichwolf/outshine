@@ -1,5 +1,10 @@
 from itertools import chain
 
+from outshine.architecture.buildings.entrance_canopies import (
+    CANOPY_LIGHT_BEAM_DEG,
+    CANOPY_LIGHT_CD,
+    CANOPY_LIGHT_REACH_M,
+)
 from outshine.architecture.buildings.interiors.entrance_lighting import (
     ENTRANCE_LIGHT_BEAM_DEG,
     ENTRANCE_LIGHT_CD,
@@ -65,6 +70,28 @@ def architecture_spotlights(frame, architecture):
             for light in access.luminaires
         ),
     )
+    entries = chain(
+        (
+            (
+                canopy.light_position,
+                CANOPY_LIGHT_CD,
+                CANOPY_LIGHT_BEAM_DEG,
+                CANOPY_LIGHT_REACH_M,
+                0.05,
+            )
+            for canopy in architecture.entrance_canopies.values()
+        ),
+        (
+            (
+                position,
+                ENTRANCE_LIGHT_CD,
+                ENTRANCE_LIGHT_BEAM_DEG,
+                ENTRANCE_LIGHT_REACH_M,
+                0.095,
+            )
+            for position in architecture.entrance_luminaires
+        ),
+    )
     return (
         *(
             Spotlight.from_local(
@@ -72,14 +99,14 @@ def architecture_spotlights(frame, architecture):
                 position,
                 heading_deg=0,
                 pitch_deg=-90,
-                beam_deg=ENTRANCE_LIGHT_BEAM_DEG,
-                intensity_cd=ENTRANCE_LIGHT_CD,
-                reach_m=ENTRANCE_LIGHT_REACH_M,
+                beam_deg=beam,
+                intensity_cd=intensity,
+                reach_m=reach,
                 linear_rgb=ENTRANCE_LIGHT_RGB,
                 blend=0.42,
-                radius_m=0.095,
+                radius_m=radius,
             )
-            for position in architecture.entrance_luminaires
+            for position, intensity, beam, reach, radius in entries
         ),
         *(
             _spotlight(frame, light.position, intensity)

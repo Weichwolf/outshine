@@ -24,7 +24,7 @@ from outshine.architecture.buildings.building_foundations import (
 )
 from outshine.architecture.buildings.building_roofs import plan_roofs
 from outshine.architecture.buildings.entrance_canopies import (
-    CANOPY_MATERIAL,
+    draw_entrance_canopy,
     plan_entrance_canopies,
 )
 from outshine.architecture.buildings.entrances import (
@@ -1649,7 +1649,7 @@ def _assemble(
         wall_ground,
     )
     for canopy in architecture.entrance_canopies.values():
-        meshes.add(CANOPY_MATERIAL, canopy.mesh.vertices, canopy.mesh.triangles)
+        draw_entrance_canopy(meshes, canopy)
     approach_start = len(meshes.get("paving", ((), ()))[1])
     if pave_entrances(
         meshes,
