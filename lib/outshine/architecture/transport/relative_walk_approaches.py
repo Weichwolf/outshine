@@ -1,10 +1,11 @@
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
@@ -15,6 +16,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .road_grade_contacts import pavement_route_profile, profile_grade, surface_index
 from .route_class import route_storey
 from .route_graph import NON_PUBLIC
 
@@ -31,6 +33,13 @@ class RelativeWalkApproach:
     width: float
     axis: shapely.LineString
     terminal: shapely.Point
+    walking_profile: shapely.LineString | None = None
+
+    @property
+    def centreline_grade(self):
+        if self.walking_profile is None:
+            return None
+        return profile_grade(self.walking_profile)
 
     def frontage_space(self):
         return self.course.buffer(
@@ -231,3 +240,26 @@ def relative_walk_crossing_paths(routes, approaches, pavement):
             course = substring(axis, start - width / 2, stop + width / 2)
             if course.is_simple:
                 yield course, tags, width, source
+
+
+def measure_relative_walks(approaches, ground_mesh):
+    if not approaches:
+        return
+    points, triangles = [], []
+    offset = 0
+    for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
+        vertices, faces = ground_mesh(material)
+        if not len(faces):
+            continue
+        used, local = np.unique(faces, return_inverse=True)
+        points.append(vertices[used])
+        triangles.append(local.reshape(-1, 3) + offset)
+        offset += len(used)
+    if not points:
+        yield from approaches
+        return
+    mesh = Mesh(np.concatenate(points), np.concatenate(triangles))
+    index = surface_index(mesh)
+    for approach in approaches:
+        profile = pavement_route_profile(mesh, index, approach.course)
+        yield replace(approach, walking_profile=profile)

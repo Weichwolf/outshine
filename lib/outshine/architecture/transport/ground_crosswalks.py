@@ -16,7 +16,7 @@ from outshine.terrain.ground_surface import (
 
 from .ground_turn_clearance import ground_turns_clear_landings
 from .passage_pavement import MAXIMUM_GRADE
-from .road_grade_contacts import pavement_contact_profiles
+from .road_grade_contacts import pavement_contact_profiles, profile_grade
 from .route_class import route_class
 from .route_graph import NON_PUBLIC, ROADS
 
@@ -47,10 +47,7 @@ class GroundCrosswalk:
 
     @property
     def centreline_grade(self):
-        delta = np.diff(
-            shapely.get_coordinates(self.walking_profile, include_z=True), axis=0
-        )
-        return float(np.max(np.abs(delta[:, 2]) / np.linalg.norm(delta[:, :2], axis=1)))
+        return profile_grade(self.walking_profile)
 
     def stripes(self):
         if not self.marked:
