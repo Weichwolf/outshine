@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage, route_sections
+from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
@@ -109,6 +110,20 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_pavement_contact_seals_a_sliver_and_preserves_an_opening(self):
+        floor = shapely.box(0, 0, 10, 2)
+        gap = shapely.box(1, 0.5, 9, 0.500001)
+        opening = shapely.box(3, 1, 7, 1.02)
+        paving = shapely.box(0, 0, 1, 2)
+        walks = {
+            "sidewalk": floor.difference(shapely.union_all([gap, opening, paving])),
+            "paving": paving,
+        }
+        sealed = _close_pavement_contacts(walks)
+        self.assertTrue(sealed.equals(floor.difference(opening)))
+        self.assertTrue(walks["paving"].equals(paving))
+        self.assertTrue(walks["sidewalk"].covers(gap))
+
     def test_ponding_grid_fits_a_diagonal_corridor_without_losing_its_pit(self):
         area = shapely.LineString([(-25, -25), (25, 25)]).buffer(1, cap_style="flat")
 

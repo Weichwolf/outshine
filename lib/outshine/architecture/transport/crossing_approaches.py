@@ -70,6 +70,30 @@ def _bands(line, clearance, *, segments=12):
     return tuple(zip(regions, frame, strict=True))
 
 
+def _close_pavement_contacts(cover):
+    pavement = shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
+    rims = {name: cover[name].boundary for name in PAVED_WALK_MATERIALS}
+    fills = {name: [] for name in PAVED_WALK_MATERIALS}
+    for patch in shapely.get_parts(pavement):
+        if patch.geom_type != "Polygon":
+            continue
+        for ring in patch.interiors:
+            gap = shapely.Polygon(ring).difference(pavement)
+            if not gap.buffer(-CONTACT_TOLERANCE_M).is_empty:
+                continue
+            material = max(
+                rims,
+                key=lambda name: (
+                    0.0 if rims[name] is None else rims[name].intersection(ring).length
+                ),
+            )
+            fills[material].append(gap)
+    for name, gaps in fills.items():
+        if gaps:
+            cover[name] = shapely.union_all([cover[name], *gaps])
+    return shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
+
+
 def _approach_mesh(line, width, surfaces, reserved):
     strip = line.buffer(width / 2, quad_segs=12)
     cover = {}
@@ -79,7 +103,7 @@ def _approach_mesh(line, width, surfaces, reserved):
         cover[name] = shapely.union_all(
             panels[shapely.area(panels) > AREA_TOLERANCE_M2], grid_size=1e-6
         )
-    pavement = shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
+    pavement = _close_pavement_contacts(cover)
     area = (
         strip.intersection(pavement, grid_size=1e-6)
         .buffer(0)
@@ -189,7 +213,7 @@ def _crossing_transition(crossing, path, routes, surfaces, extent, reserved):
     lattice = patch_mesh(
         area,
         lambda xy: np.zeros(len(xy)),
-        np.zeros(2),
+        shapely.get_coordinates(crossing.span.centroid)[0],
         0.3 * PASSAGE_WIDTH_M,
         breaks=(
             *(zone.boundary for zone, _ in bands),
