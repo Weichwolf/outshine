@@ -1,5 +1,6 @@
 """Fit a passage through a sloping apron and feather it into the existing walk."""
 
+from dataclasses import dataclass
 from itertools import pairwise
 
 import numpy as np
@@ -23,6 +24,15 @@ from .road_grade_contacts import pavement_edge_profile, surface_index
 PASSAGE_WIDTH_M = 0.80
 EDGE_BLEND_M = 0.20
 APRON_REACH_M = MINIMUM_END_CROSSFALL_REACH_M + 2.50
+
+
+@dataclass(frozen=True, slots=True)
+class ApronGrade:
+    correction: Mesh
+    footprint: shapely.Geometry
+    pavement: tuple[np.ndarray, np.ndarray]
+    stop: float
+    outer_sections: np.ndarray
 
 
 def approach_regrade(approach, line, native):
@@ -85,11 +95,12 @@ def approach_regrade(approach, line, native):
         np.vstack((fitted.vertices, edge[0])),
         np.vstack((fitted.triangles, edge[1] + len(fitted.vertices))),
     )
-    return (
+    return ApronGrade(
         Mesh(points, np.arange(len(points)).reshape(-1, 3)[valid]),
         domain,
         surface,
         stop,
+        outside,
     )
 
 

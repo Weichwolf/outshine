@@ -7,15 +7,17 @@ import shapely
 
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import weld_triangle_corners
+from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
+    SOIL_MATERIALS,
     height_on_triangles,
     project_triangles,
     replace_terrain_patch,
 )
 
 from .crossing_grades import clip_grade_cells
-from .retaining_contacts import split_retaining_edges
+from .retaining_contacts import retaining_ground_contacts, split_retaining_edges
 
 
 def ramp_grade_bands(floor, project, work):
@@ -85,3 +87,38 @@ def refit_ramp(floor, walls, correction, affected):
             split[inside, :, 2:] += delta[..., None]
         updated.append((split[..., :3], split[..., 3]))
     return floor, tuple(updated)
+
+
+def seat_runoff_walls(ramps, surfaces, area):
+    contact = area.buffer(2 * CONTACT_TOLERANCE_M)
+    bounds = contact.buffer(8 * CONTACT_TOLERANCE_M).bounds
+    panels = []
+    for name in SOIL_MATERIALS:
+        vertices, faces = crop_triangles(*surfaces[name], bounds)
+        panels.append(vertices[faces])
+    triangles = np.concatenate(panels)
+    index = shapely.STRtree(shapely.polygons(triangles[..., :2]))
+    points = triangles.reshape(-1, 3)
+    ground = Mesh(points, np.arange(len(points)).reshape(-1, 3))
+    outside = (
+        shapely.union_all([contact, *(floor.footprint for floor, _ in ramps)])
+        .envelope.buffer(1)
+        .difference(contact)
+    )
+    empty = shapely.STRtree([])
+    updated = []
+    for floor, walls in ramps:
+        if not floor.footprint.intersects(contact):
+            updated.append((floor, walls))
+            continue
+        retained = []
+        for edges, heights in walls:
+            combined = np.concatenate((edges, heights[..., None]), axis=2)
+            fixed = split_retaining_edges(combined, empty, outside)
+            moved = split_retaining_edges(edges, empty, contact)
+            supported = retaining_ground_contacts(moved, ground, index, contact)
+            if supported is None:
+                return None
+            retained.extend(((fixed[..., :3], fixed[..., 3]), supported))
+        updated.append((floor, tuple(retained)))
+    return tuple(updated)

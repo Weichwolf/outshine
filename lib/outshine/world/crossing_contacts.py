@@ -20,6 +20,7 @@ from outshine.architecture.transport.pavement_junction_fit import fit_junction_c
 from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
     refit_ramp,
+    seat_runoff_walls,
 )
 from outshine.architecture.transport.receiving_walks import (
     join_receiving_ramp,
@@ -32,11 +33,13 @@ from outshine.architecture.transport.walk_approach_grades import (
     PASSAGE_WIDTH_M,
     approach_regrade,
 )
+from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
+    ROUTE_MATERIALS,
     SOIL_MATERIALS,
     cut_terrain,
     replace_terrain_patch,
@@ -106,6 +109,7 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
         return None
     staged = {}
     guides = []
+    aprons = []
     work = shapely.Polygon()
     for approach in linked:
         line = approach.course
@@ -122,7 +126,7 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
         graded = approach_regrade(approach, line, native)
         if graded is None:
             return None
-        correction, domain, patch, stop = graded
+        domain = graded.footprint
         if (
             domain.intersection(protected.union(work).union(crossing.footprint)).area
             > 1e-5
@@ -136,22 +140,25 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
             rests, _ = ramp_grade_bands(floor, lambda geometry: geometry, domain)
             if domain.intersection(rests).area > AREA_TOLERANCE_M2:
                 return None
-        staged[material] = replace_terrain_patch(*pavement, *patch, footprint=domain)
+        staged[material] = replace_terrain_patch(
+            *pavement, *graded.pavement, footprint=domain
+        )
         rebuilt = _rebuild_ramps(
             ramps,
-            CrossingGroundFit({}, domain, 0.0, correction),
+            CrossingGroundFit({}, domain, 0.0, graded.correction),
             surfaces | staged,
         )
         if rebuilt is None:
             return None
         ramps = rebuilt
-        guides.append(substring(line, 0, stop - PASSAGE_WIDTH_M * 2))
+        guides.append(substring(line, 0, graded.stop - PASSAGE_WIDTH_M * 2))
+        aprons.append((graded, material))
         work = work.union(domain)
     if _approach_passage(crossing, guides, surfaces) is not None:
         return None
     if _approach_passage(crossing, guides, surfaces | staged) is None:
         return None
-    return staged, ramps, work
+    return staged, ramps, work, aprons
 
 
 def _install_receivers(crossings, routes, surfaces, ramps, extent, reserved, accepts):
@@ -314,11 +321,38 @@ def install_crossing_fits(
             crossing, approaches, surfaces, ramps, fixed_plinths
         )
         if approach_fit is not None:
-            staged, revised_ramps, area = approach_fit
+            staged, revised_ramps, area, aprons = approach_fit
             revised = surfaces | staged
-            if plinths is None or plinths.accepts(
+            accepted = plinths is None or plinths.accepts(
                 surfaces, revised, area, meshes, ground_faces
-            ):
+            )
+            if not accepted:
+                other_routes = {
+                    name: tuple(map(np.asarray, meshes[name]))
+                    for name in ROUTE_MATERIALS
+                    if name not in revised and name in meshes
+                }
+                banks, verge = fit_apron_runoff(
+                    aprons,
+                    revised | other_routes,
+                    fixed_plinths.union(plinths.water).union(ramp_areas),
+                    extent,
+                )
+                if banks:
+                    combined, edited_area = revised | banks, area.union(verge)
+                    if plinths.accepts(
+                        surfaces, combined, edited_area, meshes, ground_faces
+                    ):
+                        supported = seat_runoff_walls(revised_ramps, combined, verge)
+                        if supported is not None:
+                            revised, area, revised_ramps = (
+                                combined,
+                                edited_area,
+                                supported,
+                            )
+                            staged.update(banks)
+                            accepted = True
+            if accepted:
                 surfaces, ramps = revised, revised_ramps
                 ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
                 reserved = reserved.union(area)

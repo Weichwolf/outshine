@@ -31,6 +31,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.architecture.transport.walk_approach_grades import approach_regrade
 from outshine.architecture.transport.walk_end_alignment import realigned_walk_layouts
+from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
@@ -84,6 +85,27 @@ def retained_walk_crossing(rotation):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_runoff_bank_keeps_protected_ground_intact(self):
+        walk = pavement(-0.9, 0, 0.9, 8).mesh
+        ground = pavement(-4, -1, 4, 9).mesh
+        xyz = ground.vertices.copy()
+        xyz[:, 2] = 0.1 + 0.11 * (xyz[:, 0] + 0.9)
+        apron = SimpleNamespace(
+            footprint=shapely.box(-0.9, 0, 0.9, 8),
+            outer_sections=np.array([[[-0.9, 0], [0.9, 0]], [[-0.9, 8], [0.9, 8]]]),
+            pavement=(walk.vertices, walk.triangles),
+        )
+        surfaces = {"sidewalk": apron.pavement, "ground": (xyz, ground.triangles)}
+        extent = shapely.box(-4, -1, 4, 9)
+        aprons = ((apron, "sidewalk"),)
+        patches, area = fit_apron_runoff(aprons, surfaces, shapely.Polygon(), extent)
+        self.assertIn("ground", patches)
+        self.assertFalse(area.is_empty)
+        reserved = shapely.box(-1.3, 0, -1.1, 8)
+        patches, area = fit_apron_runoff(aprons, surfaces, reserved, extent)
+        self.assertFalse(patches)
+        self.assertTrue(area.is_empty)
+
     def test_pavement_seam_rejects_an_unsupported_interval(self):
         seam = shapely.LineString([(0, 0), (6, 0)])
         left = pavement(-1, -1, 3, 1).mesh
@@ -238,8 +260,11 @@ class PavementAssemblyTest(unittest.TestCase):
         original = Mesh(vertices, faces)
         course = shapely.LineString([(0, 0), (12, 0)])
         approach = SimpleNamespace(width=1.8, material="sidewalk")
-        _, domain, patch, stop = approach_regrade(approach, course, original)
-        edited = replace_terrain_patch(vertices, faces, *patch, footprint=domain)
+        apron = approach_regrade(approach, course, original)
+        domain, stop = apron.footprint, apron.stop
+        edited = replace_terrain_patch(
+            vertices, faces, *apron.pavement, footprint=domain
+        )
         check = {
             "width": 0.8,
             "maximum_grade": 0.08,
@@ -965,7 +990,7 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertIsNotNone(end_to_end)
         self.assertAlmostEqual(end_to_end.length, 50.5)
 
-    def test_rotated_crossing_fits_a_walk_between_supported_landings(self):
+    def test_rotated_crossing_joins_both_outer_receivers(self):
         for angle in (0.363, 1.57):
             with self.subTest(angle=angle):
                 c, s = np.cos(angle), np.sin(angle)
@@ -985,24 +1010,18 @@ class PavementAssemblyTest(unittest.TestCase):
                 )
                 self.assertIsNotNone(route)
                 self.assertAlmostEqual(route.length, 8.2)
-
-    def test_rotated_crossing_joins_both_outer_receivers(self):
-        angle = 1.57
-        c, s = np.cos(angle), np.sin(angle)
-        rotation = np.array([[c, -s], [s, c]])
-        world = retained_walk_crossing(rotation)
-        start, finish = np.array([[0, -25.25], [0, 25.25]]) @ rotation.T
-        course = shapely.LineString((start, finish))
-        route = world.paved_walk_route(
-            start,
-            finish,
-            course.buffer(2),
-            width=0.8,
-            maximum_grade=0.08,
-            maximum_crossfall=0.02,
-        )
-        self.assertIsNotNone(route)
-        self.assertAlmostEqual(route.length, 50.5)
+                start, finish = np.array([[0, -25.25], [0, 25.25]]) @ rotation.T
+                corridor = shapely.LineString((start, finish)).buffer(2)
+                full = world.paved_walk_route(
+                    start,
+                    finish,
+                    corridor,
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                )
+                self.assertIsNotNone(full)
+                self.assertAlmostEqual(full.length, 50.5)
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
