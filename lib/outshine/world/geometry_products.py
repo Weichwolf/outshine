@@ -122,14 +122,15 @@ class LocalGeometry(Mapping):
             surfaces.append(vertices[faces])
         walking = np.concatenate(surfaces[:-1])
         panels = shapely.polygons(walking[:, :, :2])
+        crossings = tuple(
+            crossing
+            for crossing in self.architecture.ground_crosswalks
+            if crossing.footprint.intersects(window)
+        )
         allowed = shapely.union_all(
             [
                 *panels[shapely.area(panels) > 1e-10],
-                *(
-                    crossing.footprint
-                    for crossing in self.architecture.ground_crosswalks
-                    if crossing.footprint.intersects(window)
-                ),
+                *(crossing.footprint for crossing in crossings),
             ]
         ).intersection(window)
         vertices = np.concatenate(surfaces).reshape(-1, 3)
@@ -144,6 +145,14 @@ class LocalGeometry(Mapping):
             maximum_crossfall=maximum_crossfall,
             maximum_sites=maximum_sites,
             maximum_traces=maximum_traces,
+            guides=(
+                *(crossing.course for crossing in crossings),
+                *(
+                    approach.course
+                    for approach in self.architecture.relative_walk_approaches
+                    if approach.footprint.intersects(window)
+                ),
+            ),
         )
 
     def raised_pavement(self):
