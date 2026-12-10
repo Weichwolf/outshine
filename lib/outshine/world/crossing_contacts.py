@@ -299,7 +299,7 @@ def _crossing_landings(crossing, surfaces):
     return staged
 
 
-def _fit_pending_crossing(
+def _fit_swept_crossing(
     crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts
 ):
     landing = _crossing_landings(crossing, surfaces)
@@ -470,6 +470,12 @@ def install_crossing_fits(
     built = []
     edited = set()
     ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
+
+    def accepts(before, after, area):
+        return plinths is None or plinths.accepts(
+            before, after, area, meshes, ground_faces
+        )
+
     for crossing in crossings:
         protected = shapely.union_all(
             [
@@ -488,27 +494,6 @@ def install_crossing_fits(
         original_crossing, original_surfaces = crossing, surfaces
         original_reserved, original_ramps = reserved, ramps
         was_pending = crossing.requires_grade_fit
-        if was_pending:
-            if plinths is None:
-                continue
-            trial = _fit_pending_crossing(
-                crossing,
-                routes,
-                surfaces,
-                extent,
-                fixed,
-                pavement,
-                plinths,
-                lambda before, after, area: plinths.accepts(
-                    before, after, area, meshes, ground_faces
-                ),
-            )
-            if trial is None:
-                continue
-            crossing, staged, area = trial
-            surfaces = surfaces | staged
-            reserved = reserved.union(area).union(crossing.footprint)
-            edited.update(staged)
         candidates = [
             (fit_pavement_crossing, fixed, False),
             (fit_junction_crossing, fixed, False),
@@ -547,6 +532,25 @@ def install_crossing_fits(
             crossing = product
             accepted_planner = planner
             break
+        if was_pending or (
+            accepted_planner is None
+            and crossing.marked
+            and not crossing.landings
+            and plinths is not None
+        ):
+            if plinths is None:
+                continue
+            trial = _fit_swept_crossing(
+                crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts
+            )
+            if trial is None:
+                if was_pending:
+                    continue
+            else:
+                crossing, staged, area = trial
+                surfaces = surfaces | staged
+                reserved = reserved.union(area).union(crossing.footprint)
+                edited.update(staged)
         approach_fit = _grade_crossing_approaches(
             crossing, approaches, surfaces, ramps, fixed_plinths
         )
@@ -560,10 +564,6 @@ def install_crossing_fits(
             if len(pair) == 2 and not any(
                 item.footprint.intersects(ramp_areas) for item in pair
             ):
-
-                def accepts(before, after, area):
-                    return plinths.accepts(before, after, area, meshes, ground_faces)
-
                 connected = _fit_connected_crossing(
                     crossing,
                     pair,

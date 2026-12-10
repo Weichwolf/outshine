@@ -64,21 +64,23 @@ def replay(case, snapshot, pins, cache, *, diagnose_approaches=False):
         for approach in architecture.relative_walk_approaches
         if approach.source == case["walk"]
     )
-    crossing = next(
+    ports = case["ports_enu_m"]
+    trace = shapely.LineString(ports)
+    crossing = min(
         (
             item
             for item in architecture.ground_crosswalks
             if item.source == case["walk"] and item.road == case["road"]
         ),
-        None,
+        key=lambda item: item.course.hausdorff_distance(trace),
+        default=None,
     )
     report = {
         "case": case["id"],
         "approaches": [round(approach.course.length, 3) for approach in approaches],
         "crossing": None,
     }
-    ports = case["ports_enu_m"]
-    guides = [shapely.LineString(ports)]
+    guides = [trace]
     if approaches:
         for port in shapely.points(ports):
             nearest = min(approaches, key=lambda item: item.course.distance(port))

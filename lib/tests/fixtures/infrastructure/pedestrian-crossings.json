@@ -31,5 +31,27 @@
     "width_m": 0.80,
     "maximum_grade": 0.08,
     "maximum_crossfall": 0.02
+  },
+  {
+    "id": "valparaiso-cordillera-upper-crossing",
+    "at": [-33.03883951, -71.62713693],
+    "radius_m": 148,
+    "walk": 237830010,
+    "road": 7273565252,
+    "ports_enu_m": [[-84.9083467593, 93.4662618168], [-87.8135193005, 97.8035472830]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
+    "id": "valparaiso-cordillera-lower-crossing",
+    "at": [-33.03883951, -71.62713693],
+    "radius_m": 148,
+    "walk": 237830010,
+    "road": 9997172442,
+    "ports_enu_m": [[0.8669998581, -30.0513617751], [-3.5520902958, -26.5955759459]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
   }
 ]
