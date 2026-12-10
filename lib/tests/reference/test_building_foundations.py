@@ -3,15 +3,39 @@ from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.building_foundations import (
+    BuildingFoundation,
     BuildingStamps,
     building_foundations,
 )
+from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
 
 class BuildingFoundationTest(unittest.TestCase):
+    def test_joint_grading_keeps_earth_over_the_existing_plinth_sole(self):
+        footprint = shapely.box(0, 0, 2, 2)
+        foundation = BuildingFoundation(footprint, 0, -1, 0)
+        form = building_form(footprint, 0, 6, None, foundation, (), "wall", None)
+        contacts = PlinthGradeContacts([form], [footprint], (), shapely.Polygon())
+
+        def ground(level):
+            points = np.array([[-1, -1], [3, -1], [3, 3], [-1, 3]])
+            return {
+                "ground": (
+                    np.c_[points, np.full(4, level)],
+                    np.array([[0, 1, 2], [0, 2, 3]]),
+                )
+            }
+
+        area = shapely.box(-0.5, 0, 0.5, 2)
+        before = ground(0.2)
+        self.assertTrue(contacts.accepts(before, ground(-0.5), area, {}, {}))
+        self.assertFalse(contacts.accepts(before, ground(-0.9), area, {}, {}))
+        self.assertFalse(contacts.accepts(before, ground(4.0), area, {}, {}))
+
     def test_simplifying_narrow_untyped_shapes_preserves_long_halls_and_typed_forms(
         self,
     ):

@@ -1,0 +1,107 @@
+"""Check grading against retained building plinths and street access."""
+
+import numpy as np
+import shapely
+
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import ROUTE_MATERIALS
+from outshine.terrain.wall_ground import WallGround
+
+from .building_envelope import building_neighbours
+from .building_foundations import SINK_M
+from .entrances import STREET_STOREY_M, frontages
+
+
+class PlinthGradeContacts:
+    def __init__(self, forms, structures, features, water):
+        self.forms = forms
+        self.features = features
+        self.water = water
+        self.index = shapely.STRtree([form.polygon for form in forms])
+        self.eligible = {
+            form.polygon: form
+            for form in forms
+            if form.foundation is not None
+            and form.foundation.footprint == form.polygon
+            and form.foundation.apron_m == 0
+            and not form.passages
+            and form.station is None
+            and form.group is None
+        }
+        self.fixed = shapely.union_all(
+            [shape for shape in structures if shape not in self.eligible]
+        )
+        self.reserved = self.fixed.union(shapely.union_all(list(self.eligible)))
+
+    def accepts(self, before, after, area, meshes, ground_faces):
+        touched = [
+            (form, wall)
+            for footprint in self.index.geometries[self.index.query(area, "intersects")]
+            if (form := self.eligible.get(footprint)) is not None
+            and (wall := footprint.boundary.intersection(area)).length
+            > CONTACT_TOLERANCE_M
+        ]
+        nearby = self.index.query(area, "dwithin", distance=20.0)
+        if not len(nearby):
+            return True
+        forms = tuple(self.forms[i] for i in np.sort(nearby))
+        outlines = [form.polygon for form in forms]
+        window = shapely.union_all([area, *outlines]).buffer(20.0, quad_segs=1)
+        unchanged = {}
+        for name in ROUTE_MATERIALS:
+            if name not in before and (sections := ground_faces.get(name)):
+                points, faces = map(np.asarray, meshes[name])
+                unchanged[name] = (
+                    points,
+                    np.concatenate([faces[part] for part in sections]),
+                )
+        old, new = (
+            {
+                name: crop_triangles(
+                    np.asarray(points), np.asarray(faces), window.bounds
+                )
+                for name, (points, faces) in source.items()
+                if len(faces)
+            }
+            for source in (before | unchanged, after | unchanged)
+        )
+        old_ground, new_ground = WallGround(old), WallGround(new)
+        for form, wall in touched:
+            previous, proposed = (
+                old_ground.height_range(wall),
+                new_ground.height_range(wall),
+            )
+            if previous is None or proposed is None:
+                return False
+            if proposed[0] < form.foundation.sole_m + SINK_M - CONTACT_TOLERANCE_M:
+                return False
+            ceiling = min(form.top, form.bottom + STREET_STOREY_M)
+            if proposed[1] > max(previous[1], ceiling) + CONTACT_TOLERANCE_M:
+                return False
+        neighbours = building_neighbours(
+            outlines, [form.volumes(form.top) for form in forms]
+        )
+        rails = {
+            name: crop_triangles(*map(np.asarray, meshes[name]), window.bounds)
+            for name in ("rail ballast", "tram slab")
+            if name in meshes and len(meshes[name][1])
+        }
+        water = self.water.intersection(window)
+        before_fronts = frontages(
+            forms, neighbours, self.features, water, old | rails, old, old_ground
+        )
+        if not before_fronts:
+            return True
+        after_fronts = frontages(
+            forms, neighbours, self.features, water, new | rails, new, new_ground
+        )
+        return all(
+            (proposed := after_fronts.get(i)) is not None
+            and (
+                (previous.sill is None and previous.walk is None)
+                or proposed.sill is not None
+                or proposed.walk is not None
+            )
+            for i, previous in before_fronts.items()
+        )
