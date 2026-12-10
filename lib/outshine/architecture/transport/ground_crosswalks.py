@@ -51,15 +51,21 @@ class GroundCrosswalk:
     def stripes(self):
         if not self.marked:
             return ()
-        phase = ((self.span.length - BAR_WIDTH_M) / 2) % BAR_SPACING_M
-        return tuple(
-            route_area(
-                substring(self.span, station, station + BAR_WIDTH_M), self.width
-            ).intersection(self.footprint)
-            for station in np.arange(
-                phase, self.span.length - BAR_WIDTH_M, BAR_SPACING_M
-            )
+        origin, end = shapely.get_coordinates(self.span)[[0, -1]]
+        length = float(np.linalg.norm(end - origin))
+        if length <= BAR_WIDTH_M:
+            return ()
+        along = (end - origin) / length
+        across = np.array([-along[1], along[0]])
+        offsets = (shapely.get_coordinates(self.footprint) - origin) @ across
+        low, high = origin + np.array([offsets.min(), offsets.max()])[:, None] * across
+        phase = ((length - BAR_WIDTH_M) / 2) % BAR_SPACING_M
+        stations = np.arange(phase, length - BAR_WIDTH_M, BAR_SPACING_M)
+        bar = np.array(
+            [low, high, high + BAR_WIDTH_M * along, low + BAR_WIDTH_M * along]
         )
+        bands = shapely.polygons(bar + stations[:, None, None] * along)
+        return tuple(shapely.intersection(bands, self.footprint))
 
 
 def _walk_can_cross(tags):
