@@ -239,6 +239,37 @@ def _meets_adjacent_road(corridor, roads, widths, reach, crossed):
     return False
 
 
+def _shifted_crossing_courses(course, span, axis, centre, walk_width, road_width):
+    if course.length <= walk_width / 2:
+        return
+    axis = shapely.normalize(axis)
+    # Keep the original walking contacts and move the road span up to one road width.
+    stations = np.array(
+        [0, walk_width / 4, course.length - walk_width / 4, course.length]
+    )
+    lead, tail = (
+        shapely.get_coordinates(substring(course, stations[i], stations[i + 1]))
+        for i in (0, 2)
+    )
+    entry, exit = sorted(
+        shapely.line_locate_point(course, shapely.get_point(span, [0, -1]))
+    )
+    first = max(stations[1], entry - walk_width / 2)
+    last = min(stations[2], exit + walk_width / 2)
+    middle = shapely.get_coordinates(substring(course, first, last))
+    centre = shapely.get_coordinates(centre)[0]
+    station = axis.project(shapely.Point(centre))
+    for fraction in (0.25, 0.5, 0.75, 1.0):
+        for side in (-1, 1):
+            shifted = station + side * road_width * fraction
+            if not 0 <= shifted <= axis.length:
+                continue
+            offset = shapely.get_coordinates(axis.interpolate(shifted))[0] - centre
+            candidate = shapely.LineString(np.vstack((lead, middle + offset, tail)))
+            if candidate.is_simple:
+                yield candidate
+
+
 def ground_crosswalks(
     routes,
     pavement,
@@ -286,6 +317,72 @@ def ground_crosswalks(
         widths = [at_grade_width(tags) for tags in road_tags]
         road_reach = max(widths) / 2
     products = []
+
+    def fit(course, span, width, source, tags, contact, linked, *, shifted=False):
+        ends = shapely.get_point(course, [0, -1])
+        if not course.is_simple or shapely.intersects(pavement, ends).any():
+            return None
+        corridor = route_area(course, width)
+        if corridor.intersects(reserved):
+            return None
+        crossing = corridor.intersection(pavement)
+        approaches = corridor.difference(pavement)
+        if crossing.geom_type != "Polygon" or approaches.area < width**2 / 2:
+            return None
+        supporting_walks, landings = walk_panels, ()
+        if linked:
+            road = road_tags[contact]
+            if (
+                route_class(road) not in LOCAL_CROSSING_ROADS
+                or road.get("foot") in NON_PUBLIC
+                or road.get("access") in NON_PUBLIC
+                or corridor.intersects(connection_reserved)
+                or len(shapely.get_parts(approaches)) != 2
+                or any(crossing.intersects(product.footprint) for product in products)
+                or _meets_adjacent_road(corridor, roads, widths, road_reach, contact)
+            ):
+                return None
+            fitting = _landing_support(approaches, walks, walk_panels, soil_panels)
+            if fitting is None:
+                return None
+            supporting_walks, landings = fitting
+        if (
+            (not linked and not walk_cover.covers(approaches))
+            or not _supported(crossing, road_panels[0])
+            or not _supported(approaches, supporting_walks[0])
+            or not _seams_join(crossing, approaches, road_panels, supporting_walks)
+        ):
+            return None
+        profile = _walking_profile(course, crossing, (road_panels, supporting_walks))
+        if profile is None:
+            return None
+        markings = _marking_evidence(tags, road_tags[contact])
+        warning = ()
+        if tags.get("tactile_paving") != "no" and (
+            markings is not None or tags.get("tactile_paving") == "yes"
+        ):
+            threshold = (
+                approaches.intersection(span.buffer(width / 2, cap_style="square"))
+                if shifted
+                else approaches
+            )
+            warning = _warning_pavers(course, width, threshold, pavement)
+        product = GroundCrosswalk(
+            source,
+            ground_route_source(axes[contact], road_tags[contact]),
+            course,
+            span,
+            width,
+            crossing,
+            profile,
+            markings,
+            warning,
+            landings,
+        )
+        if linked and product.centreline_grade > MAXIMUM_GRADE:
+            return None
+        return product, approaches
+
     for path, tags, width, source, linked in paths:
         spans = shapely.get_parts(path.intersection(pavement))
         if linked and len(spans) != 1:
@@ -301,72 +398,50 @@ def ground_crosswalks(
             if centre.geom_type != "Point":
                 continue
             course = path if linked else _crossing_course(path, span, width)
-            if course is None or not course.is_simple:
-                continue
-            ends = shapely.points([course.coords[0], course.coords[-1]])
-            if shapely.intersects(pavement, ends).any():
-                continue
-            corridor = route_area(course, width)
-            if corridor.intersects(reserved):
-                continue
-            crossing = corridor.intersection(pavement)
-            approaches = corridor.difference(pavement)
-            if crossing.geom_type != "Polygon" or approaches.area < width**2 / 2:
-                continue
-            supporting_walks, landings = walk_panels, ()
-            if linked:
-                road = road_tags[contact]
-                if (
-                    route_class(road) not in LOCAL_CROSSING_ROADS
-                    or road.get("foot") in NON_PUBLIC
-                    or road.get("access") in NON_PUBLIC
-                    or corridor.intersects(connection_reserved)
-                    or len(shapely.get_parts(approaches)) != 2
-                    or any(
-                        crossing.intersects(product.footprint) for product in products
-                    )
-                    or _meets_adjacent_road(
-                        corridor, roads, widths, road_reach, contact
-                    )
-                    or not ground_turns_clear_landings(
-                        roads, road_tags, contact, pavement, approaches
-                    )
-                ):
-                    continue
-                fitting = _landing_support(approaches, walks, walk_panels, soil_panels)
-                if fitting is None:
-                    continue
-                supporting_walks, landings = fitting
             if (
-                (not linked and not walk_cover.covers(approaches))
-                or not _supported(crossing, road_panels[0])
-                or not _supported(approaches, supporting_walks[0])
-                or not _seams_join(crossing, approaches, road_panels, supporting_walks)
+                course is None
+                or (fitted := fit(course, span, width, source, tags, contact, linked))
+                is None
             ):
                 continue
-            profile = _walking_profile(
-                course, crossing, (road_panels, supporting_walks)
-            )
-            if profile is None:
-                continue
-            markings = _marking_evidence(tags, road_tags[contact])
-            warning = ()
-            if tags.get("tactile_paving") != "no" and (
-                markings is not None or tags.get("tactile_paving") == "yes"
+            product, approaches = fitted
+            if linked and not ground_turns_clear_landings(
+                roads, road_tags, contact, pavement, approaches
             ):
-                warning = _warning_pavers(course, width, approaches, pavement)
-            product = GroundCrosswalk(
-                source,
-                ground_route_source(axes[contact], road_tags[contact]),
-                course,
-                span,
-                width,
-                crossing,
-                profile,
-                markings,
-                warning,
-                landings,
-            )
-            if not linked or product.centreline_grade <= MAXIMUM_GRADE:
-                products.append(product)
+                for candidate in _shifted_crossing_courses(
+                    course, span, axes[contact], centre, width, widths[contact]
+                ):
+                    alternate_spans = shapely.get_parts(
+                        candidate.intersection(pavement)
+                    )
+                    if len(alternate_spans) != 1:
+                        continue
+                    (shifted_span,) = alternate_spans
+                    if (
+                        shifted_span.geom_type != "LineString"
+                        or shifted_span.length < width
+                        or not np.array_equal(
+                            roads.query(shifted_span, "crosses"), [contact]
+                        )
+                        or shifted_span.intersection(axes[contact]).geom_type != "Point"
+                    ):
+                        continue
+                    shifted_fit = fit(
+                        candidate,
+                        shifted_span,
+                        width,
+                        source,
+                        tags,
+                        contact,
+                        linked,
+                        shifted=True,
+                    )
+                    if shifted_fit is not None and ground_turns_clear_landings(
+                        roads, road_tags, contact, pavement, shifted_fit[1]
+                    ):
+                        product, _ = shifted_fit
+                        break
+                else:
+                    continue
+            products.append(product)
     return tuple(products)

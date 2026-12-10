@@ -191,12 +191,12 @@ class PavementAssemblyTest(unittest.TestCase):
                 blocked = indexed_surface_elevations(sample.ground_pavement("sidewalk"))
                 self.assertFalse(np.isfinite(blocked(landing_samples)).any())
 
-    def test_relative_walk_landing_avoids_a_permitted_tight_turn(self):
+    def test_relative_walk_crossing_moves_both_landings_away_from_a_tight_turn(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         incoming = shapely.LineString([(0, -22), (0, 0)])
         outgoing = shapely.LineString([(0, 0), (22, 0)])
 
-        def fit(y, direction):
+        def fit(y, direction, *, occupied=False):
             features = [
                 ("transportation", shapely.LineString([(-14, y), (-8, y)]), foot),
                 ("transportation", shapely.LineString([(8, y), (14, y)]), foot),
@@ -216,12 +216,42 @@ class PavementAssemblyTest(unittest.TestCase):
                     {"class": "service", "oneway": direction, "id": 12},
                 ),
             ]
+            if occupied:
+                features.append(
+                    (
+                        "building",
+                        shapely.box(1.8, -10, 5, -4.25),
+                        {"id": 41, "render_height": 8, "render_min_height": 0},
+                    )
+                )
             return assemble(
                 SimpleNamespace(height=lambda xy: np.zeros(len(xy)), features=features),
                 30,
             )
 
-        blocked = fit(-3.2, 1)
+        shifted = fit(-3.2, 1)
+        self.assertEqual(len(shifted.architecture.relative_walk_approaches), 2)
+        (crossing,) = shifted.architecture.ground_crosswalks
+        self.assertEqual((crossing.source, crossing.road), (22, 11))
+        self.assertAlmostEqual(crossing.span.centroid.y, -4.05)
+        np.testing.assert_allclose(
+            shapely.get_coordinates(crossing.course)[[0, -1], 1], -3.2
+        )
+        self.assertEqual(len(crossing.landings), 2)
+        self.assertEqual(len(crossing.warning_pavers), 2)
+        self.assertEqual(crossing.centreline_grade, 0)
+        walk_mesh = shifted.ground_pavement_mesh(("sidewalk", "paving"))
+        walked = indexed_surface_elevations((walk_mesh.vertices, walk_mesh.triangles))
+        walked_xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(
+                crossing.course, np.linspace(0, 1, 101), normalized=True
+            )
+        )
+        on_land = np.abs(walked_xy[:, 0]) > 1.7
+        self.assertTrue(np.isfinite(walked(walked_xy[on_land])).all())
+        self.assertFalse(np.isfinite(walked([[-2, -2.5], [2, -2.5]])).any())
+
+        blocked = fit(-3.2, 1, occupied=True)
         self.assertEqual(len(blocked.architecture.relative_walk_approaches), 2)
         self.assertEqual(blocked.architecture.ground_crosswalks, ())
         paved = indexed_surface_elevations(blocked.ground_pavement("sidewalk"))
@@ -230,6 +260,7 @@ class PavementAssemblyTest(unittest.TestCase):
             with self.subTest(y=y, direction=direction):
                 (crossing,) = fit(y, direction).architecture.ground_crosswalks
                 self.assertEqual((crossing.source, crossing.road), (22, 11))
+                self.assertAlmostEqual(crossing.span.centroid.y, y)
                 self.assertEqual(len(crossing.landings), 2)
 
     def test_walk_frontage_reserves_width_between_a_road_and_a_building(self):
