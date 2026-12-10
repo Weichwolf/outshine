@@ -58,6 +58,30 @@ def road_finish(world, material):
     return lambda xy: np.maximum.reduce([sample(xy) for sample in surfaces])
 
 
+def retained_walk_crossing(rotation):
+    def height(xy):
+        x, y = (xy @ rotation).T
+        return 0.11 * x + 0.011 * y + 0.35 * np.clip((abs(y) - 5.5) / 2, 0, 1)
+
+    def course(a, b):
+        return shapely.LineString(np.asarray([a, b]) @ rotation.T)
+
+    def walk(start, end, **tags):
+        return (
+            "transportation",
+            course((0, start), (0, end)),
+            {"class": "path", "subclass": "footway", "surface": "paved", **tags},
+        )
+
+    road = (
+        "transportation",
+        course((-32, 0), (32, 0)),
+        {"class": "minor", "surface": "paved", "width": "5.5", "id": 10},
+    )
+    features = [road, walk(-23, 23, layer=-1, id=21), walk(-30, -23), walk(23, 30)]
+    return assemble(SimpleNamespace(height=height, features=features), 34)
+
+
 class PavementAssemblyTest(unittest.TestCase):
     def test_walk_search_adds_bearings_when_neighbour_steps_exceed_crossfall(self):
         start, finish = (0, 0), (36, 15)
@@ -902,24 +926,7 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertLess(np.linalg.norm(bend @ fit), np.linalg.norm(bend @ minimum))
 
     def test_crossing_fits_next_to_retained_walk_approaches(self):
-        def height(xy):
-            x, y = xy.T
-            return 0.11 * x + 0.011 * y + 0.35 * np.clip((abs(y) - 5.5) / 2, 0, 1)
-
-        def walk(start, end, **tags):
-            return (
-                "transportation",
-                shapely.LineString([(0, start), (0, end)]),
-                {"class": "path", "subclass": "footway", "surface": "paved", **tags},
-            )
-
-        road = (
-            "transportation",
-            shapely.LineString([(-32, 0), (32, 0)]),
-            {"class": "minor", "surface": "paved", "width": "5.5", "id": 10},
-        )
-        features = [road, walk(-23, 23, layer=-1, id=21), walk(-30, -23), walk(23, 30)]
-        world = assemble(SimpleNamespace(height=height, features=features), 34)
+        world = retained_walk_crossing(np.eye(2))
         self.assertEqual(len(world.architecture.relative_walk_ramps), 2)
         (crossing,) = world.architecture.ground_crosswalks
         self.assertGreater(crossing.profile_change_m, 0.1)
@@ -933,19 +940,25 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertIsNotNone(route)
         self.assertAlmostEqual(route.length, 8.2)
-        for sign in (-1, 1):
-            with self.subTest(side=sign):
-                receiver = world.paved_walk_route(
-                    (0, sign * 18),
-                    (0, sign * 25.25),
-                    shapely.box(
-                        -2, min(16 * sign, 27 * sign), 2, max(16 * sign, 27 * sign)
-                    ),
-                    width=0.8,
-                    maximum_grade=0.08,
-                    maximum_crossfall=0.02,
-                )
-                self.assertIsNotNone(receiver)
+        end_to_end = world.paved_walk_route(
+            (0, -25.25),
+            (0, 25.25),
+            shapely.box(-2, -27, 2, 27),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(end_to_end)
+        self.assertAlmostEqual(end_to_end.length, 50.5)
+
+    def test_rotated_crossing_retains_both_supported_landings(self):
+        for angle in (0.363, 1.57):
+            with self.subTest(angle=angle):
+                c, s = np.cos(angle), np.sin(angle)
+                world = retained_walk_crossing(np.array([[c, -s], [s, c]]))
+                (crossing,) = world.architecture.ground_crosswalks
+                self.assertTrue(crossing.marked)
+                self.assertEqual(len(crossing.landings), 2)
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}

@@ -178,11 +178,13 @@ def _walking_profile(course, road, supports):
 
 
 def _supported(area, panels):
-    nearby = panels.geometries[panels.query(area, "intersects")]
-    if not len(nearby):
-        return False
-    within = shapely.intersection(nearby, area)
-    return shapely.union_all(within).buffer(CONTACT_TOLERANCE_M).covers(area)
+    nearby = panels.query(area, "dwithin", distance=CONTACT_TOLERANCE_M)
+    return bool(
+        len(nearby)
+        and shapely.union_all(panels.geometries[nearby])
+        .buffer(CONTACT_TOLERANCE_M)
+        .covers(area)
+    )
 
 
 def _seams_join(crossing, approaches, *surfaces):
