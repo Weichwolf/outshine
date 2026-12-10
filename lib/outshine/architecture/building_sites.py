@@ -278,6 +278,7 @@ def fit_building_sites(
             attachments,
             road_decks,
         )
+        clearances.plan_walk_frontages(forms, form_tags, structures, transport, extent)
         forms, form_tags, foundations, structures, adjustments = _fit_clearances(
             forms,
             form_tags,

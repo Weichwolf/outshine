@@ -15,7 +15,9 @@ from outshine.contracts import (
 )
 from outshine.geometry.polygons import polygonal_area, polygons
 from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
     ROAD_WIDTH,
+    at_grade_routes,
     at_grade_width,
     ground_route_parts,
     route_area,
@@ -34,6 +36,10 @@ from .transport.deck_clearance import DeckClearance, support_reservation
 from .transport.elevated_rail import TRACK_HALF_WIDTH
 from .transport.rail_hardware import RAIL_TOP_ABOVE_BED
 from .transport.rail_parameters import BALLAST_DEPTH, BALLAST_WIDTH
+from .transport.relative_walk_approaches import (
+    relative_walk_approaches,
+    relative_walk_layer,
+)
 from .transport.road_bridge_networks import RoadBridgeNetwork, network_dry_supports
 from .transport.road_bridges import RoadBridge, road_bridge_supports
 from .transport.route_class import route_class, route_storey
@@ -381,6 +387,82 @@ class BuildingClearances:
         self.attachment_index = shapely.STRtree(
             [deck.footprint for deck in attachments]
         )
+        self.walk_reservations = {}
+
+    def plan_walk_frontages(self, forms, tags, outlines, transport, extent):
+        if not any(
+            relative_walk_layer(props) is not None and geometry.intersects(extent)
+            for geometry, props in transport
+        ):
+            return
+        roads = at_grade_routes(transport, extent)
+        fixed = shapely.union_all(
+            [
+                *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+                *self.rail_index.geometries,
+                *self.water_index.geometries,
+                *self.deck_index.geometries,
+                *self.support_index.geometries,
+            ]
+        )
+        ordinary = {
+            form.polygon
+            for form, props in zip(forms, tags, strict=True)
+            if form.foundation is not None
+            and not form.passages
+            and form.station is None
+            and not _shared_support_building(props)
+        }
+        if not ordinary:
+            return
+        original = shapely.union_all(outlines)
+        existing = relative_walk_approaches(
+            transport, roads, extent, fixed.union(original)
+        )
+        finished = shapely.STRtree([a.course.boundary for a in existing])
+        buildings = shapely.STRtree(list(outlines))
+        for walk in relative_walk_approaches(transport, roads, extent, fixed):
+            ends = shapely.get_point(walk.course, [0, -1])
+            ports, approaches = finished.query(ends, "dwithin", distance=OVERLAY_GRID_M)
+            if np.intersect1d(approaches[ports == 0], approaches[ports == 1]).size:
+                continue
+            space = walk.frontage_space()
+            hit = buildings.geometries[buildings.query(space, "intersects")]
+            cuts = {lot: lot.intersection(space) for lot in hit}
+            cuts = {
+                lot: cut for lot, cut in cuts.items() if cut.area > OVERLAY_GRID_M**2
+            }
+            if not cuts or not cuts.keys() <= ordinary:
+                continue
+            trial = {}
+            for lot, cut in cuts.items():
+                prior = self.walk_reservations.get(lot, ())
+                combined = shapely.union_all([cut, *(r.geometry for r in prior)])
+                revised = lot.difference(combined, grid_size=OVERLAY_GRID_M)
+                if (
+                    revised.geom_type != "Polygon"
+                    or revised.buffer(-PORTAL_WIDTH_M / 2).is_empty
+                    or len(revised.interiors) > len(lot.interiors)
+                    or not lot.boundary.buffer(walk.width).covers(combined)
+                ):
+                    break
+                low, high = self.ground_bounds(cut)
+                if not np.isfinite([low, high]).all():
+                    break
+                witness = Reservation(
+                    _source_key(
+                        "route",
+                        walk.source if isinstance(walk.source, (int, str)) else None,
+                        walk.course,
+                        self.source,
+                    ),
+                    cut,
+                    HeightInterval(low - SINK_M, high + LOWER_CLEARANCE["path"]),
+                    "walk frontage",
+                )
+                trial[lot] = (*prior, witness)
+            if len(trial) == len(cuts):
+                self.walk_reservations.update(trial)
 
     def bridge_conflicts(self, outline, heights):
         for index in self.deck_index.query(outline, predicate="intersects"):
@@ -486,6 +568,11 @@ class BuildingClearances:
                     if r.heights.overlaps(heights)
                 ),
                 *self.bridge_conflicts(outline, heights),
+                *(
+                    r
+                    for r in self.walk_reservations.get(outline, ())
+                    if r.heights.overlaps(heights)
+                ),
             ),
             key=lambda r: (r.purpose, r.owner_id, shapely.normalize(r.geometry).wkb),
         )
