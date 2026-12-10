@@ -95,6 +95,10 @@ before reserving the individual route sections.
 Check a walking trace on the emitted pavement and use the carriageway
 only at planned crossings. When a crossfall limit is supplied, project
 each face gradient onto the travel axes across the swept width.
+At a marked local crossing, fit a shared correction to the road and
+adjoining walks. Taper it to the unchanged ground on a common surface,
+check the vehicle profile and recheck the built crossing contacts before
+updating the pavement and markings.
 For a replacement overpass, fit against retained ground pavement and check
 the full retained width against the emitted soffit. Keep the source way and
 its clearance requirement in the accepted plan.
