@@ -14,11 +14,13 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .passage_pavement import MAXIMUM_GRADE
 from .road_grade_contacts import pavement_contact_profiles
 from .route_class import route_class
 from .route_graph import NON_PUBLIC, ROADS
 
 MARKED_CROSSWALK_ROADS = {"minor", "secondary", "service", "tertiary"}
+LOCAL_CROSSING_ROADS = {"minor", "service"}
 BAR_WIDTH_M = 0.45
 BAR_SPACING_M = 2 * BAR_WIDTH_M
 WARNING_DEPTH_M = 0.45
@@ -36,6 +38,7 @@ class GroundCrosswalk:
     walking_profile: shapely.LineString
     marking_evidence: Literal["mapped", "inferred"] | None
     warning_pavers: tuple[shapely.Polygon, ...]
+    landings: tuple[shapely.Polygon, ...] = ()
 
     @property
     def marked(self):
@@ -124,8 +127,10 @@ def _warning_pavers(course, width, approaches, pavement):
 
 
 def _mesh_panels(meshes):
-    triangles = np.concatenate(
-        [np.asarray(vertices)[faces] for vertices, faces in meshes]
+    triangles = (
+        np.concatenate([np.asarray(vertices)[faces] for vertices, faces in meshes])
+        if meshes
+        else np.empty((0, 3, 3))
     )
     panels = shapely.polygons(triangles[:, :, :2])
     valid = shapely.area(panels) > 1e-10
@@ -205,7 +210,46 @@ def _seams_join(crossing, approaches, *surfaces):
     return bool(np.all(high - low <= CONTACT_TOLERANCE_M))
 
 
-def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes):
+def _landing_support(approaches, walks, walk_panels, soil_panels):
+    missing = approaches.difference(walks)
+    if missing.is_empty:
+        return walk_panels, ()
+    kept = approaches.intersection(walks)
+    if not _supported(missing, soil_panels[0]) or not _seams_join(
+        missing, kept, soil_panels, walk_panels
+    ):
+        return None
+    local = []
+    for region, (index, triangles) in zip(
+        (kept, missing), (walk_panels, soil_panels), strict=True
+    ):
+        near = index.query(region, "dwithin", distance=CONTACT_TOLERANCE_M)
+        mesh = _profile_mesh(triangles[near])
+        local.append((mesh.vertices, mesh.triangles))
+    return _mesh_panels(local), tuple(shapely.get_parts(missing))
+
+
+def _meets_adjacent_road(corridor, roads, widths, reach, crossed):
+    nearby = roads.query(corridor, "dwithin", distance=reach)
+    for index in nearby[nearby != crossed]:
+        envelope = route_area(roads.geometries[index], widths[index])
+        if envelope.intersection(corridor).area > CONTACT_TOLERANCE_M**2:
+            return True
+    return False
+
+
+def ground_crosswalks(
+    routes,
+    pavement,
+    walks,
+    reserved,
+    road_mesh,
+    walk_meshes,
+    *,
+    connections=(),
+    connection_reserved=None,
+    soil_meshes=(),
+):
     if pavement.is_empty or walks.is_empty:
         return ()
     window = shapely.box(*pavement.bounds)
@@ -221,7 +265,14 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                 axes.append(part)
                 road_tags.append(tags)
             elif kind == "path" and _walk_can_cross(tags):
-                paths.append((part, tags, width))
+                paths.append(
+                    (part, tags, width, ground_route_source(part, tags), False)
+                )
+    paths.extend(
+        (course, tags, width, source, True)
+        for course, tags, width, source in connections
+        if _walk_can_cross(tags)
+    )
     if not paths or not axes:
         return ()
     roads = shapely.STRtree(axes)
@@ -229,9 +280,16 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
     walk_panels = _mesh_panels(walk_meshes)
     walk_cover = walks.buffer(CONTACT_TOLERANCE_M)
     shapely.prepare(walk_cover)
+    if connections:
+        soil_panels = _mesh_panels(soil_meshes)
+        widths = [at_grade_width(tags) for tags in road_tags]
+        road_reach = max(widths) / 2
     products = []
-    for path, tags, width in paths:
-        for span in shapely.get_parts(path.intersection(pavement)):
+    for path, tags, width, source, linked in paths:
+        spans = shapely.get_parts(path.intersection(pavement))
+        if linked and len(spans) != 1:
+            continue
+        for span in spans:
             if span.geom_type != "LineString" or span.length < width:
                 continue
             contacts = roads.query(span, "crosses")
@@ -241,7 +299,7 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
             centre = span.intersection(axes[contact])
             if centre.geom_type != "Point":
                 continue
-            course = _crossing_course(path, span, width)
+            course = path if linked else _crossing_course(path, span, width)
             if course is None or not course.is_simple:
                 continue
             ends = shapely.points([course.coords[0], course.coords[-1]])
@@ -252,16 +310,39 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                 continue
             crossing = corridor.intersection(pavement)
             approaches = corridor.difference(pavement)
+            if crossing.geom_type != "Polygon" or approaches.area < width**2 / 2:
+                continue
+            supporting_walks, landings = walk_panels, ()
+            if linked:
+                road = road_tags[contact]
+                if (
+                    route_class(road) not in LOCAL_CROSSING_ROADS
+                    or road.get("foot") in NON_PUBLIC
+                    or road.get("access") in NON_PUBLIC
+                    or corridor.intersects(connection_reserved)
+                    or len(shapely.get_parts(approaches)) != 2
+                    or any(
+                        crossing.intersects(product.footprint) for product in products
+                    )
+                    or _meets_adjacent_road(
+                        corridor, roads, widths, road_reach, contact
+                    )
+                ):
+                    continue
+                fitting = _landing_support(approaches, walks, walk_panels, soil_panels)
+                if fitting is None:
+                    continue
+                supporting_walks, landings = fitting
             if (
-                crossing.geom_type != "Polygon"
-                or approaches.area < width**2 / 2
-                or not walk_cover.covers(approaches)
+                (not linked and not walk_cover.covers(approaches))
                 or not _supported(crossing, road_panels[0])
-                or not _supported(approaches, walk_panels[0])
-                or not _seams_join(crossing, approaches, road_panels, walk_panels)
+                or not _supported(approaches, supporting_walks[0])
+                or not _seams_join(crossing, approaches, road_panels, supporting_walks)
             ):
                 continue
-            profile = _walking_profile(course, crossing, (road_panels, walk_panels))
+            profile = _walking_profile(
+                course, crossing, (road_panels, supporting_walks)
+            )
             if profile is None:
                 continue
             markings = _marking_evidence(tags, road_tags[contact])
@@ -270,17 +351,18 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                 markings is not None or tags.get("tactile_paving") == "yes"
             ):
                 warning = _warning_pavers(course, width, approaches, pavement)
-            products.append(
-                GroundCrosswalk(
-                    ground_route_source(path, tags),
-                    ground_route_source(axes[contact], road_tags[contact]),
-                    course,
-                    span,
-                    width,
-                    crossing,
-                    profile,
-                    markings,
-                    warning,
-                )
+            product = GroundCrosswalk(
+                source,
+                ground_route_source(axes[contact], road_tags[contact]),
+                course,
+                span,
+                width,
+                crossing,
+                profile,
+                markings,
+                warning,
+                landings,
             )
+            if not linked or product.centreline_grade <= MAXIMUM_GRADE:
+                products.append(product)
     return tuple(products)

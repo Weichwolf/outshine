@@ -1,3 +1,4 @@
+from collections import defaultdict
 from dataclasses import dataclass
 
 import numpy as np
@@ -28,6 +29,8 @@ class RelativeWalkApproach:
     footprint: shapely.Polygon
     material: str
     width: float
+    axis: shapely.LineString
+    terminal: shapely.Point
 
     def frontage_space(self):
         return self.course.buffer(
@@ -162,6 +165,7 @@ def relative_walk_approaches(routes, roads, extent, reserved):
             joined = mapped[shapely.covers(contacts, mapped)]
             if not len(joined):
                 continue
+            observed_axis = shapely.normalize(axis)
             for run, port in _reachable_courses(
                 axis, joined, centre_space[width], free, width
             ):
@@ -181,12 +185,49 @@ def relative_walk_approaches(routes, roads, extent, reserved):
                     continue
                 approaches.append(
                     RelativeWalkApproach(
-                        ground_route_source(axis, tags),
+                        ground_route_source(observed_axis, tags),
                         layer,
                         shapely.normalize(run),
                         footprint,
                         path_material(tags),
                         width,
+                        observed_axis,
+                        shapely.get_point(run, -1),
                     )
                 )
     return tuple(approaches)
+
+
+def relative_walk_crossing_paths(routes, approaches, pavement):
+    by_axis = defaultdict(list)
+    for approach in approaches:
+        if approach.material in PAVED_WALK_MATERIALS:
+            by_axis[approach.source, approach.axis].append(approach.terminal)
+    paired = {key: ends for key, ends in by_axis.items() if len(ends) == 2}
+    if not paired:
+        return
+
+    for geometry, tags in routes:
+        if relative_walk_layer(tags) is None or not geometry.intersects(pavement):
+            continue
+        width = path_width(tags)
+        for line in shapely.get_parts(shapely.line_merge(geometry)):
+            if line.geom_type != "LineString" or line.is_empty:
+                continue
+            axis = shapely.normalize(line)
+            source = ground_route_source(axis, tags)
+            ends = paired.get((source, axis))
+            if not ends:
+                continue
+            if not np.all(
+                shapely.dwithin(
+                    ends, pavement, _clearance_radius(width) + CONTACT_TOLERANCE_M
+                )
+            ):
+                continue
+            start, stop = sorted(shapely.line_locate_point(axis, ends))
+            if start < width / 2 or stop + width / 2 > axis.length:
+                continue
+            course = substring(axis, start - width / 2, stop + width / 2)
+            if course.is_simple:
+                yield course, tags, width, source
