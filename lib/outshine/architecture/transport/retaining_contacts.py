@@ -3,8 +3,7 @@
 import numpy as np
 import shapely
 
-from outshine.geometry.sampling import SurfaceSampler
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, face_height
 
 from .surface import _orient_surface, _sorted_boundary
 
@@ -16,12 +15,22 @@ def _knots(edges, points, owners):
     return np.c_[owners, np.clip(fraction, 0.0, 1.0)]
 
 
-def split_retaining_edges(edges, terrain, allowed=None):
+def _outward(points):
+    tangent = points[:, 1] - points[:, 0]
+    return tangent[:, ::-1] * [1, -1] / np.linalg.norm(tangent, axis=1)[:, None]
+
+
+def split_retaining_edges(edges, terrain, allowed=None, *, outside_offset=0.0):
     xy = edges[:, :, :2]
     trace = shapely.linestrings(xy)
-    owner, native = terrain.query(trace, "intersects")
+    support = (
+        shapely.linestrings(xy + outside_offset * _outward(xy)[:, None])
+        if outside_offset
+        else trace
+    )
+    owner, native = terrain.query(support, "intersects")
     points, index = shapely.get_coordinates(
-        shapely.intersection(trace[owner], terrain.geometries[native]),
+        shapely.intersection(support[owner], terrain.geometries[native]),
         return_index=True,
     )
     markers = [_knots(edges, points, owner[index])]
@@ -53,6 +62,10 @@ def retaining_heights(edges, terrain_height):
         return None
     if np.any(abs(heights.mean(axis=1) - depths) > CONTACT_TOLERANCE_M):
         return None
+    return _retaining_panels(edges, heights)
+
+
+def _retaining_panels(edges, heights):
     dz = edges[:, :, 2] - heights
     matched = abs(dz) <= CONTACT_TOLERANCE_M
     heights[matched] = edges[:, :, 2][matched]
@@ -89,9 +102,45 @@ def retaining_surface_contacts(pavement, allowed, index, heights):
 
 
 def pavement_retaining_contacts(pavement, ground, allowed):
-    """Pair paved boundary segments with continuous, allowed native support."""
+    """Pair the oriented rim with ground on the exterior of the pavement."""
+    faces = _orient_surface(pavement.vertices, pavement.triangles)
+    edges = pavement.vertices[_sorted_boundary(faces)]
+    edges = edges[shapely.intersects(shapely.linestrings(edges[:, :, :2]), allowed)]
     panels = shapely.polygons(ground.vertices[ground.triangles, :2])
-    sampler = SurfaceSampler(ground, xy_tolerance_m=CONTACT_TOLERANCE_M)
-    return retaining_surface_contacts(
-        pavement, allowed, shapely.STRtree(panels), sampler.partition_heights
+    return retaining_ground_contacts(edges, ground, shapely.STRtree(panels), allowed)
+
+
+def retaining_ground_contacts(edges, ground, index, allowed=None):
+    length = np.linalg.norm(edges[:, 1, :2] - edges[:, 0, :2], axis=1)
+    edges = edges[length > CONTACT_TOLERANCE_M]
+    offset = 4 * CONTACT_TOLERANCE_M
+    exact = split_retaining_edges(edges, index, allowed)
+    contacts = _seat_ground_edges(exact, ground, index, offset)
+    if contacts is not None:
+        return contacts
+    exterior = split_retaining_edges(edges, index, allowed, outside_offset=offset)
+    return _seat_ground_edges(exterior, ground, index, offset)
+
+
+def _seat_ground_edges(edges, ground, index, offset):
+    length = np.linalg.norm(edges[:, 1, :2] - edges[:, 0, :2], axis=1)
+    edges = edges[length > CONTACT_TOLERANCE_M]
+    points = edges[:, :, :2]
+    witness = shapely.points(points.mean(axis=1) + offset * _outward(points))
+    edge, face = index.query(witness, "dwithin", CONTACT_TOLERANCE_M)
+    covers = shapely.dwithin(
+        index.geometries[face, None],
+        shapely.points(points[edge]),
+        offset,
+    ).all(axis=1)
+    edge, face = edge[covers], face[covers]
+    heights = face_height(ground, face.repeat(2), points[edge].reshape(-1, 2)).reshape(
+        -1, 2
     )
+    low = np.full((len(edges), 2), np.inf)
+    high = np.full_like(low, -np.inf)
+    np.minimum.at(low, edge, heights)
+    np.maximum.at(high, edge, heights)
+    if not np.isfinite([low, high]).all() or np.any(high - low > CONTACT_TOLERANCE_M):
+        return None
+    return _retaining_panels(edges, (low + high) / 2)
