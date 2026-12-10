@@ -378,9 +378,9 @@ def _fit_joint_crossing(
     corridor = plan_crossing_corridor(crossing, pair, routes, surfaces, extent, fixed)
     if corridor is None:
         return None
-    drainage = ()
-    for _ in range(2):
-        fit = corridor.fit(drainage)
+    drainage = {}
+    for repairs_left in range(2, -1, -1):
+        fit = corridor.fit(tuple(drainage.values()))
         if fit is None:
             return None
         staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
@@ -399,10 +399,12 @@ def _fit_joint_crossing(
                 fit.affected,
                 pair,
             )
-        if drainage:
+        if not repairs_left:
             break
-        drainage = plinths.drainage_paths(surfaces, revised, fit.affected)
-        if not drainage:
+        previous = len(drainage)
+        for path in plinths.drainage_paths(surfaces, revised, fit.affected):
+            drainage.setdefault(tuple(path.points[0]), path)
+        if len(drainage) == previous:
             break
     return None
 

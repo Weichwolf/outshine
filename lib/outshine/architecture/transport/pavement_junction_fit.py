@@ -208,7 +208,9 @@ def _solve(
     return result
 
 
-def _crossing_lattice(area, local, breaks, spacing, *, boundary_noding_m=None):
+def _crossing_lattice(
+    area, local, breaks, spacing, *, boundary_noding_m=None, origin=None
+):
     if area.is_empty:
         return None
     triangles = np.concatenate([points[faces] for points, faces, _ in local.values()])
@@ -227,7 +229,7 @@ def _crossing_lattice(area, local, breaks, spacing, *, boundary_noding_m=None):
     mesh = patch_mesh(
         area,
         lambda xy: np.zeros(len(xy)),
-        np.zeros(2),
+        np.zeros(2) if origin is None else origin,
         spacing,
         breaks=(*joins, *breaks),
     )
@@ -294,7 +296,10 @@ def _rebuild_crossing(
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     grid = shapely.polygons(xy[faces])
     fixed = shapely.dwithin(shapely.points(xy), area.boundary, 3 * CONTACT_TOLERANCE_M)
-    remeshed = ~fixed[faces].all(axis=1)
+    # Dropping a pinned face can expose an interior chord across native grades.
+    remeshed = (
+        np.ones(len(faces), dtype=bool) if retessellate else ~fixed[faces].all(axis=1)
+    )
     road_points, road_faces, _ = local["road"]
     try:
         system, rhs, scale, _ = junction_grade_constraints(

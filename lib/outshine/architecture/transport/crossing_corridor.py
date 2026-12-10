@@ -148,7 +148,12 @@ def plan_crossing_corridor(crossing, approaches, routes, surfaces, extent, reser
         cover["road"].intersection(area).simplify(CONTACT_TOLERANCE_M / 2).boundary,
     )
     mesh = _crossing_lattice(
-        area, local, breaks, spacing, boundary_noding_m=spacing / 20
+        area,
+        local,
+        breaks,
+        spacing,
+        boundary_noding_m=spacing / 20,
+        origin=shapely.get_coordinates(crossing.span.centroid)[0],
     )
     if mesh is None:
         return None
