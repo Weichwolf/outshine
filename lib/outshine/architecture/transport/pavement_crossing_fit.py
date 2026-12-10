@@ -41,6 +41,7 @@ class CrossingGroundFit:
     surface: dict[str, Mesh]
     affected: shapely.Geometry
     maximum_change_m: float
+    correction: Mesh | None = None
 
 
 def _frame(axis):

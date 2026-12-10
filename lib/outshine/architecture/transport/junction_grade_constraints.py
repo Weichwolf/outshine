@@ -72,7 +72,17 @@ def _vehicle_rows(index, mesh, axis, width, footprint, area):
 
 
 def junction_grade_constraints(
-    mesh, area, roads, walk, walk_areas, heading, grade, crossfall, *, subdivision=None
+    mesh,
+    area,
+    roads,
+    walk,
+    walk_areas,
+    heading,
+    grade,
+    crossfall,
+    *,
+    subdivision=None,
+    ramp_bands=(),
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -148,6 +158,9 @@ def junction_grade_constraints(
         else faces_in(adjacent)
     )
     slopes(outside, heading, [grade, crossfall])
+    for region, forward in ramp_bands:
+        axes = np.stack((forward, forward[::-1] * [-1, 1]))
+        slopes(faces_in(region), axes, [grade, crossfall])
     matrix = vstack(rows, format="csc")
     system = hstack(
         (
