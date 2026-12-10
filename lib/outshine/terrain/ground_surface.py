@@ -32,6 +32,7 @@ ROAD_WIDTH = {
 MARKED_GROUND_LANE_WIDTH_M = {"motorway": 3.75, "trunk": 3.0}
 MOTORCYCLE_LANE_WIDTH_M = 1.25
 CARRIAGEWAY_MATERIALS = ("road", "unpaved road")
+PAVED_WALK_MATERIALS = ("sidewalk", "paving")
 ROUTE_MATERIALS = ("road", "sidewalk", "paving", "unpaved path", "unpaved road")
 SOIL_MATERIALS = ("ground", "forest floor", "grass", "meadow", CHANNEL_BANK)
 TRAIL_SHOULDER_M = 0.42

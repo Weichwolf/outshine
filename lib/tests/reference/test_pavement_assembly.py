@@ -34,6 +34,42 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_relative_walk_uses_ground_from_an_observed_contact_to_an_obstruction(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+        source = SimpleNamespace(
+            height=lambda xy: 0.03 * xy[:, 0],
+            features=[
+                ("transportation", shapely.LineString([(-10, 0.5), (1, 0.5)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([(0, 0), (14, 0)]),
+                    foot | {"layer": -1, "id": 22},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(8, -12), (8, 12)]),
+                    {"class": "service"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(1, 6), (5, 6)]),
+                    foot | {"layer": -1, "id": 23},
+                ),
+            ],
+        )
+        world = assemble(source, 20)
+        (approach,) = world.architecture.relative_walk_approaches
+        self.assertEqual((approach.source, approach.source_layer), (22, -1))
+        self.assertAlmostEqual(approach.course.length, 5.4)
+        ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        np.testing.assert_allclose(ground_z([[0, 0], [3, 0]]), [0, 0.09], atol=2e-6)
+        walk_z = indexed_surface_elevations(world["sidewalk"])
+        self.assertFalse(np.isfinite(walk_z([[8, 0], [13, 0], [3, 6]])).any())
+        layer, axis, tags = source.features[0]
+        source.features[0] = layer, axis, tags | {"access": "private"}
+        private = assemble(source, 20)
+        self.assertFalse(private.architecture.relative_walk_approaches)
+
     def test_crosswalk_joins_two_walks_and_owns_its_pavement_markings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(0, -12), (0, 12)])

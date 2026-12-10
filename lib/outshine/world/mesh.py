@@ -111,6 +111,7 @@ from outshine.architecture.transport.pedestrian_overpasses import (
 from outshine.architecture.transport.rail_tunnels import (
     rail_tunnel_clearance,
 )
+from outshine.architecture.transport.relative_walk_approaches import relative_walk_layer
 from outshine.architecture.transport.road_bridge_networks import (
     draw_road_bridge_network,
     fit_remaining_road_crossings,
@@ -1920,6 +1921,10 @@ def _assemble(
                 at_grade_width(prop) is not None
                 or id(geom) in profiled_roads
                 or id(geom) in relocated
+                or (
+                    geom.geom_type.endswith("LineString")
+                    and relative_walk_layer(prop) is not None
+                )
             ):
                 continue
             kind = route_class(prop)
