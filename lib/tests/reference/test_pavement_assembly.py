@@ -951,14 +951,26 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertIsNotNone(end_to_end)
         self.assertAlmostEqual(end_to_end.length, 50.5)
 
-    def test_rotated_crossing_retains_both_supported_landings(self):
+    def test_rotated_crossing_fits_a_walk_between_supported_landings(self):
         for angle in (0.363, 1.57):
             with self.subTest(angle=angle):
                 c, s = np.cos(angle), np.sin(angle)
-                world = retained_walk_crossing(np.array([[c, -s], [s, c]]))
+                rotation = np.array([[c, -s], [s, c]])
+                world = retained_walk_crossing(rotation)
                 (crossing,) = world.architecture.ground_crosswalks
                 self.assertTrue(crossing.marked)
                 self.assertEqual(len(crossing.landings), 2)
+                start, finish = np.array([[0, -4.1], [0, 4.1]]) @ rotation.T
+                route = world.paved_walk_route(
+                    start,
+                    finish,
+                    crossing.course.buffer(0.95),
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                )
+                self.assertIsNotNone(route)
+                self.assertAlmostEqual(route.length, 8.2)
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
