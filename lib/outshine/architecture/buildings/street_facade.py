@@ -1,18 +1,15 @@
 """Draw the street storey, recessed entries and low elevations."""
 
-from itertools import pairwise
-
 import numpy as np
 import shapely
 from shapely.affinity import translate
 
 from outshine.architecture.buildings.entrances import (
-    APPROACH_DEPTH_M,
     APPROACH_WIDTH_M,
     ENTRY_SLAB_DEPTH_M,
-    TREAD_DEPTH_M,
     door_opening,
     edge_frame,
+    entrance_treads,
 )
 from outshine.architecture.buildings.facade import (
     BAY_PITCH_M,
@@ -98,10 +95,8 @@ def entrance_steps(front, bottom):
         [front.station - APPROACH_WIDTH_M / 2, front.station + APPROACH_WIDTH_M / 2]
     )
     rise = bottom - front.ground
-    count = int(np.ceil(rise / 0.165))
-    depth = np.r_[0.0, APPROACH_DEPTH_M - np.arange(count - 1, -1, -1) * TREAD_DEPTH_M]
-    for i, (begin, end) in enumerate(pairwise(depth)):
-        height = -i * rise / count
+    for begin, end, drop in entrance_treads(rise):
+        height = -drop
         points = [
             [u[0], height, begin],
             [u[1], height, begin],
@@ -109,17 +104,11 @@ def entrance_steps(front, bottom):
             [u[0], height, end],
         ]
         skirt = [[x, -rise - ENTRY_SLAB_DEPTH_M, n] for x, _, n in points]
-        faces = [
-            [0, 2, 1],
-            [0, 3, 2],
-            [0, 4, 7],
-            [0, 7, 3],
-            [1, 2, 6],
-            [1, 6, 5],
-            [3, 7, 6],
-            [3, 6, 2],
+        panels = np.asarray([*points, *skirt])[
+            [[0, 3, 2, 1], [0, 4, 7, 3], [1, 2, 6, 5], [3, 7, 6, 2]]
         ]
-        yield "foundation", np.asarray([*points, *skirt]), np.asarray(faces)
+        faces = 4 * np.arange(len(panels))[:, None] + [0, 1, 2, 0, 2, 3]
+        yield "foundation", panels.reshape(-1, 3), faces.reshape(-1, 3)
 
 
 def _draw_entrance_floor(meshes, front, a, axis, normal, bottom):

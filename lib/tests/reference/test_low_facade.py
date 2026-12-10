@@ -12,17 +12,114 @@ from outshine.architecture.buildings.entrances import (
 )
 from outshine.architecture.buildings.facade import FacadeView
 from outshine.architecture.buildings.interiors.window_views import draw_window_rooms
-from outshine.architecture.buildings.street_facade import draw_low_front
+from outshine.architecture.buildings.street_facade import draw_low_front, entrance_steps
 from outshine.architecture.transport.bus_platforms import PEDESTRIAN_HEADROOM_M
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.normals import vertex_normals
 from outshine.materials.palette import WINDOW_GLAZING
 from outshine.terrain.ground_surface import surface_elevations
 from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
+        model = SimpleNamespace(
+            polygon=shapely.box(-4, 0, 4, 7),
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.5,
+            top=4.5,
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+
+        def slab(south, north):
+            return [(-8, south, 0), (8, south, 0), (8, north, 0), (-8, north, 0)]
+
+        pavement = {"sidewalk": (slab(-4.9, -3.1), faces)}
+        terrain = {"ground": (slab(-8, 0), faces)}
+        result = frontages(
+            [model], [()], [], shapely.Polygon(), terrain, pavement, WallGround(terrain)
+        )
+        front = result[0]
+        self.assertIsNone(front.sill)
+        self.assertTrue(front.needs_paving)
+        stairs = list(entrance_steps(front, model.bottom))
+        self.assertEqual(len(stairs), 4)
+        np.testing.assert_allclose(
+            [points[0, 1] for _, points, _ in stairs], [0, -0.125, -0.25, -0.375]
+        )
+        for _, points, triangles in stairs:
+            self.assertLess(points[:, 1].min(), -0.5)
+            np.testing.assert_allclose(
+                np.abs(vertex_normals(points, triangles)).max(axis=1), 1.0, atol=1e-8
+            )
+
+        hole = {
+            "ground": (
+                [*slab(-8, -1.3), *slab(-0.8, 0)],
+                [*faces, *[[i + 4 for i in face] for face in faces]],
+            )
+        }
+        self.assertFalse(
+            frontages(
+                [model], [()], [], shapely.Polygon(), hole, pavement, WallGround(hole)
+            )
+        )
+
+    def test_compact_frontage_joins_full_width_pavement_on_a_supported_landing(self):
+        polygon = shapely.orient_polygons(shapely.box(-4, 0, 4, 7))
+        model = SimpleNamespace(
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0,
+            top=4,
+            polygon=polygon,
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        soil = ([(-7, -0.55, 0), (7, -0.55, 0), (7, 0, 0), (-7, 0, 0)], faces)
+        walk = ([(-8, -2.4, 0), (8, -2.4, 0), (8, -0.55, 0), (-8, -0.55, 0)], faces)
+        terrain, pavement = {"ground": soil}, {"sidewalk": walk}
+        fronts = frontages(
+            [model], [()], [], shapely.Polygon(), terrain, pavement, WallGround(terrain)
+        )
+        front = fronts[0]
+        self.assertTrue(front.pave_landing)
+        self.assertEqual(front.sill, 0)
+        meshes = MeshBuffers()
+        meshes.add("ground", *soil)
+        meshes.add("sidewalk", *walk)
+        pave_entrances(meshes, fronts)
+        samples = np.column_stack((np.zeros(101), np.linspace(-1.5, -1e-4, 101)))
+        heights = np.maximum(
+            surface_elevations(meshes["sidewalk"], samples),
+            surface_elevations(meshes["paving"], samples),
+        )
+        np.testing.assert_allclose(heights, 0, atol=2e-6)
+        a, b = np.asarray(polygon.exterior.coords)[front.side : front.side + 2]
+        draw_low_front(
+            meshes, a, b, model.bottom, model.top, "wall", FacadeView((0, -6)), front
+        )
+        self.assertTrue(len(meshes["entrance door"][1]))
+
+        gap = {
+            "ground": (
+                [(x, y + 0.03 if y < -0.5 else y, z) for x, y, z in soil[0]],
+                faces,
+            )
+        }
+        step = {"sidewalk": ([(x, y, z + 0.045) for x, y, z in walk[0]], faces)}
+        road = {"road": soil, **pavement}
+        for land, routes in ((gap, pavement), (terrain, step), (terrain, road)):
+            self.assertFalse(
+                frontages(
+                    [model], [()], [], shapely.Polygon(), land, routes, WallGround(land)
+                )
+            )
+
     def test_step_free_entrance_joins_a_separate_sidewalk_on_supported_ground(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(
