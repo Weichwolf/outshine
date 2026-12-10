@@ -116,6 +116,25 @@ class LowFacadeTest(unittest.TestCase):
                 np.abs(vertex_normals(points, triangles)).max(axis=1), 1.0, atol=1e-8
             )
 
+        top = model.bottom + 3.35
+        canopy = fit_entrance_canopy(
+            model, front, top, (), shapely.STRtree([]), (), WallGround(terrain)
+        )
+        self.assertIsNotNone(canopy)
+        self.assertAlmostEqual(
+            canopy.mesh.vertices[:, 2].min() - model.bottom, PEDESTRIAN_HEADROOM_M
+        )
+        self.assertIsNone(
+            fit_entrance_canopy(
+                model,
+                front,
+                model.bottom + PEDESTRIAN_HEADROOM_M,
+                (),
+                shapely.STRtree([]),
+                (),
+            )
+        )
+
         hole = {
             "ground": (
                 [*slab(-8, -1.3), *slab(-0.8, 0)],
