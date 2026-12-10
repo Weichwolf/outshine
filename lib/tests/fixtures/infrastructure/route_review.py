@@ -224,7 +224,21 @@ def replay(case, *, snapshot, pins, cache):
         ]
         status = "probed" if traces else "no observed trace"
         legs.append(result | {"status": status, "traces": traces})
-    return row | {"faces": sum(len(faces) for _, faces in mesh.values()), "legs": legs}
+    crossings = [
+        {
+            "walk_way": section.source
+            if isinstance(section.source, (int, str))
+            else None,
+            "road_way": section.road if isinstance(section.road, (int, str)) else None,
+            "centreline_grade": round(section.centreline_grade, 5),
+        }
+        for section in mesh.architecture.ground_crosswalks
+    ]
+    return row | {
+        "faces": sum(len(faces) for _, faces in mesh.values()),
+        "legs": legs,
+        "crosswalks": crossings,
+    }
 
 
 def main():

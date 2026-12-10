@@ -57,6 +57,9 @@ class PavementAssemblyTest(unittest.TestCase):
             (crossing.source, crossing.road, crossing.marked), (21, 11, True)
         )
         self.assertEqual(crossing.marking_evidence, "inferred")
+        self.assertAlmostEqual(crossing.centreline_grade, 0.04)
+        xyz = shapely.get_coordinates(crossing.walking_profile, include_z=True)
+        np.testing.assert_allclose(xyz[:, 2], source.height(xyz[:, :2]), atol=2e-6)
         paint = road_finish(world, "pavement paint")
         asphalt = road_finish(world, "road")
         road_z = indexed_surface_elevations(world.ground_pavement("road"))
@@ -113,10 +116,9 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertEqual(assemble(source, 25).architecture.ground_crosswalks, ())
 
-    def test_crosswalk_rejects_a_step_between_drive_and_walk_surfaces(self):
+    def test_crosswalk_rejects_steps_at_the_road_edge_or_within_a_walk(self):
         road = pavement(-10, -3.25, 10, 3.25)
         near = pavement(-0.9, -10, 0.9, -3.25)
-        far = pavement(-0.9, 3.25, 0.9, 10, intercept=0.12)
         routes = (
             (shapely.LineString([(-10, 0), (10, 0)]), {"class": "secondary"}),
             (
@@ -124,18 +126,25 @@ class PavementAssemblyTest(unittest.TestCase):
                 {"class": "path", "subclass": "footway"},
             ),
         )
-        fit = ground_crosswalks(
-            routes,
-            road.footprint,
-            near.footprint.union(far.footprint),
-            shapely.Polygon(),
-            (road.mesh.vertices, road.mesh.triangles),
-            tuple(
-                (approach.mesh.vertices, approach.mesh.triangles)
-                for approach in (near, far)
-            ),
-        )
-        self.assertEqual(fit, ())
+        for seam in (3.25, 3.7):
+            with self.subTest(seam=seam):
+                end = pavement(-0.9, seam, 0.9, 10, intercept=0.12)
+                positive = (
+                    (pavement(-0.9, 3.25, 0.9, seam), end) if seam > 3.25 else (end,)
+                )
+                approaches = (near, *positive)
+                fit = ground_crosswalks(
+                    routes,
+                    road.footprint,
+                    shapely.union_all([approach.footprint for approach in approaches]),
+                    shapely.Polygon(),
+                    (road.mesh.vertices, road.mesh.triangles),
+                    tuple(
+                        (approach.mesh.vertices, approach.mesh.triangles)
+                        for approach in approaches
+                    ),
+                )
+                self.assertEqual(fit, ())
 
     def test_warning_pavers_follow_the_carriageway_at_skew_crossings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])

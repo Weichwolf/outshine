@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     at_grade_width,
@@ -13,6 +14,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .road_grade_contacts import pavement_contact_profiles
 from .route_class import route_class
 from .route_graph import NON_PUBLIC, ROADS
 
@@ -32,12 +34,20 @@ class GroundCrosswalk:
     span: shapely.LineString
     width: float
     footprint: shapely.Polygon
+    walking_profile: shapely.LineString
     marking_evidence: Literal["mapped", "inferred"] | None
     warning_pavers: tuple[shapely.Polygon, ...]
 
     @property
     def marked(self):
         return self.marking_evidence is not None
+
+    @property
+    def centreline_grade(self):
+        delta = np.diff(
+            shapely.get_coordinates(self.walking_profile, include_z=True), axis=0
+        )
+        return float(np.max(np.abs(delta[:, 2]) / np.linalg.norm(delta[:, :2], axis=1)))
 
     def stripes(self):
         if not self.marked:
@@ -117,6 +127,47 @@ def _mesh_panels(meshes):
     return shapely.STRtree(panels[valid]), triangles[valid]
 
 
+def _profile_mesh(triangles):
+    points = triangles.reshape(-1, 3)
+    return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+
+def _walking_profile(course, road, supports):
+    profiles = []
+    for shape, (index, triangles) in zip(
+        (course.intersection(road), course.difference(road)), supports, strict=True
+    ):
+        lines = [
+            part
+            for part in shapely.get_parts(shape)
+            if part.geom_type == "LineString" and part.length > 0
+        ]
+        line = shapely.MultiLineString(lines)
+        around = index.query(line, "dwithin", distance=CONTACT_TOLERANCE_M)
+        fitted = pavement_contact_profiles(
+            _profile_mesh(triangles[around]),
+            shapely.STRtree(index.geometries[around]),
+            line,
+        )
+        if not fitted:
+            return None
+        profiles.extend(fitted)
+    xyz = shapely.get_coordinates(profiles, include_z=True)
+    at = shapely.line_locate_point(course, shapely.points(xyz[:, :2]))
+    order = np.argsort(at, kind="stable")
+    xyz, at = xyz[order], at[order]
+    starts = np.r_[0, np.flatnonzero(np.diff(at) > CONTACT_TOLERANCE_M) + 1]
+    low = np.minimum.reduceat(xyz[:, 2], starts)
+    high = np.maximum.reduceat(xyz[:, 2], starts)
+    if len(starts) < 2 or np.any(high - low > CONTACT_TOLERANCE_M):
+        return None
+    result = xyz[starts].copy()
+    result[:, 2] = (low + high) / 2
+    result[0, :2] = course.coords[0]
+    result[-1, :2] = course.coords[-1]
+    return shapely.LineString(result)
+
+
 def _supported(area, panels):
     nearby = panels.geometries[panels.query(area, "intersects")]
     if not len(nearby):
@@ -186,7 +237,7 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
             if centre.geom_type != "Point":
                 continue
             course = _crossing_course(path, span, width)
-            if course is None:
+            if course is None or not course.is_simple:
                 continue
             ends = shapely.points([course.coords[0], course.coords[-1]])
             if shapely.intersects(pavement, ends).any():
@@ -205,6 +256,9 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                 or not _seams_join(crossing, approaches, road_panels, walk_panels)
             ):
                 continue
+            profile = _walking_profile(course, crossing, (road_panels, walk_panels))
+            if profile is None:
+                continue
             markings = _marking_evidence(tags, road_tags[contact])
             warning = ()
             if tags.get("tactile_paving") != "no" and (
@@ -219,6 +273,7 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                     span,
                     width,
                     crossing,
+                    profile,
                     markings,
                     warning,
                 )
