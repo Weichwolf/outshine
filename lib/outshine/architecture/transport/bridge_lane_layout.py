@@ -50,7 +50,7 @@ def _lane_travel(tags):
 
 def _lane_count(rows, kind, width):
     if not rows or any(
-        not _marked_pavement(tags) or (kind != "busway" and not _lane_travel(tags))
+        not allows_lane_markings(tags) or (kind != "busway" and not _lane_travel(tags))
         for tags in rows
     ):
         return 0
@@ -68,7 +68,7 @@ def _lane_count(rows, kind, width):
     return count if width / count >= MINIMUM_LANE_WIDTH_M else 1
 
 
-def _marked_pavement(tags):
+def allows_lane_markings(tags):
     return (
         tags.get("lane_markings")
         not in (
@@ -81,7 +81,7 @@ def _marked_pavement(tags):
     )
 
 
-def lane_divider_paint(course, width, count, *, origin=None):
+def lane_divider_paint(course, width, count, *, origin=None, window=None):
     if count < 2:
         return []
     origin = shapely.Point(course.coords[0]) if origin is None else origin
@@ -97,7 +97,20 @@ def lane_divider_paint(course, width, count, *, origin=None):
                 if stripes.geom_type == "LineString"
                 else course.project(shapely.Point(line.coords[0])) - anchor
             )
-            paint.extend(paint_stripes(line, station % DASH_PITCH_M))
+            if window is None:
+                paint.extend(paint_stripes(line, station % DASH_PITCH_M))
+                continue
+            for segment in shapely.get_parts(line.intersection(window)):
+                if segment.geom_type != "LineString" or segment.length == 0:
+                    continue
+                start, end = (
+                    line.project(shapely.Point(segment.coords[i])) for i in (0, -1)
+                )
+                if start > end:
+                    segment = segment.reverse()
+                paint.extend(
+                    paint_stripes(segment, (station + min(start, end)) % DASH_PITCH_M)
+                )
     return paint
 
 
@@ -127,7 +140,9 @@ def network_lane_paint(carriageways, footprint, *, edge_lines=False, origin=None
     carriageway_areas = []
     for axis, tags, width in carriageways:
         count = _lane_count((tags,), route_class(tags), width)
-        edges = edge_lines and width >= MINIMUM_LANE_WIDTH_M and _marked_pavement(tags)
+        edges = (
+            edge_lines and width >= MINIMUM_LANE_WIDTH_M and allows_lane_markings(tags)
+        )
         for part in shapely.get_parts(axis):
             if part.geom_type != "LineString" or part.is_empty:
                 continue
@@ -170,7 +185,7 @@ def bridge_link_paint(link):
     if (
         abs(link.width - link.ground_width) <= 1e-6
         and deck_count == ground_count
-        and _marked_pavement(link.ground_tags)
+        and allows_lane_markings(link.ground_tags)
     ):
         ground = route_area(link.ground_axis, link.ground_width).difference(
             link.footprint
