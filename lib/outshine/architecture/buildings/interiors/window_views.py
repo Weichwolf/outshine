@@ -71,8 +71,11 @@ def draw_window_rooms(
 ):
     if footprint is None:
         return frozenset()
-    ceiling = min(height - 0.12, 3.0)
-    pending = sorted(opening for opening in openings if ceiling > opening[3] + 0.02)
+    underside = height - 0.12
+    pending = sorted(opening for opening in openings if underside > opening[3] + 0.02)
+    if not pending:
+        return frozenset()
+    ceiling = min(underside, max(3.0, max(opening[3] for opening in pending) + 0.12))
     glazed = set()
     occupied_right = -np.inf
     first = 0

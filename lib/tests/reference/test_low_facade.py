@@ -1,12 +1,16 @@
 import unittest
+from itertools import pairwise
 from types import SimpleNamespace
 
 import numpy as np
 import shapely
+from outshine.architecture.buildings.building_form import building_walls
 from outshine.architecture.buildings.entrance_canopies import fit_entrance_canopy
 from outshine.architecture.buildings.entrances import (
     APPROACH_DEPTH_M,
     DOOR_HEIGHT_M,
+    Frontage,
+    door_opening,
     frontages,
     pave_entrances,
 )
@@ -24,6 +28,61 @@ from outshine.terrain.wall_ground import WallGround
 
 
 class LowFacadeTest(unittest.TestCase):
+    def test_entry_preserves_non_overlapping_bays_and_other_walls(self):
+        polygon = shapely.orient_polygons(shapely.box(-8, 0, 8, 9))
+        corners = shapely.get_coordinates(polygon.exterior)
+        view = FacadeView((-15, -14))
+        baseline = MeshBuffers()
+        building_walls(
+            baseline, polygon, 0.5, 5.9, view, (), grounded=True, wall="wall"
+        )
+
+        def panes(meshes, origin, axis):
+            glass = np.concatenate(
+                [
+                    np.asarray(vertices)[np.asarray(faces)]
+                    for material, (vertices, faces) in meshes.items()
+                    if material in ("glass", WINDOW_GLAZING)
+                ]
+            )
+            xy = glass[..., :2] - origin
+            normal = axis[::-1] * [1, -1]
+            belongs = np.all(abs(xy @ normal) < 0.3, axis=1)
+            panel = shapely.polygons(
+                np.stack((xy[belongs] @ axis, glass[belongs, :, 2]), axis=2)
+            )
+            return shapely.union_all(panel[shapely.area(panel) > 1e-9], grid_size=1e-7)
+
+        for side in (1, 3):
+            with self.subTest(side=side):
+                front = Frontage(side, 4.8, 0.0, shapely.Polygon(), low=True)
+                changed = MeshBuffers()
+                building_walls(
+                    changed,
+                    polygon,
+                    0.5,
+                    5.9,
+                    view,
+                    (),
+                    grounded=True,
+                    wall="wall",
+                    front=front,
+                )
+                self.assertIn("entrance door", changed)
+                door = shapely.box(*door_opening(front.station, 0.5))
+                for index, (start, stop) in enumerate(pairwise(corners)):
+                    direction = (stop - start) / np.linalg.norm(stop - start)
+                    before = panes(baseline, start, direction)
+                    after = panes(changed, start, direction)
+                    expected = before
+                    if index == side:
+                        parts = shapely.get_parts(before)
+                        expected = shapely.union_all(
+                            parts[~shapely.intersects(parts, door)]
+                        )
+                        self.assertGreater(before.area, after.area)
+                    self.assertLess(expected.symmetric_difference(after).area, 1e-6)
+
     def test_small_building_gets_grounded_stoop_where_the_full_apron_fits(self):
         model = SimpleNamespace(
             polygon=shapely.box(-4, 0, 4, 7),
@@ -321,8 +380,14 @@ class LowFacadeTest(unittest.TestCase):
         self.assertAlmostEqual(float(stairs[:, 2].max()), 0.50)
         self.assertLess(stairs[:, 2].min(), front.ground)
         windows = np.asarray(meshes["glass"][0])
-        self.assertGreater(windows[:, 2].min(), 1.50)
-        self.assertLess(windows[:, 2].max(), door[:, 2].max())
+        self.assertTrue(np.any(windows[:, 2] < door[:, 2].max()))
+        self.assertFalse(
+            np.any(
+                (windows[:, 0] > door[:, 0].min())
+                & (windows[:, 0] < door[:, 0].max())
+                & (windows[:, 2] < door[:, 2].max())
+            )
+        )
         meshes.add("ground", *ground["ground"])
         pave_entrances(meshes, {0: front})
         self.assertEqual(surface_elevations(meshes["paving"], [[0, -5]])[0], 0)
