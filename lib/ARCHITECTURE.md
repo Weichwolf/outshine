@@ -92,6 +92,9 @@ Fit dependent road surfaces together using shared pavement seams and
 clearance openings. Stage their cuts and any viaduct profile changes as
 one site edit. Accept the complete edit against the assembled surfaces
 before reserving the individual route sections.
+Check a walking trace on the emitted pavement and use the carriageway
+only at planned crossings. When a crossfall limit is supplied, project
+each face gradient onto the travel axes across the swept width.
 For a replacement overpass, fit against retained ground pavement and check
 the full retained width against the emitted soffit. Keep the source way and
 its clearance requirement in the accepted plan.

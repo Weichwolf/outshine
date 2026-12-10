@@ -110,6 +110,7 @@ class LocalGeometry(Mapping):
         *,
         width,
         maximum_grade,
+        maximum_crossfall=None,
         maximum_sites=65_536,
         maximum_traces=4_096,
     ):
@@ -140,6 +141,7 @@ class LocalGeometry(Mapping):
             finish,
             width=width,
             maximum_grade=maximum_grade,
+            maximum_crossfall=maximum_crossfall,
             maximum_sites=maximum_sites,
             maximum_traces=maximum_traces,
         )

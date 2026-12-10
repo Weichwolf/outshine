@@ -8,6 +8,7 @@ from scipy.sparse.csgraph import dijkstra
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
+from .heights import _face_gradients
 from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
 
 
@@ -53,8 +54,9 @@ def find_paved_walk(
     maximum_grade,
     maximum_sites,
     maximum_traces,
+    maximum_crossfall=None,
 ):
-    """Return a 3D centreline within the domain and the longitudinal grade limit."""
+    """Trace a supported walk. With a crossfall limit, check both grades across its width."""
     ends = np.asarray([start, finish], dtype=float)
     if (
         ends.shape != (2, 2)
@@ -62,6 +64,10 @@ def find_paved_walk(
         or not np.isfinite([width, maximum_grade]).all()
         or width <= 0
         or maximum_grade < 0
+        or (
+            maximum_crossfall is not None
+            and not (np.isfinite(maximum_crossfall) and maximum_crossfall >= 0)
+        )
         or type(maximum_sites) is not int
         or maximum_sites < 2
         or type(maximum_traces) is not int
@@ -77,7 +83,8 @@ def find_paved_walk(
     segments_per_quadrant = 16
     radius = width / (2 * np.cos(np.pi / (4 * segments_per_quadrant)))
     index = surface_index(surface)
-    panels = index.geometries[shapely.area(index.geometries) > 1e-10]
+    usable = shapely.area(index.geometries) > 1e-10
+    panels = index.geometries[usable]
     coverage = domain.intersection(shapely.union_all(panels)).buffer(
         CONTACT_TOLERANCE_M
     )
@@ -85,10 +92,29 @@ def find_paved_walk(
     if centre.is_empty or not shapely.covers(centre, shapely.points(ends)).all():
         return None
     shapely.prepare(coverage)
+    gradients = None
+    if maximum_crossfall is not None:
+        grade_limits = np.array([maximum_grade, maximum_crossfall]) + 1e-7
+        vertices = surface.vertices
+        gradients = np.zeros((len(usable), 2))
+        gradients[usable] = _face_gradients(
+            vertices[:, :2], surface.triangles[usable], vertices[:, 2]
+        )
 
     def trace(edge):
-        if not coverage.covers(edge.buffer(radius, quad_segs=segments_per_quadrant)):
+        swept = edge.buffer(radius, quad_segs=segments_per_quadrant)
+        if not coverage.covers(swept):
             return None
+        if gradients is not None:
+            faces = index.query(swept, "intersects")
+            faces = faces[usable[faces]]
+            patches = shapely.intersection(index.geometries[faces], swept)
+            faces = faces[shapely.area(patches) > 0]
+            xy = shapely.get_coordinates(edge)
+            along = (xy[1] - xy[0]) / edge.length
+            axes = np.column_stack((along, along[::-1] * [-1, 1]))
+            if np.any(abs(gradients[faces] @ axes) > grade_limits):
+                return None
         profile = pavement_edge_profile(surface, index, edge)
         if profile is not None and profile_grade(profile) <= maximum_grade + 1e-7:
             return profile
