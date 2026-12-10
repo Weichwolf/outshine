@@ -40,6 +40,7 @@ from outshine.terrain.lattice import corridor_lattice, terrain_height
 
 BANK_SHOULDER_M = 20.0
 BANK_OVERLAY_GRID_M = 1e-6
+PATCH_VERTEX_SCALE = 1_000_000
 
 
 @dataclass(frozen=True)
@@ -773,14 +774,13 @@ def patch_mesh(footprint, terrain, lattice, spacing, *, breaks=()):
         breaks=breaks,
     )
     xy = np.concatenate([v[f, :2] for name, v, f in parts if name == "head"])
-    points, indices = np.unique(
-        np.round(xy.reshape(-1, 2), 6), axis=0, return_inverse=True
-    )
+    keys = np.rint(xy.reshape(-1, 2) * PATCH_VERTEX_SCALE).astype(np.int64)
+    points, indices = np.unique(keys, axis=0, return_inverse=True)
     faces = indices.reshape(-1, 3)
     u, v = (points[faces[:, 1:]] - points[faces[:, :1]]).transpose(1, 0, 2)
-    faces = faces[abs(u[:, 0] * v[:, 1] - u[:, 1] * v[:, 0]) > 1e-8]
+    faces = faces[u[:, 0] * v[:, 1] != u[:, 1] * v[:, 0]]
     used, inverse = np.unique(faces, return_inverse=True)
-    xy = points[used]
+    xy = points[used] / PATCH_VERTEX_SCALE
     return Mesh(np.c_[xy, terrain(xy)], inverse.reshape(-1, 3))
 
 
