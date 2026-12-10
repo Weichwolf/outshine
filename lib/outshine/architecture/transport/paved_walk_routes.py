@@ -4,6 +4,7 @@ import numpy as np
 import shapely
 from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
+from scipy.spatial import cKDTree
 from shapely.ops import substring
 
 from outshine.geometry.surface_overlay import (
@@ -149,6 +150,68 @@ def _planned_courses(guides, centre, ends, width, maximum_sites):
     return sorted(candidates, key=lambda line: (line.length, line.wkb))
 
 
+def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining):
+    if not len(edges):
+        return None, remaining
+    candidates, distances = [], []
+    for start in range(0, len(edges), 8192):
+        links = edges[start : start + 8192]
+        spans = points[links]
+        lengths = np.linalg.norm(spans[:, 1] - spans[:, 0], axis=1)
+        levels = heights[links]
+        with np.errstate(invalid="ignore"):
+            rises = abs(levels[:, 1] - levels[:, 0])
+        possible = (lengths > CONTACT_TOLERANCE_M) & (
+            rises <= maximum_grade * lengths + CONTACT_TOLERANCE_M
+        )
+        usable = shapely.covers(centre, shapely.linestrings(spans[possible]))
+        candidates.append(links[possible][usable])
+        distances.append(lengths[possible][usable])
+    edges, lengths = np.concatenate(candidates), np.concatenate(distances)
+    open_edges = np.ones(len(edges), dtype=bool)
+    edge_ids = {tuple(pair): i for i, pair in enumerate(edges)}
+    profiles = {}
+    while remaining:
+        source, target = edges[open_edges].T
+        graph = csr_matrix(
+            (lengths[open_edges], (source, target)), shape=(len(points), len(points))
+        )
+        distance, parent = dijkstra(
+            graph, directed=False, indices=0, return_predecessors=True
+        )
+        if not np.isfinite(distance[1]):
+            return None, remaining
+        nodes = [1]
+        while nodes[-1] != 0:
+            nodes.append(parent[nodes[-1]])
+        pieces = []
+        for a, b in zip(nodes[:0:-1], nodes[-2::-1], strict=True):
+            forward = (a, b) in edge_ids
+            edge = edge_ids[(a, b) if forward else (b, a)]
+            if edge not in profiles:
+                remaining -= 1
+                profiles[edge] = trace(shapely.LineString(points[edges[edge]]))
+            profile = profiles[edge]
+            if profile is None:
+                open_edges[edge] = False
+                break
+            xyz = shapely.get_coordinates(profile, include_z=True)
+            if not forward:
+                xyz = xyz[::-1]
+            if pieces and abs(pieces[-1][-1, 2] - xyz[0, 2]) > CONTACT_TOLERANCE_M:
+                open_edges[(edges == a).any(axis=1)] = False
+                break
+            pieces.append(xyz if not pieces else xyz[1:])
+            if remaining <= 0 and b != 1:
+                return None, remaining
+        else:
+            profile = shapely.LineString(np.concatenate(pieces))
+            if profile_grade(profile) <= maximum_grade + 1e-7:
+                return profile, remaining
+            return None, remaining
+    return None, remaining
+
+
 def find_paved_walk(
     surface,
     domain,
@@ -271,61 +334,15 @@ def find_paved_walk(
     if grid is None:
         return None
     points, edges = grid
-    spans = points[edges]
-    lengths = np.linalg.norm(spans[:, 1] - spans[:, 0], axis=1)
-    nonzero = lengths > CONTACT_TOLERANCE_M
-    if not nonzero.any():
-        return None
-    edges, spans, lengths = edges[nonzero], spans[nonzero], lengths[nonzero]
-    lines = shapely.linestrings(spans)
     shapely.prepare(centre)
     heights = indexed_surface_elevations((surface.vertices, surface.triangles))(points)
-    finite = np.isfinite(heights[edges]).all(axis=1)
-    eligible = finite & shapely.covers(centre, lines)
-    eligible[finite] &= (
-        abs(np.diff(heights[edges[finite]], axis=1)[:, 0])
-        <= maximum_grade * lengths[finite] + CONTACT_TOLERANCE_M
+    profile, remaining = _search_grid(
+        points, edges, centre, heights, maximum_grade, trace, remaining
     )
-    edges, lengths, lines = edges[eligible], lengths[eligible], lines[eligible]
-    open_edges = np.ones(len(edges), dtype=bool)
-    edge_ids = {tuple(pair): i for i, pair in enumerate(edges)}
-    profiles = {}
-    while remaining:
-        source, target = edges[open_edges].T
-        graph = csr_matrix(
-            (lengths[open_edges], (source, target)), shape=(len(points), len(points))
+    if profile is None and remaining and gradients is not None:
+        # Additional bearings allow the travel direction to follow a sloping strip.
+        links = cKDTree(points).query_pairs(4 * width, output_type="ndarray")
+        profile, _ = _search_grid(
+            points, links, centre, heights, maximum_grade, trace, remaining
         )
-        distance, parent = dijkstra(
-            graph, directed=False, indices=0, return_predecessors=True
-        )
-        if not np.isfinite(distance[1]):
-            return None
-        nodes = [1]
-        while nodes[-1] != 0:
-            nodes.append(parent[nodes[-1]])
-        pieces = []
-        for a, b in zip(nodes[:0:-1], nodes[-2::-1], strict=True):
-            forward = (a, b) in edge_ids
-            edge = edge_ids[(a, b) if forward else (b, a)]
-            if edge not in profiles:
-                remaining -= 1
-                profiles[edge] = trace(lines[edge])
-            profile = profiles[edge]
-            if profile is None:
-                open_edges[edge] = False
-                break
-            xyz = shapely.get_coordinates(profile, include_z=True)
-            if not forward:
-                xyz = xyz[::-1]
-            if pieces and abs(pieces[-1][-1, 2] - xyz[0, 2]) > CONTACT_TOLERANCE_M:
-                open_edges[(edges == a).any(axis=1)] = False
-                break
-            pieces.append(xyz if not pieces else xyz[1:])
-            if remaining <= 0 and b != 1:
-                return None
-        else:
-            profile = shapely.LineString(np.concatenate(pieces))
-            if profile_grade(profile) <= maximum_grade + 1e-7:
-                return profile
-            return None
-    return None
+    return profile
