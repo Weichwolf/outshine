@@ -188,6 +188,51 @@ class PavementAssemblyTest(unittest.TestCase):
                 profile = pavement_edge_profile(surface, surface_index(surface), seam)
                 self.assertEqual(profile is not None, covered)
 
+    def test_walk_profile_resolves_grade_across_a_sub_tolerance_seam(self):
+        start, finish = (0.5, 0.1), (2.5, 0.1)
+        for step, accepted in ((0.0000007, True), (0.000004, False)):
+            with self.subTest(step=step):
+                panels = ((0, 1, 0), (1, 1.00005, step), (1.00005, 3, step))
+                vertices = np.array(
+                    [
+                        [x, y, 0.07 * x + rise]
+                        for left, right, rise in panels
+                        for x, y in ((left, -1), (right, -1), (right, 1), (left, 1))
+                    ]
+                )
+                faces = (
+                    np.array([[0, 1, 2], [0, 2, 3]]) + np.arange(3)[:, None, None] * 4
+                )
+                mesh = Mesh(vertices, faces.reshape(-1, 3))
+                route = find_paved_walk(
+                    mesh,
+                    shapely.box(0, -1, 3, 1),
+                    start,
+                    finish,
+                    width=0.8,
+                    maximum_grade=0.08,
+                    maximum_crossfall=0.02,
+                    maximum_sites=64,
+                    maximum_traces=1,
+                )
+                self.assertEqual(route is not None, accepted)
+                if accepted:
+                    raw = pavement_edge_profile(
+                        mesh, surface_index(mesh), shapely.LineString((start, finish))
+                    )
+                    self.assertGreater(profile_grade(raw), 0.08)
+                    self.assertLessEqual(profile_grade(route), 0.08 + 1e-7)
+                    np.testing.assert_array_equal(
+                        np.asarray(route.coords)[[0, -1]],
+                        np.asarray(raw.coords)[[0, -1]],
+                    )
+                    np.testing.assert_allclose(
+                        np.asarray(route.coords)[:, 2],
+                        np.asarray(raw.coords)[:, 2],
+                        rtol=0,
+                        atol=0.000002,
+                    )
+
     def test_walk_search_adds_bearings_when_neighbour_steps_exceed_crossfall(self):
         start, finish = (0, 0), (36, 15)
         course = shapely.LineString([start, (18, 6), finish])
