@@ -316,7 +316,7 @@ def building_walls(
 ):
     polygon = shapely.orient_polygons(polygon)
     room_side = None
-    if bays and front is not None:
+    if bays and front is not None and not front.low:
         room_side = front.side
     elif grounded and bays and top - bottom >= 2.75:
         exterior = np.asarray(polygon.exterior.coords)
@@ -361,7 +361,8 @@ def building_walls(
                 reserved = blocked_openings(a, b)
                 if reserved is not None:
                     buried = reserved if buried is None else buried.union(reserved)
-            if entry is not None and entry.low:
+            street_floor = street or room_footprint is not None
+            if entry is not None and entry.low and not street_floor:
                 draw_low_front(
                     meshes,
                     a,
@@ -372,10 +373,13 @@ def building_walls(
                     view,
                     entry,
                     buried,
-                    footprint=polygon if bays else None,
+                    footprint=polygon if grounded and bays else None,
+                    exposed=exposed_wall(a, b, bottom, top, neighbours),
+                    grounded=grounded,
+                    bays=bays,
+                    room_floor_min=bottom + STREET_STOREY_M,
                 )
                 continue
-            street_floor = street or room_footprint is not None
             floor_top = min(top, bottom + STREET_STOREY_M) if street_floor else bottom
             if street_floor:
                 draw_street_storey(
@@ -401,7 +405,7 @@ def building_walls(
                 top,
                 view,
                 grounded=grounded and not street,
-                bays=bays and (front is None or not front.low),
+                bays=bays,
                 wall=wall,
                 exposed=exposed_wall(a, b, floor_top, top, neighbours),
                 buried=buried,

@@ -16,6 +16,7 @@ from outshine.architecture.buildings.facade import (
     RELIEF_PIXELS,
     bay_detail,
     clipped_wall,
+    draw_facade,
     face_grid,
     members,
     opening_area,
@@ -26,18 +27,6 @@ from outshine.geometry.mesh_buffers import add_polygon_cap
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
-
-
-def front_windows(width, height, door):
-    for low, high in ((0.85, door - 1.35), (door + 1.35, width - 0.85)):
-        span = high - low
-        if span < 1.08:
-            continue
-        count = max(1, int(span / 2.15))
-        pitch = span / count
-        for x in low + (np.arange(count) + 0.5) * pitch:
-            half = min(0.92, pitch * 0.38)
-            yield x - half, 1.05, x + half, min(2.20, height - 0.65)
 
 
 def opening_parts(opening, material, detail, *, continuous_floor=False):
@@ -121,7 +110,21 @@ def _draw_entrance_floor(meshes, front, a, axis, normal, bottom):
 
 
 def draw_low_front(
-    meshes, a, b, bottom, top, wall, view, front, buried=None, *, footprint=None
+    meshes,
+    a,
+    b,
+    bottom,
+    top,
+    wall,
+    view,
+    front,
+    buried=None,
+    *,
+    footprint=None,
+    exposed=None,
+    grounded=True,
+    bays=True,
+    room_floor_min=-np.inf,
 ):
     width, axis, normal = edge_frame(a, b)
     height = top - bottom
@@ -129,51 +132,55 @@ def draw_low_front(
     detail = view.focal * WINDOW_RECESS_M >= RELIEF_PIXELS * max(1.0, distance)
     threshold = 0.0 if front.sill is None else front.sill - bottom
     door = door_opening(front.station, threshold)
-    face = shapely.box(0, 0, width, height)
-    clear = opening_area(face, buried, bottom)
-    windows = [
-        opening
-        for opening in front_windows(width, height, front.station)
-        if clear.covers(shapely.box(*opening))
-    ]
-    glazed = draw_window_rooms(
-        meshes, windows if detail else (), a, axis, normal, bottom, height, footprint
+    face = (
+        shapely.box(0, 0, width, height)
+        if exposed is None
+        else translate(exposed, yoff=-bottom)
     )
-    entry_visible = front.sill is None or clear.covers(shapely.box(*door))
-    openings = [(door, "entrance door")] if entry_visible else []
-    openings.extend((x, "glass") for x in windows)
-    for opening, material in openings:
-        if material == "glass" and opening in glazed:
-            material = WINDOW_GLAZING
+    aperture = shapely.box(*door)
+    entry_visible = opening_area(face, buried, bottom).covers(aperture)
+    draw_facade(
+        meshes,
+        a,
+        b,
+        bottom,
+        top,
+        view,
+        grounded=grounded,
+        bays=bays,
+        wall=wall,
+        exposed=exposed,
+        buried=buried,
+        room_footprint=footprint,
+        room_floor_min=room_floor_min,
+        wall_opening=aperture if entry_visible else None,
+    )
+    if entry_visible:
         for name, vertices, faces in opening_parts(
-            opening,
-            material,
+            door,
+            "entrance door",
             detail,
-            continuous_floor=material == "entrance door" and front.sill is not None,
+            continuous_floor=front.sill is not None,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
-    holes = [shapely.box(*opening) for opening, _ in openings]
-    wall_parts = clipped_wall(face, holes)
-    placed(meshes, wall, *wall_parts, a, axis, normal, bottom)
-    if entry_visible:
         _draw_entrance_floor(meshes, front, a, axis, normal, bottom)
 
 
 def street_openings(width, height, detail, entry, bottom):
     pitch = width / len(detail)
     stations = (np.arange(len(detail)) + 0.5) * pitch
-    door = np.argmin(abs(stations - entry.station)) if entry else -1
     half_window = min(0.66, pitch * 0.27)
-    for i, (u, lod) in enumerate(zip(stations, detail, strict=True)):
-        if i == door:
-            threshold = 0.0 if entry.sill is None else entry.sill - bottom
-            yield door_opening(entry.station, threshold), "entrance door", lod == 2
-        elif lod:
-            yield (
-                (u - half_window, 0.91, u + half_window, height - 0.72),
-                "glass",
-                lod == 2,
-            )
+    aperture = None
+    if entry is not None:
+        threshold = 0.0 if entry.sill is None else entry.sill - bottom
+        door = door_opening(entry.station, threshold)
+        aperture = shapely.box(*door)
+        near = np.argmin(abs(stations - entry.station))
+        yield door, "entrance door", detail[near] == 2
+    for u, lod in zip(stations, detail, strict=True):
+        window = (u - half_window, 0.91, u + half_window, height - 0.72)
+        if lod and (aperture is None or not aperture.intersects(shapely.box(*window))):
+            yield window, "glass", lod == 2
 
 
 def draw_street_storey(
@@ -215,6 +222,10 @@ def draw_street_storey(
     )
     if width <= 2.0:
         detail.fill(0)
+    if entry is not None:
+        sill = 0.0 if entry.sill is None else entry.sill - bottom
+        if not clear.covers(shapely.box(*door_opening(entry.station, sill))):
+            entry = None
     openings = [
         (opening, material, relief)
         for opening, material, relief in street_openings(

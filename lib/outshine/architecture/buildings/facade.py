@@ -306,6 +306,7 @@ def draw_facade(
     buried=None,
     room_footprint=None,
     room_floor_min=-np.inf,
+    wall_opening=None,
 ):
     span = b - a
     width = np.linalg.norm(span)
@@ -317,11 +318,16 @@ def draw_facade(
     normal = np.array([axis[1], -axis[0]])
     height = top - bottom
     visible = translate(exposed, yoff=-bottom) if exposed is not None else None
+    holes = []
+    if wall_opening is not None:
+        if visible is None:
+            visible = shapely.box(0, 0, width, height)
+        holes.append(wall_opening)
     if not bays or width <= 2 or height <= 2:
         if visible is None:
             wall_panel(meshes, a, b, bottom, top, wall)
         else:
-            vertices, faces = clipped_wall(visible, [])
+            vertices, faces = clipped_wall(visible, holes)
             placed(meshes, wall, vertices, faces, a, axis, normal, bottom)
         return
     if buried is not None and not buried.is_empty and buried.bounds[3] > bottom:
@@ -330,6 +336,8 @@ def draw_facade(
         clear = opening_area(visible, buried, bottom)
     else:
         clear = visible
+    if wall_opening is not None:
+        clear = clear.difference(wall_opening)
     offset = np.asarray(view.eye) - a
     columns = max(1, round(width / BAY_PITCH_M))
     pitch = width / columns
@@ -368,7 +376,6 @@ def draw_facade(
                 room_floor_min,
             )
         bands.append((rise, band, glazing))
-    holes = []
     for start, stop in pairwise(boundaries):
         offset_m = start * pitch
         origin = a + offset_m * axis
