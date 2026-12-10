@@ -28,7 +28,7 @@ from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, _local_panels, _solve, _subdivision
 from .relative_walk_approaches import _clearance_radius
-from .walk_approach_grades import PASSAGE_WIDTH_M
+from .walk_approach_grades import APRON_REACH_M, PASSAGE_WIDTH_M
 
 _PAVEMENT = (*PAVED_WALK_MATERIALS, "road")
 _APPROACH_SPACING_M = 0.42
@@ -39,6 +39,13 @@ _APPROACH_BUDGET = replace(
 )
 _MAXIMUM_SITES = 16 * JUNCTION_BUDGET.max_vertices
 _MAXIMUM_TRACES = JUNCTION_BUDGET.max_vertices
+_WALK_OPTIONS = {
+    "width": PASSAGE_WIDTH_M,
+    "maximum_grade": MAXIMUM_GRADE,
+    "maximum_crossfall": CROSSING_CROSSFALL,
+    "maximum_sites": _MAXIMUM_SITES,
+    "maximum_traces": _MAXIMUM_TRACES,
+}
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,7 +101,7 @@ def _close_pavement_contacts(cover):
     return shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
 
 
-def _approach_mesh(line, width, surfaces, reserved, soil):
+def _approach_mesh(line, width, surfaces, reserved, soil, *, allow_lowering=True):
     strip = line.buffer(width / 2, quad_segs=12)
     cover = {}
     materials = (*_PAVEMENT, *soil)
@@ -170,7 +177,15 @@ def _approach_mesh(line, width, surfaces, reserved, soil):
     except ValueError:
         return None
     change = _solve(
-        mesh, grid, system, rhs, scale, pinned, 0.5, budget=_APPROACH_BUDGET
+        mesh,
+        grid,
+        system,
+        rhs,
+        scale,
+        pinned,
+        0.5,
+        budget=_APPROACH_BUDGET,
+        allow_lowering=allow_lowering,
     )
     if change is None:
         return None
@@ -285,6 +300,40 @@ def _walk_surface(crossing, courses, surfaces):
     return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), domain
 
 
+def fit_outer_walk_approach(crossing, approach, surfaces, extent, reserved):
+    line = approach.course
+    if shapely.get_point(line, -1).distance(approach.terminal) < shapely.get_point(
+        line, 0
+    ).distance(approach.terminal):
+        line = line.reverse()
+    width = approach.width
+    if width <= PASSAGE_WIDTH_M or line.length <= APRON_REACH_M + width:
+        return None
+    contact = APRON_REACH_M - 2 * PASSAGE_WIDTH_M
+    extension = substring(line, contact - PASSAGE_WIDTH_M, line.length)
+    if (
+        extension.length * width
+        > JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M** 2
+        or not extent.covers(extension.buffer(width / 2))
+    ):
+        return None
+    ports = shapely.get_coordinates(
+        shapely.line_interpolate_point(line, (contact, line.length - width / 2))
+    )
+    guide = (extension,)
+    mesh, domain = _walk_surface(crossing, guide, surfaces)
+    if find_paved_walk(mesh, domain, *ports, guides=guide, **_WALK_OPTIONS) is not None:
+        return None
+    fit = _approach_mesh(extension, width, surfaces, reserved, (), allow_lowering=False)
+    if fit is None:
+        return None
+    patch, _ = fit
+    mesh, domain = _walk_surface(crossing, guide, surfaces | patch)
+    if find_paved_walk(mesh, domain, *ports, guides=guide, **_WALK_OPTIONS) is None:
+        return None
+    return fit
+
+
 def fit_crossing_approaches(
     crossing, approaches, routes, surfaces, extent, reserved, *, soil=()
 ):
@@ -311,13 +360,6 @@ def fit_crossing_approaches(
     guides = (crossing.course, *legs)
     initial, domain = _walk_surface(crossing, guides, surfaces)
     ends = np.asarray(ports)
-    options = {
-        "width": PASSAGE_WIDTH_M,
-        "maximum_grade": MAXIMUM_GRADE,
-        "maximum_crossfall": CROSSING_CROSSFALL,
-        "maximum_sites": _MAXIMUM_SITES,
-        "maximum_traces": _MAXIMUM_TRACES,
-    }
     centre = domain.buffer(CONTACT_TOLERANCE_M).buffer(
         -_clearance_radius(PASSAGE_WIDTH_M)
     )
@@ -333,7 +375,10 @@ def fit_crossing_approaches(
             domain,
             *ends,
             guides=(path,),
-            **(options | {"maximum_traces": int(shapely.get_num_coordinates(path))}),
+            **(
+                _WALK_OPTIONS
+                | {"maximum_traces": int(shapely.get_num_coordinates(path))}
+            ),
         )
         is not None
     ):
@@ -361,7 +406,7 @@ def fit_crossing_approaches(
     patch, area = transition
     staged.update(patch)
     mesh, domain = _walk_surface(crossing, guides, surfaces | staged)
-    if find_paved_walk(mesh, domain, *ends, guides=guides, **options) is None:
+    if find_paved_walk(mesh, domain, *ends, guides=guides, **_WALK_OPTIONS) is None:
         return None
     revised = tuple(
         replace(item, course=line) for item, line in zip(approaches, legs, strict=True)

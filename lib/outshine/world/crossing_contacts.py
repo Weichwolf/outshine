@@ -7,7 +7,10 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
-from outshine.architecture.transport.crossing_approaches import fit_crossing_approaches
+from outshine.architecture.transport.crossing_approaches import (
+    fit_crossing_approaches,
+    fit_outer_walk_approach,
+)
 from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
@@ -478,6 +481,28 @@ def install_crossing_fits(
                 ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
                 reserved = reserved.union(area)
                 edited.update(staged)
+                for approach in approaches:
+                    if not _crossing_serves_approach(crossing, approach) or (
+                        approach.footprint.intersects(ramp_areas)
+                    ):
+                        continue
+                    extension = fit_outer_walk_approach(
+                        crossing,
+                        approach,
+                        surfaces,
+                        extent,
+                        reserved.union(fixed_plinths).union(ramp_areas),
+                    )
+                    if extension is None:
+                        continue
+                    patch, footprint = extension
+                    connected = surfaces | patch
+                    if plinths is None or plinths.accepts(
+                        surfaces, connected, footprint, meshes, ground_faces
+                    ):
+                        surfaces = connected
+                        reserved = reserved.union(footprint)
+                        edited.update(patch)
         built.append(crossing)
     if ramps and plinths is not None:
         surfaces, ramps, revised = _install_receivers(
