@@ -2317,16 +2317,23 @@ def fit_ground_contacts(
                 paved, architecture.relative_walk_approaches, roads["road"]
             )
         )
+        crossing_approaches = shapely.union_all(
+            [route_area(course, width) for course, _, width, _ in connections]
+        )
         protected = shapely.union_all(
             [
                 relative_walk_reservations,
                 retained_pavement,
-                *(route_area(course, width) for course, _, width, _ in connections),
+                crossing_approaches,
             ]
         )
         ramps = tuple(
             grade_relative_walks(
-                architecture.relative_walk_approaches, surface, indices, protected
+                architecture.relative_walk_approaches,
+                surface,
+                indices,
+                protected,
+                crossing_approaches,
             )
         )
         ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
