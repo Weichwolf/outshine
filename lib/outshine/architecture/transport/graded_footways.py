@@ -58,7 +58,9 @@ def _rest_intervals(line, width, rise):
             yield tuple((c - depth / 2, c + depth / 2) for c in centres)
 
 
-def _fit_profile(approach, line, layout, ground, index, height, levels):
+def _fit_profile(
+    approach, line, layout, ground, index, height, levels, *, prefer_low_edge=False
+):
     stations, sections, _, footprint = layout
     ties = tuple(shapely.LineString(edge) for edge in sections[[0, -1]])
     profiles = tuple(pavement_edge_profile(ground, index, tie) for tie in ties)
@@ -83,6 +85,14 @@ def _fit_profile(approach, line, layout, ground, index, height, levels):
     )
     if not np.isfinite(sample.prior).all() or not np.isfinite(sample.offsets).all():
         return None
+    if prefer_low_edge:
+        low = sample.prior.copy()
+        ground_z = height(sample.points) - sample.offsets
+        np.minimum.at(low, sample.sections, ground_z)
+        low[[0, -1]] = sample.prior[[0, -1]]
+        if not np.isfinite(low).all():
+            return None
+        sample = replace(sample, prior=low)
     fitted = solve_profiles((route,), (sample,), (), ())
     if fitted is None:
         return None

@@ -27,9 +27,14 @@ from outshine.architecture.transport.road_grade_contacts import (
     profile_grade,
     surface_index,
 )
+from outshine.architecture.transport.walk_approach_grades import approach_regrade
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
+from outshine.terrain.ground_surface import (
+    indexed_surface_elevations,
+    replace_terrain_patch,
+    route_area,
+)
 from outshine.world.mesh import assemble
 from scipy.sparse import eye
 
@@ -52,6 +57,47 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_apron_regrade_keeps_the_native_edge_projections(self):
+        x = [0, 0.35, 1, 1.5, 4, 7, 8, 10, 12]
+        y = [-1, -0.4, 0, 0.4, 1]
+        xx, yy = np.meshgrid(x, y, indexing="ij")
+        crossfalls = np.array([0, 0, 0.08, 0.16, 0.12, 0.024, 0, 0, 0])
+        points = np.stack((xx, yy, 0.04 * xx + crossfalls[:, None] * yy), axis=-1)
+        vertices = points.reshape(-1, 3)
+        corners = (
+            len(y) * np.arange(len(x) - 1)[:, None] + np.arange(len(y) - 1)
+        ).reshape(-1, 1)
+        faces = np.vstack((corners + [0, 5, 6], corners + [0, 6, 1]))
+        original = Mesh(vertices, faces)
+        course = shapely.LineString([(0, 0), (12, 0)])
+        approach = SimpleNamespace(width=1.8, material="sidewalk")
+        _, domain, patch, stop = approach_regrade(approach, course, original)
+        edited = replace_terrain_patch(vertices, faces, *patch, footprint=domain)
+        check = {
+            "width": 0.8,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.02,
+            "maximum_sites": 1024,
+            "maximum_traces": 128,
+        }
+        route = (shapely.box(0, -1, 12, 1), (0.5, 0), (7, 0))
+        self.assertIsNone(find_paved_walk(original, *route, **check))
+        self.assertIsNotNone(find_paved_walk(Mesh(*edited), *route, **check))
+        start = approach.width / 6
+        sides = np.asarray(
+            [(s, t) for s in np.linspace(start, stop, 100) for t in (-0.9, 0.9)]
+        )
+        ends = np.asarray(
+            [(s, t) for s in (start, stop) for t in np.linspace(-0.9, 0.9, 21)]
+        )
+        seam = np.vstack((sides, ends))
+        np.testing.assert_allclose(
+            indexed_surface_elevations(edited)(seam),
+            indexed_surface_elevations((vertices, faces))(seam),
+            atol=2e-6,
+            rtol=0,
+        )
+
     def test_planned_walk_keeps_its_bearing_between_grid_directions(self):
         heading = np.deg2rad([12.5, 32.5])
         coordinates = np.vstack(

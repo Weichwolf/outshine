@@ -56,8 +56,10 @@ def refit_ramp(floor, walls, correction, affected):
     points, faces = weld_triangle_corners(
         points[faces].reshape(-1, 3), CONTACT_TOLERANCE_M * 0.01
     )
+    _, unique = np.unique(np.sort(faces, axis=1), axis=0, return_index=True)
+    faces = faces[np.sort(unique)]
     panels = shapely.polygons(points[faces, :2])
-    valid = shapely.area(panels) > 0
+    valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
     if (
         not shapely.union_all(panels[valid])
         .buffer(CONTACT_TOLERANCE_M)

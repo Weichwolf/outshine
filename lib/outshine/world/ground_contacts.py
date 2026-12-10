@@ -2897,6 +2897,7 @@ def fit_ground_contacts(
                     *(formation.footprint for formation, _ in surface_rails),
                 ]
             ),
+            approaches=architecture.relative_walk_approaches,
             ramps=ramps,
             plinths=plinths,
         )

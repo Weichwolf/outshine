@@ -50,10 +50,18 @@ def _empty_overlay():
     return np.empty((0, 2)), np.empty(0, dtype=int), np.empty(0, dtype=int)
 
 
-def _overlap_batches(first, second, area, boundary):
+def _overlap_batches(first, second, area, boundary, minimum_area=1e-9):
     for i, j in _pair_batches(first, second):
-        shared = shapely.intersection(shapely.intersection(second[j], first[i]), area)
-        valid = ~shapely.is_empty(shared) if boundary else shapely.area(shared) > 1e-9
+        shared = shapely.intersection(second[j], first[i])
+        if not boundary:
+            panels = shapely.area(shared) > minimum_area
+            shared, i, j = shared[panels], i[panels], j[panels]
+        shared = shapely.intersection(shared, area)
+        valid = (
+            ~shapely.is_empty(shared)
+            if boundary
+            else shapely.area(shared) > minimum_area
+        )
         if valid.any():
             yield shared[valid], i[valid], j[valid]
 
@@ -120,7 +128,9 @@ def has_matching_surface(surface, other, area, height_tolerance):
     if not len(first) or not len(second):
         return False
     covered = []
-    for shared, i, j in _overlap_batches(first, second, area, False):
+    for shared, i, j in _overlap_batches(
+        first, second, area, False, minimum_area=CONTACT_TOLERANCE_M**2
+    ):
         xy, owner = shapely.get_coordinates(shared, return_index=True)
         delta = face_height(surface, f1[i[owner]], xy)
         delta -= face_height(other, f2[j[owner]], xy)
