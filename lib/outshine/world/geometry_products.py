@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.terrain.support_products import SupportProducts
@@ -68,6 +69,15 @@ class LocalGeometry(Mapping):
 
     def __len__(self):
         return len(self.geometry)
+
+    def material_surfaces(self):
+        sections = self.support.ground_pavement_faces.get("road")
+        markings = self.architecture.ground_road_markings
+        for name, (vertices, faces) in self.geometry.items():
+            if name == "road" and sections and markings:
+                yield from painted_carriageway(vertices, faces, sections, markings)
+            else:
+                yield name, vertices, faces
 
     def ground_pavement(self, material):
         sections = self.support.ground_pavement_faces.get(material)

@@ -2606,7 +2606,7 @@ def fit_ground_contacts(
             and crossing.road_paint is not None
         ]
     ).intersection(junction_area)
-    ground_paint = shapely.get_parts(
+    approach_markings = shapely.get_parts(
         shapely.union_all(
             [
                 approach_paint,
@@ -2622,7 +2622,7 @@ def fit_ground_contacts(
             reserved_decks,
             crossing_cuts,
             track_paving,
-            *ground_paint,
+            *approach_markings,
         ]
     )
     ground_pavement = {}
@@ -2775,8 +2775,7 @@ def fit_ground_contacts(
             if crossing.marked
         ]
     )
-    ground_paint = (
-        *ground_paint,
+    architecture.ground_road_markings = (
         *crosswalk_paint,
         *ground_lane_markings(
             paved,
@@ -2786,7 +2785,7 @@ def fit_ground_contacts(
             ground_replacements,
         ),
     )
-    draw_projected_paint(meshes, ground_paint, *road_mesh)
+    draw_projected_paint(meshes, approach_markings, *road_mesh)
     for tunnel in tunnels:
         draw_terrain_tunnel(meshes, tunnel, height)
     if planned_road_tunnels:
