@@ -53,19 +53,25 @@ def _drainage_grid(area, pitch_m, margin_m, max_samples):
     frame = None
     if columns * rows > max_samples:
         hull = area.convex_hull
-        orientation = shapely.minimum_rotated_rectangle(
-            hull.simplify(CONTACT_TOLERANCE_M)
+        anchor = shapely.get_coordinates(hull.centroid)[0]
+        coordinates = shapely.get_coordinates(hull)
+        scale = np.ptp(coordinates, axis=0).max()
+        if scale == 0:
+            return None
+        normalized = shapely.transform(
+            hull.simplify(CONTACT_TOLERANCE_M), lambda xy: (xy - anchor) / scale
         )
+        orientation = shapely.minimum_rotated_rectangle(normalized)
         corners = shapely.get_coordinates(orientation)
         if len(corners) != 5:
             return None
-        origin = corners[0]
+        origin = anchor + corners[0] * scale
         edges = np.diff(corners, axis=0)
         lengths = np.linalg.norm(edges, axis=1)
         longest = int(np.argmax(lengths))
         along = edges[longest] / lengths[longest]
         frame = np.stack((along, along[::-1] * [-1, 1]))
-        projected = (shapely.get_coordinates(hull) - origin) @ frame.T
+        projected = (coordinates - origin) @ frame.T
         lower = projected.min(axis=0) - margin_m
         upper = projected.max(axis=0) + margin_m
         columns, rows = np.ceil((upper - lower) / pitch_m).astype(int) + 1
