@@ -131,7 +131,7 @@ def _planned_lines(guides, maximum_sites):
 
 def _planned_courses(lines, centre, ends, width):
     sites = shapely.points(ends)
-    candidates = []
+    candidates = set()
     for line in lines:
         if not shapely.dwithin(line, sites, width / 2).all():
             continue
@@ -139,17 +139,21 @@ def _planned_courses(lines, centre, ends, width):
         section = substring(line, start, stop)
         if section.geom_type != "LineString":
             continue
-        points = np.vstack((ends[:1], shapely.get_coordinates(section), ends[1:]))
-        distinct = np.r_[
-            True, np.linalg.norm(np.diff(points, axis=0), axis=1) > CONTACT_TOLERANCE_M
-        ]
-        points = points[distinct]
-        if len(points) < 2:
-            continue
-        points[-1] = ends[1]
-        candidate = shapely.LineString(points)
-        if centre.covers(candidate):
-            candidates.append(candidate)
+        projected = shapely.get_coordinates(section)
+        direct = np.vstack((ends[:1], projected[1:-1], ends[1:]))
+        connected = np.vstack((ends[:1], projected, ends[1:]))
+        for points in (direct, connected):
+            distinct = np.r_[
+                True,
+                np.linalg.norm(np.diff(points, axis=0), axis=1) > CONTACT_TOLERANCE_M,
+            ]
+            points = points[distinct]
+            if len(points) < 2:
+                continue
+            points[-1] = ends[1]
+            candidate = shapely.LineString(points)
+            if centre.covers(candidate):
+                candidates.add(candidate)
     return sorted(candidates, key=lambda line: (line.length, line.wkb))
 
 
