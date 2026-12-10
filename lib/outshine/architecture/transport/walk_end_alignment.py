@@ -77,33 +77,50 @@ def _contacts(line, origin, width, ground, index, walks, occupied):
                 yield position, outward, grade, distance
 
 
-def realigned_walk_layouts(line, origin, width, ground, index, walks, occupied):
+def realigned_walk_layouts(
+    line, origin, width, ground, index, walks, occupied, *, landings=()
+):
     """Offer full-width routes from the same paved component to a fixed far contact."""
     candidates = []
-    merges = np.unique(
-        np.minimum(width * np.array([4, 6, 9, 13, 18]), line.length - width)
-    )
+    reaches = [2, 3, 4, 6, 9, 13, 18] if landings else [4, 6, 9, 13, 18]
+    leads = [0.25, 0.5, 1, 2, 3] if landings else [1, 2, 3]
+    merges = np.unique(np.minimum(width * np.asarray(reaches), line.length - width))
+    if landings:
+        merges = merges[merges < landings[0][0] - width]
     forward = np.asarray(line.coords[-1]) - np.asarray(line.coords[0])
     for position, outward, grade, distance in _contacts(
         line, origin, width, ground, index, walks, occupied
     ):
-        for station in merges[merges > width * 2]:
+        for station in merges[merges >= width * 2]:
             tail = substring(line, station, line.length)
-            for length in width * np.array([1, 2, 3]):
+            for length in width * np.asarray(leads):
                 lead = position + outward * length
                 if (np.asarray(tail.coords[0]) - lead) @ forward <= 0:
                     continue
                 guide = shapely.LineString([position, lead, *tail.coords])
                 if not guide.is_simple:
                     continue
-                layout = route_sections(guide, width, spread_miters=True)
+                shift = guide.length - line.length
+                intervals = tuple(
+                    (start + shift, stop + shift) for start, stop in landings
+                )
+                layout = route_sections(
+                    guide,
+                    width,
+                    spread_miters=True,
+                    fixed_stations=tuple(
+                        value for interval in intervals for value in interval
+                    ),
+                )
                 if layout is None:
                     continue
                 footprint = layout[-1]
                 if footprint.intersection(occupied).area > 1e-5:
                     continue
-                candidates.append((grade, distance, guide.length, guide, layout))
-    for _, _, _, guide, layout in sorted(candidates, key=lambda item: item[:3])[
-        :PROFILE_ATTEMPTS
-    ]:
-        yield guide, layout
+                candidates.append(
+                    (grade, distance, guide.length, guide, layout, intervals, station)
+                )
+    for _, _, _, guide, layout, intervals, station in sorted(
+        candidates, key=lambda item: item[:3]
+    )[:PROFILE_ATTEMPTS]:
+        yield guide, layout, intervals, station
