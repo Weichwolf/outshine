@@ -11,7 +11,7 @@ from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.sampling import SURFACE_FACE_LIMIT, SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
+from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, route_area
 
 from .bridge_passages import (
     PROFILE_SPACING_M,
@@ -29,6 +29,7 @@ from .road_grade_contacts import (
     profile_grade,
     surface_index,
 )
+from .walk_end_alignment import CONTACT_REACH_WIDTHS, realigned_walk_layouts
 
 
 def _rest_intervals(line, width, rise):
@@ -177,8 +178,74 @@ def _seated_walk(approach, ground, index, height, occupied, crossing_approaches)
     return None
 
 
+def _realign_walk_end(
+    approach, floor, ground, index, height, occupied, other_walks, walks, crossings
+):
+    course, width = approach.course, approach.width
+    line = floor.route.line
+    if floor.route.level_intervals:
+        return None
+    low, high = shapely.line_locate_point(course, shapely.get_point(line, [0, -1]))
+    tails = (substring(course, 0, low), substring(course, high, course.length))
+    grades = []
+    for tail in tails:
+        if tail.length <= CONTACT_TOLERANCE_M:
+            grades.append(0.0)
+            continue
+        profile = pavement_route_profile(ground, index, tail)
+        grades.append(np.inf if profile is None else profile_grade(profile))
+    if (grades[0] > MAXIMUM_GRADE) == (grades[1] > MAXIMUM_GRADE):
+        return None
+    at_start = grades[0] > MAXIMUM_GRADE
+    origin = shapely.get_point(course, 0 if at_start else -1)
+    if not shapely.dwithin(walks, origin, CONTACT_TOLERANCE_M) or (
+        shapely.dwithin(crossings, origin, CONTACT_TOLERANCE_M)
+    ):
+        return None
+    tail = tails[1] if at_start else tails[0].reverse()
+    if not at_start:
+        line = line.reverse()
+    extent = shapely.box(*shapely.bounds(course)).buffer(
+        (CONTACT_REACH_WIDTHS + 1) * width, quad_segs=1
+    )
+    walks = walks.intersection(extent)
+    occupied = shapely.union_all(
+        [
+            occupied.intersection(extent),
+            *(geometry.intersection(extent) for geometry in other_walks),
+        ]
+    )
+    for guide, layout in realigned_walk_layouts(
+        line, shapely.get_coordinates(origin)[0], width, ground, index, walks, occupied
+    ):
+        fitted = _fit_profile(approach, guide, layout, ground, index, height, ())
+        if fitted is None:
+            continue
+        walls = _retaining_sections(fitted, index, height)
+        if walls is None:
+            continue
+        coords = list(guide.coords)
+        if tail.length > CONTACT_TOLERANCE_M:
+            coords.extend(tail.coords[1:])
+        updated = shapely.LineString(coords)
+        if not at_start:
+            updated = updated.reverse()
+        footprint = fitted.footprint
+        if tail.length > CONTACT_TOLERANCE_M:
+            footprint = footprint.union(route_area(tail, width))
+        terminal = approach.terminal
+        if shapely.dwithin(terminal, origin, CONTACT_TOLERANCE_M):
+            terminal = shapely.get_point(guide, 0)
+        return (
+            replace(approach, course=updated, footprint=footprint, terminal=terminal),
+            fitted,
+            walls,
+        )
+    return None
+
+
 def grade_relative_walks(
-    approaches, vertices, triangles, protected, crossing_approaches
+    approaches, vertices, triangles, protected, crossing_approaches, retained_walks
 ):
     occupied = protected
     for approach in approaches:
@@ -190,8 +257,8 @@ def grade_relative_walks(
             > SURFACE_FACE_LIMIT
         ):
             continue
-        bounds = np.asarray(approach.footprint.bounds) + width * np.array(
-            [-1, -1, 1, 1]
+        bounds = np.asarray(approach.footprint.bounds) + (
+            (CONTACT_REACH_WIDTHS + 1) * width * np.array([-1, -1, 1, 1])
         )
         points, faces = crop_triangles(vertices, triangles, bounds)
         triangles_xy = points[faces, :2]
@@ -210,5 +277,20 @@ def grade_relative_walks(
         )
         if fitted is not None:
             floor, walls = fitted
+            realigned = _realign_walk_end(
+                approach,
+                floor,
+                ground,
+                index,
+                height,
+                occupied,
+                (a.footprint for a in approaches if a is not approach),
+                retained_walks,
+                crossing_approaches,
+            )
+            proposed = approach
+            if realigned is not None:
+                proposed, floor, walls = realigned
+                occupied = occupied.union(proposed.footprint)
             occupied = occupied.union(floor.footprint)
-            yield floor, walls
+            yield approach, (proposed, floor, walls)
