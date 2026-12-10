@@ -69,7 +69,8 @@ Replay the local pedestrian crossings in Seattle, Sydney and Bangkok with
 and the same Python environment and cache. The fixture fixes both receiving
 ports and the trial limits. The report distinguishes a missing crossing,
 a longitudinally usable route and a route that also meets the crossfall
-limit across its walking width.
+limit across its walking width. Use `--offset-m 4 3` to rebuild an overlapping
+scene while holding the ports at their original geographic positions.
 
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.

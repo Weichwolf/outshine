@@ -4,10 +4,20 @@ import argparse
 import json
 from pathlib import Path
 
+import numpy as np
 import shapely
+from outshine.geometry.geodesy import metres_at
 from outshine.world.crossing_contacts import _crossing_serves_approach
 
 from .route_review import HERE, _assemble
+
+
+def _offset_window(case, offset):
+    latitude, longitude = case["at"]
+    metres = metres_at(latitude)
+    centre = np.array([longitude, latitude]) + offset / metres
+    ports = (np.asarray(case["ports_enu_m"]) - offset) * metres_at(centre[1]) / metres
+    return case | {"at": centre[::-1].tolist(), "ports_enu_m": ports.tolist()}
 
 
 def replay(case, snapshot, pins, cache):
@@ -69,6 +79,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cache", type=Path, default=Path("build/reference-sources"))
     parser.add_argument("--case", choices=[case["id"] for case in cases])
+    parser.add_argument("--offset-m", nargs=2, type=float, metavar=("EAST", "NORTH"))
     args = parser.parse_args()
     catalog = json.loads((HERE / "cases.json").read_text())
     pins = {
@@ -78,10 +89,12 @@ def main():
     }
     for case in cases:
         if args.case is None or case["id"] == args.case:
-            print(
-                json.dumps(replay(case, catalog["source_snapshot"], pins, args.cache)),
-                flush=True,
-            )
+            if args.offset_m is not None:
+                case = _offset_window(case, np.asarray(args.offset_m))
+            report = replay(case, catalog["source_snapshot"], pins, args.cache)
+            if args.offset_m is not None:
+                report["offset_m"] = args.offset_m
+            print(json.dumps(report), flush=True)
 
 
 if __name__ == "__main__":
