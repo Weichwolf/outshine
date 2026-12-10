@@ -587,6 +587,7 @@ from outshine.weather.climate_normals import climate_normals
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
+from outshine.world.architecture_lights import architecture_spotlights
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
@@ -612,7 +613,6 @@ from outshine.world.sand_deposits import (
     sand_deposit,
     sand_margin,
 )
-from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import (
     CAMERA_CLIP_FAR_M,
     DEFAULT_CLIP_NEAR_M,
@@ -1167,7 +1167,7 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.water_plan += self.local.channel_approaches
-        self.spotlights += transport_spotlights(self.frame, self.local.architecture)
+        self.spotlights += architecture_spotlights(self.frame, self.local.architecture)
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None
         self.coastal_stacks = ()

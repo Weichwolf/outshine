@@ -33,6 +33,9 @@ from outshine.architecture.buildings.entrances import (
     pave_entrances,
 )
 from outshine.architecture.buildings.facade import FacadeView
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    install_entrance_luminaires,
+)
 from outshine.architecture.buildings.parking_stair_access import (
     draw_parking_stair_access,
     plan_parking_stair_access,
@@ -1662,6 +1665,7 @@ def _assemble(
             *support.ground_pavement_faces.get("paving", ()),
             slice(approach_start, approach_stop),
         )
+    entrance_light_seats = []
     for index, (form, adjacent) in enumerate(zip(forms, neighbours, strict=True)):
         service = building_service.get(form.polygon)
         draw_building(
@@ -1677,7 +1681,11 @@ def _assemble(
             blocked_openings=partial(service_opening_bands, service)
             if service
             else None,
+            entrance_light_seats=entrance_light_seats,
         )
+    architecture.entrance_luminaires = install_entrance_luminaires(
+        meshes, entrance_light_seats, clearances
+    )
     for tower in towers.values():
         if extent.intersects(tower.outline):
             draw_bridge_tower(building_meshes, tower)

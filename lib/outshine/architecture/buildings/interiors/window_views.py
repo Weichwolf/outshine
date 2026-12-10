@@ -6,6 +6,7 @@ import numpy as np
 import shapely
 
 from ..facade import BAY_PITCH_M, clipped_wall, face_grid, members, placed
+from .entrance_lighting import EntranceLightSeat
 
 WINDOW_RECESS_M = 0.135
 MAX_ROOM_WINDOWS = 3
@@ -75,6 +76,7 @@ def draw_window_rooms(
     recess=WINDOW_RECESS_M,
     other_walls=None,
     doorway=None,
+    entrance_light_seats=None,
 ):
     if footprint is None:
         return frozenset()
@@ -107,6 +109,13 @@ def draw_window_rooms(
                     ceiling,
                     doorway if doorway in group else None,
                 )
+                if entrance_light_seats is not None and doorway in group:
+                    station = (doorway[0] + doorway[2]) / 2
+                    depth = (outline[0, 1] + outline[2, 1]) / 2
+                    seat = a + station * axis + depth * normal
+                    entrance_light_seats.append(
+                        EntranceLightSeat((*seat, bottom + ceiling), tuple(axis))
+                    )
                 glazed.update(group)
                 occupied_right = outline[1, 0]
                 first = stop

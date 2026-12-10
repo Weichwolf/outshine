@@ -1,5 +1,10 @@
 from itertools import chain
 
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    ENTRANCE_LIGHT_BEAM_DEG,
+    ENTRANCE_LIGHT_CD,
+    ENTRANCE_LIGHT_REACH_M,
+)
 from outshine.architecture.buildings.parking_stair_access import STAIR_LAMP_INTENSITY_CD
 from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_BEAM_DEG,
@@ -8,7 +13,7 @@ from outshine.architecture.transport.tunnel_lighting import (
     LUMINAIRE_REACH_M,
     PEDESTRIAN_LUMINAIRE_CD,
 )
-from outshine.materials.palette import TUNNEL_LIGHT_RGB
+from outshine.materials.palette import ENTRANCE_LIGHT_RGB, TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
 
 
@@ -37,7 +42,7 @@ def _spotlight(
     )
 
 
-def transport_spotlights(frame, architecture):
+def architecture_spotlights(frame, architecture):
     underpass = architecture.platform_underpass
     fixtures = chain(
         (
@@ -61,6 +66,21 @@ def transport_spotlights(frame, architecture):
         ),
     )
     return (
+        *(
+            Spotlight.from_local(
+                frame,
+                position,
+                heading_deg=0,
+                pitch_deg=-90,
+                beam_deg=ENTRANCE_LIGHT_BEAM_DEG,
+                intensity_cd=ENTRANCE_LIGHT_CD,
+                reach_m=ENTRANCE_LIGHT_REACH_M,
+                linear_rgb=ENTRANCE_LIGHT_RGB,
+                blend=0.42,
+                radius_m=0.095,
+            )
+            for position in architecture.entrance_luminaires
+        ),
         *(
             _spotlight(frame, light.position, intensity)
             for light, intensity in fixtures

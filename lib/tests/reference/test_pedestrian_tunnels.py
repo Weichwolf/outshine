@@ -19,8 +19,8 @@ from outshine.geometry.clearance_cut import ClearanceCut
 from outshine.geometry.mesh_buffers import MeshBuffers
 from outshine.materials.palette import TUNNEL_LIGHT_LENS
 from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.world.architecture_lights import architecture_spotlights
 from outshine.world.mesh import assemble
-from outshine.world.transport_lights import transport_spotlights
 from outshine.world.view import support_height
 
 from lib.tests.reference.test_route_graph import WEST, layer, way
@@ -260,7 +260,7 @@ class PedestrianTunnelTest(unittest.TestCase):
             vertices[:, 2] - under_lens, HEADROOM - 0.002, atol=1e-7
         )
         frame = SimpleNamespace(lon=0, lat=0, datum=0, metres=(111000, 111000))
-        lights = transport_spotlights(frame, meshes.architecture)
+        lights = architecture_spotlights(frame, meshes.architecture)
         self.assertEqual(len(lights), len(passage.luminaires))
         self.assertTrue(
             all(light.intensity_cd == PEDESTRIAN_LUMINAIRE_CD for light in lights)
