@@ -198,6 +198,54 @@ class LowFacadeTest(unittest.TestCase):
                 )
             )
 
+    def test_long_supported_stoop_becomes_a_step_free_frontage(self):
+        model = SimpleNamespace(
+            bottom=0.50,
+            top=4.50,
+            polygon=shapely.box(-8, 0, 8, 11),
+            foundation=SimpleNamespace(apron_m=4),
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        ground = {
+            "ground": ([(-12, -14, 0), (12, -14, 0), (12, 0, 0), (-12, 0, 0)], faces)
+        }
+        pavement = {
+            "sidewalk": (
+                [(-12, -12, 0), (12, -12, 0), (12, -10, 0), (-12, -10, 0)],
+                faces,
+            )
+        }
+        surfaces = ground | pavement
+        fronts = frontages(
+            [model], [()], [], shapely.Polygon(), ground, pavement, WallGround(surfaces)
+        )
+        front = fronts[0]
+        self.assertEqual(front.sill, model.bottom)
+        self.assertIsNotNone(front.walk)
+        self.assertAlmostEqual(front.walk.contact.length, 1.55)
+        faces = front.walk.mesh.vertices[front.walk.mesh.triangles]
+        normals = np.cross(faces[:, 1] - faces[:, 0], faces[:, 2] - faces[:, 0])
+        gradient = np.linalg.norm(normals[:, :2] / normals[:, 2, None], axis=1)
+        self.assertLessEqual(gradient.max(), MAXIMUM_GRADE + 1e-7)
+        meshes = MeshBuffers()
+        for material, mesh in surfaces.items():
+            meshes.add(material, *mesh)
+        self.assertTrue(pave_entrances(meshes, fronts))
+        seam = np.c_[np.linspace(-0.77, 0.77, 11), np.full(11, -10.0)]
+        np.testing.assert_allclose(
+            surface_elevations(meshes["paving"], seam), 0, atol=2e-6
+        )
+        x, y = np.meshgrid(np.linspace(-0.75, 0.75, 9), np.linspace(-1.49, -0.01, 9))
+        landing = np.c_[x.ravel(), y.ravel()]
+        np.testing.assert_allclose(
+            surface_elevations(meshes["paving"], landing), model.bottom, atol=2e-6
+        )
+        self.assertFalse(
+            np.isfinite(surface_elevations(meshes["ground"], landing)).any()
+        )
+
     def test_step_free_entrance_joins_a_separate_sidewalk_on_supported_ground(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(

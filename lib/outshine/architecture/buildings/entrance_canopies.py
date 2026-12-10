@@ -47,6 +47,8 @@ def fit_entrance_canopy(
     ):
         return None
     standing_level = form.bottom if front.sill is None else front.sill
+    if front.walk is not None:
+        standing_level = max(standing_level, front.walk.mesh.vertices[:, 2].max())
     for section in front.ramp:
         patch = section.footprint.intersection(exposed)
         if not patch.is_empty:

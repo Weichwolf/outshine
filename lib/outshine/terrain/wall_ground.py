@@ -63,6 +63,18 @@ class WallGround:
         _, _, heights = self._intersection_heights(shape, hits)
         return (float(heights.min()), float(heights.max())) if len(heights) else None
 
+    def heights(self, points, *, tolerance=CONTACT_TOLERANCE_M):
+        sites, faces = self.index.query(
+            shapely.points(points), "dwithin", distance=tolerance
+        )
+        origins = self.origins[faces]
+        levels = origins[:, 2] + np.einsum(
+            "ij,ij->i", points[sites] - origins[:, :2], self.slopes[faces]
+        )
+        heights = np.full(len(points), -np.inf)
+        np.maximum.at(heights, sites, levels)
+        return heights
+
     def open_floor(
         self, footprint, origin, level, gradient, *, support_depth=None, cut_depth=0.0
     ):

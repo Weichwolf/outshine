@@ -80,12 +80,18 @@ def retaining_heights(edges, terrain_height):
     )
 
 
-def pavement_retaining_contacts(pavement, ground, allowed):
-    """Pair paved boundary segments with continuous, allowed native support."""
+def retaining_surface_contacts(pavement, allowed, index, heights):
     faces = _orient_surface(pavement.vertices, pavement.triangles)
     edges = pavement.vertices[_sorted_boundary(faces)]
     in_scope = shapely.intersects(shapely.linestrings(edges[:, :, :2]), allowed)
+    edges = split_retaining_edges(edges[in_scope], index, allowed)
+    return retaining_heights(edges, heights)
+
+
+def pavement_retaining_contacts(pavement, ground, allowed):
+    """Pair paved boundary segments with continuous, allowed native support."""
     panels = shapely.polygons(ground.vertices[ground.triangles, :2])
-    edges = split_retaining_edges(edges[in_scope], shapely.STRtree(panels), allowed)
     sampler = SurfaceSampler(ground, xy_tolerance_m=CONTACT_TOLERANCE_M)
-    return retaining_heights(edges, sampler.partition_heights)
+    return retaining_surface_contacts(
+        pavement, allowed, shapely.STRtree(panels), sampler.partition_heights
+    )
