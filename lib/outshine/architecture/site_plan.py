@@ -46,6 +46,7 @@ class ArchitecturePlan:
     landing_ground: object | None = None
     road_benches: tuple = ()
     ground_crosswalks: tuple = ()
+    relative_walk_approaches: tuple = ()
     ground_road_markings: tuple = ()
     water_bridgeheads: tuple = ()
     water_bridge_feeders: tuple = ()

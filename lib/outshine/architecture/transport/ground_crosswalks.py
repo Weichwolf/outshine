@@ -18,7 +18,6 @@ from .road_grade_contacts import pavement_contact_profiles
 from .route_class import route_class
 from .route_graph import NON_PUBLIC, ROADS
 
-PAVED_WALK_MATERIALS = ("sidewalk", "paving")
 MARKED_CROSSWALK_ROADS = {"minor", "secondary", "service", "tertiary"}
 BAR_WIDTH_M = 0.45
 BAR_SPACING_M = 2 * BAR_WIDTH_M

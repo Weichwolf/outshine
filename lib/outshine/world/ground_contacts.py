@@ -87,10 +87,7 @@ from outshine.architecture.transport.funicular import (
     draw_funicular,
     funicular_owned_way,
 )
-from outshine.architecture.transport.ground_crosswalks import (
-    PAVED_WALK_MATERIALS,
-    ground_crosswalks,
-)
+from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
 from outshine.architecture.transport.level_crossings import plan_level_crossings
 from outshine.architecture.transport.passage_pavement import GroundSections
@@ -135,6 +132,10 @@ from outshine.architecture.transport.rail_plazas import draw_rail_plaza
 from outshine.architecture.transport.rail_tunnels import (
     draw_rail_tunnel,
     plan_rail_tunnels,
+)
+from outshine.architecture.transport.relative_walk_approaches import (
+    relative_walk_approaches,
+    relative_walk_layer,
 )
 from outshine.architecture.transport.road_benches import fit_road_benches
 from outshine.architecture.transport.road_bridge_networks import (
@@ -221,6 +222,7 @@ from outshine.terrain.ground_surface import (
     DIRT_ROAD_CENTRE_M,
     DIRT_ROAD_SHOULDER_M,
     MINERAL_TRAIL_SHOULDER_M,
+    PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SIDEWALK_DUST_MARGIN_M,
     SOIL_MATERIALS,
@@ -2263,6 +2265,39 @@ def fit_ground_contacts(
     footprints.update(
         {i: work.footprint.intersection(extent) for i, (work, _) in graded.items()}
     )
+    if any(relative_walk_layer(tags) is not None for _, tags in paved):
+        relative_walk_reservations = shapely.union_all(
+            [
+                bodies,
+                cuts,
+                track_paving,
+                crossing_cuts,
+                road_cut,
+                reserved_decks,
+                junction_area,
+                *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+                *structures,
+                *(stair.footprint for stair in stairs),
+                *(work.footprint for work, _ in earthworks),
+                *(formation.footprint for formation, _ in surface_rails),
+                *(item.bore.footprint for item in architecture.pedestrian_tunnels),
+            ]
+        )
+        architecture.relative_walk_approaches = relative_walk_approaches(
+            paved, roads, extent, relative_walk_reservations
+        )
+    if architecture.relative_walk_approaches:
+        paved_areas = shapely.union_all(tuple(roads.values()))
+        for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
+            added = shapely.union_all(
+                [
+                    a.footprint
+                    for a in architecture.relative_walk_approaches
+                    if a.material == material
+                ]
+            ).difference(paved_areas)
+            roads[material] = roads[material].union(added)
+            paved_areas = paved_areas.union(added)
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     embedded_rail_blockers = (
         bodies,
