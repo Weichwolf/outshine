@@ -587,7 +587,10 @@ from outshine.weather.climate_normals import climate_normals
 from outshine.weather.geomagnetic import GeomagneticActivity
 from outshine.weather.solar import solar_disk_transport
 from outshine.weather.view import view_weather
-from outshine.world.architecture_lights import architecture_spotlights
+from outshine.world.architecture_lights import (
+    architecture_spotlights,
+    canopy_light_level,
+)
 from outshine.world.celestial import celestial_bodies
 from outshine.world.dry_pan import mapped_dry_pan
 from outshine.world.mesh import assemble
@@ -1167,7 +1170,6 @@ class SceneView:
             woodland_openings=self.woodland_openings,
         )
         self.water_plan += self.local.channel_approaches
-        self.spotlights += architecture_spotlights(self.frame, self.local.architecture)
         self.natural_terrain_relief = config.get("natural_terrain_relief", True)
         self.coastal_granite_relief = None
         self.coastal_stacks = ()
@@ -1733,6 +1735,10 @@ class SceneView:
             place["latitude"], place["longitude"], z + self.source.datum, utc
         )
         self.sun = self.celestial.sun.direction
+        self.canopy_light_level = canopy_light_level(self.sun[2])
+        self.spotlights += architecture_spotlights(
+            self.frame, self.local.architecture, canopy_level=self.canopy_light_level
+        )
         self.submerged = submerged_view(anchor, self.source, z, self.water_optics)
         self.clouds = weather.clouds
         self.ground_fog = weather.ground_fog

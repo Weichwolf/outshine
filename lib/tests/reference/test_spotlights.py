@@ -5,10 +5,54 @@ from types import SimpleNamespace
 
 import numpy as np
 from outshine import Spotlight
+from outshine.architecture.buildings.entrance_canopies import CANOPY_LIGHT_CD
+from outshine.architecture.buildings.interiors.entrance_lighting import (
+    ENTRANCE_LIGHT_CD,
+)
+from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.materials.palette import (
+    CANOPY_LIGHT_LENS,
+    ENTRANCE_LIGHT_LENS,
+    ENTRANCE_LIGHT_RGB,
+    surface_emission,
+)
 from outshine.rendering.sky_environment import V_LUMA
+from outshine.world.architecture_lights import (
+    CANOPY_LIGHT_FULL_SUN_UP,
+    CANOPY_LIGHT_OFF_SUN_UP,
+    architecture_spotlights,
+    canopy_light_level,
+)
 
 
 class SpotlightsTest(unittest.TestCase):
+    def test_canopy_emission_and_spotlight_follow_the_same_twilight_level(self):
+        frame = SimpleNamespace(lat=47.0, lon=10.0, metres=(75_000, 111_000), datum=400)
+        plan = ArchitecturePlan(
+            entrance_canopies={0: SimpleNamespace(light_position=(0, 0, 3))},
+            entrance_luminaires=((0, 2, 3),),
+        )
+        self.assertEqual(canopy_light_level(1.0), 0.0)
+        self.assertEqual(canopy_light_level(-1.0), 1.0)
+        mid = (CANOPY_LIGHT_FULL_SUN_UP + CANOPY_LIGHT_OFF_SUN_UP) / 2
+        level = canopy_light_level(mid)
+        self.assertAlmostEqual(level, 0.5)
+        self.assertEqual(
+            [
+                light.intensity_cd
+                for light in architecture_spotlights(frame, plan, canopy_level=0)
+            ],
+            [ENTRANCE_LIGHT_CD],
+        )
+        exterior, interior = architecture_spotlights(frame, plan, canopy_level=level)
+        self.assertAlmostEqual(exterior.intensity_cd, CANOPY_LIGHT_CD / 2)
+        self.assertEqual(interior.intensity_cd, ENTRANCE_LIGHT_CD)
+        self.assertEqual(surface_emission(CANOPY_LIGHT_LENS, 0), (0.0, 0.0, 0.0))
+        np.testing.assert_allclose(
+            surface_emission(CANOPY_LIGHT_LENS, level), np.array(ENTRANCE_LIGHT_RGB) / 2
+        )
+        self.assertEqual(surface_emission(ENTRANCE_LIGHT_LENS, 0), ENTRANCE_LIGHT_RGB)
+
     def test_geodetic_axes_and_photometric_colour(self):
         light = Spotlight(10, 20, 64, 90, 0, 60, 300, 50, (1, 0.7, 0.4))
         np.testing.assert_allclose(light.direction, (1, 0, 0), atol=1e-12)

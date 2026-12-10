@@ -62,6 +62,7 @@ from outshine.materials.meadow_material import (
 )
 from outshine.materials.palette import (
     BACKFACE_REFLECTANCE,
+    CANOPY_LIGHT_LENS,
     DIFFUSE_TRANSMISSION,
     GLASS_IOR,
     GROUND_BLENDS,
@@ -79,6 +80,7 @@ from outshine.materials.palette import (
     WATER_IOR,
     WATER_MATERIALS,
     WINDOW_GLAZING,
+    surface_emission,
     surface_properties,
 )
 from outshine.materials.pavement_rain import (
@@ -1621,7 +1623,7 @@ def horizontal_beam_share(beam, energy, radiance, irradiance_scale):
     return beam_flux / max(1e-6, beam_flux + sky_flux)
 
 
-def upload_scene_surfaces(surface_draws, geometry):
+def upload_scene_surfaces(surface_draws, geometry, *, canopy_light_level=1.0):
     for name, verts, faces, blend, rain, normals in surface_draws:
         upload(
             name,
@@ -1649,6 +1651,12 @@ def upload_scene_surfaces(surface_draws, geometry):
             ground_blend=blend,
             material=wet_pavement_material(name, rain),
             shading_normals=normals,
+        )
+    if material := bpy.data.materials.get(CANOPY_LIGHT_LENS):
+        shader = material.node_tree.nodes["Principled BSDF"]
+        shader.inputs["Emission Color"].default_value = (
+            *surface_emission(CANOPY_LIGHT_LENS, canopy_light_level),
+            1.0,
         )
 
 
@@ -1767,7 +1775,9 @@ def render(world, place, config, args):
     geometry = bpy.data.collections.new("World geometry")
     scene.collection.children.link(geometry)
     configure_detail_domain(world.detail_frame)
-    upload_scene_surfaces(world.take_surface_draws(), geometry)
+    upload_scene_surfaces(
+        world.take_surface_draws(), geometry, canopy_light_level=world.canopy_light_level
+    )
     crown_sites = world.rendered_crown_sites
     horizon = world.terrain_cover
     vegetation = horizon.regional

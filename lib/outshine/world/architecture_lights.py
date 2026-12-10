@@ -1,4 +1,5 @@
 from itertools import chain
+from math import radians, sin
 
 from outshine.architecture.buildings.entrance_canopies import (
     CANOPY_LIGHT_BEAM_DEG,
@@ -20,6 +21,15 @@ from outshine.architecture.transport.tunnel_lighting import (
 )
 from outshine.materials.palette import ENTRANCE_LIGHT_RGB, TUNNEL_LIGHT_RGB
 from outshine.rendering.spotlights import Spotlight
+
+CANOPY_LIGHT_FULL_SUN_UP = sin(radians(-6.0))
+CANOPY_LIGHT_OFF_SUN_UP = sin(radians(-1.0))
+
+
+def canopy_light_level(sun_up):
+    width = CANOPY_LIGHT_OFF_SUN_UP - CANOPY_LIGHT_FULL_SUN_UP
+    fraction = min(1.0, max(0.0, (CANOPY_LIGHT_OFF_SUN_UP - sun_up) / width))
+    return fraction * fraction * (3.0 - 2.0 * fraction)
 
 
 def _spotlight(
@@ -47,7 +57,7 @@ def _spotlight(
     )
 
 
-def architecture_spotlights(frame, architecture):
+def architecture_spotlights(frame, architecture, *, canopy_level=1.0):
     underpass = architecture.platform_underpass
     fixtures = chain(
         (
@@ -74,12 +84,13 @@ def architecture_spotlights(frame, architecture):
         (
             (
                 canopy.light_position,
-                CANOPY_LIGHT_CD,
+                CANOPY_LIGHT_CD * canopy_level,
                 CANOPY_LIGHT_BEAM_DEG,
                 CANOPY_LIGHT_REACH_M,
                 0.05,
             )
             for canopy in architecture.entrance_canopies.values()
+            if canopy_level > 0
         ),
         (
             (
