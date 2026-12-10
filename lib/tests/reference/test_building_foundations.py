@@ -10,6 +10,7 @@ from outshine.architecture.buildings.building_foundations import (
     building_foundations,
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
+from outshine.architecture.transport.bridge_junctions import patch_mesh
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -22,7 +23,7 @@ class BuildingFoundationTest(unittest.TestCase):
         contacts = PlinthGradeContacts([form], [footprint], (), shapely.Polygon())
 
         def ground(level):
-            points = np.array([[-1, -1], [3, -1], [3, 3], [-1, 3]])
+            points = np.array([[-6, -6], [8, -6], [8, 8], [-6, 8]])
             return {
                 "ground": (
                     np.c_[points, np.full(4, level)],
@@ -35,6 +36,29 @@ class BuildingFoundationTest(unittest.TestCase):
         self.assertTrue(contacts.accepts(before, ground(-0.5), area, {}, {}))
         self.assertFalse(contacts.accepts(before, ground(-0.9), area, {}, {}))
         self.assertFalse(contacts.accepts(before, ground(4.0), area, {}, {}))
+
+    def test_joint_grading_rejects_a_new_closed_puddle(self):
+        footprint = shapely.box(0.5, -1, 2, 1)
+        foundation = BuildingFoundation(footprint, 0, -1, 0)
+        form = building_form(footprint, 0, 6, None, foundation, (), "wall", None)
+        contacts = PlinthGradeContacts([form], [footprint], (), shapely.Polygon())
+        domain = shapely.box(-6, -6, 6, 6)
+        area = shapely.box(-1, -1, 1, 1)
+
+        def grade(xy):
+            return 0.03 * xy[:, 0]
+
+        def basin(xy):
+            radius = np.linalg.norm(xy - [-0.3, 0], axis=1)
+            return grade(xy) - 0.08 * np.maximum(0, 1 - radius / 0.5)
+
+        surfaces = []
+        for height in (grade, basin):
+            mesh = patch_mesh(domain, height, np.zeros(2), 0.20)
+            surfaces.append({"ground": (mesh.vertices, mesh.triangles)})
+        before, after = surfaces
+        self.assertTrue(contacts.accepts(before, before, area, {}, {}))
+        self.assertFalse(contacts.accepts(before, after, area, {}, {}))
 
     def test_simplifying_narrow_untyped_shapes_preserves_long_halls_and_typed_forms(
         self,

@@ -1,7 +1,6 @@
 """Infer drainage incision in documented clay badlands on fitted terrain."""
 
 from dataclasses import dataclass, replace
-from heapq import heapify, heappop, heappush
 
 import numpy as np
 import shapely
@@ -10,6 +9,7 @@ from scipy.ndimage import distance_transform_edt, gaussian_filter
 from outshine.geometry.mesh_buffers import index_triangles
 from outshine.materials.detail_coordinates import METRES_PER_DEGREE, DetailFrame
 from outshine.sources.tiles import decode_vector
+from outshine.terrain.drainage import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.land_cover import CLAY_FOOTPATH, WEATHERED_CLAY_ROCK
 from outshine.terrain.natural_relief import TARGET_ERROR_PIXELS, relief_contacts
@@ -34,51 +34,6 @@ REGIONAL_CLAY_SURFACES = frozenset((
 ))
 CLAY_COVER_OPACITY = 0.94
 REGIONAL_EDGE_M = 30.0
-NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
-
-
-def drainage_guide(height):
-    """Fill internal pits to the lowest open outlet before routing runoff."""
-    height = np.asarray(height, dtype=float)
-    north, east = height.shape
-    filled = height.copy()
-    interior = np.ones((north, east), dtype=bool)
-    interior[[0, -1], :] = False
-    interior[:, [0, -1]] = False
-    pending = [(float(filled[row, col]), int(row), int(col)) for row, col in np.argwhere(~interior)]
-    heapify(pending)
-    while pending:
-        z, row, col = heappop(pending)
-        for dr, dc in NEIGHBOURS:
-            y, x = row + dr, col + dc
-            if 0 < y < north - 1 and 0 < x < east - 1 and interior[y, x]:
-                interior[y, x] = False
-                filled[y, x] = next_height = max(float(height[y, x]), z + 1e-5)
-                heappush(pending, (next_height, y, x))
-    return filled
-
-
-def contributing_area(height, pitch):
-    """Accumulate grid-cell area along the steepest downhill connection."""
-    height = np.asarray(height, dtype=float)
-    north, east = height.shape
-    padded = np.pad(height, 1, constant_values=np.inf)
-    receivers = np.full(height.shape, -1, dtype=np.int32)
-    grade = np.zeros_like(height)
-    cells = np.arange(height.size, dtype=np.int32).reshape(height.shape)
-    for dr, dc in NEIGHBOURS:
-        adjacent = padded[1 + dr:1 + dr + north, 1 + dc:1 + dc + east]
-        slope = (height - adjacent) / np.hypot(dr * pitch[1], dc * pitch[0])
-        steeper = slope > grade
-        receivers[steeper] = cells[steeper] + dr * east + dc
-        grade[steeper] = slope[steeper]
-    receivers = receivers.ravel()
-    area = np.full(height.size, np.prod(pitch))
-    for cell in np.argsort(height.ravel())[::-1]:
-        downstream = receivers[cell]
-        if downstream >= 0:
-            area[downstream] += area[cell]
-    return area.reshape(height.shape)
 
 
 def channel_incisions(height, pitch):

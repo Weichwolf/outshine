@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from outshine.terrain.clay_badland import contributing_area, drainage_guide
+from outshine.terrain.drainage import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.regional_incision import (
     RegionalIncision,
