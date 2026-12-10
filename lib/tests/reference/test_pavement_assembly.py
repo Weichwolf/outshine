@@ -39,6 +39,41 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_paved_walk_takes_a_supported_detour_under_a_grade_limit(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+
+        def height(xy):
+            x, y = xy.T
+            return 0.7 * np.maximum(0, 1 - abs(x) / 2) * np.maximum(0, 1 - y / 3)
+
+        start, end = (-7, 0), (7, 0)
+        source = SimpleNamespace(
+            height=height,
+            features=[
+                ("transportation", shapely.LineString([(-8, 0), (8, 0)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([start, (-7, 4), (7, 4), end]),
+                    foot,
+                ),
+            ],
+        )
+        world = assemble(source, 12)
+        window = shapely.box(-9, -2, 9, 6)
+        direct = world.paved_walk_route(
+            start, end, window, width=1.0, maximum_grade=0.8
+        )
+        self.assertAlmostEqual(direct.length, 14)
+        self.assertGreater(profile_grade(direct), 0.08)
+        detour = world.paved_walk_route(
+            start, end, window, width=1.0, maximum_grade=0.08
+        )
+        self.assertIsNotNone(detour)
+        self.assertGreater(detour.bounds[3], 2.5)
+        self.assertLessEqual(profile_grade(detour), 0.080001)
+        self.assertEqual(detour.coords[0][:2], start)
+        self.assertEqual(detour.coords[-1][:2], end)
+
     def test_long_walk_fits_full_width_rest_landings_in_the_built_surface(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
 
@@ -232,6 +267,17 @@ class PavementAssemblyTest(unittest.TestCase):
         source = SimpleNamespace(height=height, features=features)
         world = assemble(source, 32)
         (crossing,) = world.architecture.ground_crosswalks
+        window = shapely.box(3, -2, 17, 2)
+        walk = world.paved_walk_route(
+            (5, 0), (15, 0), window, width=0.9, maximum_grade=0.08
+        )
+        self.assertIsNotNone(walk)
+        self.assertAlmostEqual(profile_grade(walk), 0.03)
+        self.assertIsNone(
+            world.paved_walk_route(
+                (5, 0), (15, 0), window, width=2.0, maximum_grade=0.08
+            )
+        )
         self.assertEqual((crossing.source, crossing.road), (22, 11))
         self.assertEqual(len(crossing.landings), 2)
         self.assertAlmostEqual(crossing.centreline_grade, 0.03)
@@ -295,6 +341,11 @@ class PavementAssemblyTest(unittest.TestCase):
                 self.assertEqual(sample.architecture.ground_crosswalks, ())
                 blocked = indexed_surface_elevations(sample.ground_pavement("sidewalk"))
                 self.assertFalse(np.isfinite(blocked(landing_samples)).any())
+                self.assertIsNone(
+                    sample.paved_walk_route(
+                        (5, 0), (15, 0), window, width=0.9, maximum_grade=0.3
+                    )
+                )
 
     def test_relative_walk_crossing_moves_both_landings_away_from_a_tight_turn(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}

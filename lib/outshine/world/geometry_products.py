@@ -7,11 +7,15 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 import numpy as np
+import shapely
 
 from outshine.architecture.site_plan import ArchitecturePlan
+from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
 from outshine.terrain.support_products import SupportProducts
 
 if TYPE_CHECKING:
@@ -97,6 +101,48 @@ class LocalGeometry(Mapping):
             np.concatenate(triangles).reshape(-1, 3) if triangles else np.empty((0, 3))
         )
         return Mesh(points, np.arange(len(points)).reshape(-1, 3))
+
+    def paved_walk_route(
+        self,
+        start,
+        finish,
+        window,
+        *,
+        width,
+        maximum_grade,
+        maximum_sites=65_536,
+        maximum_traces=4_096,
+    ):
+        """Trace a walk in the caller's eligible window over built pavement."""
+        bounds = window.bounds
+        surfaces = []
+        for material in (*PAVED_WALK_MATERIALS, "road"):
+            vertices, faces = crop_triangles(*self.ground_pavement(material), bounds)
+            surfaces.append(vertices[faces])
+        walking = np.concatenate(surfaces[:-1])
+        panels = shapely.polygons(walking[:, :, :2])
+        allowed = shapely.union_all(
+            [
+                *panels[shapely.area(panels) > 1e-10],
+                *(
+                    crossing.footprint
+                    for crossing in self.architecture.ground_crosswalks
+                    if crossing.footprint.intersects(window)
+                ),
+            ]
+        ).intersection(window)
+        vertices = np.concatenate(surfaces).reshape(-1, 3)
+        surface = Mesh(vertices, np.arange(len(vertices)).reshape(-1, 3))
+        return find_paved_walk(
+            surface,
+            allowed,
+            start,
+            finish,
+            width=width,
+            maximum_grade=maximum_grade,
+            maximum_sites=maximum_sites,
+            maximum_traces=maximum_traces,
+        )
 
     def raised_pavement(self):
         for material, faces in self.support.raised_pavement_faces.items():
