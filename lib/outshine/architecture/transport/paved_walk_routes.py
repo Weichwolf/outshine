@@ -15,7 +15,7 @@ from outshine.geometry.surface_overlay import (
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .heights import _face_gradients
-from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
+from .road_grade_contacts import pavement_edge_profile, surface_index
 
 
 def _continuous_panels(surface, index, faces, swept):
@@ -220,6 +220,36 @@ def _planned_walk_graph(lines, ends, width, maximum_sites):
     return nodes[order], edges[edges[:, 0] != edges[:, 1]]
 
 
+def _bounded_walk_profile(profile, maximum_grade):
+    xyz = shapely.get_coordinates(profile, include_z=True)
+    steps = np.diff(xyz, axis=0)
+    lengths = np.linalg.norm(steps[:, :2], axis=1)
+    if not len(lengths) or np.any(lengths == 0):
+        return None
+    limit = (maximum_grade + 1e-7) * lengths
+    if np.all(abs(steps[:, 2]) <= limit):
+        return profile
+
+    budget = maximum_grade * np.r_[0, np.cumsum(lengths)]
+    height = xyz[:, 2]
+    minimum = height - CONTACT_TOLERANCE_M
+    maximum = height + CONTACT_TOLERANCE_M
+    minimum[[0, -1]] = maximum[[0, -1]] = height[[0, -1]]
+
+    def lower_envelope(levels):
+        forward = np.maximum.accumulate(levels + budget) - budget
+        backward = np.maximum.accumulate((levels - budget)[::-1])[::-1] + budget
+        return np.maximum(forward, backward)
+
+    lower = lower_envelope(minimum)
+    upper = -lower_envelope(-maximum)
+    revised = np.clip((lower + upper) / 2, minimum, maximum)
+    if np.any(abs(np.diff(revised)) > limit):
+        return None
+    xyz[:, 2] = revised
+    return shapely.LineString(xyz)
+
+
 def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining):
     if not len(edges):
         return None, remaining
@@ -276,9 +306,7 @@ def _search_grid(points, edges, centre, heights, maximum_grade, trace, remaining
                 return None, remaining
         else:
             profile = shapely.LineString(np.concatenate(pieces))
-            if profile_grade(profile) <= maximum_grade + 1e-7:
-                return profile, remaining
-            return None, remaining
+            return _bounded_walk_profile(profile, maximum_grade), remaining
     return None, remaining
 
 
@@ -367,13 +395,12 @@ def find_paved_walk(
             if np.any(abs(gradients[faces] @ axes) > grade_limits):
                 return None
         profile = pavement_edge_profile(surface, index, edge)
-        if (
-            profile is not None
-            and profile_grade(profile) <= maximum_grade + 1e-7
-            and (gradients is None or _continuous_panels(surface, index, faces, swept))
+        if profile is None or (
+            gradients is not None
+            and not _continuous_panels(surface, index, faces, swept)
         ):
-            return profile
-        return None
+            return None
+        return _bounded_walk_profile(profile, maximum_grade)
 
     direct = trace(shapely.LineString(ends))
     if direct is not None:
@@ -399,8 +426,8 @@ def find_paved_walk(
             sections.append(xyz if not sections else xyz[1:])
         else:
             profile = shapely.LineString(np.concatenate(sections))
-            if profile_grade(profile) <= maximum_grade + 1e-7:
-                return profile
+            if (bounded := _bounded_walk_profile(profile, maximum_grade)) is not None:
+                return bounded
     if not remaining:
         return None
     sample = indexed_surface_elevations((surface.vertices, surface.triangles))

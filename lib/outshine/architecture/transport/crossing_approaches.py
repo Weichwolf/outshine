@@ -43,14 +43,14 @@ _MAXIMUM_TRACES = JUNCTION_BUDGET.max_vertices
 
 @dataclass(frozen=True, slots=True)
 class CrossingApproachFit:
-    pavement: dict
+    surfaces: dict
     footprint: shapely.Geometry
     approaches: tuple
 
 
-def _local_pavement(surfaces, area):
-    panels = dict(_local_panels(surfaces, np.zeros(2), np.eye(2), area))
-    return {name: panels[name] for name in _PAVEMENT}
+def _local_surfaces(surfaces, area, materials):
+    local = {name: surfaces[name] for name in materials}
+    return dict(_local_panels(local, np.zeros(2), np.eye(2), area))
 
 
 def _coverage(local):
@@ -94,30 +94,37 @@ def _close_pavement_contacts(cover):
     return shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
 
 
-def _approach_mesh(line, width, surfaces, reserved):
+def _approach_mesh(line, width, surfaces, reserved, soil):
     strip = line.buffer(width / 2, quad_segs=12)
     cover = {}
-    for name in _PAVEMENT:
+    materials = (*_PAVEMENT, *soil)
+    finished = (*PAVED_WALK_MATERIALS, *soil)
+    for name in materials:
         vertices, faces = crop_triangles(*surfaces[name], strip.bounds)
         panels = shapely.polygons(vertices[faces, :2])
         cover[name] = shapely.union_all(
             panels[shapely.area(panels) > AREA_TOLERANCE_M2], grid_size=1e-6
         )
     pavement = _close_pavement_contacts(cover)
+    support = (
+        shapely.union_all([pavement, *(cover[name] for name in soil)], grid_size=1e-6)
+        if soil
+        else pavement
+    )
     area = (
-        strip.intersection(pavement, grid_size=1e-6)
+        strip.intersection(support, grid_size=1e-6)
         .buffer(0)
         .difference(reserved.union(cover["road"]).buffer(0), grid_size=1e-6)
         .buffer(0)
     )
     if area.is_empty:
         return None
-    local = _local_pavement(surfaces, area)
+    local = _local_surfaces(surfaces, area, materials)
     course = substring(line, 0, line.length - _TERMINAL_INSET_M)
     bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.009)
     band_edges = shapely.union_all([region.boundary for region, _ in bands])
     edges = tuple(shapely.get_parts(band_edges))
-    walk_panels = np.concatenate([local[name][2] for name in PAVED_WALK_MATERIALS])
+    walk_panels = np.concatenate([local[name][2] for name in finished])
     boundary = area.boundary
     native_edges = shapely.boundary(
         walk_panels[shapely.intersects(walk_panels, boundary)]
@@ -132,9 +139,7 @@ def _approach_mesh(line, width, surfaces, reserved):
         and segment.length > CONTACT_TOLERANCE_M / 2
     )
     surface = WallGround.from_triangles(
-        np.concatenate(
-            [local[name][0][local[name][1]] for name in PAVED_WALK_MATERIALS]
-        )
+        np.concatenate([local[name][0][local[name][1]] for name in finished])
     )
     lattice = patch_mesh(
         area,
@@ -171,7 +176,7 @@ def _approach_mesh(line, width, surfaces, reserved):
         return None
     points = np.c_[xy, z + change]
     staged = {}
-    for name in PAVED_WALK_MATERIALS:
+    for name in finished:
         finish = area.intersection(cover[name], grid_size=1e-6).buffer(0)
         cells = shapely.intersection(grid, finish)
         active = shapely.area(cells) > AREA_TOLERANCE_M2
@@ -185,11 +190,11 @@ def _approach_mesh(line, width, surfaces, reserved):
     return staged, area
 
 
-def _crossing_transition(crossing, path, routes, surfaces, extent, reserved):
+def _crossing_transition(crossing, path, routes, surfaces, extent, reserved, soil):
     region = crossing.course.buffer(crossing.width + PASSAGE_WIDTH_M, quad_segs=4)
     if not extent.covers(region):
         return None
-    local = _local_pavement(surfaces, region)
+    local = _local_surfaces(surfaces, region, (*_PAVEMENT, *soil))
     cover = _coverage(local)
     support = shapely.union_all(list(cover.values()), grid_size=1e-6)
     area = (
@@ -280,12 +285,15 @@ def _walk_surface(crossing, courses, surfaces):
     return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3)), domain
 
 
-def fit_crossing_approaches(crossing, approaches, routes, surfaces, extent, reserved):
+def fit_crossing_approaches(
+    crossing, approaches, routes, surfaces, extent, reserved, *, soil=()
+):
     maximum_area = JUNCTION_BUDGET.max_vertices * _APPROACH_SPACING_M**2
+    shoulder = PASSAGE_WIDTH_M / 4 if soil else 0
     if len(approaches) != 2 or any(
         item.width <= PASSAGE_WIDTH_M
         or item.course.length <= 2 * item.width
-        or item.course.length * item.width > maximum_area
+        or item.course.length * (item.width + 2 * shoulder) > maximum_area
         for item in approaches
     ):
         return None
@@ -296,7 +304,7 @@ def fit_crossing_approaches(crossing, approaches, routes, surfaces, extent, rese
             line, 0
         ).distance(item.terminal):
             line = line.reverse()
-        if not extent.covers(line.buffer(item.width / 2)):
+        if not extent.covers(line.buffer(item.width / 2 + shoulder)):
             return None
         legs.append(line)
         ports.append(line.interpolate(line.length - item.width / 2).coords[0])
@@ -335,22 +343,23 @@ def fit_crossing_approaches(crossing, approaches, routes, surfaces, extent, rese
     for item, line in zip(approaches, legs, strict=True):
         fit = _approach_mesh(
             line,
-            item.width,
+            item.width + 2 * shoulder,
             surfaces | staged,
             reserved.union(work).union(crossing.footprint),
+            soil,
         )
         if fit is None:
             return None
-        pavement, area = fit
-        staged.update(pavement)
+        patch, area = fit
+        staged.update(patch)
         work = work.union(area)
     transition = _crossing_transition(
-        crossing, path, routes, surfaces | staged, extent, reserved
+        crossing, path, routes, surfaces | staged, extent, reserved, soil
     )
     if transition is None:
         return None
-    pavement, area = transition
-    staged.update(pavement)
+    patch, area = transition
+    staged.update(patch)
     mesh, domain = _walk_surface(crossing, guides, surfaces | staged)
     if find_paved_walk(mesh, domain, *ends, guides=guides, **options) is None:
         return None

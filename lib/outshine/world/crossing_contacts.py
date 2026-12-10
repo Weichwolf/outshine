@@ -270,6 +270,7 @@ def _fit_connected_crossing(
     accepts,
     *,
     simplify=False,
+    soil=(),
 ):
     staged = {}
     work = shapely.Polygon()
@@ -284,11 +285,11 @@ def _fit_connected_crossing(
             return None
         work = junction.affected
     fit = fit_crossing_approaches(
-        crossing, pair, routes, surfaces | staged, extent, fixed
+        crossing, pair, routes, surfaces | staged, extent, fixed, soil=soil
     )
     if fit is None:
         return None
-    staged.update(fit.pavement)
+    staged.update(fit.surfaces)
     work = work.union(fit.footprint)
     revised = surfaces | staged
     product = _measure_crossing(crossing, pavement, revised)
@@ -421,6 +422,18 @@ def install_crossing_fits(
                     if connected is not None:
                         surfaces, reserved = original_surfaces, original_reserved
                         ramps = original_ramps
+                    else:
+                        connected = _fit_connected_crossing(
+                            crossing,
+                            pair,
+                            routes,
+                            surfaces,
+                            extent,
+                            fixed,
+                            pavement,
+                            accepts,
+                            soil=SOIL_MATERIALS,
+                        )
                 if connected is not None:
                     crossing, staged, area, revised_approaches = connected
                     for index, item in zip(linked, revised_approaches, strict=True):
