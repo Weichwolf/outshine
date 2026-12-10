@@ -38,6 +38,7 @@ from outshine.architecture.transport.transport_levels import transport_level_ove
 from outshine.architecture.transport.viaduct_tracks import canonical_viaduct_tracks
 from outshine.architecture.transport.water_span import WaterSpan
 from outshine.geometry.geodesy import local_metric, metres_at
+from outshine.sources.tiles import tile_geography
 
 WEST = (14, 8942, 5683)
 EAST = (14, 8943, 5683)
@@ -511,6 +512,75 @@ class RouteGraphTest(unittest.TestCase):
             ["1067", "1000", None, None],
         )
         self.assertNotIn("gauge", bridge["properties"])
+
+    def test_way_access_does_not_apply_to_a_group_of_unidentified_lines(self):
+        axis = [(2, 8), (9, 8)]
+        adjacent = [(2, 10), (9, 10)]
+        grouped = way(102, axis, ROAD | {"surface": "paved"}) | {
+            "geometry": {"type": "MultiLineString", "coordinates": [axis, adjacent]}
+        }
+        clipped = way(112, adjacent, ROAD) | {
+            "geometry": {"type": "MultiLineString", "coordinates": [adjacent]}
+        }
+        source = transport_attributes_by_id(
+            {
+                "vector_id": vector_id,
+                "osm_way": {
+                    "id": vector_id // 10,
+                    "version": 1,
+                    "tags": {"motor_vehicle": "private"},
+                },
+            }
+            for vector_id in (102, 112)
+        )
+
+        original = {"transportation": layer(grouped, clipped)}
+        patched = enrich_transportation(original, source)["transportation"]
+        retained, supplemented = patched["features"]
+
+        self.assertEqual(retained, grouped)
+        self.assertEqual(supplemented["properties"]["motor_vehicle"], "private")
+        self.assertNotIn("motor_vehicle", clipped["properties"])
+
+    def test_osm_way_evidence_only_supplements_its_part_of_a_merged_line(self):
+        shared = [(12, 8), (2, 8)]
+        other = [(2, 10), (9, 10)]
+        positions = [(4, 8), (11, 8)]
+        lon_lat = np.asarray(tile_geography(positions, 16, WEST))[::-1].T
+        feature = way(102, shared, ROAD | {"surface": "paved"}) | {
+            "geometry": {"type": "MultiLineString", "coordinates": [shared, other]}
+        }
+        source = transport_attributes_by_id(
+            (
+                {
+                    "vector_id": 102,
+                    "osm_way": {
+                        "id": 10,
+                        "version": 7,
+                        "coordinates_lon_lat": lon_lat,
+                        "tags": {"motor_vehicle": "private", "oneway": "yes"},
+                    },
+                },
+            )
+        )
+
+        data = {"transportation": layer(feature)}
+        parts = enrich_transportation(data, source, tile=WEST)["transportation"][
+            "features"
+        ]
+        untouched, restricted, remainder, separate = parts
+        np.testing.assert_allclose(
+            restricted["geometry"]["coordinates"], positions[::-1]
+        )
+        self.assertEqual(restricted["properties"]["motor_vehicle"], "private")
+        self.assertEqual(restricted["properties"]["oneway"], "-1")
+        for part in (untouched, remainder, separate):
+            self.assertEqual(part["properties"], ROAD | {"surface": "paved"})
+        original = shapely.geometry.shape(feature["geometry"])
+        emitted = shapely.union_all(
+            [shapely.geometry.shape(part["geometry"]) for part in parts]
+        )
+        self.assertTrue(original.equals(emitted))
 
     def test_elevated_subway_course_joins_through_the_tile_edge(self):
         subway = {

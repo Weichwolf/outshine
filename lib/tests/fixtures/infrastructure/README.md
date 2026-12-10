@@ -274,7 +274,9 @@ inferred bed wherever the bounds of a navigation opening are unspecified and
 there is no mapped ferry route through the outline. Check the road and rail
 envelopes and both stair landings for interference from steel members.
 Its bridge and east approach use the recorded 1,000 mm gauge. The vector
-snapshot uses two feature IDs for fragments of the bridge track.
+snapshot uses two feature IDs for fragments of the bridge track. The ordered
+OSM node coordinates restrict the gauge to those tracks when a vector feature
+also contains other lines.
 [Bridge track revision 25](https://www.openstreetmap.org/way/28366870/history/25)
 · [East approach revision 17](https://www.openstreetmap.org/way/28378132/history/17)
 For the east-end check, center the 148 m window on the mapped rail tie at
@@ -492,6 +494,10 @@ and the inferred eastern rail approach elevation. Both deck levels use this
 grade across wet and dry windows. The cable, rail and pier elevations are
 procedural estimates. At the eastern approach the slab cuts through the bank
 while keeping water out of the excavation.
+The grouped rail features use the node coordinates of the documented
+[way 517711049](https://www.openstreetmap.org/way/517711049/history/10) and
+[way 26321818](https://www.openstreetmap.org/way/26321818/history/37) to scope
+the 1,432 mm gauge.
 The two deck levels share their cable and tower assembly. The abutting Ma Wan
 Viaduct uses both deck elevations, an outer concrete box and five estimated
 intermediate pier positions across its six reported spans. Check the mapped

@@ -5,18 +5,9 @@ import io
 import numpy as np
 from PIL import Image
 
-from .tiles import MERCATOR_LATITUDE_LIMIT, receipt_bytes, tile_tuple
+from .tiles import MERCATOR_LATITUDE_LIMIT, mercator_samples, receipt_bytes, tile_tuple
 
 DETAIL_FEATHER_FRACTION = 1 / 32
-
-
-def mercator_samples(latitude, longitude):
-    return np.column_stack(
-        (
-            (longitude + 180) / 360,
-            (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
-        )
-    )
 
 
 def decode_terrarium(data):
@@ -266,7 +257,9 @@ class ElevationDetail:
         latitude, longitude = np.broadcast_arrays(latitude, longitude)
         world = mercator_samples(latitude.ravel(), longitude.ravel())
         coverage = np.zeros(len(world))
-        for indices, heights, weight in self._weighted_tiles(world, np.ones(len(world), dtype=bool)):
+        for indices, heights, weight in self._weighted_tiles(
+            world, np.ones(len(world), dtype=bool)
+        ):
             coverage[indices] = weight * np.isfinite(heights)
         return coverage.reshape(latitude.shape)
 

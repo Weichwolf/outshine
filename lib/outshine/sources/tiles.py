@@ -54,6 +54,15 @@ def tile_geography(points, extent, tile):
     return latitude, longitude
 
 
+def mercator_samples(latitude, longitude):
+    return np.column_stack(
+        (
+            (longitude + 180) / 360,
+            (1 - np.arcsinh(np.tan(np.deg2rad(latitude))) / np.pi) / 2,
+        )
+    )
+
+
 def covering_tiles(
     latitude, longitude, radius_m, zoom, *, max_tiles=SOURCE_WINDOW_TILE_LIMIT
 ):

@@ -65,6 +65,11 @@ emission from the default of 1. Use 0 for a comparison without airglow.
 single-track bores and approaches. Each record names OSM `ways`, `gauge_mm`,
 `maximum_bore_grade` as rise divided by run, and `references`. Include the
 mapped approach ways to preserve the same gauge at both ends.
+`transport_attributes` accepts versioned OSM way tags. For vector features
+with several lines or a merged course, include `osm_way.coordinates_lon_lat`
+in way order. The supplement follows the geometrically matched sections.
+Other sections keep their delivered attributes. An ID alone can supplement
+a single line.
 Cloudy scenarios can supply the station elevation, air temperature and dew
 point with `--surface-weather` to estimate the cloud base. The Python API
 takes the same values as `elevation_m`, `temperature_c` and `dew_point_c` in
