@@ -12,7 +12,10 @@ from outshine.architecture.transport.crossing_approaches import (
     fit_crossing_approaches,
     fit_outer_walk_approach,
 )
-from outshine.architecture.transport.crossing_corridor import plan_crossing_corridor
+from outshine.architecture.transport.crossing_corridor import (
+    observed_crossing_approaches,
+    plan_crossing_corridor,
+)
 from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
@@ -404,9 +407,37 @@ def _fit_connected_crossing(
 
 
 def _fit_joint_crossing(
-    crossing, pair, routes, surfaces, extent, fixed, pavement, plinths, accepts
+    crossing,
+    pair,
+    routes,
+    surfaces,
+    extent,
+    fixed,
+    pavement,
+    plinths,
+    accepts,
+    *,
+    keep_landing_ports=False,
+    receiver_reservations=None,
 ):
-    corridor = plan_crossing_corridor(crossing, pair, routes, surfaces, extent, fixed)
+    if keep_landing_ports:
+        guides = tuple(
+            substring(item.course, 0, item.course.length - item.width / 2)
+            for item in pair
+        )
+        if (existing := _approach_passage(crossing, guides, surfaces)) is not None:
+            path = shapely.force_2d(existing).simplify(0)
+            return replace(crossing, connected_course=path), {}, shapely.Polygon(), pair
+    corridor = plan_crossing_corridor(
+        crossing,
+        pair,
+        routes,
+        surfaces,
+        extent,
+        fixed,
+        keep_landing_ports=keep_landing_ports,
+        receiver_reservations=receiver_reservations,
+    )
     if corridor is None:
         return None
     drainage = {}
@@ -540,9 +571,39 @@ def install_crossing_fits(
         ):
             if plinths is None:
                 continue
-            trial = _fit_swept_crossing(
-                crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts
-            )
+            trial = None
+            if not was_pending and (
+                pair := observed_crossing_approaches(crossing, routes)
+            ):
+                receiver_reservations = shapely.union_all(
+                    [approach.footprint for approach in approaches]
+                )
+                joined = _fit_joint_crossing(
+                    crossing,
+                    pair,
+                    routes,
+                    surfaces,
+                    extent,
+                    fixed,
+                    pavement,
+                    plinths,
+                    accepts,
+                    keep_landing_ports=True,
+                    receiver_reservations=receiver_reservations,
+                )
+                if joined is not None:
+                    trial = joined[:3]
+            if trial is None:
+                trial = _fit_swept_crossing(
+                    crossing,
+                    routes,
+                    surfaces,
+                    extent,
+                    fixed,
+                    pavement,
+                    plinths,
+                    accepts,
+                )
             if trial is None:
                 if was_pending:
                     continue

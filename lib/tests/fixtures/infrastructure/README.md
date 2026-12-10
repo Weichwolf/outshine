@@ -72,7 +72,9 @@ a longitudinally usable route and a route that also meets the crossfall
 limit across its walking width. Use `--offset-m 4 3` to rebuild an overlapping
 scene while holding the ports at their original geographic positions.
 The two Cordillera cases distinguish separate road crossings within one
-grouped vector footway. The ports identify the crossing geometrically.
+grouped vector footway. The upper case fixes the tested ports six metres
+beyond the two landings on the same observed footway. The lower case has
+only a mapped local crossing.
 
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.
