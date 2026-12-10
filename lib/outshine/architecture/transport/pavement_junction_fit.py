@@ -1,9 +1,12 @@
 """Fit a shared height correction on the built surfaces around a crossing."""
 
+from dataclasses import replace
+from time import monotonic
+
 import numpy as np
 import shapely
 from scipy.optimize import linprog
-from scipy.sparse import csr_matrix, eye, hstack, vstack
+from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
@@ -19,7 +22,13 @@ from outshine.terrain.ground_surface import (
 from .bridge_junctions import patch_mesh
 from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
-from .heights import HeightBudget, _face_gradients
+from .heights import (
+    HeightBudget,
+    _face_gradients,
+    _gradient_weights,
+    fit_height_adjustment,
+    surface_bends,
+)
 from .junction_grade_constraints import (
     GradeSubdivision,
     junction_grade_constraints,
@@ -29,6 +38,7 @@ from .passage_pavement import MAXIMUM_GRADE
 from .pavement_crossing_fit import (
     CORRECTION_REACH_WIDTHS,
     CROSSING_CROSSFALL,
+    VEHICLE_WHEELBASE_M,
     CrossingGroundFit,
     _frame,
     _local_panels,
@@ -91,6 +101,7 @@ def _subdivision(grid, local):
 
 
 def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
+    deadline = monotonic() + JUNCTION_BUDGET.time_limit_s
     free = np.flatnonzero(~pinned)
     if not len(free):
         return None
@@ -126,7 +137,44 @@ def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
         return None
     result = np.zeros(len(mesh.vertices))
     result[free] = fit.x[: len(free)]
-    return result if ((directions @ result - rhs) / scale).max() <= 1e-7 else None
+    if ((directions @ result - rhs) / scale).max() > 1e-7:
+        return None
+    active = np.flatnonzero(abs(result) > CONTACT_TOLERANCE_M)
+    if not len(active) or monotonic() >= deadline:
+        return result
+
+    xy, faces = mesh.vertices[:, :2], mesh.triangles
+    bending = surface_bends(
+        xy,
+        faces,
+        xy[faces].mean(axis=1),
+        _gradient_weights(xy, faces),
+        weight=VEHICLE_WHEELBASE_M**4,
+        match_boundary=True,
+    )
+    cost = diags(weight, format="csc") + bending.T @ bending
+    limit = eye(len(result), format="csc")
+    constraints = vstack((directions, limit, -limit), format="csc")
+    bounds = np.r_[rhs, np.full(2 * len(result), vertical_limit)]
+    remaining = deadline - monotonic()
+    if remaining <= 0:
+        return result
+    smooth = fit_height_adjustment(
+        result,
+        constraints,
+        bounds,
+        cost,
+        active,
+        (cost @ result)[active],
+        replace(JUNCTION_BUDGET, time_limit_s=remaining),
+    )
+    if (
+        smooth is not None
+        and ((directions @ smooth - rhs) / scale).max() <= 1e-7
+        and np.linalg.norm(bending @ smooth) < np.linalg.norm(bending @ result)
+    ):
+        return smooth
+    return result
 
 
 def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
