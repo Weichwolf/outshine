@@ -64,6 +64,13 @@ observed alignment. Verify levels, direction, grades, physical clearances,
 connections and the visual result on the fitted plan. The command leaves
 the fixed holdout unused.
 
+Replay the local pedestrian crossings in Seattle, Sydney and Bangkok with
+`python -m lib.tests.fixtures.infrastructure.pedestrian_crossing_review`
+and the same Python environment and cache. The fixture fixes both receiving
+ports and the trial limits. The report distinguishes a missing crossing,
+a longitudinally usable route and a route that also meets the crossfall
+limit across its walking width.
+
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.
 The replay fits a lateral shift around a parallel sidewalk, retains both lane
