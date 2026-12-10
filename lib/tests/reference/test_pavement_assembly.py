@@ -7,6 +7,7 @@ from outshine.architecture.transport.bridge_junctions import BridgeJunction, pat
 from outshine.architecture.transport.bridge_passages import Passage, route_sections
 from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
 from outshine.architecture.transport.crossing_corridor import (
+    has_short_observed_approach,
     observed_crossing_approaches,
 )
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
@@ -167,6 +168,7 @@ class PavementAssemblyTest(unittest.TestCase):
 
         upper = shapely.MultiLineString([spanning, detached])
         approaches = observed_crossing_approaches(crossing, ((upper, tags),))
+        self.assertFalse(has_short_observed_approach(crossing, ((upper, tags),)))
         self.assertEqual(len(approaches), 2)
         self.assertEqual(
             [item.course.coords[0] for item in approaches], [(-2, 0), (2, 0)]
@@ -177,8 +179,10 @@ class PavementAssemblyTest(unittest.TestCase):
 
         lower = shapely.MultiLineString([short, detached])
         self.assertFalse(observed_crossing_approaches(crossing, ((lower, tags),)))
+        self.assertTrue(has_short_observed_approach(crossing, ((lower, tags),)))
         denied = tags | {"foot": "no"}
         self.assertFalse(observed_crossing_approaches(crossing, ((upper, denied),)))
+        self.assertFalse(has_short_observed_approach(crossing, ((lower, denied),)))
 
     def test_pavement_contact_seals_a_sliver_and_preserves_an_opening(self):
         floor = shapely.box(0, 0, 10, 2)
