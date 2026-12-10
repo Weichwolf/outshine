@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
+from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
@@ -111,6 +112,47 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertLessEqual(profile_grade(detour), 0.080001)
         self.assertEqual(detour.coords[0][:2], start)
         self.assertEqual(detour.coords[-1][:2], end)
+
+    def test_walk_checks_the_crossfall_outside_its_flat_centreline(self):
+        xy = np.array(
+            [
+                [-3, -2],
+                [3, -2],
+                [-3, 0.25],
+                [3, 0.25],
+                [-3, 2],
+                [3, 2],
+            ]
+        )
+        surface = Mesh(
+            np.c_[xy, 0.12 * np.maximum(0, xy[:, 1] - 0.25)],
+            [[0, 1, 2], [1, 3, 2], [2, 3, 4], [3, 5, 4]],
+        )
+        domain = shapely.box(-3, -2, 3, 2)
+        search = {"maximum_grade": 0.08, "maximum_sites": 1024, "maximum_traces": 64}
+        wide = find_paved_walk(surface, domain, (-2, 0), (2, 0), width=1, **search)
+        self.assertEqual(profile_grade(wide), 0)
+        self.assertIsNone(
+            find_paved_walk(
+                surface,
+                domain,
+                (-2, 0),
+                (2, 0),
+                width=1,
+                maximum_crossfall=0.02,
+                **search,
+            )
+        )
+        narrow = find_paved_walk(
+            surface,
+            domain,
+            (-2, 0),
+            (2, 0),
+            width=0.4,
+            maximum_crossfall=0.02,
+            **search,
+        )
+        self.assertEqual(narrow.length, 4)
 
     def test_long_walk_fits_full_width_rest_landings_in_the_built_surface(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
