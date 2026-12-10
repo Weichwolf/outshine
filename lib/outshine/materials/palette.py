@@ -231,9 +231,11 @@ TUNNEL_LIGHT_RGB = (1.0, 0.89, 0.74)
 TUNNEL_LIGHT_LENS = "transit tunnel luminaire lens"
 ENTRANCE_LIGHT_RGB = (1.0, 0.87, 0.72)
 ENTRANCE_LIGHT_LENS = "entrance luminaire diffuser"
+CANOPY_LIGHT_LENS = "canopy luminaire diffuser"
 SURFACE_EMISSION = {
     TUNNEL_LIGHT_LENS: tuple(0.7 * value for value in TUNNEL_LIGHT_RGB),
     ENTRANCE_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
+    CANOPY_LIGHT_LENS: ENTRANCE_LIGHT_RGB,
 }
 PATAGONIAN_GRAVEL = ((0.139, 0.117, 0.083), 0.93)
 
@@ -258,6 +260,7 @@ SURFACES = {
     "tunnel cast iron": ((0.083, 0.072, 0.061), 0.78),
     TUNNEL_LIGHT_LENS: ((0.72, 0.69, 0.63), 0.46),
     ENTRANCE_LIGHT_LENS: ((0.80, 0.77, 0.70), 0.43),
+    CANOPY_LIGHT_LENS: ((0.80, 0.77, 0.70), 0.43),
     "conductor rail": ((0.33, 0.31, 0.28), 0.36),
     "contact wire": ((0.32, 0.23, 0.13), 0.42),
     "conductor insulator": ((0.42, 0.37, 0.28), 0.47),
@@ -746,6 +749,13 @@ DIFFUSE_TRANSMISSION = {
     "patagonian shrub leaves": 0.21,
     "sapling leaves": 0.35,
 }
+
+
+def surface_emission(name, canopy_light_level=1.0):
+    emission = SURFACE_EMISSION.get(name, (0.0, 0.0, 0.0))
+    if name == CANOPY_LIGHT_LENS:
+        return tuple(value * canopy_light_level for value in emission)
+    return emission
 
 
 def surface_properties(name):
