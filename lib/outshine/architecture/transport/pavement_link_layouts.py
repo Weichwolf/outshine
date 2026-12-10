@@ -1,0 +1,199 @@
+"""Find pedestrian links from a crossing landing to distinct pavement."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import shapely
+
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    PAVED_WALK_MATERIALS,
+    SOIL_MATERIALS,
+    at_grade_width,
+    route_area,
+)
+
+from .paved_walk_routes import find_paved_walk
+from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_junction_fit import JUNCTION_BUDGET
+from .relative_walk_approaches import ROUND_SEGMENTS, _clearance_radius
+from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
+from .route_class import route_class
+from .route_graph import _attributes
+from .walk_approach_grades import PASSAGE_WIDTH_M
+
+LINK_WIDTH_M = 1.05 * PASSAGE_WIDTH_M
+_SEAT_SPACING_M = PASSAGE_WIDTH_M / 4
+_SEARCH_REACH_M = PASSAGE_WIDTH_M * np.sqrt(JUNCTION_BUDGET.max_vertices) / 2
+_SEAT_TRIALS = 14
+
+
+@dataclass(frozen=True, slots=True)
+class PavementLinkLayout:
+    course: shapely.LineString
+    traversal: shapely.LineString
+    footprint: shapely.Polygon
+
+
+def restricted_walk_pavement(routes):
+    return shapely.union_all(
+        [
+            route_area(line, width)
+            for line, tags in routes
+            if route_class(tags) == "path"
+            and (width := at_grade_width(tags)) is not None
+            and "walk" not in _attributes(tuple(tags.items())).public_modes
+        ]
+    )
+
+
+def _surface_mesh(panels):
+    xyz = np.concatenate(panels).reshape(-1, 3)
+    return Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+
+
+def _receiver_seats(receiver, centre, pavement, origin):
+    lo, hi = np.asarray(receiver.bounds).reshape(2, 2)
+    east, north = (
+        np.arange(a, b, _SEAT_SPACING_M) for a, b in zip(lo, hi, strict=True)
+    )
+    if east.size * north.size > JUNCTION_BUDGET.max_vertices:
+        return ()
+    centres = np.stack(np.meshgrid(east, north), axis=-1).reshape(-1, 2)
+    centres = centres[shapely.intersects_xy(receiver, *centres.T)]
+    azimuth = np.arange(32) * np.pi / 16 - np.pi
+    tangent = np.stack((np.cos(azimuth), np.sin(azimuth)), axis=-1)
+    tail = centres[:, None, :] + LINK_WIDTH_M / 2 * tangent[None, :, :]
+    centre_index, bearing = np.nonzero(
+        shapely.intersects_xy(receiver, *np.moveaxis(tail, -1, 0))
+    )
+    points, bearings, tails = (
+        centres[centre_index],
+        tangent[bearing],
+        tail[centre_index, bearing],
+    )
+    lateral = bearings[:, ::-1] * [-1, 1]
+    seams = shapely.linestrings(
+        points[:, None] + LINK_WIDTH_M * np.array([[-0.5], [0.5]]) * lateral[:, None]
+    )
+    index = surface_index(pavement)
+    seats = []
+    for point, axis, tail, seam in zip(points, bearings, tails, seams, strict=True):
+        profile = pavement_edge_profile(pavement, index, seam)
+        if profile is None or profile_grade(profile) > CROSSING_CROSSFALL:
+            continue
+        for reach in PASSAGE_WIDTH_M * np.array([0.4375, 0.6875, 1.0]):
+            lead = point - reach * axis
+            if centre.covers(shapely.LineString([lead, point, tail])):
+                seats.append(
+                    (np.linalg.norm(point - origin), *point, *axis, lead, tail)
+                )
+    seats.sort(key=lambda item: item[:5])
+    return seats
+
+
+def _shortcuts(path, centre):
+    xyz = shapely.get_coordinates(path)
+    out = [xyz[0]]
+    position = 0
+    while position < len(xyz) - 1:
+        for candidate in range(len(xyz) - 1, position, -1):
+            if centre.covers(shapely.LineString([xyz[position], xyz[candidate]])):
+                break
+        else:
+            return ()
+        out.append(xyz[candidate])
+        position = candidate
+    return out
+
+
+def pavement_link_layouts(crossing, surfaces, extent, occupied):
+    window = crossing.span.centroid.buffer(_SEARCH_REACH_M, quad_segs=4)
+    window = window.intersection(extent)
+    if window.is_empty:
+        return
+    cropped = {
+        name: v[f]
+        for name, mesh in surfaces.items()
+        for v, f in (crop_triangles(*mesh, window.bounds),)
+    }
+    coverage = {}
+    for name, xyz in cropped.items():
+        panels = shapely.polygons(xyz[:, :, :2])
+        coverage[name] = shapely.union_all(panels[shapely.area(panels) > 1e-10])
+    soil = shapely.union_all([coverage[name] for name in SOIL_MATERIALS])
+    paved = shapely.union_all([coverage[name] for name in PAVED_WALK_MATERIALS])
+    blocked = shapely.union_all(
+        [
+            occupied.intersection(window),
+            *(coverage[name] for name in CARRIAGEWAY_MATERIALS),
+        ]
+    )
+    available = soil.union(paved).difference(blocked).intersection(window)
+    available = available.buffer(CONTACT_TOLERANCE_M)
+    radius = _clearance_radius(PASSAGE_WIDTH_M)
+    centre = available.buffer(-radius - 0.004, quad_segs=ROUND_SEGMENTS)
+    receivers = shapely.get_parts(
+        paved.buffer(CONTACT_TOLERANCE_M).buffer(-radius, quad_segs=ROUND_SEGMENTS)
+    )
+    walk = _surface_mesh([cropped[name] for name in PAVED_WALK_MATERIALS])
+    support = _surface_mesh(
+        [cropped[name] for name in (*SOIL_MATERIALS, *PAVED_WALK_MATERIALS)]
+    )
+    flat = Mesh(
+        np.c_[support.vertices[:, :2], np.zeros(len(support.vertices))],
+        support.triangles,
+    )
+    ports = shapely.get_coordinates(crossing.course)[[0, -1]]
+    for origin, opposite in zip(ports, ports[::-1], strict=True):
+        direction = (origin - opposite) / np.linalg.norm(origin - opposite)
+        approach = origin + PASSAGE_WIDTH_M * 0.875 * direction
+        origin_point = shapely.Point(origin)
+        region = next(
+            (part for part in shapely.get_parts(centre) if part.covers(origin_point)),
+            None,
+        )
+        if region is None or not region.covers(shapely.LineString([origin, approach])):
+            continue
+        targets = [
+            receiver.intersection(region)
+            for receiver in receivers
+            if receiver.distance(origin_point) > PASSAGE_WIDTH_M
+        ]
+        targets = sorted(
+            (part for part in targets if part.area >= PASSAGE_WIDTH_M**2 / 4),
+            key=lambda part: (part.distance(origin_point), part.wkb),
+        )
+        for target in targets[:2]:
+            seats = _receiver_seats(target, region, walk, origin)
+            for _, x, y, _, _, lead, tail in seats[
+                :: max(len(seats) // _SEAT_TRIALS, 1)
+            ][:_SEAT_TRIALS]:
+                path = find_paved_walk(
+                    flat,
+                    available,
+                    approach,
+                    lead,
+                    width=PASSAGE_WIDTH_M,
+                    maximum_grade=0,
+                    maximum_sites=3 * JUNCTION_BUDGET.max_vertices,
+                    maximum_traces=2 * JUNCTION_BUDGET.max_vertices,
+                )
+                if path is None or not (knots := _shortcuts(path, region)):
+                    continue
+                course = shapely.LineString([origin, *knots, (x, y)])
+                outline = course.buffer(
+                    LINK_WIDTH_M / 2, quad_segs=16, cap_style="flat"
+                )
+                footprint = outline.intersection(available).buffer(0)
+                if (
+                    footprint.geom_type == "Polygon"
+                    and extent.covers(footprint)
+                    and footprint.intersection(blocked).area
+                    <= CONTACT_TOLERANCE_M * footprint.length
+                ):
+                    traversal = shapely.LineString([opposite, *course.coords, tail])
+                    yield PavementLinkLayout(course, traversal, footprint)

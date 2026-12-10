@@ -3,6 +3,7 @@
 import argparse
 import json
 from pathlib import Path
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -52,7 +53,11 @@ def review(cache, mesh_output):
     case = next(
         row for row in catalog["cases"] if row["id"] == "sa-valparaiso-cordillera-1"
     )
-    _, world = _assemble(case, catalog["source_snapshot"], pins, cache)
+    with patch(
+        "outshine.world.crossing_contacts._install_crossing_links",
+        side_effect=lambda built, candidates, surfaces, *args: (surfaces, set()),
+    ):
+        _, world = _assemble(case, catalog["source_snapshot"], pins, cache)
     crossing = min(
         (
             item

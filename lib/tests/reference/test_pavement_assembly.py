@@ -23,6 +23,10 @@ from outshine.architecture.transport.pavement_junction_fit import (
     _solve as solve_junction_correction,
 )
 from outshine.architecture.transport.pavement_junction_fit import _subdivision
+from outshine.architecture.transport.pavement_link_layouts import (
+    pavement_link_layouts,
+    restricted_walk_pavement,
+)
 from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
@@ -45,6 +49,9 @@ from outshine.terrain.drainage import (
     retained_drainage_paths,
 )
 from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
+    PAVED_WALK_MATERIALS,
+    SOIL_MATERIALS,
     indexed_surface_elevations,
     replace_terrain_patch,
     route_area,
@@ -117,6 +124,38 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_inferred_walk_links_use_public_pavement_on_the_same_island(self):
+        def triangles(*boxes):
+            meshes = [pavement(*bounds).mesh for bounds in boxes]
+            xyz = np.concatenate([mesh.vertices[mesh.triangles] for mesh in meshes])
+            return xyz.reshape(-1, 3), np.arange(xyz.size // 3).reshape(-1, 3)
+
+        surfaces = {
+            name: (np.empty((0, 3)), np.empty((0, 3), int))
+            for name in (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+        }
+        surfaces["road"] = triangles((-1, -4, 1, 4))
+        surfaces["sidewalk"] = triangles((-3, -1, -1, 1), (1, -1, 3, 1), (7, -1, 10, 1))
+        surfaces["ground"] = triangles((-4, -4, 11, 4))
+        crossing = SimpleNamespace(
+            course=shapely.LineString([(-2, 0), (2, 0)]),
+            span=shapely.LineString([(-1, 0), (1, 0)]),
+        )
+        extent = shapely.box(-4, -4, 11, 4)
+        axis = shapely.LineString([(7, 0), (10, 0)])
+        path = {"class": "path", "subclass": "footway", "width": 2}
+        permitted = restricted_walk_pavement(((axis, path | {"foot": "yes"}),))
+        link = next(pavement_link_layouts(crossing, surfaces, extent, permitted))
+        self.assertGreaterEqual(link.traversal.coords[-1][0], 7)
+        denied = restricted_walk_pavement(((axis, path | {"foot": "no"}),))
+        self.assertIsNone(
+            next(pavement_link_layouts(crossing, surfaces, extent, denied), None)
+        )
+        surfaces["unpaved road"] = triangles((4, -4, 6, 4))
+        self.assertIsNone(
+            next(pavement_link_layouts(crossing, surfaces, extent, permitted), None)
+        )
+
     def test_observed_receivers_follow_one_member_of_the_vector_feature(self):
         crossing = SimpleNamespace(
             course=shapely.LineString([(-2, 0), (2, 0)]), source=21, width=1.8

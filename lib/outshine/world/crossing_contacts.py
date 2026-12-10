@@ -9,6 +9,8 @@ import shapely
 from shapely.ops import substring
 
 from outshine.architecture.transport.crossing_approaches import (
+    _WALK_OPTIONS,
+    _walk_surface,
     fit_crossing_approaches,
     fit_outer_walk_approach,
 )
@@ -26,6 +28,12 @@ from outshine.architecture.transport.pavement_crossing_fit import (
     fit_pavement_crossing,
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
+from outshine.architecture.transport.pavement_link_layouts import (
+    LINK_WIDTH_M,
+    pavement_link_layouts,
+    restricted_walk_pavement,
+)
+from outshine.architecture.transport.pavement_links import fit_pavement_link
 from outshine.architecture.transport.pavement_paint import draw_pavement_finish
 from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
@@ -38,6 +46,9 @@ from outshine.architecture.transport.receiving_walks import (
     stage_receiving_walk,
 )
 from outshine.architecture.transport.relative_walk_approaches import _clearance_radius
+from outshine.architecture.transport.retaining_contacts import (
+    pavement_retaining_contacts,
+)
 from outshine.architecture.transport.walk_approach_grades import (
     APRON_REACH_M,
     PASSAGE_WIDTH_M,
@@ -45,9 +56,11 @@ from outshine.architecture.transport.walk_approach_grades import (
 )
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
 from outshine.terrain.ground_surface import (
+    CARRIAGEWAY_MATERIALS,
     PAVED_WALK_MATERIALS,
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -468,6 +481,97 @@ def _fit_joint_crossing(
     return None
 
 
+def _stage_crossing_link(crossing, layout, surfaces, plinths, accepts):
+    window = layout.traversal.buffer(5 * PASSAGE_WIDTH_M)
+    local = {
+        name: crop_triangles(*mesh, window.bounds) for name, mesh in surfaces.items()
+    }
+    walk_materials = (*PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+    area = layout.footprint
+
+    def install_patch(base, fitted):
+        patches = {
+            name: cut_terrain(*base[name], area)
+            for name in walk_materials
+            if name != "sidewalk" and len(local[name][1])
+        }
+        patches["sidewalk"] = replace_terrain_patch(
+            *base["sidewalk"], fitted.vertices, fitted.triangles, footprint=area
+        )
+        return patches
+
+    def traverse(ground):
+        surface, domain = _walk_surface(crossing, (layout.traversal,), ground)
+        return find_paved_walk(
+            surface,
+            domain,
+            layout.traversal.coords[0],
+            layout.traversal.coords[-1],
+            guides=(layout.traversal,),
+            **_WALK_OPTIONS,
+        )
+
+    if traverse(local) is not None:
+        return None
+    drainage = {}
+    for retries in range(2, -1, -1):
+        fitted = fit_pavement_link(
+            layout.course,
+            area,
+            LINK_WIDTH_M,
+            local,
+            maximum_change_m=0.5,
+            drainage=tuple(drainage.values()),
+        )
+        if fitted is None:
+            return None
+        path = traverse(local | install_patch(local, fitted))
+        if path is None:
+            return None
+        staged = install_patch(surfaces, fitted)
+        revised = surfaces | staged
+        if accepts(surfaces, revised, area):
+            samples = np.concatenate([v[f] for v, f in local.values()]).reshape(-1, 3)
+            ground = Mesh(samples, np.arange(len(samples)).reshape(-1, 3))
+            walls = pavement_retaining_contacts(
+                fitted, ground, area.boundary.buffer(CONTACT_TOLERANCE_M)
+            )
+            if walls is None:
+                return None
+            route = shapely.force_2d(path).simplify(CONTACT_TOLERANCE_M / 4)
+            return staged, walls, route
+        if not retries or not _add_drainage_paths(
+            drainage, plinths, surfaces, revised, area
+        ):
+            break
+    return None
+
+
+def _install_crossing_links(
+    built, candidates, surfaces, extent, occupied, meshes, plinths, accepts
+):
+    edited = set()
+    for index in candidates:
+        crossing = built[index]
+        reserved = shapely.union_all(
+            [occupied, *(item.footprint for item in built if item is not crossing)]
+        )
+        for layout in pavement_link_layouts(crossing, surfaces, extent, reserved):
+            proposal = _stage_crossing_link(
+                crossing, layout, surfaces, plinths, accepts
+            )
+            if proposal is None:
+                continue
+            staged, walls, route = proposal
+            vertical_faces(meshes, "retaining wall", *walls)
+            built[index] = replace(crossing, connected_course=route)
+            surfaces = surfaces | staged
+            occupied = occupied.union(layout.footprint)
+            edited.update(staged)
+            break
+    return surfaces, edited
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -485,7 +589,7 @@ def install_crossing_fits(
     if not any(crossing.marked for crossing in crossings):
         return crossings, ramps, approaches
     approaches = list(approaches)
-    names = ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
+    names = (*CARRIAGEWAY_MATERIALS, *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, other_faces = {}, {}
     for name in names:
         v, f = meshes.get(name, (np.empty((0, 3)), np.empty((0, 3), dtype=int)))
@@ -500,6 +604,8 @@ def install_crossing_fits(
             other_faces[name] = f[~ground]
     built = []
     edited = set()
+    link_candidates = []
+    structural_reservations = reserved
     ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
 
     def accepts(before, after, area):
@@ -525,6 +631,7 @@ def install_crossing_fits(
         original_crossing, original_surfaces = crossing, surfaces
         original_reserved, original_ramps = reserved, ramps
         was_pending = crossing.requires_grade_fit
+        swept_recovered = False
         candidates = [
             (fit_pavement_crossing, fixed, False),
             (fit_junction_crossing, fixed, False),
@@ -604,6 +711,7 @@ def install_crossing_fits(
                     plinths,
                     accepts,
                 )
+                swept_recovered = trial is not None
             if trial is None:
                 if was_pending:
                     continue
@@ -740,6 +848,14 @@ def install_crossing_fits(
                         surfaces = connected
                         reserved = reserved.union(footprint)
                         edited.update(patch)
+        if (
+            swept_recovered
+            and crossing.connected_course is None
+            and not any(
+                _crossing_serves_approach(crossing, item) for item in approaches
+            )
+        ):
+            link_candidates.append(len(built))
         built.append(crossing)
     if ramps and plinths is not None:
         surfaces, ramps, revised = _install_receivers(
@@ -753,6 +869,21 @@ def install_crossing_fits(
             lambda before, after, area: plinths.accepts(
                 before, after, area, meshes, ground_faces
             ),
+        )
+        edited.update(revised)
+    if link_candidates:
+        occupied = shapely.union_all(
+            [
+                structural_reservations,
+                plinths.reserved,
+                plinths.water,
+                restricted_walk_pavement(routes),
+                *(floor.footprint for floor, _ in ramps),
+                *(item.footprint for item in approaches),
+            ]
+        )
+        surfaces, revised = _install_crossing_links(
+            built, link_candidates, surfaces, extent, occupied, meshes, plinths, accepts
         )
         edited.update(revised)
     for name in sorted(edited):
