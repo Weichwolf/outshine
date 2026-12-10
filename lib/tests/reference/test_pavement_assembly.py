@@ -39,6 +39,44 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_steep_walk_rejoins_the_same_pavement_off_axis(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+
+        def height(xy):
+            x, y = xy.T
+            return 0.025 * x + 0.32 * np.maximum(
+                0, 1 - abs(x + 13.5) / 1.6
+            ) * np.maximum(0, 1 - abs(y) / 3.5)
+
+        world = assemble(
+            SimpleNamespace(
+                height=height,
+                features=[
+                    ("transportation", shapely.LineString([(-15, -9), (-15, 9)]), foot),
+                    ("transportation", shapely.LineString([(10, 0), (16, 0)]), foot),
+                    (
+                        "transportation",
+                        shapely.LineString([(-15, 0), (10, 0)]),
+                        foot | {"layer": -1, "id": 22},
+                    ),
+                ],
+            ),
+            28,
+        )
+        (approach,) = world.architecture.relative_walk_approaches
+        (ramp,) = world.architecture.relative_walk_ramps
+        x, y = approach.course.coords[0]
+        self.assertAlmostEqual(x, -14.1)
+        self.assertGreater(abs(y), approach.width)
+        self.assertEqual(approach.course.coords[-1], (10, 0))
+        self.assertLessEqual(approach.centreline_grade, 0.080001)
+        walk_height = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        for edge in ramp.route.sections[[0, -1]]:
+            self.assertAlmostEqual(np.linalg.norm(edge[1] - edge[0]), approach.width)
+            seam = np.linspace(edge[0], edge[1], 9)
+            np.testing.assert_allclose(walk_height(seam), height(seam), atol=2e-6)
+        self.assertFalse(np.isfinite(walk_height(np.array([[-13.75, 0.0]]))).any())
+
     def test_paved_walk_takes_a_supported_detour_under_a_grade_limit(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
 

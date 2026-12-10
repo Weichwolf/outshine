@@ -2301,17 +2301,9 @@ def fit_ground_contacts(
     ramp_cut = shapely.Polygon()
     if architecture.relative_walk_approaches:
         retained_pavement = shapely.union_all(tuple(roads.values()))
-        paved_areas = retained_pavement
-        for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
-            added = shapely.union_all(
-                [
-                    a.footprint
-                    for a in architecture.relative_walk_approaches
-                    if a.material == material
-                ]
-            ).difference(paved_areas)
-            roads[material] = roads[material].union(added)
-            paved_areas = paved_areas.union(added)
+        retained_walks = shapely.union_all(
+            [roads[name] for name in PAVED_WALK_MATERIALS]
+        )
         connections = tuple(
             relative_walk_crossing_paths(
                 paved, architecture.relative_walk_approaches, roads["road"]
@@ -2327,15 +2319,32 @@ def fit_ground_contacts(
                 crossing_approaches,
             ]
         )
-        ramps = tuple(
+        fitted = dict(
             grade_relative_walks(
                 architecture.relative_walk_approaches,
                 surface,
                 indices,
                 protected,
                 crossing_approaches,
+                retained_walks,
             )
         )
+        architecture.relative_walk_approaches = tuple(
+            fitted[approach][0] if approach in fitted else approach
+            for approach in architecture.relative_walk_approaches
+        )
+        ramps = tuple((floor, walls) for _, floor, walls in fitted.values())
+        paved_areas = retained_pavement
+        for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
+            added = shapely.union_all(
+                [
+                    a.footprint
+                    for a in architecture.relative_walk_approaches
+                    if a.material == material
+                ]
+            ).difference(paved_areas)
+            roads[material] = roads[material].union(added)
+            paved_areas = paved_areas.union(added)
         ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
         architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
