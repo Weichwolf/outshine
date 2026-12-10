@@ -22,6 +22,7 @@ from .bridge_passages import (
 from .passage_pavement import MAXIMUM_GRADE, sample_profile
 from .retaining_contacts import retaining_heights, split_retaining_edges
 from .road_grade_contacts import (
+    GRADE_CHANGE_PER_M,
     pavement_edge_profile,
     pavement_route_profile,
     profile_grade,
@@ -29,7 +30,33 @@ from .road_grade_contacts import (
 )
 
 
-def _fit_profile(approach, line, layout, ground, index, height):
+def _rest_intervals(line, width, rise):
+    depth = width
+    transition = MAXIMUM_GRADE / GRADE_CHANGE_PER_M
+    pitch = depth + 2 * transition
+    spare = line.length - abs(rise) / MAXIMUM_GRADE
+    # Each transition pair loses the same rise as one flat transition length.
+    maximum = int(min(spare // (depth + transition), line.length // pitch))
+    if maximum < 1:
+        return
+    knots = np.r_[0.0, np.linalg.norm(np.diff(line.coords, axis=0), axis=1).cumsum()]
+    lower = np.maximum(knots[:-1] + width, pitch / 2)
+    upper = np.minimum(knots[1:] - width, line.length - pitch / 2)
+    for count in dict.fromkeys((maximum, max(1, maximum // 2), 1)):
+        centres = []
+        for index, target in enumerate(np.linspace(0.0, line.length, count + 2)[1:-1]):
+            left = np.maximum(lower, centres[-1] + pitch) if centres else lower
+            right = np.minimum(upper, line.length - (count - index - 0.5) * pitch)
+            valid = left <= right
+            if not valid.any():
+                break
+            choices = np.clip(target, left[valid], right[valid])
+            centres.append(float(choices[np.argmin(abs(choices - target))]))
+        if len(centres) == count:
+            yield tuple((c - depth / 2, c + depth / 2) for c in centres)
+
+
+def _fit_profile(approach, line, layout, ground, index, height, levels):
     stations, sections, _, footprint = layout
     ties = tuple(shapely.LineString(edge) for edge in sections[[0, -1]])
     profiles = tuple(pavement_edge_profile(ground, index, tie) for tie in ties)
@@ -47,6 +74,7 @@ def _fit_profile(approach, line, layout, ground, index, height):
         np.full(len(stations), -np.inf),
         approach.material,
         (),
+        level_intervals=levels,
     )
     sample = sample_profile(
         route, SimpleNamespace(heights=height), edge_profiles=profiles
@@ -61,7 +89,11 @@ def _fit_profile(approach, line, layout, ground, index, height):
     if np.any(abs(gain * np.diff(elevations)[panels] + bias) > MAXIMUM_GRADE + 1e-7):
         return None
     floor = floor_mesh(route, elevations, sample)
-    return floor, ties
+    for low, high in levels:
+        on = (stations[sample.sections] >= low) & (stations[sample.sections] <= high)
+        if np.ptp(floor.surface.mesh.vertices[on, 2]) > 2e-6:
+            return None
+    return replace(floor, joined_edge=ties[0], side_openings=(ties[1],))
 
 
 def _retaining_sections(floor, index, height):
@@ -78,6 +110,36 @@ def _retaining_sections(floor, index, height):
             return None
         walls.append(contacts)
     return tuple(walls)
+
+
+def _seated_walk(approach, ground, index, height, occupied):
+    course, width = approach.course, approach.width
+    offsets = ((0, 0), (width, 0), (0, width), (width, width), (2 * width, width))
+    for first, last in offsets:
+        if course.length - first - last <= width:
+            continue
+        line = substring(course, first, course.length - last)
+        seats = height(shapely.get_coordinates(line)[[0, -1]])
+        if not np.isfinite(seats).all():
+            continue
+        for levels in (*_rest_intervals(line, width, seats[1] - seats[0]), ()):
+            layout = route_sections(
+                line,
+                width,
+                spread_miters=True,
+                fixed_stations=tuple(
+                    value for interval in levels for value in interval
+                ),
+            )
+            if layout is None or layout[-1].intersection(occupied).area > 1e-6:
+                continue
+            floor = _fit_profile(approach, line, layout, ground, index, height, levels)
+            if floor is None:
+                continue
+            walls = _retaining_sections(floor, index, height)
+            if walls is not None:
+                return floor, walls
+    return None
 
 
 def grade_relative_walks(approaches, vertices, triangles, protected):
@@ -106,25 +168,8 @@ def grade_relative_walks(approaches, vertices, triangles, protected):
         if old is None or profile_grade(old) <= MAXIMUM_GRADE:
             continue
         height = SurfaceSampler(ground, xy_tolerance_m=2e-6).partition_heights
-        offsets = ((0, 0), (width, 0), (0, width), (width, width), (2 * width, width))
-        for first, last in offsets:
-            if course.length - first - last <= width:
-                continue
-            line = substring(course, first, course.length - last)
-            layout = route_sections(line, width, spread_miters=True)
-            if layout is None:
-                continue
-            footprint = layout[-1]
-            if footprint.intersection(occupied).area > 1e-6:
-                continue
-            fitted = _fit_profile(approach, line, layout, ground, index, height)
-            if fitted is None:
-                continue
-            floor, ties = fitted
-            walls = _retaining_sections(floor, index, height)
-            if walls is None:
-                continue
-            occupied = occupied.union(footprint)
-            floor = replace(floor, joined_edge=ties[0], side_openings=(ties[1],))
+        fitted = _seated_walk(approach, ground, index, height, occupied)
+        if fitted is not None:
+            floor, walls = fitted
+            occupied = occupied.union(floor.footprint)
             yield floor, walls
-            break

@@ -72,6 +72,7 @@ class PassageRoute:
     mapped_tunnel: bool = False
     clearance_floors: tuple[tuple[Mesh, shapely.Geometry, float], ...] = ()
     clearance_ceilings: tuple[tuple[Mesh, shapely.Geometry, float], ...] = ()
+    level_intervals: tuple[tuple[float, float], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -143,8 +144,10 @@ def route_sections(
         1:-1
     ]
     if keep_knots:
+        fixed = np.union1d(knots, fixed_stations) if fixed_stations else knots
         slot = np.searchsorted(knots, regular)
-        nearest = np.minimum(abs(regular - knots[slot]), abs(regular - knots[slot - 1]))
+        inside = np.searchsorted(fixed, regular)
+        nearest = np.minimum(regular - fixed[inside - 1], fixed[inside] - regular)
         keep = nearest > 0.025
         if linear_edges:
             keep &= ~np.isin(slot - 1, linear_edges)
@@ -154,7 +157,7 @@ def route_sections(
             reach = np.r_[0, 0.5 * width * np.sqrt((1 - turn) / (1 + turn)), 0]
             keep &= (regular - knots[slot - 1]) > reach[slot - 1]
             keep &= (knots[slot] - regular) > reach[slot]
-        station = np.sort(np.r_[knots, regular[keep]])
+        station = np.sort(np.r_[fixed, regular[keep]])
     else:
         fixed = np.r_[0, fixed_stations, knots[-1]]
         if fixed_stations:
@@ -571,12 +574,29 @@ def solve_profiles(routes, samples, crossings, minimum, *, fixed_decks=False):
             constraint([i, count + i], [1, -1], h)
             constraint([i, count + i], [-1, -1], -h)
         step = np.diff(route.station)
+        grade_limits = np.full(len(step), MAXIMUM_GRADE)
+        for interval in route.level_intervals:
+            left, right = np.searchsorted(route.station, interval)
+            if (
+                not 0 <= left < right < len(route.station)
+                or not np.array_equal(route.station[[left, right]], interval)
+                or np.ptp(
+                    pavement.offsets[
+                        (pavement.sections >= left) & (pavement.sections <= right)
+                    ]
+                )
+                > 1e-7
+            ):
+                return None
+            grade_limits[left:right] = 0.0
         panels, gains, biases = pavement.longitudinal_grade_terms(route)
         for panel, gain, bias in zip(panels, gains, biases, strict=True):
             i = first + panel
             for sign in (1, -1):
                 constraint(
-                    [i, i + 1], [-sign * gain, sign * gain], MAXIMUM_GRADE - sign * bias
+                    [i, i + 1],
+                    [-sign * gain, sign * gain],
+                    grade_limits[panel] - sign * bias,
                 )
         for i, (a, b) in enumerate(pairwise(step), start=first):
             for sign in (1, -1):

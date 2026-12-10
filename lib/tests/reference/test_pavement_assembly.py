@@ -39,6 +39,41 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_long_walk_fits_full_width_rest_landings_in_the_built_surface(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+
+        def height(xy):
+            x, y = xy.T
+            return 0.03 * x + 0.42 * np.clip((x - 5) / 3, 0, 1) + 0.025 * y
+
+        source = SimpleNamespace(
+            height=height,
+            features=[
+                ("transportation", shapely.LineString([(-41, 0), (-35, 0)]), foot),
+                ("transportation", shapely.LineString([(37, 0), (43, 0)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([(-35, 0), (37, 0)]),
+                    foot | {"layer": -1, "id": 22},
+                ),
+            ],
+        )
+        world = assemble(source, 45)
+        (ramp,) = world.architecture.relative_walk_ramps
+        self.assertEqual(len(ramp.route.level_intervals), 2)
+        walk_height = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        for low, high in ramp.route.level_intervals:
+            self.assertAlmostEqual(high - low, 1.8)
+            row = np.searchsorted(ramp.route.station, [low, high])
+            spans = ramp.route.sections[row]
+            points = np.linspace(spans[0], spans[1], 9)
+            across = np.linspace(points[:, 0], points[:, 1], 5)[1:-1].reshape(-1, 2)
+            heights = walk_height(across)
+            self.assertTrue(np.isfinite(heights).all())
+            self.assertLess(np.ptp(heights), 2e-6)
+        for edge in ramp.route.sections[[0, -1]]:
+            np.testing.assert_allclose(walk_height(edge), height(edge), atol=2e-6)
+
     def test_inferred_steep_walk_gets_a_retained_grade_with_fixed_contacts(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
 
