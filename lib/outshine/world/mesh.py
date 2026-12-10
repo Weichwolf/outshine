@@ -2267,7 +2267,11 @@ def _assemble(
         for material, points, faces in bore.products:
             if len(faces):
                 meshes.add(material, points, faces)
-    draw_passage_guards(meshes, (walk.floor for walk in bridge_walks), extent)
+    draw_passage_guards(
+        meshes,
+        (*(walk.floor for walk in bridge_walks), *architecture.relative_walk_ramps),
+        extent,
+    )
     if architecture.fitted_paths:
         draw_fitted_paths(meshes, architecture.fitted_paths, extent)
     architecture.road_deck_end_gaps = tuple(deck_end_gaps)

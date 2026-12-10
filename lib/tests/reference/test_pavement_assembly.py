@@ -39,6 +39,42 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_inferred_steep_walk_gets_a_retained_grade_with_fixed_contacts(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+
+        def height(xy):
+            x, y = xy.T
+            return 0.035 * x + 0.45 * np.clip((x - 5) / 3, 0, 1) + 0.04 * y
+
+        source = SimpleNamespace(
+            height=height,
+            features=[
+                ("transportation", shapely.LineString([(-20, 0), (-10, 0)]), foot),
+                ("transportation", shapely.LineString([(13, 0), (20, 0)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([(-10, 0), (13, 0)]),
+                    foot | {"layer": -1, "id": 22},
+                ),
+            ],
+        )
+        world = assemble(source, 24)
+        (ramp,) = world.architecture.relative_walk_ramps
+        ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        stations = np.linspace(0, ramp.route.line.length, 201)
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(ramp.route.line, stations)
+        )
+        elevation = ground_z(xy)
+        self.assertTrue(np.isfinite(elevation).all())
+        self.assertLessEqual(
+            np.max(abs(np.diff(elevation) / np.diff(stations))), 0.0801
+        )
+        self.assertGreater(float(np.max(elevation - height(xy))), 0.10)
+        for edge in ramp.route.sections[[0, -1]]:
+            np.testing.assert_allclose(ground_z(edge), height(edge), atol=2e-6)
+        self.assertGreater(len(world["retaining wall"][1]), 0)
+
     def test_walk_grade_resolves_short_faces_and_rejects_a_gap(self):
         stations = np.array([0.0, 1.05, 1.10, 2.0])
         xy = np.column_stack((np.repeat(stations, 2), np.tile([-1, 1], 4)))

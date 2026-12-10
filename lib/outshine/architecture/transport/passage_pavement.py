@@ -213,7 +213,7 @@ def sample_profile(route, ground, *, start_height=None, edge_profiles=(None, Non
     grid = profile_vertices(route.sections, fractions)
     count, width = grid.shape[:2]
     points = grid.reshape(-1, 2)
-    heights = ground.heights(points).reshape(count, width)
+    heights = ground.heights(points).reshape(count, width).copy()
     if start_height is not None:
         heights[0] = start_height(grid[0])
     for end, (at, z) in contacts.items():
