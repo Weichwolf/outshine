@@ -3,7 +3,11 @@
 import numpy as np
 
 from outshine.geometry.polygons import polygonal_area
-from outshine.terrain.ground_surface import shared_edges
+from outshine.terrain.ground_surface import (
+    partition_triangles,
+    shared_edges,
+    terrain_triangles,
+)
 
 FOREST_ROADSIDE = "forest roadside"
 ROADSIDE_AGGREGATE = "forest shoulder aggregate"
@@ -36,6 +40,44 @@ def pavement_margin_breaks(edges, road):
         edges.buffer(width, quad_segs=4).boundary.intersection(road)
         for width in (0.14, 0.30, PAVEMENT_MARGIN_M)
     )
+
+
+def subdivide_open_shoulder(vertices, faces, edge):
+    vertices, faces = np.asarray(vertices), np.asarray(faces, dtype=int)
+    if not len(faces):
+        yield vertices, faces
+        return
+    if faces.shape[1] == 4:
+        faces = terrain_triangles(faces)
+    bounds = np.asarray(edge.bounds) + SHOULDER_WIDTH_M * np.array([-1, -1, 1, 1])
+    lo, hi = bounds.reshape(2, 2)
+    xy = vertices[:, :2]
+    if ((xy.max(axis=0) < lo) | (xy.min(axis=0) > hi)).any():
+        yield vertices, faces
+        return
+    corners = xy[faces]
+    nearby = ((corners.max(axis=1) >= lo) & (corners.min(axis=1) <= hi)).all(axis=1)
+    if not nearby.any():
+        yield vertices, faces
+        return
+    fixed = faces[~nearby]
+    cuts = (
+        edge.buffer(width, quad_segs=4).boundary for width in (0.64, SHOULDER_WIDTH_M)
+    )
+    for _, points, triangles in partition_triangles(
+        vertices,
+        faces[nearby],
+        np.zeros(nearby.sum(), dtype=int),
+        ("ground",),
+        {},
+        breaks=cuts,
+    ):
+        if points is vertices:
+            fixed = np.vstack((fixed, triangles))
+        else:
+            yield points, triangles
+    if len(fixed):
+        yield vertices, fixed
 
 
 def shoulder_weights(distance, exposure):
