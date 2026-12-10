@@ -135,6 +135,7 @@ from outshine.architecture.transport.rail_tunnels import (
 )
 from outshine.architecture.transport.relative_walk_approaches import (
     relative_walk_approaches,
+    relative_walk_crossing_paths,
     relative_walk_layer,
 )
 from outshine.architecture.transport.road_benches import fit_road_benches
@@ -2275,7 +2276,6 @@ def fit_ground_contacts(
                 road_cut,
                 reserved_decks,
                 junction_area,
-                *(roads[name] for name in CARRIAGEWAY_MATERIALS),
                 *structures,
                 *(stair.footprint for stair in stairs),
                 *(work.footprint for work, _ in earthworks),
@@ -2284,7 +2284,15 @@ def fit_ground_contacts(
             ]
         )
         architecture.relative_walk_approaches = relative_walk_approaches(
-            paved, roads, extent, relative_walk_reservations
+            paved,
+            roads,
+            extent,
+            shapely.union_all(
+                [
+                    relative_walk_reservations,
+                    *(roads[name] for name in CARRIAGEWAY_MATERIALS),
+                ]
+            ),
         )
     if architecture.relative_walk_approaches:
         paved_areas = shapely.union_all(tuple(roads.values()))
@@ -2773,6 +2781,20 @@ def fit_ground_contacts(
     walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
     walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+    connections = (
+        tuple(
+            relative_walk_crossing_paths(
+                paved, architecture.relative_walk_approaches, roads["road"]
+            )
+        )
+        if architecture.relative_walk_approaches
+        else ()
+    )
+    soil_meshes = {
+        name: tuple(map(np.asarray, meshes[name]))
+        for name in SOIL_MATERIALS
+        if connections and name in meshes and len(meshes[name][1])
+    }
     architecture.ground_crosswalks = ground_crosswalks(
         paved,
         roads["road"],
@@ -2780,7 +2802,32 @@ def fit_ground_contacts(
         shapely.union_all([reserved_paint, road_cut, fitted_path_cut, *structures]),
         road_mesh,
         walk_meshes,
+        connections=connections,
+        connection_reserved=relative_walk_reservations.union(roads["unpaved road"])
+        if connections
+        else None,
+        soil_meshes=tuple(soil_meshes.values()),
     )
+    landing_parts = [
+        part
+        for crossing in architecture.ground_crosswalks
+        for part in crossing.landings
+    ]
+    if landing_parts:
+        landing_footprint = shapely.union_all(landing_parts)
+        areas = shapely.get_parts(landing_footprint)
+        surface_sink = SimpleNamespace(add=add_ground_surface)
+        for name, (points, faces) in soil_meshes.items():
+            draw_pavement_finish(
+                surface_sink,
+                areas,
+                points,
+                faces,
+                material="sidewalk",
+                offset_m=0,
+            )
+            meshes[name] = cut_terrain(points, faces, landing_footprint)
+        walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     warnings = shapely.get_parts(
         shapely.union_all(
             [

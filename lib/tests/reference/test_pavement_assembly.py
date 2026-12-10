@@ -110,6 +110,87 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_relative_walk_crossing_requires_both_paved_landings(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+        road = shapely.LineString([(10, -20), (10, 20)])
+        features = [
+            ("transportation", shapely.LineString([(-8, 0), (1, 0)]), foot),
+            ("transportation", shapely.LineString([(18, 0), (26, 0)]), foot),
+            (
+                "transportation",
+                shapely.LineString([(0, 0), (20, 0)]),
+                foot | {"layer": -1, "id": 22},
+            ),
+            ("transportation", road, {"class": "service", "id": 11}),
+        ]
+        height = lambda xy: 0.03 * xy[:, 0]
+        source = SimpleNamespace(height=height, features=features)
+        world = assemble(source, 32)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual((crossing.source, crossing.road), (22, 11))
+        self.assertEqual(len(crossing.landings), 2)
+        self.assertAlmostEqual(crossing.centreline_grade, 0.03)
+        xyz = shapely.get_coordinates(crossing.walking_profile, include_z=True)
+        np.testing.assert_allclose(xyz[:, 2], height(xyz[:, :2]), atol=2e-6)
+        landing_samples = [[8, 0], [12, 0]]
+        road_z = indexed_surface_elevations(world.ground_pavement("road"))
+        walk_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        soil_z = indexed_surface_elevations(world["ground"])
+        np.testing.assert_allclose(walk_z(landing_samples), [0.24, 0.36], atol=2e-6)
+        self.assertFalse(np.isfinite(soil_z(landing_samples)).any())
+        self.assertAlmostEqual(road_z([[10, 0]])[0], 0.3)
+        reordered = [
+            (layer, axis.reverse(), tags) for layer, axis, tags in reversed(features)
+        ]
+        (replayed,) = assemble(
+            SimpleNamespace(height=height, features=reordered), 32
+        ).architecture.ground_crosswalks
+        self.assertEqual((replayed.source, replayed.road), (22, 11))
+        self.assertEqual(replayed.course, crossing.course)
+        self.assertAlmostEqual(
+            shapely.union_all(replayed.landings)
+            .symmetric_difference(shapely.union_all(crossing.landings))
+            .area,
+            0,
+        )
+        layer, axis, tags = features[2]
+        without_id = [*features]
+        without_id[2] = layer, axis, {k: v for k, v in tags.items() if k != "id"}
+        (anonymous,) = assemble(
+            SimpleNamespace(height=height, features=without_id), 32
+        ).architecture.ground_crosswalks
+        self.assertEqual(anonymous.source, shapely.normalize(axis))
+
+        for label, routes, grade in (
+            ("missing anchor", [features[0], *features[2:]], height),
+            (
+                "pedestrian access prohibited",
+                [
+                    *features[:3],
+                    ("transportation", road, {"class": "service", "foot": "no"}),
+                ],
+                height,
+            ),
+            (
+                "second road touches the corridor",
+                [
+                    *features,
+                    (
+                        "transportation",
+                        shapely.LineString([(10, 2.3), (25, 2.3)]),
+                        {"class": "service"},
+                    ),
+                ],
+                height,
+            ),
+            ("steep pavement", features, lambda xy: 0.14 * xy[:, 0]),
+        ):
+            with self.subTest(label=label):
+                sample = assemble(SimpleNamespace(height=grade, features=routes), 32)
+                self.assertEqual(sample.architecture.ground_crosswalks, ())
+                blocked = indexed_surface_elevations(sample.ground_pavement("sidewalk"))
+                self.assertFalse(np.isfinite(blocked(landing_samples)).any())
+
     def test_walk_frontage_reserves_width_between_a_road_and_a_building(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         lot = shapely.box(5, 0.3, 13, 6)
