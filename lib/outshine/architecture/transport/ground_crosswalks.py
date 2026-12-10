@@ -20,6 +20,8 @@ PAVED_WALK_MATERIALS = ("sidewalk", "paving")
 MARKED_CROSSWALK_ROADS = {"minor", "secondary", "service", "tertiary"}
 BAR_WIDTH_M = 0.45
 BAR_SPACING_M = 2 * BAR_WIDTH_M
+WARNING_DEPTH_M = 0.45
+WARNING_SETBACK_M = 0.12
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +33,7 @@ class GroundCrosswalk:
     width: float
     footprint: shapely.Polygon
     marking_evidence: Literal["mapped", "inferred"] | None
+    warning_pavers: tuple[shapely.Polygon, ...]
 
     @property
     def marked(self):
@@ -84,6 +87,25 @@ def _crossing_course(path, span, width):
     if start < approach or stop + approach > path.length:
         return None
     return substring(path, start - approach, stop + approach)
+
+
+def _warning_pavers(course, width, approaches, pavement):
+    reach = WARNING_SETBACK_M + WARNING_DEPTH_M
+    x0, y0, x1, y1 = approaches.bounds
+    nearby = pavement.intersection(
+        shapely.box(x0 - reach, y0 - reach, x1 + reach, y1 + reach)
+    )
+    band = approaches.intersection(nearby.buffer(reach))
+    parts = tuple(shapely.get_parts(band.difference(nearby.buffer(WARNING_SETBACK_M))))
+    minimum_depth = WARNING_DEPTH_M - CONTACT_TOLERANCE_M
+    if len(parts) == 2 and all(
+        part.geom_type == "Polygon"
+        and part.area >= minimum_depth * width
+        and part.intersection(course).length >= minimum_depth
+        for part in parts
+    ):
+        return tuple(sorted(parts, key=lambda part: course.project(part.centroid)))
+    return ()
 
 
 def _mesh_panels(meshes):
@@ -183,6 +205,12 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                 or not _seams_join(crossing, approaches, road_panels, walk_panels)
             ):
                 continue
+            markings = _marking_evidence(tags, road_tags[contact])
+            warning = ()
+            if tags.get("tactile_paving") != "no" and (
+                markings is not None or tags.get("tactile_paving") == "yes"
+            ):
+                warning = _warning_pavers(course, width, approaches, pavement)
             products.append(
                 GroundCrosswalk(
                     ground_route_source(path, tags),
@@ -191,7 +219,8 @@ def ground_crosswalks(routes, pavement, walks, reserved, road_mesh, walk_meshes)
                     span,
                     width,
                     crossing,
-                    _marking_evidence(tags, road_tags[contact]),
+                    markings,
+                    warning,
                 )
             )
     return tuple(products)

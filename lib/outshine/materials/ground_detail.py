@@ -394,6 +394,7 @@ SURFACE_DETAIL = {
     "tunnel concrete": "concrete",
     "station terrazzo": "terrazzo",
     "platform tactile": "tactile pavers",
+    "crossing tactile": "tactile pavers",
     "sidewalk": "sidewalk concrete",
     "rail ballast": "rail ballast",
     "rail sleeper": "concrete",

@@ -97,7 +97,10 @@ from outshine.architecture.transport.passage_pavement import GroundSections
 from outshine.architecture.transport.paved_rail_approaches import (
     plan_paved_rail_approaches,
 )
-from outshine.architecture.transport.pavement_paint import draw_projected_paint
+from outshine.architecture.transport.pavement_paint import (
+    draw_pavement_finish,
+    draw_projected_paint,
+)
 from outshine.architecture.transport.pedestrian_bridge_clearance import (
     pedestrian_bridge_clearance,
 )
@@ -2734,14 +2737,28 @@ def fit_ground_contacts(
 
     walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
+    walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     architecture.ground_crosswalks = ground_crosswalks(
         paved,
         roads["road"],
         walk_areas,
         shapely.union_all([reserved_paint, road_cut, fitted_path_cut, *structures]),
         road_mesh,
-        tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS),
+        walk_meshes,
     )
+    warnings = shapely.get_parts(
+        shapely.union_all(
+            [
+                band
+                for crossing in architecture.ground_crosswalks
+                for band in crossing.warning_pavers
+            ]
+        )
+    )
+    for walk_mesh in walk_meshes:
+        draw_pavement_finish(
+            meshes, warnings, *walk_mesh, material="crossing tactile", offset_m=0.002
+        )
     crosswalk_paint = shapely.get_parts(
         shapely.union_all(
             [

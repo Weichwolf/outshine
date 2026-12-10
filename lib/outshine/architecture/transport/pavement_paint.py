@@ -1,4 +1,4 @@
-"""Project paint polygons onto the actual triangulated driving surface."""
+"""Project pavement finishes onto the emitted driving and walking surfaces."""
 
 import numpy as np
 import shapely
@@ -6,7 +6,7 @@ import shapely
 from outshine.terrain.ground_surface import project_triangles
 
 
-def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
+def draw_pavement_finish(meshes, regions, vertices, faces, *, material, offset_m):
     if len(regions) == 0 or len(faces) == 0:
         return
     triangles = vertices[faces]
@@ -26,4 +26,10 @@ def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
             cells[polygons], triangles[surface[parents[polygons]]]
         )
         vertices[:, 2] += offset_m
-        meshes.add("pavement paint", vertices, faces)
+        meshes.add(material, vertices, faces)
+
+
+def draw_projected_paint(meshes, regions, vertices, faces, *, offset_m=0.008):
+    draw_pavement_finish(
+        meshes, regions, vertices, faces, material="pavement paint", offset_m=offset_m
+    )

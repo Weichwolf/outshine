@@ -54,13 +54,23 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         self.assertGreater(len(stations), 4)
         np.testing.assert_allclose(paint(stations) - road_z(stations), 0.008, atol=2e-6)
+        self.assertEqual(len(crossing.warning_pavers), 2)
+        warnings = shapely.get_coordinates(
+            [band.centroid for band in crossing.warning_pavers]
+        )
+        np.testing.assert_allclose(warnings[:, 1], [-3.595, 3.595], atol=2e-6)
+        tactile_z = indexed_surface_elevations(world["crossing tactile"])
+        sidewalk_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        np.testing.assert_allclose(tactile_z(warnings) - sidewalk_z(warnings), 0.002)
+        self.assertFalse(np.isfinite(tactile_z([[0, 0]])).any())
         source.features[1] = (
             "transportation",
             walk,
-            walk_tags | {"crossing:markings": "zebra"},
+            walk_tags | {"crossing:markings": "zebra", "tactile_paving": "no"},
         )
         (mapped,) = assemble(source, 25).architecture.ground_crosswalks
         self.assertEqual(mapped.marking_evidence, "mapped")
+        self.assertEqual(mapped.warning_pavers, ())
         source.features[1] = (
             "transportation",
             walk,
@@ -99,6 +109,36 @@ class PavementAssemblyTest(unittest.TestCase):
             ),
         )
         self.assertEqual(fit, ())
+
+    def test_warning_pavers_follow_the_carriageway_at_skew_crossings(self):
+        road = shapely.LineString([(-30, 0), (30, 0)])
+        walk = shapely.LineString([(-6, -12), (6, 12)])
+        source = SimpleNamespace(
+            height=lambda xy: 0.03 * xy[:, 0] - 0.04 * xy[:, 1],
+            features=[
+                ("transportation", road, {"class": "secondary", "surface": "paved"}),
+                ("transportation", walk, {"class": "path", "subclass": "footway"}),
+            ],
+        )
+        world = assemble(source, 25)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertEqual(len(crossing.warning_pavers), 2)
+        vertices, faces = world.ground_pavement("road")
+        road_area = shapely.union_all(shapely.polygons(vertices[faces, :2]))
+        for band in crossing.warning_pavers:
+            distances_from_edge = shapely.distance(
+                shapely.points(shapely.get_coordinates(band)), road_area
+            )
+            np.testing.assert_allclose(
+                [distances_from_edge.min(), distances_from_edge.max()],
+                [0.12, 0.57],
+                atol=2e-4,
+            )
+
+        layer, axis, tags = source.features[1]
+        source.features[1] = layer, axis, tags | {"width": "1"}
+        (narrow,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertEqual(narrow.warning_pavers, ())
 
     def test_ground_lane_markings_follow_the_road_and_leave_a_junction_clear(self):
         main = shapely.LineString([(-43, 0), (43, 0)])
