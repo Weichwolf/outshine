@@ -21,11 +21,10 @@ from outshine.terrain.ground_surface import (
 
 from .bridge_junctions import patch_mesh
 from .bridge_passages import route_sections
-from .junction_grade_constraints import junction_grade_constraints
 from .passage_pavement import MAXIMUM_GRADE
 from .paved_walk_routes import find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
-from .pavement_junction_fit import JUNCTION_BUDGET, _solve
+from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
 from .relative_walk_approaches import ROUND_SEGMENTS, _clearance_radius
 from .retaining_contacts import pavement_retaining_contacts, split_retaining_edges
 from .road_grade_contacts import (
@@ -226,18 +225,16 @@ def fit_receiving_floor(layout, ramp, ground, retained_walks):
     if not np.isfinite(prior).all():
         return None
     mesh = Mesh(np.c_[xy, prior], lattice.triangles)
-    faces = shapely.polygons(xy[mesh.triangles])
     frames = np.stack((directions, directions[:, ::-1] * [-1, 1]), axis=1)
-    system, rhs, scale, _ = junction_grade_constraints(
+    dz = fit_walk_grades(
         mesh,
         area,
-        (),
-        shapely.Polygon(),
         tuple(zip(sweeps, frames, strict=True)),
+        pinned,
+        layout.width,
         MAXIMUM_GRADE - 0.0002,
         CROSSING_CROSSFALL - 0.0002,
     )
-    dz = _solve(mesh, faces, system, rhs, scale, pinned, layout.width)
     if dz is None:
         return None
     return Mesh(np.c_[world, prior + dz], mesh.triangles)
