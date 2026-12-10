@@ -112,8 +112,10 @@ def _subdivision(grid, local):
     )
 
 
-def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
-    deadline = monotonic() + JUNCTION_BUDGET.time_limit_s
+def _solve(
+    mesh, grid, system, rhs, scale, pinned, vertical_limit, *, budget=JUNCTION_BUDGET
+):
+    deadline = monotonic() + budget.time_limit_s
     free = np.flatnonzero(~pinned)
     if not len(free):
         return None
@@ -141,7 +143,7 @@ def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
         + [(0, None)] * len(free),
         method="highs-ds",
         options={
-            "time_limit": JUNCTION_BUDGET.time_limit_s,
+            "time_limit": budget.time_limit_s,
             "primal_feasibility_tolerance": 1e-10,
         },
     )
@@ -178,7 +180,7 @@ def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
         cost,
         active,
         (cost @ result)[active],
-        replace(JUNCTION_BUDGET, time_limit_s=remaining),
+        replace(budget, time_limit_s=remaining),
     )
     if (
         smooth is not None
