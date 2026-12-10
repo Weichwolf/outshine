@@ -6,7 +6,11 @@ import shapely
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.drainage import added_ponding_depth, retained_drainage_outlet
+from outshine.terrain.drainage import (
+    added_ponding_depth,
+    retained_drainage_outlet,
+    retained_drainage_paths,
+)
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.wall_ground import WallGround
 
@@ -42,6 +46,12 @@ class PlinthGradeContacts:
         self.reserved = self.fixed.union(shapely.union_all(list(self.eligible)))
 
     def drainage_outlet(self, before, after, area):
+        return self._drainage_hint(before, after, area, retained_drainage_outlet)
+
+    def drainage_paths(self, before, after, area):
+        return self._drainage_hint(before, after, area, retained_drainage_paths)
+
+    def _drainage_hint(self, before, after, area, choose):
         bounds = area.buffer(DRAINAGE_MARGIN_M * np.sqrt(2)).bounds
         old, new = (
             WallGround(
@@ -49,7 +59,7 @@ class PlinthGradeContacts:
             )
             for surfaces in (before, after)
         )
-        return retained_drainage_outlet(
+        return choose(
             old.heights,
             new.heights,
             area,

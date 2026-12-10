@@ -22,6 +22,7 @@ from outshine.terrain.ground_surface import (
 from outshine.terrain.wall_ground import WallGround
 
 from .bridge_junctions import patch_mesh
+from .crossing_drainage import constrain_drainage
 from .crossing_grades import AREA_TOLERANCE_M2, clip_grade_cells, walking_grade_bands
 from .ground_crosswalks import LOCAL_CROSSING_ROADS
 from .heights import (
@@ -207,14 +208,17 @@ def _solve(
     return result
 
 
-def _crossing_lattice(area, local, breaks, spacing):
+def _crossing_lattice(area, local, breaks, spacing, *, boundary_noding_m=None):
     if area.is_empty:
         return None
     triangles = np.concatenate([points[faces] for points, faces, _ in local.values()])
     panels = shapely.polygons(triangles[..., :2])
     rim = area.boundary
-    collar = rim.buffer(spacing / 80)
-    edges = shapely.boundary(panels[shapely.dwithin(panels, rim, spacing / 128)])
+    collar = rim.buffer(
+        spacing / 80 if boundary_noding_m is None else boundary_noding_m
+    )
+    near = spacing / 128 if boundary_noding_m is None else boundary_noding_m * 5 / 8
+    edges = shapely.boundary(panels[shapely.dwithin(panels, rim, near)])
     joins = tuple(
         line
         for line in shapely.get_parts(shapely.intersection(edges, collar))
@@ -283,6 +287,9 @@ def _rebuild_crossing(
     limits,
     height_limit,
     outlet,
+    *,
+    drainage=(),
+    retessellate=False,
 ):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     grid = shapely.polygons(xy[faces])
@@ -299,11 +306,16 @@ def _rebuild_crossing(
             *limits,
             remeshed_faces=remeshed,
             original_road_height=_road_height(road_points, road_faces),
+            minimum_walk_overlap=0.0 if retessellate else 1e-8,
         )
     except ValueError:
         return None
     if outlet is not None:
         system, rhs, scale = _preserve_outlet(mesh, grid, system, rhs, scale, outlet)
+    if drainage:
+        system, rhs, scale = constrain_drainage(
+            mesh, grid, system, rhs, scale, drainage
+        )
     change = _solve(mesh, grid, system, rhs, scale, fixed, height_limit)
     if change is None:
         return None
@@ -317,8 +329,8 @@ def _rebuild_crossing(
     maximum_change = 0.0
     for name, (native, faces, panels) in local.items():
         owner, source, pieces = clip_grade_cells(panels, grid)
-        total += len(pieces)
-        if total > JUNCTION_BUDGET.max_faces:
+        cut_faces = len(pieces)
+        if cut_faces > JUNCTION_BUDGET.max_faces:
             return None
         if not len(pieces):
             continue
@@ -329,7 +341,16 @@ def _rebuild_crossing(
         maximum_change = max(maximum_change, float(abs(after - before).max()))
         if maximum_change > height_limit + CONTACT_TOLERANCE_M:
             return None
-        vertices, topology = project_triangles(pieces, points[owner])
+        if retessellate:
+            cells = shapely.intersection(grid, shapely.union_all(panels))
+            used = shapely.area(cells) > AREA_TOLERANCE_M2
+            vertices, topology = project_triangles(cells[used], points[used])
+            cut_faces = len(topology)
+        else:
+            vertices, topology = project_triangles(pieces, points[owner])
+        total += cut_faces
+        if total > JUNCTION_BUDGET.max_faces:
+            return None
         patches[name] = Mesh(vertices, topology)
     return CrossingGroundFit(patches, affected, maximum_change)
 

@@ -145,6 +145,11 @@ class LocalGeometry(Mapping):
             maximum_crossfall=maximum_crossfall,
             maximum_sites=maximum_sites,
             maximum_traces=maximum_traces,
+            verified_guides=tuple(
+                crossing.connected_course
+                for crossing in crossings
+                if crossing.connected_course is not None
+            ),
             guides=(
                 *(crossing.course for crossing in crossings),
                 *(

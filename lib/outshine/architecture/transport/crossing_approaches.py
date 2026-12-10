@@ -77,24 +77,28 @@ def _bands(line, clearance, *, segments=12):
     return tuple(zip(regions, frame, strict=True))
 
 
+def _interior_contact_gaps(surface):
+    for patch in shapely.get_parts(surface):
+        if patch.geom_type != "Polygon":
+            continue
+        for ring in patch.interiors:
+            gap = shapely.Polygon(ring).difference(surface)
+            if gap.buffer(-CONTACT_TOLERANCE_M).is_empty:
+                yield ring, gap
+
+
 def _close_pavement_contacts(cover):
     pavement = shapely.union_all([cover[name] for name in PAVED_WALK_MATERIALS])
     rims = {name: cover[name].boundary for name in PAVED_WALK_MATERIALS}
     fills = {name: [] for name in PAVED_WALK_MATERIALS}
-    for patch in shapely.get_parts(pavement):
-        if patch.geom_type != "Polygon":
-            continue
-        for ring in patch.interiors:
-            gap = shapely.Polygon(ring).difference(pavement)
-            if not gap.buffer(-CONTACT_TOLERANCE_M).is_empty:
-                continue
-            material = max(
-                rims,
-                key=lambda name: (
-                    0.0 if rims[name] is None else rims[name].intersection(ring).length
-                ),
-            )
-            fills[material].append(gap)
+    for ring, gap in _interior_contact_gaps(pavement):
+        material = max(
+            rims,
+            key=lambda name: (
+                0.0 if rims[name] is None else rims[name].intersection(ring).length
+            ),
+        )
+        fills[material].append(gap)
     for name, gaps in fills.items():
         if gaps:
             cover[name] = shapely.union_all([cover[name], *gaps])
@@ -334,6 +338,15 @@ def fit_outer_walk_approach(crossing, approach, surfaces, extent, reserved):
     return fit
 
 
+def _approach_course(approach):
+    line = approach.course.simplify(_GUIDE_SIMPLIFICATION_M)
+    if shapely.get_point(line, -1).distance(approach.terminal) < shapely.get_point(
+        line, 0
+    ).distance(approach.terminal):
+        return line.reverse()
+    return line
+
+
 def fit_crossing_approaches(
     crossing, approaches, routes, surfaces, extent, reserved, *, soil=()
 ):
@@ -348,11 +361,7 @@ def fit_crossing_approaches(
         return None
     legs, ports = [], []
     for item in approaches:
-        line = item.course.simplify(_GUIDE_SIMPLIFICATION_M)
-        if shapely.get_point(line, -1).distance(item.terminal) < shapely.get_point(
-            line, 0
-        ).distance(item.terminal):
-            line = line.reverse()
+        line = _approach_course(item)
         if not extent.covers(line.buffer(item.width / 2 + shoulder)):
             return None
         legs.append(line)
