@@ -10,6 +10,7 @@ from shapely.ops import substring
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.sampling import SURFACE_FACE_LIMIT, SurfaceSampler
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
 
 from .bridge_passages import (
@@ -112,10 +113,44 @@ def _retaining_sections(floor, index, height):
     return tuple(walls)
 
 
-def _seated_walk(approach, ground, index, height, occupied):
+def _contact_setbacks(course, width, occupied):
+    layout = route_sections(course, width, spread_miters=True)
+    if layout is None:
+        return 0.0, 0.0
+    first = last = 0.0
+    tolerance = CONTACT_TOLERANCE_M
+    overlap = layout[-1].intersection(occupied)
+    for part in shapely.get_parts(overlap):
+        if part.area <= tolerance**2:
+            continue
+        vertices = shapely.points(shapely.get_coordinates(part))
+        stations = shapely.line_locate_point(course, vertices)
+        low, high = stations.min(), stations.max()
+        if low <= tolerance:
+            first = max(first, high + tolerance)
+        if high >= course.length - tolerance:
+            last = max(last, course.length - low + tolerance)
+    return first, last
+
+
+def _seated_walk(approach, ground, index, height, occupied, crossing_approaches):
     course, width = approach.course, approach.width
-    offsets = ((0, 0), (width, 0), (0, width), (width, width), (2 * width, width))
-    for first, last in offsets:
+    measured = np.asarray(_contact_setbacks(course, width, occupied))
+    at_crossing = shapely.dwithin(
+        crossing_approaches, shapely.get_point(course, [0, -1]), CONTACT_TOLERANCE_M
+    )
+    close = np.maximum(measured, np.where(at_crossing, width, 0.0))
+    retreat = (close + np.maximum(close, width)) / 2
+    offsets = (
+        tuple(close),
+        tuple(retreat),
+        (0, 0),
+        (width, 0),
+        (0, width),
+        (width, width),
+        (2 * width, width),
+    )
+    for first, last in dict.fromkeys(offsets):
         if course.length - first - last <= width:
             continue
         line = substring(course, first, course.length - last)
@@ -142,7 +177,9 @@ def _seated_walk(approach, ground, index, height, occupied):
     return None
 
 
-def grade_relative_walks(approaches, vertices, triangles, protected):
+def grade_relative_walks(
+    approaches, vertices, triangles, protected, crossing_approaches
+):
     occupied = protected
     for approach in approaches:
         course, width = approach.course, approach.width
@@ -168,7 +205,9 @@ def grade_relative_walks(approaches, vertices, triangles, protected):
         if old is None or profile_grade(old) <= MAXIMUM_GRADE:
             continue
         height = SurfaceSampler(ground, xy_tolerance_m=2e-6).partition_heights
-        fitted = _seated_walk(approach, ground, index, height, occupied)
+        fitted = _seated_walk(
+            approach, ground, index, height, occupied, crossing_approaches
+        )
         if fitted is not None:
             floor, walls = fitted
             occupied = occupied.union(floor.footprint)

@@ -84,8 +84,8 @@ class PavementAssemblyTest(unittest.TestCase):
         source = SimpleNamespace(
             height=height,
             features=[
-                ("transportation", shapely.LineString([(-20, 0), (-10, 0)]), foot),
-                ("transportation", shapely.LineString([(13, 0), (20, 0)]), foot),
+                ("transportation", shapely.LineString([(-20, 0), (-9.5, 0)]), foot),
+                ("transportation", shapely.LineString([(12.6, 0), (20, 0)]), foot),
                 (
                     "transportation",
                     shapely.LineString([(-10, 0), (13, 0)]),
@@ -95,6 +95,11 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         world = assemble(source, 24)
         (ramp,) = world.architecture.relative_walk_ramps
+        np.testing.assert_allclose(
+            np.asarray(ramp.route.line.coords)[[0, -1]],
+            [(-9.5, 0), (12.6, 0)],
+            atol=5e-6,
+        )
         ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
         stations = np.linspace(0, ramp.route.line.length, 201)
         xy = shapely.get_coordinates(
