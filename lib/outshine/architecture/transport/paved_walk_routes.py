@@ -6,11 +6,30 @@ from scipy.sparse import csr_matrix
 from scipy.sparse.csgraph import dijkstra
 from shapely.ops import substring
 
-from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.geometry.surface_overlay import (
+    CONTACT_TOLERANCE_M,
+    _pair_batches,
+    face_height,
+)
 from outshine.terrain.ground_surface import indexed_surface_elevations
 
 from .heights import _face_gradients
 from .road_grade_contacts import pavement_edge_profile, profile_grade, surface_index
+
+
+def _continuous_panels(surface, index, faces, swept):
+    panels = index.geometries[faces]
+    for left, right in _pair_batches(panels, panels):
+        unique = left < right
+        left, right = left[unique], right[unique]
+        contacts = shapely.intersection(panels[left], panels[right])
+        contacts = shapely.intersection(contacts, swept)
+        xy, owner = shapely.get_coordinates(contacts, return_index=True)
+        a = face_height(surface, faces[left[owner]], xy)
+        b = face_height(surface, faces[right[owner]], xy)
+        if not np.all(np.abs(a - b) <= CONTACT_TOLERANCE_M):
+            return False
+    return True
 
 
 def _walk_grid(centre, ends, spacing, maximum_sites):
@@ -131,6 +150,18 @@ def find_paved_walk(
         gradients[usable] = _face_gradients(
             vertices[:, :2], surface.triangles[usable], vertices[:, 2]
         )
+        caps = shapely.buffer(shapely.points(ends), width / 2)
+        cap, face = index.query(caps, "intersects")
+        steep = usable[face] & (
+            np.linalg.norm(gradients[face], axis=1) > np.linalg.norm(grade_limits)
+        )
+        if np.any(
+            shapely.area(
+                shapely.intersection(index.geometries[face[steep]], caps[cap[steep]])
+            )
+            > 0
+        ):
+            return None
 
     def trace(edge):
         swept = edge.buffer(radius, quad_segs=segments_per_quadrant)
@@ -147,7 +178,11 @@ def find_paved_walk(
             if np.any(abs(gradients[faces] @ axes) > grade_limits):
                 return None
         profile = pavement_edge_profile(surface, index, edge)
-        if profile is not None and profile_grade(profile) <= maximum_grade + 1e-7:
+        if (
+            profile is not None
+            and profile_grade(profile) <= maximum_grade + 1e-7
+            and (gradients is None or _continuous_panels(surface, index, faces, swept))
+        ):
             return profile
         return None
 

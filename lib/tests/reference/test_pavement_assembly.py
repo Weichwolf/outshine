@@ -59,6 +59,36 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_wide_walk_rejects_a_step_beside_its_centreline(self):
+        main = pavement(0, -0.6, 6, 0.2).mesh
+        raised = pavement(0, 0.2, 6, 0.6, intercept=0.05).mesh
+        vertices = np.vstack((main.vertices, raised.vertices))
+        faces = np.vstack((main.triangles, raised.triangles + len(main.vertices)))
+        domain = shapely.box(0, -0.5, 6, 0.5)
+        start, end = (0.5, 0), (5.5, 0)
+        bounds = {
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.02,
+            "maximum_sites": 2048,
+            "maximum_traces": 128,
+        }
+        self.assertIsNone(
+            find_paved_walk(
+                Mesh(vertices, faces), domain, start, end, width=0.8, **bounds
+            )
+        )
+        self.assertIsNotNone(
+            find_paved_walk(
+                Mesh(vertices, faces), domain, start, end, width=0.3, **bounds
+            )
+        )
+        vertices[len(main.vertices) :, 2] -= 0.05
+        self.assertIsNotNone(
+            find_paved_walk(
+                Mesh(vertices, faces), domain, start, end, width=0.8, **bounds
+            )
+        )
+
     def test_realigning_a_ramp_retains_the_rest_landing_on_its_shared_tail(self):
         existing = pavement(-3, -4, 42, 4).mesh
         receiver = shapely.box(-3, -4, 0, 4)
