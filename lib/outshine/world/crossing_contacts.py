@@ -43,7 +43,16 @@ def _rebuild_ramps(ramps, fit, pavement):
 
 
 def install_crossing_fits(
-    crossings, routes, pavement, meshes, ground_faces, extent, reserved, *, ramps=()
+    crossings,
+    routes,
+    pavement,
+    meshes,
+    ground_faces,
+    extent,
+    reserved,
+    *,
+    ramps=(),
+    plinths=None,
 ):
     if not any(crossing.marked for crossing in crossings):
         return crossings, ramps
@@ -70,14 +79,24 @@ def install_crossing_fits(
                 *(other.footprint for other in crossings if other is not crossing),
             ]
         )
-        fixed = protected.union(ramp_areas)
-        candidates = [(fit_pavement_crossing, fixed), (fit_junction_crossing, fixed)]
+        fixed_plinths = (
+            protected.union(plinths.reserved) if plinths is not None else protected
+        )
+        fixed = fixed_plinths.union(ramp_areas)
+        candidates = [
+            (fit_pavement_crossing, fixed, False),
+            (fit_junction_crossing, fixed, False),
+        ]
+        floors = tuple(floor for floor, _ in ramps)
         if ramps:
+            joint = partial(fit_junction_crossing, ramps=floors)
+            candidates.append((joint, fixed_plinths, False))
+        if plinths is not None and plinths.eligible:
             joint = partial(
-                fit_junction_crossing, ramps=tuple(floor for floor, _ in ramps)
+                fit_junction_crossing, ramps=floors, plinths=tuple(plinths.eligible)
             )
-            candidates.append((joint, protected))
-        for planner, edge_reservations in candidates:
+            candidates.append((joint, protected.union(plinths.fixed), True))
+        for planner, edge_reservations, bearing_check in candidates:
             fit = planner(crossing, routes, surfaces, extent, edge_reservations)
             if fit is None:
                 continue
@@ -100,13 +119,18 @@ def install_crossing_fits(
             if product is None:
                 continue
             revised_ramps = _rebuild_ramps(ramps, fit, revised)
-            if revised_ramps is not None:
-                surfaces = revised
-                ramps = revised_ramps
-                reserved = reserved.union(fit.affected)
-                edited.update(staged)
-                crossing = replace(product, profile_change_m=fit.maximum_change_m)
-                break
+            if revised_ramps is None:
+                continue
+            if bearing_check and not plinths.accepts(
+                surfaces, revised, fit.affected, meshes, ground_faces
+            ):
+                continue
+            surfaces = revised
+            ramps = revised_ramps
+            reserved = reserved.union(fit.affected)
+            edited.update(staged)
+            crossing = replace(product, profile_change_m=fit.maximum_change_m)
+            break
         built.append(crossing)
     for name in sorted(edited):
         vertices, faces = surfaces[name]

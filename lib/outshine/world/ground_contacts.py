@@ -12,6 +12,7 @@ from shapely.geometry import box
 from outshine.architecture.buildings.building_foundations import (
     BuildingStamps,
 )
+from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.buildings.rail_station import (
     platform_ground_parts,
     platform_outlines,
@@ -397,6 +398,7 @@ def fit_ground_contacts(
     pending_approaches=(),
     deck_limits=None,
     foundations=(),
+    building_forms=(),
     covered_walks=(),
     bridge_walks=(),
     track_wall_ground=False,
@@ -2873,6 +2875,9 @@ def fit_ground_contacts(
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
     if architecture.ground_crosswalks:
+        plinths = PlinthGradeContacts(
+            building_forms, structures, source.features, bodies
+        )
         architecture.ground_crosswalks, ramps = install_crossing_fits(
             architecture.ground_crosswalks,
             paved,
@@ -2887,13 +2892,13 @@ def fit_ground_contacts(
                     road_cut,
                     fitted_path_cut,
                     cuts,
-                    *structures,
                     *(footprint for footprint, _, _ in pieces),
                     *(work.footprint for work, _ in earthworks),
                     *(formation.footprint for formation, _ in surface_rails),
                 ]
             ),
             ramps=ramps,
+            plinths=plinths,
         )
         road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)

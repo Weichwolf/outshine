@@ -946,6 +946,7 @@ def _assemble(
         pending_approaches=pending_approaches,
         deck_limits=deck_limits,
         foundations=foundations,
+        building_forms=forms,
         covered_walks=architecture.covered_walks,
         bridge_walks=bridge_walks,
         track_wall_ground=sites.has_buildings,

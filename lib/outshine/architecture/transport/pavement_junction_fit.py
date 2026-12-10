@@ -178,7 +178,16 @@ def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
     return result
 
 
-def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps=()):
+def fit_junction_crossing(
+    crossing,
+    routes,
+    surfaces,
+    extent,
+    reserved,
+    *,
+    ramps=(),
+    plinths=(),
+):
     if not crossing.marked:
         return None
     contact = _road_segment(crossing, routes)
@@ -205,11 +214,30 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
         max(right + width, reach),
         north + width,
     )
+    spacing = JUNCTION_SPACING_M
+    if plinths:
+        # Extend beyond the local junction so the grade can return to both approaches.
+        along = (np.array([start, end]) - origin) @ axes[0]
+        reaches = np.full(2, 2 * reach + width)
+        reaches[np.argmin(abs(along))] = reach + 1.5 * width
+        half = 2.5 * width
+        area = shapely.box(
+            min(left - width, -reaches[0]),
+            min(south - width, -half),
+            max(right + width, reaches[1]),
+            max(north + width, half),
+        )
+        spacing = max(
+            spacing,
+            np.ceil(20 * np.sqrt(2 * area.area / JUNCTION_BUDGET.max_vertices)) / 20,
+        )
     work = unproject(area)
-    if not extent.covers(work):
+    if not extent.covers(work) or (
+        plinths and not any(p.intersects(work) for p in plinths)
+    ):
         return None
     local_ramps = tuple(floor for floor in ramps if floor.footprint.intersects(work))
-    if ramps and not local_ramps:
+    if ramps and not local_ramps and not plinths:
         return None
     resting, ramp_bands = [], []
     for floor in local_ramps:
@@ -227,6 +255,8 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
             needs_fit |= bool(np.any(abs(slope @ direction.T) > limits + 1e-7))
     if not needs_fit:
         return None
+    if plinths:
+        limits -= [0.0005, 0.0002]
     supported = shapely.union_all(
         np.concatenate([panels for _, _, panels in local.values()]), grid_size=1e-6
     )
@@ -254,7 +284,7 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps
         area,
         lambda xy: np.zeros(len(xy)),
         np.zeros(2),
-        JUNCTION_SPACING_M,
+        spacing,
         breaks=(
             walk.boundary,
             blocked.boundary,
