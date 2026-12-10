@@ -2879,7 +2879,11 @@ def fit_ground_contacts(
         plinths = PlinthGradeContacts(
             building_forms, structures, source.features, bodies
         )
-        architecture.ground_crosswalks, ramps = install_crossing_fits(
+        (
+            architecture.ground_crosswalks,
+            ramps,
+            architecture.relative_walk_approaches,
+        ) = install_crossing_fits(
             architecture.ground_crosswalks,
             paved,
             roads["road"],

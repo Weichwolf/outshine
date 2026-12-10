@@ -7,6 +7,7 @@ import numpy as np
 import shapely
 from shapely.ops import substring
 
+from outshine.architecture.transport.crossing_approaches import fit_crossing_approaches
 from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
@@ -251,7 +252,8 @@ def install_crossing_fits(
     plinths=None,
 ):
     if not any(crossing.marked for crossing in crossings):
-        return crossings, ramps
+        return crossings, ramps, approaches
+    approaches = list(approaches)
     names = ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, other_faces = {}, {}
     for name in names:
@@ -330,6 +332,42 @@ def install_crossing_fits(
         approach_fit = _grade_crossing_approaches(
             crossing, approaches, surfaces, ramps, fixed_plinths
         )
+        if approach_fit is None and plinths is not None:
+            linked = [
+                index
+                for index, item in enumerate(approaches)
+                if _crossing_serves_approach(crossing, item)
+            ]
+            pair = tuple(approaches[index] for index in linked)
+            fit = None
+            if len(pair) == 2 and not any(
+                item.footprint.intersects(ramp_areas) for item in pair
+            ):
+                fit = fit_crossing_approaches(
+                    crossing,
+                    pair,
+                    routes,
+                    surfaces,
+                    extent,
+                    fixed_plinths.union(ramp_areas),
+                )
+            if fit is not None:
+                revised = surfaces | fit.pavement
+                product = remeasure_crosswalk(
+                    crossing,
+                    pavement,
+                    revised["road"],
+                    tuple(revised[name] for name in PAVED_WALK_MATERIALS),
+                )
+                if product is not None and plinths.accepts(
+                    surfaces, revised, fit.footprint, meshes, ground_faces
+                ):
+                    for index, item in zip(linked, fit.approaches, strict=True):
+                        approaches[index] = item
+                    crossing = product
+                    surfaces = revised
+                    reserved = reserved.union(fit.footprint)
+                    edited.update(fit.pavement)
         if approach_fit is not None:
             staged, revised_ramps, area, aprons = approach_fit
             revised = surfaces | staged
@@ -396,4 +434,4 @@ def install_crossing_fits(
             if isinstance(meshes[name][0], np.ndarray)
             else (points.tolist(), topology.tolist())
         )
-    return tuple(built), ramps
+    return tuple(built), ramps, tuple(approaches)
