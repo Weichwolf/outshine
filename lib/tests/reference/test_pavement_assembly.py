@@ -218,6 +218,27 @@ class PavementAssemblyTest(unittest.TestCase):
             self.assertTrue(corridor.covers(shapely.force_2d(trace).buffer(0.4)))
             self.assertAlmostEqual(trace.length, guide.length, delta=4)
 
+    def test_guided_walk_enters_off_axis_ports_without_a_transverse_step(self):
+        guide = shapely.LineString([(0, 0), (10, 0), (24, 2), (36, 2)])
+        corridor = guide.buffer(0.53)
+        start, finish = (1, 0.005), (35, 2.005)
+        trace = find_paved_walk(
+            pavement(*corridor.bounds).mesh,
+            corridor,
+            start,
+            finish,
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+            maximum_sites=16,
+            maximum_traces=8,
+            guides=(guide,),
+        )
+        self.assertIsNotNone(trace)
+        self.assertEqual(trace.coords[0][:2], start)
+        self.assertEqual(trace.coords[-1][:2], finish)
+        self.assertTrue(corridor.covers(shapely.force_2d(trace).buffer(0.4)))
+
     def test_wide_walk_rejects_a_step_beside_its_centreline(self):
         main = pavement(0, -0.6, 6, 0.2).mesh
         raised = pavement(0, 0.2, 6, 0.6, intercept=0.05).mesh
