@@ -36,7 +36,7 @@ from outshine.architecture.transport.walk_end_alignment import realigned_walk_la
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.drainage import added_ponding_depth
+from outshine.terrain.drainage import added_ponding_depth, retained_drainage_outlet
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     replace_terrain_patch,
@@ -144,6 +144,38 @@ class PavementAssemblyTest(unittest.TestCase):
             max_samples=550,
         )
         self.assertEqual(depth, 0.25)
+
+    def test_raised_crossing_keeps_an_existing_drainage_outlet(self):
+        area = shapely.box(0, -1, 4, 1)
+        obstacles = shapely.Polygon()
+        grid = {"pitch_m": 1, "margin_m": 1, "max_samples": 64}
+
+        def before(xy):
+            x, y = xy.T
+            return 0.1 * x + abs(y)
+
+        def after(xy):
+            return before(xy) + 0.5 * np.all(xy == [2, 0], axis=1)
+
+        limit = 0.1
+        self.assertGreater(
+            added_ponding_depth(before, after, area, obstacles, **grid), limit
+        )
+        samples, ceiling = retained_drainage_outlet(
+            before, after, area, obstacles, maximum_depth_change=limit, **grid
+        )
+        self.assertTrue(np.any(np.all(samples == [2, 0], axis=1)))
+        self.assertTrue(shapely.intersects_xy(area, *samples.T).all())
+
+        def corrected(xy):
+            retained = (xy[:, None, :] == samples[None, :, :]).all(axis=2).any(axis=1)
+            proposed = after(xy)
+            proposed[retained] = np.minimum(proposed[retained], ceiling)
+            return proposed
+
+        self.assertLess(
+            added_ponding_depth(before, corrected, area, obstacles, **grid), limit
+        )
 
     def test_vehicle_grade_grid_resolves_a_pavement_edge_contact(self):
         mesh = pavement(0, 0, 2, 2).mesh

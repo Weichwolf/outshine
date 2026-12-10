@@ -82,6 +82,8 @@ def junction_grade_constraints(
     *,
     subdivision=None,
     ramp_bands=(),
+    remeshed_faces=None,
+    original_road_height=None,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -112,12 +114,15 @@ def junction_grade_constraints(
             relax[1::2] = 1
         elastic.append(relax)
 
-    def slopes(regions, axes, maximum, target=False):
+    def slopes(regions, axes, maximum, target=False, carriageway=False):
+        hard = carriageway and remeshed_faces is not None
+        if hard:
+            regions = regions[remeshed_faces[owners[regions]]]
         faces, owner = np.unique(owners[regions], return_inverse=True)
         coefficient = np.einsum("ij,fjk->fik", axes, weights[faces])
         matrix = _gradient_matrix(f[faces], coefficient, len(v))[:, : len(v)]
         baseline = gradients[regions] @ axes.T
-        cap = maximum if target else np.maximum(maximum, abs(baseline))
+        cap = maximum if target or hard else np.maximum(maximum, abs(baseline))
         positive = np.full((len(faces), 2), np.inf)
         negative = np.full_like(positive, np.inf)
         # Each overlap has the same correction gradient as its grid face.
@@ -134,17 +139,23 @@ def junction_grade_constraints(
                 faces_in(band.intersection(footprint)),
                 np.stack((u, u[::-1] * [-1, 1])),
                 [limit, 0.08],
+                carriageway=True,
             )
         vehicle, xy = _vehicle_rows(lattice, mesh, line, width, footprint, area)
-        if subdivision is None:
-            baseline = vehicle @ v[:, 2]
-        else:
-            levels = subdivision.sample_height(xy).reshape(-1, 3)
-            baseline = (
+        sample_height = (
+            original_road_height if subdivision is None else subdivision.sample_height
+        )
+        field_bend = vehicle @ v[:, 2]
+        reference_bend = field_bend
+        if sample_height is not None:
+            levels = sample_height(xy).reshape(-1, 3)
+            reference_bend = (
                 np.diff(levels, n=2, axis=1).ravel() / (VEHICLE_WHEELBASE_M / 2) ** 2
             )
+        baseline = field_bend if subdivision is None else reference_bend
         cap = np.maximum(
-            VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2, abs(baseline)
+            VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2,
+            abs(reference_bend),
         )
         add(vehicle, cap - baseline, cap + baseline)
         vehicle_count += len(baseline)

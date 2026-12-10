@@ -2855,10 +2855,12 @@ def fit_ground_contacts(
         if connections
         else None,
         soil_meshes=tuple(soil_meshes.values()),
+        plan_steep=True,
     )
     landing_parts = [
         part
         for crossing in architecture.ground_crosswalks
+        if not crossing.requires_grade_fit
         for part in crossing.landings
     ]
     if landing_parts:

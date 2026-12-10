@@ -6,7 +6,7 @@ import shapely
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.drainage import added_ponding_depth
+from outshine.terrain.drainage import added_ponding_depth, retained_drainage_outlet
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.wall_ground import WallGround
 
@@ -17,6 +17,7 @@ from .entrances import STREET_STOREY_M, frontages
 DRAINAGE_SAMPLE_M = 0.20
 DRAINAGE_MARGIN_M = 4.0
 DRAINAGE_SAMPLE_LIMIT = 131_072
+DRAINAGE_DEPTH_RESOLUTION_M = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
 
 
 class PlinthGradeContacts:
@@ -39,6 +40,25 @@ class PlinthGradeContacts:
             [shape for shape in structures if shape not in self.eligible]
         )
         self.reserved = self.fixed.union(shapely.union_all(list(self.eligible)))
+
+    def drainage_outlet(self, before, after, area):
+        bounds = area.buffer(DRAINAGE_MARGIN_M * np.sqrt(2)).bounds
+        old, new = (
+            WallGround(
+                {name: crop_triangles(*mesh, bounds) for name, mesh in surfaces.items()}
+            )
+            for surfaces in (before, after)
+        )
+        return retained_drainage_outlet(
+            old.heights,
+            new.heights,
+            area,
+            self.reserved.union(self.water),
+            pitch_m=DRAINAGE_SAMPLE_M,
+            margin_m=DRAINAGE_MARGIN_M,
+            max_samples=DRAINAGE_SAMPLE_LIMIT,
+            maximum_depth_change=DRAINAGE_DEPTH_RESOLUTION_M,
+        )
 
     def accepts(self, before, after, area, meshes, ground_faces):
         touched = [
@@ -92,9 +112,7 @@ class PlinthGradeContacts:
             margin_m=DRAINAGE_MARGIN_M,
             max_samples=DRAINAGE_SAMPLE_LIMIT,
         )
-        # Resolve depth changes larger than the height change over half a sample diagonal.
-        depth_resolution = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
-        if ponding is None or ponding > depth_resolution:
+        if ponding is None or ponding > DRAINAGE_DEPTH_RESOLUTION_M:
             return False
         if not forms:
             return True

@@ -2,6 +2,7 @@
 
 from dataclasses import replace
 from functools import partial
+from types import SimpleNamespace
 
 import numpy as np
 import shapely
@@ -21,6 +22,7 @@ from outshine.architecture.transport.pavement_crossing_fit import (
     fit_pavement_crossing,
 )
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
+from outshine.architecture.transport.pavement_paint import draw_pavement_finish
 from outshine.architecture.transport.ramp_grade_contacts import (
     ramp_grade_bands,
     refit_ramp,
@@ -73,7 +75,11 @@ def _rebuild_ramps(ramps, fit, pavement):
 
 
 def _approach_passage(crossing, guides, surfaces):
-    ends = [guide.coords[-1] for guide in guides]
+    ends = (
+        [guide.coords[-1] for guide in guides]
+        if guides
+        else (crossing.course.coords[0], crossing.course.coords[-1])
+    )
     courses = (crossing.course, *guides)
     window = shapely.union_all(courses).buffer(2 * PASSAGE_WIDTH_M)
     triangles = []
@@ -262,6 +268,70 @@ def _stage_crossing(crossing, pavement, surfaces, fit):
     return staged, product
 
 
+def _crossing_landings(crossing, surfaces):
+    domain = shapely.union_all(crossing.landings)
+    if domain.is_empty:
+        return {}
+    staged = {}
+    pavement = [surfaces["sidewalk"]]
+
+    def add(_, points, faces):
+        pavement.append((points, faces))
+
+    sink = SimpleNamespace(add=add)
+    regions = shapely.get_parts(domain)
+    for name in SOIL_MATERIALS:
+        source = surfaces[name]
+        if len(source[1]):
+            draw_pavement_finish(
+                sink, regions, *source, material="sidewalk", offset_m=0
+            )
+            staged[name] = cut_terrain(*source, domain)
+    points, faces = zip(*pavement, strict=True)
+    offsets = np.cumsum((0, *(len(part) for part in points[:-1])))
+    staged["sidewalk"] = (
+        np.concatenate(points),
+        np.concatenate(
+            [part + offset for part, offset in zip(faces, offsets, strict=True)]
+        ),
+    )
+    return staged
+
+
+def _fit_pending_crossing(
+    crossing, routes, surfaces, extent, fixed, pavement, plinths, accepts
+):
+    landing = _crossing_landings(crossing, surfaces)
+    base = surfaces | landing
+    outlet = None
+    for _ in range(2):
+        fit = fit_junction_crossing(
+            crossing,
+            routes,
+            base,
+            extent,
+            fixed,
+            rebuild_width=PASSAGE_WIDTH_M,
+            outlet=outlet,
+        )
+        if fit is None:
+            return None
+        staged, product = _stage_crossing(crossing, pavement, base, fit)
+        if product is None or product.centreline_grade > MAXIMUM_GRADE + 1e-7:
+            return None
+        combined = base | staged
+        if _approach_passage(product, (), combined) is None:
+            return None
+        area = fit.affected.union(shapely.union_all(crossing.landings))
+        if accepts(surfaces, combined, area):
+            return replace(product, requires_grade_fit=False), landing | staged, area
+        if outlet is None:
+            outlet = plinths.drainage_outlet(base, combined, area)
+        if outlet is None:
+            break
+    return None
+
+
 def _fit_connected_crossing(
     crossing,
     pair,
@@ -338,7 +408,11 @@ def install_crossing_fits(
         protected = shapely.union_all(
             [
                 reserved,
-                *(other.footprint for other in crossings if other is not crossing),
+                *(
+                    other.footprint
+                    for other in crossings
+                    if other is not crossing and not other.requires_grade_fit
+                ),
             ]
         )
         fixed_plinths = (
@@ -347,6 +421,28 @@ def install_crossing_fits(
         fixed = fixed_plinths.union(ramp_areas)
         original_crossing, original_surfaces = crossing, surfaces
         original_reserved, original_ramps = reserved, ramps
+        was_pending = crossing.requires_grade_fit
+        if was_pending:
+            if plinths is None:
+                continue
+            trial = _fit_pending_crossing(
+                crossing,
+                routes,
+                surfaces,
+                extent,
+                fixed,
+                pavement,
+                plinths,
+                lambda before, after, area: plinths.accepts(
+                    before, after, area, meshes, ground_faces
+                ),
+            )
+            if trial is None:
+                continue
+            crossing, staged, area = trial
+            surfaces = surfaces | staged
+            reserved = reserved.union(area).union(crossing.footprint)
+            edited.update(staged)
         candidates = [
             (fit_pavement_crossing, fixed, False),
             (fit_junction_crossing, fixed, False),
@@ -361,7 +457,9 @@ def install_crossing_fits(
             )
             candidates.append((joint, protected.union(plinths.fixed), True))
         accepted_planner = None
-        for planner, edge_reservations, bearing_check in candidates:
+        for planner, edge_reservations, bearing_check in (
+            () if was_pending else candidates
+        ):
             fit = planner(crossing, routes, surfaces, extent, edge_reservations)
             if fit is None:
                 continue
