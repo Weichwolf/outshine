@@ -815,7 +815,7 @@ def shadow_projection(world, span, forward_offset, *, resolution=None, direction
 def shadow_casters(ctx, prog, draws, projection, *, perspective=False):
     casters, filtered = [], []
     for batch in draws:
-        if batch.name in WATER_MATERIALS:
+        if batch.name in WATER_MATERIALS or batch.name == WINDOW_GLAZING:
             continue
         if batch.bounds is None:
             casters.append((len(batch.placements), batch.vao))
@@ -1090,6 +1090,8 @@ def draw_surfaces(
     vegetation = terrain.get(DISTANT_VEGETATION)
     for batch in draws:
         name = batch.name
+        if name == WINDOW_GLAZING:
+            continue
         water = name in WATER_MATERIALS
         if capture and water:
             continue
@@ -1126,7 +1128,7 @@ def draw_surfaces(
                 prog["terrainTransform"].value = terrain[mode][1]
         prog["landscapeBlend"].value = LANDSCAPE_BLEND.get(base, (0, 1))
         prog["landscapeSubstrate"].value = base in LANDSCAPE_SUBSTRATES
-        prog["glassIor"].value = GLASS_IOR if name in ("glass", WINDOW_GLAZING) else 1.0
+        prog["glassIor"].value = GLASS_IOR if name == "glass" else 1.0
         detail = SURFACE_DETAIL.get(base)
         use_warp = detail not in UNWARPED_DETAILS
         if use_warp != warped:
@@ -1235,6 +1237,40 @@ def draw_surfaces(
         batch.vao.render(instances=len(batch.placements))
 
 
+def draw_glazing(ctx, target, prog, draws):
+    glazing = [batch for batch in draws if batch.name == WINDOW_GLAZING]
+    if not glazing:
+        return
+    colour_mask = target.color_mask
+    depth_mask = target.depth_mask
+    target.color_mask = (False, False, False, False)
+    target.depth_mask = True
+    target.use()
+    prog["glazingPass"].value = 1
+    try:
+        for batch in glazing:
+            batch.vao.render(instances=len(batch.placements))
+        target.color_mask = colour_mask
+        target.depth_mask = False
+        target.use()
+        ctx.depth_func = "=="
+        ctx.blend_func = (moderngl.ONE, moderngl.ONE_MINUS_SRC_ALPHA)
+        ctx.enable(moderngl.BLEND)
+        _, colour, roughness = surface_properties(WINDOW_GLAZING)
+        prog["surface"].value = (*colour, roughness)
+        prog["glassIor"].value = GLASS_IOR
+        prog["glazingPass"].value = 2
+        for batch in glazing:
+            batch.vao.render(instances=len(batch.placements))
+    finally:
+        prog["glazingPass"].value = 0
+        ctx.disable(moderngl.BLEND)
+        ctx.depth_func = "<"
+        target.depth_mask = depth_mask
+        target.color_mask = colour_mask
+        target.use()
+
+
 def set_visibility_layers(program, world, eye_m):
     layers = [layer.parameters(eye_m) for layer in world.visibility_layers]
     uniform = program["visibilityLayers"]
@@ -1299,6 +1335,7 @@ def capture_reflections(
                 if world.weather_state
                 else 0.0,
             )
+            draw_glazing(ctx, capture, prog, draws)
     prog["reflectionCapture"].value = False
     prog["eye"].value = tuple(world.eye)
     if world.visibility_layers:
@@ -1989,6 +2026,7 @@ def render(
         snow_depth_m=world.weather_state.snow_depth_m if world.weather_state else 0.0,
     )
     snowflakes = draw_snow(ctx, world, m, radiance, config["seed"])
+    draw_glazing(ctx, target, prog, draws)
     for batch in draws:
         batch.release()
     for texture in textures.values():

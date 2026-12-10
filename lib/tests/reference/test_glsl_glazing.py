@@ -1,0 +1,121 @@
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+from outshine.materials.palette import GLASS_IOR, WINDOW_GLAZING
+from outshine.rendering.image import gl_context
+
+
+class GlslGlazingTest(unittest.TestCase):
+    def test_room_transmission_respects_nearest_pane_and_opaque_depth(self):
+        try:
+            from outshine.rendering import glsl
+
+            context = gl_context()
+        except Exception as error:  # noqa: BLE001
+            self.skipTest(f"GLSL context unavailable: {error}")
+
+        with context as ctx:
+            fragment = glsl.shader(glsl.HERE / "reference.frag")
+            fragment = (
+                fragment.replace(
+                    "vec3 filteredSky(vec3 direction, float roughness) {",
+                    "uniform vec3 reflectedTest;\n"
+                    "vec3 filteredSky(vec3 direction, float roughness) {\n"
+                    "  return reflectedTest * (1. + abs(roughness - .055));",
+                )
+                .replace(
+                    "vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {",
+                    "vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) { return light;",
+                )
+                .replace(
+                    "  float unresolvedWater = 0.;",
+                    "  gl_FragDepth = log2(1. + 1. / gl_FragCoord.w) / log2(240001.);\n"
+                    "  colour = vec4(.18, .30, .55, 1.); return;\n"
+                    "  float unresolvedWater = 0.;",
+                )
+            )
+            program = ctx.program(
+                vertex_shader="""#version 410 core
+in vec3 position;
+out vec3 point, smoothNormal;
+out float blendWeight, secondaryBlendWeight, canopySize, plantScale;
+out vec2 rotation;
+void main() {
+    gl_Position = vec4(position.xy * position.z, 0., position.z);
+    point = vec3(position.xy * .001, position.z);
+    smoothNormal = vec3(0.);
+    blendWeight = secondaryBlendWeight = canopySize = plantScale = 0.;
+    rotation = vec2(1., 0.);
+}""",
+                fragment_shader=fragment,
+            )
+            target = ctx.simple_framebuffer((8, 8), components=4, dtype="f4")
+            resources = [target, program]
+
+            def panel(depth, east, material):
+                left = (-1.0, -1.0, depth), (-1.0, 1.0, depth)
+                right = (east, -1.0, depth), (east, 1.0, depth)
+                vertices = np.asarray(
+                    [left[0], right[0], left[1], left[1], right[0], right[1]],
+                    dtype="f4",
+                )
+                points = ctx.buffer(vertices.tobytes())
+                vao = ctx.vertex_array(program, [(points, "3f", "position")])
+                resources.extend((vao, points))
+                return SimpleNamespace(
+                    name=material, vao=vao, placements=(0,), bounds=None
+                )
+
+            opaque = panel(1.0, 0.0, "wall")
+            near = panel(2.0, 1.0, WINDOW_GLAZING)
+            far = panel(3.0, 1.0, WINDOW_GLAZING)
+            background = np.array([0.08, 0.25, 0.10])
+            reflected = np.array([0.7, 0.5, 0.18])
+            program["reflectedTest"].value = tuple(reflected)
+            ctx.enable(glsl.moderngl.DEPTH_TEST)
+
+            def scene(order, eye):
+                target.use()
+                target.clear(*background, 1.0, depth=1.0)
+                program["eye"].value = eye
+                opaque.vao.render()
+                glsl.draw_glazing(ctx, target, program, order)
+                self.assertTrue(target.depth_mask)
+                self.assertEqual(target.color_mask, (True,) * 4)
+                return np.frombuffer(
+                    target.read(components=3, dtype="f4"), dtype="f4"
+                ).reshape(8, 8, 3)
+
+            try:
+                normal = scene((far, near), (0.0, 0.0, 0.0))
+                np.testing.assert_array_equal(
+                    normal, scene((near, far), (0.0, 0.0, 0.0))
+                )
+                f0 = ((GLASS_IOR - 1) / (GLASS_IOR + 1)) ** 2
+                weight = 2 * f0 / (1 + f0)
+                np.testing.assert_allclose(
+                    normal[4, 6],
+                    background + weight * (reflected - background),
+                    atol=1e-5,
+                )
+                np.testing.assert_allclose(normal[4, 1], [0.18, 0.30, 0.55], atol=1e-6)
+                grazing = scene((near, far), (30.0, 0.0, 0.0))
+                self.assertGreater(grazing[4, 6, 0], normal[4, 6, 0])
+                program["reflectionCapture"].value = True
+                program["eye"].value = (0.0, 0.0, 0.0)
+                target.clear(0.0, 0.0, 0.0, 0.0, depth=1.0)
+                glsl.draw_glazing(ctx, target, program, (far, near))
+                capture = np.frombuffer(
+                    target.read(components=4, dtype="f4"), dtype="f4"
+                ).reshape(8, 8, 4)
+                np.testing.assert_allclose(
+                    capture[4, 6], weight * np.r_[reflected, 1.0], atol=1e-5
+                )
+                self.assertEqual(
+                    glsl.shadow_casters(ctx, program, (near, opaque, far), np.eye(4)),
+                    ([(1, opaque.vao)], []),
+                )
+            finally:
+                for resource in reversed(resources):
+                    resource.release()
