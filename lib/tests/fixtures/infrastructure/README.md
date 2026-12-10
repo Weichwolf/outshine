@@ -76,6 +76,13 @@ grouped vector footway. The upper case fixes the tested ports six metres
 beyond the two landings on the same observed footway. The lower case has
 only a mapped local crossing.
 
+Run `python -m lib.tests.fixtures.infrastructure.pedestrian_link_review` to
+replay the lower Cordillera link proposal against the assembled native scene.
+The fixed plan checks both pavement seams, a swept trace over the crossing
+and added sidewalk, drainage, and seated retaining faces. `--mesh` exports
+both crops for inspection. The proposal exercises the grade solver separately
+from automatic link placement.
+
 [`brisbane-surface-roads.json`](brisbane-surface-roads.json) supplies an explicit
 surface layout proposal for two shallow tunnel lanes above a deep motorway.
 The replay fits a lateral shift around a parallel sidewalk, retains both lane

@@ -208,6 +208,20 @@ def _solve(
     return result
 
 
+def fit_walk_grades(
+    mesh, area, bands, pinned, vertical_limit, grade, crossfall, *, drainage=()
+):
+    grid = shapely.polygons(mesh.vertices[mesh.triangles, :2])
+    system, rhs, scale, _ = junction_grade_constraints(
+        mesh, area, (), shapely.Polygon(), bands, grade, crossfall
+    )
+    if drainage:
+        system, rhs, scale = constrain_drainage(
+            mesh, grid, system, rhs, scale, drainage
+        )
+    return _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit)
+
+
 def _crossing_lattice(
     area, local, breaks, spacing, *, boundary_noding_m=None, origin=None
 ):

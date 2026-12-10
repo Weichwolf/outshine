@@ -1,0 +1,99 @@
+"""Grade a planned pedestrian link between two retained pavement seams."""
+
+import numpy as np
+import shapely
+
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS
+from outshine.terrain.wall_ground import WallGround
+
+from .bridge_junctions import patch_mesh
+from .crossing_approaches import _bands
+from .passage_pavement import MAXIMUM_GRADE
+from .pavement_crossing_fit import CROSSING_CROSSFALL
+from .pavement_junction_fit import JUNCTION_BUDGET, fit_walk_grades
+from .relative_walk_approaches import _clearance_radius
+from .road_grade_contacts import pavement_edge_profile, surface_index
+from .walk_approach_grades import PASSAGE_WIDTH_M
+
+
+def fit_pavement_link(
+    course, footprint, width, surfaces, *, maximum_change_m, drainage=()
+):
+    spacing = 0.4 * PASSAGE_WIDTH_M
+    if (
+        footprint.geom_type != "Polygon"
+        or footprint.is_empty
+        or width <= PASSAGE_WIDTH_M
+        or not course.is_simple
+        or not 0 < course.length * width <= spacing**2 * JUNCTION_BUDGET.max_vertices
+        or shapely.get_num_coordinates(course) ** 2 > JUNCTION_BUDGET.max_vertices
+    ):
+        return None
+    low, high = np.asarray(footprint.bounds).reshape(2, 2)
+    if np.prod(np.ceil((high - low) / spacing) + 2) > JUNCTION_BUDGET.max_vertices:
+        return None
+    bounds = footprint.buffer(width).bounds
+    local = {
+        name: crop_triangles(*surface, bounds) for name, surface in surfaces.items()
+    }
+    xyz = np.concatenate(
+        [local[name][0][local[name][1]] for name in PAVED_WALK_MATERIALS]
+    ).reshape(-1, 3)
+    pavement = Mesh(xyz, np.arange(len(xyz)).reshape(-1, 3))
+    index = surface_index(pavement)
+    points = shapely.get_coordinates(course)
+    along = np.stack((points[1] - points[0], points[-1] - points[-2]))
+    lateral = along[:, ::-1] * [-1, 1] / np.linalg.norm(along, axis=1)[:, None]
+    seams = shapely.linestrings(
+        points[[0, -1], None] + width * np.array([[-0.5], [0.5]]) * lateral[:, None]
+    )
+    profiles = tuple(pavement_edge_profile(pavement, index, seam) for seam in seams)
+    if any(profile is None for profile in profiles):
+        return None
+    bands = _bands(course, _clearance_radius(PASSAGE_WIDTH_M) + 0.006)
+    lattice = patch_mesh(
+        footprint,
+        lambda xy: np.zeros(len(xy)),
+        points[0],
+        spacing,
+        breaks=(
+            *seams,
+            *shapely.force_2d(profiles),
+            *(region.boundary for region, _ in bands),
+        ),
+    )
+    if not 0 < len(lattice.vertices) <= JUNCTION_BUDGET.max_vertices:
+        return None
+    xy = lattice.vertices[:, :2]
+    locations = shapely.points(xy)
+    height = WallGround(local).heights(xy, tolerance=2 * CONTACT_TOLERANCE_M)
+    pinned = np.zeros(len(xy), dtype=bool)
+    for seam, profile in zip(seams, profiles, strict=True):
+        at = shapely.dwithin(locations, seam, 2 * CONTACT_TOLERANCE_M)
+        if not at.any():
+            return None
+        knots = shapely.get_coordinates(profile, include_z=True)
+        station = shapely.line_locate_point(seam, shapely.points(knots[:, :2]))
+        height[at] = np.interp(
+            shapely.line_locate_point(seam, locations[at]), station, knots[:, 2]
+        )
+        pinned |= at
+    if not np.isfinite(height).all():
+        return None
+    mesh = Mesh(np.c_[xy, height], lattice.triangles)
+    correction = fit_walk_grades(
+        mesh,
+        footprint,
+        bands,
+        pinned,
+        maximum_change_m,
+        MAXIMUM_GRADE,
+        CROSSING_CROSSFALL,
+        drainage=drainage,
+    )
+    if correction is None:
+        return None
+    return Mesh(np.c_[xy, height + correction], mesh.triangles)
