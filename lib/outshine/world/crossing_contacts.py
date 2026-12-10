@@ -5,12 +5,28 @@ from functools import partial
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
-from outshine.architecture.transport.pavement_crossing_fit import fit_pavement_crossing
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
+from outshine.architecture.transport.paved_walk_routes import find_paved_walk
+from outshine.architecture.transport.pavement_crossing_fit import (
+    CROSSING_CROSSFALL,
+    CrossingGroundFit,
+    fit_pavement_crossing,
+)
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
-from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
+from outshine.architecture.transport.ramp_grade_contacts import (
+    ramp_grade_bands,
+    refit_ramp,
+)
+from outshine.architecture.transport.relative_walk_approaches import _clearance_radius
+from outshine.architecture.transport.walk_approach_grades import (
+    APRON_REACH_M,
+    PASSAGE_WIDTH_M,
+    approach_regrade,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
@@ -42,6 +58,95 @@ def _rebuild_ramps(ramps, fit, pavement):
     return tuple(revised)
 
 
+def _approach_passage(crossing, guides, surfaces):
+    ends = [guide.coords[-1] for guide in guides]
+    courses = (crossing.course, *guides)
+    window = shapely.union_all(courses).buffer(2 * PASSAGE_WIDTH_M)
+    triangles = []
+    for material in (*PAVED_WALK_MATERIALS, "road"):
+        points, faces = crop_triangles(*surfaces[material], window.bounds)
+        triangles.append(points[faces])
+    panels = shapely.polygons(np.concatenate(triangles[:-1])[..., :2])
+    domain = shapely.union_all(
+        [*panels[shapely.area(panels) > AREA_TOLERANCE_M2], crossing.footprint]
+    ).intersection(window)
+    points = np.concatenate(triangles).reshape(-1, 3)
+    return find_paved_walk(
+        Mesh(points, np.arange(len(points)).reshape(-1, 3)),
+        domain,
+        *ends,
+        width=PASSAGE_WIDTH_M,
+        maximum_grade=MAXIMUM_GRADE,
+        maximum_crossfall=CROSSING_CROSSFALL,
+        maximum_sites=1024,
+        maximum_traces=128,
+        guides=courses,
+    )
+
+
+def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected):
+    if not approaches or not crossing.marked:
+        return None
+    linked = [
+        approach
+        for approach in approaches
+        if approach.source == crossing.source
+        and crossing.footprint.dwithin(
+            approach.terminal, _clearance_radius(approach.width) + CONTACT_TOLERANCE_M
+        )
+    ]
+    if len(linked) != 2:
+        return None
+    staged = {}
+    guides = []
+    work = shapely.Polygon()
+    for approach in linked:
+        line = approach.course
+        if shapely.get_point(line, -1).distance(approach.terminal) < shapely.get_point(
+            line, 0
+        ).distance(approach.terminal):
+            line = line.reverse()
+        material = approach.material
+        pavement = staged.get(material, surfaces[material])
+        window = substring(line, 0, min(APRON_REACH_M, line.length)).buffer(
+            approach.width
+        )
+        native = Mesh(*crop_triangles(*pavement, window.bounds))
+        graded = approach_regrade(approach, line, native)
+        if graded is None:
+            return None
+        correction, domain, patch, stop = graded
+        if (
+            domain.intersection(protected.union(work).union(crossing.footprint)).area
+            > 1e-5
+        ):
+            return None
+        for floor, _ in ramps:
+            if not floor.route.level_intervals or not floor.footprint.intersects(
+                domain
+            ):
+                continue
+            rests, _ = ramp_grade_bands(floor, lambda geometry: geometry, domain)
+            if domain.intersection(rests).area > AREA_TOLERANCE_M2:
+                return None
+        staged[material] = replace_terrain_patch(*pavement, *patch, footprint=domain)
+        rebuilt = _rebuild_ramps(
+            ramps,
+            CrossingGroundFit({}, domain, 0.0, correction),
+            surfaces | staged,
+        )
+        if rebuilt is None:
+            return None
+        ramps = rebuilt
+        guides.append(substring(line, 0, stop - PASSAGE_WIDTH_M * 2))
+        work = work.union(domain)
+    if _approach_passage(crossing, guides, surfaces) is not None:
+        return None
+    if _approach_passage(crossing, guides, surfaces | staged) is None:
+        return None
+    return staged, ramps, work
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -51,6 +156,7 @@ def install_crossing_fits(
     extent,
     reserved,
     *,
+    approaches=(),
     ramps=(),
     plinths=None,
 ):
@@ -131,6 +237,19 @@ def install_crossing_fits(
             edited.update(staged)
             crossing = replace(product, profile_change_m=fit.maximum_change_m)
             break
+        approach_fit = _grade_crossing_approaches(
+            crossing, approaches, surfaces, ramps, fixed_plinths
+        )
+        if approach_fit is not None:
+            staged, revised_ramps, area = approach_fit
+            revised = surfaces | staged
+            if plinths is None or plinths.accepts(
+                surfaces, revised, area, meshes, ground_faces
+            ):
+                surfaces, ramps = revised, revised_ramps
+                ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
+                reserved = reserved.union(area)
+                edited.update(staged)
         built.append(crossing)
     for name in sorted(edited):
         vertices, faces = surfaces[name]

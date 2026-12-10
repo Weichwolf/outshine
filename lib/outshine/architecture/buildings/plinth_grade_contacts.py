@@ -49,8 +49,6 @@ class PlinthGradeContacts:
             > CONTACT_TOLERANCE_M
         ]
         nearby = self.index.query(area, "dwithin", distance=20.0)
-        if not len(nearby):
-            return True
         forms = tuple(self.forms[i] for i in np.sort(nearby))
         outlines = [form.polygon for form in forms]
         window = shapely.union_all([area, *outlines]).buffer(20.0, quad_segs=1)
@@ -98,6 +96,8 @@ class PlinthGradeContacts:
         depth_resolution = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
         if ponding is None or ponding > depth_resolution:
             return False
+        if not forms:
+            return True
         neighbours = building_neighbours(
             outlines, [form.volumes(form.top) for form in forms]
         )
