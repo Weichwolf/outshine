@@ -2300,7 +2300,7 @@ def fit_ground_contacts(
                 ]
             ),
         )
-    connections = ramps = ()
+    connections = ramps = ramp_approaches = ()
     ramp_cut = shapely.Polygon()
     if architecture.relative_walk_approaches:
         retained_pavement = shapely.union_all(tuple(roads.values()))
@@ -2337,6 +2337,7 @@ def fit_ground_contacts(
             for approach in architecture.relative_walk_approaches
         )
         ramps = tuple((floor, walls) for _, floor, walls in fitted.values())
+        ramp_approaches = tuple(approach for approach, _, _ in fitted.values())
         paved_areas = retained_pavement
         for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
             added = shapely.union_all(
@@ -2899,6 +2900,7 @@ def fit_ground_contacts(
             ),
             approaches=architecture.relative_walk_approaches,
             ramps=ramps,
+            ramp_approaches=ramp_approaches,
             plinths=plinths,
         )
         road_mesh = ground_mesh("road")

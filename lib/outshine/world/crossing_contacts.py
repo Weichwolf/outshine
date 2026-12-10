@@ -94,17 +94,18 @@ def _approach_passage(crossing, guides, surfaces):
     )
 
 
-def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected):
-    if not approaches or not crossing.marked:
-        return None
-    linked = [
-        approach
-        for approach in approaches
-        if approach.source == crossing.source
+def _crossing_serves_approach(crossing, approach):
+    return (
+        crossing.marked
+        and approach.source == crossing.source
         and crossing.footprint.dwithin(
             approach.terminal, _clearance_radius(approach.width) + CONTACT_TOLERANCE_M
         )
-    ]
+    )
+
+
+def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected):
+    linked = [a for a in approaches if _crossing_serves_approach(crossing, a)]
     if len(linked) != 2:
         return None
     staged = {}
@@ -161,19 +162,27 @@ def _grade_crossing_approaches(crossing, approaches, surfaces, ramps, protected)
     return staged, ramps, work, aprons
 
 
-def _install_receivers(crossings, routes, surfaces, ramps, extent, reserved, accepts):
-    marked = shapely.union_all([c.footprint for c in crossings if c.marked])
-    crossings = shapely.union_all([c.footprint for c in crossings])
+def _install_receivers(
+    crossings, routes, surfaces, ramps, ramp_approaches, extent, reserved, accepts
+):
+    crossing_area = shapely.union_all([c.footprint for c in crossings])
     ramps = list(ramps)
     edited = set()
-    for index, (ramp, walls) in enumerate(ramps):
+    for index, ((ramp, walls), approach) in enumerate(
+        zip(ramps, ramp_approaches, strict=True)
+    ):
+        if not any(_crossing_serves_approach(c, approach) for c in crossings):
+            continue
         line = ramp.route.line
         width = np.linalg.norm(ramp.route.sections[0, 1] - ramp.route.sections[0, 0])
         ends = shapely.get_point(line, [0, -1])
-        attached = shapely.dwithin(ends, marked, 2 * width)
-        if attached.sum() != 1:
+        terminal_station = approach.course.project(approach.terminal)
+        distances = abs(
+            shapely.line_locate_point(approach.course, ends) - terminal_station
+        )
+        if abs(distances[0] - distances[1]) <= CONTACT_TOLERANCE_M:
             continue
-        reverse = bool(attached[0])
+        reverse = bool(distances[0] < distances[1])
         remote = ends[1 if reverse else 0]
         vicinity = remote.buffer(9 * width)
         local = {
@@ -189,7 +198,7 @@ def _install_receivers(crossings, routes, surfaces, ramps, extent, reserved, acc
         occupied = shapely.union_all(
             [
                 reserved.intersection(vicinity),
-                crossings.intersection(vicinity),
+                crossing_area.intersection(vicinity),
                 *shapely.polygons(points[faces, :2]),
                 *(floor.footprint for i, (floor, _) in enumerate(ramps) if i != index),
             ]
@@ -238,6 +247,7 @@ def install_crossing_fits(
     *,
     approaches=(),
     ramps=(),
+    ramp_approaches=(),
     plinths=None,
 ):
     if not any(crossing.marked for crossing in crossings):
@@ -364,6 +374,7 @@ def install_crossing_fits(
             routes,
             surfaces,
             ramps,
+            ramp_approaches,
             extent,
             reserved.union(plinths.reserved),
             lambda before, after, area: plinths.accepts(

@@ -60,7 +60,7 @@ def road_finish(world, material):
     return lambda xy: np.maximum.reduce([sample(xy) for sample in surfaces])
 
 
-def retained_walk_crossing(rotation):
+def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
     def height(xy):
         x, y = (xy @ rotation).T
         return 0.11 * x + 0.011 * y + 0.35 * np.clip((abs(y) - 5.5) / 2, 0, 1)
@@ -81,6 +81,28 @@ def retained_walk_crossing(rotation):
         {"class": "minor", "surface": "paved", "width": "5.5", "id": 10},
     )
     features = [road, walk(-23, 23, layer=-1, id=21), walk(-30, -23), walk(23, 30)]
+    if neighbouring_crossing:
+        features.extend(
+            (
+                (
+                    "transportation",
+                    course((1.5, -24.5), (29, -24.5)),
+                    {"class": "minor", "surface": "paved", "width": "3.4", "id": 101},
+                ),
+                (
+                    "transportation",
+                    course((3.4, -30), (3.4, -18)),
+                    {
+                        "class": "path",
+                        "subclass": "footway",
+                        "surface": "paved",
+                        "footway": "crossing",
+                        "crossing": "marked",
+                        "id": 102,
+                    },
+                ),
+            )
+        )
     return assemble(SimpleNamespace(height=height, features=features), 34)
 
 
@@ -965,9 +987,13 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertLess(np.linalg.norm(bend @ fit), np.linalg.norm(bend @ minimum))
 
     def test_crossing_fits_next_to_retained_walk_approaches(self):
-        world = retained_walk_crossing(np.eye(2))
+        world = retained_walk_crossing(np.eye(2), neighbouring_crossing=True)
         self.assertEqual(len(world.architecture.relative_walk_ramps), 2)
-        (crossing,) = world.architecture.ground_crosswalks
+        by_road = {part.road: part for part in world.architecture.ground_crosswalks}
+        crossing = by_road[10]
+        nearby = by_road[101]
+        self.assertTrue(nearby.marked)
+        self.assertTrue(nearby.footprint.dwithin(shapely.Point(0, -23), 3.6))
         self.assertGreater(crossing.profile_change_m, 0.1)
         route = world.paved_walk_route(
             (0, -4.1),
