@@ -86,7 +86,7 @@ def junction_grade_constraints(
         index = shapely.STRtree(subdivision.regions)
         owners = subdivision.owners
         gradients = subdivision.gradients
-    rows, limits, existing, elastic = [], [], [], []
+    rows, upper, lower, elastic = [], [], [], []
 
     def faces_in(region):
         hit = index.query(region, "intersects")
@@ -94,9 +94,9 @@ def junction_grade_constraints(
             shapely.area(shapely.intersection(index.geometries[hit], region)) > 1e-8
         ]
 
-    def add(matrix, cap, baseline, target=False):
-        limits.append(cap if target else np.maximum(cap, abs(baseline)))
-        existing.append(baseline)
+    def add(matrix, positive, negative, target=False):
+        upper.append(positive.ravel())
+        lower.append(negative.ravel())
         rows.append(matrix)
         relax = np.zeros(matrix.shape[0])
         if target:
@@ -104,12 +104,17 @@ def junction_grade_constraints(
         elastic.append(relax)
 
     def slopes(regions, axes, maximum, target=False):
-        faces = owners[regions]
+        faces, owner = np.unique(owners[regions], return_inverse=True)
         coefficient = np.einsum("ij,fjk->fik", axes, weights[faces])
         matrix = _gradient_matrix(f[faces], coefficient, len(v))[:, : len(v)]
-        cap = np.tile(maximum, len(faces))
-        baseline = (gradients[regions] @ axes.T).ravel()
-        add(matrix, cap, baseline, target)
+        baseline = gradients[regions] @ axes.T
+        cap = maximum if target else np.maximum(maximum, abs(baseline))
+        positive = np.full((len(faces), 2), np.inf)
+        negative = np.full_like(positive, np.inf)
+        # Each overlap has the same correction gradient as its grid face.
+        np.minimum.at(positive, owner, cap - baseline)
+        np.minimum.at(negative, owner, cap + baseline)
+        add(matrix, positive, negative, target)
 
     slopes(np.arange(len(owners)), np.eye(2), [SHOULDER_GRADE, SHOULDER_GRADE])
     vehicle_count = 0
@@ -129,8 +134,10 @@ def junction_grade_constraints(
             baseline = (
                 np.diff(levels, n=2, axis=1).ravel() / (VEHICLE_WHEELBASE_M / 2) ** 2
             )
-        cap = VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2
-        add(vehicle, cap, baseline)
+        cap = np.maximum(
+            VERTICAL_ACCELERATION_M_S2 / LOCAL_CROSSING_SPEED_M_S**2, abs(baseline)
+        )
+        add(vehicle, cap - baseline, cap + baseline)
         vehicle_count += len(baseline)
 
     slopes(faces_in(walk), heading, [grade, crossfall], target=True)
@@ -142,8 +149,6 @@ def junction_grade_constraints(
     )
     slopes(outside, heading, [grade, crossfall])
     matrix = vstack(rows, format="csc")
-    baseline = np.concatenate(existing)
-    caps = np.concatenate(limits)
     system = hstack(
         (
             vstack((matrix, -matrix)),
@@ -152,5 +157,5 @@ def junction_grade_constraints(
         format="csc",
     )
     scale = 1 / np.clip(abs(system).max(axis=1).toarray().ravel(), 1, 1000)
-    bounds = np.r_[caps - baseline, caps + baseline]
+    bounds = np.concatenate((*upper, *lower))
     return system.multiply(scale[:, None]).tocsc(), bounds * scale, scale, vehicle_count

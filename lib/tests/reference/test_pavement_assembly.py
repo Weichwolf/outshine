@@ -5,6 +5,10 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
+from outshine.architecture.transport.junction_grade_constraints import (
+    GradeSubdivision,
+    junction_grade_constraints,
+)
 from outshine.architecture.transport.paved_walk_routes import find_paved_walk
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
 from outshine.architecture.transport.pavement_paint import painted_carriageway
@@ -585,6 +589,34 @@ class PavementAssemblyTest(unittest.TestCase):
             pavement(stripe_centres),
             atol=2e-6,
         )
+
+    def test_junction_grade_intersects_both_native_limits_on_one_grid_face(self):
+        vertices = np.array([[0, 0, 0], [2, 0, 0], [0, 2, 0]])
+        mesh = Mesh(vertices, [[0, 1, 2]])
+        area = shapely.Polygon(vertices[:, :2])
+        halves = shapely.intersection(
+            area, [shapely.box(0, 0, 1, 2), shapely.box(1, 0, 2, 2)]
+        )
+        subdivision = GradeSubdivision(
+            halves, np.zeros(2, dtype=int), np.array([[0, 0.03], [0, 0.06]]), None
+        )
+        constraints, bounds, _, _ = junction_grade_constraints(
+            mesh,
+            area,
+            (),
+            area,
+            area,
+            np.eye(2),
+            0.08,
+            0.02,
+            subdivision=subdivision,
+        )
+        self.assertEqual(constraints.shape, (8, 4))
+        for slope, permitted in ((-0.055, False), (-0.045, True), (-0.035, False)):
+            change = np.array([0, 0, 2 * slope, 0.0])
+            self.assertEqual(
+                bool(np.all(constraints @ change <= bounds + 1e-9)), permitted
+            )
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
