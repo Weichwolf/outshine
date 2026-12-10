@@ -7,6 +7,7 @@ from outshine.architecture.transport.road_deck_profiles import minimum_deck_adju
 from outshine.architecture.transport.road_deck_transition import _stacked_clearances
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_edge_profile,
+    profile_grade,
     surface_index,
 )
 from outshine.contracts import Mesh
@@ -28,6 +29,20 @@ class RoadDeckProfileTest(unittest.TestCase):
             atol=1e-7,
             rtol=0,
         )
+
+    def test_pavement_profile_uses_the_containing_face_at_close_breaks(self):
+        stations = np.array([0, 0.4, 0.400001, 0.400003, 2])
+        xy = np.column_stack((stations.repeat(2), np.tile([0.0, 2.0], 5)))
+        faces = np.r_[
+            np.arange(4)[:, None] * 2 + [0, 2, 1], np.arange(4)[:, None] * 2 + [1, 2, 3]
+        ]
+        pavement = Mesh(np.c_[xy, np.maximum(xy[:, 0] - 0.4, 0) * 0.08], faces)
+        index = surface_index(pavement)
+        seam = shapely.LineString([(0.1, 1), (1.9, 1)])
+        for edge in (seam, seam.reverse()):
+            profile = pavement_edge_profile(pavement, index, edge)
+            self.assertIsNotNone(profile)
+            self.assertAlmostEqual(profile_grade(profile), 0.08, delta=1e-7)
 
     def test_retained_crossing_is_lifted_over_only_when_its_vertical_order_is_known(
         self,
