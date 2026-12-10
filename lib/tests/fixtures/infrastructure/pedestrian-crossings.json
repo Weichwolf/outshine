@@ -1,0 +1,35 @@
+[
+  {
+    "id": "seattle-king-street-alley",
+    "at": [47.60080982, -122.33223652],
+    "radius_m": 148,
+    "walk": 8360914210,
+    "road": 64868660,
+    "ports_enu_m": [[-37.83, 0.40], [36.41, -0.38]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
+    "id": "sydney-central-driveway",
+    "at": [-33.87779443, 151.20651609],
+    "radius_m": 148,
+    "walk": 1361516460,
+    "road": 4238249872,
+    "ports_enu_m": [[-64.32, 10.05], [77.15, -17.72]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  },
+  {
+    "id": "bangkok-hua-lamphong-local-street",
+    "at": [13.73664948, 100.51959979],
+    "radius_m": 148,
+    "walk": 8245028730,
+    "road": 246810160,
+    "ports_enu_m": [[-28.41, 12.82], [60.84, -23.87]],
+    "width_m": 0.80,
+    "maximum_grade": 0.08,
+    "maximum_crossfall": 0.02
+  }
+]
