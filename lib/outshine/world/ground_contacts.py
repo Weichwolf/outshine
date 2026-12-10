@@ -87,6 +87,7 @@ from outshine.architecture.transport.funicular import (
     draw_funicular,
     funicular_owned_way,
 )
+from outshine.architecture.transport.graded_footways import grade_relative_walks
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.ground_lane_markings import ground_lane_markings
 from outshine.architecture.transport.level_crossings import plan_level_crossings
@@ -234,6 +235,7 @@ from outshine.terrain.ground_surface import (
     cut_terrain,
     partition_triangles,
     replace_terrain_patch,
+    route_area,
     sidewalk_terrain_edges,
     terrain_triangles,
 )
@@ -2295,8 +2297,11 @@ def fit_ground_contacts(
                 ]
             ),
         )
+    connections = ramps = ()
+    ramp_cut = shapely.Polygon()
     if architecture.relative_walk_approaches:
-        paved_areas = shapely.union_all(tuple(roads.values()))
+        retained_pavement = shapely.union_all(tuple(roads.values()))
+        paved_areas = retained_pavement
         for material in (*PAVED_WALK_MATERIALS, "unpaved path"):
             added = shapely.union_all(
                 [
@@ -2307,6 +2312,25 @@ def fit_ground_contacts(
             ).difference(paved_areas)
             roads[material] = roads[material].union(added)
             paved_areas = paved_areas.union(added)
+        connections = tuple(
+            relative_walk_crossing_paths(
+                paved, architecture.relative_walk_approaches, roads["road"]
+            )
+        )
+        protected = shapely.union_all(
+            [
+                relative_walk_reservations,
+                retained_pavement,
+                *(route_area(course, width) for course, _, width, _ in connections),
+            ]
+        )
+        ramps = tuple(
+            grade_relative_walks(
+                architecture.relative_walk_approaches, surface, indices, protected
+            )
+        )
+        ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
+        architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     embedded_rail_blockers = (
         bodies,
@@ -2466,6 +2490,7 @@ def fit_ground_contacts(
                 *footprints.values(),
                 junction_area,
                 extent.boundary,
+                ramp_cut,
                 *(hall.openings for hall in surface_stations.values()),
             ]
         )
@@ -2704,6 +2729,12 @@ def fit_ground_contacts(
         points, faces = cut_terrain(points, faces, road_cut)
         if name in SOIL_MATERIALS:
             points, faces = cut_terrain(points, faces, fitted_path_cut)
+        if (
+            name in SOIL_MATERIALS
+            or name in PAVED_WALK_MATERIALS
+            or name == "unpaved path"
+        ):
+            points, faces = cut_terrain(points, faces, ramp_cut)
         if name in TRAM_SURFACE_OFFSETS:
             draw_embedded_tram_surface(meshes, name, points, faces, tram[name])
             continue
@@ -2771,6 +2802,14 @@ def fit_ground_contacts(
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
+    for floor, walls in ramps:
+        ramp = floor.surface.mesh
+        material = floor.route.material
+        add_ground_surface(material, ramp.vertices, ramp.triangles)
+        roads[material] = roads[material].union(floor.footprint)
+        for edges, heights in walls:
+            vertical_faces(meshes, "retaining wall", edges, heights)
+
     def ground_mesh(material):
         if material not in ground_pavement:
             return np.empty((0, 3)), np.empty((0, 3), dtype=int)
@@ -2782,15 +2821,6 @@ def fit_ground_contacts(
     walk_areas = shapely.union_all([roads[name] for name in PAVED_WALK_MATERIALS])
     road_mesh = ground_mesh("road")
     walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
-    connections = (
-        tuple(
-            relative_walk_crossing_paths(
-                paved, architecture.relative_walk_approaches, roads["road"]
-            )
-        )
-        if architecture.relative_walk_approaches
-        else ()
-    )
     soil_meshes = {
         name: tuple(map(np.asarray, meshes[name]))
         for name in SOIL_MATERIALS
