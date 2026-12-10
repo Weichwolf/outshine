@@ -42,6 +42,7 @@ class GroundCrosswalk:
     landings: tuple[shapely.Polygon, ...] = ()
     profile_change_m: float = 0.0
     requires_grade_fit: bool = False
+    connected_course: shapely.LineString | None = None
 
     @property
     def marked(self):

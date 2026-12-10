@@ -36,7 +36,11 @@ from outshine.architecture.transport.walk_end_alignment import realigned_walk_la
 from outshine.architecture.transport.walk_runoff import fit_apron_runoff
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.drainage import added_ponding_depth, retained_drainage_outlet
+from outshine.terrain.drainage import (
+    added_ponding_depth,
+    retained_drainage_outlet,
+    retained_drainage_paths,
+)
 from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     replace_terrain_patch,
@@ -176,6 +180,32 @@ class PavementAssemblyTest(unittest.TestCase):
         self.assertLess(
             added_ponding_depth(before, corrected, area, obstacles, **grid), limit
         )
+
+    def test_joint_grading_keeps_outlets_for_both_lowered_floors(self):
+        pits = np.array([[1, 1], [3, 3]])
+
+        def before(xy):
+            return np.zeros(len(xy))
+
+        def after(xy):
+            lowered = (xy[:, None] == pits).all(axis=2).any(axis=1)
+            return -0.25 * lowered
+
+        paths = retained_drainage_paths(
+            before,
+            after,
+            shapely.box(0, 0, 4, 4),
+            shapely.Polygon(),
+            pitch_m=1,
+            margin_m=1,
+            max_samples=49,
+            maximum_depth_change=0.1,
+        )
+        np.testing.assert_array_equal([path.points[0] for path in paths], pits)
+        for path in paths:
+            self.assertTrue(np.any((path.points[-1] == -1) | (path.points[-1] == 5)))
+            np.testing.assert_array_equal(path.heights, 0)
+            self.assertAlmostEqual(path.depth_m, 0.1 - 8e-6)
 
     def test_vehicle_grade_grid_resolves_a_pavement_edge_contact(self):
         mesh = pavement(0, 0, 2, 2).mesh

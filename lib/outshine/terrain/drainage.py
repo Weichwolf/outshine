@@ -1,5 +1,6 @@
 """Lowest spill elevations on a sampled ground surface."""
 
+from dataclasses import dataclass
 from heapq import heapify, heappop, heappush
 
 import numpy as np
@@ -11,7 +12,14 @@ from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
 
-def spill_elevations(height, *, rise_per_cell_m=0.0):
+@dataclass(frozen=True, slots=True)
+class DrainagePath:
+    points: np.ndarray
+    heights: np.ndarray
+    depth_m: float
+
+
+def spill_elevations(height, *, rise_per_cell_m=0.0, receivers=None):
     elevations = np.asarray(height, dtype=float)
     rows, columns = elevations.shape
     open_ground = np.isfinite(elevations)
@@ -39,6 +47,8 @@ def spill_elevations(height, *, rise_per_cell_m=0.0):
             ):
                 continue
             remaining[y, x] = False
+            if receivers is not None:
+                receivers[y, x] = row * columns + column
             filled[y, x] = next_height = max(
                 float(elevations[y, x]), z + rise_per_cell_m
             )
@@ -88,7 +98,9 @@ def _drainage_grid(area, pitch_m, margin_m, max_samples):
     )
 
 
-def _compare_drainage(before, after, area, obstacles, pitch_m, margin_m, max_samples):
+def _compare_drainage(
+    before, after, area, obstacles, pitch_m, margin_m, max_samples, *, trace=False
+):
     grid = _drainage_grid(area, pitch_m, margin_m, max_samples)
     if grid is None:
         return None
@@ -106,9 +118,9 @@ def _compare_drainage(before, after, area, obstacles, pitch_m, margin_m, max_sam
     if np.any(edited & (old_covered != new_covered)):
         return None
     covered = exterior & old_covered & new_covered
-    previous, proposed = (
-        spill_elevations(np.where(covered, z, np.inf)) for z in (old, new)
-    )
+    receivers = np.full(old.shape, -1, dtype=np.int32) if trace else None
+    previous = spill_elevations(np.where(covered, old, np.inf), receivers=receivers)
+    proposed = spill_elevations(np.where(covered, new, np.inf))
     draining = covered & np.isfinite(previous) & np.isfinite(proposed)
     if not np.any(draining & edited) or np.any(edited & covered & ~draining):
         return None
@@ -116,7 +128,16 @@ def _compare_drainage(before, after, area, obstacles, pitch_m, margin_m, max_sam
     depth_change[draining] = (proposed[draining] - new[draining]) - (
         previous[draining] - old[draining]
     )
-    return xy.reshape(*x.shape, 2), old, new, covered, edited, previous, depth_change
+    return (
+        xy.reshape(*x.shape, 2),
+        old,
+        new,
+        covered,
+        edited,
+        previous,
+        receivers,
+        depth_change,
+    )
 
 
 def added_ponding_depth(
@@ -150,7 +171,7 @@ def retained_drainage_outlet(
     )
     if survey is None:
         return None
-    xy, old, new, covered, edited, previous, depth_change = survey
+    xy, old, new, covered, edited, previous, _, depth_change = survey
     source = np.unravel_index(depth_change.argmax(), depth_change.shape)
     if depth_change[source] <= maximum_depth_change:
         return None
@@ -188,6 +209,52 @@ def retained_drainage_outlet(
                 parent[there] = here
                 heappush(pending, (*cost, *there))
     return None
+
+
+def retained_drainage_paths(
+    before,
+    after,
+    area,
+    obstacles,
+    *,
+    pitch_m,
+    margin_m,
+    max_samples,
+    maximum_depth_change,
+):
+    if area.is_empty:
+        return ()
+    survey = _compare_drainage(
+        before, after, area, obstacles, pitch_m, margin_m, max_samples, trace=True
+    )
+    if survey is None:
+        return ()
+    xy, old, _, _, _, spill, receivers, depth = survey
+    coordinates = xy.reshape(-1, 2)
+    elevations = old.ravel()
+    receivers = receivers.ravel()
+    depth = depth.ravel()
+    excess = np.flatnonzero(depth > maximum_depth_change)
+    spill = spill.ravel()
+    remaining = max_samples
+    paths = []
+    for pit in excess[np.argsort(-depth[excess], kind="stable")]:
+        chain = [pit]
+        while receivers[chain[-1]] >= 0 and len(chain) < remaining:
+            chain.append(receivers[chain[-1]])
+        if receivers[chain[-1]] >= 0:
+            break
+        cap = (
+            spill[pit]
+            - elevations[pit]
+            + maximum_depth_change
+            - 4 * CONTACT_TOLERANCE_M
+        )
+        paths.append(DrainagePath(coordinates[chain], elevations[chain], cap))
+        remaining -= len(chain)
+        if remaining == 0:
+            break
+    return tuple(paths)
 
 
 def drainage_guide(height):

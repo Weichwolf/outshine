@@ -84,6 +84,7 @@ def junction_grade_constraints(
     ramp_bands=(),
     remeshed_faces=None,
     original_road_height=None,
+    minimum_walk_overlap=1e-8,
 ):
     v, f = mesh.vertices, mesh.triangles
     lattice = shapely.STRtree(shapely.polygons(v[f, :2]))
@@ -99,10 +100,11 @@ def junction_grade_constraints(
         gradients = subdivision.gradients
     rows, upper, lower, elastic = [], [], [], []
 
-    def faces_in(region):
+    def faces_in(region, minimum_area=1e-8):
         hit = index.query(region, "intersects")
         return hit[
-            shapely.area(shapely.intersection(index.geometries[hit], region)) > 1e-8
+            shapely.area(shapely.intersection(index.geometries[hit], region))
+            > minimum_area
         ]
 
     def add(matrix, positive, negative, target=False):
@@ -161,7 +163,12 @@ def junction_grade_constraints(
         vehicle_count += len(baseline)
 
     for region, axes in walk_bands:
-        slopes(faces_in(region), axes, [grade, crossfall], target=True)
+        slopes(
+            faces_in(region, minimum_walk_overlap),
+            axes,
+            [grade, crossfall],
+            target=True,
+        )
     walk, heading = walk_bands[0]
     adjacent = walk_areas.difference(walk)
     outside = (

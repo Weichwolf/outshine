@@ -12,6 +12,7 @@ from outshine.architecture.transport.crossing_approaches import (
     fit_crossing_approaches,
     fit_outer_walk_approach,
 )
+from outshine.architecture.transport.crossing_corridor import plan_crossing_corridor
 from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
@@ -371,6 +372,41 @@ def _fit_connected_crossing(
     return product, staged, work, fit.approaches
 
 
+def _fit_joint_crossing(
+    crossing, pair, routes, surfaces, extent, fixed, pavement, plinths, accepts
+):
+    corridor = plan_crossing_corridor(crossing, pair, routes, surfaces, extent, fixed)
+    if corridor is None:
+        return None
+    drainage = ()
+    for _ in range(2):
+        fit = corridor.fit(drainage)
+        if fit is None:
+            return None
+        staged, product = _stage_crossing(crossing, pavement, surfaces, fit)
+        revised = surfaces | staged
+        if (
+            product is None
+            or product.centreline_grade > MAXIMUM_GRADE + 1e-7
+            or not corridor.joins(product, revised)
+            or _approach_passage(product, (), revised) is None
+        ):
+            return None
+        if accepts(surfaces, revised, fit.affected):
+            return (
+                replace(product, connected_course=corridor.path),
+                staged,
+                fit.affected,
+                pair,
+            )
+        if drainage:
+            break
+        drainage = plinths.drainage_paths(surfaces, revised, fit.affected)
+        if not drainage:
+            break
+    return None
+
+
 def install_crossing_fits(
     crossings,
     routes,
@@ -535,6 +571,18 @@ def install_crossing_fits(
                             accepts,
                             soil=SOIL_MATERIALS,
                         )
+                if connected is None and was_pending:
+                    connected = _fit_joint_crossing(
+                        crossing,
+                        pair,
+                        routes,
+                        surfaces,
+                        extent,
+                        fixed,
+                        pavement,
+                        plinths,
+                        accepts,
+                    )
                 if connected is not None:
                     crossing, staged, area, revised_approaches = connected
                     for index, item in zip(linked, revised_approaches, strict=True):

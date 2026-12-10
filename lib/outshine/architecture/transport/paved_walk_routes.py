@@ -322,6 +322,7 @@ def find_paved_walk(
     maximum_traces,
     maximum_crossfall=None,
     guides=(),
+    verified_guides=(),
 ):
     """Trace a supported walk. With a crossfall limit, check both grades across its width."""
     ends = np.asarray([start, finish], dtype=float)
@@ -409,7 +410,10 @@ def find_paved_walk(
     if not remaining:
         return None
     planned_lines = _planned_lines(guides, maximum_sites)
-    for candidate in _planned_courses(planned_lines, centre, ends, width):
+    candidates = _planned_courses(
+        (*verified_guides, *planned_lines), centre, ends, width
+    )
+    for candidate in candidates:
         points = shapely.get_coordinates(candidate)
         edges = shapely.linestrings(np.stack((points[:-1], points[1:]), axis=1))
         if len(edges) > remaining:
