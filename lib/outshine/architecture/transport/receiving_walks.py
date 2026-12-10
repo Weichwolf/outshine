@@ -140,22 +140,28 @@ def receiving_walk_layouts(floor, routes, walks, occupied, reverse):
             grid_size=1e-6,
         )
         for _, goal, forward in ports[:4]:
-            throat = toe + width * (0.65 * direction + 0.12 * forward)
-            axis = shapely.LineString([*prefix.coords, throat, goal])
-            extension = axis.buffer(width / 2, quad_segs=ROUND_SEGMENTS)
-            extension = extension.difference(
-                floor.footprint.difference(former, grid_size=1e-6)
+            throats = (
+                toe - width / 2 * direction,
+                toe + width * (0.65 * direction + 0.12 * forward),
             )
             neighbour = receiving.intersection(origin.buffer(3 * width)).buffer(0)
-            area = shapely.union_all([former, extension, neighbour], grid_size=1e-6)
-            area = area.difference(occupied, grid_size=1e-6).buffer(0)
-            if area.geom_type != "Polygon" or occupied.intersection(former).area > 1e-6:
+            retained = floor.footprint.difference(former, grid_size=1e-6)
+            if occupied.intersection(former).area > 1e-6:
                 continue
-            domain = area.union(floor.footprint)
-            if domain.buffer(CONTACT_TOLERANCE_M).covers(
-                axis.buffer(_clearance_radius(PASSAGE_WIDTH_M))
-            ):
-                yield ReceivingWalkLayout(axis, area, seat, tail, width)
+            for throat in throats:
+                axis = shapely.LineString([*prefix.coords, throat, goal])
+                extension = axis.buffer(width / 2, quad_segs=ROUND_SEGMENTS).difference(
+                    retained
+                )
+                area = shapely.union_all([former, extension, neighbour], grid_size=1e-6)
+                area = area.difference(occupied, grid_size=1e-6).buffer(0)
+                if area.geom_type != "Polygon":
+                    continue
+                domain = area.union(floor.footprint)
+                if domain.buffer(CONTACT_TOLERANCE_M).covers(
+                    axis.buffer(_clearance_radius(PASSAGE_WIDTH_M))
+                ):
+                    yield ReceivingWalkLayout(axis, area, seat, tail, width)
 
 
 def fit_receiving_floor(layout, ramp, ground, retained_walks):

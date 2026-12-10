@@ -113,7 +113,16 @@ def _subdivision(grid, local):
 
 
 def _solve(
-    mesh, grid, system, rhs, scale, pinned, vertical_limit, *, budget=JUNCTION_BUDGET
+    mesh,
+    grid,
+    system,
+    rhs,
+    scale,
+    pinned,
+    vertical_limit,
+    *,
+    budget=JUNCTION_BUDGET,
+    allow_lowering=True,
 ):
     deadline = monotonic() + budget.time_limit_s
     free = np.flatnonzero(~pinned)
@@ -135,12 +144,12 @@ def _solve(
         ),
         format="csc",
     )
+    minimum = -vertical_limit if allow_lowering else 0.0
     fit = linprog(
         np.r_[np.zeros(len(free)), weight[free]],
         A_ub=inequalities,
         b_ub=np.r_[rhs, np.zeros(2 * len(free))],
-        bounds=[(-vertical_limit, vertical_limit)] * len(free)
-        + [(0, None)] * len(free),
+        bounds=[(minimum, vertical_limit)] * len(free) + [(0, None)] * len(free),
         method="highs-ds",
         options={
             "time_limit": budget.time_limit_s,
@@ -169,7 +178,9 @@ def _solve(
     cost = diags(weight, format="csc") + bending.T @ bending
     limit = eye(len(result), format="csc")
     constraints = vstack((directions, limit, -limit), format="csc")
-    bounds = np.r_[rhs, np.full(2 * len(result), vertical_limit)]
+    bounds = np.r_[
+        rhs, np.full(len(result), vertical_limit), np.full(len(result), -minimum)
+    ]
     remaining = deadline - monotonic()
     if remaining <= 0:
         return result
