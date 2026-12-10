@@ -152,6 +152,11 @@ class LocalGeometry(Mapping):
                     for approach in self.architecture.relative_walk_approaches
                     if approach.footprint.intersects(window)
                 ),
+                *(
+                    floor.route.line
+                    for floor in self.architecture.relative_walk_ramps
+                    if floor.footprint.intersects(window)
+                ),
             ),
         )
 

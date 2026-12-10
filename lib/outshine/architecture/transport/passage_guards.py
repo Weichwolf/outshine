@@ -3,6 +3,8 @@
 import numpy as np
 import shapely
 
+from outshine.geometry.polygons import polygons
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     ROUTE_MATERIALS,
     SOIL_MATERIALS,
@@ -125,16 +127,32 @@ def draw_passage_guards(meshes, passages, extent):
         openings = list(floor.side_openings)
         if floor.joined_edge is not None:
             openings.append(floor.joined_edge)
-        openings = shapely.union_all(openings).buffer(OPENING_CLEARANCE_M)
         bounds = np.asarray(floor.footprint.bounds).reshape(2, 2) + [
             [-PROBE_M],
             [PROBE_M],
         ]
         ground = _surrounding_height(meshes, bounds)
         walls = _wall_probes(meshes, bounds)
-        for side in (0, 1):
-            edge = floor.route.sections[:, side]
-            direction = floor.route.sections[:, 1 - side] - edge
+        sections = floor.route.sections
+        sides = sections.transpose(1, 0, 2)
+        rim = floor.footprint.boundary.buffer(CONTACT_TOLERANCE_M)
+        if shapely.covers(rim, shapely.linestrings(sides)).all():
+            edges = zip(sides, sides[::-1] - sides, strict=True)
+        else:
+            openings.extend(shapely.linestrings(sections[[0, -1]]))
+            edges = _guard_rim(floor.footprint)
+        passages_open = shapely.union_all(openings).buffer(OPENING_CLEARANCE_M)
+        for edge, direction in edges:
             _guard_open_side(
-                meshes, floor, edge, direction, openings, extent, ground, walls
+                meshes, floor, edge, direction, passages_open, extent, ground, walls
             )
+
+
+def _guard_rim(footprint):
+    for polygon in polygons(shapely.orient_polygons(footprint)):
+        for ring in (polygon.exterior, *polygon.interiors):
+            edge = np.asarray(ring.coords)
+            along = np.diff(edge, axis=0)
+            normal = along[:, ::-1] * [-1, 1] / np.linalg.norm(along, axis=1)[:, None]
+            inward = normal + np.roll(normal, 1, axis=0)
+            yield edge, np.vstack((inward, inward[0]))
