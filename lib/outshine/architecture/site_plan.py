@@ -45,6 +45,7 @@ class ArchitecturePlan:
     deck_landings: tuple[tuple, dict] = field(default_factory=lambda: ((), {}))
     landing_ground: object | None = None
     road_benches: tuple = ()
+    ground_crosswalks: tuple = ()
     water_bridgeheads: tuple = ()
     water_bridge_feeders: tuple = ()
     road_crossing_gaps: tuple = ()
