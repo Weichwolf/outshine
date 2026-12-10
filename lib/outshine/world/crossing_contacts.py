@@ -1,13 +1,19 @@
 """Commit a crossing edit only after its pavement contacts have been rebuilt."""
 
 from dataclasses import replace
+from functools import partial
 
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.crossing_grades import AREA_TOLERANCE_M2
 from outshine.architecture.transport.ground_crosswalks import remeasure_crosswalk
 from outshine.architecture.transport.pavement_crossing_fit import fit_pavement_crossing
 from outshine.architecture.transport.pavement_junction_fit import fit_junction_crossing
+from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
+from outshine.contracts import Mesh
+from outshine.geometry.mesh_crop import crop_triangles
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M, has_matching_surface
 from outshine.terrain.ground_surface import (
     PAVED_WALK_MATERIALS,
     SOIL_MATERIALS,
@@ -15,11 +21,32 @@ from outshine.terrain.ground_surface import (
 )
 
 
+def _rebuild_ramps(ramps, fit, pavement):
+    if fit.correction is None:
+        return ramps
+    revised = []
+    for floor, walls in ramps:
+        shared = fit.affected.intersection(floor.footprint)
+        if shared.area <= AREA_TOLERANCE_M2:
+            revised.append((floor, walls))
+            continue
+        ramp = refit_ramp(floor, walls, fit.correction, fit.affected)
+        if ramp is None:
+            return None
+        surface = Mesh(*crop_triangles(*pavement[floor.route.material], shared.bounds))
+        if not has_matching_surface(
+            ramp[0].surface.mesh, surface, shared, CONTACT_TOLERANCE_M
+        ):
+            return None
+        revised.append(ramp)
+    return tuple(revised)
+
+
 def install_crossing_fits(
-    crossings, routes, pavement, meshes, ground_faces, extent, reserved
+    crossings, routes, pavement, meshes, ground_faces, extent, reserved, *, ramps=()
 ):
     if not any(crossing.marked for crossing in crossings):
-        return crossings
+        return crossings, ramps
     names = ("road", *PAVED_WALK_MATERIALS, *SOIL_MATERIALS)
     surfaces, other_faces = {}, {}
     for name in names:
@@ -35,6 +62,7 @@ def install_crossing_fits(
             other_faces[name] = f[~ground]
     built = []
     edited = set()
+    ramp_areas = shapely.union_all([floor.footprint for floor, _ in ramps])
     for crossing in crossings:
         protected = shapely.union_all(
             [
@@ -42,8 +70,15 @@ def install_crossing_fits(
                 *(other.footprint for other in crossings if other is not crossing),
             ]
         )
-        for planner in (fit_pavement_crossing, fit_junction_crossing):
-            fit = planner(crossing, routes, surfaces, extent, protected)
+        fixed = protected.union(ramp_areas)
+        candidates = [(fit_pavement_crossing, fixed), (fit_junction_crossing, fixed)]
+        if ramps:
+            joint = partial(
+                fit_junction_crossing, ramps=tuple(floor for floor, _ in ramps)
+            )
+            candidates.append((joint, protected))
+        for planner, edge_reservations in candidates:
+            fit = planner(crossing, routes, surfaces, extent, edge_reservations)
             if fit is None:
                 continue
             staged = {
@@ -62,8 +97,12 @@ def install_crossing_fits(
                 revised["road"],
                 tuple(revised[name] for name in PAVED_WALK_MATERIALS),
             )
-            if product is not None:
+            if product is None:
+                continue
+            revised_ramps = _rebuild_ramps(ramps, fit, revised)
+            if revised_ramps is not None:
                 surfaces = revised
+                ramps = revised_ramps
                 reserved = reserved.union(fit.affected)
                 edited.update(staged)
                 crossing = replace(product, profile_change_m=fit.maximum_change_m)
@@ -83,4 +122,4 @@ def install_crossing_fits(
             if isinstance(meshes[name][0], np.ndarray)
             else (points.tolist(), topology.tolist())
         )
-    return tuple(built)
+    return tuple(built), ramps

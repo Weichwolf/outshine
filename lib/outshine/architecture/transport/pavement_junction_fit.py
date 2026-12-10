@@ -45,6 +45,7 @@ from .pavement_crossing_fit import (
     _road_segment,
     _transform,
 )
+from .ramp_grade_contacts import ramp_grade_bands
 from .road_grades import GRADE_LIMITS
 
 JUNCTION_BUDGET = HeightBudget(time_limit_s=1, max_vertices=4096, max_faces=32768)
@@ -177,7 +178,7 @@ def _solve(mesh, grid, system, rhs, scale, pinned, vertical_limit):
     return result
 
 
-def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
+def fit_junction_crossing(crossing, routes, surfaces, extent, reserved, *, ramps=()):
     if not crossing.marked:
         return None
     contact = _road_segment(crossing, routes)
@@ -207,6 +208,14 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
     work = unproject(area)
     if not extent.covers(work):
         return None
+    local_ramps = tuple(floor for floor in ramps if floor.footprint.intersects(work))
+    if ramps and not local_ramps:
+        return None
+    resting, ramp_bands = [], []
+    for floor in local_ramps:
+        stationary, bands = ramp_grade_bands(floor, project, work)
+        resting.append(stationary)
+        ramp_bands.extend((zone, forward @ axes.T) for zone, forward in bands)
     local = dict(_local_panels(surfaces, origin, axes, work))
     limits = np.array([MAXIMUM_GRADE, CROSSING_CROSSFALL])
     needs_fit = False
@@ -232,7 +241,7 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
         ]
     )
     blocked = shapely.union_all(
-        [project(reserved), faster_roads, openings]
+        [project(reserved), faster_roads, openings, *resting]
     ).intersection(area)
     bounds = _pavement_areas(local, area)
     walk_ground = shapely.union_all(
@@ -275,6 +284,7 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
             heading,
             *limits,
             subdivision=subdivision,
+            ramp_bands=ramp_bands,
         )
     except ValueError:
         return None
@@ -298,4 +308,9 @@ def fit_junction_crossing(crossing, routes, surfaces, extent, reserved):
     if not patches:
         return None
     affected = unproject(shapely.union_all(grid[active]))
-    return CrossingGroundFit(patches, affected, float(abs(correction).max()))
+    field = None
+    if local_ramps:
+        xy = _transform(mesh.vertices[:, :2], axes) + origin
+        used, faces = np.unique(mesh.triangles[active], return_inverse=True)
+        field = Mesh(np.c_[xy[used], correction[used]], faces.reshape(-1, 3))
+    return CrossingGroundFit(patches, affected, float(abs(correction).max()), field)

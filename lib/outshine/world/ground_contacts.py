@@ -2347,7 +2347,6 @@ def fit_ground_contacts(
             roads[material] = roads[material].union(added)
             paved_areas = paved_areas.union(added)
         ramp_cut = shapely.union_all([floor.footprint for floor, _ in ramps])
-        architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
     footprints.update({i: roads[name] for i, name in enumerate(ROUTE_MATERIALS, 2)})
     embedded_rail_blockers = (
         bodies,
@@ -2819,13 +2818,11 @@ def fit_ground_contacts(
             if shore.contacts:
                 dry_banks.append(dry_shore_edges(shore, terrain, triangles))
 
-    for floor, walls in ramps:
+    for floor, _ in ramps:
         ramp = floor.surface.mesh
         material = floor.route.material
         add_ground_surface(material, ramp.vertices, ramp.triangles)
         roads[material] = roads[material].union(floor.footprint)
-        for edges, heights in walls:
-            vertical_faces(meshes, "retaining wall", edges, heights)
 
     def ground_mesh(material):
         if material not in ground_pavement:
@@ -2876,7 +2873,7 @@ def fit_ground_contacts(
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
     if architecture.ground_crosswalks:
-        architecture.ground_crosswalks = install_crossing_fits(
+        architecture.ground_crosswalks, ramps = install_crossing_fits(
             architecture.ground_crosswalks,
             paved,
             roads["road"],
@@ -2885,13 +2882,18 @@ def fit_ground_contacts(
             extent,
             shapely.union_all([
                 reserved_paint, bridge_cuts, road_cut, fitted_path_cut,
-                ramp_cut, cuts, *structures, *(footprint for footprint, _, _ in pieces),
+                cuts, *structures, *(footprint for footprint, _, _ in pieces),
                 *(work.footprint for work, _ in earthworks),
                 *(formation.footprint for formation, _ in surface_rails),
             ]),
+            ramps=ramps,
         )
         road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+    architecture.relative_walk_ramps = tuple(floor for floor, _ in ramps)
+    for _, walls in ramps:
+        for edges, heights in walls:
+            vertical_faces(meshes, "retaining wall", edges, heights)
     architecture.relative_walk_approaches = tuple(
         measure_relative_walks(architecture.relative_walk_approaches, ground_mesh)
     )

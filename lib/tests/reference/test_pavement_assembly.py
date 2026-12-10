@@ -4,6 +4,7 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
+from outshine.architecture.transport.bridge_passages import Passage
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.heights import _gradient_weights, surface_bends
 from outshine.architecture.transport.junction_grade_constraints import (
@@ -19,6 +20,7 @@ from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
 )
+from outshine.architecture.transport.ramp_grade_contacts import refit_ramp
 from outshine.architecture.transport.road_grade_contacts import (
     pavement_route_profile,
     profile_grade,
@@ -49,6 +51,32 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_ramp_and_retaining_edges_share_the_noded_ground_correction(self):
+        area = shapely.box(0, -1, 4, 1)
+        ramp = pavement(*area.bounds)
+        floor = Passage(
+            SimpleNamespace(footprint=area), SurfaceSampler(ramp.mesh), np.empty(0)
+        )
+        contact = np.array([[[0.0, -1, 0.0], [4.0, -1, 0.12]]])
+        patch = shapely.box(0, -1, 2, 1)
+        field = patch_mesh(
+            patch, lambda xy: -0.04 * (1 - abs(xy[:, 0] - 1)), np.zeros(2), 1
+        )
+        built, ((edge, bank),) = refit_ramp(
+            floor, ((contact, contact[..., 2] - 0.4),), field, patch
+        )
+        nodes = edge[..., :2].reshape(-1, 2)
+        self.assertTrue(np.any(nodes[:, 0] == 1))
+        np.testing.assert_allclose(edge[..., 2] - bank, 0.4, atol=1e-9)
+        np.testing.assert_allclose(
+            built.surface.partition_heights(nodes), edge[..., 2].ravel(), atol=2e-6
+        )
+        np.testing.assert_allclose(
+            built.surface.partition_heights(np.array([[1, 0], [3, 0]])),
+            [-0.01, 0.09],
+            atol=2e-6,
+        )
+
     def test_steep_walk_rejoins_the_same_pavement_off_axis(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
 
@@ -642,6 +670,39 @@ class PavementAssemblyTest(unittest.TestCase):
             xy, faces, xy[faces].mean(axis=1), _gradient_weights(xy, faces)
         )
         self.assertLess(np.linalg.norm(bend @ fit), np.linalg.norm(bend @ minimum))
+
+    def test_crossing_fits_next_to_retained_walk_approaches(self):
+        def height(xy):
+            x, y = xy.T
+            return 0.11 * x + 0.011 * y + 0.35 * np.clip((abs(y) - 5.5) / 2, 0, 1)
+
+        def walk(start, end, **tags):
+            return (
+                "transportation",
+                shapely.LineString([(0, start), (0, end)]),
+                {"class": "path", "subclass": "footway", "surface": "paved", **tags},
+            )
+
+        road = (
+            "transportation",
+            shapely.LineString([(-32, 0), (32, 0)]),
+            {"class": "minor", "surface": "paved", "width": "5.5", "id": 10},
+        )
+        features = [road, walk(-23, 23, layer=-1, id=21), walk(-30, -23), walk(23, 30)]
+        world = assemble(SimpleNamespace(height=height, features=features), 34)
+        self.assertEqual(len(world.architecture.relative_walk_ramps), 2)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertGreater(crossing.profile_change_m, 0.1)
+        route = world.paved_walk_route(
+            (0, -4.1),
+            (0, 4.1),
+            crossing.course.buffer(0.95),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(route)
+        self.assertAlmostEqual(route.length, 8.2)
 
     def test_crossing_grade_can_fit_both_legs_of_a_nearby_junction(self):
         road = {"class": "minor", "surface": "paved", "width": "5.0"}
