@@ -32,13 +32,51 @@ def _continuous_panels(surface, index, faces, swept):
     return True
 
 
-def _walk_grid(centre, ends, spacing, maximum_sites):
-    bounds = np.asarray(centre.bounds).reshape(2, 2)
-    low = np.ceil(bounds[0] / spacing)
-    high = np.floor(bounds[1] / spacing)
-    shape = high - low + 1
-    if np.any(shape <= 0) or np.prod(shape) > maximum_sites:
+def _sparse_walk_grid(centre, low, high, spacing, maximum_sites):
+    axes = np.argsort(-(high - low), kind="stable")
+    first, last = low[axes], high[axes]
+    if last[1] - first[1] + 1 > maximum_sites:
         return None
+    rows = np.arange(first[1], last[1] + 1)
+    sections = np.stack(
+        (
+            np.column_stack((np.full(len(rows), first[0]), rows)),
+            np.column_stack((np.full(len(rows), last[0]), rows)),
+        ),
+        axis=1,
+    )
+    sections = shapely.linestrings(sections[..., axes] * spacing)
+    pieces, owner = shapely.get_parts(
+        shapely.intersection(sections, centre), return_index=True
+    )
+    valid = ~shapely.is_empty(pieces)
+    pieces, owner = pieces[valid], owner[valid]
+    ranges = shapely.bounds(pieces)[:, (axes[0], axes[0] + 2)] / spacing
+    start = np.ceil(np.nextafter(ranges[:, 0], -np.inf)).astype(int)
+    stop = np.floor(np.nextafter(ranges[:, 1], np.inf)).astype(int)
+    counts = np.maximum(stop - start + 1, 0)
+    if counts.sum() > maximum_sites:
+        return None
+    stops = np.cumsum(counts)
+    columns = np.repeat(start - (stops - counts), counts) + np.arange(counts.sum())
+    sites = np.unique(np.column_stack((np.repeat(owner, counts), columns)), axis=0)
+    vertices = np.column_stack((sites[:, 1], rows[sites[:, 0]]))[:, axes] * spacing
+    keep = shapely.intersects_xy(centre, *vertices.T)
+    sites, vertices = sites[keep], vertices[keep]
+    coordinate = np.dtype([("row", sites.dtype), ("column", sites.dtype)])
+    keys = sites.view(coordinate).ravel()
+    edges = []
+    for shift in ((0, 1), (1, 0), (1, 1), (1, -1)):
+        wanted = (sites + shift).view(coordinate).ravel()
+        match = np.searchsorted(keys, wanted)
+        source = np.flatnonzero(match < len(keys))
+        source = source[keys[match[source]] == wanted[source]]
+        edges.append(np.column_stack((source, match[source])))
+    return vertices, np.concatenate(edges) + 2
+
+
+def _dense_walk_grid(centre, low, high, spacing):
+    shape = high - low + 1
     columns, rows = shape.astype(int)
     east, north = (low[0] + np.arange(columns)), (low[1] + np.arange(rows))
     lattice = spacing * np.stack(np.meshgrid(east, north), axis=2)
@@ -53,15 +91,33 @@ def _walk_grid(centre, ends, spacing, maximum_sites):
         np.column_stack((ids[:-1, :-1].ravel(), ids[1:, 1:].ravel())),
         np.column_stack((ids[:-1, 1:].ravel(), ids[1:, :-1].ravel())),
     ]
-    points = np.vstack((ends, flat[keep]))
+    edges = np.concatenate(edges)
+    return flat[keep], edges[(edges >= 0).all(axis=1)]
+
+
+def _walk_grid(centre, ends, spacing, maximum_sites):
+    bounds = np.asarray(centre.bounds).reshape(2, 2)
+    low = np.ceil(bounds[0] / spacing).astype(int)
+    high = np.floor(bounds[1] / spacing).astype(int)
+    cols, rows = high - low + 1
+    if min(cols, rows) <= 0:
+        return None
+    grid = (
+        _dense_walk_grid(centre, low, high, spacing)
+        if int(cols) * int(rows) <= maximum_sites
+        else _sparse_walk_grid(centre, low, high, spacing, maximum_sites)
+    )
+    if grid is None:
+        return None
+    vertices, links = grid
+    points = np.vstack((ends, vertices))
+    edges = [links]
     for endpoint in (0, 1):
         near = np.flatnonzero(
             np.linalg.norm(points[2:] - ends[endpoint], axis=1) <= spacing * np.sqrt(2)
         )
         edges.append(np.column_stack((np.full(len(near), endpoint), near + 2)))
-    edges = np.concatenate(edges)
-    edges = edges[(edges >= 0).all(axis=1)]
-    return points, edges
+    return points, np.concatenate(edges)
 
 
 def _planned_courses(guides, centre, ends, width, maximum_sites):
