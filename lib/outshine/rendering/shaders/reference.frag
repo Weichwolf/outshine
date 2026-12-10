@@ -116,6 +116,7 @@ uniform vec4 surfaceMoisture;
 uniform vec4 snowSurface;
 uniform vec2 snowSlope;
 uniform float glassIor;
+uniform int glazingPass;
 uniform bool waterSurface;
 uniform float waterIor;
 uniform vec4 waterBedTransform;
@@ -461,7 +462,7 @@ vec3 underwaterSegment(vec3 light, float distance, float startDepth, float hitDe
   return light * end + waterScatter * tau * mean;
 }
 
-float waterFresnel(float cosine, float iorRatio) {
+float dielectricFresnel(float cosine, float iorRatio) {
   float nv = clamp(cosine, 0., 1.);
   float ct2 = 1. - (1. - nv * nv) / (iorRatio * iorRatio);
   if (ct2 <= 0.) return 1.;
@@ -558,6 +559,28 @@ vec4 sampleLandscape(int coarse, int intermediate, int detail, vec2 dx, vec2 dy)
   return value;
 }
 
+vec3 viewAerial(vec3 light, vec3 ray, float distanceKm) {
+  Medium air = referenceAir(0.);
+  vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
+  ivec2 skySize = surfaceMapSize(SURFACE_MAP_SOLAR_SKY);
+  MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
+      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
+      MediumLutSize(float(skySize.x), float(skySize.y)));
+  vec3 airlight = surfaceMapLevel(SURFACE_MAP_SOLAR_SKY, vec2(hazeUv.U, hazeUv.V), 0).rgb *
+                  (2.5 / 1.2) * solarIrradianceScale;
+  if (lunarSkyScale > 0.) {
+    MediumUv lunarUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
+        SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), moonDirection)),
+        MediumLutSize(float(skySize.x), float(skySize.y)));
+    airlight += surfaceMapLevel(SURFACE_MAP_LUNAR_SKY, vec2(lunarUv.U, lunarUv.V), 0).rgb *
+                (2.5 / 1.2) * lunarSkyScale;
+  }
+  light = mix(airlight, light, transmission);
+  if (visibilityLayers[0].z > 0.)
+    light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
+  return light;
+}
+
 void main(){
   if (shadowPass) {
 #ifdef OUTSHINE_LOCAL_SKYLIGHT
@@ -567,11 +590,29 @@ void main(){
     return;
   }
   if (reflectionCapture && dot(reflectionClip,vec4(point,1.))<0.) discard;
+  if (glazingPass == 1) {
+    gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
+    return;
+  }
   vec3 view=normalize(eye-point);
   vec3 dx=dFdx(point),dy=dFdy(point);
   vec3 n=normalize(cross(dx,dy));
   if(dot(n,view)<0.) n=-n;
   vec3 geometricNormal=n;
+  if (glazingPass == 2) {
+    float faceReflectance = dielectricFresnel(dot(n, view), glassIor);
+    float reflectance = 2. * faceReflectance / (1. + faceReflectance);
+    vec3 ray = reflect(-view, n);
+    vec3 light = filteredSky(ray, surface.a);
+#ifdef OUTSHINE_LOCAL_SKYLIGHT
+    light *= skylightVisibility(n, ray, surface.a).specular;
+#endif
+    if (!reflectionCapture)
+      light = viewAerial(light, -view, length(point - eye) * .001);
+    gl_FragDepth=log2(1.+1./gl_FragCoord.w)/log2(240001.);
+    colour = vec4(reflectance * light, reflectance);
+    return;
+  }
   if(dot(smoothNormal,smoothNormal)>.01) {
     n=normalize(smoothNormal);
     if (hasSupportNormals) {
@@ -989,7 +1030,7 @@ void main(){
     float hitDepth = max(waterEyeDepth + dot(waterSurfaceSlope, offset.xy) - offset.z, 0.);
     if (waterSurface) {
       vec3 exitRay = refract(-view, n, waterIor);
-      float reflection = waterFresnel(dot(n, view), 1. / waterIor);
+      float reflection = dielectricFresnel(dot(n, view), 1. / waterIor);
       vec3 sky = mix(waterHorizon, waterZenith, clamp(exitRay.z / .7, 0., 1.));
       vec3 reflected = reflectedSurface(
           reflect(-view, n), reflect(-view, geometricNormal), waterScatter);
@@ -1011,7 +1052,7 @@ void main(){
       bodyLight = transmittedScene(bodyLight, view, n, geometricNormal);
     vec3 flatRay = reflect(-view, geometricNormal);
     light = mix(bodyLight, reflectedEnvironment(ray, flatRay, lunarVisibility, unresolvedWater),
-                waterFresnel(dot(n, view), waterIor));
+                dielectricFresnel(dot(n, view), waterIor));
     float foam = max(whitecap, coastalFoam);
     if (foam > 0.) {
       vec3 foamLight = swashFoam.rgb * (diffuseSky(geometricNormal) +
@@ -1028,28 +1069,7 @@ void main(){
     vec3 ray = reflect(-view, level);
     vec3 bodyLight = hasTransmission ? transmittedScene(light, view, level, level) : light;
     vec3 reflected = reflectedEnvironment(ray, ray, lunarVisibility, 0.);
-    light = mix(light, mix(bodyLight, reflected, waterFresnel(view.z, waterIor)), swash);
+    light = mix(light, mix(bodyLight, reflected, dielectricFresnel(view.z, waterIor)), swash);
   }
-  // The veil carries extinction. The mapping uses only the shared planet geometry.
-  Medium air = referenceAir(0.);
-  vec3 ray = -view;
-  float distanceKm = length(point - eye) * .001;
-  vec3 transmission = segmentTransmission(veil, air, eyeKm, ray.z, distanceKm);
-  ivec2 skySize = surfaceMapSize(SURFACE_MAP_SOLAR_SKY);
-  MediumUv hazeUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
-      SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), skySun)),
-      MediumLutSize(float(skySize.x), float(skySize.y)));
-  vec3 airlight = surfaceMapLevel(SURFACE_MAP_SOLAR_SKY, vec2(hazeUv.U, hazeUv.V), 0).rgb *
-                  (2.5 / 1.2) * solarIrradianceScale;
-  if (lunarSkyScale > 0.) {
-    MediumUv lunarUv = skyViewAtmosphereSample(air.BottomRadiusKm, eyeKm,
-        SkyViewLook(ray.z, skyLightViewCos(ray, vec3(0., 0., 1.), moonDirection)),
-        MediumLutSize(float(skySize.x), float(skySize.y)));
-    airlight += surfaceMapLevel(SURFACE_MAP_LUNAR_SKY, vec2(lunarUv.U, lunarUv.V), 0).rgb *
-                (2.5 / 1.2) * lunarSkyScale;
-  }
-  light = mix(airlight, light + surfaceEmission, transmission);
-  if (visibilityLayers[0].z > 0.)
-    light = mix(visibilityAirlight, light, exp(-visibilityDepth(ray, 0., distanceKm)));
-  colour = vec4(light, 1.0);
+  colour = vec4(viewAerial(light + surfaceEmission, -view, length(point - eye) * .001), 1.);
 }
