@@ -5,6 +5,8 @@ from heapq import heapify, heappop, heappush
 import numpy as np
 import shapely
 
+from outshine.geometry.sampling import SURFACE_QUERY_LIMIT
+
 NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
 
 
@@ -61,7 +63,12 @@ def added_ponding_depth(
     xy = np.column_stack((x.ravel(), y.ravel()))
     exterior = ~shapely.intersects_xy(obstacles, x, y)
     edited = exterior & shapely.intersects_xy(area, x, y)
-    old, new = (height(xy).reshape(x.shape) for height in (before, after))
+    heights = np.empty((2, len(xy)))
+    for values, sample in zip(heights, (before, after), strict=True):
+        for start in range(0, len(xy), SURFACE_QUERY_LIMIT):
+            batch = slice(start, start + SURFACE_QUERY_LIMIT)
+            values[batch] = sample(xy[batch])
+    old, new = heights.reshape((2, *x.shape))
     old_covered, new_covered = np.isfinite(old), np.isfinite(new)
     if np.any(edited & (old_covered != new_covered)):
         return None
