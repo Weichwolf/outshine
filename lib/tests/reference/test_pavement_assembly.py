@@ -4,8 +4,9 @@ from types import SimpleNamespace
 import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
-from outshine.architecture.transport.bridge_passages import Passage
+from outshine.architecture.transport.bridge_passages import Passage, route_sections
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
+from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.heights import _gradient_weights, surface_bends
 from outshine.architecture.transport.junction_grade_constraints import (
@@ -28,6 +29,7 @@ from outshine.architecture.transport.road_grade_contacts import (
     surface_index,
 )
 from outshine.architecture.transport.walk_approach_grades import approach_regrade
+from outshine.architecture.transport.walk_end_alignment import realigned_walk_layouts
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import (
@@ -57,6 +59,58 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_realigning_a_ramp_retains_the_rest_landing_on_its_shared_tail(self):
+        existing = pavement(-3, -4, 42, 4).mesh
+        receiver = shapely.box(-3, -4, 0, 4)
+        ramp = shapely.LineString([(1, 0), (10, 0), (42, 0)])
+        rest = (22.0, 23.8)
+        alternatives = tuple(
+            realigned_walk_layouts(
+                ramp,
+                np.array([0.0, 0.75]),
+                1.8,
+                existing,
+                surface_index(existing),
+                receiver,
+                receiver,
+                landings=(rest,),
+            )
+        )
+        self.assertTrue(alternatives)
+        for line, (stations, _, _, footprint), (interval,), _ in alternatives:
+            self.assertLess(footprint.intersection(receiver).area, 1e-6)
+            self.assertAlmostEqual(line.coords[0][0], 0)
+            np.testing.assert_allclose(
+                shapely.get_coordinates(shapely.line_interpolate_point(line, interval)),
+                shapely.get_coordinates(shapely.line_interpolate_point(ramp, rest)),
+                atol=2e-6,
+                rtol=0,
+            )
+            self.assertTrue(np.isin(interval, stations).all())
+        index = surface_index(existing)
+        height = SurfaceSampler(existing, xy_tolerance_m=2e-6).partition_heights
+        approach = SimpleNamespace(width=1.8, material="sidewalk")
+        layout = route_sections(ramp, approach.width, fixed_stations=rest)
+        before = _fit_profile(approach, ramp, layout, existing, index, height, (rest,))
+        self.assertIsNotNone(before)
+        rebuilt = None
+        for line, _, intervals, merge in alternatives:
+            rebuilt = _fit_walk_lead(
+                approach, line, before, True, merge, existing, index, height, intervals
+            )
+            if rebuilt is not None:
+                break
+        self.assertIsNotNone(rebuilt)
+        shared_tail = np.array(
+            [(s, t) for s in np.linspace(21.0, 42, 42) for t in (-0.75, 0, 0.75)]
+        )
+        np.testing.assert_allclose(
+            rebuilt.surface.partition_heights(shared_tail),
+            before.surface.partition_heights(shared_tail),
+            atol=2e-6,
+            rtol=0,
+        )
+
     def test_apron_regrade_keeps_the_native_edge_projections(self):
         x = [0, 0.35, 1, 1.5, 4, 7, 8, 10, 12]
         y = [-1, -0.4, 0, 0.4, 1]

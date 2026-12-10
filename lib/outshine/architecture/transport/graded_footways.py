@@ -8,10 +8,15 @@ import shapely
 from shapely.ops import substring
 
 from outshine.contracts import Mesh
+from outshine.geometry.mesh_buffers import weld_triangle_corners
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.sampling import SURFACE_FACE_LIMIT, SurfaceSampler
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import PAVED_WALK_MATERIALS, route_area
+from outshine.terrain.ground_surface import (
+    PAVED_WALK_MATERIALS,
+    cut_terrain,
+    route_area,
+)
 
 from .bridge_passages import (
     PROFILE_SPACING_M,
@@ -59,11 +64,25 @@ def _rest_intervals(line, width, rise):
 
 
 def _fit_profile(
-    approach, line, layout, ground, index, height, levels, *, prefer_low_edge=False
+    approach,
+    line,
+    layout,
+    ground,
+    index,
+    height,
+    levels,
+    *,
+    prefer_low_edge=False,
+    end_profile=None,
 ):
     stations, sections, _, footprint = layout
     ties = tuple(shapely.LineString(edge) for edge in sections[[0, -1]])
-    profiles = tuple(pavement_edge_profile(ground, index, tie) for tie in ties)
+    profiles = (
+        pavement_edge_profile(ground, index, ties[0]),
+        pavement_edge_profile(ground, index, ties[1])
+        if end_profile is None
+        else end_profile,
+    )
     if any(profile is None for profile in profiles):
         return None
     columns = 3 + sum(len(profile.coords) - 2 for profile in profiles)
@@ -188,13 +207,95 @@ def _seated_walk(approach, ground, index, height, occupied, crossing_approaches)
     return None
 
 
+def _fit_walk_lead(approach, guide, floor, start, merge, ground, index, height, levels):
+    source = floor.route
+    shift = guide.length - source.line.length
+    stations = source.station if start else source.station[-1] - source.station[::-1]
+    sections = source.sections if start else source.sections[::-1, ::-1]
+    past = np.flatnonzero(
+        (stations > merge + approach.width) & (stations + shift < levels[0][0])
+    )
+    mesh = floor.surface.mesh
+    previous_index = surface_index(mesh)
+    for seam in past[:3]:
+        prefix = substring(guide, 0, stations[seam] + shift)
+        layout = route_sections(prefix, approach.width, spread_miters=True)
+        if layout is None or not np.allclose(
+            layout[1][-1], sections[seam], atol=CONTACT_TOLERANCE_M, rtol=0
+        ):
+            continue
+        tie = shapely.LineString(layout[1][-1])
+        end = pavement_edge_profile(mesh, previous_index, tie)
+        if end is None:
+            continue
+        new = _fit_profile(
+            approach, prefix, layout, ground, index, height, (), end_profile=end
+        )
+        if new is None:
+            continue
+        approach_z = new.surface.partition_heights(layout[1][-2:].mean(axis=1))
+        retained_z = floor.surface.partition_heights(
+            sections[seam : seam + 2].mean(axis=1)
+        )
+        rises = np.diff(np.stack((approach_z, retained_z)), axis=1).ravel()
+        steps = np.r_[np.diff(layout[0][-2:]), np.diff(stations[seam : seam + 2])]
+        if (
+            not np.isfinite(rises).all()
+            or abs(approach_z[-1] - retained_z[0]) > CONTACT_TOLERANCE_M
+            or abs(np.diff(rises / steps)[0]) > GRADE_CHANGE_PER_M * steps.mean() + 1e-7
+        ):
+            continue
+        old = sections[: seam + 1]
+        removed = shapely.union_all(
+            shapely.polygons(np.concatenate((old[:-1], old[1:, ::-1]), axis=1)),
+            grid_size=1e-6,
+        )
+        keep, topology = cut_terrain(mesh.vertices, mesh.triangles, removed)
+        patch = new.surface.mesh
+        points, faces = weld_triangle_corners(
+            np.concatenate((patch.vertices[patch.triangles], keep[topology])).reshape(
+                -1, 3
+            ),
+            CONTACT_TOLERANCE_M * 0.01,
+        )
+        panels = shapely.polygons(points[faces, :2])
+        valid = shapely.area(panels) > CONTACT_TOLERANCE_M**2
+        revised = replace(
+            source,
+            line=guide,
+            sections=np.concatenate((layout[1][:-1], sections[seam:])),
+            station=np.r_[layout[0][:-1], stations[seam:] + shift],
+            footprint=source.footprint.difference(removed).union(new.footprint),
+            floor=np.full(len(layout[0]) + len(stations) - seam - 1, -np.inf),
+            level_intervals=levels,
+        )
+        if (
+            not shapely.union_all(panels[valid])
+            .buffer(CONTACT_TOLERANCE_M)
+            .covers(revised.footprint)
+        ):
+            continue
+        try:
+            surface = replace(floor.surface, mesh=Mesh(points, faces[valid]))
+        except ValueError:
+            continue
+        return replace(
+            floor,
+            route=revised,
+            surface=surface,
+            breaks=shapely.boundary(panels[valid]),
+            joined_edge=new.joined_edge,
+            side_openings=(shapely.LineString(sections[-1]),),
+        )
+    return None
+
+
 def _realign_walk_end(
     approach, floor, ground, index, height, occupied, other_walks, walks, crossings
 ):
     course, width = approach.course, approach.width
     line = floor.route.line
-    if floor.route.level_intervals:
-        return None
+    landings = floor.route.level_intervals
     low, high = shapely.line_locate_point(course, shapely.get_point(line, [0, -1]))
     tails = (substring(course, 0, low), substring(course, high, course.length))
     grades = []
@@ -215,6 +316,9 @@ def _realign_walk_end(
     tail = tails[1] if at_start else tails[0].reverse()
     if not at_start:
         line = line.reverse()
+        landings = tuple(
+            (line.length - b, line.length - a) for a, b in reversed(landings)
+        )
     extent = shapely.box(*shapely.bounds(course)).buffer(
         (CONTACT_REACH_WIDTHS + 1) * width, quad_segs=1
     )
@@ -225,11 +329,24 @@ def _realign_walk_end(
             *(geometry.intersection(extent) for geometry in other_walks),
         ]
     )
-    for guide, layout in realigned_walk_layouts(
-        line, shapely.get_coordinates(origin)[0], width, ground, index, walks, occupied
+    for guide, layout, levels, merge in realigned_walk_layouts(
+        line,
+        shapely.get_coordinates(origin)[0],
+        width,
+        ground,
+        index,
+        walks,
+        occupied,
+        landings=landings,
     ):
-        fitted = _fit_profile(approach, guide, layout, ground, index, height, ())
-        if fitted is None:
+        fitted = (
+            _fit_walk_lead(
+                approach, guide, floor, at_start, merge, ground, index, height, levels
+            )
+            if levels
+            else _fit_profile(approach, guide, layout, ground, index, height, levels)
+        )
+        if fitted is None or fitted.footprint.intersection(occupied).area > 1e-5:
             continue
         walls = _retaining_sections(fitted, index, height)
         if walls is None:
@@ -241,7 +358,13 @@ def _realign_walk_end(
         if not at_start:
             updated = updated.reverse()
         footprint = fitted.footprint
-        if tail.length > CONTACT_TOLERANCE_M:
+        if levels:
+            retired = floor.footprint.difference(footprint, grid_size=1e-6)
+            added = footprint.difference(floor.footprint, grid_size=1e-6)
+            footprint = approach.footprint.difference(retired, grid_size=1e-6).union(
+                added, grid_size=1e-6
+            )
+        elif tail.length > CONTACT_TOLERANCE_M:
             footprint = footprint.union(route_area(tail, width))
         terminal = approach.terminal
         if shapely.dwithin(terminal, origin, CONTACT_TOLERANCE_M):
