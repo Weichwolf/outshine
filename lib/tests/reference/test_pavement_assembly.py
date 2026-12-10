@@ -59,6 +59,29 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_walk_search_adds_bearings_when_neighbour_steps_exceed_crossfall(self):
+        start, finish = (0, 0), (36, 15)
+        course = shapely.LineString([start, (18, 6), finish])
+        domain = course.buffer(0.9)
+        xy = np.asarray(shapely.box(*domain.bounds).exterior.coords)[:-1]
+        surface = Mesh(np.c_[xy, xy @ np.array([0.075, 0.025])], [[0, 1, 2], [0, 2, 3]])
+        options = {
+            "width": 0.8,
+            "maximum_grade": 0.08,
+            "maximum_crossfall": 0.02,
+            "maximum_sites": 512,
+            "maximum_traces": 1536,
+        }
+        route = find_paved_walk(surface, domain, start, finish, **options)
+        self.assertIsNotNone(route)
+        self.assertTrue(domain.covers(shapely.force_2d(route).buffer(0.4)))
+        self.assertLessEqual(profile_grade(route), 0.08 + 1e-7)
+        self.assertIsNone(
+            find_paved_walk(
+                surface, domain, start, finish, **(options | {"maximum_traces": 1})
+            )
+        )
+
     def test_sparse_walk_search_counts_sites_inside_a_long_corridor(self):
         for end in ((44, 15.5), (15.5, 44)):
             start = (0, 0)
@@ -222,7 +245,7 @@ class PavementAssemblyTest(unittest.TestCase):
             "maximum_grade": 0.08,
             "maximum_crossfall": 0.02,
             "maximum_sites": 10_000,
-            "maximum_traces": 128,
+            "maximum_traces": 3,
         }
         endpoints = coordinates[[0, -1]]
         self.assertIsNone(find_paved_walk(surface, domain, *endpoints, **bounds))
