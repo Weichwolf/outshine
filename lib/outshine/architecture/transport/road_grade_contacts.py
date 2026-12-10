@@ -19,30 +19,54 @@ def surface_index(mesh):
     return shapely.STRtree(shapely.polygons(mesh.vertices[mesh.triangles, :2]))
 
 
+def _covers_segment(pieces, origin, unit, length):
+    parts = shapely.get_parts(pieces)
+    points, owners = shapely.get_coordinates(parts, return_index=True)
+    if not len(points):
+        return False
+    distance = (points - origin) @ unit
+    left = np.full(len(parts), np.inf)
+    right = np.full(len(parts), -np.inf)
+    np.minimum.at(left, owners, distance)
+    np.maximum.at(right, owners, distance)
+    nonempty = np.flatnonzero(np.isfinite(left))
+    order = nonempty[np.argsort(left[nonempty])]
+    left, right = left[order], right[order]
+    reach = np.maximum.accumulate(right)
+    return bool(
+        left[0] <= TOLERANCE_M
+        and reach[-1] >= length - TOLERANCE_M
+        and np.all(left[1:] - reach[:-1] <= 2 * TOLERANCE_M)
+    )
+
+
 def pavement_edge_profile(mesh, index, edge):
+    length = edge.length
+    if length <= 0:
+        return None
+    origin, finish = np.asarray(edge.coords)[[0, -1], :2]
+    unit = (finish - origin) / length
     faces = index.query(edge, "intersects")
     triangles = index.geometries[faces]
     pieces = shapely.intersection(triangles[shapely.area(triangles) > 1e-10], edge)
     contacts = shapely.get_coordinates(pieces)
-    if not shapely.union_all(pieces).buffer(TOLERANCE_M).covers(edge):
+    if not _covers_segment(pieces, origin, unit, length):
         triangles = index.geometries[index.query(edge, "dwithin", TOLERANCE_M)]
         triangles = triangles[shapely.area(triangles) > 1e-10]
         nearby = shapely.intersection(
             shapely.buffer(triangles, TOLERANCE_M, quad_segs=1), edge
         )
-        if not shapely.union_all(nearby).buffer(TOLERANCE_M).covers(edge):
+        if not _covers_segment(nearby, origin, unit, length):
             return None
         points = shapely.get_coordinates(triangles)
         on_edge = shapely.dwithin(shapely.points(points), edge, TOLERANCE_M)
         contacts = np.r_[contacts, points[on_edge]]
 
-    direction = np.asarray(edge.coords)[-1] - edge.coords[0]
-    origin = np.asarray(edge.coords)[0]
-    distance = (contacts - origin) @ (direction / edge.length)
-    interior = (distance > TOLERANCE_M) & (distance < edge.length - TOLERANCE_M)
-    knots = np.unique(np.r_[0, distance[interior].round(7), edge.length])
-    xy = origin + knots[:, None] * (direction / edge.length)
-    xy[-1] = edge.coords[-1]
+    distance = (contacts - origin) @ unit
+    interior = (distance > TOLERANCE_M) & (distance < length - TOLERANCE_M)
+    knots = np.unique(np.r_[0, distance[interior].round(7), length])
+    xy = origin + knots[:, None] * unit
+    xy[-1] = finish
     sample, face = index.query(shapely.points(xy), "dwithin", TOLERANCE_M)
     valid = shapely.area(index.geometries[face]) > 1e-10
     sample, face = sample[valid], face[valid]

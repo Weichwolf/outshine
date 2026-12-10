@@ -53,7 +53,10 @@ def approach_regrade(approach, line, native):
     planes = fitted_xyz[target].copy()
     planes[..., 2] -= height_on_triangles(planes[..., :2], native_xyz[base])
     vertices, faces = project_triangles(cells, planes)
-    shoulders = _shoulder_correction(layout[1], width, native, index, fitted)
+    sections = layout[1]
+    centre = sections.mean(axis=1, keepdims=True)
+    outside = centre + (sections - centre) * (1 + 2 * EDGE_BLEND_M / width)
+    shoulders = _shoulder_correction(sections, outside, native, index, fitted)
     if shoulders is None:
         return None
     collars = shapely.polygons(shoulders[..., :2])
@@ -69,8 +72,14 @@ def approach_regrade(approach, line, native):
     triangles = points.reshape(-1, 3, 3)
     panels = shapely.polygons(triangles[..., :2])
     valid = shapely.area(panels) > AREA_TOLERANCE_M2
-    domain = shapely.union_all(panels[valid])
-    if abs(domain.area - shapely.area(panels[valid]).sum()) > 1e-5:
+    domain = shapely.union_all(
+        shapely.polygons(np.concatenate((outside[:-1], outside[1:, ::-1]), axis=1))
+    )
+    covered = shapely.union_all(panels[valid])
+    if (
+        covered.symmetric_difference(domain).area > 1e-5
+        or shapely.area(panels[valid]).sum() - covered.area > 1e-5
+    ):
         return None
     surface = (
         np.vstack((fitted.vertices, edge[0])),
@@ -97,9 +106,7 @@ def _apply_correction(native, correction, domain):
     return project_triangles(pieces, revised)
 
 
-def _shoulder_correction(sections, width, native, native_index, fitted):
-    centre = sections.mean(axis=1, keepdims=True)
-    outside = centre + (sections - centre) * (1 + 2 * EDGE_BLEND_M / width)
+def _shoulder_correction(sections, outside, native, native_index, fitted):
     fitted_index = surface_index(fitted)
     result = []
     for side in range(2):
