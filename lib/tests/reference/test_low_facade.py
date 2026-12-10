@@ -375,6 +375,61 @@ class LowFacadeTest(unittest.TestCase):
         for opening in (first, second):
             self.assertTrue(projected.disjoint(shapely.box(*opening).buffer(-0.01)))
 
+    def test_ground_floor_public_use_gets_a_glazed_entry_and_a_room(self):
+        polygon = shapely.box(-5, 0, 5, 7)
+        model = SimpleNamespace(
+            polygon=polygon,
+            foundation=SimpleNamespace(apron_m=0),
+            bottom=0.0,
+            top=4.5,
+            passages=(),
+            group=None,
+        )
+        faces = [[0, 1, 2], [0, 2, 3]]
+        walk = {"sidewalk": ([(-6, -2, 0), (6, -2, 0), (6, 0, 0), (-6, 0, 0)], faces)}
+        ground = WallGround(walk)
+        for observation, backed in (
+            ({"level": 0}, True),
+            ({"level": 1}, False),
+            ({"access": "private"}, False),
+        ):
+            facilities = [
+                ("poi", shapely.Point(1.5, 2.5), {"class": "restaurant", **observation})
+            ]
+            front = frontages(
+                [model], [()], facilities, shapely.Polygon(), {}, walk, ground
+            )[0]
+            self.assertEqual(front.public_entry, backed)
+            a, b = np.asarray(shapely.orient_polygons(polygon).exterior.coords)[
+                front.side : front.side + 2
+            ]
+            drawn = MeshBuffers()
+            draw_low_front(
+                drawn,
+                a,
+                b,
+                model.bottom,
+                model.top,
+                "wall",
+                FacadeView((0, -6)),
+                front,
+                footprint=polygon,
+                bays=False,
+            )
+            self.assertIn("entrance door", drawn)
+            if backed:
+                pane, _ = drawn[WINDOW_GLAZING]
+                floor, _ = drawn["interior floor"]
+                self.assertGreater(np.asarray(pane)[:, 2].max(), 2.0)
+                np.testing.assert_allclose(np.asarray(floor)[:, 2], front.sill)
+                self.assertTrue(
+                    shapely.covers(
+                        polygon, shapely.points(np.asarray(floor)[:, :2])
+                    ).all()
+                )
+            else:
+                self.assertNotIn(WINDOW_GLAZING, drawn)
+
     def test_frontage_uses_a_clear_path_and_lands_on_the_solved_pad(self):
         polygon = shapely.orient_polygons(shapely.box(-7, 0, 7, 15))
         model = SimpleNamespace(

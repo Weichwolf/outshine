@@ -50,6 +50,22 @@ SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
 WALK_MATERIALS = ("sidewalk", "unpaved path", "paving")
+PUBLIC_ENTRY_USES = frozenset(
+    {
+        "beer",
+        "cafe",
+        "cinema",
+        "fast_food",
+        "grocery",
+        "library",
+        "lodging",
+        "museum",
+        "pharmacy",
+        "restaurant",
+        "shop",
+        "town_hall",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -76,6 +92,7 @@ class Frontage:
     ramp: tuple[EntranceFloor, ...] = ()
     pave_landing: bool = False
     walk: EntranceWalk | None = None
+    public_entry: bool = False
 
     @property
     def needs_paving(self):
@@ -484,6 +501,21 @@ def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
             fronts[i] = replace(front, sill=bottom, floor=floor, walk=walk)
 
 
+def _public_frontages(footprints, features):
+    points = [
+        shape
+        for layer, shape, tags in features
+        if layer == "poi"
+        and shape.geom_type == "Point"
+        and tags.get("class") in PUBLIC_ENTRY_USES
+        and tags.get("access") not in NON_PUBLIC
+        and all(tags.get(key) in (None, "", 0, "0") for key in ("level", "layer"))
+    ]
+    sites, hosts = footprints.query(np.asarray(points, dtype=object), "within")
+    _, first, count = np.unique(sites, return_index=True, return_counts=True)
+    return set(hosts[first[count == 1]])
+
+
 def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
     eligible = []
     for index, (form, _) in enumerate(zip(forms, neighbours, strict=True)):
@@ -557,6 +589,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         )
     if not matches:
         return {}
+    public_frontages = _public_frontages(footprints, features)
     walk_support = [
         indexed_surface_elevations(mesh) for mesh in walkways if len(mesh[1])
     ]
@@ -686,6 +719,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             floor=floor,
             ramp=ramp,
             pave_landing=candidate.pave_landing,
+            public_entry=i in public_frontages,
         )
         if sill is None:
             stoops[i] = candidate

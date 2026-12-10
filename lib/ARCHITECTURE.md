@@ -102,6 +102,9 @@ added. Geometry and later placement query the same fitted surfaces.
 The building entrance plan binds a facade opening to its approach and floor.
 The same record supplies pavement, limited cuts in building soil and the
 recessed threshold for meshing.
+Ground-floor points of interest can identify public use within an unambiguous
+building footprint. A fitted entrance can share a daylit room with adjacent
+windows when the room fits behind its threshold.
 Fit cantilevered entrance covers to the paved landing, available wall and
 reserved space above the approach before adding the cover to the geometry.
 
