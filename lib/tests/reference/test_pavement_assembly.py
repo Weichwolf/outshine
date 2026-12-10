@@ -265,6 +265,37 @@ class PavementAssemblyTest(unittest.TestCase):
                 )
                 self.assertEqual(fit, ())
 
+    def test_zebra_bars_share_an_axis_across_a_bend_in_the_walking_course(self):
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 0), (30, 0)]),
+                    {"class": "secondary"},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString(
+                        [(0, -12), (0, -1.75), (0.6, 0), (0, 1.75), (0, 12)]
+                    ),
+                    {"class": "path", "subclass": "footway"},
+                ),
+            ],
+        )
+        (crossing,) = assemble(source, 25).architecture.ground_crosswalks
+        self.assertAlmostEqual(
+            crossing.walking_profile.interpolate(0.5, normalized=True).x, 0.6
+        )
+        bars = crossing.stripes()
+        self.assertGreater(len(bars), 4)
+        self.assertAlmostEqual(
+            sum(bar.area for bar in bars), shapely.union_all(bars).area
+        )
+        for bar in bars:
+            self.assertTrue(crossing.footprint.buffer(1e-9).covers(bar))
+            self.assertAlmostEqual(bar.bounds[3] - bar.bounds[1], 0.45)
+
     def test_warning_pavers_follow_the_carriageway_at_skew_crossings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(-6, -12), (6, 12)])
