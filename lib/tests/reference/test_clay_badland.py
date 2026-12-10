@@ -1,5 +1,6 @@
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import patch
 
 import numpy as np
 import shapely
@@ -10,6 +11,7 @@ from outshine.terrain.clay_badland import (
     regional_clay_reflectance,
 )
 from outshine.terrain.drainage import (
+    added_ponding_depth,
     contributing_area,
     drainage_guide,
     spill_elevations,
@@ -84,6 +86,26 @@ class ClayBadlandTest(TestCase):
         np.testing.assert_array_equal(filled[[0, -1]], pit[[0, -1]])
         self.assertGreater(filled[3, 3], filled[4, 3])
         self.assertLess(filled[3, 3], filled[2, 3])
+
+    def test_ponding_check_reads_bounded_batches_for_one_continuous_basin(self):
+        def before(xy):
+            self.assertLessEqual(len(xy), 4)
+            return np.ones(len(xy))
+
+        def after(xy):
+            return before(xy) - 0.25 * np.all(xy == [1, 1], axis=1)
+
+        with patch("outshine.terrain.drainage.SURFACE_QUERY_LIMIT", 4):
+            depth = added_ponding_depth(
+                before,
+                after,
+                shapely.box(0, 0, 2, 2),
+                shapely.Polygon(),
+                pitch_m=1,
+                margin_m=1,
+                max_samples=25,
+            )
+        self.assertEqual(depth, 0.25)
 
     def test_incision_follows_the_valley_and_preserves_interfluves(self):
         x, y = np.meshgrid(np.arange(-32, 33), np.arange(52))
