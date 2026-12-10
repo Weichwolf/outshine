@@ -29,8 +29,9 @@ def _neighboring(openings):
     return all(right - left <= 1.25 * BAY_PITCH_M for left, right in pairwise(centres))
 
 
-def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling):
-    floor = np.column_stack((xy[:, 0], np.full(4, 0.015), xy[:, 1]))
+def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling, doorway):
+    floor_level = 0.015 if doorway is None else doorway[1]
+    floor = np.column_stack((xy[:, 0], np.full(4, floor_level), xy[:, 1]))
     upper = floor.copy()
     upper[:, 1] = ceiling
     vertices = np.vstack((floor, upper))
@@ -41,15 +42,20 @@ def _draw_room(meshes, xy, openings, a, axis, normal, bottom, ceiling):
 
     left, right, near, back = xy[0, 0], xy[1, 0], xy[0, 1], xy[2, 1]
     lining, faces = clipped_wall(
-        shapely.box(left, 0.015, right, ceiling),
+        shapely.box(left, floor_level, right, ceiling),
         [shapely.box(*opening) for opening in openings],
     )
     lining[:, 2] = near
     placed(meshes, "interior plaster", lining, faces[:, ::-1], a, axis, normal, bottom)
 
+    joinery_top = (
+        floor_level + 0.46
+        if doorway is not None
+        else (1.18 if len(openings) > 1 else 0.69)
+    )
     cabinet = members(
         [[right - min(right - left - 0.24, 2.1), right - 0.12]],
-        [[0.015, 1.18 if len(openings) > 1 else 0.69]],
+        [[floor_level, joinery_top]],
         back + 0.06,
         back + 0.41,
     )
@@ -68,6 +74,7 @@ def draw_window_rooms(
     *,
     recess=WINDOW_RECESS_M,
     other_walls=None,
+    doorway=None,
 ):
     if footprint is None:
         return frozenset()
@@ -89,7 +96,17 @@ def draw_window_rooms(
                 group, a, axis, normal, footprint, recess, other_walls
             )
             if outline is not None and outline[0, 0] >= occupied_right:
-                _draw_room(meshes, outline, group, a, axis, normal, bottom, ceiling)
+                _draw_room(
+                    meshes,
+                    outline,
+                    group,
+                    a,
+                    axis,
+                    normal,
+                    bottom,
+                    ceiling,
+                    doorway if doorway in group else None,
+                )
                 glazed.update(group)
                 occupied_right = outline[1, 0]
                 first = stop

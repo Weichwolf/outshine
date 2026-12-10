@@ -24,17 +24,29 @@ from outshine.architecture.buildings.facade import (
     rectangles,
 )
 from outshine.geometry.mesh_buffers import add_polygon_cap
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.materials.palette import WINDOW_GLAZING
 
 from .interiors.window_views import WINDOW_RECESS_M, draw_window_rooms
 
 
-def opening_parts(opening, material, detail, *, continuous_floor=False):
+def opening_parts(
+    opening, material, detail, *, continuous_floor=False, glazed_entry=False
+):
     x0, z0, x1, z1 = opening
     depth = WINDOW_RECESS_M if detail else 0.0
     profile = rectangles([[x0, x1]], [[z0, z1]])[0]
     panel = np.column_stack((profile, np.full(4, -depth)))
-    yield material, panel, face_grid(1)
+    if glazed_entry:
+        glass = (x0 + 0.105, z0 + 0.24, x1 - 0.24, z1 - 0.095)
+        leaf, faces = clipped_wall(shapely.box(*opening), [shapely.box(*glass)])
+        leaf[:, 2] = -depth
+        yield material, leaf, faces
+        x0_glass, z0_glass, x1_glass, z1_glass = glass
+        pane = rectangles([[x0_glass, x1_glass]], [[z0_glass, z1_glass]])[0]
+        yield WINDOW_GLAZING, np.column_stack((pane, np.full(4, -depth))), face_grid(1)
+    else:
+        yield material, panel, face_grid(1)
     if detail:
         reveal = np.vstack((panel, np.column_stack((profile, np.zeros(4)))))
         sides = np.array([[0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7]])
@@ -109,6 +121,10 @@ def _draw_entrance_floor(meshes, front, a, axis, normal, bottom):
             add_polygon_cap(meshes, "foundation", section.footprint, section.elevation)
 
 
+def _daylit_entry(front, threshold, detail):
+    return detail and front.public_entry and abs(threshold) <= CONTACT_TOLERANCE_M
+
+
 def draw_low_front(
     meshes,
     a,
@@ -156,11 +172,27 @@ def draw_low_front(
         wall_opening=aperture if entry_visible else None,
     )
     if entry_visible:
+        rooms = (
+            draw_window_rooms(
+                meshes,
+                (door,),
+                a,
+                axis,
+                normal,
+                bottom,
+                height,
+                footprint,
+                doorway=door,
+            )
+            if _daylit_entry(front, threshold, detail)
+            else ()
+        )
         for name, vertices, faces in opening_parts(
             door,
             "entrance door",
             detail,
             continuous_floor=front.sill is not None,
+            glazed_entry=door in rooms,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         _draw_entrance_floor(meshes, front, a, axis, normal, bottom)
@@ -233,12 +265,20 @@ def draw_street_storey(
         )
         if clear.covers(shapely.box(*opening))
     ]
+    doorway = next(
+        (
+            opening
+            for opening, material, relief in openings
+            if material == "entrance door" and _daylit_entry(entry, opening[1], relief)
+        ),
+        None,
+    )
     glazed = draw_window_rooms(
         meshes,
         (
             opening
             for opening, material, relief in openings
-            if relief and material == "glass"
+            if relief and (material == "glass" or opening == doorway)
         ),
         a,
         axis,
@@ -246,6 +286,7 @@ def draw_street_storey(
         bottom,
         height,
         footprint,
+        doorway=doorway,
     )
     for opening, material, relief in openings:
         if material == "glass" and opening in glazed:
@@ -256,6 +297,7 @@ def draw_street_storey(
             material,
             relief,
             continuous_floor=is_entry and entry.sill is not None,
+            glazed_entry=is_entry and opening in glazed,
         ):
             placed(meshes, name, vertices, faces, a, axis, normal, bottom)
         if is_entry:
