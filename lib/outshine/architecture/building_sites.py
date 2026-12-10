@@ -20,7 +20,11 @@ from .buildings.building_footprints import (
     canonical_building_footprints,
 )
 from .buildings.building_form import building_form
-from .buildings.building_foundations import building_foundations, uses_foundation
+from .buildings.building_foundations import (
+    building_foundations,
+    seat_foundation_soles,
+    uses_foundation,
+)
 from .buildings.building_passages import building_passages
 from .buildings.covered_bridge_walks import ROOF_DEPTH_M, covered_bridge_walks
 from .buildings.covered_station_rails import (
@@ -129,13 +133,17 @@ def fit_building_sites(
     footprints, foundations, joined = combine_attached_buildings(
         survey.footprints, foundations, bridge_height, transport, wet_footprint, extent
     )
+    foundations = seat_foundation_soles(foundations, ground_bounds)
     covering = {alias.observation.geometry: alias.covering for alias in joined}
-    aliases = tuple(
-        replace(alias, covering=covering[alias.covering])
-        if alias.covering in covering
-        else alias
-        for alias in survey.aliases
-    ) + joined
+    aliases = (
+        tuple(
+            replace(alias, covering=covering[alias.covering])
+            if alias.covering in covering
+            else alias
+            for alias in survey.aliases
+        )
+        + joined
+    )
     geometries = tuple(polygon for polygon, _ in footprints)
     tags = [p for _, p in footprints]
     colours = facade_colours(geometries, tags)
@@ -321,7 +329,12 @@ def _fit_clearances(
         new_pads = {
             foundation.footprint: foundation
             for foundation in (
-                building_foundations(parts, foundation_height) if pad else ()
+                seat_foundation_soles(
+                    building_foundations(parts, foundation_height),
+                    clearances.ground_bounds,
+                )
+                if pad
+                else ()
             )
         }
         products, bridge_rejected = [], []

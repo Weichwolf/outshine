@@ -5,12 +5,14 @@ import numpy as np
 import shapely
 from outshine.architecture.buildings.building_form import building_form
 from outshine.architecture.buildings.building_foundations import (
+    SINK_M,
     BuildingFoundation,
     BuildingStamps,
     building_foundations,
 )
 from outshine.architecture.buildings.plinth_grade_contacts import PlinthGradeContacts
 from outshine.architecture.transport.bridge_junctions import patch_mesh
+from outshine.terrain.wall_ground import WallGround
 from outshine.world.mesh import assemble
 from outshine.world.view import support_height
 
@@ -165,3 +167,23 @@ class BuildingFoundationTest(unittest.TestCase):
         np.testing.assert_array_equal(stamps.heights(ground), ground[:, 2])
         self.assertAlmostEqual(foundation.seat_m, 0)
         self.assertLess(foundation.sole_m, ground[:, 2].min())
+
+    def test_retained_plinth_reaches_a_depression_between_footprint_corners(self):
+        footprint = shapely.box(-9, -9, 9, 9)
+
+        def height(xy):
+            x, y = xy.T
+            dip = np.maximum(0, 1 - (abs(x) + abs(y + 9)) / 3)
+            return 0.08 * y - 7 * dip
+
+        source = SimpleNamespace(
+            height=height,
+            features=[("building", footprint, {"render_height": 6})],
+        )
+        world = assemble(source, 24)
+        floor, _ = WallGround(world).height_range(footprint.boundary)
+        walls, _ = world["foundation"]
+        roof, _ = world["roof"]
+        self.assertAlmostEqual(floor, -7.72)
+        self.assertAlmostEqual(np.min(np.asarray(walls)[:, 2]), floor - SINK_M)
+        self.assertAlmostEqual(np.max(np.asarray(roof)[:, 2]), 6)
