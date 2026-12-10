@@ -1,16 +1,21 @@
 """Choose accessible entrances and fit their connections to solved terrain."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from itertools import pairwise
 
 import numpy as np
 import shapely
 
 from outshine.architecture.buildings.building_envelope import exposed_wall
+from outshine.architecture.buildings.entrance_walks import (
+    EntranceWalk,
+    fit_entrance_walk,
+)
 from outshine.architecture.buildings.facade import BAY_PITCH_M
 from outshine.architecture.transport.bridges import slab
 from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.architecture.transport.route_graph import NON_PUBLIC
+from outshine.geometry.mesh_buffers import vertical_faces
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
 from outshine.terrain.ground_surface import (
     CARRIAGEWAY_MATERIALS,
@@ -37,8 +42,10 @@ TREAD_DEPTH_M = 0.30
 APPROACH_DEPTH_M = LANDING_DEPTH_M + 3 * TREAD_DEPTH_M
 SILL_MAX_STEP_M = 0.02
 ENTRY_LANDING_M = 1.70
+EXTERIOR_LANDING_M = 1.50
 ENTRY_RAMP_M = 1.25
 ENTRY_SLAB_DEPTH_M = 0.16
+STOOP_MAX_RISE_M = 0.61
 SHARED_ENTRY_SPACING_M = 21.0
 STREET_STOREY_M = 3.35
 LOW_FRONT_MAX_HEIGHT_M = 5.4
@@ -68,10 +75,13 @@ class Frontage:
     floor: tuple[EntranceFloor, ...] = ()
     ramp: tuple[EntranceFloor, ...] = ()
     pave_landing: bool = False
+    walk: EntranceWalk | None = None
 
     @property
     def needs_paving(self):
-        return self.sill is None or bool(self.ramp) or self.pave_landing
+        return self.walk is None and (
+            self.sill is None or bool(self.ramp) or self.pave_landing
+        )
 
 
 @dataclass(frozen=True, slots=True)
@@ -443,6 +453,37 @@ def _approach_ramp(candidate, bottom, ground):
     return sill, tuple(sections)
 
 
+def _upgrade_stoops(fronts, candidates, forms, ground, footways, reserved):
+    if ground is None or not candidates:
+        return
+    walks = WallGround(footways)
+    for i, candidate in candidates.items():
+        front = fronts[i]
+        bottom = forms[i].bottom
+        if np.linalg.norm(candidate.tie - candidate.point) < (
+            EXTERIOR_LANDING_M + (bottom - front.ground) / MAXIMUM_GRADE
+        ):
+            continue
+        point, axis, normal = candidate.point, candidate.axis, candidate.normal
+        landing = _entry_strip(point, axis, normal, 0, EXTERIOR_LANDING_M, WALK_WIDTH_M)
+        area = candidate.approach.union(landing, grid_size=1e-6)
+        if area.intersects(reserved) or any(
+            area.intersection(other.approach).area > CONTACT_TOLERANCE_M
+            for j, other in fronts.items()
+            if i != j
+        ):
+            continue
+        floor = _entrance_floor(candidate, bottom, bottom, ground)
+        if floor is None:
+            continue
+        doorway = shapely.LineString(point + np.outer([-0.5, 0.5], axis * WALK_WIDTH_M))
+        walk = fit_entrance_walk(
+            area, landing, doorway, bottom, WALK_WIDTH_M, ground, walks
+        )
+        if walk is not None:
+            fronts[i] = replace(front, sill=bottom, floor=floor, walk=walk)
+
+
 def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=None):
     eligible = []
     for index, (form, _) in enumerate(zip(forms, neighbours, strict=True)):
@@ -539,6 +580,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
         )
     grouped = {}
     result = {}
+    stoops = {}
     decided = set()
     for i, tall, candidate in sorted(
         matches,
@@ -590,7 +632,7 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
                     continue
                 sill, floor, ramp = None, (), ()
         min_rise = 0.015 if tall else 0.12
-        if sill is None and not min_rise < bottom - ground_z <= 0.61:
+        if sill is None and not min_rise < bottom - ground_z <= STOOP_MAX_RISE_M:
             continue
         if (
             sill is None
@@ -645,6 +687,16 @@ def frontages(forms, neighbours, features, water, ground, pavement, wall_ground=
             ramp=ramp,
             pave_landing=candidate.pave_landing,
         )
+        if sill is None:
+            stoops[i] = candidate
+    _upgrade_stoops(
+        result,
+        stoops,
+        forms,
+        wall_ground,
+        {name: pavement[name] for name in WALK_MATERIALS if name in pavement},
+        reserved.union(restrictions),
+    )
     return result
 
 
@@ -655,10 +707,17 @@ def pave_entrances(meshes, fronts, *, connections=()):
     ]
     excavation = shapely.union_all(
         [
-            section.footprint
-            for front in fronts.values()
-            for section in front.floor
-            if section.excavated
+            *(
+                section.footprint
+                for front in fronts.values()
+                for section in front.floor
+                if section.excavated
+            ),
+            *(
+                front.walk.footprint
+                for front in fronts.values()
+                if front.walk is not None
+            ),
         ]
     )
     if not approaches and excavation.is_empty:
@@ -682,6 +741,10 @@ def pave_entrances(meshes, fronts, *, connections=()):
                 used, inverse = np.unique(faces, return_inverse=True)
                 meshes.add(name, points[used], inverse.reshape(-1, 3))
     for front in fronts.values():
+        if front.walk is not None:
+            mesh = front.walk.mesh
+            meshes.add("paving", mesh.vertices, mesh.triangles)
+            vertical_faces(meshes, "retaining wall", *front.walk.retaining)
         for section in front.ramp:
             if not section.footprint.is_empty:
                 slab(
