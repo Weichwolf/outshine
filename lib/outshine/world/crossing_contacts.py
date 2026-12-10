@@ -304,8 +304,8 @@ def _fit_pending_crossing(
 ):
     landing = _crossing_landings(crossing, surfaces)
     base = surfaces | landing
-    outlet = None
-    for _ in range(2):
+
+    def stage(**drainage_constraints):
         fit = fit_junction_crossing(
             crossing,
             routes,
@@ -313,7 +313,7 @@ def _fit_pending_crossing(
             extent,
             fixed,
             rebuild_width=PASSAGE_WIDTH_M,
-            outlet=outlet,
+            **drainage_constraints,
         )
         if fit is None:
             return None
@@ -324,13 +324,44 @@ def _fit_pending_crossing(
         if _approach_passage(product, (), combined) is None:
             return None
         area = fit.affected.union(shapely.union_all(crossing.landings))
+        return replace(product, requires_grade_fit=False), landing | staged, area
+
+    trial = stage()
+    if trial is None:
+        return None
+    _, staged, area = trial
+    combined = surfaces | staged
+    if accepts(surfaces, combined, area):
+        return trial
+    outlet = plinths.drainage_outlet(base, combined, area)
+    if outlet is not None:
+        repaired = stage(outlet=outlet)
+        if repaired is not None:
+            _, repaired_surfaces, repaired_area = repaired
+            if accepts(surfaces, surfaces | repaired_surfaces, repaired_area):
+                return repaired
+
+    drainage = {}
+    for repairs_left in range(2, -1, -1):
+        trial = stage(drainage=tuple(drainage.values()))
+        if trial is None:
+            return None
+        _, staged, area = trial
+        combined = surfaces | staged
         if accepts(surfaces, combined, area):
-            return replace(product, requires_grade_fit=False), landing | staged, area
-        if outlet is None:
-            outlet = plinths.drainage_outlet(base, combined, area)
-        if outlet is None:
+            return trial
+        if not repairs_left or not _add_drainage_paths(
+            drainage, plinths, base, combined, area
+        ):
             break
     return None
+
+
+def _add_drainage_paths(drainage, plinths, before, after, area):
+    previous = len(drainage)
+    for path in plinths.drainage_paths(before, after, area):
+        drainage.setdefault(tuple(path.points[0]), path)
+    return len(drainage) > previous
 
 
 def _fit_connected_crossing(
@@ -399,12 +430,9 @@ def _fit_joint_crossing(
                 fit.affected,
                 pair,
             )
-        if not repairs_left:
-            break
-        previous = len(drainage)
-        for path in plinths.drainage_paths(surfaces, revised, fit.affected):
-            drainage.setdefault(tuple(path.points[0]), path)
-        if len(drainage) == previous:
+        if not repairs_left or not _add_drainage_paths(
+            drainage, plinths, surfaces, revised, fit.affected
+        ):
             break
     return None
 

@@ -7,6 +7,8 @@ from outshine.architecture.transport.retaining_contacts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.mesh_buffers import MeshBuffers, vertical_faces
+from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.wall_ground import WallGround
 
 
 def strip(stations, heights, half_width):
@@ -19,6 +21,26 @@ def strip(stations, heights, half_width):
 
 
 class RetainingContactTest(unittest.TestCase):
+    def test_contact_range_includes_nearby_faces_along_a_pavement_edge(self):
+        first = strip([0, 1], [0.0, 0.1], 1)
+        last = strip([1, 2], [0.1, 0.2], 1)
+        edge = shapely.LineString([(0, 1), (2, 1)])
+
+        def ground(gap):
+            return WallGround.from_triangles(
+                np.concatenate(
+                    (
+                        first.vertices[first.triangles],
+                        last.vertices[last.triangles] - [0, gap, 0],
+                    )
+                )
+            )
+
+        np.testing.assert_allclose(
+            ground(CONTACT_TOLERANCE_M / 2).height_range(edge), (0.0, 0.2)
+        )
+        self.assertIsNone(ground(2 * CONTACT_TOLERANCE_M).height_range(edge))
+
     def test_wall_seats_on_exterior_ground_at_a_discontinuous_contact(self):
         pavement = strip([-4, 4], [0.8, 0.8], 1)
         inside = strip([-5, 5], [0.4, 0.4], 1)

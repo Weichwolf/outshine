@@ -50,7 +50,7 @@ class CrossingCorridor:
             self.carriageways,
             shapely.Polygon(),
             self.bands,
-            (MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 1e-5),
+            (MAXIMUM_GRADE - 1e-5, CROSSING_CROSSFALL - 2e-5),
             2 * _SHOULDER_M,
             None,
             drainage=drainage,

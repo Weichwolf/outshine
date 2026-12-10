@@ -292,6 +292,7 @@ def _rebuild_crossing(
     *,
     drainage=(),
     retessellate=False,
+    exact_walk=False,
 ):
     xy, faces = mesh.vertices[:, :2], mesh.triangles
     grid = shapely.polygons(xy[faces])
@@ -311,7 +312,7 @@ def _rebuild_crossing(
             *limits,
             remeshed_faces=remeshed,
             original_road_height=_road_height(road_points, road_faces),
-            minimum_walk_overlap=0.0 if retessellate else 1e-8,
+            minimum_walk_overlap=0.0 if retessellate or exact_walk else 1e-8,
         )
     except ValueError:
         return None
@@ -372,6 +373,7 @@ def fit_junction_crossing(
     simplify_road_edge=False,
     rebuild_width=None,
     outlet=None,
+    drainage=None,
 ):
     if not crossing.marked:
         return None
@@ -485,6 +487,14 @@ def fit_junction_crossing(
         if outlet is not None:
             samples, level = outlet
             outlet = _transform(samples - origin, axes.T), level
+        drain_paths = (
+            ()
+            if drainage is None
+            else tuple(
+                replace(path, points=_transform(path.points - origin, axes.T))
+                for path in drainage
+            )
+        )
         sections = junction_road_sections(routes, project, editable, bounds["road"])
         result = _rebuild_crossing(
             mesh,
@@ -493,9 +503,11 @@ def fit_junction_crossing(
             sections,
             walk_ground,
             walk_bands,
-            limits,
+            limits if drainage is None else limits - 1e-5,
             width * MAXIMUM_GRADE,
             outlet,
+            drainage=drain_paths,
+            exact_walk=drainage is not None,
         )
         if result is None:
             return None
