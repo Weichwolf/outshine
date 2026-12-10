@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 import numpy as np
 import shapely
-from outshine.terrain.clay_badland import contributing_area, drainage_guide
+from outshine.terrain.drainage import contributing_area, drainage_guide
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
 from outshine.terrain.lattice import lattice

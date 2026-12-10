@@ -7,9 +7,12 @@ from outshine.terrain.clay_badland import (
     CELLS_PER_DEGREE,
     ClayBadland,
     channel_incisions,
+    regional_clay_reflectance,
+)
+from outshine.terrain.drainage import (
     contributing_area,
     drainage_guide,
-    regional_clay_reflectance,
+    spill_elevations,
 )
 from outshine.terrain.exposure import TerrainExposure
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -61,6 +64,14 @@ class ClayBadlandTest(TestCase):
         np.testing.assert_array_equal(batches[CLAY_FOOTPATH], faces[[0]])
         np.testing.assert_array_equal(batches[OBSERVED_GRAVEL_TRAIL], faces[[1]])
         np.testing.assert_array_equal(batches["unpaved path"], faces[[2, 3]])
+
+    def test_corner_contact_does_not_drain_a_blocked_cell(self):
+        terrain = np.full((3, 3), np.inf)
+        terrain[0, 0] = 1.0
+        terrain[1, 1] = 0.0
+        self.assertEqual(spill_elevations(terrain)[1, 1], np.inf)
+        terrain[0, 1] = 2.0
+        self.assertEqual(spill_elevations(terrain)[1, 1], 1.0)
 
     def test_area_follows_downhill_and_interior_pit_drains_to_an_outlet(self):
         slope = np.broadcast_to(-np.arange(8)[:, None], (8, 6))

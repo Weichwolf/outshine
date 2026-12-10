@@ -3,14 +3,20 @@
 import numpy as np
 import shapely
 
+from outshine.architecture.transport.passage_pavement import MAXIMUM_GRADE
 from outshine.geometry.mesh_crop import crop_triangles
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
+from outshine.terrain.drainage import added_ponding_depth
 from outshine.terrain.ground_surface import ROUTE_MATERIALS
 from outshine.terrain.wall_ground import WallGround
 
 from .building_envelope import building_neighbours
 from .building_foundations import SINK_M
 from .entrances import STREET_STOREY_M, frontages
+
+DRAINAGE_SAMPLE_M = 0.20
+DRAINAGE_MARGIN_M = 4.0
+DRAINAGE_SAMPLE_LIMIT = 131_072
 
 
 class PlinthGradeContacts:
@@ -79,6 +85,19 @@ class PlinthGradeContacts:
             ceiling = min(form.top, form.bottom + STREET_STOREY_M)
             if proposed[1] > max(previous[1], ceiling) + CONTACT_TOLERANCE_M:
                 return False
+        ponding = added_ponding_depth(
+            old_ground.heights,
+            new_ground.heights,
+            area,
+            self.reserved.union(self.water),
+            pitch_m=DRAINAGE_SAMPLE_M,
+            margin_m=DRAINAGE_MARGIN_M,
+            max_samples=DRAINAGE_SAMPLE_LIMIT,
+        )
+        # Resolve depth changes larger than the height change over half a sample diagonal.
+        depth_resolution = MAXIMUM_GRADE * DRAINAGE_SAMPLE_M / np.sqrt(2)
+        if ponding is None or ponding > depth_resolution:
+            return False
         neighbours = building_neighbours(
             outlines, [form.volumes(form.top) for form in forms]
         )

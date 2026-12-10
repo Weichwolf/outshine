@@ -1,0 +1,105 @@
+"""Lowest spill elevations on a sampled ground surface."""
+
+from heapq import heapify, heappop, heappush
+
+import numpy as np
+import shapely
+
+NEIGHBOURS = ((-1, -1), (-1, 0), (-1, 1), (0, -1), (0, 1), (1, -1), (1, 0), (1, 1))
+
+
+def spill_elevations(height, *, rise_per_cell_m=0.0):
+    elevations = np.asarray(height, dtype=float)
+    rows, columns = elevations.shape
+    open_ground = np.isfinite(elevations)
+    has_barriers = not open_ground.all()
+    outlets = np.zeros(elevations.shape, dtype=bool)
+    outlets[[0, -1], :] = True
+    outlets[:, [0, -1]] = True
+    seeds = outlets & open_ground
+    remaining = open_ground & ~seeds
+    filled = np.full_like(elevations, np.inf)
+    filled[seeds] = elevations[seeds]
+    pending = [(float(filled[y, x]), int(y), int(x)) for y, x in np.argwhere(seeds)]
+    heapify(pending)
+    while pending:
+        z, row, column = heappop(pending)
+        for dr, dc in NEIGHBOURS:
+            y, x = row + dr, column + dc
+            if not (0 <= y < rows and 0 <= x < columns and remaining[y, x]):
+                continue
+            if (
+                has_barriers
+                and dr
+                and dc
+                and not (open_ground[row, x] or open_ground[y, column])
+            ):
+                continue
+            remaining[y, x] = False
+            filled[y, x] = next_height = max(
+                float(elevations[y, x]), z + rise_per_cell_m
+            )
+            heappush(pending, (next_height, y, x))
+    return filled
+
+
+def added_ponding_depth(
+    before, after, area, obstacles, *, pitch_m, margin_m, max_samples
+):
+    """Compare spill depths on common samples with an open window perimeter."""
+    if area.is_empty:
+        return 0.0
+    x0, y0, x1, y1 = area.bounds
+    lower = np.array([x0, y0]) - margin_m
+    span = np.array([x1, y1]) + margin_m - lower
+    columns, rows = np.ceil(span / pitch_m).astype(int) + 1
+    if columns * rows > max_samples:
+        return None
+    x, y = np.meshgrid(
+        lower[0] + np.arange(columns) * pitch_m, lower[1] + np.arange(rows) * pitch_m
+    )
+    xy = np.column_stack((x.ravel(), y.ravel()))
+    exterior = ~shapely.intersects_xy(obstacles, x, y)
+    edited = exterior & shapely.intersects_xy(area, x, y)
+    old, new = (height(xy).reshape(x.shape) for height in (before, after))
+    old_covered, new_covered = np.isfinite(old), np.isfinite(new)
+    if np.any(edited & (old_covered != new_covered)):
+        return None
+    covered = exterior & old_covered & new_covered
+    previous, proposed = (
+        spill_elevations(np.where(covered, z, np.inf)) for z in (old, new)
+    )
+    draining = covered & np.isfinite(previous) & np.isfinite(proposed)
+    if not np.any(draining & edited) or np.any(edited & covered & ~draining):
+        return None
+    previous_depth = previous[draining] - old[draining]
+    proposed_depth = proposed[draining] - new[draining]
+    return float(np.max(proposed_depth - previous_depth, initial=0))
+
+
+def drainage_guide(height):
+    """Fill internal pits to the lowest open outlet before routing runoff."""
+    return spill_elevations(height, rise_per_cell_m=1e-5)
+
+
+def contributing_area(height, pitch):
+    """Accumulate grid-cell area along the steepest downhill connection."""
+    height = np.asarray(height, dtype=float)
+    north, east = height.shape
+    padded = np.pad(height, 1, constant_values=np.inf)
+    receivers = np.full(height.shape, -1, dtype=np.int32)
+    grade = np.zeros_like(height)
+    cells = np.arange(height.size, dtype=np.int32).reshape(height.shape)
+    for dr, dc in NEIGHBOURS:
+        adjacent = padded[1 + dr : 1 + dr + north, 1 + dc : 1 + dc + east]
+        slope = (height - adjacent) / np.hypot(dr * pitch[1], dc * pitch[0])
+        steeper = slope > grade
+        receivers[steeper] = cells[steeper] + dr * east + dc
+        grade[steeper] = slope[steeper]
+    receivers = receivers.ravel()
+    area = np.full(height.size, np.prod(pitch))
+    for cell in np.argsort(height.ravel())[::-1]:
+        downstream = receivers[cell]
+        if downstream >= 0:
+            area[downstream] += area[cell]
+    return area.reshape(height.shape)
