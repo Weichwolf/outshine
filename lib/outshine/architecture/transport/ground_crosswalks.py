@@ -14,6 +14,7 @@ from outshine.terrain.ground_surface import (
     route_area,
 )
 
+from .ground_turn_clearance import ground_turns_clear_landings
 from .passage_pavement import MAXIMUM_GRADE
 from .road_grade_contacts import pavement_contact_profiles
 from .route_class import route_class
@@ -326,6 +327,9 @@ def ground_crosswalks(
                     )
                     or _meets_adjacent_road(
                         corridor, roads, widths, road_reach, contact
+                    )
+                    or not ground_turns_clear_landings(
+                        roads, road_tags, contact, pavement, approaches
                     )
                 ):
                     continue
