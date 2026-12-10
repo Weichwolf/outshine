@@ -74,10 +74,26 @@ def fit_entrance_walk(area, landing, doorway, level, width, ground, walk):
     levels = walk.heights(surface.vertices[on_contact, :2])
     if not np.isfinite(levels).all():
         return None
-    pins = dict(zip(on_contact, levels, strict=True))
-    pins.update((i, level) for i in on_landing)
+    contact_levels = dict(zip(on_contact, levels, strict=True))
+    landing_pins = dict.fromkeys(on_landing, level)
     frames = np.broadcast_to(np.eye(2) / MAXIMUM_GRADE, (len(surface.triangles), 2, 2))
-    mesh = fit_surface_heights(surface, frames, fixed=pins, budget=FIT_BUDGET).mesh
+    fit = fit_surface_heights(
+        surface, frames, fixed=contact_levels | landing_pins, budget=FIT_BUDGET
+    )
+    if (
+        fit.mesh is None
+        and fit.report.get("reason") == "infeasible_contacts_or_grade_constraints"
+    ):
+        allowance = tol / 4
+        ranges = {
+            corner: (height - allowance, height + allowance)
+            for corner, height in contact_levels.items()
+            if corner not in landing_pins
+        }
+        fit = fit_surface_heights(
+            surface, frames, fixed=landing_pins, ranges=ranges, budget=FIT_BUDGET
+        )
+    mesh = fit.mesh
     if mesh is None:
         return None
     fitted_ground = WallGround.from_triangles(mesh.vertices[mesh.triangles])

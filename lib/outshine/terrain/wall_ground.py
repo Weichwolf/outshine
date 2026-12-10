@@ -34,8 +34,11 @@ class WallGround:
         self.slopes = -normals[valid, :2] / normals[valid, 2, None]
         self.index = shapely.STRtree(shapely.polygons(xyz[valid, :, :2]))
 
-    def _intersection_heights(self, shape, hits):
-        pieces = shapely.intersection(self.index.geometries[hits], shape)
+    def _intersection_heights(self, shape, hits, *, tolerance=0.0):
+        panels = self.index.geometries[hits]
+        if tolerance:
+            panels = shapely.buffer(panels, tolerance, quad_segs=16)
+        pieces = shapely.intersection(panels, shape)
         xy, owners = shapely.get_coordinates(pieces, return_index=True)
         parents = hits[owners]
         origins = self.origins[parents]
@@ -58,9 +61,13 @@ class WallGround:
 
     def height_range(self, shape):
         hits = self.index.query(shape, "intersects")
+        tolerance = 0.0
         if not self._covers(shape, hits):
-            return None
-        _, _, heights = self._intersection_heights(shape, hits)
+            tolerance = CONTACT_TOLERANCE_M
+            hits = self.index.query(shape, "dwithin", distance=tolerance)
+            if not self._covers(shape, hits):
+                return None
+        _, _, heights = self._intersection_heights(shape, hits, tolerance=tolerance)
         return (float(heights.min()), float(heights.max())) if len(heights) else None
 
     def heights(self, points, *, tolerance=CONTACT_TOLERANCE_M):
