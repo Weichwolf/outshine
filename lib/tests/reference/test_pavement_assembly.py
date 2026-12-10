@@ -6,6 +6,9 @@ import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage, route_sections
 from outshine.architecture.transport.crossing_approaches import _close_pavement_contacts
+from outshine.architecture.transport.crossing_corridor import (
+    observed_crossing_approaches,
+)
 from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.graded_footways import _fit_profile, _fit_walk_lead
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
@@ -114,6 +117,30 @@ def retained_walk_crossing(rotation, *, neighbouring_crossing=False):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_observed_receivers_follow_one_member_of_the_vector_feature(self):
+        crossing = SimpleNamespace(
+            course=shapely.LineString([(-2, 0), (2, 0)]), source=21, width=1.8
+        )
+        spanning = [(-12, 0), (12, 0)]
+        short = [(-3, 0), (3, 0)]
+        detached = [(5, 0), (12, 0)]
+        tags = {"id": 21, "class": "path", "subclass": "footway"}
+
+        upper = shapely.MultiLineString([spanning, detached])
+        approaches = observed_crossing_approaches(crossing, ((upper, tags),))
+        self.assertEqual(len(approaches), 2)
+        self.assertEqual(
+            [item.course.coords[0] for item in approaches], [(-2, 0), (2, 0)]
+        )
+        np.testing.assert_allclose(
+            [item.course.coords[-1][0] for item in approaches], [-8.9, 8.9]
+        )
+
+        lower = shapely.MultiLineString([short, detached])
+        self.assertFalse(observed_crossing_approaches(crossing, ((lower, tags),)))
+        denied = tags | {"foot": "no"}
+        self.assertFalse(observed_crossing_approaches(crossing, ((upper, denied),)))
+
     def test_pavement_contact_seals_a_sliver_and_preserves_an_opening(self):
         floor = shapely.box(0, 0, 10, 2)
         gap = shapely.box(1, 0.5, 9, 0.500001)

@@ -4,10 +4,11 @@ from dataclasses import dataclass
 
 import numpy as np
 import shapely
+from shapely.ops import substring
 
 from outshine.contracts import Mesh
 from outshine.geometry.surface_overlay import CONTACT_TOLERANCE_M
-from outshine.terrain.ground_surface import SOIL_MATERIALS
+from outshine.terrain.ground_surface import SOIL_MATERIALS, ground_route_source
 
 from .crossing_approaches import (
     _MAXIMUM_SITES,
@@ -22,15 +23,53 @@ from .crossing_approaches import (
     _walk_surface,
 )
 from .junction_grade_constraints import junction_road_sections
-from .passage_pavement import MAXIMUM_GRADE
+from .passage_pavement import MAXIMUM_GRADE, MINIMUM_END_CROSSFALL_REACH_M
 from .paved_walk_routes import _planned_courses, _planned_lines, find_paved_walk
 from .pavement_crossing_fit import CROSSING_CROSSFALL
 from .pavement_junction_fit import JUNCTION_BUDGET, _crossing_lattice, _rebuild_crossing
 from .relative_walk_approaches import _clearance_radius
+from .route_class import route_class
+from .route_graph import NON_PUBLIC
 from .walk_approach_grades import PASSAGE_WIDTH_M
 
 _SHOULDER_M = 0.25
 _ALIGNMENT_MARGIN_M = 0.03
+
+
+@dataclass(frozen=True, slots=True)
+class CrossingApproach:
+    course: shapely.LineString
+    terminal: shapely.Point
+    width: float
+
+
+def observed_crossing_approaches(crossing, routes):
+    ends = shapely.get_point(crossing.course, [0, -1])
+    observed = {
+        shapely.normalize(axis)
+        for geometry, tags in routes
+        if route_class(tags) == "path"
+        and tags.get("foot") not in NON_PUBLIC
+        and tags.get("access") not in NON_PUBLIC
+        and geometry.dwithin(crossing.course, CONTACT_TOLERANCE_M)
+        for axis in shapely.get_parts(geometry)
+        if axis.geom_type == "LineString"
+        and ground_route_source(axis, tags) == crossing.source
+        and shapely.dwithin(axis, ends, CONTACT_TOLERANCE_M).all()
+    }
+    if len(observed) != 1:
+        return ()
+    (axis,) = observed
+    stations = shapely.line_locate_point(axis, ends)
+    direction = np.sign(stations[1] - stations[0])
+    reach = MINIMUM_END_CROSSFALL_REACH_M + crossing.width / 2
+    outer = stations + [-direction * reach, direction * reach]
+    if not direction or outer.min() < 0 or outer.max() > axis.length:
+        return ()
+    return tuple(
+        CrossingApproach(substring(axis, start, stop), port, crossing.width)
+        for start, stop, port in zip(stations, outer, ends, strict=True)
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,7 +112,7 @@ class CrossingCorridor:
         )
 
 
-def _corridor_path(crossing, approaches, surfaces):
+def _corridor_path(crossing, approaches, surfaces, keep_landing_ports):
     legs = tuple(map(_approach_course, approaches))
     guides = (crossing.course, *legs)
     ends = tuple(
@@ -89,9 +128,9 @@ def _corridor_path(crossing, approaches, surfaces):
         ends[0] - crossing_xy[0]
     ):
         crossing_xy = crossing_xy[::-1]
-    joined = shapely.LineString([ends[0], *crossing_xy, ends[-1]]).simplify(
-        PASSAGE_WIDTH_M / 8
-    )
+    joined = shapely.LineString([ends[0], *crossing_xy, ends[-1]])
+    if not keep_landing_ports:
+        joined = joined.simplify(PASSAGE_WIDTH_M / 8)
     if core.covers(joined):
         return joined
     alternatives = _planned_courses(
@@ -100,7 +139,17 @@ def _corridor_path(crossing, approaches, surfaces):
     return alternatives[0] if alternatives else None
 
 
-def plan_crossing_corridor(crossing, approaches, routes, surfaces, extent, reserved):
+def plan_crossing_corridor(
+    crossing,
+    approaches,
+    routes,
+    surfaces,
+    extent,
+    reserved,
+    *,
+    keep_landing_ports=False,
+    receiver_reservations=None,
+):
     if len(approaches) != 2 or any(
         item.width <= PASSAGE_WIDTH_M for item in approaches
     ):
@@ -112,7 +161,7 @@ def plan_crossing_corridor(crossing, approaches, routes, surfaces, extent, reser
         > spacing * JUNCTION_BUDGET.max_vertices
     ):
         return None
-    path = _corridor_path(crossing, approaches, surfaces)
+    path = _corridor_path(crossing, approaches, surfaces, keep_landing_ports)
     if path is None:
         return None
     raw = shapely.union_all(
@@ -123,6 +172,11 @@ def plan_crossing_corridor(crossing, approaches, routes, surfaces, extent, reser
         ]
     )
     if raw.area > spacing**2 * JUNCTION_BUDGET.max_vertices or not extent.covers(raw):
+        return None
+    if (
+        receiver_reservations is not None
+        and raw.intersection(receiver_reservations).area > CONTACT_TOLERANCE_M**2
+    ):
         return None
     local = _local_surfaces(surfaces, raw, (*_PAVEMENT, *SOIL_MATERIALS))
     cover = _coverage(local)
