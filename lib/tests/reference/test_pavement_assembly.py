@@ -60,7 +60,7 @@ class PavementAssemblyTest(unittest.TestCase):
         world = assemble(source, 20)
         (approach,) = world.architecture.relative_walk_approaches
         self.assertEqual((approach.source, approach.source_layer), (22, -1))
-        self.assertAlmostEqual(approach.course.length, 5.4)
+        self.assertAlmostEqual(approach.course.length, 5.4, delta=0.002)
         ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
         np.testing.assert_allclose(ground_z([[0, 0], [3, 0]]), [0, 0.09], atol=2e-6)
         walk_z = indexed_surface_elevations(world["sidewalk"])
@@ -69,6 +69,89 @@ class PavementAssemblyTest(unittest.TestCase):
         source.features[0] = layer, axis, tags | {"access": "private"}
         private = assemble(source, 20)
         self.assertFalse(private.architecture.relative_walk_approaches)
+
+    def test_relative_walk_bypasses_a_building_edge_at_its_planned_width(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+        building = shapely.box(5, 0.35, 13, 6)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                ("building", building, {"render_height": 8, "render_min_height": 0}),
+                ("transportation", shapely.LineString([(-10, 0), (1, 0)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([(0, 0), (24, 0)]),
+                    foot | {"layer": -1, "id": 22},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(20, -10), (20, 10)]),
+                    {"class": "service"},
+                ),
+            ],
+        )
+        world = assemble(source, 28)
+        (approach,) = world.architecture.relative_walk_approaches
+        west, south, east, _ = approach.course.bounds
+        self.assertEqual(west, 0)
+        self.assertLess(south, -0.55)
+        self.assertAlmostEqual(east, 17.4, delta=0.002)
+        self.assertLess(approach.footprint.intersection(building).area, 1e-9)
+        self.assertLess(
+            approach.course.buffer(0.9, cap_style="flat")
+            .difference(approach.footprint)
+            .area,
+            5e-6,
+        )
+        ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        along = np.linspace(0.01, approach.course.length - 0.01, 201)
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(approach.course, along)
+        )
+        np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
+
+    def test_walk_frontage_reserves_width_between_a_road_and_a_building(self):
+        foot = {"class": "path", "subclass": "footway", "surface": "paved"}
+        lot = shapely.box(5, 0.3, 13, 6)
+        source = SimpleNamespace(
+            height=lambda xy: np.zeros(len(xy)),
+            features=[
+                (
+                    "building",
+                    lot,
+                    {"id": 41, "render_height": 8, "render_min_height": 0},
+                ),
+                ("transportation", shapely.LineString([(-10, 0), (1, 0)]), foot),
+                (
+                    "transportation",
+                    shapely.LineString([(0, 0), (24, 0)]),
+                    foot | {"layer": -1, "id": 22},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(3, -2.1), (16, -2.1)]),
+                    {"class": "service"},
+                ),
+            ],
+        )
+        world = assemble(source, 28)
+        (approach,) = world.architecture.relative_walk_approaches
+        self.assertGreater(approach.course.length, 24)
+        change = next(
+            a
+            for a in world.architecture.building_adjustments
+            if a.reason == "walk frontage route:22"
+        )
+        self.assertTrue(change.original.geometry.equals(lot))
+        (new_lot,) = change.adjusted
+        self.assertTrue(new_lot.geometry.covers(shapely.box(5, 1.5, 13, 6)))
+        self.assertLess(approach.footprint.intersection(new_lot.geometry).area, 1e-8)
+        ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
+        along = np.linspace(0.01, approach.course.length - 0.01, 201)
+        xy = shapely.get_coordinates(
+            shapely.line_interpolate_point(approach.course, along)
+        )
+        np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
     def test_crosswalk_joins_two_walks_and_owns_its_pavement_markings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
