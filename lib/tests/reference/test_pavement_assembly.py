@@ -6,6 +6,7 @@ import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.pavement_assembly import join_profiled_pavement
+from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
 )
@@ -21,6 +22,15 @@ def pavement(west, south, east, north, intercept=0.0):
     return BridgeJunction(
         area, Mesh(np.c_[xy, intercept + 0.03 * xy[:, 0]], [[0, 1, 2], [0, 2, 3]])
     )
+
+
+def road_finish(world, material):
+    surfaces = [
+        indexed_surface_elevations((vertices, faces))
+        for name, vertices, faces in world.material_surfaces()
+        if name == material
+    ]
+    return lambda xy: np.maximum.reduce([sample(xy) for sample in surfaces])
 
 
 class PavementAssemblyTest(unittest.TestCase):
@@ -47,13 +57,30 @@ class PavementAssemblyTest(unittest.TestCase):
             (crossing.source, crossing.road, crossing.marked), (21, 11, True)
         )
         self.assertEqual(crossing.marking_evidence, "inferred")
-        paint = indexed_surface_elevations(world["pavement paint"])
+        paint = road_finish(world, "pavement paint")
+        asphalt = road_finish(world, "road")
         road_z = indexed_surface_elevations(world.ground_pavement("road"))
         stations = shapely.get_coordinates(
             [stripe.centroid for stripe in crossing.stripes()]
         )
         self.assertGreater(len(stations), 4)
-        np.testing.assert_allclose(paint(stations) - road_z(stations), 0.008, atol=2e-6)
+        np.testing.assert_allclose(paint(stations), road_z(stations), atol=2e-6)
+        self.assertFalse(np.isfinite(asphalt(stations)).any())
+        material_faces = [
+            shapely.polygons(vertices[faces, :2])
+            for name, vertices, faces in world.material_surfaces()
+            if name in {"road", "pavement paint"}
+        ]
+        vertices, faces = world.ground_pavement("road")
+        fitted = shapely.polygons(vertices[faces, :2])
+        finished = np.concatenate(material_faces)
+        self.assertAlmostEqual(shapely.area(finished).sum(), shapely.area(fitted).sum())
+        self.assertLess(
+            shapely.union_all(finished)
+            .symmetric_difference(shapely.union_all(fitted))
+            .area,
+            1e-8,
+        )
         self.assertEqual(len(crossing.warning_pavers), 2)
         warnings = shapely.get_coordinates(
             [band.centroid for band in crossing.warning_pavers]
@@ -155,11 +182,31 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         for radius in (21, 40):
             world = assemble(source, radius)
-            paint = indexed_surface_elevations(world["pavement paint"])
+            paint = road_finish(world, "pavement paint")
             road = indexed_surface_elevations(world.ground_pavement("road"))
             active = [[-15, 0], [12, 0]]
-            np.testing.assert_allclose(paint(active) - road(active), 0.008, atol=2e-6)
+            np.testing.assert_allclose(paint(active), road(active), atol=2e-6)
             self.assertFalse(np.isfinite(paint([[-20, 0], [2.5, 0], [12, 14]])).any())
+
+    def test_finish_partitions_overlapping_paint_on_the_ground_level_only(self):
+        top = pavement(-5, -2, 5, 2)
+        vertices = top.mesh.vertices.copy()
+        vertices[0, 2] += 0.6
+        faces = top.mesh.triangles
+        road_vertices = np.vstack((vertices, vertices + [0, 0, 4]))
+        road_faces = np.vstack((faces, faces + len(vertices)))
+        strips = (shapely.box(-3, -1, 1, 1), shapely.box(-1, -1, 3, 1))
+        untouched, bare, painted = painted_carriageway(
+            road_vertices, road_faces, [slice(0, 2)], strips
+        )
+        self.assertEqual(untouched[0], "road")
+        np.testing.assert_array_equal(untouched[2], road_faces[2:])
+        self.assertEqual(painted[0], "pavement paint")
+        base_z = indexed_surface_elevations((vertices, faces))
+        for _, points, triangles in (bare, painted):
+            np.testing.assert_allclose(points[:, 2], base_z(points[:, :2]), atol=1e-9)
+        paint_xy = shapely.polygons(painted[1][painted[2], :2])
+        self.assertAlmostEqual(shapely.area(paint_xy).sum(), 12)
 
     def test_route_keeps_both_junctions_in_one_continuous_mesh(self):
         road = pavement(-25, -2, 25, 2)

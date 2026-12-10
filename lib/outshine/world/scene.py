@@ -2238,7 +2238,7 @@ class SceneView:
             ))
         gravel = self.mineral_roads.get(PALE_GRAVEL)
         window_water = []
-        for name, (verts, faces) in self.local.items():
+        for name, verts, faces in self.local.material_surfaces():
             if name == "water":
                 window_water.append((name, verts, faces))
                 continue
@@ -2927,11 +2927,18 @@ class SceneView:
             )
             return
         material = weights = None
-        if len(faces) and vertices is self.local.get(name, (None,))[0]:
-            if name == "forest floor" and self.local.support.forest_road_contacts is not None:
+        if len(faces):
+            if (
+                name == "forest floor"
+                and vertices is self.local.get(name, (None,))[0]
+                and self.local.support.forest_road_contacts is not None
+            ):
                 material, weights = FOREST_ROADSIDE, self.forest_roadside_blend
             elif name == "road" and self.local.support.natural_pavement_edges is not None:
-                material, weights = PAVEMENT_MARGIN, self.local_pavement_blend
+                material, weights = (
+                    PAVEMENT_MARGIN,
+                    self.ground_blend(PAVEMENT_MARGIN, vertices),
+                )
         if weights is not None:
             faces = np.asarray(faces, dtype=int).reshape(-1, 3)
             shoulder = (weights[faces] > 0).any(axis=1)
