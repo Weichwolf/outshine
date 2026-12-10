@@ -94,6 +94,7 @@ from outshine.terrain.forest_roadside import (
     SHOULDER_WIDTH_M,
     pavement_margin_weights,
     shoulder_weights,
+    subdivide_open_shoulder,
 )
 from outshine.terrain.glacial_blocks import GLACIAL_BLOCK, glacial_blocks
 from outshine.terrain.granite_corestones import granite_corestones
@@ -2068,6 +2069,9 @@ class SceneView:
     def surface_draws(self, *, crown_sites):
         floodplain_floor = self.floodplain_forest is not None and self.herbaceous_wetland is not None
         ground = self.soil_surfaces.get("ground", "ground")
+        road_edge = (
+            self.local.support.natural_pavement_edges if self.local is not None else None
+        )
         procedural_open = getattr(self, "specialized_landscape", None) is None
         draws = []
         projection = getattr(self, "local_terrain_projection", None)
@@ -2108,7 +2112,14 @@ class SceneView:
                 )
                 else None
             )
-            draws.append(SurfaceDraw(name, verts, faces, blend, response, normals))
+            draw = SurfaceDraw(name, verts, faces, blend, response, normals)
+            if name == "ground" and blend is None and road_edge is not None:
+                draws.extend(
+                    draw._replace(vertices=points, faces=triangles)
+                    for points, triangles in subdivide_open_shoulder(verts, faces, road_edge)
+                )
+            else:
+                draws.append(draw)
             if project_draw:
                 projected_draws.add((name, id(verts)))
         if getattr(self, "natural_terrain_relief", True):
@@ -2146,22 +2157,56 @@ class SceneView:
             fitted.discard("distant terrain")
             draws = join_ground_window(finished, fitted, LOCAL_RADIUS_M)
         substrate = getattr(self, "natural_substrate", None)
-        shared_floor = procedural_open and getattr(self, "woodland_habitat", None) is not None
+        shared_floor = (
+            substrate is not None
+            and procedural_open
+            and getattr(self, "woodland_habitat", None) is not None
+        )
         for draw in draws:
-            if substrate is not None and draw.material in SUBSTRATE_SURFACES and draw.blend is None:
-                points = np.asarray(draw.vertices)[:, :2]
-                weights = np.empty((len(points), 3 if shared_floor else 2), dtype=np.float32)
-                for start in range(0, len(points), 16_384):
-                    batch = slice(start, start + 16_384)
-                    lon, lat = (points[batch] / self.source.metres + [self.source.lon, self.source.lat]).T
-                    weights[batch, :2] = substrate.sample(lat, lon)
-                    if shared_floor:
-                        weights[batch, 2] = canopy_litter_cover(self.canopy_ground_light(points[batch]))
-                if shared_floor:
-                    draw = draw._replace(material=SUBSTRATE_SURFACES["ground"], blend=weights)
-                elif weights.any():
-                    draw = draw._replace(material=SUBSTRATE_SURFACES[draw.material], blend=weights)
+            if substrate is not None or road_edge is not None:
+                draw = self.inferred_substrate_draw(draw, substrate, shared_floor=shared_floor)
             yield draw
+
+    def inferred_substrate_draw(self, draw, substrate, *, shared_floor=False):
+        if draw.material not in SUBSTRATE_SURFACES or draw.blend is not None:
+            return draw
+        xy = np.asarray(draw.vertices)[:, :2]
+        shoulder = None
+        edges = (
+            self.local.support.natural_pavement_edges
+            if draw.material == "ground" and self.local is not None
+            else None
+        )
+        if edges is not None:
+            lo, hi = np.asarray(edges.bounds).reshape(2, 2)
+            local = np.flatnonzero(
+                ((xy >= lo - SHOULDER_WIDTH_M) & (xy <= hi + SHOULDER_WIDTH_M)).all(axis=1)
+            )
+            distance = self.pavement_edge_distance(xy[local], SHOULDER_WIDTH_M)
+            near = np.isfinite(distance)
+            if near.any():
+                nearby = local[near]
+                exposure = patch_density(
+                    self.source, xy[nearby], self.canopy_seed ^ 0x53C7, scale=0.42,
+                )
+                shoulder = shoulder_weights(distance[near], exposure)
+        if substrate is None and shoulder is None:
+            return draw
+        weights = np.zeros((len(xy), 3 if shared_floor else 2), dtype="f4")
+        if substrate is not None:
+            for start in range(0, len(xy), 16_384):
+                batch = slice(start, start + 16_384)
+                lon, lat = (xy[batch] / self.source.metres + [self.source.lon, self.source.lat]).T
+                weights[batch, :2] = substrate.sample(lat, lon)
+                if shared_floor:
+                    weights[batch, 2] = canopy_litter_cover(self.canopy_ground_light(xy[batch]))
+        if shoulder is not None:
+            weights[nearby, :2] *= 1 - shoulder[:, None]
+            weights[nearby, 1] += shoulder
+        if weights.any() or shared_floor:
+            parent = "ground" if shared_floor else draw.material
+            return draw._replace(material=SUBSTRATE_SURFACES[parent], blend=weights)
+        return draw
 
     def understory_draws(self):
         for name, verts, faces in self.grass_and_understory(self.canopy_seed):

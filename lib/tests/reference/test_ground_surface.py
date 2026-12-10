@@ -64,6 +64,7 @@ from outshine.terrain.native_tracks import (
     TYRE_OFFSET_M,
     native_tracks,
 )
+from outshine.terrain.natural_substrate import SUBSTRATE_SURFACES
 from outshine.terrain.open_trails import (
     OBSERVED_GRAVEL_TRAIL,
     OPEN_SOIL_FOOTPATH,
@@ -911,6 +912,57 @@ class GroundSurfaceTest(unittest.TestCase):
         self.assertLess(edges.distance(Point(0, 2.75)), 1e-5)
         self.assertLess(edges.distance(Point(0, -2.75)), 1e-5)
         self.assertFalse(edges.intersects(LineString([(10, -3), (10, 3)])))
+
+    def test_open_road_shoulder_blends_loose_ground_and_stops_at_the_sidewalk(self):
+        source = SimpleNamespace(
+            lon=50.0,
+            lat=40.0,
+            metres=np.array([85_400.0, 111_000.0]),
+            height=lambda xy: xy @ (0.02, 0.05),
+            features=[
+                ("transportation", LineString([(-12, 0), (12, 0)]), {"class": "minor"}),
+                (
+                    "transportation",
+                    LineString([(-12, -3.65), (12, -3.65)]),
+                    {"class": "path", "subclass": "footway", "surface": "paved"},
+                ),
+            ],
+        )
+        site = assemble(source, 10)
+        view = object.__new__(SceneView)
+        view.local, view.source, view.canopy_seed = site, source, 2083
+        vertices, faces = site["ground"]
+        substrate = SimpleNamespace(
+            sample=lambda lat, lon: np.broadcast_to([0.2, 0.1], (len(lat), 2))
+        )
+        draw = SurfaceDraw("ground", vertices, faces)
+        result = view.inferred_substrate_draw(draw, substrate)
+        self.assertEqual(result.material, SUBSTRATE_SURFACES["ground"])
+        self.assertIs(result.vertices, vertices)
+        self.assertIs(result.faces, faces)
+        xy = np.asarray(vertices)[:, :2]
+        central = abs(xy[:, 0]) < 3
+        near = central & (xy[:, 1] > 2.90) & (xy[:, 1] < 3.15)
+        reserved = central & (xy[:, 1] < -2.75) & (xy[:, 1] > -6)
+        distant = central & (xy[:, 1] > 2.75 + SHOULDER_WIDTH_M + 1e-5)
+        self.assertTrue(near.any() and reserved.any() and distant.any())
+        self.assertTrue((result.blend[near, 1] > 0.2).all())
+        untouched = result.blend[reserved | distant]
+        np.testing.assert_allclose(untouched, np.broadcast_to([0.2, 0.1], untouched.shape))
+        ground = indexed_surface_elevations((vertices, faces))
+        view.soil_surfaces = {}
+        view.floodplain_forest = view.herbaceous_wetland = view.clay_badland = None
+        view.weather_state = None
+        view.natural_substrate = substrate
+        view.surfaces = lambda **_: iter((("ground", vertices, faces),))
+        view.ground_blend = lambda *_: None
+        rendered = tuple(view.surface_draws(crown_sites=None))
+        self.assertGreater(sum(len(part.faces) for part in rendered), len(faces))
+        for part in rendered:
+            centres = part.vertices[part.faces].mean(axis=1)
+            np.testing.assert_allclose(
+                ground(centres[:, :2]), centres[:, 2], rtol=0, atol=2e-6
+            )
 
     def test_volcanic_footpaths_use_only_native_ribbons(self):
         scene = SimpleNamespace(
