@@ -13,6 +13,7 @@ from outshine.architecture.transport.crossing_grades import (
     clip_grade_cells,
     fit_grade_correction,
     grade_intervals,
+    walking_grade_bands,
 )
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
@@ -120,9 +121,8 @@ def main():
     origin, axes, tags = _road_contact(source, crossing)
     width = at_grade_width(tags)
     course = shapely.transform(crossing.course, lambda xy: (xy - origin) @ axes.T)
-    a, b = np.array([course.coords[0], course.coords[-1]])
-    heading = _axes(b - a)
     walk = course.buffer(crossing.width / 2, cap_style="flat", join_style="mitre")
+    bands = walking_grade_bands(course, walk, crossing.width)
     if not left < walk.bounds[0] < walk.bounds[2] < right:
         parser.error("the correction window must cover the complete crossing")
     margin = max(abs(walk.bounds[1]), abs(walk.bounds[3]), width / 2)
@@ -141,9 +141,8 @@ def main():
         road,
         width,
         GRADE_LIMITS[tags["class"]],
-        walk,
         approaches,
-        heading,
+        bands,
         limits,
     )
     correction = (
@@ -154,11 +153,12 @@ def main():
     if correction is None:
         parser.exit(1, "No correction fits the selected windows and bounds.\n")
     fit_seconds = monotonic() - began
-    strips = shapely.intersection(
-        shapely.box(stations[:-1], -margin, stations[1:], margin), walk
-    )
+    strips = shapely.box(stations[:-1], -margin, stations[1:], margin)
     reports = [
-        _measure(surface, strips, stations, correction, heading)
+        _measure(
+            surface, shapely.intersection(strips, region), stations, correction, heading
+        )
+        for region, heading in bands
         for surface in (road, *approaches)
     ]
     grades = np.max([row for row in reports if row is not None], axis=0)

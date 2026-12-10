@@ -75,9 +75,8 @@ def junction_grade_constraints(
     mesh,
     area,
     roads,
-    walk,
     walk_areas,
-    heading,
+    walk_bands,
     grade,
     crossfall,
     *,
@@ -150,7 +149,9 @@ def junction_grade_constraints(
         add(vehicle, cap - baseline, cap + baseline)
         vehicle_count += len(baseline)
 
-    slopes(faces_in(walk), heading, [grade, crossfall], target=True)
+    for region, axes in walk_bands:
+        slopes(faces_in(region), axes, [grade, crossfall], target=True)
+    walk, heading = walk_bands[0]
     adjacent = walk_areas.difference(walk)
     outside = (
         np.flatnonzero(shapely.contains_xy(adjacent, *v[f, :2].mean(axis=1).T))

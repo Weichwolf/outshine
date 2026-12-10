@@ -5,6 +5,7 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.bridge_junctions import BridgeJunction, patch_mesh
 from outshine.architecture.transport.bridge_passages import Passage
+from outshine.architecture.transport.crossing_grades import walking_grade_bands
 from outshine.architecture.transport.ground_crosswalks import ground_crosswalks
 from outshine.architecture.transport.heights import _gradient_weights, surface_bends
 from outshine.architecture.transport.junction_grade_constraints import (
@@ -28,7 +29,7 @@ from outshine.architecture.transport.road_grade_contacts import (
 )
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
-from outshine.terrain.ground_surface import indexed_surface_elevations
+from outshine.terrain.ground_surface import indexed_surface_elevations, route_area
 from outshine.world.mesh import assemble
 from scipy.sparse import eye
 
@@ -51,6 +52,23 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_bent_crossing_limits_crossfall_along_both_legs(self):
+        mesh = Mesh([[0, 0, 0], [2, 0, 0.16], [0, 2, 0]], [[0, 1, 2]])
+        area = shapely.Polygon(mesh.vertices[:, :2])
+        course = shapely.LineString([(0, 0), (1, 0.35), (2, 0)])
+        walk = route_area(course, 0.8)
+        bands = walking_grade_bands(course, walk, 0.8)
+        chord, chord_limit, _, _ = junction_grade_constraints(
+            mesh, area, (), area, bands[:1], 0.08, 0.02
+        )
+        system, limits, _, _ = junction_grade_constraints(
+            mesh, area, (), area, bands, 0.08, 0.02
+        )
+        flat_chord = np.zeros(4)
+        self.assertTrue(np.all(chord @ flat_chord <= chord_limit + 1e-9))
+        self.assertTrue(np.any(system @ flat_chord > limits + 1e-9))
+        self.assertTrue(np.all(system @ [0, -0.06, 0, 0] <= limits + 1e-9))
+
     def test_ramp_and_retaining_edges_share_the_noded_ground_correction(self):
         area = shapely.box(0, -1, 4, 1)
         ramp = pavement(*area.bounds)
@@ -638,8 +656,7 @@ class PavementAssemblyTest(unittest.TestCase):
             area,
             (),
             area,
-            area,
-            np.eye(2),
+            ((area, np.eye(2)),),
             0.08,
             0.02,
             subdivision=subdivision,
