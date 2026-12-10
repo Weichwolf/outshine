@@ -134,6 +134,7 @@ from outshine.architecture.transport.rail_tunnels import (
     plan_rail_tunnels,
 )
 from outshine.architecture.transport.relative_walk_approaches import (
+    measure_relative_walks,
     relative_walk_approaches,
     relative_walk_crossing_paths,
     relative_walk_layer,
@@ -2828,6 +2829,9 @@ def fit_ground_contacts(
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
+    architecture.relative_walk_approaches = tuple(
+        measure_relative_walks(architecture.relative_walk_approaches, ground_mesh)
+    )
     warnings = shapely.get_parts(
         shapely.union_all(
             [

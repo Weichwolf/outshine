@@ -10,6 +10,11 @@ from outshine.architecture.transport.pavement_paint import painted_carriageway
 from outshine.architecture.transport.profile_junction_surface import (
     ProfileJunctionWindow,
 )
+from outshine.architecture.transport.road_grade_contacts import (
+    pavement_route_profile,
+    profile_grade,
+    surface_index,
+)
 from outshine.contracts import Mesh
 from outshine.geometry.sampling import SurfaceSampler
 from outshine.terrain.ground_surface import indexed_surface_elevations
@@ -34,6 +39,18 @@ def road_finish(world, material):
 
 
 class PavementAssemblyTest(unittest.TestCase):
+    def test_walk_grade_resolves_short_faces_and_rejects_a_gap(self):
+        stations = np.array([0.0, 1.05, 1.10, 2.0])
+        xy = np.column_stack((np.repeat(stations, 2), np.tile([-1, 1], 4)))
+        points = np.c_[xy, np.repeat([0.0, 0.0, 0.02, 0.02], 2)]
+        faces = np.vstack([[[i, i + 2, i + 3], [i, i + 3, i + 1]] for i in (0, 2, 4)])
+        course = shapely.LineString([(0.01, 0), (1.09, 0), (1.99, 0)])
+        continuous = Mesh(points, faces)
+        profile = pavement_route_profile(continuous, surface_index(continuous), course)
+        self.assertAlmostEqual(profile_grade(profile), 0.4)
+        gap = Mesh(points, faces[[0, 1, 4, 5]])
+        self.assertIsNone(pavement_route_profile(gap, surface_index(gap), course))
+
     def test_relative_walk_uses_ground_from_an_observed_contact_to_an_obstruction(self):
         foot = {"class": "path", "subclass": "footway", "surface": "paved"}
         source = SimpleNamespace(
@@ -61,11 +78,23 @@ class PavementAssemblyTest(unittest.TestCase):
         (approach,) = world.architecture.relative_walk_approaches
         self.assertEqual((approach.source, approach.source_layer), (22, -1))
         self.assertAlmostEqual(approach.course.length, 5.4, delta=0.002)
+        self.assertAlmostEqual(approach.centreline_grade, 0.03, delta=2e-6)
+        self.assertEqual(
+            tuple(shapely.force_2d(approach.walking_profile).coords)[-1],
+            tuple(approach.course.coords)[-1],
+        )
         ground_z = indexed_surface_elevations(world.ground_pavement("sidewalk"))
         np.testing.assert_allclose(ground_z([[0, 0], [3, 0]]), [0, 0.09], atol=2e-6)
         walk_z = indexed_surface_elevations(world["sidewalk"])
         self.assertFalse(np.isfinite(walk_z([[8, 0], [13, 0], [3, 6]])).any())
         layer, axis, tags = source.features[0]
+        source.features[0] = layer, axis, tags | {"surface": "paving_stones"}
+        mixed = assemble(source, 20)
+        (mixed_approach,) = mixed.architecture.relative_walk_approaches
+        self.assertEqual(mixed_approach.material, "sidewalk")
+        self.assertAlmostEqual(mixed_approach.centreline_grade, 0.03, delta=2e-6)
+        paving_z = indexed_surface_elevations(mixed.ground_pavement("paving"))
+        self.assertAlmostEqual(paving_z([[0, 0]])[0], 0, delta=2e-6)
         source.features[0] = layer, axis, tags | {"access": "private"}
         private = assemble(source, 20)
         self.assertFalse(private.architecture.relative_walk_approaches)

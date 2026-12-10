@@ -71,6 +71,21 @@ def pavement_contact_profiles(mesh, index, seam):
     return tuple(profiles)
 
 
+def profile_grade(profile):
+    steps = np.diff(shapely.get_coordinates(profile, include_z=True), axis=0)
+    return float(np.max(np.abs(steps[:, 2]) / np.linalg.norm(steps[:, :2], axis=1)))
+
+
+def pavement_route_profile(mesh, index, course):
+    parts = pavement_contact_profiles(mesh, index, course)
+    if not parts:
+        return None
+    points = [shapely.get_coordinates(part, include_z=True) for part in parts]
+    if any(abs(a[-1, 2] - b[0, 2]) > TOLERANCE_M for a, b in pairwise(points)):
+        return None
+    return shapely.LineString(np.concatenate([points[0], *(p[1:] for p in points[1:])]))
+
+
 def pavement_seam_step(first, second, seam, *, indices=None):
     """Measure the maximum step at the union of both surfaces' seam breakpoints."""
     if indices is None:
