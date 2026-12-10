@@ -542,6 +542,50 @@ class PavementAssemblyTest(unittest.TestCase):
         )
         np.testing.assert_allclose(ground_z(xy), 0, atol=2e-6)
 
+    def test_local_crossing_reprofiles_pavement_and_preserves_outer_contacts(self):
+        def height(xy):
+            return 0.05 * xy[:, 0] - 0.01 * xy[:, 1]
+
+        source = SimpleNamespace(
+            height=height,
+            features=[
+                (
+                    "transportation",
+                    shapely.LineString([(-30, 0), (30, 0)]),
+                    {"class": "minor", "surface": "paved", "id": 11},
+                ),
+                (
+                    "transportation",
+                    shapely.LineString([(0, -12), (0, 12)]),
+                    {"class": "path", "subclass": "footway", "footway": "crossing"},
+                ),
+            ],
+        )
+        world = assemble(source, 25)
+        (crossing,) = world.architecture.ground_crosswalks
+        self.assertGreater(crossing.profile_change_m, 0.02)
+        self.assertLess(crossing.profile_change_m, 0.05)
+        trace = world.paved_walk_route(
+            (0, -3),
+            (0, 3),
+            shapely.box(-3, -6, 3, 6),
+            width=0.8,
+            maximum_grade=0.08,
+            maximum_crossfall=0.02,
+        )
+        self.assertIsNotNone(trace)
+        stations = np.asarray([[-18, 2], [18, -2], [-18, 0], [18, 0]])
+        pavement = indexed_surface_elevations(world.ground_pavement("road"))
+        np.testing.assert_allclose(pavement(stations), height(stations), atol=2e-6)
+        stripe_centres = shapely.get_coordinates(
+            [s.centroid for s in crossing.stripes()]
+        )
+        np.testing.assert_allclose(
+            road_finish(world, "pavement paint")(stripe_centres),
+            pavement(stripe_centres),
+            atol=2e-6,
+        )
+
     def test_crosswalk_joins_two_walks_and_owns_its_pavement_markings(self):
         road = shapely.LineString([(-30, 0), (30, 0)])
         walk = shapely.LineString([(0, -12), (0, 12)])

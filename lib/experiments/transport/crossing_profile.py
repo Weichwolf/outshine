@@ -7,6 +7,13 @@ from time import monotonic
 
 import numpy as np
 import shapely
+from outshine.architecture.transport.crossing_grades import (
+    AREA_TOLERANCE_M2,
+    STATION_SPACING_M,
+    clip_grade_cells,
+    fit_grade_correction,
+    grade_intervals,
+)
 from outshine.architecture.transport.heights import _face_gradients
 from outshine.architecture.transport.road_grades import GRADE_LIMITS
 from outshine.terrain.ground_surface import (
@@ -14,16 +21,12 @@ from outshine.terrain.ground_surface import (
     indexed_surface_elevations,
     project_triangles,
 )
-from scipy.optimize import linprog
-from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
 
 from lib.tests.fixtures.infrastructure.route_review import _assemble
 
 CATALOG = (
     Path(__file__).resolve().parents[2] / "tests/fixtures/infrastructure/cases.json"
 )
-STATION_SPACING_M = 0.25
-AREA_TOLERANCE_M2 = 1e-10
 
 
 def _axes(direction):
@@ -56,86 +59,9 @@ def _local_panels(world, material, origin, axes, window):
     return xyz, faces[keep], areas[keep]
 
 
-def _cut(areas, regions):
-    region, face = shapely.STRtree(areas).query(regions, "intersects")
-    pieces = shapely.intersection(areas[face], regions[region])
-    keep = shapely.area(pieces) > AREA_TOLERANCE_M2
-    return region[keep], face[keep], pieces[keep]
-
-
-def _bounds(stations, road, road_width, road_grade, walk, approaches, heading, limits):
-    bands = shapely.box(stations[:-1], -road_width / 2, stations[1:], road_width / 2)
-    road_xyz, road_faces, road_panels = road
-    at, face, _ = _cut(road_panels, bands)
-    grade = _face_gradients(road_xyz[:, :2], road_faces[face], road_xyz[:, 2])[:, 0]
-    # Existing overshoots may remain, but the correction may never increase them.
-    cap = np.maximum(road_grade, abs(grade))
-    low = np.full(len(bands), -np.inf)
-    high = np.full(len(bands), np.inf)
-    np.maximum.at(low, at, -cap - grade)
-    np.minimum.at(high, at, cap - grade)
-    reach = max(abs(walk.bounds[1]), abs(walk.bounds[3])) + road_width
-    strips = shapely.intersection(
-        shapely.box(stations[:-1], -reach, stations[1:], reach), walk
-    )
-    for xyz, faces, areas in (road, *approaches):
-        at, face, _ = _cut(areas, strips)
-        grades = _face_gradients(xyz[:, :2], faces[face], xyz[:, 2]) @ heading.T
-        for gradient, control, limit in zip(
-            grades.T, heading[:, 0], limits, strict=True
-        ):
-            if abs(control) <= 1e-10:
-                if np.any(abs(gradient) > limit):
-                    return None
-                continue
-            a, b = (-limit - gradient) / control, (limit - gradient) / control
-            np.maximum.at(low, at, np.minimum(a, b))
-            np.minimum.at(high, at, np.maximum(a, b))
-    if not np.isfinite([low, high]).all() or np.any(low > high):
-        return None
-    return np.column_stack((low, high))
-
-
-def _grade_fit(stations, bounds, change):
-    widths = np.diff(stations)
-    n = len(widths)
-    difference = diags([-1.0, 1.0], [0, 1], shape=(n - 1, n), format="csr")
-    ends = eye(n, format="csr")[[0, -1]]
-    variation = vstack((difference, ends), format="csr")
-    steps = np.r_[(widths[1:] + widths[:-1]) / 2, widths[[0, -1]] / 2] * change
-    identity = eye(n, format="csr")
-    zero = csr_matrix(variation.shape)
-    inequality = vstack(
-        (
-            hstack((variation, zero)),
-            hstack((-variation, zero)),
-            hstack((identity, -identity)),
-            hstack((-identity, -identity)),
-        ),
-        format="csr",
-    )
-    fit = linprog(
-        np.r_[np.zeros(n), widths],
-        A_ub=inequality,
-        b_ub=np.r_[steps, steps, np.zeros(2 * n)],
-        A_eq=csr_matrix(np.r_[widths, np.zeros(n)][None, :]),
-        b_eq=[0.0],
-        bounds=[*map(tuple, bounds), *([(0, None)] * n)],
-        method="highs",
-        options={"time_limit": 1.0},
-    )
-    if not fit.success:
-        return None
-    correction = np.r_[0.0, np.cumsum(fit.x[:n] * widths)]
-    if abs(correction[-1]) > 1e-7:
-        return None
-    correction[-1] = 0
-    return correction
-
-
 def _measure(surface, strips, stations, correction, heading):
     xyz, faces, areas = surface
-    _, face, pieces = _cut(areas, strips)
+    _, face, pieces = clip_grade_cells(areas, strips)
     if not len(pieces):
         return None
     v, f = project_triangles(pieces, xyz[faces[face]])
@@ -210,7 +136,7 @@ def main():
         left, right, 1 + int(np.ceil((right - left) / STATION_SPACING_M))
     )
     limits = np.array([args.grade, args.crossfall])
-    allowed = _bounds(
+    allowed = grade_intervals(
         stations,
         road,
         width,
@@ -220,7 +146,11 @@ def main():
         heading,
         limits,
     )
-    correction = None if allowed is None else _grade_fit(stations, allowed, args.change)
+    correction = (
+        None
+        if allowed is None
+        else fit_grade_correction(stations, allowed, args.change)
+    )
     if correction is None:
         parser.exit(1, "No correction fits the selected windows and bounds.\n")
     fit_seconds = monotonic() - began

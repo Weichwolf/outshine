@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import numpy as np
@@ -40,6 +40,7 @@ class GroundCrosswalk:
     marking_evidence: Literal["mapped", "inferred"] | None
     warning_pavers: tuple[shapely.Polygon, ...]
     landings: tuple[shapely.Polygon, ...] = ()
+    profile_change_m: float = 0.0
 
     @property
     def marked(self):
@@ -206,6 +207,15 @@ def _seams_join(crossing, approaches, *surfaces):
         np.minimum.at(low, rows, height)
         np.maximum.at(high, rows, height)
     return bool(np.all(high - low <= CONTACT_TOLERANCE_M))
+
+
+def remeasure_crosswalk(crossing, pavement, road_mesh, walk_meshes):
+    supports = _mesh_panels((road_mesh,)), _mesh_panels(walk_meshes)
+    approaches = route_area(crossing.course, crossing.width).difference(pavement)
+    if not _seams_join(crossing.footprint, approaches, *supports):
+        return None
+    profile = _walking_profile(crossing.course, crossing.footprint, supports)
+    return None if profile is None else replace(crossing, walking_profile=profile)
 
 
 def _landing_support(approaches, walks, walk_panels, soil_panels):

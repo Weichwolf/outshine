@@ -262,6 +262,7 @@ from outshine.water.water_surface import (
     maximum_water_height,
     unclaimed_channel_approaches,
 )
+from outshine.world.crossing_contacts import install_crossing_fits
 from outshine.world.geometry_products import GroundContactFit
 from outshine.world.rail_approach_context import (
     contextual_rail_deck_height,
@@ -2874,6 +2875,22 @@ def fit_ground_contacts(
                 offset_m=0,
             )
             meshes[name] = cut_terrain(points, faces, landing_footprint)
+    if architecture.ground_crosswalks:
+        architecture.ground_crosswalks = install_crossing_fits(
+            architecture.ground_crosswalks,
+            paved,
+            roads["road"],
+            meshes,
+            ground_pavement,
+            extent,
+            shapely.union_all([
+                reserved_paint, bridge_cuts, road_cut, fitted_path_cut,
+                ramp_cut, cuts, *structures, *(footprint for footprint, _, _ in pieces),
+                *(work.footprint for work, _ in earthworks),
+                *(formation.footprint for formation, _ in surface_rails),
+            ]),
+        )
+        road_mesh = ground_mesh("road")
         walk_meshes = tuple(ground_mesh(name) for name in PAVED_WALK_MATERIALS)
     architecture.relative_walk_approaches = tuple(
         measure_relative_walks(architecture.relative_walk_approaches, ground_mesh)

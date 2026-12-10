@@ -1,0 +1,84 @@
+"""Fit an anchored longitudinal correction across shared walking and road panels."""
+
+import numpy as np
+import shapely
+from scipy.optimize import linprog
+from scipy.sparse import csr_matrix, diags, eye, hstack, vstack
+
+from .heights import _face_gradients
+
+STATION_SPACING_M = 0.25
+AREA_TOLERANCE_M2 = 1e-10
+
+
+def clip_grade_cells(areas, regions):
+    region, face = shapely.STRtree(areas).query(regions, "intersects")
+    pieces = shapely.intersection(areas[face], regions[region])
+    keep = shapely.area(pieces) > AREA_TOLERANCE_M2
+    return region[keep], face[keep], pieces[keep]
+
+
+def grade_intervals(
+    stations, road, road_width, road_grade, walk, approaches, heading, limits
+):
+    bands = shapely.box(stations[:-1], -road_width / 2, stations[1:], road_width / 2)
+    road_xyz, road_faces, road_panels = road
+    at, face, _ = clip_grade_cells(road_panels, bands)
+    grade = _face_gradients(road_xyz[:, :2], road_faces[face], road_xyz[:, 2])[:, 0]
+    # Existing overshoots may remain, but the correction may never increase them.
+    cap = np.maximum(road_grade, abs(grade))
+    low = np.full(len(bands), -np.inf)
+    high = np.full(len(bands), np.inf)
+    np.maximum.at(low, at, -cap - grade)
+    np.minimum.at(high, at, cap - grade)
+    reach = max(abs(walk.bounds[1]), abs(walk.bounds[3])) + road_width
+    strips = shapely.intersection(
+        shapely.box(stations[:-1], -reach, stations[1:], reach), walk
+    )
+    for xyz, faces, areas in (road, *approaches):
+        at, face, _ = clip_grade_cells(areas, strips)
+        grades = _face_gradients(xyz[:, :2], faces[face], xyz[:, 2]) @ heading.T
+        for gradient, control, limit in zip(
+            grades.T, heading[:, 0], limits, strict=True
+        ):
+            if abs(control) <= 1e-10:
+                if np.any(abs(gradient) > limit):
+                    return None
+                continue
+            a, b = (-limit - gradient) / control, (limit - gradient) / control
+            np.maximum.at(low, at, np.minimum(a, b))
+            np.minimum.at(high, at, np.maximum(a, b))
+    if not np.isfinite([low, high]).all() or np.any(low > high):
+        return None
+    return np.column_stack((low, high))
+
+
+def fit_grade_correction(stations, bounds, change):
+    widths = np.diff(stations)
+    n = len(widths)
+    m = n + 1
+    derivative = diags((-1 / widths, 1 / widths), [0, 1], shape=(n, m), format="csr")
+    difference = diags([-1.0, 1.0], [0, 1], shape=(n - 1, n), format="csr")
+    ends = eye(n, format="csr")[[0, -1]]
+    variation = vstack((difference, ends), format="csr") @ derivative
+    steps = np.r_[(widths[1:] + widths[:-1]) / 2, widths[[0, -1]] / 2] * change
+    identity = eye(m, format="csr")
+    limits = vstack((variation, -variation, derivative, -derivative), format="csr")
+    inequality = vstack(
+        (
+            hstack((limits, csr_matrix(limits.shape))),
+            hstack((identity, -identity)),
+            hstack((-identity, -identity)),
+        ),
+        format="csr",
+    )
+    weights = np.r_[widths[0], widths[1:] + widths[:-1], widths[-1]] / 2
+    fit = linprog(
+        np.r_[np.zeros(m), weights],
+        A_ub=inequality,
+        b_ub=np.r_[steps, steps, bounds[:, 1], -bounds[:, 0], np.zeros(2 * m)],
+        bounds=[(0, 0), *([(None, None)] * (m - 2)), (0, 0), *([(0, None)] * m)],
+        method="highs",
+        options={"time_limit": 1.0},
+    )
+    return fit.x[:m] if fit.success else None
