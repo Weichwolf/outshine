@@ -2880,12 +2880,19 @@ def fit_ground_contacts(
             meshes,
             ground_pavement,
             extent,
-            shapely.union_all([
-                reserved_paint, bridge_cuts, road_cut, fitted_path_cut,
-                cuts, *structures, *(footprint for footprint, _, _ in pieces),
-                *(work.footprint for work, _ in earthworks),
-                *(formation.footprint for formation, _ in surface_rails),
-            ]),
+            shapely.union_all(
+                [
+                    reserved_paint,
+                    bridge_cuts,
+                    road_cut,
+                    fitted_path_cut,
+                    cuts,
+                    *structures,
+                    *(footprint for footprint, _, _ in pieces),
+                    *(work.footprint for work, _ in earthworks),
+                    *(formation.footprint for formation, _ in surface_rails),
+                ]
+            ),
             ramps=ramps,
         )
         road_mesh = ground_mesh("road")
