@@ -9,6 +9,7 @@ import shapely
 from shapely.geometry import shape
 
 from outshine.architecture.transport.route_class import (
+    closed_service_road,
     route_class,
     route_directions,
     route_storey,
@@ -269,6 +270,47 @@ def _path_footprints(paths, carriageways):
         yield material, footprint
 
 
+def _closed_service_omissions(services, carriageways, paths):
+    if not services or not carriageways or not paths:
+        return set()
+    roads = shapely.STRtree([area for _, area in carriageways])
+    walks = shapely.STRtree([line for _, line, _, _ in paths])
+    areas = [route_area(axis, width) for axis, width in services]
+    omitted = set()
+    for index, ((axis, width), area) in enumerate(zip(services, areas, strict=True)):
+        first, last = shapely.get_point(axis, [0, -1])
+        shared = set(roads.query(first, "covered_by")).intersection(
+            roads.query(last, "covered_by")
+        )
+        if not shared or set(roads.query(area, "intersects")) - shared:
+            continue
+        nearby = walks.query(area, "intersects")
+        if any(
+            material in PAVED_WALK_MATERIALS
+            and area.intersection(
+                line if blocked is None else line.difference(blocked)
+            ).length > width
+            for material, line, _, blocked in (paths[i] for i in nearby)
+        ):
+            omitted.add(index)
+    if not omitted:
+        return set()
+    removed = shapely.STRtree([areas[i] for i in sorted(omitted)])
+    retained = [i for i in range(len(services)) if i not in omitted]
+    remaining = shapely.STRtree([areas[i] for i in retained])
+    axes = {services[i][0] for i in omitted}
+    for i in retained:
+        axis, _ = services[i]
+        ends = shapely.get_point(axis, [0, -1])
+        if (
+            removed.query(ends, "covered_by").size
+            and not len(roads.query(areas[i], "intersects"))
+            and len(remaining.query(areas[i], "intersects")) == 1
+        ):
+            axes.add(axis)
+    return axes
+
+
 @dataclass(frozen=True, slots=True)
 class GroundRouteReplacement:
     source: int | str | shapely.LineString
@@ -409,7 +451,8 @@ def at_grade_routes(
                         if road_widths
                         else width
                     )
-                    road_axes.setdefault((material, adjusted), []).extend(axes)
+                    usable, closed = road_axes.setdefault((material, adjusted), ([], []))
+                    (closed if closed_service_road(props) else usable).extend(axes)
                 else:
                     paths.extend((material, axis, width, blocked) for axis in axes)
             continue
@@ -418,12 +461,29 @@ def at_grade_routes(
             area = area.difference(blocked, grid_size=1e-6)
         footprints[material].append(area)
     carriageways = []
-    for (material, width), axes in road_axes.items():
-        merged = shapely.line_merge(shapely.MultiLineString(axes))
-        for axis in shapely.get_parts(merged):
-            area = route_area(axis, width)
-            carriageways.append((axis, area))
-            footprints[material].append(area)
+    open_surfaces = {}
+    for key, (usable, _) in road_axes.items():
+        _, width = key
+        merged = shapely.line_merge(shapely.MultiLineString(usable))
+        surfaces = [(axis, route_area(axis, width)) for axis in shapely.get_parts(merged)]
+        open_surfaces[key] = surfaces
+        carriageways.extend(surfaces)
+    closed_services = [
+        (axis, width)
+        for (_, width), (_, closed) in road_axes.items()
+        for axis in closed
+    ]
+    omitted = _closed_service_omissions(closed_services, carriageways, paths)
+    for key, (usable, closed) in road_axes.items():
+        material, width = key
+        retained = [axis for axis in closed if axis not in omitted]
+        if retained:
+            merged = shapely.line_merge(shapely.MultiLineString((*usable, *retained)))
+            footprints[material].extend(
+                route_area(axis, width) for axis in shapely.get_parts(merged)
+            )
+        else:
+            footprints[material].extend(area for _, area in open_surfaces[key])
     for material, footprint in _path_footprints(paths, carriageways):
         footprints[material].append(footprint)
     roads, paths, paving, unpaved, unpaved_roads = (

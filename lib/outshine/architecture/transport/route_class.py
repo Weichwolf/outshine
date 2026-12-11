@@ -1,8 +1,38 @@
 """Separate the geometry class from the construction suffix in source routes."""
 
+_VEHICLE_ACCESS_KEYS = frozenset(
+    {
+        "vehicle",
+        "motor_vehicle",
+        "motorcar",
+        "motorcycle",
+        "moped",
+        "mofa",
+        "goods",
+        "hgv",
+        "hgv_articulated",
+        "bus",
+        "psv",
+        "taxi",
+        "emergency",
+        "agricultural",
+        "forestry",
+    }
+)
+
 
 def route_class(tags):
     return str(tags.get("class", "")).removesuffix("_construction")
+
+
+def closed_service_road(tags):
+    if route_class(tags) != "service" or tags.get("access") != "no":
+        return False
+    return not any(
+        value not in (None, "", "no")
+        for key, value in tags.items()
+        if key.partition(":")[0] in _VEHICLE_ACCESS_KEYS or key.startswith("access:")
+    )
 
 
 def route_storey(tags):
