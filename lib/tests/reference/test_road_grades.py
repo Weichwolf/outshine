@@ -7,6 +7,8 @@ import numpy as np
 import shapely
 from outshine.architecture.transport.grade_constraints import ROAD_CROSSFALL_LIMIT
 from outshine.architecture.transport.heights import _face_gradients
+from outshine.architecture.transport.road_benches import fit_road_benches
+from outshine.architecture.transport.road_bridges import BridgeGround
 from outshine.architecture.transport.road_grades import (
     _reserved_cells,
     carriageway_width,
@@ -181,6 +183,25 @@ class RoadGradeTest(unittest.TestCase):
         self.assertLessEqual(
             np.max(abs(sample(left) - sample(right))) / 2, ROAD_CROSSFALL_LIMIT + 1e-6
         )
+
+    def test_road_bench_fits_where_a_connected_axis_runs_beyond_available_terrain(self):
+        def height(xy):
+            x, y = xy.T
+            return (0.04 + 0.18 * np.maximum(1 - (x / 20) ** 2, 0)) * y
+
+        def unavailable(_):
+            raise ValueError("terrain outside the loaded window")
+
+        vertices, quads = lattice(np.arange(-54, 55, 2), np.arange(-24, 25, 2), height)
+        ground = BridgeGround(SimpleNamespace(height=unavailable), vertices, quads)
+        axis = shapely.LineString([(-20, 0), (90, 0)])
+        tags = {"class": "minor"}
+        pavement = axis.buffer(ROAD_WIDTH["minor"] / 2).intersection(ground.extent)
+        (bench,) = fit_road_benches(ground, ((axis, tags),), pavement, ())
+        self.assertTrue(ground.extent.covers(bench.footprint))
+        sample = indexed_surface_elevations((bench.mesh.vertices, bench.mesh.triangles))
+        left, right = sample(np.array([(0.0, -1.0), (0.0, 1.0)]))
+        self.assertLessEqual(abs(left - right) / 2, ROAD_CROSSFALL_LIMIT + 1e-6)
 
     def test_world_lattice_has_the_same_support_in_shifted_views(self):
         geo = np.array([[0.0009, 0.0012], [-0.0003, 0.0006], [0.0012, -0.0002]])

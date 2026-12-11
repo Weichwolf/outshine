@@ -81,10 +81,15 @@ def _crossfall(ground, frame, axis, stations, width):
     length = np.linalg.norm(side, axis=1)
     moving = length > 0
     side[moving] *= (width / 4 / length[moving])[:, None]
-    return abs(
-        ground.height(frame.to_view(centre + side))
-        - ground.height(frame.to_view(centre - side))
+    left, right = frame.to_view(centre + side), frame.to_view(centre - side)
+    supported = shapely.intersects_xy(ground.extent, left) & shapely.intersects_xy(
+        ground.extent, right
+    )
+    slopes = np.full(len(stations), np.nan)
+    slopes[supported] = abs(
+        ground.height(left[supported]) - ground.height(right[supported])
     ) / (width / 2)
+    return slopes
 
 
 def _bench_candidates(ground, axes, pavement):
@@ -102,7 +107,7 @@ def _bench_candidates(ground, axes, pavement):
                 start, end, int(np.ceil((end - start) / spacing)) + 1
             )
             slopes = np.round(_crossfall(ground, frame, axis, stations, width), 6)
-            worst = int(np.argmax(slopes))
+            worst = int(np.argmax(np.where(np.isfinite(slopes), slopes, -np.inf)))
             if slopes[worst] > ROAD_CROSSFALL_LIMIT:
                 yield slopes[worst], axis, width, limit, owner, stations[worst], frame
 
