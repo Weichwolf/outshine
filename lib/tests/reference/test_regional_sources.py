@@ -79,7 +79,7 @@ class RegionalSourcesTest(unittest.TestCase):
         expected = stand()
         self.assertGreater(len(expected[0]), 10)
         source.development_land_cover = False
-        with patch.object(regional, "habitat", side_effect=AssertionError):
+        with patch("outshine.vegetation.woodland_placement.habitat", side_effect=AssertionError):
             actual = stand()
         for rows, reference in zip(actual, expected, strict=True):
             np.testing.assert_array_equal(rows, reference)

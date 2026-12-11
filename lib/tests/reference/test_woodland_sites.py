@@ -9,8 +9,8 @@ from outshine.terrain.cover_plan import plan_ground_cover
 from outshine.vegetation.default_cover import ground_codes
 from outshine.vegetation.open_cover import RegionalOpenCover
 from outshine.vegetation.plant_sites import tile_sites
-from outshine.vegetation.woodland import habitat, woodland_stem_filter
 from outshine.vegetation.woodland_habitat import woodland_establishment
+from outshine.vegetation.woodland_placement import habitat, woodland_stem_filter
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,

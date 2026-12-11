@@ -516,8 +516,9 @@ from outshine.vegetation.wood_pasture import (
     pasture_trail_turf,
 )
 from outshine.vegetation.wood_pasture_shrubs import pasture_shrub_batches
-from outshine.vegetation.woodland import WOODLAND_WATER_SETBACK_M, habitat, tree_batches
+from outshine.vegetation.woodland import tree_batches
 from outshine.vegetation.woodland_habitat import WoodlandHabitat
+from outshine.vegetation.woodland_placement import WOODLAND_WATER_SETBACK_M, habitat
 from outshine.vegetation.woodland_prior import (
     atlas_woodland,
     boreal_conifers,
